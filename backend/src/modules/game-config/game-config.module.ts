@@ -1,20 +1,14 @@
 import { forwardRef, Module } from '@nestjs/common';
-import { MongooseModule } from '@nestjs/mongoose';
+import { AuthModule } from '@/modules/auth/auth.module';
 import { UserModule } from '@/modules/user/user.module';
 import { GameConfigController } from './game-config.controller';
 import { GameConfigService } from './game-config.service';
-import { ConfigEntryRepository } from './repositories/config-entry.repository';
-import { ConfigEntry, ConfigEntrySchema } from './schemas/config-entry.schema';
 
+/** Remote config editor on DriftGame's config admin API (T35). */
 @Module({
-  imports: [
-    MongooseModule.forFeature([
-      { name: ConfigEntry.name, schema: ConfigEntrySchema },
-    ]),
-    forwardRef(() => UserModule),
-  ],
+  imports: [forwardRef(() => UserModule), AuthModule],
   controllers: [GameConfigController],
-  providers: [GameConfigService, ConfigEntryRepository],
+  providers: [GameConfigService],
   exports: [GameConfigService],
 })
 export class GameConfigModule {}

@@ -1,32 +1,91 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   HttpStatus,
   Param,
   ParseIntPipe,
+  Patch,
   Post,
   Req,
 } from '@nestjs/common';
 import type { Request } from 'express';
 import { RequirePermission } from '@/common/access/access.decorators';
-import { ActivateConfigDto, CreateConfigDraftDto } from './dto/game-config.dto';
-import { GameConfigService } from './game-config.service';
+import { AuthService } from '@/modules/auth/auth.service';
+import {
+  ConfigApproveDto,
+  ConfigReasonDto,
+  CreateConfigDraftDto,
+  ValidateConfigDto,
+} from './dto/game-config.dto';
+import {
+  type AppStatusAction,
+  GameConfigService,
+  type StaffCall,
+} from './game-config.service';
 
 /**
- * Live Ops and Design staff can open every key. Who may write a key comes
- * from DriftGame's registry `editors` (checked in the service).
+ * Staff who may open config pages reach every key here. DriftGame decides
+ * who may draft, activate or approve each key (registry editors, LEAD
+ * approval), with the caller's own token.
  */
 @RequirePermission('liveops', 'read')
 @Controller('admin/game-config')
 export class GameConfigController {
-  constructor(private readonly gameConfig: GameConfigService) {}
+  constructor(
+    private readonly gameConfig: GameConfigService,
+    private readonly auth: AuthService,
+  ) {}
 
   @Get('keys')
   @HttpCode(HttpStatus.OK)
-  listKeys() {
-    return this.gameConfig.listKeys();
+  listKeys(@Req() req: Request) {
+    return this.gameConfig.listKeys(callOf(req));
+  }
+
+  /** ADM-08/09: maintenance state and version policy. */
+  @Get('app-status')
+  @HttpCode(HttpStatus.OK)
+  appStatus(@Req() req: Request) {
+    return this.gameConfig.appStatus(callOf(req));
+  }
+
+  @Post('maintenance/schedule')
+  @HttpCode(HttpStatus.OK)
+  schedule(@Req() req: Request, @Body() body: Record<string, unknown>) {
+    return this.action('schedule', req, body);
+  }
+
+  @Delete('maintenance/schedule')
+  @HttpCode(HttpStatus.OK)
+  cancelSchedule(@Req() req: Request, @Body() body: Record<string, unknown>) {
+    return this.action('cancel', req, body);
+  }
+
+  @Post('maintenance/emergency')
+  @HttpCode(HttpStatus.OK)
+  emergency(@Req() req: Request, @Body() body: Record<string, unknown>) {
+    return this.action('emergency', req, body);
+  }
+
+  @Post('maintenance/end')
+  @HttpCode(HttpStatus.OK)
+  endMaintenance(@Req() req: Request, @Body() body: Record<string, unknown>) {
+    return this.action('end', req, body);
+  }
+
+  @Patch('version-policy')
+  @HttpCode(HttpStatus.OK)
+  versionPolicy(@Req() req: Request, @Body() body: Record<string, unknown>) {
+    return this.action('versionPolicy', req, body);
+  }
+
+  @Post('version-policy/releases')
+  @HttpCode(HttpStatus.OK)
+  release(@Req() req: Request, @Body() body: Record<string, unknown>) {
+    return this.action('release', req, body);
   }
 
   @Get('prosperity/next-season-start')
@@ -37,17 +96,28 @@ export class GameConfigController {
 
   @Get(':key')
   @HttpCode(HttpStatus.OK)
-  getKey(@Param('key') key: string) {
-    return this.gameConfig.getKey(key);
+  getKey(@Req() req: Request, @Param('key') key: string) {
+    return this.gameConfig.getKey(key, callOf(req));
   }
 
   @Get(':key/:version')
   @HttpCode(HttpStatus.OK)
   getVersion(
+    @Req() req: Request,
     @Param('key') key: string,
     @Param('version', ParseIntPipe) version: number,
   ) {
-    return this.gameConfig.getVersion(key, version);
+    return this.gameConfig.getVersion(key, version, callOf(req));
+  }
+
+  @Post(':key/validate')
+  @HttpCode(HttpStatus.OK)
+  validate(
+    @Req() req: Request,
+    @Param('key') key: string,
+    @Body() dto: ValidateConfigDto,
+  ) {
+    return this.gameConfig.validate(key, dto.payload, callOf(req));
   }
 
   @Post(':key/draft')
@@ -57,11 +127,27 @@ export class GameConfigController {
     @Param('key') key: string,
     @Body() dto: CreateConfigDraftDto,
   ) {
-    return this.gameConfig.createDraft(key, dto.payload, {
-      actorId: req.user,
-      role: req.staffRole,
-      reason: dto.reason ?? null,
-    });
+    return this.gameConfig.createDraft(
+      key,
+      dto.payload,
+      callOf(req, dto.reason),
+    );
+  }
+
+  /**
+   * LEAD (or ADMIN) sign-off, after the approver's password is checked
+   * again (decision 2026-10-22); DriftGame refuses other roles.
+   */
+  @Post(':key/:version/approve')
+  @HttpCode(HttpStatus.OK)
+  async approve(
+    @Req() req: Request,
+    @Param('key') key: string,
+    @Param('version', ParseIntPipe) version: number,
+    @Body() dto: ConfigApproveDto,
+  ) {
+    await this.auth.assertPassword(req.user, dto.password);
+    return this.gameConfig.approve(key, version, callOf(req, dto.reason));
   }
 
   /** Activates a draft, or an older version (rollback). */
@@ -71,12 +157,20 @@ export class GameConfigController {
     @Req() req: Request,
     @Param('key') key: string,
     @Param('version', ParseIntPipe) version: number,
-    @Body() dto: ActivateConfigDto,
+    @Body() dto: ConfigReasonDto,
   ) {
-    return this.gameConfig.activate(key, version, {
-      actorId: req.user,
-      role: req.staffRole,
-      reason: dto.reason ?? null,
-    });
+    return this.gameConfig.activate(key, version, callOf(req, dto.reason));
   }
+
+  private action(
+    action: AppStatusAction,
+    req: Request,
+    body: Record<string, unknown> | undefined,
+  ) {
+    return this.gameConfig.appStatusAction(action, body ?? {}, callOf(req));
+  }
+}
+
+function callOf(req: Request, reason?: string): StaffCall {
+  return { authorization: req.headers.authorization, reason: reason ?? null };
 }

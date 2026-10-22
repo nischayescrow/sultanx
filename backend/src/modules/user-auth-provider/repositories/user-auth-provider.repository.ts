@@ -1,7 +1,4 @@
-import {
-  Injectable,
-  InternalServerErrorException,
-} from '@nestjs/common';
+import { Injectable, InternalServerErrorException } from '@nestjs/common';
 import { throwNotFoundException } from '@/utils/notFoundException';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
@@ -61,6 +58,15 @@ export class UserAuthProviderRepository {
     }
 
     return await query.lean();
+  }
+
+  async findByUserIdsAndAuthType(
+    userIds: string[],
+    authType: AuthType,
+  ): Promise<MongoEntity<UserAuthProvider>[]> {
+    return this.userAuthProviderModel
+      .find({ userId: { $in: userIds }, authType })
+      .lean<MongoEntity<UserAuthProvider>[]>();
   }
 
   async findByAuthTypeAndAuthId(

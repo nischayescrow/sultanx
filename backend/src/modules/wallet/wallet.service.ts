@@ -6,6 +6,8 @@ import {
   InternalServerErrorException,
   NotFoundException,
 } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
+import { GameApiService } from '@/modules/game-api/game-api.service';
 import { UserService } from '../user/user.service';
 import { WalletTransactionRepository } from './repositories/wallet-transaction.repository';
 import { AdminCreditWalletDto } from './dto/wallet.dto';
@@ -26,6 +28,7 @@ export class WalletService {
     @Inject(forwardRef(() => UserService))
     private readonly userService: UserService,
     private readonly walletTrxnRepo: WalletTransactionRepository,
+    private readonly game: GameApiService,
   ) {}
 
   async getBalances(userId: string): Promise<{ data: WalletBalances }> {
@@ -33,18 +36,25 @@ export class WalletService {
     return { data: balances };
   }
 
-  async adminCredit(dto: AdminCreditWalletDto): Promise<{ data: WalletApplyResult }> {
-    const result = await this.applyCredit({
-      userId: dto.userId,
-      currency: dto.currency,
-      amount: dto.amount,
-      source: WalletSource.ADMIN,
-      referenceType: 'admin_credit',
-      referenceId: dto.userId,
-      meta: dto.note ? { note: dto.note } : undefined,
-    });
-
-    return { data: result };
+  /**
+   * ADMIN correction through DriftGame's ledger (`POST /wallet/admin/credit`,
+   * MF1): the game runs the currency rules, idempotency and the audit row.
+   */
+  async adminCredit(
+    dto: AdminCreditWalletDto,
+    authorization: string | undefined,
+  ): Promise<{ data: WalletApplyResult }> {
+    return this.game.post<{ data: WalletApplyResult }>(
+      '/wallet/admin/credit',
+      authorization,
+      {
+        user_id: dto.userId,
+        currency: dto.currency,
+        amount: dto.amount,
+        reason: dto.note,
+        idempotency_key: dto.idempotencyKey ?? randomUUID(),
+      },
+    );
   }
 
   async applyCredit(params: WalletApplyParams): Promise<WalletApplyResult> {
@@ -152,7 +162,16 @@ export class WalletService {
   }
 
   private toApplyResult(
-    row: MongoEntity<WalletTransaction> | { _id: unknown; currency: WalletCurrency; direction: WalletTrxnDirection; amount: number; balanceBefore: number; balanceAfter: number },
+    row:
+      | MongoEntity<WalletTransaction>
+      | {
+          _id: unknown;
+          currency: WalletCurrency;
+          direction: WalletTrxnDirection;
+          amount: number;
+          balanceBefore: number;
+          balanceAfter: number;
+        },
     idempotentReplay: boolean,
   ): WalletApplyResult {
     return {

@@ -20,7 +20,7 @@ async function transformDto<T>(
 }
 
 const validLoginPayload = {
-  email: 'admin@example.com',
+  username: 'admin@example.com',
   password: 'SecurePass123!',
 };
 
@@ -29,13 +29,13 @@ describe('EmailLoginDto', () => {
     const result = await transformDto(EmailLoginDto, validLoginPayload);
 
     expect(result).toEqual({
-      email: 'admin@example.com',
+      username: 'admin@example.com',
       password: 'SecurePass123!',
     });
   });
 
   describe('required fields', () => {
-    it.each(['email', 'password'] as const)(
+    it.each(['username', 'password'] as const)(
       'rejects when %s is missing',
       async (field) => {
         const payload = { ...validLoginPayload };
@@ -47,11 +47,11 @@ describe('EmailLoginDto', () => {
       },
     );
 
-    it('rejects when email is empty string', async () => {
+    it('rejects when username is empty string', async () => {
       await expect(
         transformDto(EmailLoginDto, {
           ...validLoginPayload,
-          email: '',
+          username: '',
         }),
       ).rejects.toBeInstanceOf(BadRequestException);
     });
@@ -67,20 +67,20 @@ describe('EmailLoginDto', () => {
   });
 
   describe('wrong types / formats', () => {
-    it('rejects invalid email format', async () => {
+    it('accepts a username that is not an email (ADM-01, 2026-10-22)', async () => {
       await expect(
         transformDto(EmailLoginDto, {
           ...validLoginPayload,
-          email: 'not-an-email',
+          username: 'bilkesh.ops',
         }),
-      ).rejects.toBeInstanceOf(BadRequestException);
+      ).resolves.toMatchObject({ username: 'bilkesh.ops' });
     });
 
-    it('rejects non-string email', async () => {
+    it('rejects non-string username', async () => {
       await expect(
         transformDto(EmailLoginDto, {
           ...validLoginPayload,
-          email: 123,
+          username: 123,
         }),
       ).rejects.toBeInstanceOf(BadRequestException);
     });

@@ -111,7 +111,8 @@ export const removeTestPhone = (id: string) =>
 export const fetchGuardrails = () =>
   api.get(`/admin/push-notification/guardrails`);
 
-export const setKillSwitch = (data: { enabled: boolean; reason: string }) =>
+/** Every flip re-asks the password (decision 2026-10-22). */
+export const setKillSwitch = (data: { enabled: boolean; reason: string; password: string }) =>
   api.post(`/admin/push-notification/killswitch`, data);
 
 export const updateGuardrails = (data: {

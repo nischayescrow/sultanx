@@ -8,8 +8,6 @@ import Users from "../pages/Users";
 import GameMode from "../pages/GameMode";
 import PlayerLevel from "../pages/PlayerLevel";
 import Car from "../pages/Car";
-import ClientConfig from "../pages/ClientConfig";
-import DailyReward from "../pages/DailyRewards";
 import FeedbackQuestion from "../pages/FeedbackQuestion";
 import UserFeedback from "../pages/UserFeedback";
 import GameData from "../pages/GameData";
@@ -18,10 +16,7 @@ import Achievement from "../pages/Achievement";
 import AssetData from "../pages/AssetData";
 import CustomRoom from "../pages/CustomRoom";
 import Store from "../pages/Store";
-import ScoreConfig from "../pages/ScoreConfig";
-import RankConfig from "../pages/RankConfig";
 import Challenge from "../pages/Challenge";
-import CarGrabConfig from "../pages/CarGrabConfig";
 import Mission from "../pages/Mission";
 import Crew from "../pages/Crew";
 import CrewConfig from "../pages/CrewConfig";
@@ -39,13 +34,11 @@ import NotificationSegments from "../pages/NotificationSegments";
 import NotificationTemplates from "../pages/NotificationTemplates";
 import NotificationTest from "../pages/NotificationTest";
 import PushNotification from "../pages/PushNotification";
-import Season from "../pages/Season";
 import PlateAuction from "../pages/PlateAuction";
 import PlateLease from "../pages/PlateLease";
 import AuditLog from "../pages/AuditLog";
 import LobbyConfig from "../pages/LobbyConfig";
 import MaintenanceVersion from "../pages/MaintenanceVersion";
-import FeatureFlags from "../pages/FeatureFlags";
 import Prosperity from "../pages/Prosperity";
 import ScoringConstants from "../pages/ScoringConstants";
 import RankSeasonRules from "../pages/RankSeasonRules";
@@ -53,6 +46,8 @@ import SeasonCalendar from "../pages/SeasonCalendar";
 import DailyRewardCalendar from "../pages/DailyRewardCalendar";
 import PlayerLookup from "../pages/PlayerLookup";
 import AntiCheatQueue from "../pages/AntiCheatQueue";
+import Economy from "../pages/Economy";
+import Staff from "../pages/Staff";
 import type { ReactNode } from "react";
 
 /** A page inside the dashboard shell. */
@@ -243,22 +238,6 @@ const AppRouter = createBrowserRouter([
         ),
       },
       {
-        path: "/client-config",
-        element: (
-          <DashboardLayout>
-            <ClientConfig />
-          </DashboardLayout>
-        ),
-      },
-      {
-        path: "/daily-reward",
-        element: (
-          <DashboardLayout>
-            <DailyReward />
-          </DashboardLayout>
-        ),
-      },
-      {
         path: "/feedback-question",
         element: (
           <DashboardLayout>
@@ -299,34 +278,10 @@ const AppRouter = createBrowserRouter([
         ),
       },
       {
-        path: "/score-config",
-        element: (
-          <DashboardLayout>
-            <ScoreConfig />
-          </DashboardLayout>
-        ),
-      },
-      {
-        path: "/rank-config",
-        element: (
-          <DashboardLayout>
-            <RankConfig />
-          </DashboardLayout>
-        ),
-      },
-      {
         path: "/challenges",
         element: (
           <DashboardLayout>
             <Challenge />
-          </DashboardLayout>
-        ),
-      },
-      {
-        path: "/car-grab-config",
-        element: (
-          <DashboardLayout>
-            <CarGrabConfig />
           </DashboardLayout>
         ),
       },
@@ -363,14 +318,6 @@ const AppRouter = createBrowserRouter([
         ),
       },
       {
-        path: "/seasons",
-        element: (
-          <DashboardLayout>
-            <Season />
-          </DashboardLayout>
-        ),
-      },
-      {
         path: "/plate-auction",
         element: (
           <DashboardLayout>
@@ -388,7 +335,6 @@ const AppRouter = createBrowserRouter([
       },
       dashboardRoute("/lobby-config", <LobbyConfig />),
       dashboardRoute("/maintenance-version", <MaintenanceVersion />),
-      dashboardRoute("/feature-flags", <FeatureFlags />),
       dashboardRoute("/prosperity", <Prosperity />),
       dashboardRoute("/scoring-constants", <ScoringConstants />),
       dashboardRoute("/rank-season-rules", <RankSeasonRules />),
@@ -396,6 +342,8 @@ const AppRouter = createBrowserRouter([
       dashboardRoute("/daily-reward-calendar", <DailyRewardCalendar />),
       dashboardRoute("/player-lookup", <PlayerLookup />),
       dashboardRoute("/anti-cheat", <AntiCheatQueue />),
+      dashboardRoute("/economy", <Economy />),
+      dashboardRoute("/staff", <Staff />),
       {
         path: "/audit",
         element: (

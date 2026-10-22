@@ -89,7 +89,7 @@ const Dashboard = () => {
                 <tr className="text-left text-slate-500">
                   <th className="py-1">Setting</th>
                   <th className="py-1">Version</th>
-                  <th className="py-1">Live since</th>
+                  <th className="py-1">Drafts</th>
                   <th className="py-1">Edited by</th>
                 </tr>
               </thead>
@@ -101,12 +101,11 @@ const Dashboard = () => {
                       <span className="text-slate-500"> · {item.description}</span>
                     </td>
                     <td className="py-1.5">v{item.activeVersion}</td>
-                    <td className="py-1.5">{formatPushDate(item.activatedAt)}</td>
+                    <td className="py-1.5">{item.drafts || "—"}</td>
                     <td className="py-1.5">
-                      {item.readOnly ? (
-                        <Chip size="small" label="Game server" variant="outlined" />
-                      ) : (
-                        item.editors.join(", ")
+                      {item.editors.join(", ")}
+                      {item.approvalRules && (
+                        <Chip size="small" label="LEAD approves" variant="outlined" sx={{ ml: 1 }} />
                       )}
                     </td>
                   </tr>

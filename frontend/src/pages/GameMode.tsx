@@ -1,4 +1,3 @@
-import MenuItem from "@mui/material/MenuItem";
 import toast from "react-hot-toast";
 import { LuRefreshCcw } from "react-icons/lu";
 import { DataGrid, type GridColDef } from "@mui/x-data-grid";
@@ -13,9 +12,6 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import CircularProgress from "@mui/material/CircularProgress";
 import MyDialog from "../components/ui/MyDialog";
 import ActionButtons from "../components/ui/ActionButtons";
-import InputLabel from "@mui/material/InputLabel";
-import FormControl from "@mui/material/FormControl";
-import Select from "@mui/material/Select";
 
 import {
   editMode,
@@ -281,7 +277,6 @@ const GameMode = () => {
         name: data.name,
         purpose: data.purpose,
         map: data.map,
-        status: data.status,
       });
       if (editUserRes.status === 200) {
         toast.success(editUserRes.data.message);
@@ -584,46 +579,11 @@ const GameMode = () => {
                 />
               </div>
 
-              {/* Status */}
-              <div className="mb-3">
-                <Controller
-                  name="status"
-                  control={editModeControl}
-                  render={({ field: { onChange, value, name } }) => (
-                    <FormControl fullWidth>
-                      <InputLabel id="mode-status-select-label">
-                        Mode Status
-                      </InputLabel>
-                      <Select
-                        name={name}
-                        labelId="mode-status-select-label"
-                        id="mode-status-select"
-                        value={value}
-                        label="Mode Status"
-                        onChange={onChange}
-                        disabled={adding}
-                      >
-                        <MenuItem value={0}>
-                          <p className="text-slate-500 font-semibold">
-                            Not Active
-                          </p>
-                        </MenuItem>
-                        <MenuItem value={1}>
-                          <p className="text-green-600 font-semibold">Active</p>
-                        </MenuItem>
-                        <MenuItem value={2}>
-                          <p className="text-red-600 font-semibold">Deleted</p>
-                        </MenuItem>
-                      </Select>
-                      <p className="min-h-5 text-sm text-red-600">
-                        {editModeError.status
-                          ? editModeError.status.message
-                          : ""}
-                      </p>
-                    </FormControl>
-                  )}
-                />
-              </div>
+              {/* On/off lives in Lobby Config (DriftGame `lobby` key), not here (MF1). */}
+              <p className="mb-3 text-sm text-slate-500">
+                Turn modes on or off in Lobby Config. This page only edits names and
+                descriptions.
+              </p>
 
               <div className="mb-7 flex gap-7">
                 <Button

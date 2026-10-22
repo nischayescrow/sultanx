@@ -10,6 +10,8 @@ import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { AuditInterceptor } from './common/interceptors/audit.interceptor';
 import { AuditModule } from './modules/audit/audit.module';
 import { GameConfigModule } from './modules/game-config/game-config.module';
+import { GameApiModule } from './modules/game-api/game-api.module';
+import { StaffModule } from './modules/staff/staff.module';
 import { InboxModule } from './modules/inbox/inbox.module';
 import { AntiCheatModule } from './modules/anti-cheat/anti-cheat.module';
 import { PlayerLookupModule } from './modules/player-lookup/player-lookup.module';
@@ -123,7 +125,9 @@ import { PlateAuctionModule } from './modules/plate-auction/plate-auction.module
     PlateLeaseModule,
     PlateAuctionModule,
     AuditModule,
+    GameApiModule,
     GameConfigModule,
+    StaffModule,
     InboxModule,
     AntiCheatModule,
     PlayerLookupModule,

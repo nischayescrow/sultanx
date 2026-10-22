@@ -224,12 +224,12 @@ describe('UpdateGameModeDto', () => {
   it('accepts multiple partial fields', async () => {
     const result = await transformDto(UpdateGameModeDto, {
       purpose: 'Updated purpose',
-      status: GameModeStatus.NOTACTIVE,
+      map: 'Desert',
     });
 
     expect(result).toEqual({
       purpose: 'Updated purpose',
-      status: GameModeStatus.NOTACTIVE,
+      map: 'Desert',
     });
   });
 
@@ -237,6 +237,8 @@ describe('UpdateGameModeDto', () => {
     ['players', 2],
     ['identity', 'DriftDual'],
     ['sessionTime', 3],
+    // On/off is the `lobby` key in DriftGame (MF1), not this collection.
+    ['status', GameModeStatus.NOTACTIVE],
   ])(
     'rejects %s: ids and design values are fixed (Lobby_Config R2)',
     async (field, value) => {
@@ -249,12 +251,6 @@ describe('UpdateGameModeDto', () => {
   it('still validates provided fields', async () => {
     await expect(
       transformDto(UpdateGameModeDto, { players: 0 }),
-    ).rejects.toBeInstanceOf(BadRequestException);
-  });
-
-  it('rejects invalid enum on partial update', async () => {
-    await expect(
-      transformDto(UpdateGameModeDto, { status: 5 }),
     ).rejects.toBeInstanceOf(BadRequestException);
   });
 

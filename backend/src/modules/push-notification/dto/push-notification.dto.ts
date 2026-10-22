@@ -321,6 +321,11 @@ export class KillSwitchDto {
   @MinLength(1)
   @MaxLength(280)
   reason: string;
+
+  /** Asked again on every flip (decision 2026-10-22, replaces 2FA). */
+  @IsString()
+  @MaxLength(128)
+  password: string;
 }
 
 export class GuardrailCategoriesDto {

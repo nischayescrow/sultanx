@@ -1,7 +1,4 @@
-import {
-  BadRequestException,
-  Injectable,
-} from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { throwNotFoundException } from '@/utils/notFoundException';
 import { InjectModel } from '@nestjs/mongoose';
 import { isValidObjectId, Model, PipelineStage, Types } from 'mongoose';
@@ -15,7 +12,12 @@ import {
   UserDocument,
   UserRole,
 } from '../schemas/user.schema';
-import { PushCountFilter, PushRecipient, UserBrief, UserPayload } from '../types/user.type';
+import {
+  PushCountFilter,
+  PushRecipient,
+  UserBrief,
+  UserPayload,
+} from '../types/user.type';
 
 interface UserListResult {
   data: MongoEntity<User>[];
@@ -55,12 +57,17 @@ export class UserRepository {
     return this.userModel.findOne({ playerId: playerId.trim() }).lean();
   }
 
+  /**
+   * Players only: staff accounts (shared roles 1–7, M26a) are listed on
+   * Staff & roles (ADM-47), not here. Also leaves out the caller.
+   */
   private excludeSelfFilter(excludeUserId?: string): Record<string, unknown> {
+    const players = { role: { $nin: STAFF_ROLES } };
     if (!excludeUserId || !isValidObjectId(excludeUserId)) {
-      return {};
+      return players;
     }
 
-    return { _id: { $ne: new Types.ObjectId(excludeUserId) } };
+    return { ...players, _id: { $ne: new Types.ObjectId(excludeUserId) } };
   }
 
   async findAll(
@@ -71,9 +78,7 @@ export class UserRepository {
     excludeUserId?: string,
   ): Promise<UserListResult> {
     const filter = this.excludeSelfFilter(excludeUserId);
-    const query = this.userModel
-      .find(filter)
-      .sort({ createdAt: -1, _id: -1 });
+    const query = this.userModel.find(filter).sort({ createdAt: -1, _id: -1 });
 
     if (!all) {
       query.limit(limit).skip(page * limit);
@@ -141,10 +146,7 @@ export class UserRepository {
     return users.map((user) => user._id);
   }
 
-  async update(
-    id: string,
-    data: UpdateUserDto,
-  ): Promise<MongoEntity<User>> {
+  async update(id: string, data: UpdateUserDto): Promise<MongoEntity<User>> {
     if (!isValidObjectId(id)) {
       throw new BadRequestException('Invalid user id!');
     }
@@ -188,6 +190,22 @@ export class UserRepository {
       .lean();
 
     return rows.map((row) => String(row._id));
+  }
+
+  /** Staff accounts (shared roles 1–7), newest first (ADM-47). */
+  async findStaff(): Promise<MongoEntity<User>[]> {
+    return this.userModel
+      .find({ role: { $in: STAFF_ROLES } })
+      .sort({ createdAt: -1 })
+      .lean<MongoEntity<User>[]>();
+  }
+
+  /** Sets a staff role; only the `role` field changes (ADM-47). */
+  async setRole(id: string, role: UserRole): Promise<void> {
+    if (!isValidObjectId(id)) {
+      throw new BadRequestException('Invalid user id!');
+    }
+    await this.userModel.updateOne({ _id: id }, { $set: { role } });
   }
 
   async findBriefByIds(ids: string[]): Promise<UserBrief[]> {
@@ -246,7 +264,14 @@ export class UserRepository {
         .find(query, { playerId: 1, firstName: 1, lastName: 1 })
         .sort({ createdAt: -1 })
         .limit(limit)
-        .lean<{ _id: Types.ObjectId; playerId: string; firstName: string | null; lastName: string | null }[]>(),
+        .lean<
+          {
+            _id: Types.ObjectId;
+            playerId: string;
+            firstName: string | null;
+            lastName: string | null;
+          }[]
+        >(),
     ]);
     return {
       count,
@@ -259,10 +284,18 @@ export class UserRepository {
     };
   }
 
-  async listForPush(filter: PushCountFilter & { limit: number }): Promise<UserBrief[]> {
+  async listForPush(
+    filter: PushCountFilter & { limit: number },
+  ): Promise<UserBrief[]> {
     if (filter.userIds && filter.userIds.length === 0) return [];
 
-    const projection = { playerId: 1, firstName: 1, lastName: 1, accStatus: 1, fid: 1 };
+    const projection = {
+      playerId: 1,
+      firstName: 1,
+      lastName: 1,
+      accStatus: 1,
+      fid: 1,
+    };
     const rows = this.needsRelationLookup(filter)
       ? await this.userModel.aggregate<{
           _id: Types.ObjectId;
@@ -310,10 +343,10 @@ export class UserRepository {
           { $project: { playerId: 1, fid: 1 } },
         ])
       : await this.userModel
-      .find(this.pushFilter(filter), { playerId: 1, fid: 1 })
-      .sort({ _id: 1 })
-      .limit(filter.limit)
-      .lean();
+          .find(this.pushFilter(filter), { playerId: 1, fid: 1 })
+          .sort({ _id: 1 })
+          .limit(filter.limit)
+          .lean();
 
     const recipients: PushRecipient[] = [];
     for (const row of rows) {
@@ -416,7 +449,11 @@ export class UserRepository {
   }
 
   private needsRelationLookup(filter: PushCountFilter): boolean {
-    return filter.notInCrew === true || filter.language === Language.ENGLISH || filter.language === Language.ARABIC;
+    return (
+      filter.notInCrew === true ||
+      filter.language === Language.ENGLISH ||
+      filter.language === Language.ARABIC
+    );
   }
 
   private pushPipeline(filter: PushCountFilter): PipelineStage[] {
@@ -437,13 +474,19 @@ export class UserRepository {
       );
     }
 
-    if (filter.language === Language.ENGLISH || filter.language === Language.ARABIC) {
+    if (
+      filter.language === Language.ENGLISH ||
+      filter.language === Language.ARABIC
+    ) {
       stages.push({
         $lookup: {
           from: 'gameSetting',
           localField: '_id',
           foreignField: 'userId',
-          pipeline: [{ $project: { language: '$gameplay.language' } }, { $limit: 1 }],
+          pipeline: [
+            { $project: { language: '$gameplay.language' } },
+            { $limit: 1 },
+          ],
           as: 'setting',
         },
       });
@@ -491,7 +534,7 @@ export class UserRepository {
       return null;
     }
 
-    const balanceAfter = updated[field] as number;
+    const balanceAfter = updated[field];
     return { balanceBefore: balanceAfter - delta, balanceAfter };
   }
 }

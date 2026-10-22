@@ -49,6 +49,13 @@ export class RedisService {
     return await this.redis.del(key);
   }
 
+  /** INCR with a TTL set on the first hit (attempt counters). */
+  async incrWithTtl(key: string, ttlMs: number): Promise<number> {
+    const count = await this.redis.incr(key);
+    if (count === 1) await this.redis.pexpire(key, ttlMs);
+    return count;
+  }
+
   /**
    * Explicit DEL of known en/ar derived caches — avoids SCAN (delPattern).
    * Matches user-backend RedisService.delLangKeys for shared key layout.

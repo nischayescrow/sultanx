@@ -15,6 +15,7 @@ import {
 } from "../game-config.type";
 import type { ConfigFormProps } from "./ConfigKeyEditor";
 import { NumberField, Toggle } from "./fields";
+import ArabicField from "./ArabicField";
 
 const MAX_STEP = 0.05;
 
@@ -40,9 +41,8 @@ const StatementFields = ({
   <div className="grid gap-2 md:grid-cols-2">
     <TextField size="small" multiline minRows={2} label={`${label} (English)`} value={value.en}
       disabled={disabled} onChange={(event) => onChange({ ...value, en: event.target.value })} />
-    <TextField size="small" multiline minRows={2} label={`${label} (Arabic)`} value={value.ar}
-      disabled={disabled} slotProps={{ htmlInput: { dir: "rtl" } }}
-      onChange={(event) => onChange({ ...value, ar: event.target.value })} />
+    <ArabicField label={label} multiline value={value.ar} english={value.en}
+      disabled={disabled} onChange={(ar) => onChange({ ...value, ar })} />
   </div>
 );
 
@@ -50,7 +50,8 @@ const StatementFields = ({
  * Royal Treasury Rate (Lobby_Config › Prosperity Index): the only RC lever.
  * Past changes are fixed; one pending change at a time, within ±5 % of the
  * index in force, from the next season start (or now as an emergency with a
- * disclosure), always with a Treasury Statement in Arabic and English.
+ * disclosure), always with a Treasury Statement (English; Arabic from Phase
+ * 2). Live Ops edits; every change needs LEAD approval (2026-10-22).
  */
 const ProsperityForm = ({ value, onChange, disabled }: ConfigFormProps<ProsperityConfig>) => {
   const [nextSeason, setNextSeason] = useState<string | null | undefined>(undefined);
@@ -73,8 +74,8 @@ const ProsperityForm = ({ value, onChange, disabled }: ConfigFormProps<Prosperit
       index: inForce,
       effective_from: nextSeason ?? new Date().toISOString(),
       emergency: !nextSeason,
-      statement: { en: "", ar: "" },
-      disclosure: nextSeason ? null : { en: "", ar: "" },
+      statement: { en: "", ar: null },
+      disclosure: nextSeason ? null : { en: "", ar: null },
     });
 
   const step = pending ? Math.abs(pending.index - inForce) / inForce : 0;
@@ -127,7 +128,7 @@ const ProsperityForm = ({ value, onChange, disabled }: ConfigFormProps<Prosperit
                     ...pending,
                     emergency: next,
                     effective_from: next ? new Date().toISOString() : (nextSeason ?? pending.effective_from),
-                    disclosure: next ? (pending.disclosure ?? { en: "", ar: "" }) : null,
+                    disclosure: next ? (pending.disclosure ?? { en: "", ar: null }) : null,
                   })
                 }
               />

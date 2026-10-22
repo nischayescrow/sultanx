@@ -2,13 +2,13 @@ import ConfigKeyEditor from "../features/game-config/components/ConfigKeyEditor"
 import SeasonCalendarForm from "../features/game-config/components/SeasonCalendarForm";
 import type { SeasonCalendarConfig } from "../features/game-config/game-config.type";
 
-/** First season month (DriftGame `season_calendar` key). */
+/** ADM-41 Season calendar (DriftGame `season_calendar` key, ADMIN only). */
 const SeasonCalendar = () => (
   <div className="flex-1 flex flex-col p-6">
     <ConfigKeyEditor<SeasonCalendarConfig>
       configKey="season_calendar"
       title="Season Calendar"
-      intro="Ranked seasons are 2 calendar months on the Riyadh clock. Prosperity Index changes start at a season boundary."
+      intro="Seasons on the Riyadh clock, back to back. Rank resets, Battle Pass months and Prosperity Index changes follow these boundaries."
       renderForm={(props) => <SeasonCalendarForm {...props} />}
     />
   </div>

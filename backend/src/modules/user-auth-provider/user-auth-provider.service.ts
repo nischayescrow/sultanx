@@ -54,6 +54,16 @@ export class UserAuthProviderService {
     );
   }
 
+  /** Email sign-in rows of these users (staff list, ADM-47). */
+  async findEmailRowsByUserIds(
+    userIds: string[],
+  ): Promise<MongoEntity<UserAuthProvider>[]> {
+    return this.userAuthProviderRepo.findByUserIdsAndAuthType(
+      userIds,
+      AuthType.EMAIL,
+    );
+  }
+
   async create(createUserAuthProviderDto: CreateUserAuthProviderDto) {
     return await this.userAuthProviderRepo.create(createUserAuthProviderDto);
   }

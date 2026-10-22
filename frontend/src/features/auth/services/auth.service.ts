@@ -14,6 +14,16 @@ export const login = async (data: LoginSchemaType) => {
   }
 };
 
+/** After a password reset: the person's own new password, then the session. */
+export const loginNewPassword = async (challenge: string, newPassword: string) => {
+  try {
+    return await api.post("/admin/auth/login/password", { challenge, newPassword });
+  } catch (error: any) {
+    console.log(error);
+    toast.error(error.response ? error.response.data.message : error.message);
+  }
+};
+
 export const singUp = async (data: EmailSignUpPayloadType) => {
   try {
     const signupRes = await api.post("/admin/auth/signup/email", data);

@@ -1,312 +1,208 @@
-import {
-  BadRequestException,
-  ForbiddenException,
-  forwardRef,
-  Inject,
-  Injectable,
-  Logger,
-  NotFoundException,
-} from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
-import { AuditService } from '@/modules/audit/audit.service';
-import { RedisService } from '@/modules/redis/redis.service';
-import { UserRole } from '@/modules/user/schemas/user.schema';
+import { forwardRef, Inject, Injectable } from '@nestjs/common';
+import { GameApiService } from '@/modules/game-api/game-api.service';
 import { UserService } from '@/modules/user/user.service';
-import {
-  CONFIG_KEYS,
-  CONFIG_REGISTRY,
-  ConfigKey,
-  ConfigPayload,
-  isConfigKey,
-} from './driftgame/config/keys/registry';
-import { checkAbTransition } from './guards/ab.guard';
-import {
-  checkProsperityTransition,
-  nextSeasonStart,
-} from './guards/prosperity.guard';
-import {
-  ConfigEntryRepository,
-  ConfigEntryRow,
-} from './repositories/config-entry.repository';
-import {
-  ConfigActor,
-  ConfigChangedMessage,
-  ConfigVersion,
+import type {
+  ConfigKeySummary,
+  ConfigVersionView,
+  GameClientConfig,
 } from './types/game-config.types';
 
-export const CONFIG_CHANGED_CHANNEL = 'config:changed';
-const redisKey = (key: ConfigKey) => `config:active:${key}`;
 const HISTORY_LIMIT = 50;
 
-/**
- * Keys DriftGame changes through its own services, which also push live
- * socket events to players (MaintenanceService, VersionPolicyService). The
- * admin shows them read-only until DriftGame reacts to `config:changed`
- * for them (docs/driftgame-handoff.md #10).
- */
-const READ_ONLY_KEYS: ReadonlySet<ConfigKey> = new Set([
-  'maintenance',
-  'version_policy',
-]);
+/** Admin action → DriftGame app-status admin route. */
+const APP_STATUS_ACTIONS = {
+  schedule: { method: 'POST', path: '/config/admin/maintenance/schedule' },
+  cancel: { method: 'DELETE', path: '/config/admin/maintenance/schedule' },
+  emergency: { method: 'POST', path: '/config/admin/maintenance/emergency' },
+  end: { method: 'POST', path: '/config/admin/maintenance/end' },
+  versionPolicy: { method: 'PATCH', path: '/config/admin/version-policy' },
+  release: { method: 'POST', path: '/config/admin/version-policy/releases' },
+} as const;
 
-export type StaffActor = ConfigActor & { role?: UserRole };
+export type AppStatusAction = keyof typeof APP_STATUS_ACTIONS;
+
+/** The caller's Bearer token and why they made the change. */
+export interface StaffCall {
+  authorization: string | undefined;
+  reason?: string | null;
+}
 
 /**
- * Admin side of DriftGame's versioned remote config (`config_entries`).
- * Reproduces DriftGame RemoteConfigService's writes exactly:
- * validate (same zod schemas) → guard → draft → retire + activate → audit →
- * DEL `config:active:<key>` → PUBLISH `config:changed` {key, version}.
+ * Admin side of DriftGame's versioned remote config. Every read and write
+ * goes through the game's config admin API (T35, `config/admin/:key`), which
+ * validates, checks the key's editors and LEAD approval, audits, publishes
+ * `config:changed`, bumps the client ETag and pushes maintenance/version
+ * changes to players. Nothing here touches `config_entries` directly.
  */
 @Injectable()
 export class GameConfigService {
-  private readonly logger = new Logger(GameConfigService.name);
-
   constructor(
-    private readonly entries: ConfigEntryRepository,
-    private readonly redis: RedisService,
-    private readonly audit: AuditService,
-    private readonly env: ConfigService,
+    private readonly game: GameApiService,
     @Inject(forwardRef(() => UserService))
     private readonly userService: UserService,
   ) {}
 
   /** Every key with its active version and who may edit it. */
-  async listKeys() {
-    const active = await this.entries.activeVersions();
-    return {
-      data: CONFIG_KEYS.map((key) => {
-        const row = active.get(key);
-        return {
-          key,
-          description: CONFIG_REGISTRY[key].description,
-          editors: this.editorsOf(key),
-          readOnly: READ_ONLY_KEYS.has(key),
-          activeVersion: row?.version ?? 0,
-          activatedAt: row?.activatedAt ?? null,
-        };
-      }),
-    };
+  async listKeys(call: StaffCall) {
+    const keys = await this.summaries(call);
+    return { data: keys.map((k) => this.toSummary(k)) };
   }
 
   /** Active payload plus version history (newest first). */
-  async getKey(key: string) {
-    const k = this.assertKey(key);
-    const [active, rows] = await Promise.all([
-      this.getActive(k),
-      this.entries.listVersions(k, HISTORY_LIMIT),
+  async getKey(key: string, call: StaffCall) {
+    const path = `/config/admin/${encodeURIComponent(key)}`;
+    const [summaries, detail, history] = await Promise.all([
+      this.summaries(call),
+      this.game.get<{
+        data: { active: ConfigVersionView; drafts: ConfigVersionView[] };
+      }>(path, call.authorization),
+      this.game.get<{ data: ConfigVersionView[]; total: number }>(
+        `${path}/history?limit=${HISTORY_LIMIT}`,
+        call.authorization,
+      ),
     ]);
+    const summary = summaries.find((k) => k.key === key);
+    const active = detail.data.active;
     return {
       data: {
-        key: k,
-        description: CONFIG_REGISTRY[k].description,
-        editors: this.editorsOf(k),
-        readOnly: READ_ONLY_KEYS.has(k),
-        active,
-        defaults: CONFIG_REGISTRY[k].defaults,
-        versions: await this.toHistory(rows),
+        ...this.toSummary(summary!),
+        active: { key, version: active.version, payload: active.payload },
+        versions: await this.toHistory(history.data),
       },
     };
   }
 
-  async getVersion(key: string, version: number) {
-    const k = this.assertKey(key);
-    if (version === 0) {
-      return { data: { ...this.defaultVersion(k), status: 'default' } };
-    }
-    const row = await this.entries.findVersion(k, version);
-    if (!row) throw new NotFoundException(`Config ${k} v${version} not found`);
-    const [doc] = await this.toHistory([row]);
-    return { data: { ...doc, payload: row.payload } };
+  async getVersion(key: string, version: number, call: StaffCall) {
+    const res = await this.game.get<{ data: ConfigVersionView }>(
+      `/config/admin/${encodeURIComponent(key)}/versions/${version}`,
+      call.authorization,
+    );
+    const [row] = await this.toHistory([res.data]);
+    return { data: { ...row, payload: res.data.payload } };
+  }
+
+  /** Schema and rule check only; the game writes nothing. */
+  async validate(key: string, payload: unknown, call: StaffCall) {
+    return this.game.post<{ data: unknown }>(
+      `/config/admin/${encodeURIComponent(key)}/validate`,
+      call.authorization,
+      { payload },
+    );
   }
 
   /** Stores a new draft version (not live until activated). */
-  async createDraft(key: string, payload: unknown, actor: StaffActor) {
-    const k = this.assertWritable(key, actor.role);
-    const next = this.validate(k, payload);
-    const current = await this.getActive(k);
-    await this.runGuard(k, next, current.payload);
-
-    const row = await this.entries.insertDraft({
-      key: k,
-      payload: next,
-      createdBy: actor.actorId,
-      reason: actor.reason,
-    });
-    await this.audit.record({
-      target: `config:${k}@v${row.version}`,
-      before: null,
-      after: { status: 'draft', version: row.version, payload: next },
-      reason: actor.reason ?? null,
-    });
+  async createDraft(key: string, payload: unknown, call: StaffCall) {
+    const res = await this.game.post<{ data: ConfigVersionView }>(
+      `/config/admin/${encodeURIComponent(key)}/drafts`,
+      call.authorization,
+      { payload, ...reasonOf(call) },
+    );
     return {
-      message: `Draft v${row.version} saved for ${k}`,
-      data: { key: k, version: row.version, payload: next },
-    };
-  }
-
-  /**
-   * Makes a version live: a draft, or an older retired version (rollback).
-   * Matches already pinned to an older snapshot keep their version.
-   */
-  async activate(key: string, version: number, actor: StaffActor) {
-    const k = this.assertWritable(key, actor.role);
-    const row = await this.entries.findVersion(k, version);
-    if (!row) throw new NotFoundException(`Config ${k} v${version} not found`);
-    const next = this.validate(k, row.payload);
-    const current = await this.getActive(k);
-    if (current.version === version) {
-      return { message: `${k} v${version} is already live` };
-    }
-    await this.runGuard(k, next, current.payload);
-
-    const { previous } = await this.entries.activate({
-      key: k,
-      version,
-      activatedBy: actor.actorId,
-      reason: actor.reason,
-      at: new Date(),
-    });
-
-    await this.audit.record({
-      target: `config:${k}`,
-      before: previous
-        ? { version: previous.version, payload: previous.payload }
-        : null,
-      after: { version, payload: next },
-      reason: actor.reason ?? null,
-    });
-    await this.announce({ key: k, version });
-    return { message: `${k} v${version} is live` };
-  }
-
-  /** Validates with DriftGame's zod schema; 400 with the issues otherwise. */
-  validate<K extends ConfigKey>(key: K, payload: unknown): ConfigPayload<K> {
-    const result = CONFIG_REGISTRY[key].schema.safeParse(payload);
-    if (!result.success) {
-      throw new BadRequestException({
-        message: `Invalid payload for config "${key}"`,
-        code: 'CONFIG_INVALID',
-        issues: result.error.issues.map((issue) => ({
-          path: issue.path.join('.'),
-          message: issue.message,
-        })),
-      });
-    }
-    return result.data as ConfigPayload<K>;
-  }
-
-  /**
-   * Active version straight from Mongo. A stored payload DriftGame would reject
-   * is shown as-is with `invalid: true`, so staff can see and replace it
-   * (DriftGame serves the default in that case).
-   */
-  async getActive<K extends ConfigKey>(
-    key: K,
-  ): Promise<ConfigVersion<K> & { invalid?: boolean }> {
-    const row = await this.entries.findActive(key);
-    if (!row) return this.defaultVersion(key);
-    const result = CONFIG_REGISTRY[key].schema.safeParse(row.payload);
-    if (!result.success) {
-      return {
+      message: `Draft v${res.data.version} saved for ${key}`,
+      data: {
         key,
-        version: row.version,
-        payload: row.payload as ConfigPayload<K>,
-        invalid: true,
-      };
-    }
-    return {
-      key,
-      version: row.version,
-      payload: result.data as ConfigPayload<K>,
+        version: res.data.version,
+        payload: res.data.payload,
+        approvalRequired: res.data.approval_required,
+      },
     };
   }
 
-  private async runGuard<K extends ConfigKey>(
-    key: K,
-    next: ConfigPayload<K>,
-    current: ConfigPayload<K>,
-  ): Promise<void> {
-    const at = new Date();
-    if (key === 'prosperity') {
-      const calendar = await this.getActive('season_calendar');
-      checkProsperityTransition(
-        next as ConfigPayload<'prosperity'>,
-        current as ConfigPayload<'prosperity'>,
-        at,
-        calendar.payload.first_month_key,
-      );
-    } else if (key === 'ab') {
-      checkAbTransition(
-        next as ConfigPayload<'ab'>,
-        this.env.get<string>('SOFT_LAUNCH') === 'true',
-      );
+  /** LEAD (or ADMIN) sign-off on a version (admin decisions 2026-10-22). */
+  async approve(key: string, version: number, call: StaffCall) {
+    await this.game.post(
+      `/config/admin/${encodeURIComponent(key)}/versions/${version}/approve`,
+      call.authorization,
+      reasonOf(call),
+    );
+    return { message: `${key} v${version} approved` };
+  }
+
+  /** Makes a draft live, or an older retired version (rollback). */
+  async activate(key: string, version: number, call: StaffCall) {
+    const path = `/config/admin/${encodeURIComponent(key)}`;
+    const current = await this.game.get<{ data: ConfigVersionView }>(
+      `${path}/versions/${version}`,
+      call.authorization,
+    );
+    if (current.data.status === 'active') {
+      return { message: `${key} v${version} is already live` };
     }
-  }
-
-  /** Start of the next season, for the Prosperity editor. */
-  async prosperityNextStart(): Promise<Date | null> {
-    const calendar = await this.getActive('season_calendar');
-    return nextSeasonStart(calendar.payload.first_month_key, new Date());
-  }
-
-  /** Drops DriftGame's cache and tells every DriftGame replica. */
-  private async announce(message: ConfigChangedMessage): Promise<void> {
-    try {
-      await this.redis.del(redisKey(message.key as ConfigKey));
-      await this.redis.publishRaw(
-        CONFIG_CHANGED_CHANNEL,
-        JSON.stringify(message),
-      );
-    } catch (err) {
-      // DriftGame's Redis copy expires within 5 minutes anyway.
-      this.logger.error(`Config change publish failed: ${String(err)}`);
-    }
-  }
-
-  private editorsOf(key: ConfigKey): string[] {
-    return [
-      'ADMIN',
-      ...CONFIG_REGISTRY[key].editors.map((role) => UserRole[role]),
-    ];
-  }
-
-  private assertKey(key: string): ConfigKey {
-    if (!isConfigKey(key)) {
-      throw new NotFoundException(`Unknown config key "${key}"`);
-    }
-    return key;
-  }
-
-  private assertWritable(key: string, role?: UserRole): ConfigKey {
-    const k = this.assertKey(key);
-    if (READ_ONLY_KEYS.has(k)) {
-      throw new ForbiddenException(
-        `${k} is changed from DriftGame for now, so players get the live update`,
+    if (current.data.status === 'retired') {
+      await this.game.post(`${path}/rollback`, call.authorization, {
+        version,
+        ...reasonOf(call),
+      });
+    } else {
+      await this.game.post(
+        `${path}/versions/${version}/activate`,
+        call.authorization,
+        reasonOf(call),
       );
     }
-    const editors: readonly UserRole[] = CONFIG_REGISTRY[k].editors;
-    if (role !== UserRole.ADMIN && (role == null || !editors.includes(role))) {
-      throw new ForbiddenException(`Your role cannot edit ${k}`);
-    }
-    return k;
+    return { message: `${key} v${version} is live` };
   }
 
-  private defaultVersion<K extends ConfigKey>(key: K): ConfigVersion<K> {
+  /**
+   * ADM-08/09: DriftGame's maintenance and version routes (MV-R14). They
+   * keep the window ids and push `maintenance:status` / `config:changed` to
+   * players; the body goes through as is and DriftGame validates it.
+   */
+  appStatus(call: StaffCall) {
+    return this.game.get('/config/admin/app-status', call.authorization);
+  }
+
+  appStatusAction(
+    action: AppStatusAction,
+    body: Record<string, unknown>,
+    call: StaffCall,
+  ) {
+    const { method, path } = APP_STATUS_ACTIONS[action];
+    if (method === 'PATCH') {
+      return this.game.patch(path, call.authorization, body);
+    }
+    if (method === 'DELETE') {
+      return this.game.delete(path, call.authorization, body);
+    }
+    return this.game.post(path, call.authorization, body);
+  }
+
+  /** Start of the next season (game `/config/client`), for the Prosperity editor. */
+  async prosperityNextStart(): Promise<string | null> {
+    const res = await this.game.get<{ data: GameClientConfig }>(
+      '/config/client',
+      undefined,
+    );
+    const { current_season_id: current, list } = res.data.seasons;
+    return list.find((s) => s.id === current + 1)?.starts_at ?? null;
+  }
+
+  private async summaries(call: StaffCall): Promise<ConfigKeySummary[]> {
+    return (
+      await this.game.get<{ data: ConfigKeySummary[] }>(
+        '/config/admin',
+        call.authorization,
+      )
+    ).data;
+  }
+
+  private toSummary(k: ConfigKeySummary) {
     return {
-      key,
-      version: 0,
-      payload: structuredClone(
-        CONFIG_REGISTRY[key].defaults,
-      ) as ConfigPayload<K>,
+      key: k.key,
+      description: k.description,
+      editors: k.editors,
+      readOnly: false,
+      approvalRules: k.approval_rules,
+      activeVersion: k.active_version,
+      drafts: k.drafts,
     };
   }
 
-  private async toHistory(rows: ConfigEntryRow[]) {
+  /** Game version rows in the admin's shape, with staff names for the ids. */
+  private async toHistory(rows: ConfigVersionView[]) {
     const ids = [
       ...new Set(
-        rows.flatMap((r) =>
-          [r.createdBy, r.activatedBy].map((id) => id && String(id)),
-        ),
+        rows.flatMap((r) => [r.created_by, r.activated_by, r.approved_by]),
       ),
     ].filter((id): id is string => !!id);
     const briefs = ids.length ? await this.userService.findBriefByIds(ids) : [];
@@ -316,17 +212,25 @@ export class GameConfigService {
         [b.firstName, b.lastName].filter(Boolean).join(' ') || b.playerId,
       ]),
     );
-    const nameOf = (id: ConfigEntryRow['createdBy']) =>
-      id ? (names.get(id.toHexString()) ?? 'Unknown') : null;
+    const nameOf = (id: string | null) =>
+      id ? (names.get(id) ?? 'Unknown') : null;
     return rows.map((row) => ({
       version: row.version,
       status: row.status,
       reason: row.reason,
-      createdBy: nameOf(row.createdBy),
-      createdAt: row.createdAt ?? null,
-      activatedBy: nameOf(row.activatedBy),
-      activatedAt: row.activatedAt,
-      retiredAt: row.retiredAt,
+      createdBy: nameOf(row.created_by),
+      createdAt: row.created_at,
+      activatedBy: nameOf(row.activated_by),
+      activatedAt: row.activated_at,
+      retiredAt: row.retired_at,
+      approvedBy: nameOf(row.approved_by),
+      approvedAt: row.approved_at,
+      approvalReason: row.approval_reason,
+      approvalRequired: row.approval_required,
     }));
   }
+}
+
+function reasonOf(call: StaffCall): { reason?: string } {
+  return call.reason ? { reason: call.reason } : {};
 }

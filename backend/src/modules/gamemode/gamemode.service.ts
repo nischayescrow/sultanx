@@ -154,9 +154,7 @@ export class GamemodeService {
 
     const created = await this.gameModeRepo.create(payload);
     await this.invalidateCaches(String(created._id));
-    await this.leaderboardService.seedGameModeLeaderboards(
-      String(created._id),
-    );
+    await this.leaderboardService.seedGameModeLeaderboards(String(created._id));
 
     return {
       message: 'Game mode created successfully',
@@ -194,10 +192,6 @@ export class GamemodeService {
 
     if (updateGameModeDto.map !== undefined) {
       payload.map = updateGameModeDto.map.trim();
-    }
-
-    if (updateGameModeDto.status !== undefined) {
-      payload.status = updateGameModeDto.status;
     }
 
     await this.gameModeRepo.update(gameModeId, payload);

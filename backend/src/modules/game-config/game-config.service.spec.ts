@@ -1,229 +1,152 @@
-import {
-  BadRequestException,
-  ForbiddenException,
-  NotFoundException,
-} from '@nestjs/common';
-import type { ConfigService } from '@nestjs/config';
-import type { AuditService } from '@/modules/audit/audit.service';
-import type { RedisService } from '@/modules/redis/redis.service';
-import { UserRole } from '@/modules/user/schemas/user.schema';
+import { HttpException } from '@nestjs/common';
+import type { GameApiService } from '@/modules/game-api/game-api.service';
 import type { UserService } from '@/modules/user/user.service';
-import { CONFIG_REGISTRY } from './driftgame/config/keys/registry';
 import { GameConfigService } from './game-config.service';
-import type {
-  ConfigEntryRepository,
-  ConfigEntryRow,
-} from './repositories/config-entry.repository';
-import { ConfigEntryStatus } from './types/game-config.types';
+import type { ConfigVersionView } from './types/game-config.types';
 
-/** In-memory stand-in with the repository's contract. */
-class MemoryEntries {
-  rows: ConfigEntryRow[] = [];
+const AUTH = 'Bearer staff-token';
+const call = { authorization: AUTH, reason: 'test' };
 
-  findActive(key: string) {
-    return Promise.resolve(
-      this.rows.find(
-        (r) => r.key === key && r.status === ConfigEntryStatus.ACTIVE,
-      ) ?? null,
-    );
-  }
-  findVersion(key: string, version: number) {
-    return Promise.resolve(
-      this.rows.find((r) => r.key === key && r.version === version) ?? null,
-    );
-  }
-  listVersions(key: string) {
-    return Promise.resolve(
-      this.rows
-        .filter((r) => r.key === key)
-        .sort((a, b) => b.version - a.version),
-    );
-  }
-  activeVersions() {
-    return Promise.resolve(new Map<string, ConfigEntryRow>());
-  }
-  insertDraft(input: {
-    key: string;
-    payload: unknown;
-    reason?: string | null;
-  }) {
-    const version =
-      Math.max(
-        0,
-        ...this.rows.filter((r) => r.key === input.key).map((r) => r.version),
-      ) + 1;
-    const row = {
-      _id: `${input.key}-${version}`,
-      key: input.key,
-      version,
-      status: ConfigEntryStatus.DRAFT,
-      payload: input.payload,
-      reason: input.reason ?? null,
-    } as unknown as ConfigEntryRow;
-    this.rows.push(row);
-    return Promise.resolve(row);
-  }
-  activate(input: { key: string; version: number; at: Date }) {
-    const previous =
-      this.rows.find(
-        (r) => r.key === input.key && r.status === ConfigEntryStatus.ACTIVE,
-      ) ?? null;
-    if (previous) {
-      previous.status = ConfigEntryStatus.RETIRED;
-      previous.retiredAt = input.at;
-    }
-    const current = this.rows.find(
-      (r) => r.key === input.key && r.version === input.version,
-    )!;
-    current.status = ConfigEntryStatus.ACTIVE;
-    current.activatedAt = input.at;
-    return Promise.resolve({ previous: previous && { ...previous }, current });
-  }
-}
-
-const setup = (env: Record<string, string> = {}) => {
-  const entries = new MemoryEntries();
-  const redis = {
-    del: jest.fn(() => Promise.resolve(1)),
-    publishRaw: jest.fn(() => Promise.resolve(1)),
-  };
-  const audit = { record: jest.fn(() => Promise.resolve()) };
-  const users = { findBriefByIds: jest.fn(() => Promise.resolve([])) };
-  const service = new GameConfigService(
-    entries as unknown as ConfigEntryRepository,
-    redis as unknown as RedisService,
-    audit as unknown as AuditService,
-    { get: (k: string) => env[k] } as unknown as ConfigService,
-    users as unknown as UserService,
-  );
-  return { service, entries, redis, audit };
-};
-
-const lobby = (botFill: number) => ({
-  ...structuredClone(CONFIG_REGISTRY.lobby.defaults),
-  bot_fill_wait_s: botFill,
+const version = (over: Partial<ConfigVersionView>): ConfigVersionView => ({
+  key: 'flags',
+  version: 2,
+  status: 'draft',
+  payload: { a: true },
+  created_by: 'u1',
+  created_at: '2026-10-22T08:00:00.000Z',
+  activated_by: null,
+  activated_at: null,
+  retired_at: null,
+  reason: 'test',
+  approved_by: null,
+  approved_at: null,
+  approval_reason: null,
+  approval_required: null,
+  ...over,
 });
 
-const liveOps = { actorId: null, role: UserRole.LIVE_OPS, reason: 'test' };
-
-describe('GameConfigService', () => {
-  it('drafts, activates, audits and tells DriftGame', async () => {
-    const { service, entries, redis, audit } = setup();
-    await service.createDraft('lobby', lobby(20), liveOps);
-    await service.activate('lobby', 1, liveOps);
-    await service.createDraft('lobby', lobby(25), liveOps);
-    await service.activate('lobby', 2, liveOps);
-
-    const active = entries.rows.filter(
-      (r) => r.key === 'lobby' && r.status === ConfigEntryStatus.ACTIVE,
-    );
-    expect(active.map((r) => r.version)).toEqual([2]);
-    expect(entries.rows.find((r) => r.version === 1)?.status).toBe(
-      ConfigEntryStatus.RETIRED,
-    );
-    expect(audit.record).toHaveBeenCalledTimes(4);
-    expect(audit.record).toHaveBeenLastCalledWith(
-      expect.objectContaining({
-        target: 'config:lobby',
-        before: expect.objectContaining({ version: 1 }) as unknown,
-        after: expect.objectContaining({ version: 2 }) as unknown,
-        reason: 'test',
-      }),
-    );
-    expect(redis.del).toHaveBeenLastCalledWith('config:active:lobby');
-    expect(redis.publishRaw).toHaveBeenLastCalledWith(
-      'config:changed',
-      '{"key":"lobby","version":2}',
-    );
-  });
-
-  it('rolls back by activating an older version', async () => {
-    const { service, entries } = setup();
-    await service.createDraft('lobby', lobby(20), liveOps);
-    await service.activate('lobby', 1, liveOps);
-    await service.createDraft('lobby', lobby(25), liveOps);
-    await service.activate('lobby', 2, liveOps);
-    await service.activate('lobby', 1, liveOps);
-    expect(
-      entries.rows.find((r) => r.status === ConfigEntryStatus.ACTIVE)?.version,
-    ).toBe(1);
-  });
-
-  it('rejects payloads DriftGame would reject', async () => {
-    const { service } = setup();
-    await expect(
-      service.createDraft('lobby', { ...lobby(20), scoring: {} }, liveOps),
-    ).rejects.toThrow(BadRequestException);
-    await expect(
-      service.createDraft('lobby', lobby(-1), liveOps),
-    ).rejects.toThrow(BadRequestException);
-  });
-
-  it('enforces DriftGame editors per key', async () => {
-    const { service } = setup();
-    await expect(
-      service.createDraft('scoring', CONFIG_REGISTRY.scoring.defaults, liveOps),
-    ).rejects.toThrow(ForbiddenException);
-    await expect(
-      service.createDraft('lobby', lobby(20), {
-        role: UserRole.SUPPORT,
-      }),
-    ).rejects.toThrow(ForbiddenException);
-    await expect(
-      service.createDraft('scoring', CONFIG_REGISTRY.scoring.defaults, {
-        role: UserRole.DESIGN,
-      }),
-    ).resolves.toMatchObject({ data: { version: 1 } });
-    await expect(
-      service.createDraft('ab', CONFIG_REGISTRY.ab.defaults, {
-        role: UserRole.ADMIN,
-      }),
-    ).resolves.toBeDefined();
-  });
-
-  it('keeps maintenance and version policy read-only', async () => {
-    const { service } = setup();
-    await expect(
-      service.createDraft('maintenance', CONFIG_REGISTRY.maintenance.defaults, {
-        role: UserRole.ADMIN,
-      }),
-    ).rejects.toThrow(ForbiddenException);
-  });
-
-  it('applies the Prosperity step limit', async () => {
-    const { service } = setup();
-    const statement = { en: 'Treasury update', ar: 'تحديث الخزينة' };
-    const payload = (index: number) => ({
-      ...structuredClone(CONFIG_REGISTRY.prosperity.defaults),
-      changes: [
-        {
-          index,
-          effective_from: new Date().toISOString(),
-          emergency: true,
-          statement,
-          disclosure: statement,
+function setup(versions: Record<number, ConfigVersionView> = {}) {
+  const get = jest.fn(async (path: string, auth?: string) => {
+    expect(auth).toBe(path === '/config/client' ? undefined : AUTH);
+    if (path === '/config/admin') {
+      return {
+        data: [
+          {
+            key: 'flags',
+            description: 'Client feature flags',
+            editors: ['ADMIN', 'LIVE_OPS'],
+            approval_rules: false,
+            active_version: 1,
+            drafts: 1,
+          },
+        ],
+      };
+    }
+    const m = path.match(/\/versions\/(\d+)$/);
+    if (m) return { data: versions[Number(m[1])] };
+    if (path.endsWith('/history?limit=50')) {
+      return { data: Object.values(versions), total: 1 };
+    }
+    if (path === '/config/client') {
+      return {
+        data: {
+          seasons: {
+            current_season_id: 1,
+            list: [
+              { id: 1, starts_at: '2026-11-30T21:00:00.000Z', ends_at: 'x' },
+              { id: 2, starts_at: '2026-12-31T21:00:00.000Z', ends_at: 'y' },
+            ],
+          },
         },
-      ],
+      };
+    }
+    return { data: { active: version({ status: 'active', version: 1 }) } };
+  });
+  const post = jest.fn(async (path: string) => ({
+    data: version({ key: 'flags', version: 3 }),
+    path,
+  }));
+  const game = { get, post } as unknown as GameApiService;
+  const users = {
+    findBriefByIds: jest.fn(async () => [
+      { id: 'u1', firstName: 'Bilkesh', lastName: '', playerId: '1' },
+    ]),
+  } as unknown as UserService;
+  return { service: new GameConfigService(game, users), get, post };
+}
+
+describe('GameConfigService (admin → DriftGame T35)', () => {
+  it('lists keys and history with staff names, forwarding the caller token', async () => {
+    const { service } = setup({ 2: version({}) });
+    const keys = await service.listKeys(call);
+    expect(keys.data[0]).toMatchObject({
+      key: 'flags',
+      editors: ['ADMIN', 'LIVE_OPS'],
+      activeVersion: 1,
+      readOnly: false,
     });
-    await expect(
-      service.createDraft('prosperity', payload(1.1), {
-        role: UserRole.DESIGN,
-      }),
-    ).rejects.toMatchObject({
-      response: { code: 'PROSPERITY_STEP_TOO_LARGE' },
+    const detail = await service.getKey('flags', call);
+    expect(detail.data.versions[0]).toMatchObject({
+      version: 2,
+      createdBy: 'Bilkesh',
+      approvalRequired: null,
     });
-    await expect(
-      service.createDraft('prosperity', payload(1.05), {
-        role: UserRole.DESIGN,
-      }),
-    ).resolves.toBeDefined();
   });
 
-  it('404s unknown keys and versions', async () => {
+  it('drafts and approves through the game API', async () => {
+    const { service, post } = setup();
+    const draft = await service.createDraft('flags', { a: true }, call);
+    expect(draft.data.version).toBe(3);
+    expect(post).toHaveBeenCalledWith('/config/admin/flags/drafts', AUTH, {
+      payload: { a: true },
+      reason: 'test',
+    });
+    await service.approve('rank', 4, call);
+    expect(post).toHaveBeenLastCalledWith(
+      '/config/admin/rank/versions/4/approve',
+      AUTH,
+      { reason: 'test' },
+    );
+  });
+
+  it('activates a draft, rolls back a retired version, skips the live one', async () => {
+    const { service, post } = setup({
+      2: version({ status: 'draft' }),
+      1: version({ version: 1, status: 'retired' }),
+      5: version({ version: 5, status: 'active' }),
+    });
+    await service.activate('flags', 2, call);
+    expect(post).toHaveBeenLastCalledWith(
+      '/config/admin/flags/versions/2/activate',
+      AUTH,
+      { reason: 'test' },
+    );
+    await service.activate('flags', 1, call);
+    expect(post).toHaveBeenLastCalledWith('/config/admin/flags/rollback', AUTH, {
+      version: 1,
+      reason: 'test',
+    });
+    post.mockClear();
+    await expect(service.activate('flags', 5, call)).resolves.toMatchObject({
+      message: 'flags v5 is already live',
+    });
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  it('passes a game refusal through unchanged (e.g. 409 approval required)', async () => {
+    const { service, post } = setup({ 2: version({}) });
+    post.mockRejectedValueOnce(
+      new HttpException({ code: 'CONFIG_APPROVAL_REQUIRED' }, 409),
+    );
+    await expect(service.activate('rank', 2, call)).rejects.toMatchObject({
+      status: 409,
+    });
+  });
+
+  it('reads the next season start from the game client config', async () => {
     const { service } = setup();
-    await expect(service.getKey('nope')).rejects.toThrow(NotFoundException);
-    await expect(service.activate('lobby', 9, liveOps)).rejects.toThrow(
-      NotFoundException,
+    await expect(service.prosperityNextStart()).resolves.toBe(
+      '2026-12-31T21:00:00.000Z',
     );
   });
 });

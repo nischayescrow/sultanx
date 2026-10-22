@@ -59,7 +59,15 @@ const MATRIX: Record<number, Grants> = {
   },
   [UserRole.MARKETING]: { dashboard: 'read', notifications: 'write' },
   [UserRole.VIEWER]: { dashboard: 'read', notifications: 'read' },
-  [UserRole.LEAD]: { dashboard: 'read', notifications: 'write' },
+  // LEAD (Live Ops manager) reads config and approves (admin decisions 2026-10-22).
+  [UserRole.LEAD]: {
+    dashboard: 'read',
+    liveops: 'read',
+    design: 'read',
+    progression: 'read',
+    notifications: 'write',
+    audit: 'read',
+  },
   [UserRole.SUPPORT]: { dashboard: 'read', players: 'write', social: 'write' },
 };
 

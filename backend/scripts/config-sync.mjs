@@ -1,6 +1,7 @@
-// Keeps the admin's copy of DriftGame's remote-config key schemas identical
-// to DriftGame. The admin writes the same `config_entries` documents, so it
-// must validate with exactly the same zod schemas.
+// Keeps the admin's copies of a few DriftGame types identical to DriftGame:
+// the clock helpers, the game mode codes and the inbox schema. Config keys are
+// not copied any more: the admin edits them through DriftGame's config admin
+// API (T35), which validates them (MF1).
 //
 //   npm run config:check-sync   fails if any copy differs from DriftGame
 //   npm run config:sync         copies the files again
@@ -19,25 +20,7 @@ const driftSrc = resolve(
 );
 const outDir = join(adminSrc, 'modules', 'game-config', 'driftgame');
 
-const KEYS = [
-  'ab',
-  'club',
-  'daily-reward',
-  'flags',
-  'lobby',
-  'maintenance',
-  'prosperity',
-  'rank',
-  'scoring',
-  'season-calendar',
-  'version-policy',
-];
-
 const FILES = [
-  ...KEYS.map((k) => `modules/config/keys/${k}.schema.ts`),
-  'modules/config/keys/registry.ts',
-  'modules/scoring/scoring.types.ts',
-  'modules/scoring/constants.v1.ts',
   'modules/clock/clock.util.ts',
   'modules/gamemode/types/game-mode-code.ts',
   'modules/inbox/types/inbox.types.ts',
@@ -66,7 +49,7 @@ function render(file) {
   return HEADER.replace('%s', file) + text;
 }
 
-/** Both apps must agree on the AssetType values the daily_reward schema uses. */
+/** Both apps must agree on the AssetType values (asset data, daily reward items). */
 function assetTypeBlock(path) {
   const text = normalize(readFileSync(path, 'utf8'));
   const match = text.match(/export enum AssetType \{[\s\S]*?\n\}/);
@@ -111,7 +94,7 @@ if (write) {
   }
   writeFileSync(
     join(outDir, 'SOURCE.md'),
-    `# DriftGame config schemas\n\nCopied from DriftGame commit \`${commit}\` by \`npm run config:sync\`.\n` +
+    `# DriftGame types\n\nCopied from DriftGame commit \`${commit}\` by \`npm run config:sync\`.\n` +
       'Files here are generated. Change them in DriftGame, then run the sync again.\n',
   );
   console.log(`Copied ${FILES.length} files from DriftGame ${commit}.`);

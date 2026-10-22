@@ -5,6 +5,7 @@ import TextField from "@mui/material/TextField";
 import type { LobbyConfig, LobbyModes, LocalizedText } from "../game-config.type";
 import type { ConfigFormProps } from "./ConfigKeyEditor";
 import { NumberField, Toggle } from "./fields";
+import ArabicField from "./ArabicField";
 
 type ModeKey = keyof LobbyModes;
 
@@ -24,14 +25,16 @@ type AnyMode = Partial<{
   auto_enabled: boolean;
   custom_enabled: boolean;
   ranked_enabled: boolean;
-  queue_timeout_s: number | null;
+  bot_fill_wait_s: number;
   mmr_band: number | null;
   new_player_pool_matches: number;
 }> & { when_off: "hidden" | "locked"; message: LocalizedText | null };
 
 /**
- * Lobby Config (Lobby_Config Rules, Per-Mode Settings): mode availability and
- * operational knobs. Scoring, rewards and player counts are not here (R2).
+ * ADM-03 Modes (Lobby_Config Rules, Per-Mode Settings): mode availability and
+ * operational knobs, incl. the bot-fill wait per mode. The queue never times
+ * out (LC-R1). Turning a ranked switch on needs LEAD approval. Scoring,
+ * rewards and player counts are not here (R2).
  */
 const LobbyForm = ({ value, onChange, disabled }: ConfigFormProps<LobbyConfig>) => {
   const setMode = (key: ModeKey, patch: Partial<AnyMode>) =>
@@ -75,16 +78,17 @@ const LobbyForm = ({ value, onChange, disabled }: ConfigFormProps<LobbyConfig>) 
                     onChange={(next) => setMode(key, { custom_enabled: next })} />
                 )}
                 {has("ranked_enabled") && (
-                  <Toggle label="Ranked" checked={!!mode.ranked_enabled} disabled={disabled}
+                  <Toggle label="Ranked (LEAD approves)" checked={!!mode.ranked_enabled}
+                    disabled={disabled}
                     onChange={(next) => setMode(key, { ranked_enabled: next })} />
                 )}
               </div>
               <div className="flex flex-wrap gap-3">
-                {has("queue_timeout_s") && (
-                  <NumberField label="Queue timeout (s)" nullable min={5} max={600}
-                    value={mode.queue_timeout_s ?? null} disabled={disabled}
-                    helper="Empty = never times out"
-                    onChange={(next) => setMode(key, { queue_timeout_s: next })} />
+                {has("bot_fill_wait_s") && (
+                  <NumberField label="Bot-fill wait (s)" min={0} max={300}
+                    value={mode.bot_fill_wait_s ?? 30} disabled={disabled}
+                    helper="Auto queue wait before bots fill (default 30)"
+                    onChange={(next) => setMode(key, { bot_fill_wait_s: next ?? 30 })} />
                 )}
                 {has("mmr_band") && (
                   <NumberField label="MMR band width" nullable min={0} max={10000}
@@ -108,7 +112,7 @@ const LobbyForm = ({ value, onChange, disabled }: ConfigFormProps<LobbyConfig>) 
                 <Toggle label="Message when off" checked={!!mode.message} disabled={disabled}
                   onChange={(next) =>
                     setMode(key, {
-                      message: next ? { en: "Temporarily unavailable", ar: "غير متاح مؤقتًا" } : null,
+                      message: next ? { en: "Temporarily unavailable", ar: null } : null,
                     })} />
               </div>
               {mode.message && (
@@ -117,10 +121,9 @@ const LobbyForm = ({ value, onChange, disabled }: ConfigFormProps<LobbyConfig>) 
                     disabled={disabled} slotProps={{ htmlInput: { maxLength: 200 } }}
                     onChange={(event) =>
                       setMode(key, { message: { ...mode.message!, en: event.target.value } })} />
-                  <TextField size="small" label="Message (Arabic)" value={mode.message.ar}
-                    disabled={disabled} slotProps={{ htmlInput: { maxLength: 200, dir: "rtl" } }}
-                    onChange={(event) =>
-                      setMode(key, { message: { ...mode.message!, ar: event.target.value } })} />
+                  <ArabicField label="Message" value={mode.message.ar} english={mode.message.en}
+                    disabled={disabled} maxLength={200}
+                    onChange={(ar) => setMode(key, { message: { ...mode.message!, ar } })} />
                 </div>
               )}
             </Paper>
@@ -143,12 +146,6 @@ const LobbyForm = ({ value, onChange, disabled }: ConfigFormProps<LobbyConfig>) 
         </div>
       </Paper>
 
-      <Paper variant="outlined" className="p-3 flex flex-col gap-2">
-        <p className="font-semibold">Matchmaking</p>
-        <NumberField label="Bot-fill wait (s)" min={0} max={300} value={value.bot_fill_wait_s}
-          disabled={disabled} helper="Ranked queue wait before bots fill (default 30)"
-          width={260} onChange={(next) => onChange({ ...value, bot_fill_wait_s: next ?? 30 })} />
-      </Paper>
     </div>
   );
 };

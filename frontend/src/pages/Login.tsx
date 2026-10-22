@@ -10,7 +10,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import InputAdornment from "@mui/material/InputAdornment";
 import { IoEye, IoEyeOff } from "react-icons/io5";
 import { useState } from "react";
-import { login } from "../features/auth/services/auth.service";
+import { login, loginNewPassword } from "../features/auth/services/auth.service";
 import { useDispatch } from "react-redux";
 import { mapAuthSessionUser, setUser } from "../features/user/user.slice";
 import toast from "react-hot-toast";
@@ -19,10 +19,16 @@ import {
   stopLoading,
 } from "../components/common/loader/loader.slice";
 
+/** After an ADM-47 password reset the session starts once a new password is set. */
+type PasswordStep = { password_change: true; challenge: string };
+
 const Login = () => {
   const dispatch = useDispatch();
   const navigate = useNavigate();
   const [loginPassEye, setLoginPassEye] = useState(true);
+  const [step, setStep] = useState<PasswordStep | null>(null);
+  const [newPassword, setNewPassword] = useState("");
+  const [repeat, setRepeat] = useState("");
   let {
     control,
     handleSubmit,
@@ -30,7 +36,7 @@ const Login = () => {
   } = useForm<LoginSchemaType>({
     resolver: zodResolver(LoginSchema),
     defaultValues: {
-      email: import.meta.env.VITE_DEFAULT_ADMIN_EMAIL!,
+      username: import.meta.env.VITE_DEFAULT_ADMIN_EMAIL!,
       password: import.meta.env.VITE_DEFAULT_ADMIN_PASSWORD!,
     },
   });
@@ -40,16 +46,33 @@ const Login = () => {
     const loginRes = await login(data);
     setTimeout(() => dispatch(stopLoading()), 500);
 
-    if (loginRes && loginRes.status === 200) {
-      dispatch(
-        setUser({
-          access_token: loginRes.data.access_token,
-          data: mapAuthSessionUser(loginRes.data.data),
-        }),
-      );
-      toast.success(loginRes.data?.message);
-      navigate("/dashboard");
+    if (loginRes && loginRes.status === 200 && loginRes.data?.password_change) {
+      setNewPassword("");
+      setRepeat("");
+      setStep(loginRes.data as PasswordStep);
+    } else if (loginRes && loginRes.status === 200) {
+      signedIn(loginRes.data);
     }
+  };
+
+  const signedIn = (data: { access_token: string; data: unknown; message?: string }) => {
+    dispatch(
+      setUser({
+        access_token: data.access_token,
+        data: mapAuthSessionUser(data.data as Parameters<typeof mapAuthSessionUser>[0]),
+      }),
+    );
+    toast.success(data.message ?? "Signed in");
+    navigate("/dashboard");
+  };
+
+  const handleNewPassword = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!step) return;
+    dispatch(startLoading());
+    const res = await loginNewPassword(step.challenge, newPassword);
+    setTimeout(() => dispatch(stopLoading()), 500);
+    if (res && res.status === 200) signedIn(res.data);
   };
 
   const handleLoginEye = () => {
@@ -63,6 +86,31 @@ const Login = () => {
           <p className="text-4xl font-bold text-white">DriftKing</p>
           <p className="text-xl text-white">Admin Panel</p>
         </div>
+        {step ? (
+          <form className="p-7 bg-white rounded-sm shadow-md flex flex-col gap-4"
+            onSubmit={(event) => void handleNewPassword(event)}>
+            <div className="flex flex-col items-center gap-y-1">
+              <p className="text-lg font-semibold text-blue-800">Set a new password</p>
+              <p className="font-medium text-slate-500 text-center">
+                Your password was reset. Choose your own to continue.
+              </p>
+            </div>
+            <TextField fullWidth size="small" type="password" label="New password" value={newPassword}
+              autoFocus helperText="At least 10 characters"
+              slotProps={{ htmlInput: { autoComplete: "new-password" } }}
+              onChange={(event) => setNewPassword(event.target.value)} />
+            <TextField fullWidth size="small" type="password" label="Repeat new password" value={repeat}
+              error={!!repeat && repeat !== newPassword}
+              helperText={repeat && repeat !== newPassword ? "The passwords differ" : " "}
+              slotProps={{ htmlInput: { autoComplete: "new-password" } }}
+              onChange={(event) => setRepeat(event.target.value)} />
+            <Button fullWidth type="submit" variant="contained"
+              disabled={newPassword.length < 10 || repeat !== newPassword}>
+              Save and sign in
+            </Button>
+            <Button fullWidth onClick={() => setStep(null)}>Back</Button>
+          </form>
+        ) : (
         <form
           className=" p-7 bg-white rounded-sm shadow-md"
           onSubmit={handleSubmit(handleLogin)}
@@ -74,10 +122,10 @@ const Login = () => {
             </p>
           </div>
 
-          {/* Email */}
+          {/* Username */}
           <div className="mb-3">
             <Controller
-              name="email"
+              name="username"
               control={control}
               render={({ field: { onChange, value, name } }) => (
                 <>
@@ -85,14 +133,14 @@ const Login = () => {
                     type="text"
                     fullWidth
                     size="small"
-                    label="Email"
+                    label="Username"
                     variant="outlined"
                     name={name}
                     value={value}
                     onChange={onChange}
                   />
                   <p className="min-h-5 text-sm text-red-600">
-                    {errors.email ? errors.email.message : ""}
+                    {errors.username ? errors.username.message : ""}
                   </p>
                 </>
               )}
@@ -162,6 +210,7 @@ const Login = () => {
             </NavLink>
           </p> */}
         </form>
+        )}
       </div>
     </div>
   );

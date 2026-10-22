@@ -1,39 +1,39 @@
-import type {
-  ConfigKey,
-  ConfigPayload,
-} from '../driftgame/config/keys/registry';
+/** DriftGame `config_entries` status, plus `default` for a key with nothing stored. */
+export type ConfigEntryStatus = 'draft' | 'active' | 'retired' | 'default';
 
-/** Same values as DriftGame `ConfigEntryStatus`. */
-export enum ConfigEntryStatus {
-  DRAFT = 'draft',
-  ACTIVE = 'active',
-  RETIRED = 'retired',
+/** One row of DriftGame `GET /config/admin` (T35). */
+export interface ConfigKeySummary {
+  key: string;
+  description: string;
+  editors: string[];
+  approval_rules: boolean;
+  active_version: number;
+  drafts: number;
 }
 
-export interface ConfigVersion<K extends ConfigKey = ConfigKey> {
-  key: K;
-  /** 0 = DriftGame's registry default (no entry stored yet). */
-  version: number;
-  payload: ConfigPayload<K>;
-}
-
-/** Pub/sub message on `config:changed`, as DriftGame expects it. */
-export interface ConfigChangedMessage {
+/** One version as DriftGame's config admin API returns it (T35). */
+export interface ConfigVersionView {
   key: string;
   version: number;
+  status: ConfigEntryStatus;
+  payload?: unknown;
+  created_by: string | null;
+  created_at: string | null;
+  activated_by: string | null;
+  activated_at: string | null;
+  retired_at: string | null;
+  reason: string | null;
+  approved_by: string | null;
+  approved_at: string | null;
+  approval_reason: string | null;
+  /** Why activating it needs LEAD approval; null when it does not. */
+  approval_required: string | null;
 }
 
-export interface ConfigActor {
-  actorId?: string | null;
-  reason?: string | null;
+/** The part of DriftGame `GET /config/client` the admin reads. */
+export interface GameClientConfig {
+  seasons: {
+    current_season_id: number;
+    list: Array<{ id: number; starts_at: string; ends_at: string }>;
+  };
 }
-
-/**
- * Extra rule a key enforces on top of its zod schema (DriftGame registers the
- * same ones). Runs on draft and again on activation. Throws to reject.
- */
-export type ConfigTransitionGuard<K extends ConfigKey = ConfigKey> = (
-  next: ConfigPayload<K>,
-  current: ConfigPayload<K>,
-  at: Date,
-) => void | Promise<void>;

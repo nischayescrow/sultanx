@@ -6,18 +6,17 @@ import { IoMdSettings } from "react-icons/io";
 import { IoCarSport, IoGameController } from "react-icons/io5";
 import { LuLayoutDashboard } from "react-icons/lu";
 import {
-  MdDirectionsCar,
   MdFeedback,
   MdGavel,
   MdInventory2,
   MdLeaderboard,
   MdNotifications,
   MdOutlineAssessment,
+  MdOutlineAdminPanelSettings,
   MdOutlineAssignment,
   MdOutlineGppMaybe,
   MdOutlinePersonSearch,
   MdOutlineBuild,
-  MdOutlineFlag,
   MdOutlineTrendingUp,
   MdOutlineCalendarMonth,
   MdOutlineFactCheck,
@@ -25,6 +24,7 @@ import {
   MdOutlineHealthAndSafety,
   MdOutlineHistory,
   MdOutlineMeetingRoom,
+  MdOutlinePayments,
   MdOutlinePeople,
   MdOutlinePhoneAndroid,
   MdOutlinePolicy,
@@ -77,23 +77,22 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       { to: "/lobby-config", label: "Lobby Config", icon: MdTune, area: "liveops" },
       { to: "/maintenance-version", label: "Maintenance & Version", icon: MdOutlineBuild, area: "liveops" },
-      { to: "/feature-flags", label: "Feature Flags", icon: MdOutlineFlag, area: "liveops" },
       { to: "/prosperity", label: "Prosperity Index", icon: MdOutlineTrendingUp, area: "liveops" },
       { to: "/gamemodes", label: "Game Modes", icon: IoGameController, area: "liveops" },
-      { to: "/client-config", label: "Client Config", icon: IoMdSettings, area: "liveops" },
-      { to: "/car-grab-config", label: "Car Grab (legacy)", icon: MdDirectionsCar, area: "liveops" },
       { to: "/feedback-question", label: "Feedback Questions", icon: MdOutlineQuiz, area: "liveops" },
     ],
   },
   {
+    // Admin canvas "Design config" nav: ADM-41…45.
     id: "design",
-    label: "Game Design",
+    label: "Design config",
     icon: GiTrophy,
     items: [
-      { to: "/scoring-constants", label: "Drift Scoring", icon: MdOutlineSpeed, area: "design" },
-      { to: "/score-config", label: "Score Config", icon: GiTrophy, area: "design" },
-      { to: "/rank-config", label: "Rank Config", icon: RiPoliceBadgeFill, area: "design" },
-      { to: "/rank-season-rules", label: "Rank Season Rules", icon: MdLeaderboard, area: "design" },
+      { to: "/season-calendar", label: "Season calendar", icon: MdOutlineCalendarMonth, area: "progression" },
+      { to: "/economy", label: "Economy values", icon: MdOutlinePayments, area: "design" },
+      { to: "/rank-season-rules", label: "Rank rules", icon: MdLeaderboard, area: "design" },
+      { to: "/daily-reward-calendar", label: "Daily Reward calendar", icon: FaGift, area: "progression" },
+      { to: "/scoring-constants", label: "Scoring constants", icon: MdOutlineSpeed, area: "design" },
       { to: "/challenges", label: "Challenges", icon: GiPodiumWinner, area: "design" },
     ],
   },
@@ -102,11 +101,7 @@ export const NAV_GROUPS: NavGroup[] = [
     label: "Season & Pass",
     icon: TbCalendarEvent,
     items: [
-      { to: "/seasons", label: "Seasons", icon: TbCalendarEvent, area: "progression" },
-      { to: "/season-calendar", label: "Season Calendar", icon: MdOutlineCalendarMonth, area: "progression" },
       { to: "/missions", label: "Missions", icon: MdOutlineAssignment, area: "progression" },
-      { to: "/daily-reward-calendar", label: "Daily Reward Calendar", icon: FaGift, area: "progression" },
-      { to: "/daily-reward", label: "Daily Rewards (legacy)", icon: FaGift, area: "progression" },
       { to: "/playerlevels", label: "Player Levels", icon: RiPoliceBadgeFill, area: "progression" },
       { to: "/playerranks", label: "Player Ranks", icon: MdLeaderboard, area: "progression" },
       { to: "/achievement", label: "Achievements", icon: GiAchievement, area: "progression" },
@@ -173,6 +168,14 @@ export const NAV_GROUPS: NavGroup[] = [
     icon: MdOutlineHistory,
     items: [
       { to: "/audit", label: "Audit Log", icon: MdOutlineHistory, area: "audit" },
+    ],
+  },
+  {
+    id: "staff",
+    label: "Staff",
+    icon: MdOutlineAdminPanelSettings,
+    items: [
+      { to: "/staff", label: "Staff and roles", icon: MdOutlineAdminPanelSettings, area: "staff" },
     ],
   },
 ];

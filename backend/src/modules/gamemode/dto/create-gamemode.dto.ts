@@ -46,10 +46,11 @@ export class CreateGameModeDto {
 }
 
 /**
- * Only display fields and status. Identity and code are ids DriftGame and
- * Unity rely on; player counts and session length are design values
- * (Lobby_Config R2). The mode roster is fixed (Game_Modes_Structure KP1).
+ * Only display fields. Identity and code are ids DriftGame and Unity rely
+ * on; player counts and session length are design values (Lobby_Config R2).
+ * The mode roster is fixed (Game_Modes_Structure KP1). On/off is not here:
+ * DriftGame's mode gate reads only the `lobby` key (Lobby Config, MF1).
  */
 export class UpdateGameModeDto extends PartialType(
-  PickType(CreateGameModeDto, ['name', 'purpose', 'map', 'status'] as const),
+  PickType(CreateGameModeDto, ['name', 'purpose', 'map'] as const),
 ) {}

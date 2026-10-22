@@ -362,6 +362,25 @@ export class UserService {
     return this.userRepo.findExistingIds(ids);
   }
 
+  /** Staff accounts for ADM-47 (Staff & roles). */
+  async findStaff() {
+    return this.userRepo.findStaff();
+  }
+
+  /** ADM-47: a new staff role; the session ends so the new rights apply. */
+  async setStaffRole(id: string, role: UserRole, currentAdminId?: string) {
+    const userId = id.trim();
+    this.assertNotSelf(userId, currentAdminId);
+    const user = await this.userRepo.findById(userId);
+    if (!user || !isStaffRole(user.role)) {
+      throwNotFoundException('Staff account not found', userId);
+    }
+    await this.userRepo.setRole(userId, role);
+    await this.invalidateCaches(userId);
+    await this.redisService.del(`sessions:${userId}`);
+    return { before: user.role, after: role };
+  }
+
   async findBriefByIds(ids: string[]): Promise<UserBrief[]> {
     return this.userRepo.findBriefByIds(ids);
   }
@@ -370,10 +389,7 @@ export class UserService {
     return this.userRepo.countForPush(filter);
   }
 
-  async previewPlayers(
-    filter: Record<string, unknown>,
-    limit: number,
-  ) {
+  async previewPlayers(filter: Record<string, unknown>, limit: number) {
     return this.userRepo.previewPlayers(filter, limit);
   }
 
@@ -407,7 +423,9 @@ export class UserService {
 
     for (let index = 0; index < unique.length; index += 20) {
       await Promise.all(
-        unique.slice(index, index + 20).map((userId) => this.invalidateCaches(userId)),
+        unique
+          .slice(index, index + 20)
+          .map((userId) => this.invalidateCaches(userId)),
       );
     }
   }

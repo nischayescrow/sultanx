@@ -7,6 +7,13 @@ export interface LoginUserRes {
   refresh_token: string;
 }
 
+/** Password accepted after an ADM-47 reset: set a new one to get a session. */
+export interface LoginPasswordChangeStep {
+  message: string;
+  password_change: true;
+  challenge: string;
+}
+
 export interface TokenPayloadType {
   user_id: string;
   session_id: string;

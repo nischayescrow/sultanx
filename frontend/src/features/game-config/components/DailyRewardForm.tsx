@@ -12,6 +12,7 @@ import type {
 } from "../game-config.type";
 import type { ConfigFormProps } from "./ConfigKeyEditor";
 import { NumberField, Toggle } from "./fields";
+import ArabicField from "./ArabicField";
 
 const FIXED_DAYS: { key: keyof DailyRewardConfig["days"]; label: string }[] = [
   { key: "day1", label: "Day 1 (Monday)" },
@@ -51,10 +52,8 @@ const ItemFields = ({
       onChange={(event) => onChange({ ...value, item_id: event.target.value.toUpperCase() })} />
     <TextField size="small" label="Name (English)" value={value.name.en} disabled={disabled}
       onChange={(event) => onChange({ ...value, name: { ...value.name, en: event.target.value } })} />
-    <TextField size="small" label="Name (Arabic)" value={value.name.ar ?? ""} disabled={disabled}
-      placeholder="Not translated yet" slotProps={{ htmlInput: { dir: "rtl" } }}
-      onChange={(event) =>
-        onChange({ ...value, name: { ...value.name, ar: event.target.value || null } })} />
+    <ArabicField label="Name" value={value.name.ar} english={value.name.en} disabled={disabled}
+      onChange={(ar) => onChange({ ...value, name: { ...value.name, ar } })} />
     <Toggle label="Grant as an existing asset" checked={!!value.asset_ref} disabled={disabled}
       onChange={(next) =>
         onChange({ ...value, asset_ref: next ? { asset_type: "drift_trail", asset_id: 0 } : null })} />
@@ -135,8 +134,6 @@ const DailyRewardForm = ({ value, onChange, disabled }: ConfigFormProps<DailyRew
               helperText={isMonday(value.rotation_anchor) ? "Riyadh calendar day" : "Pick a Monday"}
               onChange={(event) => onChange({ ...value, rotation_anchor: event.target.value })} />
           )}
-          <Toggle label="Legacy bumper reward (old client)" checked={value.legacy_bumper}
-            disabled={disabled} onChange={(next) => onChange({ ...value, legacy_bumper: next })} />
         </div>
         {value.rotation_anchor === null && (
           <Alert severity="info">Until the rotation starts, Days 3, 5 and 7 stay locked.</Alert>

@@ -1,9 +1,11 @@
-import { IsEmail, IsNotEmpty, IsOptional, IsString } from 'class-validator';
+import { IsNotEmpty, IsString, MaxLength } from 'class-validator';
 
+/** ADM-01: username + password (decision 2026-10-22, no two-step code). */
 export class EmailLoginDto {
   @IsNotEmpty()
-  @IsEmail()
-  email: string;
+  @IsString()
+  @MaxLength(120)
+  username: string;
 
   @IsNotEmpty()
   @IsString()

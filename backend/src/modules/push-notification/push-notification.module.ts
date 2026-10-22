@@ -5,6 +5,7 @@ import { CrewModule } from '@/modules/crew/crew.module';
 import { FirebaseModule } from '@/modules/firebase/firebase.module';
 import { GameSettingModule } from '@/modules/game-setting/game-setting.module';
 import { UserModule } from '@/modules/user/user.module';
+import { AuthModule } from '@/modules/auth/auth.module';
 import { NotificationTemplateController } from './notification-template.controller';
 import { NotificationTemplateService } from './notification-template.service';
 import { PushNotificationController } from './push-notification.controller';
@@ -68,6 +69,7 @@ import {
       { name: NotificationSendLog.name, schema: NotificationSendLogSchema },
     ]),
     FirebaseModule,
+    AuthModule,
     UserModule,
     GameSettingModule,
     CrewModule,

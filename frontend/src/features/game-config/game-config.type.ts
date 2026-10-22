@@ -1,7 +1,6 @@
 /**
- * Payload shapes of DriftGame's remote config keys. The server validates every
- * write with DriftGame's own schemas (backend game-config/driftgame/), so these
- * types only describe the forms.
+ * Payload shapes of DriftGame's remote config keys. DriftGame validates every
+ * write (config admin API, T35), so these types only describe the forms.
  */
 
 export type ConfigEntryStatus = "draft" | "active" | "retired" | "default";
@@ -15,6 +14,11 @@ export type ConfigVersionRow = {
   activatedBy: string | null;
   activatedAt: string | null;
   retiredAt: string | null;
+  approvedBy: string | null;
+  approvedAt: string | null;
+  approvalReason: string | null;
+  /** Why making it live needs LEAD approval; null when it does not. */
+  approvalRequired: string | null;
 };
 
 export type ConfigKeyDetail<T = unknown> = {
@@ -22,23 +26,24 @@ export type ConfigKeyDetail<T = unknown> = {
   description: string;
   /** Role names that may edit, e.g. ["ADMIN", "LIVE_OPS"]. */
   editors: string[];
-  /** Changed from the game server only (players get live socket events). */
   readOnly: boolean;
+  approvalRules: boolean;
   active: { key: string; version: number; payload: T; invalid?: boolean };
-  defaults: T;
   versions: ConfigVersionRow[];
 };
 
 export type ConfigIssue = { path: string; message: string };
 
-export type LocalizedText = { en: string; ar: string };
+/** Phase 1 is English only: `ar` is optional (null) until Phase 2. */
+export type LocalizedText = { en: string; ar: string | null };
 
 type OffState = { when_off: "hidden" | "locked"; message: LocalizedText | null };
 
+/** Seconds an auto queue waits before bots fill (per mode); the queue never times out. */
 export type QueuedMode = OffState & {
   auto_enabled: boolean;
   custom_enabled: boolean;
-  queue_timeout_s: number | null;
+  bot_fill_wait_s: number;
   mmr_band: number | null;
   new_player_pool_matches: number;
 };
@@ -51,14 +56,14 @@ export type LobbyModes = {
   royal_chase: OffState & {
     auto_enabled: boolean;
     custom_enabled: boolean;
-    queue_timeout_s: number | null;
+    bot_fill_wait_s: number;
     ranked_enabled: boolean;
   };
   dhc_mini: LobbyModes["royal_chase"];
   dhc_long: OffState & {
     auto_enabled: boolean;
     custom_enabled: boolean;
-    queue_timeout_s: number | null;
+    bot_fill_wait_s: number;
   };
 };
 
@@ -70,7 +75,6 @@ export type LobbyConfig = {
     roam_s: number;
     max_shards: number | null;
   };
-  bot_fill_wait_s: number;
 };
 
 export type CarGrabConfig = {
@@ -82,8 +86,6 @@ export type CarGrabConfig = {
   consolation_reward_enabled: boolean;
   active_window: { from: string; to: string } | null;
 };
-
-export type FlagsConfig = Record<string, boolean>;
 
 export const PROSPERITY_SOURCES = [
   "match",
@@ -130,7 +132,48 @@ export type RankKeyConfig = {
   soft_reset: Record<RankName, SoftResetTarget>;
 };
 
-export type SeasonCalendarConfig = { first_month_key: string | null };
+/** One season (Asia/Riyadh): ids 1..n, back to back, passes ≤ months. */
+export type SeasonDef = {
+  id: number;
+  /** First month, YYYY-MM. */
+  start: string;
+  months: number;
+  passes: number;
+  /** e.g. "Ramadan season"; `ar` optional. Unset = no name. */
+  name?: LocalizedText | null;
+};
+
+export type SeasonCalendarConfig = { seasons: SeasonDef[] };
+
+/** `economy` key (ADM-42). */
+export type EconomyConfig = {
+  level_up_rc: number;
+  base_pay_rc: number;
+  rc_daily_alert: number;
+};
+
+/** `maintenance` key (ADM-08). */
+export type MaintenanceWindow = {
+  id: string;
+  start_at: string;
+  eta: string | null;
+  message: LocalizedText;
+};
+
+export type MaintenanceConfig = {
+  banner_lead_s: number | null;
+  scheduled: MaintenanceWindow | null;
+  emergency: (Omit<MaintenanceWindow, "start_at"> & { started_at: string }) | null;
+};
+
+/** `version_policy` key (ADM-09): integer builds shared by Android and iOS. */
+export type VersionPolicyConfig = {
+  msv: number | null;
+  recommended: number | null;
+  latest: number | null;
+  store_urls: { android: string | null; ios: string | null };
+  releases: { build: number; released_at: string }[];
+};
 
 export type FixedDay = {
   rc: number;

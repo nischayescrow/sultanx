@@ -1,9 +1,12 @@
 import { Type } from 'class-transformer';
 import {
   IsEnum,
+  IsInt,
   IsMongoId,
-  IsNumber,
+  IsOptional,
   IsString,
+  Matches,
+  Max,
   MaxLength,
   Min,
   MinLength,
@@ -18,8 +21,9 @@ export class AdminCreditWalletDto {
   currency: WalletCurrency;
 
   @Type(() => Number)
-  @IsNumber()
+  @IsInt()
   @Min(1)
+  @Max(1_000_000)
   amount: number;
 
   /** Why the currency is granted; required and kept in the audit log. */
@@ -27,4 +31,9 @@ export class AdminCreditWalletDto {
   @MinLength(3)
   @MaxLength(500)
   note: string;
+
+  /** Same key = same credit (a retried click is not paid twice). */
+  @IsOptional()
+  @Matches(/^[A-Za-z0-9_-]{8,64}$/)
+  idempotencyKey?: string;
 }

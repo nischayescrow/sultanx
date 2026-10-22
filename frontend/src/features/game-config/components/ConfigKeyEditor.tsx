@@ -11,13 +11,14 @@ import toast from "react-hot-toast";
 import type { RootState } from "../../../store/store";
 import { STAFF_ROLE_KEYS } from "../../../lib/access/permissions";
 import MyDialog from "../../../components/ui/MyDialog";
-import ReasonDialog from "../../../components/ui/ReasonDialog";
+import ReasonDialog, { type ReasonExtras } from "../../../components/ui/ReasonDialog";
 import {
   apiError,
   formatPushDate,
 } from "../../push-notification/push-notification.type";
 import {
   activateGameConfigVersion,
+  approveGameConfigVersion,
   createGameConfigDraft,
   fetchGameConfigKey,
   fetchGameConfigVersion,
@@ -39,7 +40,12 @@ export type ConfigFormProps<T> = {
 type Pending =
   | { kind: "save"; activate: boolean }
   | { kind: "activate"; version: number; rollback: boolean }
+  | { kind: "approve"; version: number; why: string }
   | null;
+
+/** Waiting for LEAD sign-off before it may go live. */
+const awaitsApproval = (row: ConfigVersionRow) =>
+  !!row.approvalRequired && !row.approvedAt;
 
 const STATUS_COLOR: Record<string, "success" | "default" | "warning"> = {
   active: "success",
@@ -65,7 +71,9 @@ const ChangeList = ({ changes }: { changes: PayloadChange[] }) =>
 /**
  * Editor for one DriftGame remote config key: live version, form, changes
  * against live, save as draft or make live (with a reason), history with
- * activate and roll back. The server validates with DriftGame's schemas.
+ * activate and roll back. DriftGame validates every change and asks for LEAD
+ * approval where the admin decisions require it (Prosperity, rank rules,
+ * ranked activation, High-tier A/B); LEAD and ADMIN approve here.
  */
 function ConfigKeyEditor<T>({
   configKey,
@@ -73,12 +81,15 @@ function ConfigKeyEditor<T>({
   intro,
   renderForm,
   allowJson = true,
+  requireGddRef = false,
 }: {
   configKey: string;
   title: string;
   intro?: ReactNode;
   renderForm?: (props: ConfigFormProps<T>) => ReactNode;
   allowJson?: boolean;
+  /** Design values (economy, rank): saving needs the GDD reference. */
+  requireGddRef?: boolean;
 }) {
   const role = useSelector((state: RootState) => state.user.data?.role);
   const [detail, setDetail] = useState<ConfigKeyDetail<T> | null>(null);
@@ -112,6 +123,7 @@ function ConfigKeyEditor<T>({
   const roleKey = STAFF_ROLE_KEYS[role ?? -1];
   const canEdit =
     !!detail && !detail.readOnly && !!roleKey && detail.editors.includes(roleKey);
+  const canApprove = roleKey === "ADMIN" || roleKey === "LEAD";
 
   const changes = useMemo(
     () => (detail && working ? diffPayloads(detail.active.payload, working) : []),
@@ -139,19 +151,34 @@ function ConfigKeyEditor<T>({
     if (httpStatus(error) !== 401) toast.error(apiError(error));
   };
 
-  const confirm = async (reason: string) => {
+  const confirm = async (typed: string, extras: ReasonExtras) => {
     if (!pending) return;
+    const reason = extras.gddRef ? `${typed} · GDD: ${extras.gddRef}` : typed;
+    const password = extras.password ?? "";
     setBusy(true);
     try {
       if (pending.kind === "save") {
         const draft = await createGameConfigDraft(configKey, working, reason);
-        const version = draft.data.data.version;
-        if (pending.activate) {
+        const { version, approvalRequired } = draft.data.data;
+        if (pending.activate && approvalRequired && !canApprove) {
+          toast.success(`Draft v${version} saved; it needs LEAD approval (${approvalRequired})`);
+        } else if (pending.activate) {
+          if (approvalRequired) {
+            await approveGameConfigVersion(configKey, version, reason, password);
+          }
           await activateGameConfigVersion(configKey, version, reason);
           toast.success(`v${version} is live`);
         } else {
           toast.success(`Draft v${version} saved`);
         }
+      } else if (pending.kind === "approve") {
+        const res = await approveGameConfigVersion(
+          configKey,
+          pending.version,
+          reason,
+          password,
+        );
+        toast.success(res.data.message);
       } else {
         const res = await activateGameConfigVersion(configKey, pending.version, reason);
         toast.success(res.data.message);
@@ -181,6 +208,7 @@ function ConfigKeyEditor<T>({
 
   const live = detail.active;
   const draftRows = detail.versions.filter((row) => row.status === "draft");
+  const latestDraft = draftRows[0];
 
   return (
     <div className="flex flex-col gap-4">
@@ -222,7 +250,32 @@ function ConfigKeyEditor<T>({
           Your role can view this setting but not change it.
         </Alert>
       )}
-      {canEdit && draftRows.length > 0 && (
+      {latestDraft && awaitsApproval(latestDraft) && (
+        <Alert
+          severity="warning"
+          action={
+            canApprove ? (
+              <Button
+                color="inherit"
+                size="small"
+                onClick={() =>
+                  setPending({
+                    kind: "approve",
+                    version: latestDraft.version,
+                    why: latestDraft.approvalRequired ?? "",
+                  })
+                }
+              >
+                Approve v{latestDraft.version}
+              </Button>
+            ) : undefined
+          }
+        >
+          Draft v{latestDraft.version} needs LEAD approval before it can go live
+          ({latestDraft.approvalRequired}).
+        </Alert>
+      )}
+      {canEdit && latestDraft && !awaitsApproval(latestDraft) && (
         <Alert
           severity="warning"
           action={
@@ -230,14 +283,15 @@ function ConfigKeyEditor<T>({
               color="inherit"
               size="small"
               onClick={() =>
-                setPending({ kind: "activate", version: draftRows[0].version, rollback: false })
+                setPending({ kind: "activate", version: latestDraft.version, rollback: false })
               }
             >
-              Make v{draftRows[0].version} live
+              Make v{latestDraft.version} live
             </Button>
           }
         >
-          Draft v{draftRows[0].version} is saved but not live.
+          Draft v{latestDraft.version} is saved but not live
+          {latestDraft.approvedBy ? ` (approved by ${latestDraft.approvedBy})` : ""}.
         </Alert>
       )}
 
@@ -329,6 +383,7 @@ function ConfigKeyEditor<T>({
                 <th className="py-1">Reason</th>
                 <th className="py-1">Saved</th>
                 <th className="py-1">Made live</th>
+                <th className="py-1">Approval</th>
                 <th className="py-1" />
               </tr>
             </thead>
@@ -348,11 +403,34 @@ function ConfigKeyEditor<T>({
                     {formatPushDate(row.activatedAt)}
                     {row.activatedBy ? ` · ${row.activatedBy}` : ""}
                   </td>
+                  <td className="py-1.5">
+                    {row.approvedAt ? (
+                      `${formatPushDate(row.approvedAt)}${row.approvedBy ? ` · ${row.approvedBy}` : ""}`
+                    ) : awaitsApproval(row) && row.status !== "active" ? (
+                      <Chip size="small" color="warning" label="Needs LEAD" />
+                    ) : (
+                      "—"
+                    )}
+                  </td>
                   <td className="py-1.5 whitespace-nowrap">
                     <Button size="small" onClick={() => void view(row)}>
                       View
                     </Button>
-                    {canEdit && row.status !== "active" && (
+                    {canApprove && row.status !== "active" && awaitsApproval(row) && (
+                      <Button
+                        size="small"
+                        onClick={() =>
+                          setPending({
+                            kind: "approve",
+                            version: row.version,
+                            why: row.approvalRequired ?? "",
+                          })
+                        }
+                      >
+                        Approve
+                      </Button>
+                    )}
+                    {canEdit && row.status !== "active" && !awaitsApproval(row) && (
                       <Button
                         size="small"
                         onClick={() =>
@@ -382,16 +460,33 @@ function ConfigKeyEditor<T>({
             ? pending.activate
               ? "Save and make live"
               : "Save as draft"
-            : pending?.kind === "activate" && pending.rollback
-              ? `Roll back to v${pending.version}`
-              : `Make v${pending?.kind === "activate" ? pending.version : ""} live`
+            : pending?.kind === "approve"
+              ? `Approve v${pending.version}`
+              : pending?.kind === "activate" && pending.rollback
+                ? `Roll back to v${pending.version}`
+                : `Make v${pending?.kind === "activate" ? pending.version : ""} live`
         }
-        confirmLabel={pending?.kind === "save" && !pending.activate ? "Save draft" : "Make live"}
+        confirmLabel={
+          pending?.kind === "save" && !pending.activate
+            ? "Save draft"
+            : pending?.kind === "approve"
+              ? "Approve"
+              : "Make live"
+        }
+        askPassword={
+          pending?.kind === "approve" ||
+          (pending?.kind === "save" && pending.activate && canApprove && detail.approvalRules)
+        }
+        askGddRef={requireGddRef && pending?.kind === "save"}
         onClose={() => setPending(null)}
-        onConfirm={(reason) => void confirm(reason)}
+        onConfirm={(reason, extras) => void confirm(reason, extras)}
       >
         {pending?.kind === "save" ? (
           <ChangeList changes={changes} />
+        ) : pending?.kind === "approve" ? (
+          <p className="text-sm">
+            Sign-off for: {pending.why}. Live Ops can then make it live.
+          </p>
         ) : (
           <p className="text-sm">
             The game picks this up within 5 minutes. Matches already running
