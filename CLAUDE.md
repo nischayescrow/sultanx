@@ -14,16 +14,16 @@ The admin panel lives in a separate repo (**DriftGameAdmin**) and uses the **sam
 
 ## Commands (run inside `backend/`)
 
-| Task | Command |
-|---|---|
-| Dev server (port from `.env`, 5000 locally) | `npm run start:dev` |
-| Build / lint / format | `npm run build` · `npm run lint` · `npm run format` |
-| Unit tests (`src/**/*.spec.ts`) | `npm test` |
-| DTO tests only | `npm run test:dto` |
-| E2E tests (`test/*.e2e-spec.ts`, needs local Mongo + Redis in `.env`) | `npm run test:e2e` |
-| Targeted E2E | `test:e2e:user-api`, `test:e2e:match-modules`, `test:e2e:match-settle`, `test:e2e:rank-system`, `test:e2e:rank-popup` |
-| Rank simulation | `npm run test:rank-sim` |
-| Migrations | `npm run migrate:status` · `migrate:create <name>` · `migrate:up` · `migrate:down` |
+| Task                                                                  | Command                                                                                                               |
+| --------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| Dev server (port from `.env`, 5000 locally)                           | `npm run start:dev`                                                                                                   |
+| Build / lint / format                                                 | `npm run build` · `npm run lint` · `npm run format`                                                                   |
+| Unit tests (`src/**/*.spec.ts`)                                       | `npm test`                                                                                                            |
+| DTO tests only                                                        | `npm run test:dto`                                                                                                    |
+| E2E tests (`test/*.e2e-spec.ts`, needs local Mongo + Redis in `.env`) | `npm run test:e2e`                                                                                                    |
+| Targeted E2E                                                          | `test:e2e:user-api`, `test:e2e:match-modules`, `test:e2e:match-settle`, `test:e2e:rank-system`, `test:e2e:rank-popup` |
+| Rank simulation                                                       | `npm run test:rank-sim`                                                                                               |
+| Migrations                                                            | `npm run migrate:status` · `migrate:create <name>` · `migrate:up` · `migrate:down`                                    |
 
 Scripts in `backend/scripts/` (load tests, smoke tests, seeds, benchmarks) run with `node --env-file=.env scripts/<file>.mjs`.
 
@@ -58,30 +58,36 @@ Scripts in `backend/scripts/` (load tests, smoke tests, seeds, benchmarks) run w
 - **Responses:** services return `{ data }` or `{ data, total }`. Lists are localized to the user's language (en/ar) via `GameSettingService`. Keep the existing field names of the module you're editing; the Unity client already parses them.
 - **Redis cache keys** (e.g. `store:{id}`, `store:list:{assetType}:{lang}`) are also deleted by DriftGameAdmin after admin edits. **If you add or rename a cache key, update the admin repo's invalidation too.**
 - **Currency (RC/RG):** change balances through `WalletService.applyCredit` / `applyDebit`, which write the wallet transaction ledger and support `idempotencyKey`. Don't adjust balances directly.
-- **Schema changes that affect existing data** need a migration in `migrations/` with an idempotent `up` and a matching `down` (see `20261008100000-matchPlayerHistoryIndex.js`).
-- **API changes that affect Unity** (added, removed or renamed request/response keys, socket payloads) get a note in `docs/` in the style of `docs/feature-invCarThemeFlow-client-changes.md`, ending with a Unity checklist.
+- **Schema changes that affect existing data** need a migration in `migrations/` with an idempotent `up` and a matching `down` (see `20261022104921-lobbyPopupStateIndexes.js`).
+- **API changes that affect Unity** (added, removed or renamed request/response keys, socket payloads) get a note in `docs/` in the style of `docs/m05-lobby-popups-client-changes.md`, ending with a Unity checklist.
 
 ## Git workflow (team)
+
+These rules are for Unity developers; Nischay works on `main` directly.
 
 Several developers share this repo. **Nischay** (backend) owns `main`: only he merges into it, tests it and deploys it. **Unity developers** each work on their own feature branches and never touch `main` directly. The rules below apply to any work on a branch other than `main`.
 
 **Branches:**
+
 - One branch per feature, created from the latest `main`, named `<dev-name>/<feature>` (for example `maulik/inbox-screen`).
 - Only push to branches you created. Never push to another developer's branch.
 - Existing branches (such as `gdd-build`) follow the same rules until they are merged; new features go on a new branch.
 - After Nischay merges a branch into `main`, start the next feature on a **new** branch from `main` instead of reusing the old one.
 
 **Starting a new feature:**
+
 1. Check `git status`. If there are uncommitted changes, commit them first.
 2. Run `git checkout main`, then `git pull origin main`, then `git checkout -b <dev-name>/<feature>`.
 
 **Continuing work on an existing branch:**
+
 1. Check `git status`. If there are uncommitted changes, commit them first.
 2. Run `git checkout <branch>`, then `git pull origin <branch>`, then `git pull origin main`.
 3. If `git pull origin main` reports conflicts, resolve them keeping **both** sides' changes (main's fixes and the branch's features), then `git add .` and `git commit`. If unsure how to resolve a conflict, stop and ask the user.
 4. Run `npm run build` inside `backend/` to confirm it still compiles.
 
 **Before pushing:**
+
 1. Commit your changes.
 2. Run `git pull origin main` and resolve any conflicts as above.
 3. Run `npm run build` and `npm test` inside `backend/`.
@@ -89,9 +95,10 @@ Several developers share this repo. **Nischay** (backend) owns `main`: only he m
 5. Tell the user the branch is ready so Nischay can review and merge it (a GitHub Pull Request into `main` is preferred).
 
 **Never:**
+
 - Push or commit to `main`. Only Nischay merges into `main`.
 - Use `git push --force` or `git reset --hard` on a shared branch.
-- Change these files without care, since several developers edit them: `backend/src/config/env/env.validation.ts`, `backend/.env.example`, `backend/src/main.ts`, `backend/test/utils/e2e-harness.ts`. Take extra care with conflicts in them, and tell the user when you change them.
+- Change these files without care, since several developers edit them: `backend/src/config/env/env.validation.ts`, `backend/src/main.ts`, `backend/test/utils/e2e-harness.ts`. Take extra care with conflicts in them, and tell the user when you change them.
 
 ## Rules
 
