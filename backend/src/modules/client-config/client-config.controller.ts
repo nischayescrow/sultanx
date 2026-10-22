@@ -2,20 +2,18 @@ import {
   BadRequestException,
   Body,
   Controller,
-  Delete,
   Get,
   HttpCode,
   HttpStatus,
   Param,
-  Patch,
-  Post,
   Query,
 } from '@nestjs/common';
 import { isObjectIdOrHexString } from 'mongoose';
 import { ClientConfigService } from './client-config.service';
-import { CreateClientConfigDto } from './dto/create-config.dto';
-import { UpdateClientConfigDto } from './dto/update-config.dto';
+import { RequirePermission } from '@/common/access/access.decorators';
 
+// Read-only (MF1): MSV and maintenance are DriftGame's version_policy / maintenance keys (Maintenance & Version).
+@RequirePermission('liveops')
 @Controller('admin/client-config')
 export class ClientConfigController {
   constructor(private readonly clientConfigService: ClientConfigService) {}
@@ -58,41 +56,5 @@ export class ClientConfigController {
     }
 
     return this.clientConfigService.findByVersion(Number(version.trim()));
-  }
-
-  @Post('create')
-  @HttpCode(HttpStatus.CREATED)
-  create(@Body() createClientConfigDto: CreateClientConfigDto) {
-    return this.clientConfigService.create(createClientConfigDto);
-  }
-
-  @Patch('update/:id')
-  @HttpCode(HttpStatus.OK)
-  updateById(
-    @Param('id') id: string,
-    @Body() updateClientConfigDto: UpdateClientConfigDto,
-  ) {
-    const isObjectId = isObjectIdOrHexString(id);
-
-    if (!isObjectId) {
-      throw new BadRequestException('Invalid config id!');
-    }
-
-    return this.clientConfigService.updateById(
-      id.trim(),
-      updateClientConfigDto,
-    );
-  }
-
-  @Delete('delete/:id')
-  @HttpCode(HttpStatus.OK)
-  deleteById(@Param('id') id: string) {
-    const isObjectId = isObjectIdOrHexString(id);
-
-    if (!isObjectId) {
-      throw new BadRequestException('Invalid config id!');
-    }
-
-    return this.clientConfigService.deleteById(id.trim());
   }
 }

@@ -1,4 +1,4 @@
-import { findCatalogItem } from './notification-catalog';
+import { findCatalogItem, isCapExempt } from './notification-catalog';
 import { SendSkipReason } from './schemas/notification-send-log.schema';
 import { RecentSend } from './repositories/notification-send-log.repository';
 
@@ -134,13 +134,17 @@ export const decideSend = (
   ntId: string | null,
   history: RecentSend[],
   settings: PolicySettings,
+  /** Template variants the campaign sends (A/B); some types exempt only certain variants. */
+  variants: string[] = [],
 ): PolicyDecision => {
   const zone = isTimeZone(settings.fallbackTimezone)
     ? settings.fallbackTimezone
     : 'Asia/Riyadh';
   const clock = zoneClock(now, zone);
   const catalog = ntId ? findCatalogItem(ntId) : null;
-  const exempt = catalog?.capExempt === true;
+  const exempt = variants.length
+    ? variants.every((variant) => isCapExempt(ntId, variant))
+    : isCapExempt(ntId);
   const overlapWeek =
     settings.dropNight != null &&
     settings.seasonEnd != null &&

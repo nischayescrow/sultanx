@@ -1,6 +1,4 @@
-import MenuItem from "@mui/material/MenuItem";
 import toast from "react-hot-toast";
-import { FiPlus } from "react-icons/fi";
 import { LuRefreshCcw } from "react-icons/lu";
 import { DataGrid, type GridColDef } from "@mui/x-data-grid";
 import Paper from "@mui/material/Paper";
@@ -14,13 +12,8 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import CircularProgress from "@mui/material/CircularProgress";
 import MyDialog from "../components/ui/MyDialog";
 import ActionButtons from "../components/ui/ActionButtons";
-import InputLabel from "@mui/material/InputLabel";
-import FormControl from "@mui/material/FormControl";
-import Select from "@mui/material/Select";
 
 import {
-  addMode,
-  deleteMode,
   editMode,
   fetchModeById,
   searchModes,
@@ -30,9 +23,7 @@ import type {
   GameModeFullDoc,
 } from "../features/gamemode/gameMode.type";
 import {
-  AddModeSchema,
   EditModeSchema,
-  type AddModeSchemaType,
   type EditModeSchemaType,
 } from "../features/gamemode/schemas/gameMode.schema";
 import { PaginationOption } from "../components/common/Constants";
@@ -51,7 +42,6 @@ const GameMode = () => {
     pageSize: 5,
   });
   const [modes, setModes] = useState<GameModeDoc[]>([]);
-  const [addDialog, setAddDialog] = useState(false);
   const [editDialog, setEditDialog] = useState<{
     status: boolean;
     actionType: "view" | "edit" | "delete" | null;
@@ -79,6 +69,14 @@ const GameMode = () => {
       headerAlign: "left",
       align: "left",
       width: 150,
+    },
+    {
+      field: "code",
+      headerName: "Code",
+      type: "string",
+      minWidth: 130,
+      flex: 1,
+      valueGetter: (value) => value ?? "—",
     },
     {
       field: "identity",
@@ -152,7 +150,11 @@ const GameMode = () => {
       sortable: false,
       filterable: false,
       renderCell: (params) => {
-        return <ActionButtons rowId={params.row.id} method={setEditDialog} />;
+        return <ActionButtons
+            rowId={params.row.id}
+            method={setEditDialog}
+            actions={["edit"]}
+          />;
       },
     },
   ];
@@ -198,58 +200,6 @@ const GameMode = () => {
   useEffect(() => {
     handleModeSearch(searchText);
   }, [paginationModel, searchText]);
-
-  // <==================== Add user ====================>
-  const random = Math.ceil(Math.random() * 1000);
-  let {
-    control: addModeControl,
-    handleSubmit: addModeSubmit,
-    reset: addModeReset,
-    formState: { errors: addModeError },
-  } = useForm({
-    resolver: zodResolver(AddModeSchema),
-    defaultValues: {
-      name: `Training Mode ${random}`,
-      identity: `Training Mode Indentity ${random}`,
-      purpose: `Training Mode Purpose ${random}`,
-      map: `Training map ${random}`,
-      players: 1,
-      sessionTime: 2,
-    },
-  });
-
-  const openAddDialog = () => {
-    setAddDialog(true);
-  };
-
-  const closeAddDialog = () => {
-    if (!adding) {
-      setAddDialog(false);
-      addModeReset();
-    }
-  };
-
-  const handleAddMode = async (data: AddModeSchemaType) => {
-    setAdding(true);
-    try {
-      const addModeRes = await addMode(data);
-      if (addModeRes.status === 201) {
-        toast.success(addModeRes.data.message);
-        handleModeSearch(searchText);
-        closeAddDialog();
-      }
-    } catch (error: any) {
-      if (error?.status !== 401 && error?.response?.status !== 401) {
-        toast.error(
-          error.response ? error.response.data.message : error.message,
-        );
-      }
-    } finally {
-      setTimeout(() => {
-        setAdding(false);
-      }, 300);
-    }
-  };
 
   // <==================== Edit Mode ====================>
   let {
@@ -322,34 +272,14 @@ const GameMode = () => {
 
     setAdding(true);
     try {
-      const editUserRes = await editMode(editDialog.id, data);
+      // Identity, players and session time are not editable (Lobby_Config R2).
+      const editUserRes = await editMode(editDialog.id, {
+        name: data.name,
+        purpose: data.purpose,
+        map: data.map,
+      });
       if (editUserRes.status === 200) {
         toast.success(editUserRes.data.message);
-        handleModeSearch(searchText);
-        closeEditDialog();
-      }
-    } catch (error: any) {
-      if (error?.status !== 401 && error?.response?.status !== 401) {
-        toast.error(
-          error.response ? error.response.data.message : error.message,
-        );
-      }
-    } finally {
-      setAdding(false);
-    }
-  };
-
-  const handleDeleteMode = async () => {
-    if (!editDialog.id) {
-      toast.error("Mode id not found!");
-      return;
-    }
-
-    setAdding(true);
-    try {
-      const delModeRes = await deleteMode(editDialog.id);
-      if (delModeRes.status === 200) {
-        toast.success(delModeRes.data.message);
         handleModeSearch(searchText);
         closeEditDialog();
       }
@@ -389,7 +319,7 @@ const GameMode = () => {
       >
         <div>
           <p className="text-xl font-bold">Game Modes</p>
-          <p>Manage your game modes</p>
+          <p>The 7 GDD modes. Turn modes on or off in Lobby Config.</p>
         </div>
 
         <div className="flex items-center gap-3">
@@ -427,14 +357,6 @@ const GameMode = () => {
             </button>
           </div>
 
-          <button
-            type="button"
-            className="bg-primary text-center cursor-pointer h-10 px-3 rounded-sm text-white flex items-center gap-1 shrink-0"
-            onClick={openAddDialog}
-          >
-            <FiPlus />
-            <span>Add Mode</span>
-          </button>
         </div>
 
         {/* Game Mode Data grid */}
@@ -466,216 +388,6 @@ const GameMode = () => {
             </Paper>
           )}
         </div>
-
-        {/* Add Mode dialog */}
-        <MyDialog
-          onClose={closeAddDialog}
-          open={addDialog}
-          headerText="Add Mode"
-        >
-          <form
-            className="w-lg p-7 bg-white rounded-sm shadow-md"
-            onSubmit={addModeSubmit(handleAddMode)}
-          >
-            {/* Mode Name */}
-            <div className="mb-3">
-              <Controller
-                name="name"
-                control={addModeControl}
-                render={({ field: { onChange, value, name } }) => (
-                  <>
-                    <TextField
-                      type="text"
-                      fullWidth
-                      size="small"
-                      label="Name"
-                      variant="outlined"
-                      name={name}
-                      value={value}
-                      onChange={onChange}
-                      disabled={adding}
-                    />
-                    <p className="min-h-5 text-sm text-red-600">
-                      {addModeError.name ? addModeError.name.message : ""}
-                    </p>
-                  </>
-                )}
-              />
-            </div>
-
-            {/* Identity */}
-            <div className="mb-3">
-              <Controller
-                name="identity"
-                control={addModeControl}
-                render={({ field: { onChange, value, name } }) => (
-                  <>
-                    <TextField
-                      type="text"
-                      multiline
-                      rows={3}
-                      fullWidth
-                      size="small"
-                      label="Identity"
-                      variant="outlined"
-                      name={name}
-                      value={value}
-                      onChange={onChange}
-                      disabled={adding}
-                    />
-                    <p className="min-h-5 text-sm text-red-600">
-                      {addModeError.identity
-                        ? addModeError.identity.message
-                        : ""}
-                    </p>
-                  </>
-                )}
-              />
-            </div>
-
-            {/* Purpose */}
-            <div className="mb-3">
-              <Controller
-                name="purpose"
-                control={addModeControl}
-                render={({ field: { onChange, value, name } }) => (
-                  <>
-                    <TextField
-                      type="text"
-                      multiline
-                      rows={3}
-                      fullWidth
-                      size="small"
-                      label="Purpose"
-                      variant="outlined"
-                      name={name}
-                      value={value}
-                      onChange={onChange}
-                      disabled={adding}
-                    />
-                    <p className="min-h-5 text-sm text-red-600">
-                      {addModeError.purpose ? addModeError.purpose.message : ""}
-                    </p>
-                  </>
-                )}
-              />
-            </div>
-
-            {/* Map */}
-            <div className="mb-3">
-              <Controller
-                name="map"
-                control={addModeControl}
-                render={({ field: { onChange, value, name } }) => (
-                  <>
-                    <TextField
-                      type="text"
-                      fullWidth
-                      size="small"
-                      label="Map"
-                      variant="outlined"
-                      name={name}
-                      value={value}
-                      onChange={onChange}
-                      disabled={adding}
-                    />
-                    <p className="min-h-5 text-sm text-red-600">
-                      {addModeError.map ? addModeError.map.message : ""}
-                    </p>
-                  </>
-                )}
-              />
-            </div>
-
-            {/* Session time */}
-            <div className="mb-3">
-              <Controller
-                name="sessionTime"
-                control={addModeControl}
-                render={({ field: { onChange, value, name } }) => (
-                  <>
-                    <TextField
-                      type="number"
-                      fullWidth
-                      size="small"
-                      label="Session time (minutes)"
-                      variant="outlined"
-                      name={name}
-                      value={value}
-                      onChange={(ele) => onChange(Number(ele.target.value))}
-                      disabled={adding}
-                    />
-                    <p className="min-h-5 text-sm text-red-600">
-                      {addModeError.sessionTime
-                        ? addModeError.sessionTime.message
-                        : ""}
-                    </p>
-                  </>
-                )}
-              />
-            </div>
-
-            {/* Players */}
-            <div className="mb-3">
-              <Controller
-                name="players"
-                control={addModeControl}
-                render={({ field: { onChange, value, name } }) => (
-                  <>
-                    <TextField
-                      type="number"
-                      fullWidth
-                      size="small"
-                      label="Players"
-                      variant="outlined"
-                      name={name}
-                      value={value}
-                      onChange={(ele) => onChange(Number(ele.target.value))}
-                      disabled={adding}
-                    />
-                    <p className="min-h-5 text-sm text-red-600">
-                      {addModeError.players ? addModeError.players.message : ""}
-                    </p>
-                  </>
-                )}
-              />
-            </div>
-
-            <div className="mb-7 flex gap-7">
-              <Button
-                fullWidth
-                type="button"
-                variant="contained"
-                color="error"
-                onClick={closeAddDialog}
-                disabled={adding}
-              >
-                Cancel
-              </Button>
-              <Button
-                fullWidth
-                type="submit"
-                variant="contained"
-                disabled={adding}
-              >
-                <div className="flex items-center gap-2">
-                  {adding && (
-                    <CircularProgress
-                      size="20px"
-                      sx={{
-                        "&.MuiCircularProgress-root": {
-                          animationDuration: "500ms",
-                          color: "white",
-                        },
-                      }}
-                    />
-                  )}
-                  {adding ? "Adding..." : "Add Mode"}
-                </div>
-              </Button>
-            </div>
-          </form>
-        </MyDialog>
 
         {/* Edit Mode dialog */}
         <MyDialog
@@ -738,7 +450,7 @@ const GameMode = () => {
                         name={name}
                         value={value}
                         onChange={onChange}
-                        disabled={adding}
+                        disabled
                       />
                       <p className="min-h-5 text-sm text-red-600">
                         {editModeError.identity
@@ -827,7 +539,7 @@ const GameMode = () => {
                         name={name}
                         value={value}
                         onChange={(ele) => onChange(Number(ele.target.value))}
-                        disabled={adding}
+                        disabled
                       />
                       <p className="min-h-5 text-sm text-red-600">
                         {editModeError.sessionTime
@@ -855,7 +567,7 @@ const GameMode = () => {
                         name={name}
                         value={value}
                         onChange={(ele) => onChange(Number(ele.target.value))}
-                        disabled={adding}
+                        disabled
                       />
                       <p className="min-h-5 text-sm text-red-600">
                         {editModeError.players
@@ -867,46 +579,11 @@ const GameMode = () => {
                 />
               </div>
 
-              {/* Status */}
-              <div className="mb-3">
-                <Controller
-                  name="status"
-                  control={editModeControl}
-                  render={({ field: { onChange, value, name } }) => (
-                    <FormControl fullWidth>
-                      <InputLabel id="mode-status-select-label">
-                        Mode Status
-                      </InputLabel>
-                      <Select
-                        name={name}
-                        labelId="mode-status-select-label"
-                        id="mode-status-select"
-                        value={value}
-                        label="Mode Status"
-                        onChange={onChange}
-                        disabled={adding}
-                      >
-                        <MenuItem value={0}>
-                          <p className="text-slate-500 font-semibold">
-                            Not Active
-                          </p>
-                        </MenuItem>
-                        <MenuItem value={1}>
-                          <p className="text-green-600 font-semibold">Active</p>
-                        </MenuItem>
-                        <MenuItem value={2}>
-                          <p className="text-red-600 font-semibold">Deleted</p>
-                        </MenuItem>
-                      </Select>
-                      <p className="min-h-5 text-sm text-red-600">
-                        {editModeError.status
-                          ? editModeError.status.message
-                          : ""}
-                      </p>
-                    </FormControl>
-                  )}
-                />
-              </div>
+              {/* On/off lives in Lobby Config (DriftGame `lobby` key), not here (MF1). */}
+              <p className="mb-3 text-sm text-slate-500">
+                Turn modes on or off in Lobby Config. This page only edits names and
+                descriptions.
+              </p>
 
               <div className="mb-7 flex gap-7">
                 <Button
@@ -945,52 +622,6 @@ const GameMode = () => {
           </div>
         </MyDialog>
 
-        {/* Delete confirmation */}
-        <MyDialog
-          onClose={closeEditDialog}
-          open={editDialog.status && editDialog.actionType === "delete"}
-          headerText="Delete Mode"
-        >
-          <div className="w-lg p-7">
-            <p className="mb-7 text-lg font-semibold">Are you sure?</p>
-
-            {/* Action buttons */}
-            <div className=" flex gap-7">
-              <Button
-                fullWidth
-                type="button"
-                variant="contained"
-                color="error"
-                onClick={closeEditDialog}
-                disabled={adding}
-              >
-                Cancel
-              </Button>
-              <Button
-                fullWidth
-                type="button"
-                variant="contained"
-                disabled={adding}
-                onClick={handleDeleteMode}
-              >
-                <div className="flex items-center gap-2">
-                  {adding && (
-                    <CircularProgress
-                      size="20px"
-                      sx={{
-                        "&.MuiCircularProgress-root": {
-                          animationDuration: "500ms",
-                          color: "white",
-                        },
-                      }}
-                    />
-                  )}
-                  {adding ? "Deleting..." : "Delete Mode"}
-                </div>
-              </Button>
-            </div>
-          </div>
-        </MyDialog>
       </div>
     </div>
   );

@@ -12,6 +12,7 @@ import { canPush } from "../push-access";
 const EmergencyStop = () => {
   const [enabled, setEnabled] = useState(true);
   const [reason, setReason] = useState("");
+  const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const role = useSelector((state: RootState) => state.user.data?.role);
@@ -30,13 +31,14 @@ const EmergencyStop = () => {
   }, []);
 
   const onSet = async (next: boolean) => {
-    if (!reason.trim()) return;
+    if (!reason.trim() || !password) return;
     setBusy(true);
     try {
-      const res = await setKillSwitch({ enabled: next, reason: reason.trim() });
+      const res = await setKillSwitch({ enabled: next, reason: reason.trim(), password });
       toast.success(res.data.message);
       setEnabled(res.data.data?.enabled !== false);
       setReason("");
+      setPassword("");
     } catch (error: any) {
       if (error?.response?.status !== 401) toast.error(apiError(error));
     } finally {
@@ -67,18 +69,26 @@ const EmergencyStop = () => {
         minRows={2}
         slotProps={{ htmlInput: { maxLength: 280 } }}
       />
+      <TextField
+        label="Confirm with your password"
+        type="password"
+        value={password}
+        onChange={(event) => setPassword(event.target.value)}
+        helperText="Each flip is written to the audit log."
+        autoComplete="current-password"
+      />
       <div className="flex flex-wrap gap-3">
         <Button
           variant="contained"
           color="error"
-          disabled={busy || !reason.trim() || !enabled || !allowed}
+          disabled={busy || !reason.trim() || !password || !enabled || !allowed}
           onClick={() => void onSet(false)}
         >
           {busy ? <CircularProgress size={18} color="inherit" /> : "Stop all sends"}
         </Button>
         <Button
           variant="outlined"
-          disabled={busy || !reason.trim() || enabled || !allowed}
+          disabled={busy || !reason.trim() || !password || enabled || !allowed}
           onClick={() => void onSet(true)}
         >
           Allow sends

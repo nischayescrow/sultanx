@@ -1,35 +1,22 @@
 import {
   Controller,
   Get,
-  Post,
   Body,
-  Patch,
   Param,
-  Delete,
   HttpCode,
   HttpStatus,
   Query,
 } from '@nestjs/common';
-import {
-  CreateMatchPlayerDataDto,
-  UpdateMatchPlayerDataDto,
-} from './dto/create-match-player-data.dto';
 import { SearchCustomRoomQueryDto } from './dto/search-custom-room.dto';
 import { MatchPlayerDataService } from './match-player-data.service';
+import { RequirePermission } from '@/common/access/access.decorators';
 
+@RequirePermission('players')
 @Controller('admin/match-player-data')
 export class MatchPlayerDataController {
   constructor(
     private readonly matchPlayerDataService: MatchPlayerDataService,
   ) {}
-
-  @Post('create')
-  @HttpCode(HttpStatus.CREATED)
-  createMatchPlayerData(
-    @Body() createMatchPlayerDataDto: CreateMatchPlayerDataDto,
-  ) {
-    return this.matchPlayerDataService.create(createMatchPlayerDataDto);
-  }
 
   @Get('findall')
   @HttpCode(HttpStatus.OK)
@@ -76,29 +63,5 @@ export class MatchPlayerDataController {
       startDate: query.startDate ? new Date(query.startDate) : undefined,
       endDate: query.endDate ? new Date(query.endDate) : undefined,
     });
-  }
-
-  @Patch('update/:id')
-  @HttpCode(HttpStatus.OK)
-  updateMatchPlayerData(
-    @Param('id') id: string,
-    @Body() updateMatchPlayerDataDto: UpdateMatchPlayerDataDto,
-  ) {
-    return this.matchPlayerDataService.updateById(
-      id.trim(),
-      updateMatchPlayerDataDto,
-    );
-  }
-
-  @Delete('delete/:id')
-  @HttpCode(HttpStatus.OK)
-  removeMatchPlayerData(@Param('id') id: string) {
-    return this.matchPlayerDataService.deleteById(id.trim());
-  }
-
-  @Delete('delete/user/:id')
-  @HttpCode(HttpStatus.OK)
-  removeMatchPlayerDataByUser(@Param('id') id: string) {
-    return this.matchPlayerDataService.deleteByUserId(id.trim());
   }
 }

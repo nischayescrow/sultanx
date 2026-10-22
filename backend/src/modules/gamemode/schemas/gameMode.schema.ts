@@ -1,6 +1,7 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument } from 'mongoose';
 import { LocalizedText } from '../../localization/schema/localizedText.schema';
+import { GameModeCode } from '../../game-config/driftgame/gamemode/types/game-mode-code';
 
 export enum GameModeStatus {
   NOTACTIVE = 0,
@@ -18,6 +19,10 @@ export class GameMode {
 
   @Prop({ type: String, required: true, trim: true })
   identity: string;
+
+  /** DriftGame mode id (drift_duel, elimination, …); set by DriftGame, read-only here. */
+  @Prop({ type: String, enum: GameModeCode, required: false })
+  code?: GameModeCode;
 
   @Prop({ type: LocalizedText, required: true })
   purpose: LocalizedText;

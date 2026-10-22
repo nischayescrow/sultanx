@@ -160,7 +160,10 @@ export class RankConfigService {
       await this.ensureSingleActive(configId);
     }
 
-    await this.rankConfigRepo.update(configId, payload);
+    await this.rankConfigRepo.update(
+      configId,
+      mergeNested(current as unknown as Record<string, unknown>, payload),
+    );
     await this.invalidateCaches();
 
     return { message: 'Rank config updated successfully' };
@@ -185,4 +188,27 @@ export class RankConfigService {
 
     return { message: 'Rank config deleted successfully' };
   }
+}
+
+/**
+ * Nested objects (driftDuel, elimination, …) are replaced whole by $set, which
+ * would drop fields DriftGame added that this form does not send. Merge each
+ * sent object over the stored one instead.
+ */
+function mergeNested<T extends object>(
+  current: Record<string, unknown>,
+  payload: T,
+): T {
+  const merged: Record<string, unknown> = { ...(payload as object) };
+  for (const [key, value] of Object.entries(payload)) {
+    const stored = current[key];
+    if (isPlainObject(value) && isPlainObject(stored)) {
+      merged[key] = { ...stored, ...value };
+    }
+  }
+  return merged as T;
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === 'object' && !Array.isArray(value);
 }

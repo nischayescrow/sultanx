@@ -1,28 +1,21 @@
 import {
   Body,
   Controller,
-  DefaultValuePipe,
-  Delete,
   Get,
   HttpCode,
   HttpStatus,
   Param,
-  ParseIntPipe,
-  Patch,
-  Post,
   Query,
   Req,
   UnauthorizedException,
 } from '@nestjs/common';
 import type { Request } from 'express';
-import {
-  CreateLeaderboardDto,
-  UpdateLeaderboardDto,
-} from './dto/create-leaderboard.dto';
 import { LeaderboardSearchQueryDto } from './dto/searchQuery.dto';
 import { LeaderboardService } from './leaderboard.service';
 import { LeaderboardPeriod } from './schemas/leaderboard.schema';
+import { RequirePermission } from '@/common/access/access.decorators';
 
+@RequirePermission('progression')
 @Controller('leaderboard')
 export class LeaderboardController {
   constructor(private readonly leaderboardService: LeaderboardService) {}
@@ -50,6 +43,7 @@ export class LeaderboardController {
   }
 }
 
+@RequirePermission('progression')
 @Controller('admin/leaderboard')
 export class AdminLeaderboardController {
   constructor(private readonly leaderboardService: LeaderboardService) {}
@@ -78,35 +72,5 @@ export class AdminLeaderboardController {
     }
 
     return this.leaderboardService.search(query);
-  }
-
-  @Post('create')
-  @HttpCode(HttpStatus.CREATED)
-  create(@Body() createLeaderboardDto: CreateLeaderboardDto) {
-    return this.leaderboardService.create(createLeaderboardDto);
-  }
-
-  @Patch('update/:id')
-  @HttpCode(HttpStatus.OK)
-  updateById(
-    @Param('id') id: string,
-    @Body() updateLeaderboardDto: UpdateLeaderboardDto,
-  ) {
-    return this.leaderboardService.updateById(id.trim(), updateLeaderboardDto);
-  }
-
-  @Delete('delete/:id')
-  @HttpCode(HttpStatus.OK)
-  deleteById(@Param('id') id: string) {
-    return this.leaderboardService.deleteById(id.trim());
-  }
-
-  @Get('seed')
-  @HttpCode(HttpStatus.OK)
-  seedLeaderboard(
-    @Query('batchSize', new DefaultValuePipe(1000), ParseIntPipe)
-    batchSize: number,
-  ) {
-    return this.leaderboardService.seedLeaderboard(batchSize);
   }
 }

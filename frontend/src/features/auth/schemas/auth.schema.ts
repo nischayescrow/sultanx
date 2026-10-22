@@ -1,8 +1,8 @@
 import * as z from "zod";
 
-// Login by email schema
+// ADM-01: username + password (decision 2026-10-22, no two-step code)
 export const LoginSchema = z.object({
-  email: z.string().min(1, "Email is required.").email("Invalid email format"),
+  username: z.string().trim().min(1, "Username is required."),
   password: z.string().min(1, "Password is required!"),
 });
 
@@ -10,7 +10,7 @@ export type LoginSchemaType = z.infer<typeof LoginSchema>;
 
 export const AuthType = {
   GOOGLE: 0,
-  FACEBOOK: 1,
+  // 1 was Facebook: removed (no Facebook login).
   EMAIL: 2,
 } as const;
 

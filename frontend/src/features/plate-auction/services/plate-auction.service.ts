@@ -45,5 +45,3 @@ export const closeAuction = (id: string) =>
 export const cancelAuction = (id: string) =>
   api.post(`/admin/plate-auction/cancel/${id}`);
 
-export const seedDemoPlate = () =>
-  api.post(`/admin/plate-auction/seed-demo-plate`);

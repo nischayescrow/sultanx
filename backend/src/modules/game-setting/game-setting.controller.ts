@@ -9,7 +9,9 @@ import {
 } from '@nestjs/common';
 import { GameSettingService } from './game-setting.service';
 import { CreateGameSettingDto } from './dto/create-game-setting.dto';
+import { RequirePermission } from '@/common/access/access.decorators';
 
+@RequirePermission('players')
 @Controller('admin/game-setting')
 export class GameSettingController {
   constructor(private readonly gameSettingService: GameSettingService) {}

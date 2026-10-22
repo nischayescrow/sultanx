@@ -10,14 +10,18 @@ import {
   Patch,
   Post,
   Query,
+  Req,
 } from '@nestjs/common';
+import type { Request } from 'express';
 import { isObjectIdOrHexString } from 'mongoose';
 import {
   CreatePlateAuctionDto,
   UpdatePlateAuctionDto,
 } from './dto/plate-auction.dto';
 import { PlateAuctionService } from './plate-auction.service';
+import { RequirePermission } from '@/common/access/access.decorators';
 
+@RequirePermission('store')
 @Controller('admin/plate-auction')
 export class PlateAuctionController {
   constructor(private readonly plateAuctionService: PlateAuctionService) {}
@@ -72,25 +76,22 @@ export class PlateAuctionController {
 
   @Post('close/:id')
   @HttpCode(HttpStatus.OK)
-  close(@Param('id') id: string) {
+  close(@Req() req: Request, @Param('id') id: string) {
     if (!isObjectIdOrHexString(id)) {
       throw new BadRequestException('Invalid auction id!');
     }
-    return this.plateAuctionService.close(id.trim());
+    return this.plateAuctionService.close(id.trim(), req.headers.authorization);
   }
 
   @Post('cancel/:id')
   @HttpCode(HttpStatus.OK)
-  cancel(@Param('id') id: string) {
+  cancel(@Req() req: Request, @Param('id') id: string) {
     if (!isObjectIdOrHexString(id)) {
       throw new BadRequestException('Invalid auction id!');
     }
-    return this.plateAuctionService.cancel(id.trim());
-  }
-
-  @Post('seed-demo-plate')
-  @HttpCode(HttpStatus.OK)
-  seedDemoPlate() {
-    return this.plateAuctionService.seedDemoPlate();
+    return this.plateAuctionService.cancel(
+      id.trim(),
+      req.headers.authorization,
+    );
   }
 }

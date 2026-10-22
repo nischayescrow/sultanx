@@ -1,10 +1,12 @@
 import { LocalizedTextType } from '../../localization/types/localized.type';
 import { GameModeStatus } from '../schemas/gameMode.schema';
+import type { GameModeCode } from '../../game-config/driftgame/gamemode/types/game-mode-code';
 
 export interface GameModeDoc {
   id: string;
   name: LocalizedTextType;
   identity: string;
+  code: GameModeCode | null;
   purpose: LocalizedTextType;
   map?: string;
   players: number;
@@ -18,6 +20,7 @@ export interface GameModeResDoc {
   id: string;
   name: string;
   identity: string;
+  code: GameModeCode | null;
   purpose: string;
   map?: string;
   players: number;

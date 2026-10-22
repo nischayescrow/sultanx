@@ -1,20 +1,32 @@
-export const canPush = (role: number | null | undefined, action: string) => {
-  if (role == null || role === 1) return true;
-  const read = role === 2 || role === 3 || role === 4 || role === 5;
-  if (action === "read") return read;
-  if (action === "approve") return role === 5;
-  if (action === "emergency" || action === "guardrailWrite") return false;
-  if (action === "reschedule" || action === "pause") return role === 2;
-  if (
-    action === "writeCampaign" ||
-    action === "writeTemplate" ||
-    action === "groupWrite" ||
-    action === "test"
-  ) {
-    return role === 2 || role === 3;
-  }
-  return false;
+import { StaffRole } from "../../lib/access/permissions";
+
+/**
+ * Push actions per role. Mirrors backend
+ * push-notification/notification-access.ts; the backend decides every request.
+ */
+export type PushPermission =
+  | "read"
+  | "writeCampaign"
+  | "writeTemplate"
+  | "groupWrite"
+  | "test"
+  | "reschedule"
+  | "pause"
+  | "approve"
+  | "emergency"
+  | "guardrailWrite";
+
+/** Group editing is ADMIN-only (custom groups are not in the GDD). */
+const EDITOR: PushPermission[] = ["read", "writeCampaign", "writeTemplate", "test"];
+
+const MATRIX: Record<number, PushPermission[]> = {
+  [StaffRole.LIVE_OPS]: [...EDITOR, "reschedule", "pause"],
+  [StaffRole.MARKETING]: EDITOR,
+  [StaffRole.VIEWER]: ["read"],
+  [StaffRole.LEAD]: ["read", "approve"],
 };
 
-export const isPushOnlyRole = (role: number | null | undefined) =>
-  role === 2 || role === 3 || role === 4 || role === 5;
+export const canPush = (role: number | null | undefined, action: string) => {
+  if (role === StaffRole.ADMIN) return true;
+  return (MATRIX[role ?? -1] ?? []).includes(action as PushPermission);
+};

@@ -1,0 +1,152 @@
+import { HttpException } from '@nestjs/common';
+import type { GameApiService } from '@/modules/game-api/game-api.service';
+import type { UserService } from '@/modules/user/user.service';
+import { GameConfigService } from './game-config.service';
+import type { ConfigVersionView } from './types/game-config.types';
+
+const AUTH = 'Bearer staff-token';
+const call = { authorization: AUTH, reason: 'test' };
+
+const version = (over: Partial<ConfigVersionView>): ConfigVersionView => ({
+  key: 'flags',
+  version: 2,
+  status: 'draft',
+  payload: { a: true },
+  created_by: 'u1',
+  created_at: '2026-10-22T08:00:00.000Z',
+  activated_by: null,
+  activated_at: null,
+  retired_at: null,
+  reason: 'test',
+  approved_by: null,
+  approved_at: null,
+  approval_reason: null,
+  approval_required: null,
+  ...over,
+});
+
+function setup(versions: Record<number, ConfigVersionView> = {}) {
+  const get = jest.fn(async (path: string, auth?: string) => {
+    expect(auth).toBe(path === '/config/client' ? undefined : AUTH);
+    if (path === '/config/admin') {
+      return {
+        data: [
+          {
+            key: 'flags',
+            description: 'Client feature flags',
+            editors: ['ADMIN', 'LIVE_OPS'],
+            approval_rules: false,
+            active_version: 1,
+            drafts: 1,
+          },
+        ],
+      };
+    }
+    const m = path.match(/\/versions\/(\d+)$/);
+    if (m) return { data: versions[Number(m[1])] };
+    if (path.endsWith('/history?limit=50')) {
+      return { data: Object.values(versions), total: 1 };
+    }
+    if (path === '/config/client') {
+      return {
+        data: {
+          seasons: {
+            current_season_id: 1,
+            list: [
+              { id: 1, starts_at: '2026-11-30T21:00:00.000Z', ends_at: 'x' },
+              { id: 2, starts_at: '2026-12-31T21:00:00.000Z', ends_at: 'y' },
+            ],
+          },
+        },
+      };
+    }
+    return { data: { active: version({ status: 'active', version: 1 }) } };
+  });
+  const post = jest.fn(async (path: string) => ({
+    data: version({ key: 'flags', version: 3 }),
+    path,
+  }));
+  const game = { get, post } as unknown as GameApiService;
+  const users = {
+    findBriefByIds: jest.fn(async () => [
+      { id: 'u1', firstName: 'Bilkesh', lastName: '', playerId: '1' },
+    ]),
+  } as unknown as UserService;
+  return { service: new GameConfigService(game, users), get, post };
+}
+
+describe('GameConfigService (admin → DriftGame T35)', () => {
+  it('lists keys and history with staff names, forwarding the caller token', async () => {
+    const { service } = setup({ 2: version({}) });
+    const keys = await service.listKeys(call);
+    expect(keys.data[0]).toMatchObject({
+      key: 'flags',
+      editors: ['ADMIN', 'LIVE_OPS'],
+      activeVersion: 1,
+      readOnly: false,
+    });
+    const detail = await service.getKey('flags', call);
+    expect(detail.data.versions[0]).toMatchObject({
+      version: 2,
+      createdBy: 'Bilkesh',
+      approvalRequired: null,
+    });
+  });
+
+  it('drafts and approves through the game API', async () => {
+    const { service, post } = setup();
+    const draft = await service.createDraft('flags', { a: true }, call);
+    expect(draft.data.version).toBe(3);
+    expect(post).toHaveBeenCalledWith('/config/admin/flags/drafts', AUTH, {
+      payload: { a: true },
+      reason: 'test',
+    });
+    await service.approve('rank', 4, call);
+    expect(post).toHaveBeenLastCalledWith(
+      '/config/admin/rank/versions/4/approve',
+      AUTH,
+      { reason: 'test' },
+    );
+  });
+
+  it('activates a draft, rolls back a retired version, skips the live one', async () => {
+    const { service, post } = setup({
+      2: version({ status: 'draft' }),
+      1: version({ version: 1, status: 'retired' }),
+      5: version({ version: 5, status: 'active' }),
+    });
+    await service.activate('flags', 2, call);
+    expect(post).toHaveBeenLastCalledWith(
+      '/config/admin/flags/versions/2/activate',
+      AUTH,
+      { reason: 'test' },
+    );
+    await service.activate('flags', 1, call);
+    expect(post).toHaveBeenLastCalledWith('/config/admin/flags/rollback', AUTH, {
+      version: 1,
+      reason: 'test',
+    });
+    post.mockClear();
+    await expect(service.activate('flags', 5, call)).resolves.toMatchObject({
+      message: 'flags v5 is already live',
+    });
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  it('passes a game refusal through unchanged (e.g. 409 approval required)', async () => {
+    const { service, post } = setup({ 2: version({}) });
+    post.mockRejectedValueOnce(
+      new HttpException({ code: 'CONFIG_APPROVAL_REQUIRED' }, 409),
+    );
+    await expect(service.activate('rank', 2, call)).rejects.toMatchObject({
+      status: 409,
+    });
+  });
+
+  it('reads the next season start from the game client config', async () => {
+    const { service } = setup();
+    await expect(service.prosperityNextStart()).resolves.toBe(
+      '2026-12-31T21:00:00.000Z',
+    );
+  });
+});

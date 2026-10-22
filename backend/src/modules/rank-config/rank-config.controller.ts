@@ -2,22 +2,18 @@ import {
   BadRequestException,
   Body,
   Controller,
-  Delete,
   Get,
   HttpCode,
   HttpStatus,
   Param,
-  Patch,
-  Post,
   Query,
 } from '@nestjs/common';
 import { isObjectIdOrHexString } from 'mongoose';
-import {
-  CreateRankConfigDto,
-  UpdateRankConfigDto,
-} from './dto/rank-config.dto';
 import { RankConfigService } from './rank-config.service';
+import { RequirePermission } from '@/common/access/access.decorators';
 
+// Read-only (MF1): the rank ladder ships by DriftGame migration; rules are the `rank` key (Rank Rules).
+@RequirePermission('design')
 @Controller('admin/rank-config')
 export class RankConfigController {
   constructor(private readonly rankConfigService: RankConfigService) {}
@@ -50,24 +46,6 @@ export class RankConfigController {
     return this.rankConfigService.getActive();
   }
 
-  @Post('create')
-  @HttpCode(HttpStatus.CREATED)
-  create(@Body() createDto: CreateRankConfigDto) {
-    return this.rankConfigService.create(createDto);
-  }
-
-  @Patch('update/:id')
-  @HttpCode(HttpStatus.OK)
-  updateById(
-    @Param('id') id: string,
-    @Body() updateDto: UpdateRankConfigDto,
-  ) {
-    if (!isObjectIdOrHexString(id)) {
-      throw new BadRequestException('Invalid rank config id!');
-    }
-    return this.rankConfigService.updateById(id.trim(), updateDto);
-  }
-
   @Get('delete-check/:id')
   @HttpCode(HttpStatus.OK)
   getDeleteStatus(@Param('id') id: string) {
@@ -75,14 +53,5 @@ export class RankConfigController {
       throw new BadRequestException('Invalid rank config id!');
     }
     return this.rankConfigService.getDeleteStatus(id.trim());
-  }
-
-  @Delete('delete/:id')
-  @HttpCode(HttpStatus.OK)
-  deleteById(@Param('id') id: string) {
-    if (!isObjectIdOrHexString(id)) {
-      throw new BadRequestException('Invalid rank config id!');
-    }
-    return this.rankConfigService.deleteById(id.trim());
   }
 }

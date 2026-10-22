@@ -7,6 +7,7 @@ const ActionButtons = ({
   rowId,
   method,
   fullSize = true,
+  actions = ["edit", "delete"],
 }: {
   rowId: string;
   method: React.Dispatch<
@@ -17,6 +18,8 @@ const ActionButtons = ({
     }>
   >;
   fullSize?: boolean;
+  /** Menu entries to show (default: edit and delete). */
+  actions?: ("edit" | "delete")[];
 }) => {
   const [actionAnc, setActionAnc] = useState<null | HTMLElement>(null);
 
@@ -73,8 +76,12 @@ const ActionButtons = ({
         }}
       >
         {/* <MenuItem onClick={() => handleBtnAction("view")}>View</MenuItem> */}
-        <MenuItem onClick={() => handleBtnAction("edit")}>Edit</MenuItem>
-        <MenuItem onClick={() => handleBtnAction("delete")}>Delete</MenuItem>
+        {actions.includes("edit") && (
+          <MenuItem onClick={() => handleBtnAction("edit")}>Edit</MenuItem>
+        )}
+        {actions.includes("delete") && (
+          <MenuItem onClick={() => handleBtnAction("delete")}>Delete</MenuItem>
+        )}
       </Menu>
     </div>
   );

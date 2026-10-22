@@ -1,0 +1,56 @@
+# What the admin restructure needs from DriftGame
+
+The admin (`DriftGameAdmin`) shares MongoDB and Redis with DriftGame. As the admin moves to the GDD, a few changes have to land on the DriftGame side. Each row says which admin work waits on it.
+
+| # | Need | Why | Admin work blocked |
+|---|---|---|---|
+| 1 | Add staff roles `MARKETING=4`, `VIEWER=5`, `LEAD=6`, `SUPPORT=7` to `UserRole` and `STAFF_ROLES` (`modules/user/schemas/user.schema.ts`). Keep `ADMIN=1`, `LIVE_OPS=2`, `DESIGN=3`. | Both apps write `users.role`, and the admin now uses this shared enum. Without the new values, DriftGame's mongoose enum would reject saves of those staff documents, and `isStaffRole` would show those staff in player-facing lists. | Running the admin migration `20261021120000-staffRolesSharedEnum` |
+| 2 | Add `MARKETING`, `VIEWER`, `LEAD`, `SUPPORT` to the `admin_audit_log.role` type. | The admin will write its audit rows to the same log. | Admin global audit (A2) |
+| 3 | Read Car Grab only from the `club_car_grab` config key, not the `carGrabConfigs` collection. | Two live sources today. | Retiring the admin Car Grab page (B1) |
+| 4 | Merge `feature/newStore`. | The admin store editors are built on its schemas. | Catalog & Store (C2) |
+| 5 | Battle Pass schema. | No pass/tier model exists yet. | Battle Pass editor (C1) |
+| 6 | Live-event model. | Live Events Rules 1–9. | Live Events calendar (D) |
+| 7 | Reports/moderation and support-ticket collections. | Friend Rules 26–29, Customer Support Rules 3–15. | Moderation, appeals and tickets (D) |
+| 8 | Suspension reason and duration on `users`. | Customer Support Rule 11. | Suspension UI (C3) |
+| 9 | T35 season rollover route, T36 anti-cheat release/void. | Settlement logic stays in DriftGame. | Rollover (C1), anti-cheat actions (C3) |
+| 10 | `MaintenanceService` and `VersionPolicyService` react to `config:changed` for `maintenance` / `version_policy` (`RemoteConfigService.onChange`) and push the same socket events (`maintenance:status`, legacy `undermaintainance:status`) they push for their own admin routes. | Those events are sent from DriftGame's process today, so an admin write of the key alone would reach players only at the next config fetch. The admin keeps both keys read-only until then. | Maintenance & Version page (B2) |
+| 11 | Keep `SOFT_LAUNCH` the same in both apps' env. | The A/B guard (Elimination R15) reads it on both sides. | A/B registry edits |
+| 12 | Anonymise instead of purge in `deleteUserAllData`: strip identity from match history and leaderboard rows, keep other players' history. | Legal & Privacy Rule 3. The admin's delete mirrors DriftGame's purge and will follow when DriftGame changes. | Player deletion (C3) |
+| 13 | Count `game-open` days on the Riyadh clock (`toUtcOpenDay` uses UTC). | Game Modes Rule 28: one server clock, Asia/Riyadh. The admin mirrors DriftGame. | — |
+| 14 | Confirm the admin should edit reward rules v2 (`scoreConfigs.rules`). | The GDD reward tables live there; the admin's legacy score-config fields (`softCurrencyRatio` 0.1, `matchDrawExp` 15) differ from the GDD (0.2, 18) but match DriftGame's legacy defaults. | Scoring editor (B5) |
+| 15 | Missions: add pass ownership and numeric `bpxp` + `rc` rewards (Mission Machine R1–R18). | Missions still pay a GameData item (`rewardId`), and there is no pass to attach them to. | Mission boards per pass (C1) |
+| 16 | Seasons as 2 calendar months on the Riyadh clock, with passes and a grace end (Rank_Algorithm KP3, BP R1). | `seasons` still has `totalWeeks` and an `isActive` flag; `season_calendar` is only read by the Prosperity Index. | Season editor (C1) |
+| 17 | Player level LXP cost: GDD Level_Rewards says 100 × level, capped at 50. | DriftGame ignores `playerLevels.xpToLevel` and uses `LEVEL_BASE_XP × LEVEL_MUTIPLIER^(level−1)` from env, so the admin field has no effect. | Player Level editor (C1) |
+| 18 | Push the `inbox:unread` socket count for rows the admin writes (for example on a Redis channel DriftGame listens to). | The admin writes `admin_notice` rows directly; players see them on their next Inbox fetch, but the badge does not update live. | Inbox notices (C3), optional |
+| 19 | Wire `AntiCheatValidationService.validateMatch` into settlement. | It is never called, so no flags are created yet; the admin's review queue stays empty. | Anti-cheat queue (C3) |
+| 20 | Crew emblems as catalog ids CEM-001…010 plus seasonal emblems, and the Crew EXP unlock ladder (25k/100k/250k/500k/1M) in `crew-configs` (Crew R1–R16). | `crew-configs` still stores numeric `emblemIds` 1–8; both apps share the schema. | Crew Config (C5) |
+| 21 | Crew season score as the average RXP of current members, at least 3 members to rank (Crew R11). | `crew-season-scores` sums RankXP deltas today; the admin only displays it. | Crew leaderboard view (C5) |
+
+## One-time database cleanup (admin side, needs a go-ahead)
+
+Before this restructure, the admin's leaderboard schema created three non-partial indexes on the shared `leaderboard` collection: `gameMode_1_dailyRankXp_-1__id_1`, `gameMode_1_weeklyRankXp_-1__id_1` and `gameMode_1_seasonRankXp_-1__id_1`. The admin now declares DriftGame's partial indexes instead, so those three are unused and can be dropped from each database where they exist.
+
+## Remote config writes
+
+The admin writes `config_entries` exactly as `RemoteConfigService` does:
+1. Validate with the same zod schemas (copied to `src/modules/game-config/driftgame/`; `npm run config:check-sync` fails on drift).
+2. Run the same Prosperity and A/B guards.
+3. Insert the draft, then retire the old version and activate the new one.
+4. Write an audit row.
+5. `DEL config:active:<key>`, then publish `config:changed` `{"key","version"}`.
+
+Editors come from DriftGame's registry: ADMIN plus the listed roles.
+
+## Staff role values
+
+| Value | Role | Owner |
+|---|---|---|
+| 1 | ADMIN | both |
+| 2 | LIVE_OPS | both |
+| 3 | DESIGN | both |
+| 4 | MARKETING | admin |
+| 5 | VIEWER | admin |
+| 6 | LEAD | admin |
+| 7 | SUPPORT | admin |
+
+DriftGame's `AdminGuard` lets ADMIN through and checks listed roles only, so the extra values grant nothing on the game API.

@@ -16,12 +16,8 @@ type Segment = {
 
 type Preview = Segment & {
   count: number | null;
-  players: {
-    id: string;
-    playerId: string;
-    firstName: string | null;
-    lastName: string | null;
-  }[];
+  /** Pseudonymised sample (Admin Panel › Segments): no names or ids. */
+  players: { ref: string }[];
   note: string | null;
 };
 
@@ -92,10 +88,8 @@ const SegmentManager = () => {
                   {preview.players.length > 0 && (
                     <ul className="flex flex-col gap-1">
                       {preview.players.map((player) => (
-                        <li key={player.id}>
-                          {`${player.firstName ?? ""} ${player.lastName ?? ""}`.trim() ||
-                            player.playerId}{" "}
-                          <span className="text-slate-500">{player.playerId}</span>
+                        <li key={player.ref} className="font-mono">
+                          {player.ref}
                         </li>
                       ))}
                     </ul>

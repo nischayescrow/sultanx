@@ -12,7 +12,9 @@ import {
 } from '@nestjs/common';
 import { StoreService } from './store.service';
 import { CreateStoreDto, UpdateStoreDto } from './dto/create-store.dto';
+import { RequirePermission } from '@/common/access/access.decorators';
 
+@RequirePermission('store')
 @Controller('admin/store')
 export class StoreController {
   constructor(private readonly storeService: StoreService) {}

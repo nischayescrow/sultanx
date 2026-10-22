@@ -26,6 +26,13 @@ export const RankLadderTierConfigSchema =
 
 @Schema({ _id: false })
 export class RankDemotionConfig {
+  /**
+   * Off per Rank_Algorithm rules 11–14 (no demotion between ranks; the
+   * highest rank reached this season is the floor). Kept for old documents.
+   */
+  @Prop({ type: Boolean, required: true, default: false })
+  enabled: boolean;
+
   /** Soft landing when demoting to previous rank III (PDF: 75%). */
   @Prop({ type: Number, required: true, default: 0.75, min: 0, max: 1 })
   softLandingPercent: number;
@@ -44,6 +51,10 @@ export const RankDemotionConfigSchema =
 
 @Schema({ _id: false })
 export class RankDecayConfig {
+  /** Off per Rank_Algorithm rule 15 (Sultan X has no inactivity penalty). */
+  @Prop({ type: Boolean, required: true, default: false })
+  enabled: boolean;
+
   @Prop({ type: Number, required: true, default: 7, min: 0 })
   graceDays: number;
 
@@ -128,6 +139,17 @@ export class DriftDuelRankXpConfig {
   @Prop({ type: Number, required: true, default: 1.4 })
   lossVs2PlusLowerMult: number;
 
+  /**
+   * Loss to a higher rank. Handoff #14 says "softened"; Rank_Algorithm has no
+   * row for it and every Rank_Simulation loss uses ×1.0/×1.2/×1.4. Placeholder
+   * 1.0 until Ashish confirms (P1 plan gap G-02).
+   */
+  @Prop({ type: Number, required: true, default: 1.0 })
+  lossVs1HigherMult: number;
+
+  @Prop({ type: Number, required: true, default: 1.0 })
+  lossVs2PlusHigherMult: number;
+
   @Prop({ type: Number, required: true, default: 0.85 })
   winVs1LowerMult: number;
 
@@ -137,13 +159,13 @@ export class DriftDuelRankXpConfig {
   @Prop({ type: Number, required: true, default: 1.3 })
   dpDominanceMinRatio: number;
 
-  @Prop({ type: Number, required: true, default: 8 })
+  @Prop({ type: Number, required: true, default: 10 })
   dpDominanceXp: number;
 
   @Prop({ type: Number, required: true, default: 1.1 })
   dpEdgeMinRatio: number;
 
-  @Prop({ type: Number, required: true, default: 5 })
+  @Prop({ type: Number, required: true, default: 6 })
   dpEdgeXp: number;
 
   @Prop({ type: Number, required: true, default: 0.9 })
@@ -200,9 +222,18 @@ export class EliminationRankXpConfig {
   @Prop({ type: [EliminationPlacementXpSchema], required: true })
   placementXp: EliminationPlacementXp[];
 
-  /** Last place XP when lobby has 7–8 players (PDF 7th/last). */
-  @Prop({ type: Number, required: true, default: -15 })
+  /** XP for a place missing from `placementXp` (Elimination is 5 players, so 5th = 0). */
+  @Prop({ type: Number, required: true, default: 0 })
   lastPlaceXp: number;
+
+  /**
+   * Optional DP-standing XP by DP rank (index 0 = highest DP). When unset the
+   * percentile rule applies: rank r of n is top 25 % when r/n ≤ 0.25, top 50 %
+   * when r/n ≤ 0.5, bottom 25 % when (n−r+1)/n ≤ 0.25 — for 5 players
+   * [+8, +3, 0, 0, −5] (Handoff #14 "Top 25 % = 1st place only"; P1 plan G-03).
+   */
+  @Prop({ type: [Number], required: false, default: undefined })
+  dpPositionXpByRank?: number[];
 
   @Prop({ type: Number, required: true, default: 8 })
   dpTop25Xp: number;
@@ -268,6 +299,28 @@ export class RankInputCaps {
 export const RankInputCapsSchema = SchemaFactory.createForClass(RankInputCaps);
 
 /**
+ * Low-rank cushion (Rank_Algorithm rule 5): in these ranks a Drift Duel loss
+ * base is −8 (not −15) and DP penalties (Duel Behind/Dominated, Elimination
+ * Bottom 25 %) do not apply.
+ */
+@Schema({ _id: false })
+export class RankLowRankCushion {
+  @Prop({
+    type: [Number],
+    enum: PlayerRankNo,
+    required: true,
+    default: () => [PlayerRankNo.SALIK, PlayerRankNo.SAQR],
+  })
+  ranks: PlayerRankNo[];
+
+  @Prop({ type: Number, required: true, default: -8 })
+  duelLossBaseXp: number;
+}
+
+export const RankLowRankCushionSchema =
+  SchemaFactory.createForClass(RankLowRankCushion);
+
+/**
  * Active RankXP rules (PDF ladder + mode formulas).
  * Catalog display/reward stays in `player-rank` module.
  */
@@ -304,6 +357,10 @@ export class RankConfig {
 
   @Prop({ type: RankInputCapsSchema, required: true })
   inputCaps: RankInputCaps;
+
+  /** Optional on old documents; the calculator falls back to GDD defaults. */
+  @Prop({ type: RankLowRankCushionSchema, required: false })
+  lowRankCushion?: RankLowRankCushion;
 
   createdAt?: Date;
   updatedAt?: Date;

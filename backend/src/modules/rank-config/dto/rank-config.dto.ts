@@ -3,6 +3,7 @@ import { Type } from 'class-transformer';
 import {
   ArrayMinSize,
   IsArray,
+  IsBoolean,
   IsEnum,
   IsNotEmpty,
   IsNumber,
@@ -32,6 +33,11 @@ class RankLadderTierDto {
 }
 
 class RankDemotionDto {
+  /** Off per Rank_Algorithm rules 11–14; kept for old documents. */
+  @IsOptional()
+  @IsBoolean()
+  enabled?: boolean;
+
   @IsNotEmpty()
   @IsNumber()
   @Min(0)
@@ -50,6 +56,11 @@ class RankDemotionDto {
 }
 
 class RankDecayDto {
+  /** Off per Rank_Algorithm rule 15. */
+  @IsOptional()
+  @IsBoolean()
+  enabled?: boolean;
+
   @IsNotEmpty()
   @IsNumber()
   @Min(0)
@@ -135,6 +146,15 @@ class DriftDuelRankXpDto {
   @IsNotEmpty()
   @IsNumber()
   lossVs2PlusLowerMult: number;
+
+  /** Loss to a higher rank (gap G-02; 1.0 until design confirms). */
+  @IsOptional()
+  @IsNumber()
+  lossVs1HigherMult?: number;
+
+  @IsOptional()
+  @IsNumber()
+  lossVs2PlusHigherMult?: number;
 
   @IsNotEmpty()
   @IsNumber()
@@ -250,6 +270,12 @@ class EliminationRankXpDto {
   @IsNumber()
   dpBottom25Xp: number;
 
+  /** Optional DP-standing XP by DP rank (index 0 = highest DP). */
+  @IsOptional()
+  @IsArray()
+  @IsNumber({}, { each: true })
+  dpPositionXpByRank?: number[];
+
   @IsArray()
   @ArrayMinSize(1)
   @ValidateNested({ each: true })
@@ -298,6 +324,17 @@ class EliminationRankXpDto {
   @IsNumber()
   @Min(0)
   disconnectGraceSeconds: number;
+}
+
+/** Rank_Algorithm rule 5: Salik/Saqr Duel loss base and no DP penalties. */
+class RankLowRankCushionDto {
+  @IsArray()
+  @IsEnum(PlayerRankNo, { each: true })
+  ranks: PlayerRankNo[];
+
+  @IsNotEmpty()
+  @IsNumber()
+  duelLossBaseXp: number;
 }
 
 class RankInputCapsDto {
@@ -358,6 +395,11 @@ export class CreateRankConfigDto {
   @ValidateNested()
   @Type(() => RankInputCapsDto)
   inputCaps: RankInputCapsDto;
+
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => RankLowRankCushionDto)
+  lowRankCushion?: RankLowRankCushionDto;
 }
 
 export class UpdateRankConfigDto extends PartialType(CreateRankConfigDto) {}

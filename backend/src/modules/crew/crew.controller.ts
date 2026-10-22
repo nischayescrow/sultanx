@@ -14,7 +14,9 @@ import {
 import { isObjectIdOrHexString } from 'mongoose';
 import { CrewService } from './crew.service';
 import { CreateCrewDto, UpdateCrewDto } from './dto/crew.dto';
+import { RequirePermission } from '@/common/access/access.decorators';
 
+@RequirePermission('social')
 @Controller('admin/crew')
 export class CrewController {
   constructor(private readonly crewService: CrewService) {}

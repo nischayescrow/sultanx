@@ -801,6 +801,14 @@ const TemplateLibrary = () => {
                 disabled={saving}
                 slotProps={{ htmlInput: { maxLength: 1 } }}
               />
+              {selected?.references && (
+                <p className="text-xs text-slate-600">
+                  GDD variants:{" "}
+                  {Object.entries(selected.references)
+                    .map(([key, copy]) => (copy?.label ? `${key} · ${copy.label}` : key))
+                    .join(", ")}
+                </p>
+              )}
               <div className="flex flex-wrap gap-2">
                 {(selected?.variables ?? []).map((name) => (
                   <span

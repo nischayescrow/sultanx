@@ -3,7 +3,7 @@ import { HydratedDocument, SchemaTypes, Types } from 'mongoose';
 
 export enum AuthType {
   GOOGLE = 0,
-  FACEBOOK = 1,
+  // 1 was Facebook: removed (no Facebook login); never reuse the value.
   APPLE = 2,
   GUEST = 3,
   EMAIL = 4,

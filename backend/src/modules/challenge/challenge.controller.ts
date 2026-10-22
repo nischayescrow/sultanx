@@ -17,7 +17,9 @@ import {
   UpdateChallengeDto,
 } from './dto/challenge.dto';
 import { ChallengeService } from './challenge.service';
+import { RequirePermission } from '@/common/access/access.decorators';
 
+@RequirePermission('design')
 @Controller('admin/challenge')
 export class ChallengeController {
   constructor(private readonly challengeService: ChallengeService) {}

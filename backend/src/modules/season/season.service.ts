@@ -12,6 +12,10 @@ import {
   SeasonFindAllResType,
   SeasonFullDoc,
 } from './types/season.type';
+import { riyadhDayKey } from '../game-config/driftgame/clock/clock.util';
+
+const KEEP_ONE_ACTIVE =
+  'The game needs one active season: activate another season instead';
 
 @Injectable()
 export class SeasonService {
@@ -125,6 +129,7 @@ export class SeasonService {
     }
 
     if (dto.isActive === true) {
+      this.assertNotEnded(dto.endDate);
       await this.seasonRepo.deactivateAllExcept(dto.seasonId);
     }
 
@@ -132,7 +137,9 @@ export class SeasonService {
       ...dto,
       name: await this.localizeName(dto.name),
     });
-    await this.invalidateListCaches();
+    await (dto.isActive === true
+      ? this.invalidateAllSeasonCaches()
+      : this.invalidateListCaches());
 
     return { message: 'Season created successfully' };
   }
@@ -163,6 +170,13 @@ export class SeasonService {
     }
 
     const nextSeasonId = payload.seasonId ?? current.seasonId;
+    const willBeActive = payload.isActive ?? current.isActive;
+    if (current.isActive && payload.isActive === false) {
+      throw new BadRequestException(KEEP_ONE_ACTIVE);
+    }
+    if (willBeActive) {
+      this.assertNotEnded(payload.endDate ?? current.endDate);
+    }
     if (payload.isActive === true) {
       await this.seasonRepo.deactivateAllExcept(nextSeasonId);
     }
@@ -172,6 +186,7 @@ export class SeasonService {
     }
 
     await this.seasonRepo.update(id.trim(), payload);
+    if (payload.isActive === true) await this.invalidateAllSeasonCaches();
     await this.invalidateCache(id.trim(), current.seasonId);
     if (nextSeasonId !== current.seasonId) {
       await this.redisService.del(`season:seasonId:${nextSeasonId}`);
@@ -181,6 +196,13 @@ export class SeasonService {
   }
 
   async deleteById(id: string) {
+    const season = await this.seasonRepo.findById(id.trim());
+    if (season.isActive) throw new BadRequestException(KEEP_ONE_ACTIVE);
+    if (new Date(season.startDate).getTime() <= Date.now()) {
+      throw new BadRequestException(
+        'A season that has started cannot be deleted; its progress and history depend on it',
+      );
+    }
     const deleted = await this.seasonRepo.delete(id.trim());
     await this.invalidateCache(id.trim(), deleted.seasonId);
     return { message: 'Season deleted successfully' };
@@ -188,17 +210,36 @@ export class SeasonService {
 
   async activate(id: string) {
     const season = await this.seasonRepo.findById(id.trim());
+    this.assertNotEnded(season.endDate);
     await this.seasonRepo.deactivateAllExcept(season.seasonId);
     await this.seasonRepo.update(id.trim(), { isActive: true });
-    await this.invalidateCache(id.trim(), season.seasonId);
+    await this.invalidateAllSeasonCaches();
     return { message: 'Season activated successfully' };
   }
 
   async deactivate(id: string) {
     const season = await this.seasonRepo.findById(id.trim());
+    if (season.isActive) throw new BadRequestException(KEEP_ONE_ACTIVE);
     await this.seasonRepo.update(id.trim(), { isActive: false });
     await this.invalidateCache(id.trim(), season.seasonId);
     return { message: 'Season deactivated successfully' };
+  }
+
+  /**
+   * DriftGame stops on boot unless one season is active and its end day
+   * (Asia/Riyadh) has not passed (SeasonService.onModuleInit).
+   */
+  private assertNotEnded(endDate: Date | string) {
+    if (riyadhDayKey(new Date(endDate)) < riyadhDayKey(new Date())) {
+      throw new BadRequestException(
+        'The active season must not have ended (Riyadh time); the game will not start otherwise',
+      );
+    }
+  }
+
+  /** After the active season changes, every season document key may be stale. */
+  private async invalidateAllSeasonCaches() {
+    await this.redisService.delPattern('season:*');
   }
 
   /** DriftGame list keys: `season:list:active`, `season:list:all:{limit}:{page}`. */

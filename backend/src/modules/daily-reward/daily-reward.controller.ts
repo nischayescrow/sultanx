@@ -1,22 +1,17 @@
 import {
   Controller,
   Get,
-  Post,
   Body,
-  Patch,
   Param,
-  Delete,
   HttpCode,
   HttpStatus,
-  Req,
   Query,
 } from '@nestjs/common';
 import { DailyRewardService } from './daily-reward.service';
-import {
-  CreateDailyRewardDto,
-  UpdateDailyRewardDto,
-} from './dto/create-daily-reward.dto';
+import { RequirePermission } from '@/common/access/access.decorators';
 
+// Read-only (MF1): the Daily Reward calendar is DriftGame's `daily_reward` key.
+@RequirePermission('progression')
 @Controller('admin/reward')
 export class DailyRewardController {
   constructor(private readonly dailyRewardService: DailyRewardService) {}
@@ -47,26 +42,5 @@ export class DailyRewardController {
     } else {
       return this.dailyRewardService.search(text, limit, page);
     }
-  }
-
-  @Post('daily-reward/create')
-  @HttpCode(HttpStatus.CREATED)
-  create(@Body() createDailyRewardDto: CreateDailyRewardDto) {
-    return this.dailyRewardService.create(createDailyRewardDto);
-  }
-
-  @Patch('daily-reward/update/:id')
-  @HttpCode(HttpStatus.OK)
-  updateById(
-    @Param('id') id: string,
-    @Body() updateDailyRewardDto: UpdateDailyRewardDto,
-  ) {
-    return this.dailyRewardService.updateById(id.trim(), updateDailyRewardDto);
-  }
-
-  @Delete('daily-reward/delete/:id')
-  @HttpCode(HttpStatus.OK)
-  deleteById(@Param('id') id: string) {
-    return this.dailyRewardService.deleteById(id.trim());
   }
 }

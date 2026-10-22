@@ -16,7 +16,9 @@ import {
   UpdateAssetDataDto,
 } from './dto/create-asset-data.dto';
 import { SearchAssetDataQueryDto } from './dto/search-asset-data.dto';
+import { RequirePermission } from '@/common/access/access.decorators';
 
+@RequirePermission('catalog')
 @Controller('admin/asset-data')
 export class AssetDataController {
   constructor(private readonly assetDataService: AssetDataService) {}

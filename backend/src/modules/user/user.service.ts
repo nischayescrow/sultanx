@@ -45,6 +45,9 @@ import {
   UserFullDoc,
 } from './types/user.type';
 import { randomInt } from 'node:crypto';
+import { InboxService } from '../inbox/inbox.service';
+import { MissionProgressService } from '../mission-progress/mission-progress.service';
+import { PlayerRankStateService } from '../player-rank-state/player-rank-state.service';
 
 @Injectable()
 export class UserService {
@@ -80,6 +83,9 @@ export class UserService {
     private readonly redisService: RedisService,
     @Inject(forwardRef(() => PlateLeaseService))
     private readonly plateLeaseService: PlateLeaseService,
+    private readonly inboxService: InboxService,
+    private readonly missionProgressService: MissionProgressService,
+    private readonly playerRankStateService: PlayerRankStateService,
   ) {}
 
   private assertNotSelf(targetUserId: string, currentAdminId?: string) {
@@ -87,6 +93,15 @@ export class UserService {
       throw new ForbiddenException(
         'You cannot perform this action on your own account!',
       );
+    }
+  }
+
+  /** Only ADMIN may create, change or delete staff accounts. */
+  private async assertCanManage(targetUserId: string, actorRole?: UserRole) {
+    if (actorRole === undefined || actorRole === UserRole.ADMIN) return;
+    const target = await this.userRepo.findById(targetUserId);
+    if (isStaffRole(target?.role)) {
+      throw new ForbiddenException('Only an admin can manage staff accounts!');
     }
   }
 
@@ -183,7 +198,15 @@ export class UserService {
     return userIds.map((id) => String(id));
   }
 
-  async create(dto: CreateUserDto) {
+  async create(dto: CreateUserDto, actorRole?: UserRole) {
+    if (
+      dto.role != null &&
+      actorRole !== undefined &&
+      actorRole !== UserRole.ADMIN
+    ) {
+      throw new ForbiddenException('Only an admin can create staff accounts!');
+    }
+
     let created: Awaited<ReturnType<UserRepository['create']>> | null = null;
 
     for (let attempt = 0; attempt < 10; attempt++) {
@@ -248,10 +271,16 @@ export class UserService {
     return { message: 'User created successfully', userId };
   }
 
-  async updateById(id: string, dto: UpdateUserDto, currentAdminId?: string) {
+  async updateById(
+    id: string,
+    dto: UpdateUserDto,
+    currentAdminId?: string,
+    actorRole?: UserRole,
+  ) {
     const userId = id.trim();
     this.assertNotSelf(userId, currentAdminId);
     await this.userRepo.findById(userId);
+    await this.assertCanManage(userId, actorRole);
 
     const payload: UpdateUserDto = { ...dto };
     const isBlocking =
@@ -274,7 +303,7 @@ export class UserService {
     if (dto.accStatus !== undefined) {
       await this.leaderBoardService.setEligibleForUser(
         userId,
-        updated.role !== UserRole.ADMIN &&
+        !isStaffRole(updated.role) &&
           updated.accStatus === UserAccStatus.ACTIVE,
       );
     }
@@ -289,10 +318,11 @@ export class UserService {
    * Immediate hard delete (admin). Mirrors user-backend `deleteUserAllData`:
    * purge every user-owned collection, then the user document. Nothing left in DB.
    */
-  async deleteById(id: string, currentAdminId?: string) {
+  async deleteById(id: string, currentAdminId?: string, actorRole?: UserRole) {
     const userId = id.trim();
     this.assertNotSelf(userId, currentAdminId);
     await this.findById(userId);
+    await this.assertCanManage(userId, actorRole);
 
     // Free leased 1-of-1 plates first; revoke also needs the inventory row.
     await this.plateLeaseService.releaseAllForUser(userId);
@@ -315,6 +345,10 @@ export class UserService {
       this.gameSettingService.deleteByUserId(userId),
       this.userAuthProviderService.deleteByUserId(userId),
       this.deleteAccReqService.deleteByUserId(userId),
+      // Also in DriftGame's account purge (UserService.deleteUserAllData).
+      this.inboxService.deleteByUserId(userId),
+      this.missionProgressService.deleteByUserId(userId),
+      this.playerRankStateService.deleteByUserId(userId),
     ]);
 
     await this.userRepo.deleteById(userId);
@@ -328,6 +362,25 @@ export class UserService {
     return this.userRepo.findExistingIds(ids);
   }
 
+  /** Staff accounts for ADM-47 (Staff & roles). */
+  async findStaff() {
+    return this.userRepo.findStaff();
+  }
+
+  /** ADM-47: a new staff role; the session ends so the new rights apply. */
+  async setStaffRole(id: string, role: UserRole, currentAdminId?: string) {
+    const userId = id.trim();
+    this.assertNotSelf(userId, currentAdminId);
+    const user = await this.userRepo.findById(userId);
+    if (!user || !isStaffRole(user.role)) {
+      throwNotFoundException('Staff account not found', userId);
+    }
+    await this.userRepo.setRole(userId, role);
+    await this.invalidateCaches(userId);
+    await this.redisService.del(`sessions:${userId}`);
+    return { before: user.role, after: role };
+  }
+
   async findBriefByIds(ids: string[]): Promise<UserBrief[]> {
     return this.userRepo.findBriefByIds(ids);
   }
@@ -336,10 +389,7 @@ export class UserService {
     return this.userRepo.countForPush(filter);
   }
 
-  async previewPlayers(
-    filter: Record<string, unknown>,
-    limit: number,
-  ) {
+  async previewPlayers(filter: Record<string, unknown>, limit: number) {
     return this.userRepo.previewPlayers(filter, limit);
   }
 
@@ -373,7 +423,9 @@ export class UserService {
 
     for (let index = 0; index < unique.length; index += 20) {
       await Promise.all(
-        unique.slice(index, index + 20).map((userId) => this.invalidateCaches(userId)),
+        unique
+          .slice(index, index + 20)
+          .map((userId) => this.invalidateCaches(userId)),
       );
     }
   }
@@ -468,14 +520,6 @@ export class UserService {
       this.redisService.delLangKeys(`userData:${userId}:full`),
       this.redisService.delLangKeys(`userData:${userId}:user`),
     ]);
-  }
-
-  async adjustWalletCurrency(
-    userId: string,
-    currency: 'RC' | 'RG',
-    delta: number,
-  ): Promise<{ balanceBefore: number; balanceAfter: number } | null> {
-    return this.userRepo.adjustWalletBalance(userId.trim(), currency, delta);
   }
 
   async getWalletBalances(userId: string): Promise<{

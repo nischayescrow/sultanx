@@ -1,0 +1,268 @@
+import { useEffect, useState } from "react";
+import Button from "@mui/material/Button";
+import Chip from "@mui/material/Chip";
+import MenuItem from "@mui/material/MenuItem";
+import TextField from "@mui/material/TextField";
+import Paper from "@mui/material/Paper";
+import { DataGrid, type GridColDef } from "@mui/x-data-grid";
+import toast from "react-hot-toast";
+import { PaginationOption } from "../../../components/common/Constants";
+import MyDialog from "../../../components/ui/MyDialog";
+import {
+  apiError,
+  formatPushDate,
+} from "../../push-notification/push-notification.type";
+import { exportAudit, searchAudit } from "../services/audit.service";
+import type { AuditFilters, AuditRow } from "../audit.type";
+
+const csvCell = (value: unknown) => {
+  const text =
+    value === null || value === undefined
+      ? ""
+      : typeof value === "string"
+        ? value
+        : JSON.stringify(value);
+  return `"${text.replace(/"/g, '""')}"`;
+};
+
+/** Start of day → ISO, end of day → ISO, for the date filters. */
+const dayBound = (day: string, end: boolean) =>
+  day ? new Date(`${day}T${end ? "23:59:59.999" : "00:00:00"}`).toISOString() : "";
+
+const JsonBlock = ({ label, value }: { label: string; value: unknown }) => (
+  <div>
+    <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+      {label}
+    </p>
+    <pre className="mt-1 text-xs bg-slate-50 border border-slate-200 rounded-md p-3 overflow-x-auto max-h-80">
+      {JSON.stringify(value, null, 2)}
+    </pre>
+  </div>
+);
+
+/**
+ * The permanent audit log shared with DriftGame: every staff write, who made
+ * it, the reason, and old → new values (Lobby_Config R9–R11).
+ */
+const AdminAuditLog = () => {
+  const [rows, setRows] = useState<AuditRow[]>([]);
+  const [total, setTotal] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [actor, setActor] = useState("");
+  const [target, setTarget] = useState("");
+  const [outcome, setOutcome] = useState<AuditFilters["outcome"]>("");
+  const [fromDay, setFromDay] = useState("");
+  const [toDay, setToDay] = useState("");
+  const [paginationModel, setPaginationModel] = useState({ page: 0, pageSize: 10 });
+  const [detail, setDetail] = useState<AuditRow | null>(null);
+  const [exporting, setExporting] = useState(false);
+
+  const filters = (): AuditFilters => ({
+    actor: actor.trim(),
+    target: target.trim(),
+    outcome,
+    from: dayBound(fromDay, false),
+    to: dayBound(toDay, true),
+  });
+
+  const load = async (page = paginationModel.page, pageSize = paginationModel.pageSize) => {
+    setLoading(true);
+    try {
+      const res = await searchAudit(filters(), pageSize, page);
+      setRows(res.data.data ?? []);
+      setTotal(res.data.total ?? 0);
+    } catch (error: any) {
+      if (error?.response?.status !== 401) toast.error(apiError(error));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    void load();
+  }, [paginationModel.page, paginationModel.pageSize]);
+
+  const onExport = async () => {
+    setExporting(true);
+    try {
+      const res = await exportAudit(filters());
+      const data = (res.data.data ?? []) as AuditRow[];
+      const header = ["time", "actor", "role", "method", "route", "target", "reason", "outcome", "before", "after"];
+      const lines = [
+        header.join(","),
+        ...data.map((row) =>
+          [
+            formatPushDate(row.at),
+            row.actorName,
+            row.role,
+            row.method,
+            row.route,
+            row.target,
+            row.reason,
+            row.outcome,
+            row.before,
+            row.after,
+          ]
+            .map(csvCell)
+            .join(","),
+        ),
+      ];
+      const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "admin-audit.csv";
+      link.click();
+      URL.revokeObjectURL(url);
+      if (res.data.truncated) toast.success("Exported the latest 5000 matching rows");
+    } catch (error: any) {
+      if (error?.response?.status !== 401) toast.error(apiError(error));
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const columns: GridColDef<AuditRow>[] = [
+    {
+      field: "at",
+      headerName: "Time",
+      width: 210,
+      valueFormatter: (value) => formatPushDate(value as string),
+    },
+    { field: "actorName", headerName: "Who", width: 160 },
+    { field: "role", headerName: "Role", width: 110 },
+    {
+      field: "method",
+      headerName: "Action",
+      flex: 1,
+      minWidth: 220,
+      valueGetter: (_value, row) =>
+        row.route ? `${row.method ?? ""} ${row.route}` : "System change",
+    },
+    { field: "target", headerName: "Target", flex: 1, minWidth: 180 },
+    { field: "reason", headerName: "Reason", flex: 1, minWidth: 160 },
+    {
+      field: "outcome",
+      headerName: "Result",
+      width: 100,
+      renderCell: (params) => (
+        <Chip
+          size="small"
+          label={params.row.outcome === "ok" ? "OK" : "Failed"}
+          color={params.row.outcome === "ok" ? "success" : "error"}
+          variant="outlined"
+        />
+      ),
+    },
+    {
+      field: "actions",
+      headerName: "",
+      width: 90,
+      sortable: false,
+      renderCell: (params) => (
+        <Button size="small" onClick={() => setDetail(params.row)}>
+          View
+        </Button>
+      ),
+    },
+  ];
+
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-wrap gap-3">
+        <TextField
+          label="Who"
+          value={actor}
+          onChange={(event) => setActor(event.target.value)}
+          placeholder="Name or staff id"
+          sx={{ minWidth: 200 }}
+        />
+        <TextField
+          label="Target"
+          value={target}
+          onChange={(event) => setTarget(event.target.value)}
+          placeholder="config:lobby or config:*"
+          sx={{ minWidth: 220 }}
+        />
+        <TextField
+          select
+          label="Result"
+          value={outcome}
+          onChange={(event) => setOutcome(event.target.value as AuditFilters["outcome"])}
+          sx={{ minWidth: 140 }}
+        >
+          <MenuItem value="">All</MenuItem>
+          <MenuItem value="ok">OK</MenuItem>
+          <MenuItem value="error">Failed</MenuItem>
+        </TextField>
+        <TextField
+          type="date"
+          label="From"
+          value={fromDay}
+          onChange={(event) => setFromDay(event.target.value)}
+          slotProps={{ inputLabel: { shrink: true } }}
+        />
+        <TextField
+          type="date"
+          label="To"
+          value={toDay}
+          onChange={(event) => setToDay(event.target.value)}
+          slotProps={{ inputLabel: { shrink: true } }}
+        />
+        <Button
+          variant="outlined"
+          onClick={() => {
+            setPaginationModel((current) => ({ ...current, page: 0 }));
+            void load(0, paginationModel.pageSize);
+          }}
+        >
+          Filter
+        </Button>
+        <Button variant="contained" disabled={exporting} onClick={() => void onExport()}>
+          Export
+        </Button>
+      </div>
+      <Paper className="w-full" sx={{ height: 600 }}>
+        <DataGrid
+          rows={rows}
+          columns={columns}
+          loading={loading}
+          rowCount={total}
+          paginationMode="server"
+          paginationModel={paginationModel}
+          onPaginationModelChange={setPaginationModel}
+          pageSizeOptions={PaginationOption}
+          disableRowSelectionOnClick
+        />
+      </Paper>
+      <MyDialog
+        open={!!detail}
+        onClose={() => setDetail(null)}
+        headerText={detail?.target ?? "Audit entry"}
+      >
+        {detail && (
+          <div className="w-[min(760px,92vw)] p-6 flex flex-col gap-4">
+            <p className="text-sm text-slate-600">
+              {detail.actorName} ({detail.role}) · {formatPushDate(detail.at)}
+              {detail.route ? ` · ${detail.method} ${detail.route}` : ""}
+            </p>
+            {detail.reason && (
+              <p className="text-sm">
+                <span className="font-semibold">Reason:</span> {detail.reason}
+              </p>
+            )}
+            {detail.error && (
+              <p className="text-sm text-red-600">
+                <span className="font-semibold">Error:</span> {detail.error}
+              </p>
+            )}
+            <JsonBlock label="Before" value={detail.before} />
+            <JsonBlock label="After" value={detail.after} />
+          </div>
+        )}
+      </MyDialog>
+    </div>
+  );
+};
+
+export default AdminAuditLog;

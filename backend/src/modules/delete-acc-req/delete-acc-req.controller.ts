@@ -15,7 +15,9 @@ import {
   UpdateDeleteAccReqDto,
 } from './dto/create-delete-acc-req.dto';
 import { DeleteAccReqService } from './delete-acc-req.service';
+import { RequirePermission } from '@/common/access/access.decorators';
 
+@RequirePermission('players')
 @Controller('admin/delete-acc-req')
 export class DeleteAccReqController {
   constructor(private readonly deleteAccReqService: DeleteAccReqService) {}

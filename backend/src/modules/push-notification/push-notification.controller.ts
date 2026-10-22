@@ -14,6 +14,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import type { Request } from 'express';
+import { AuthService } from '@/modules/auth/auth.service';
 import { isObjectIdOrHexString } from 'mongoose';
 import {
   AddGroupMembersDto,
@@ -32,11 +33,16 @@ import {
 } from './dto/push-notification.dto';
 import { PushNotificationService } from './push-notification.service';
 import { PushAccessGuard } from './push-access.guard';
+import { RequirePermission } from '@/common/access/access.decorators';
 
 @UseGuards(PushAccessGuard)
+@RequirePermission('notifications')
 @Controller('admin/push-notification')
 export class PushNotificationController {
-  constructor(private readonly pushService: PushNotificationService) {}
+  constructor(
+    private readonly pushService: PushNotificationService,
+    private readonly auth: AuthService,
+  ) {}
 
   @Get('group/search')
   @HttpCode(HttpStatus.OK)
@@ -56,7 +62,10 @@ export class PushNotificationController {
 
   @Patch('group/update/:id')
   @HttpCode(HttpStatus.OK)
-  updateGroup(@Param('id') id: string, @Body() dto: UpdateNotificationGroupDto) {
+  updateGroup(
+    @Param('id') id: string,
+    @Body() dto: UpdateNotificationGroupDto,
+  ) {
     this.assertId(id, 'group');
     return this.pushService.updateGroup(id, dto);
   }
@@ -201,9 +210,11 @@ export class PushNotificationController {
     return this.pushService.getGuardrails();
   }
 
+  /** Every flip re-asks the password (decision 2026-10-22, replaces 2FA). */
   @Post('killswitch')
   @HttpCode(HttpStatus.OK)
-  killSwitch(@Req() req: Request, @Body() dto: KillSwitchDto) {
+  async killSwitch(@Req() req: Request, @Body() dto: KillSwitchDto) {
+    await this.auth.assertPassword(req.user, dto.password);
     return this.pushService.setKillSwitch(dto, req.user);
   }
 

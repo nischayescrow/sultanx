@@ -13,20 +13,28 @@ import {
 import { AuthService } from './auth.service';
 import type { CookieOptions, Request, Response } from 'express';
 import { EmailLoginDto } from './dto/emailLogin.dto';
+import { NewPasswordDto } from './dto/newPassword.dto';
+import type { LoginUserRes } from './types/auth.type';
 import { EmailSignupDto } from './dto/emailSignup.dto';
+import { AnyStaff, PublicRoute } from '@/common/access/access.decorators';
+import { grantsFor } from '@/common/access/permissions';
 
+@AnyStaff()
 @Controller('admin/auth')
 export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
   @Get('verify/me')
   @HttpCode(HttpStatus.OK)
-  async verifyMe() {
+  verifyMe(@Req() req: Request) {
     return {
       ok: true,
+      role: req.staffRole,
+      grants: grantsFor(req.staffRole),
     };
   }
 
+  @PublicRoute()
   @Post('signup/email')
   @HttpCode(HttpStatus.CREATED)
   async signupWithEmail(
@@ -37,6 +45,11 @@ export class AuthController {
     return this.authService.signupWithEmail(emailSignupDto);
   }
 
+  /**
+   * ADM-01: username + password. Returns a session, or the new-password step
+   * after an ADM-47 reset (`password_change` + challenge).
+   */
+  @PublicRoute()
   @Post('login/email')
   @HttpCode(HttpStatus.OK)
   async loginWithEmail(
@@ -44,7 +57,26 @@ export class AuthController {
     @Res() res: Response,
   ) {
     const loginRes = await this.authService.loginWithEmail(emailLoginDto);
+    if ('password_change' in loginRes) return res.json(loginRes);
+    return this.sendSession(res, loginRes);
+  }
 
+  /** Sets the person's own password after a reset, then signs in. */
+  @PublicRoute()
+  @Post('login/password')
+  @HttpCode(HttpStatus.OK)
+  async loginWithNewPassword(
+    @Body() dto: NewPasswordDto,
+    @Res() res: Response,
+  ) {
+    const loginRes = await this.authService.changePassword(
+      dto.challenge,
+      dto.newPassword,
+    );
+    return this.sendSession(res, loginRes);
+  }
+
+  private sendSession(res: Response, loginRes: LoginUserRes) {
     if (!loginRes?.access_token || !loginRes.refresh_token) {
       throw new InternalServerErrorException('Failed to login!');
     }
@@ -58,6 +90,7 @@ export class AuthController {
     });
   }
 
+  @PublicRoute()
   @Get('refresh')
   @HttpCode(HttpStatus.OK)
   async refreshToken(@Req() req: Request, @Res() res: Response) {
@@ -113,7 +146,11 @@ export class AuthController {
   }
 
   private setRefreshTokenCookie(res: Response, refreshToken: string): void {
-    res.cookie('refresh_token', refreshToken, this.getRefreshTokenCookieOptions());
+    res.cookie(
+      'refresh_token',
+      refreshToken,
+      this.getRefreshTokenCookieOptions(),
+    );
   }
 
   private clearRefreshTokenCookie(res: Response): void {

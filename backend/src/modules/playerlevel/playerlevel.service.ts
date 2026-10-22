@@ -105,7 +105,8 @@ export class PlayerlevelService {
     };
 
     await this.playerLevelRepo.create(payload);
-    await this.invalidateCaches();
+    // DriftGame also caches "not found" for a level number, so clear it too.
+    await this.invalidateCaches(undefined, payload.level);
 
     return {
       message: 'Player level created successfully',
@@ -154,6 +155,9 @@ export class PlayerlevelService {
 
     await this.playerLevelRepo.update(playerLevelId, payload);
     await this.invalidateCaches(playerLevelId, current.level);
+    if (payload.level !== undefined && payload.level !== current.level) {
+      await this.invalidateCaches(undefined, payload.level);
+    }
 
     return {
       message: 'Player level updated successfully',

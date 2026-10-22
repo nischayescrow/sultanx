@@ -21,7 +21,9 @@
     "migrate:status": "migrate-mongo status",
     "migrate:create": "migrate-mongo create",
     "migrate:up": "migrate-mongo up",
-    "migrate:down": "migrate-mongo down"
+    "migrate:down": "migrate-mongo down",
+    "config:sync": "node scripts/config-sync.mjs --write",
+    "config:check-sync": "node scripts/config-sync.mjs"
   },
   "dependencies": {
     "@keyv/redis": "^5.1.6",
@@ -42,6 +44,7 @@
     "class-validator": "0.14.1",
     "cloudinary": "^2.11.0",
     "cookie-parser": "^1.4.7",
+    "dayjs": "^1.11.23",
     "dotenv": "^17.4.2",
     "firebase-admin": "^14.3.0",
     "ioredis": "^5.10.0",
@@ -51,7 +54,8 @@
     "passport-jwt": "^4.0.1",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.1",
-    "socket.io": "^4.8.3"
+    "socket.io": "^4.8.3",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@eslint/eslintrc": "^3.2.0",

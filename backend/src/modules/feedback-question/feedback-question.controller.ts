@@ -15,7 +15,9 @@ import {
   CreateFeedbackQuestionDto,
   UpdateFeedbackQuestionDto,
 } from './dto/create-feedback-question.dto';
+import { RequirePermission } from '@/common/access/access.decorators';
 
+@RequirePermission('liveops')
 @Controller('admin/feedback-question')
 export class FeedbackQuestionController {
   constructor(

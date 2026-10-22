@@ -1,5 +1,5 @@
 import { Type } from 'class-transformer';
-import { PartialType } from '@nestjs/mapped-types';
+import { PartialType, PickType } from '@nestjs/mapped-types';
 import {
   IsEnum,
   IsInt,
@@ -45,4 +45,12 @@ export class CreateGameModeDto {
   status?: GameModeStatus;
 }
 
-export class UpdateGameModeDto extends PartialType(CreateGameModeDto) {}
+/**
+ * Only display fields. Identity and code are ids DriftGame and Unity rely
+ * on; player counts and session length are design values (Lobby_Config R2).
+ * The mode roster is fixed (Game_Modes_Structure KP1). On/off is not here:
+ * DriftGame's mode gate reads only the `lobby` key (Lobby Config, MF1).
+ */
+export class UpdateGameModeDto extends PartialType(
+  PickType(CreateGameModeDto, ['name', 'purpose', 'map'] as const),
+) {}

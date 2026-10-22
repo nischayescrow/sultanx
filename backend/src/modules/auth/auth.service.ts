@@ -2,10 +2,11 @@ import {
   BadRequestException,
   ForbiddenException,
   Injectable,
+  InternalServerErrorException,
   UnauthorizedException,
 } from '@nestjs/common';
 import * as bcrypt from 'bcrypt';
-import { randomUUID } from 'crypto';
+import { randomBytes, randomUUID } from 'crypto';
 import { UserService } from '../user/user.service';
 import {
   isStaffRole,
@@ -20,13 +21,18 @@ import { RedisService } from '../redis/redis.service';
 import { EmailLoginDto } from './dto/emailLogin.dto';
 import { EmailSignupDto } from './dto/emailSignup.dto';
 import { TokenService } from './token.service';
+import { readChallenge, signChallenge } from './login-challenge';
 import {
+  LoginPasswordChangeStep,
   LoginUserRes,
   NewSessionResType,
   REFRESH_TOKEN_TTL_MS,
   SessionHash,
   SessionStatus,
 } from './types/auth.type';
+
+/** Password step → new-password step window (after an ADM-47 reset). */
+const PASSWORD_CHANGE_TTL_MS = 10 * 60_000;
 
 @Injectable()
 export class AuthService {
@@ -109,6 +115,22 @@ export class AuthService {
   }
 
   async signupWithEmail(createUserDto: EmailSignupDto) {
+    await this.createEmailAccount(createUserDto, UserRole.ADMIN);
+    return {
+      message: 'You have signed up successfully',
+    };
+  }
+
+  /**
+   * A staff account that signs in with username + password (ADM-01; the
+   * username is stored as the EMAIL sign-in row's id). Used by signup (ADMIN)
+   * and ADM-47. `mustChangePassword` makes the first sign-in set a new one.
+   */
+  async createEmailAccount(
+    createUserDto: EmailSignupDto,
+    role: UserRole,
+    opts: { mustChangePassword?: boolean } = {},
+  ): Promise<string> {
     const existingProvider =
       await this.userAuthProviderService.findByAuthTypeAndAuthId(
         AuthType.EMAIL,
@@ -122,7 +144,7 @@ export class AuthService {
     const createResult = await this.userService.create({
       firstName: createUserDto.first_name,
       lastName: createUserDto.last_name,
-      role: UserRole.ADMIN,
+      role,
     });
 
     const hashedPassword = await bcrypt.hash(createUserDto.password, 10);
@@ -133,19 +155,25 @@ export class AuthService {
       authId: createUserDto.email,
       metaData: {
         password: hashedPassword,
+        ...(opts.mustChangePassword ? { mustChangePassword: true } : {}),
       },
     });
 
-    return {
-      message: 'You have signed up successfully',
-    };
+    return createResult.userId;
   }
 
-  async loginWithEmail(emailLoginDto: EmailLoginDto): Promise<LoginUserRes> {
+  /**
+   * ADM-01 sign-in: username + password only (decision 2026-10-22, no
+   * two-step code). After an ADM-47 password reset the session starts only
+   * once a new password is set (`password_change` step).
+   */
+  async loginWithEmail(
+    emailLoginDto: EmailLoginDto,
+  ): Promise<LoginUserRes | LoginPasswordChangeStep> {
     const authProvider =
       await this.userAuthProviderService.findByAuthTypeAndAuthId(
         AuthType.EMAIL,
-        emailLoginDto.email,
+        emailLoginDto.username,
       );
 
     if (!authProvider) {
@@ -185,6 +213,18 @@ export class AuthService {
       throw new UnauthorizedException('Incorrect credentials!');
     }
 
+    if (authProvider.metaData?.mustChangePassword === true) {
+      return {
+        message: 'Set a new password to continue',
+        password_change: true,
+        challenge: signChallenge(
+          findUser.data.id,
+          this.challengeKey(),
+          PASSWORD_CHANGE_TTL_MS,
+        ),
+      };
+    }
+
     const { access_token, refresh_token } = await this.createSession(
       findUser.data.id,
     );
@@ -195,6 +235,100 @@ export class AuthService {
       access_token,
       refresh_token,
     };
+  }
+
+  /** Sets the new password after a reset (one-time password), then signs in. */
+  async changePassword(
+    challenge: string,
+    newPassword: string,
+  ): Promise<LoginUserRes> {
+    const userId = readChallenge(challenge, this.challengeKey());
+    if (!userId) {
+      throw new UnauthorizedException('Sign-in expired, please start again');
+    }
+    const provider = await this.userAuthProviderService.findByUserIdAndAuthType(
+      userId,
+      AuthType.EMAIL,
+    );
+    if (!provider || provider.metaData?.mustChangePassword !== true) {
+      throw new UnauthorizedException('Sign-in expired, please start again');
+    }
+    const meta: Record<string, unknown> = {
+      ...(provider.metaData ?? {}),
+      password: await bcrypt.hash(newPassword, 10),
+    };
+    delete meta.mustChangePassword;
+    await this.userAuthProviderService.updateById(String(provider._id), {
+      metaData: meta,
+    });
+
+    const findUser = await this.userService.findById(userId);
+    if (
+      findUser.data.accStatus !== UserAccStatus.ACTIVE ||
+      !isStaffRole(findUser.data.role)
+    ) {
+      throw new UnauthorizedException('Incorrect credentials!');
+    }
+    const { access_token, refresh_token } = await this.createSession(userId);
+    return {
+      message: 'Password set; you are signed in',
+      data: this.toAuthUserDoc(findUser.data),
+      access_token,
+      refresh_token,
+    };
+  }
+
+  /**
+   * Password re-check for approvals and the kill switch (decision
+   * 2026-10-22: replaces two-step codes). 403 when it does not match.
+   */
+  async assertPassword(userId: string | undefined, password: unknown) {
+    const provider = userId
+      ? await this.userAuthProviderService.findByUserIdAndAuthType(
+          userId,
+          AuthType.EMAIL,
+        )
+      : null;
+    const hashed = provider?.metaData?.password as string | undefined;
+    if (
+      typeof password !== 'string' ||
+      !password ||
+      !hashed ||
+      !(await bcrypt.compare(password, hashed))
+    ) {
+      throw new ForbiddenException('Password does not match');
+    }
+  }
+
+  /**
+   * ADM-47 reset: a one-time password, shown once to the ADMIN; the person
+   * sets their own at the next sign-in. The current session ends.
+   */
+  async resetPassword(userId: string): Promise<string> {
+    const provider = await this.userAuthProviderService.findByUserIdAndAuthType(
+      userId,
+      AuthType.EMAIL,
+    );
+    if (!provider) {
+      throw new BadRequestException('This account has no username sign-in');
+    }
+    const oneTime = randomBytes(9).toString('base64url');
+    await this.userAuthProviderService.updateById(String(provider._id), {
+      metaData: {
+        ...(provider.metaData ?? {}),
+        password: await bcrypt.hash(oneTime, 10),
+        mustChangePassword: true,
+      },
+    });
+    await this.revokeSession(userId);
+    return oneTime;
+  }
+
+  /** Key material for the password-change challenge MAC. */
+  private challengeKey(): string {
+    const key = process.env.ACCESS_TOKEN_SECRET;
+    if (!key) throw new InternalServerErrorException('Auth is not configured');
+    return key;
   }
 
   async logout(user_id: string) {
@@ -291,9 +425,7 @@ export class AuthService {
       return null;
     }
 
-    const findSession = this.parseSessionHash(
-      rawSession as Record<string, string>,
-    );
+    const findSession = this.parseSessionHash(rawSession);
 
     if (Number(findSession.status) !== SessionStatus.ACTIVE) {
       return null;

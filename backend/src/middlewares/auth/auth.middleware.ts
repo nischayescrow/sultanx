@@ -1,5 +1,4 @@
 import {
-  ForbiddenException,
   Injectable,
   NestMiddleware,
   UnauthorizedException,
@@ -7,7 +6,7 @@ import {
 import type { Request, Response } from 'express';
 import { AuthService } from '@/modules/auth/auth.service';
 import { TokenService } from '@/modules/auth/token.service';
-import { isStaffRole, UserRole } from '@/modules/user/schemas/user.schema';
+import { isStaffRole } from '@/modules/user/schemas/user.schema';
 import { UserService } from '@/modules/user/user.service';
 
 @Injectable()
@@ -56,14 +55,8 @@ export class AuthMiddleware implements NestMiddleware {
       if (!isStaffRole(role)) {
         throw new UnauthorizedException();
       }
-      const path = req.originalUrl.split('?')[0];
-      const pushOnly =
-        path.includes('/admin/push-notification') || path.includes('/auth/');
-      if (role !== UserRole.ADMIN && !pushOnly) {
-        throw new ForbiddenException(
-          'This account can only open push notifications',
-        );
-      }
+      // What each role may open is decided per route by PermissionGuard.
+      req.staffRole = role;
 
       next();
     } catch (error) {

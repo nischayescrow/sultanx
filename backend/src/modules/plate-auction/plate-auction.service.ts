@@ -1,11 +1,10 @@
-import { randomUUID } from 'crypto';
 import {
   BadRequestException,
-  ConflictException,
   forwardRef,
   Inject,
   Injectable,
 } from '@nestjs/common';
+import { GameApiService } from '@/modules/game-api/game-api.service';
 import { removeUndefined } from '@/utils/helperFunctions';
 import { MongoEntity } from '@/types/common.type';
 import { AssetDataService } from '../asset-data/asset-data.service';
@@ -14,51 +13,33 @@ import {
   PlateDistribution,
   PlateOwnershipModel,
 } from '../asset-data/schemas/assetData.schema';
-import {
-  PlateLeaseService,
-  PlateLeaseSource,
-} from '../plate-lease/plate-lease.service';
 import { RedisService } from '../redis/redis.service';
 import { SeasonService } from '../season/season.service';
-import {
-  WalletCurrency,
-  WalletService,
-  WalletSource,
-} from '../wallet/wallet.service';
 import {
   CreatePlateAuctionDto,
   UpdatePlateAuctionDto,
 } from './dto/plate-auction.dto';
 import { PlateAuctionRepository } from './repositories/plate-auction.repository';
-import { PlateBidRepository } from './repositories/plate-bid.repository';
 import { PlateAuction } from './schemas/plate-auction.schema';
 import {
   PLATE_AUCTION_CACHE_KEYS,
   PLATE_AUCTION_DEFAULTS,
-  PLATE_AUCTION_LOCK,
-  PLATE_AUCTION_WALLET_KEYS,
 } from './constants/plate-auction.constants';
 import {
-  PlateAuctionCloseReason,
   PlateAuctionDoc,
   PlateAuctionFindAllResType,
   PlateAuctionStatus,
-  PlateBidStatus,
 } from './types/plate-auction.type';
 
 @Injectable()
 export class PlateAuctionService {
   constructor(
     private readonly auctionRepo: PlateAuctionRepository,
-    private readonly bidRepo: PlateBidRepository,
-    @Inject(forwardRef(() => WalletService))
-    private readonly walletService: WalletService,
-    @Inject(forwardRef(() => PlateLeaseService))
-    private readonly plateLeaseService: PlateLeaseService,
     private readonly seasonService: SeasonService,
     @Inject(forwardRef(() => AssetDataService))
     private readonly assetDataService: AssetDataService,
     private readonly redisService: RedisService,
+    private readonly game: GameApiService,
   ) {}
 
   async findById(id: string): Promise<{ data: PlateAuctionDoc }> {
@@ -178,10 +159,17 @@ export class PlateAuctionService {
     };
   }
 
-  async close(id: string) {
+  /**
+   * Close early / cancel go through DriftGame (`plate-auction/admin/:id/...`),
+   * which grants the lease and refunds escrow through the game ledger under
+   * its auction lock (MF1: no admin ledger writes). The caller's token is
+   * forwarded, so the game checks the role (Admin, Live Ops).
+   */
+  async close(id: string, authorization: string | undefined) {
     const auctionId = id.trim();
-    await this.withAuctionLock(auctionId, () =>
-      this.closeSingleAuctionLocked(auctionId),
+    await this.game.post(
+      `/plate-auction/admin/${auctionId}/close`,
+      authorization,
     );
     const row = await this.auctionRepo.findById(auctionId);
     return {
@@ -190,31 +178,16 @@ export class PlateAuctionService {
     };
   }
 
-  async cancel(id: string) {
+  async cancel(id: string, authorization: string | undefined) {
     const auctionId = id.trim();
-    const updated = await this.withAuctionLock(auctionId, async () => {
-      const auction = await this.auctionRepo.findById(auctionId);
-
-      if (
-        auction.status !== PlateAuctionStatus.SCHEDULED &&
-        auction.status !== PlateAuctionStatus.LIVE
-      ) {
-        throw new BadRequestException('Auction cannot be cancelled!');
-      }
-
-      await this.refundUnresolvedBids(auctionId, null, 'cancelled');
-
-      const cancelled = await this.auctionRepo.cancelAuction(auctionId);
-      if (!cancelled) {
-        throw new BadRequestException('Auction could not be cancelled!');
-      }
-      return cancelled;
-    });
-
-    await this.invalidateAuctionCaches(auctionId);
+    await this.game.post(
+      `/plate-auction/admin/${auctionId}/cancel`,
+      authorization,
+    );
+    const row = await this.auctionRepo.findById(auctionId);
     return {
       message: 'Plate auction cancelled successfully',
-      data: this.toDoc(updated),
+      data: this.toDoc(row),
     };
   }
 
@@ -227,140 +200,6 @@ export class PlateAuctionService {
           : 'Demo plate seeded successfully',
       data: result,
     };
-  }
-
-  /**
-   * Admin close (may be early). Mirrors DriftGame's close under the auction
-   * lock: grant lease → mark bid won → refund every other escrowed bid → close.
-   */
-  private async closeSingleAuctionLocked(auctionId: string): Promise<void> {
-    const auction = await this.auctionRepo.findById(auctionId);
-
-    if (auction.status !== PlateAuctionStatus.LIVE) {
-      throw new BadRequestException('Only live auctions can be closed!');
-    }
-
-    const reserveMet =
-      auction.currentHighestBid >= auction.reservePrice &&
-      auction.currentLeadingBidId != null;
-    const winningBidId = reserveMet
-      ? String(auction.currentLeadingBidId)
-      : null;
-    const winnerUserId = reserveMet
-      ? String(auction.currentHighestBidderId)
-      : null;
-
-    if (winningBidId && winnerUserId) {
-      const winningBid = await this.bidRepo.findById(winningBidId);
-      if (
-        !winningBid ||
-        (winningBid.status !== PlateBidStatus.ACTIVE &&
-          winningBid.status !== PlateBidStatus.WON)
-      ) {
-        throw new BadRequestException(
-          `Leading bid ${winningBidId} is ${winningBid?.status ?? 'missing'}!`,
-        );
-      }
-
-      const season = (await this.seasonService.findBySeasonId(auction.seasonId))
-        .data;
-
-      await this.plateLeaseService.grantLease({
-        userId: winnerUserId,
-        plateAssetId: auction.plateAssetId,
-        seasonId: auction.seasonId,
-        expiresAt: new Date(season.endDate),
-        source: PlateLeaseSource.AUCTION,
-      });
-
-      await this.bidRepo.markWon(winningBidId);
-    }
-
-    await this.refundUnresolvedBids(
-      auctionId,
-      winningBidId,
-      reserveMet ? 'auction_closed' : 'reserve_not_met',
-    );
-
-    await this.auctionRepo.closeAuction(auctionId, {
-      winnerUserId,
-      finalPrice: reserveMet ? auction.currentHighestBid : null,
-      reserveMet,
-      closeReason: reserveMet
-        ? PlateAuctionCloseReason.RESERVE_MET
-        : PlateAuctionCloseReason.RESERVE_NOT_MET,
-    });
-
-    await this.invalidateAuctionCaches(auctionId);
-  }
-
-  /**
-   * Returns escrow for every bid except the winner that is still ACTIVE or
-   * PENDING (same sweep as DriftGame). A PENDING bid is refunded only if its
-   * debit was recorded; otherwise the reservation is dropped.
-   */
-  private async refundUnresolvedBids(
-    auctionId: string,
-    winningBidId: string | null,
-    reason: string,
-  ): Promise<void> {
-    const bids = await this.bidRepo.findUnresolvedByAuctionId(auctionId);
-
-    for (const bid of bids) {
-      const bidId = String(bid._id);
-      if (bidId === winningBidId) continue;
-
-      if (bid.status === PlateBidStatus.PENDING) {
-        const debit = await this.walletService.findTransactionByIdempotencyKey(
-          PLATE_AUCTION_WALLET_KEYS.debit(bidId),
-        );
-        if (!debit) {
-          await this.bidRepo.deletePending(bidId);
-          continue;
-        }
-      }
-
-      const refund = await this.walletService.applyCredit({
-        userId: String(bid.userId),
-        currency: WalletCurrency.RG,
-        amount: bid.amount,
-        source: WalletSource.REFUND,
-        referenceType: 'plate_auction',
-        referenceId: auctionId,
-        idempotencyKey: PLATE_AUCTION_WALLET_KEYS.refund(bidId),
-        meta: { reason, bidId },
-      });
-      await this.bidRepo.markRefunded(bidId, refund.transactionId);
-    }
-  }
-
-  /** Holds DriftGame's per-auction mutex so no bid lands mid close/cancel. */
-  private async withAuctionLock<T>(
-    auctionId: string,
-    fn: () => Promise<T>,
-  ): Promise<T> {
-    const key = PLATE_AUCTION_LOCK.key(auctionId);
-    const token = randomUUID();
-    const deadline = Date.now() + PLATE_AUCTION_LOCK.adminWaitMs;
-
-    while (
-      !(await this.redisService.tryLock(key, token, PLATE_AUCTION_LOCK.ttlMs))
-    ) {
-      if (Date.now() >= deadline) {
-        throw new ConflictException(
-          'Auction is busy (a bid or close is in progress). Try again.',
-        );
-      }
-      await new Promise((resolve) =>
-        setTimeout(resolve, PLATE_AUCTION_LOCK.retryDelayMs),
-      );
-    }
-
-    try {
-      return await fn();
-    } finally {
-      await this.redisService.unlock(key, token).catch(() => undefined);
-    }
   }
 
   /** The partial unique index allows one scheduled/live auction per plate+season. */

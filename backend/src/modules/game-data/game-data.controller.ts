@@ -16,7 +16,9 @@ import {
 } from './dto/create-game-data.dto';
 import { SearchGameDataQueryDto } from './dto/search-game-data.dto';
 import { GameDataService } from './game-data.service';
+import { RequirePermission } from '@/common/access/access.decorators';
 
+@RequirePermission('catalog')
 @Controller('admin/game-data')
 export class GameDataController {
   constructor(private readonly gameDataService: GameDataService) {}

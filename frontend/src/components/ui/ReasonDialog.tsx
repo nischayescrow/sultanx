@@ -1,0 +1,106 @@
+import { useState, type ReactNode } from "react";
+import Button from "@mui/material/Button";
+import TextField from "@mui/material/TextField";
+import MyDialog from "./MyDialog";
+
+/** What the reviewer typed besides the reason. */
+export type ReasonExtras = { password?: string; gddRef?: string };
+
+type ReasonFormProps = {
+  confirmLabel: string;
+  busy?: boolean;
+  children?: ReactNode;
+  /** Approvals and kill switches re-ask the password (decision 2026-10-22). */
+  askPassword?: boolean;
+  /** Economy and rank changes need the GDD row that holds the new value. */
+  askGddRef?: boolean;
+  onClose: () => void;
+  onConfirm: (reason: string, extras: ReasonExtras) => void;
+};
+
+const ReasonForm = ({
+  confirmLabel,
+  busy,
+  children,
+  askPassword,
+  askGddRef,
+  onClose,
+  onConfirm,
+}: ReasonFormProps) => {
+  const [reason, setReason] = useState("");
+  const [password, setPassword] = useState("");
+  const [gddRef, setGddRef] = useState("");
+  const valid =
+    reason.trim().length >= 3 &&
+    (!askPassword || password.length > 0) &&
+    (!askGddRef || gddRef.trim().length >= 3);
+  return (
+    <div className="w-[min(560px,92vw)] p-6 flex flex-col gap-4">
+      {children}
+      {askGddRef && (
+        <TextField
+          label="GDD reference (required)"
+          value={gddRef}
+          onChange={(event) => setGddRef(event.target.value)}
+          placeholder="Doc › Sheet › Rule"
+          helperText="The GDD row that already holds the new value."
+          slotProps={{ htmlInput: { maxLength: 200 } }}
+        />
+      )}
+      <TextField
+        label="Reason"
+        value={reason}
+        onChange={(event) => setReason(event.target.value)}
+        placeholder="Why is this changing? Kept in the audit log."
+        multiline
+        minRows={2}
+        autoFocus
+        slotProps={{ htmlInput: { maxLength: 1000 } }}
+        helperText={reason.trim().length >= 3 ? " " : "At least 3 characters"}
+      />
+      {askPassword && (
+        <TextField
+          label="Confirm with your password"
+          type="password"
+          value={password}
+          onChange={(event) => setPassword(event.target.value)}
+          autoComplete="current-password"
+        />
+      )}
+      <div className="flex justify-end gap-2">
+        <Button onClick={onClose} disabled={busy}>
+          Cancel
+        </Button>
+        <Button
+          variant="contained"
+          disabled={!valid || busy}
+          onClick={() =>
+            onConfirm(reason.trim(), {
+              password: askPassword ? password : undefined,
+              gddRef: askGddRef ? gddRef.trim() : undefined,
+            })
+          }
+        >
+          {confirmLabel}
+        </Button>
+      </div>
+    </div>
+  );
+};
+
+/**
+ * Confirms a change with a reason. The reason goes into the permanent audit
+ * log (Lobby_Config R10: recommended on every change; required here).
+ */
+const ReasonDialog = ({
+  open,
+  title,
+  ...form
+}: ReasonFormProps & { open: boolean; title: string }) => (
+  <MyDialog open={open} onClose={form.onClose} headerText={title}>
+    {/* Remounts on each open, so the fields start empty. */}
+    {open && <ReasonForm {...form} />}
+  </MyDialog>
+);
+
+export default ReasonDialog;

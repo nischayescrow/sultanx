@@ -73,6 +73,8 @@ export type DriftDuelRankXp = {
   sameRankMult: number;
   lossVs1LowerMult: number;
   lossVs2PlusLowerMult: number;
+  lossVs1HigherMult?: number;
+  lossVs2PlusHigherMult?: number;
   winVs1LowerMult: number;
   winVs2PlusLowerMult: number;
   dpDominanceMinRatio: number;
@@ -133,6 +135,7 @@ export type RankConfigDoc = {
   driftDuel: DriftDuelRankXp;
   elimination: EliminationRankXp;
   inputCaps: RankInputCaps;
+  lowRankCushion?: { ranks: PlayerRankNoValue[]; duelLossBaseXp: number };
   createdAt?: string;
   updatedAt?: string;
 };

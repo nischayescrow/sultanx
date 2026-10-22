@@ -180,6 +180,28 @@ export class MatchPlayerDataRepository {
     return playerData;
   }
 
+  /** Newest first: what a player sees as their recent matches. */
+  findRecentByUserId(userId: string, limit: number) {
+    return this.matchPlayerDataModel
+      .find({ userId: new Types.ObjectId(userId) })
+      .sort({ createdAt: -1 })
+      .limit(limit)
+      .select({
+        matchId: 1,
+        roomType: 1,
+        isPrivateRoom: 1,
+        position: 1,
+        xp: 1,
+        coins: 1,
+        rankXP: 1,
+        driftScore: 1,
+        topSpeed: 1,
+        settled: 1,
+        createdAt: 1,
+      })
+      .lean();
+  }
+
   async deleteByUserId(userId: string): Promise<number> {
     if (!isValidObjectId(userId)) {
       throw new BadRequestException('Invalid user id!');
