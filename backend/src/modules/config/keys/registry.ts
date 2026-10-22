@@ -1,9 +1,15 @@
 import * as z from 'zod';
+import { isDeepStrictEqual } from 'node:util';
 import { UserRole } from '@/modules/user/schemas/user.schema';
 import { SCORING_CONSTANTS_V1 } from '@/modules/scoring/constants.v1';
 import { scoringSchema } from './scoring.schema';
 import { flagsSchema } from './flags.schema';
-import { LOBBY_DEFAULTS, lobbySchema } from './lobby.schema';
+import {
+  LOBBY_DEFAULTS,
+  LobbyConfig,
+  lobbySchema,
+  upgradeStoredLobby,
+} from './lobby.schema';
 import { CAR_GRAB_DEFAULTS, carGrabSchema } from './club.schema';
 import { PROSPERITY_DEFAULTS, prosperitySchema } from './prosperity.schema';
 import {
@@ -12,7 +18,7 @@ import {
 } from './season-calendar.schema';
 import { RANK_DEFAULTS, rankSchema } from './rank.schema';
 import { ECONOMY_DEFAULTS, economySchema } from './economy.schema';
-import { AB_DEFAULTS, abSchema } from './ab.schema';
+import { AB_DEFAULTS, AbConfig, abSchema } from './ab.schema';
 import {
   DAILY_REWARD_DEFAULTS,
   dailyRewardSchema,
@@ -29,11 +35,43 @@ export interface ConfigKeyDef<S extends z.ZodType = z.ZodType> {
   defaults: z.infer<S>;
   /** Staff roles besides ADMIN that may edit the key (admin API, T35). */
   editors: readonly UserRole[];
+  /**
+   * Why activating `next` over `current` needs LEAD (or ADMIN) approval, or
+   * null when it does not (admin decisions 2026-10-22: Prosperity, rank,
+   * prices, High-tier A/B, ranked activation).
+   */
+  approval?: (next: z.infer<S>, current: z.infer<S>) => string | null;
+  /** Maps a stored payload of an older shape to the current one (reads only). */
+  upgradeStored?: (stored: unknown) => unknown;
   description: string;
 }
 
 function defineKey<S extends z.ZodType>(def: ConfigKeyDef<S>): ConfigKeyDef<S> {
   return def;
+}
+
+/** Ranked activation: a ranked switch (Royal Chase, DHC Mini) turned on. */
+function rankedActivation(
+  next: LobbyConfig,
+  current: LobbyConfig,
+): string | null {
+  const modes = (['royal_chase', 'dhc_mini'] as const).filter(
+    (mode) =>
+      next.modes[mode].ranked_enabled && !current.modes[mode].ranked_enabled,
+  );
+  return modes.length > 0 ? `ranked activation: ${modes.join(', ')}` : null;
+}
+
+/** A High-tier experiment added or changed (A/B Governance). */
+function highTierAbChange(next: AbConfig, current: AbConfig): string | null {
+  const before = new Map(current.experiments.map((e) => [e.exp_id, e]));
+  const changed = next.experiments.filter(
+    (e) =>
+      e.risk_tier === 'high' && !isDeepStrictEqual(e, before.get(e.exp_id)),
+  );
+  return changed.length > 0
+    ? `High-tier A/B: ${changed.map((e) => e.exp_id).join(', ')}`
+    : null;
 }
 
 /**
@@ -59,6 +97,8 @@ export const CONFIG_REGISTRY = {
     schema: lobbySchema,
     defaults: LOBBY_DEFAULTS,
     editors: [UserRole.LIVE_OPS],
+    approval: rankedActivation,
+    upgradeStored: upgradeStoredLobby,
     description:
       'Lobby Config: mode on/off, queue knobs, Drift Club rooms, bot-fill wait',
   }),
@@ -71,7 +111,9 @@ export const CONFIG_REGISTRY = {
   prosperity: defineKey({
     schema: prosperitySchema,
     defaults: PROSPERITY_DEFAULTS,
-    editors: [UserRole.DESIGN],
+    // Live Ops edits, LEAD approves (admin decision 2026-10-22).
+    editors: [UserRole.LIVE_OPS],
+    approval: () => 'Prosperity Index change',
     description:
       'Prosperity Index (Royal Treasury Rate) and per-source fine-tune',
   }),
@@ -86,6 +128,7 @@ export const CONFIG_REGISTRY = {
     schema: rankSchema,
     defaults: RANK_DEFAULTS,
     editors: [UserRole.DESIGN],
+    approval: () => 'rank rule change',
     description:
       'Rank placeholders: RankXP streak scope (G-08), season soft reset (G-09)',
   }),
@@ -100,6 +143,7 @@ export const CONFIG_REGISTRY = {
     schema: abSchema,
     defaults: AB_DEFAULTS,
     editors: [],
+    approval: highTierAbChange,
     description:
       'A/B experiment registry: layers, traffic, variants (T37; ADMIN-only until T35)',
   }),

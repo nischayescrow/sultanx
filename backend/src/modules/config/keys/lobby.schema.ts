@@ -1,4 +1,5 @@
 import * as z from 'zod';
+import { localizedText } from './localized-text';
 
 /**
  * LC-R2: Lobby Config cannot change scoring, reward rates, economy values or
@@ -42,10 +43,8 @@ function forbidKeys(value: unknown, ctx: z.RefinementCtx, path: PropertyKey[]) {
   }
 }
 
-const localizedMessage = z.strictObject({
-  en: z.string().trim().min(1).max(200),
-  ar: z.string().trim().min(1).max(200),
-});
+/** `ar` optional until Phase 2 (admin decision 2026-10-22). */
+const localizedMessage = localizedText(200);
 
 /** LC-R3: a disabled mode is hidden, or shown locked with the admin message. */
 const offState = {
@@ -53,14 +52,18 @@ const offState = {
   message: localizedMessage.nullable(),
 };
 
-/** Seconds; null = not set yet (matchmaking queue is P4, no GDD default). */
-const queueTimeout = z.number().int().min(5).max(600).nullable();
+/**
+ * Seconds an auto queue waits before bots may fill (LC per-mode sheet,
+ * default 30 s). Per mode since 2026-10-22; the queue itself never times out
+ * (LC-R1), so there is no queue timeout.
+ */
+const botFillWait = z.number().int().min(0).max(300);
 
 /** Drift Duel / Elimination (LC per-mode sheet). */
 const queuedMode = z.strictObject({
   auto_enabled: z.boolean(),
   custom_enabled: z.boolean(),
-  queue_timeout_s: queueTimeout,
+  bot_fill_wait_s: botFillWait,
   /** MMR band width; null = not set yet (no GDD default). */
   mmr_band: z.number().int().min(0).max(10_000).nullable(),
   /** New-player pool size in matches (default 10). */
@@ -80,7 +83,7 @@ const clubMode = z.strictObject({
 const rankedSwitchMode = z.strictObject({
   auto_enabled: z.boolean(),
   custom_enabled: z.boolean(),
-  queue_timeout_s: queueTimeout,
+  bot_fill_wait_s: botFillWait,
   ranked_enabled: z.boolean(),
   ...offState,
 });
@@ -89,13 +92,14 @@ const rankedSwitchMode = z.strictObject({
 const plainMode = z.strictObject({
   auto_enabled: z.boolean(),
   custom_enabled: z.boolean(),
-  queue_timeout_s: queueTimeout,
+  bot_fill_wait_s: botFillWait,
   ...offState,
 });
 
 /**
  * `lobby` key: mode availability and operational knobs (Lobby_Config LC-R1–R7,
- * per-mode sheet), Drift Club room settings (H-#10) and the bot-fill wait (H-D2).
+ * per-mode sheet, incl. the bot-fill wait per mode) and Drift Club room
+ * settings (H-#10).
  * Editable by ADMIN and LIVE_OPS (LC-R8).
  */
 export const lobbySchema = z
@@ -118,18 +122,46 @@ export const lobbySchema = z
       /** Max concurrent public shards; null = no limit set. */
       max_shards: z.number().int().min(1).max(10_000).nullable(),
     }),
-    /** H-D2: seconds a ranked queue waits before bots may fill (default 30). */
-    bot_fill_wait_s: z.number().int().min(0).max(300),
   })
   .superRefine((value, ctx) => forbidKeys(value, ctx, []));
 
 export type LobbyConfig = z.infer<typeof lobbySchema>;
 
+/**
+ * Reads a `lobby` version stored before MF1 (one global `bot_fill_wait_s`,
+ * per-mode `queue_timeout_s`) in today's shape, so old versions and match
+ * snapshots keep resolving. Migration 20261022065035 rewrites the active
+ * version; admin writes in the old shape are still rejected.
+ */
+export function upgradeStoredLobby(stored: unknown): unknown {
+  if (!stored || typeof stored !== 'object' || !('bot_fill_wait_s' in stored)) {
+    return stored;
+  }
+  const { bot_fill_wait_s: wait, ...rest } = stored as Record<string, unknown>;
+  if (!rest.modes || typeof rest.modes !== 'object') return stored;
+  const modes: Record<string, unknown> = {};
+  for (const [code, value] of Object.entries(rest.modes)) {
+    if (!value || typeof value !== 'object' || !('queue_timeout_s' in value)) {
+      modes[code] = value;
+      continue;
+    }
+    const mode: Record<string, unknown> = {
+      ...(value as Record<string, unknown>),
+      bot_fill_wait_s: wait,
+    };
+    delete mode.queue_timeout_s;
+    modes[code] = mode;
+  }
+  return { ...rest, modes };
+}
+
 const off = { when_off: 'locked' as const, message: null };
+/** LC per-mode sheet default. */
+const BOT_FILL_WAIT_S = 30;
 const queued = {
   auto_enabled: true,
   custom_enabled: true,
-  queue_timeout_s: null,
+  bot_fill_wait_s: BOT_FILL_WAIT_S,
   mmr_band: null,
   new_player_pool_matches: 10,
   ...off,
@@ -145,24 +177,23 @@ export const LOBBY_DEFAULTS: LobbyConfig = {
     royal_chase: {
       auto_enabled: false,
       custom_enabled: false,
-      queue_timeout_s: null,
+      bot_fill_wait_s: BOT_FILL_WAIT_S,
       ranked_enabled: false,
       ...off,
     },
     dhc_mini: {
       auto_enabled: false,
       custom_enabled: false,
-      queue_timeout_s: null,
+      bot_fill_wait_s: BOT_FILL_WAIT_S,
       ranked_enabled: false,
       ...off,
     },
     dhc_long: {
       auto_enabled: false,
       custom_enabled: false,
-      queue_timeout_s: null,
+      bot_fill_wait_s: BOT_FILL_WAIT_S,
       ...off,
     },
   },
   club: { room_size: 8, challenge_s: 60, roam_s: 120, max_shards: null },
-  bot_fill_wait_s: 30,
 };

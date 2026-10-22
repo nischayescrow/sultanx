@@ -90,8 +90,11 @@ export function toDuelOutcome(position?: number): RankMatchOutcome {
 }
 
 /**
- * Next duelWinStreak value to persist after this Drift Duel settle.
- * Quit/disconnect or loss resets to 0; a clean win increments streakBefore by 1.
+ * Next duelWinStreak value to persist after this Drift Duel settle
+ * (Rank_Algorithm Formulas #7 + R28, Drift Duel R13; decision 2026-10-22):
+ * a clean win adds 1; a draw keeps the streak as it is (no reset, no
+ * extension); a loss or quit/disconnect resets it to 0. A new play session
+ * resets it too (play-session scope).
  */
 export function duelStreakAfterMatch(
   outcome: RankMatchOutcome,
@@ -99,6 +102,7 @@ export function duelStreakAfterMatch(
   streakBefore: number,
 ): number {
   if (exitKind !== RankExitKind.NONE) return 0;
+  if (outcome === RankMatchOutcome.DRAW) return Math.max(0, streakBefore);
   if (outcome !== RankMatchOutcome.WIN) return 0;
   return Math.max(0, streakBefore) + 1;
 }
@@ -177,8 +181,7 @@ function buildEliminationInput(
     reachedFinal3,
     playerRank: self.playerRank,
     peers,
-    quitAfterFinal3:
-      exitKind === RankExitKind.QUIT ? reachedFinal3 : undefined,
+    quitAfterFinal3: exitKind === RankExitKind.QUIT ? reachedFinal3 : undefined,
     exitKind,
   };
 }

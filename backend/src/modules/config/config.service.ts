@@ -19,7 +19,10 @@ import {
   ConfigPayload,
   isConfigKey,
 } from './keys/registry';
-import { ConfigEntryRepository } from './repositories/config-entry.repository';
+import {
+  ConfigEntryRepository,
+  type ConfigEntryRow,
+} from './repositories/config-entry.repository';
 import { ConfigSnapshotRepository } from './repositories/config-snapshot.repository';
 import type { PinnedVersion } from './schemas/config-snapshot.schema';
 import {
@@ -140,6 +143,72 @@ export class RemoteConfigService implements OnModuleInit {
     return result.data as ConfigPayload<K>;
   }
 
+  /**
+   * Schema + transition rules (e.g. the Prosperity step limit) against the
+   * active payload, without writing anything (T35 validate).
+   */
+  async check<K extends ConfigKey>(
+    key: K,
+    payload: unknown,
+  ): Promise<ConfigPayload<K>> {
+    const next = this.validate(key, payload);
+    const current = await this.getActive(key, { fresh: true });
+    await this.runGuard(key, next, current.payload);
+    return next;
+  }
+
+  /** Versions of a key, newest first, with their status and sign-off. */
+  history(
+    key: ConfigKey,
+    page: { limit: number; skip: number },
+  ): Promise<{ rows: ConfigEntryRow[]; total: number }> {
+    return this.entries.history(key, page);
+  }
+
+  /** Drafts not activated yet, newest first. */
+  drafts(key: ConfigKey): Promise<ConfigEntryRow[]> {
+    return this.entries.findDrafts(key);
+  }
+
+  /** One stored version with its status and sign-off fields. */
+  async entry(key: ConfigKey, version: number): Promise<ConfigEntryRow> {
+    const row = await this.entries.findVersion(key, version);
+    if (!row) {
+      throw new NotFoundException(`Config ${key} v${version} not found`);
+    }
+    return row;
+  }
+
+  /** Records the LEAD sign-off on a version that is not active (audited). */
+  async approve(
+    key: ConfigKey,
+    version: number,
+    actor: ConfigActor = {},
+  ): Promise<ConfigEntryRow> {
+    const row = await this.entries.approve({
+      key,
+      version,
+      approvedBy: actor.actorId ?? null,
+      reason: actor.reason ?? null,
+      at: this.clock.now(),
+    });
+    if (!row) {
+      throw new NotFoundException(
+        `Config ${key} v${version} not found or already active`,
+      );
+    }
+    await this.audit.record(
+      {
+        target: `config:${key}@v${version}`,
+        before: null,
+        after: { status: row.status, version, approved: true },
+        reason: actor.reason ?? null,
+      },
+      { actorId: actor.actorId ?? null },
+    );
+    return row;
+  }
+
   /** Stores a new draft version (not live until `activate`). */
   async createDraft<K extends ConfigKey>(
     key: K,
@@ -181,7 +250,7 @@ export class RemoteConfigService implements OnModuleInit {
     if (!row) {
       throw new NotFoundException(`Config ${key} v${version} not found`);
     }
-    const next = this.validate(key, row.payload);
+    const next = this.validate(key, upgradeStored(key, row.payload));
     const current = await this.getActive(key, { fresh: true });
     if (current.version === version) {
       return { key, version, payload: next };
@@ -285,7 +354,9 @@ export class RemoteConfigService implements OnModuleInit {
     version: number,
     payload: unknown,
   ): ConfigVersion<K> {
-    const result = CONFIG_REGISTRY[key].schema.safeParse(payload);
+    const result = CONFIG_REGISTRY[key].schema.safeParse(
+      upgradeStored(key, payload),
+    );
     if (!result.success) {
       // Only a direct DB edit can get here; serve the registry default instead.
       this.logger.error(
@@ -397,6 +468,14 @@ export class RemoteConfigService implements OnModuleInit {
       // Cache only; Mongo stays the source of truth.
     }
   }
+}
+
+/** A stored payload in the key's current shape (registry `upgradeStored`). */
+export function upgradeStored(key: ConfigKey, payload: unknown): unknown {
+  const def = CONFIG_REGISTRY[key] as {
+    upgradeStored?: (stored: unknown) => unknown;
+  };
+  return def.upgradeStored ? def.upgradeStored(payload) : payload;
 }
 
 /** Deterministic id for a set of pinned versions. */

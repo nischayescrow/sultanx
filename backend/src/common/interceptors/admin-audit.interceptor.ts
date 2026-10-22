@@ -89,6 +89,14 @@ function roleName(role: UserRole | undefined): AdminAuditRole {
       return 'LIVE_OPS';
     case UserRole.DESIGN:
       return 'DESIGN';
+    case UserRole.MARKETING:
+      return 'MARKETING';
+    case UserRole.VIEWER:
+      return 'VIEWER';
+    case UserRole.LEAD:
+      return 'LEAD';
+    case UserRole.SUPPORT:
+      return 'SUPPORT';
     default:
       // AdminGuard only lets staff through; a missing role is the ADMIN-only path.
       return 'ADMIN';

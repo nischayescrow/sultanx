@@ -1,5 +1,6 @@
 import * as z from 'zod';
 import { monthsBetween } from '@/modules/clock/clock.util';
+import { localizedText } from './localized-text';
 
 const seasonDef = z.strictObject({
   /** Season number; equals the 1-based position in the list (= `seasonId`). */
@@ -10,6 +11,8 @@ const seasonDef = z.strictObject({
   months: z.number().int().min(1).max(12),
   /** Monthly Battle Passes in the season. */
   passes: z.number().int().min(1).max(12),
+  /** Display name, e.g. "Ramadan season" (ADM-41); `ar` optional. Unset = none. */
+  name: localizedText(60).nullable().optional(),
 });
 
 /**

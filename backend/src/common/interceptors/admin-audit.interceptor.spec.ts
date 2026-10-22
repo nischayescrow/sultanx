@@ -12,7 +12,7 @@ import {
   NestFastifyApplication,
 } from '@nestjs/platform-fastify';
 import type { FastifyReply, FastifyRequest } from 'fastify';
-import { AdminOnly } from '@/common/decorators/admin-only.decorator';
+import { AdminOnly, AdminRead } from '@/common/decorators/admin-only.decorator';
 import { AdminAuditInterceptor } from './admin-audit.interceptor';
 import { AdminAuditService } from '@/modules/admin-audit/admin-audit.service';
 import { AdminAuditRepository } from '@/modules/admin-audit/repositories/admin-audit.repository';
@@ -72,6 +72,12 @@ class ProbeController {
   @Post('fail')
   fail() {
     throw new BadRequestException('nope');
+  }
+
+  @AdminRead(UserRole.DESIGN)
+  @Get('read')
+  read() {
+    return { ok: true };
   }
 }
 
@@ -147,6 +153,22 @@ describe('AdminAuditInterceptor', () => {
       ) as unknown[];
       expect(interceptors).toContain(AdminAuditInterceptor);
     }
+  });
+
+  it('AdminRead: same guard, no audit row (the log records changes)', async () => {
+    const ok = await app.inject({
+      method: 'GET',
+      url: '/probe/read',
+      headers: { 'x-user': 'design' },
+    });
+    expect(ok.statusCode).toBe(200);
+    const refused = await app.inject({
+      method: 'GET',
+      url: '/probe/read',
+      headers: { 'x-user': 'player' },
+    });
+    expect(refused.statusCode).toBe(403);
+    expect(rows).toHaveLength(0);
   });
 
   it('writes exactly one row per successful admin call', async () => {

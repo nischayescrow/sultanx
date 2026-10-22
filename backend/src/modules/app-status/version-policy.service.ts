@@ -1,4 +1,10 @@
-import { ConflictException, Injectable, Logger } from '@nestjs/common';
+import {
+  ConflictException,
+  forwardRef,
+  Inject,
+  Injectable,
+  Logger,
+} from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { ClockService } from '@/modules/clock/clock.service';
 import { RemoteConfigService } from '@/modules/config/config.service';
@@ -9,6 +15,11 @@ import {
 } from '@/modules/config/keys/version-policy.schema';
 import type { ConfigActor } from '@/modules/config/types/config.types';
 import { RedisService } from '@/modules/redis/redis.service';
+import { SocketService } from '@/modules/socket/socket.service';
+import {
+  CONFIG_CHANGED_EVENT,
+  type ConfigChangedPayload,
+} from './types/app-status.types';
 import type {
   ReleaseBody,
   VersionPolicyPatchBody,
@@ -30,6 +41,8 @@ export class VersionPolicyService {
     private readonly config: RemoteConfigService,
     private readonly clock: ClockService,
     private readonly redis: RedisService,
+    @Inject(forwardRef(() => SocketService))
+    private readonly socket: SocketService,
   ) {}
 
   async current(): Promise<{ version: number; payload: VersionPolicyConfig }> {
@@ -138,6 +151,29 @@ export class VersionPolicyService {
       actor,
     );
     await this.config.activate('version_policy', draft.version, actor);
+    this.broadcast(draft.version);
     return draft.payload;
+  }
+
+  /** Push after the generic config API (T35) activated a version, e.g. a rollback. */
+  async pushActivated(): Promise<void> {
+    this.broadcast((await this.current()).version);
+  }
+
+  /**
+   * Tells every client to refetch `GET /config/client?build=`: the update
+   * gates are per build, so the push carries no verdict itself.
+   */
+  private broadcast(version: number): void {
+    const payload: ConfigChangedPayload = {
+      key: 'version_policy',
+      version,
+      server_time: this.clock.now().toISOString(),
+    };
+    try {
+      this.socket.broadcast(CONFIG_CHANGED_EVENT, payload);
+    } catch (err) {
+      this.logger.warn(`config:changed broadcast failed: ${String(err)}`);
+    }
   }
 }

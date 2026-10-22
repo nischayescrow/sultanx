@@ -1,4 +1,5 @@
 import * as z from 'zod';
+import { localizedText } from './localized-text';
 
 /** RC sources the index applies to (gap G-12 default; Cup prizes excluded, H-#28). */
 export const PROSPERITY_SOURCES = [
@@ -24,10 +25,8 @@ export function toBp(value: number): number {
 const atMostFourDecimals = (v: number) =>
   Math.abs(v * 10_000 - Math.round(v * 10_000)) < 1e-6;
 
-const statement = z.strictObject({
-  en: z.string().trim().min(1).max(2_000),
-  ar: z.string().trim().min(1).max(2_000),
-});
+/** `ar` optional until Phase 2 (admin decision 2026-10-22). */
+const statement = localizedText(2_000);
 
 /** One Prosperity Index change; the list in the payload is append-only history. */
 const indexChange = z.strictObject({
@@ -39,7 +38,7 @@ const indexChange = z.strictObject({
   /** ISO instant; a season start unless `emergency`. */
   effective_from: z.iso.datetime(),
   emergency: z.boolean(),
-  /** Treasury Statement: mandatory patch-note text for every change (AR + EN). */
+  /** Treasury Statement: mandatory patch-note text for every change (EN; AR from Phase 2). */
   statement,
   /** Emergency corridor only: the disclosure shown with the hotfix. */
   disclosure: statement.nullable(),

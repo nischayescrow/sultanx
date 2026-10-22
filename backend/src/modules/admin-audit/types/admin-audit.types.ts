@@ -10,7 +10,15 @@ export enum AdminAuditOutcome {
 }
 
 /** Role name stored on the row; `SYSTEM` when no staff user is involved. */
-export type AdminAuditRole = 'ADMIN' | 'LIVE_OPS' | 'DESIGN' | 'SYSTEM';
+export type AdminAuditRole =
+  | 'ADMIN'
+  | 'LIVE_OPS'
+  | 'DESIGN'
+  | 'MARKETING'
+  | 'VIEWER'
+  | 'LEAD'
+  | 'SUPPORT'
+  | 'SYSTEM';
 
 /** Old → new values captured by a service inside an admin call (`AdminAuditService.record`). */
 export interface AdminAuditChange {

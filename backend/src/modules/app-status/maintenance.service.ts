@@ -67,7 +67,10 @@ export class MaintenanceService {
     };
   }
 
-  /** Plans a window; banner and countdown start now, the warning at T−5 min. */
+  /**
+   * Plans a window. The banner and countdown start at the banner lead time
+   * (now when `banner_lead_s` is null), the warning at T−5 min.
+   */
   async schedule(
     body: ScheduleBody,
     actor: ConfigActor,
@@ -87,6 +90,10 @@ export class MaintenanceService {
     }
     const next: MaintenanceConfig = {
       ...current,
+      banner_lead_s:
+        body.banner_lead_s === undefined
+          ? current.banner_lead_s
+          : body.banner_lead_s,
       scheduled: {
         id: ulid(now),
         start_at: body.start_at,
@@ -95,6 +102,8 @@ export class MaintenanceService {
       },
     };
     const state = await this.save(next, actor);
+    if (state.phase === 'scheduled')
+      await this.markOnce(state.id!, 'scheduled');
     this.broadcast('scheduled', state);
     return state;
   }
@@ -159,8 +168,9 @@ export class MaintenanceService {
   }
 
   /**
-   * Timer (job `app-status-task`): fires `warning` at T−5 min and `started`
-   * at the start, once per window across all replicas.
+   * Timer (job `app-status-task`): fires `scheduled` when the banner lead
+   * time begins, `warning` at T−5 min and `started` at the start, once per
+   * window across all replicas.
    */
   async tick(): Promise<MaintenanceEvent | null> {
     const state = maintenanceStateAt(
@@ -169,20 +179,51 @@ export class MaintenanceService {
     );
     if (state.kind !== 'scheduled' || !state.id) return null;
     const event: MaintenanceEvent | null =
-      state.phase === 'warning'
-        ? 'warning'
-        : state.phase === 'active'
-          ? 'started'
-          : null;
+      state.phase === 'scheduled'
+        ? 'scheduled'
+        : state.phase === 'warning'
+          ? 'warning'
+          : state.phase === 'active'
+            ? 'started'
+            : null;
     if (!event) return null;
-    const first = await this.redis.tryLock(
-      `maintenance:event:${state.id}:${event}`,
+    if (!(await this.markOnce(state.id, event))) return null;
+    this.broadcast(event, state);
+    return event;
+  }
+
+  /**
+   * Pushes the state after the generic config API (T35) activated a
+   * `maintenance` version, e.g. a rollback. The dedicated routes above push
+   * their own events.
+   */
+  async pushActivated(): Promise<MaintenanceState> {
+    const state = maintenanceStateAt(
+      await this.config.get('maintenance'),
+      this.clock.now(),
+    );
+    const event: MaintenanceEvent =
+      state.kind === 'emergency'
+        ? 'emergency'
+        : state.kind === 'scheduled'
+          ? 'scheduled'
+          : 'ended';
+    this.broadcast(event, state);
+    if (state.kind === 'emergency') {
+      this.broadcastLegacy(true, state.message?.en ?? '');
+    } else if (state.phase !== 'active') {
+      this.broadcastLegacy(false, '');
+    }
+    return state;
+  }
+
+  /** True the first time `event` is claimed for window `id` (all replicas). */
+  private markOnce(id: string, event: MaintenanceEvent): Promise<boolean> {
+    return this.redis.tryLock(
+      `maintenance:event:${id}:${event}`,
       randomUUID(),
       EVENT_ONCE_TTL_MS,
     );
-    if (!first) return null;
-    this.broadcast(event, state);
-    return event;
   }
 
   private async save(
