@@ -507,34 +507,4 @@ export class UserRepository {
 
     return stages;
   }
-
-  static walletField(currency: 'RC' | 'RG'): 'totalRc' | 'totalRg' {
-    return currency === 'RC' ? 'totalRc' : 'totalRg';
-  }
-
-  async adjustWalletBalance(
-    id: string,
-    currency: 'RC' | 'RG',
-    delta: number,
-  ): Promise<{ balanceBefore: number; balanceAfter: number } | null> {
-    const field = UserRepository.walletField(currency);
-    const filter: Record<string, unknown> = { _id: id };
-
-    if (delta < 0) {
-      filter[field] = { $gte: -delta };
-    }
-
-    const updated = await this.userModel.findOneAndUpdate(
-      filter,
-      { $inc: { [field]: delta } },
-      { returnDocument: 'after' },
-    );
-
-    if (!updated) {
-      return null;
-    }
-
-    const balanceAfter = updated[field];
-    return { balanceBefore: balanceAfter - delta, balanceAfter };
-  }
 }

@@ -4,7 +4,6 @@ import {
   WalletTransaction,
   WalletTransactionSchema,
 } from './schemas/wallet-transaction.schema';
-import { WalletTransactionRepository } from './repositories/wallet-transaction.repository';
 import { WalletService } from './wallet.service';
 import { WalletController } from './wallet.controller';
 import { UserModule } from '../user/user.module';
@@ -17,7 +16,7 @@ import { UserModule } from '../user/user.module';
     forwardRef(() => UserModule),
   ],
   controllers: [WalletController],
-  providers: [WalletTransactionRepository, WalletService],
+  providers: [WalletService],
   exports: [WalletService],
 })
 export class WalletModule {}

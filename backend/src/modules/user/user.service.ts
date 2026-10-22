@@ -522,21 +522,6 @@ export class UserService {
     ]);
   }
 
-  async adjustWalletCurrency(
-    userId: string,
-    currency: 'RC' | 'RG',
-    delta: number,
-  ): Promise<{ balanceBefore: number; balanceAfter: number } | null> {
-    const result = await this.userRepo.adjustWalletBalance(
-      userId.trim(),
-      currency,
-      delta,
-    );
-    // DriftGame serves balances from these keys (syncCanonicalUserCache).
-    if (result) await this.invalidateCaches(userId.trim());
-    return result;
-  }
-
   async getWalletBalances(userId: string): Promise<{
     totalRc: number;
     totalRg: number;
