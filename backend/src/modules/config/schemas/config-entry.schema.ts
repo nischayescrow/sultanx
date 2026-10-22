@@ -4,9 +4,11 @@ import { ConfigEntryStatus } from '../types/config.types';
 
 /**
  * One immutable version of a remote config key. A new payload is a new
- * version; only `status` and the activation fields ever change.
+ * version; only `status`, the activation fields and the LEAD approval
+ * fields ever change.
  */
-@Schema({ collection: 'config_entries', timestamps: true })
+// minimize: false keeps an empty payload (`flags` = {}) instead of dropping it.
+@Schema({ collection: 'config_entries', timestamps: true, minimize: false })
 export class ConfigEntry {
   @Prop({ type: String, required: true })
   key: string;
@@ -34,6 +36,16 @@ export class ConfigEntry {
 
   @Prop({ type: String, default: null })
   reason: string | null;
+
+  /** LEAD (or ADMIN) sign-off for changes that need it (T35, registry `approval`). */
+  @Prop({ type: SchemaTypes.ObjectId, ref: 'User', default: null })
+  approvedBy: Types.ObjectId | null;
+
+  @Prop({ type: Date, default: null })
+  approvedAt: Date | null;
+
+  @Prop({ type: String, default: null })
+  approvalReason: string | null;
 
   createdAt?: Date;
   updatedAt?: Date;

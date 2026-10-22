@@ -64,6 +64,9 @@ export const AB_STATES = [
   'rolled_out',
 ] as const;
 export type AbState = (typeof AB_STATES)[number];
+/** A/B Governance sheet: Low / Medium / High. */
+export const AB_RISK_TIERS = ['low', 'medium', 'high'] as const;
+
 export const AB_LIVE_STATES: ReadonlySet<AbState> = new Set([
   'running',
   'paused',
@@ -168,6 +171,11 @@ const experimentSchema = z
     /** Randomisation unit (A/B R14): room-level for Car Grab, else user. */
     unit: z.enum(['user', 'room']),
     state: z.enum(AB_STATES),
+    /**
+     * A/B Governance risk tier (Data Model `risk_tier`); High needs LEAD
+     * approval to go live (admin decision 2026-10-22). Null = not set yet.
+     */
+    risk_tier: z.enum(AB_RISK_TIERS).nullable().default(null),
     /** Share of eligible units in the test (ramp), in buckets. */
     traffic_bp: z.number().int().min(0).max(AB_BUCKETS),
     variants: z.array(variantSchema).min(2).max(8),

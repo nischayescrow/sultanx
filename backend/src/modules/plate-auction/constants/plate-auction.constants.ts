@@ -26,6 +26,8 @@ export const PLATE_AUCTION_LOCK = {
   key: (auctionId: string) => `plate-auction:lock:${auctionId}`,
   ttlMs: 15_000,
   bidWaitMs: 3_000,
+  /** Admin close/cancel waits a little longer for an in-flight bid. */
+  adminWaitMs: 3_000,
   retryDelayMs: 100,
 };
 

@@ -1,0 +1,350 @@
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import {
+  RemoteConfigService,
+  upgradeStored,
+} from '@/modules/config/config.service';
+import {
+  CONFIG_KEYS,
+  CONFIG_REGISTRY,
+  type ConfigKey,
+  isConfigKey,
+} from '@/modules/config/keys/registry';
+import type { ConfigEntryRow } from '@/modules/config/repositories/config-entry.repository';
+import {
+  type ConfigActor,
+  ConfigEntryStatus,
+} from '@/modules/config/types/config.types';
+import { MaintenanceService } from '@/modules/app-status/maintenance.service';
+import { VersionPolicyService } from '@/modules/app-status/version-policy.service';
+import type { Types } from 'mongoose';
+import { UserRole } from '@/modules/user/schemas/user.schema';
+import type { HistoryQuery } from './dto/config-admin.schemas';
+import type {
+  ConfigKeySummary,
+  ConfigValidation,
+  ConfigVersionView,
+  StaffRoleName,
+} from './types/config-admin.types';
+
+export const CONFIG_NOT_EDITOR = 'CONFIG_NOT_EDITOR';
+export const CONFIG_APPROVAL_REQUIRED = 'CONFIG_APPROVAL_REQUIRED';
+
+/** The staff member calling the admin API (AdminGuard sets the role). */
+export interface StaffActor extends ConfigActor {
+  role: UserRole;
+}
+
+/**
+ * Generic config admin API (T35): list, read, validate, draft, approve,
+ * activate, history and rollback for every key in `CONFIG_REGISTRY`.
+ *
+ * - Drafting and activating need the key's registry `editors` (ADMIN always).
+ * - Changes the registry `approval` rule flags need a LEAD (or ADMIN)
+ *   sign-off on that version before they go live (admin decisions 2026-10-22).
+ * - `RemoteConfigService` writes the audit rows, publishes `config:changed`
+ *   and clears the caches, so `/config/client` serves a new ETag at once.
+ * - `maintenance` and `version_policy` also push to clients here; their
+ *   dedicated routes (`AppStatusAdminController`) stay for the usual edits.
+ */
+@Injectable()
+export class ConfigAdminService {
+  constructor(
+    private readonly config: RemoteConfigService,
+    private readonly maintenance: MaintenanceService,
+    private readonly versionPolicy: VersionPolicyService,
+  ) {}
+
+  async listKeys(): Promise<ConfigKeySummary[]> {
+    return Promise.all(
+      CONFIG_KEYS.map(async (key) => {
+        const def = CONFIG_REGISTRY[key];
+        const [active, drafts] = await Promise.all([
+          this.config.getActive(key, { fresh: true }),
+          this.config.drafts(key),
+        ]);
+        return {
+          key,
+          description: def.description,
+          editors: ['ADMIN', ...def.editors.map(roleName)],
+          approval_rules: 'approval' in def,
+          active_version: active.version,
+          drafts: drafts.length,
+        };
+      }),
+    );
+  }
+
+  /** Active payload plus the drafts waiting to go live. */
+  async getKey(raw: string): Promise<{
+    key: ConfigKey;
+    active: ConfigVersionView;
+    drafts: ConfigVersionView[];
+  }> {
+    const key = keyOf(raw);
+    const active = await this.config.getActive(key, { fresh: true });
+    const drafts = await this.config.drafts(key);
+    const activeRow =
+      active.version === 0
+        ? null
+        : await this.config.entry(key, active.version);
+    return {
+      key,
+      active: activeRow
+        ? this.view(key, activeRow, active.payload, true)
+        : defaultView(key, active.payload),
+      drafts: drafts.map((row) => this.view(key, row, active.payload, false)),
+    };
+  }
+
+  async history(
+    raw: string,
+    query: HistoryQuery,
+  ): Promise<{ data: ConfigVersionView[]; total: number }> {
+    const key = keyOf(raw);
+    const active = await this.config.getActive(key, { fresh: true });
+    const { rows, total } = await this.config.history(key, {
+      limit: query.limit,
+      skip: (query.page - 1) * query.limit,
+    });
+    return {
+      data: rows.map((row) => this.view(key, row, active.payload, false)),
+      total,
+    };
+  }
+
+  async version(raw: string, version: number): Promise<ConfigVersionView> {
+    const key = keyOf(raw);
+    const [row, active] = await Promise.all([
+      this.config.entry(key, version),
+      this.config.getActive(key, { fresh: true }),
+    ]);
+    return this.view(key, row, active.payload, true);
+  }
+
+  /** Schema and transition rules only; nothing is written. */
+  async validate(raw: string, payload: unknown): Promise<ConfigValidation> {
+    const key = keyOf(raw);
+    try {
+      const next = await this.config.check(key, payload);
+      const active = await this.config.getActive(key, { fresh: true });
+      return {
+        valid: true,
+        approval_required: approvalReason(key, next, active.payload),
+      };
+    } catch (err) {
+      if (!(err instanceof BadRequestException)) throw err;
+      return { valid: false, issues: issuesOf(err) };
+    }
+  }
+
+  async createDraft(
+    raw: string,
+    payload: unknown,
+    actor: StaffActor,
+  ): Promise<ConfigVersionView> {
+    const key = keyOf(raw);
+    assertEditor(key, actor.role);
+    const draft = await this.config.createDraft(key, payload, actor);
+    return this.version(key, draft.version);
+  }
+
+  /** LEAD (or ADMIN) sign-off on a draft or a retired version. */
+  async approve(
+    raw: string,
+    version: number,
+    actor: StaffActor,
+  ): Promise<ConfigVersionView> {
+    const key = keyOf(raw);
+    await this.config.approve(key, version, actor);
+    return this.version(key, version);
+  }
+
+  /** Makes a draft live. */
+  async activate(
+    raw: string,
+    version: number,
+    actor: StaffActor,
+  ): Promise<ConfigVersionView> {
+    const key = keyOf(raw);
+    assertEditor(key, actor.role);
+    const row = await this.config.entry(key, version);
+    if (row.status === ConfigEntryStatus.RETIRED) {
+      throw new ConflictException({
+        code: 'CONFIG_USE_ROLLBACK',
+        message: `v${version} was live before; use rollback to restore it`,
+      });
+    }
+    return this.goLive(key, row, actor);
+  }
+
+  /** Makes a retired version live again (it is re-checked like a new change). */
+  async rollback(
+    raw: string,
+    version: number,
+    actor: StaffActor,
+  ): Promise<ConfigVersionView> {
+    const key = keyOf(raw);
+    assertEditor(key, actor.role);
+    const row = await this.config.entry(key, version);
+    if (row.status !== ConfigEntryStatus.RETIRED) {
+      throw new ConflictException({
+        code: 'CONFIG_NOT_RETIRED',
+        message: `v${version} is ${row.status}; only a retired version can be rolled back to`,
+      });
+    }
+    return this.goLive(key, row, actor);
+  }
+
+  private async goLive(
+    key: ConfigKey,
+    row: ConfigEntryRow,
+    actor: StaffActor,
+  ): Promise<ConfigVersionView> {
+    if (row.status !== ConfigEntryStatus.ACTIVE) {
+      const next = this.config.validate(key, upgradeStored(key, row.payload));
+      const active = await this.config.getActive(key, { fresh: true });
+      const reason = approvalReason(key, next, active.payload);
+      if (reason && !row.approvedAt) {
+        throw new ConflictException({
+          code: CONFIG_APPROVAL_REQUIRED,
+          message: `LEAD approval required (${reason})`,
+          reason,
+        });
+      }
+      await this.config.activate(key, row.version, actor);
+      await this.push(key);
+    }
+    return this.version(key, row.version);
+  }
+
+  /** Client pushes for the keys that gate the whole app. */
+  private async push(key: ConfigKey): Promise<void> {
+    if (key === 'maintenance') await this.maintenance.pushActivated();
+    if (key === 'version_policy') await this.versionPolicy.pushActivated();
+  }
+
+  private view(
+    key: ConfigKey,
+    row: ConfigEntryRow,
+    activePayload: unknown,
+    withPayload: boolean,
+  ): ConfigVersionView {
+    // Stored payloads are shown in today's shape (registry `upgradeStored`).
+    const parsed = CONFIG_REGISTRY[key].schema.safeParse(
+      upgradeStored(key, row.payload),
+    );
+    const approval =
+      parsed.success && row.status !== ConfigEntryStatus.ACTIVE
+        ? approvalReason(key, parsed.data, activePayload)
+        : null;
+    return {
+      key,
+      version: row.version,
+      status: row.status,
+      ...(withPayload
+        ? { payload: parsed.success ? parsed.data : row.payload }
+        : {}),
+      created_by: idOf(row.createdBy),
+      created_at: isoOf(row.createdAt),
+      activated_by: idOf(row.activatedBy),
+      activated_at: isoOf(row.activatedAt),
+      retired_at: isoOf(row.retiredAt),
+      reason: row.reason ?? null,
+      approved_by: idOf(row.approvedBy),
+      approved_at: isoOf(row.approvedAt),
+      approval_reason: row.approvalReason ?? null,
+      approval_required: approval,
+    };
+  }
+}
+
+function keyOf(raw: string): ConfigKey {
+  if (!isConfigKey(raw)) {
+    throw new NotFoundException(`Unknown config key "${raw}"`);
+  }
+  return raw;
+}
+
+function assertEditor(key: ConfigKey, role: UserRole): void {
+  if (role === UserRole.ADMIN) return;
+  if (CONFIG_REGISTRY[key].editors.includes(role)) return;
+  throw new ForbiddenException({
+    code: CONFIG_NOT_EDITOR,
+    message: `${roleName(role)} cannot edit config "${key}"`,
+  });
+}
+
+/** Registry rule for `key`; null when the change needs no sign-off. */
+function approvalReason(
+  key: ConfigKey,
+  next: unknown,
+  current: unknown,
+): string | null {
+  const rule = CONFIG_REGISTRY[key] as {
+    approval?: (n: unknown, c: unknown) => string | null;
+  };
+  return rule.approval ? rule.approval(next, current) : null;
+}
+
+function issuesOf(
+  err: BadRequestException,
+): Array<{ path: string; message: string }> {
+  const body = err.getResponse() as {
+    message?: unknown;
+    issues?: Array<{ path: string; message: string }>;
+  };
+  if (body.issues) return body.issues;
+  return [
+    {
+      path: '',
+      message: typeof body.message === 'string' ? body.message : err.message,
+    },
+  ];
+}
+
+function defaultView(key: ConfigKey, payload: unknown): ConfigVersionView {
+  return {
+    key,
+    version: 0,
+    status: 'default',
+    payload,
+    created_by: null,
+    created_at: null,
+    activated_by: null,
+    activated_at: null,
+    retired_at: null,
+    reason: 'registry default (no stored version)',
+    approved_by: null,
+    approved_at: null,
+    approval_reason: null,
+    approval_required: null,
+  };
+}
+
+const ROLE_NAMES: Record<UserRole, StaffRoleName> = {
+  [UserRole.ADMIN]: 'ADMIN',
+  [UserRole.LIVE_OPS]: 'LIVE_OPS',
+  [UserRole.DESIGN]: 'DESIGN',
+  [UserRole.MARKETING]: 'MARKETING',
+  [UserRole.VIEWER]: 'VIEWER',
+  [UserRole.LEAD]: 'LEAD',
+  [UserRole.SUPPORT]: 'SUPPORT',
+};
+
+function roleName(role: UserRole): StaffRoleName {
+  return ROLE_NAMES[role];
+}
+
+function idOf(id: Types.ObjectId | null | undefined): string | null {
+  return id ? id.toString() : null;
+}
+
+function isoOf(at: Date | null | undefined): string | null {
+  return at ? new Date(at).toISOString() : null;
+}

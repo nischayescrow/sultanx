@@ -14,6 +14,7 @@ import { ClockService } from '@/modules/clock/clock.service';
 import {
   ModeGateService,
   availabilityOf,
+  botFillWaitOf,
 } from '@/modules/config/mode-gate.service';
 import { Language } from '@/modules/game-setting/schemas/game-setting.schema';
 import { GameModeCode } from '@/modules/gamemode/types/game-mode-code';
@@ -214,6 +215,11 @@ export class MatchService implements OnModuleInit {
         ? deadlineAt!.getTime() + TICKET_AFTER_END_MS
         : startBy.getTime() + durationS * 1000 + TICKET_AFTER_END_MS,
     );
+    const botFillWaitS = botFillWaitOf(mode, lobby);
+    const botFillAt =
+      body.room_kind === 'auto' && modeSize !== null && botFillWaitS !== null
+        ? new Date(at + botFillWaitS * 1000)
+        : null;
     const id = new Types.ObjectId();
     const base = {
       _id: id,
@@ -229,10 +235,7 @@ export class MatchService implements OnModuleInit {
       windows:
         mode === GameModeCode.ELIMINATION ? [...ELIMINATION_WINDOWS] : [],
       config: pinned,
-      botFillAt:
-        body.room_kind === 'auto' && modeSize !== null
-          ? new Date(at + lobby.bot_fill_wait_s * 1000)
-          : null,
+      botFillAt,
       startBy,
       expiresAt,
       // Club and Training run from the first ticket (no countdown, no start).

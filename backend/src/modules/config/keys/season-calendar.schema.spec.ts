@@ -60,3 +60,22 @@ describe('economy key (M03)', () => {
     expect(economySchema.safeParse(payload).success).toBe(false);
   });
 });
+
+describe('season_calendar names (ADM-41)', () => {
+  it('a season may carry an EN name with optional AR; no name is fine', () => {
+    const parsed = seasonCalendarSchema.safeParse({
+      seasons: [
+        { ...SEASON_CALENDAR_DEFAULTS.seasons[0] },
+        {
+          ...SEASON_CALENDAR_DEFAULTS.seasons[1],
+          name: { en: 'Ramadan season' },
+        },
+      ],
+    });
+    expect(parsed.success && parsed.data.seasons[1].name).toEqual({
+      en: 'Ramadan season',
+      ar: null,
+    });
+    expect(parsed.success && parsed.data.seasons[0].name).toBeUndefined();
+  });
+});

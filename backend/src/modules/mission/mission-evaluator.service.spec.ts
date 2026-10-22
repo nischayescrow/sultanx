@@ -108,6 +108,25 @@ describe('MissionEvaluatorService', () => {
       expect(next.count).toBe(5000);
     });
 
+    it('SR6 keeps the streak on a draw (Mission Machine SR6, 2026-10-22)', () => {
+      const next = service.applyTaskProgress({
+        mission: {
+          taskType: MissionTaskType.SR6,
+          matchType: MissionMatchType.CUMULATIVE,
+          target: 3,
+        },
+        count: 2,
+        stateCount: 2,
+        isWin: false,
+        isDraw: true,
+        playMinutes: 0,
+        driftScore: 0,
+        topSpeed: 0,
+        highestSingleDriftScore: 0,
+      });
+      expect(next).toEqual({ count: 2, stateCount: 2 });
+    });
+
     it('SR6 resets streak on loss', () => {
       const next = service.applyTaskProgress({
         mission: {

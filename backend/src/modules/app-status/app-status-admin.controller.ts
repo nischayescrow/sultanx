@@ -10,7 +10,7 @@ import {
   Req,
 } from '@nestjs/common';
 import type { FastifyRequest } from 'fastify';
-import { AdminOnly } from '@/common/decorators/admin-only.decorator';
+import { AdminOnly, AdminRead } from '@/common/decorators/admin-only.decorator';
 import { UserRole } from '@/modules/user/schemas/user.schema';
 import type { ConfigActor } from '@/modules/config/types/config.types';
 import { MaintenanceService } from './maintenance.service';
@@ -37,7 +37,7 @@ export class AppStatusAdminController {
     private readonly versionPolicy: VersionPolicyService,
   ) {}
 
-  @AdminOnly(UserRole.LIVE_OPS)
+  @AdminRead(UserRole.LIVE_OPS)
   @Get('app-status')
   async status() {
     const [versionPolicy, maintenance] = await Promise.all([

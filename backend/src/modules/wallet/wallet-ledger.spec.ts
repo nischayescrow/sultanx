@@ -157,6 +157,7 @@ function world() {
   const economy = { ...ECONOMY_DEFAULTS };
   const config = { get: jest.fn(async () => economy) };
   const analytics = { emit: jest.fn() };
+  const audit = { record: jest.fn(async () => undefined) };
 
   const service = new WalletService(
     userService as never,
@@ -166,9 +167,11 @@ function world() {
     clock,
     config as never,
     analytics as never,
+    audit as never,
   );
   return {
     service,
+    audit,
     state,
     ledgerRepo,
     userService,
@@ -256,6 +259,33 @@ describe('Unified ledger (WalletService.grant)', () => {
       }),
     ).rejects.toMatchObject({ code: 'SEV1_RC_FROM_PURCHASE' });
     expect(state.rows).toHaveLength(0);
+  });
+
+  it('admin credit (MF1): source admin, audited once, a retry is a replay', async () => {
+    const { service, state, audit } = world();
+    const body = {
+      user_id: USER,
+      currency: WalletCurrency.RG,
+      amount: 50,
+      reason: 'store outage refund',
+      idempotency_key: 'tkt-000123',
+    };
+    const first = await service.adminCredit(body, 'admin-1');
+    expect(first).toMatchObject({ amount: 50, idempotentReplay: false });
+    expect(state.rows[0]).toMatchObject({
+      source: WalletSource.ADMIN,
+      idempotencyKey: 'admin:tkt-000123',
+    });
+    expect(audit.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        target: `wallet:${USER}:RG`,
+        reason: 'store outage refund',
+      }),
+    );
+    const again = await service.adminCredit(body, 'admin-1');
+    expect(again.idempotentReplay).toBe(true);
+    expect(state.rows).toHaveLength(1);
+    expect(audit.record).toHaveBeenCalledTimes(1);
   });
 
   it('RG from a match throws (RG is purchase-only)', async () => {

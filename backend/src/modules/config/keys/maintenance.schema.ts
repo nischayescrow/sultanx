@@ -1,9 +1,8 @@
 import * as z from 'zod';
+import { localizedText } from './localized-text';
 
-const message = z.strictObject({
-  en: z.string().trim().min(1).max(500),
-  ar: z.string().trim().min(1).max(500),
-});
+/** `ar` optional until Phase 2 (admin decision 2026-10-22). */
+const message = localizedText(500);
 
 /** Window id: also keys the once-only socket events of that window. */
 const windowId = z
@@ -18,9 +17,19 @@ const windowId = z
  * - `emergency`: live at once, no warning (MV-R2).
  * - `eta` is the estimated return time shown on APP-05 (MV-R3). A window ends
  *   only when an admin ends it.
+ * - `banner_lead_s`: how long before `start_at` the advance banner (APP-06c)
+ *   appears; null = from the moment the window is scheduled. The GDD gives no
+ *   value (admin decision 2026-10-22: a config value).
  */
 export const maintenanceSchema = z
   .strictObject({
+    banner_lead_s: z
+      .number()
+      .int()
+      .min(300)
+      .max(30 * 86_400)
+      .nullable()
+      .default(null),
     scheduled: z
       .strictObject({
         id: windowId,
@@ -61,6 +70,7 @@ export type MaintenanceConfig = z.infer<typeof maintenanceSchema>;
 export type MaintenanceMessage = z.infer<typeof message>;
 
 export const MAINTENANCE_DEFAULTS: MaintenanceConfig = {
+  banner_lead_s: null,
   scheduled: null,
   emergency: null,
 };

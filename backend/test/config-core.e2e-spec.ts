@@ -3,7 +3,7 @@
  * atomic and at most one version per key is ever active (P1 T07).
  * Uses throwaway keys `e2e_cfg_*` and deletes them afterwards. No Redis.
  */
-import mongoose, { Connection, Model } from 'mongoose';
+import mongoose, { Connection, Model, Types } from 'mongoose';
 import {
   ConfigEntry,
   ConfigEntryDocument,
@@ -123,5 +123,45 @@ describe('Config entries on Mongo (e2e)', () => {
         payload: {},
       }),
     ).rejects.toMatchObject({ code: 11000 });
+  });
+
+  it('keeps an empty payload ({}), e.g. `flags` with no flags', async () => {
+    const key = newKey();
+    await repo.insertSeed(key, {}, new Date());
+    expect((await repo.findActive(key))?.payload).toEqual({});
+  });
+
+  it('T35: approves a draft (not the active row) and lists history newest first', async () => {
+    const key = newKey();
+    await repo.insertSeed(key, { a: 1 }, new Date());
+    const draft = await repo.insertDraft({ key, payload: { a: 2 } });
+    const approver = new Types.ObjectId().toHexString();
+
+    expect(
+      await repo.approve({
+        key,
+        version: 1,
+        approvedBy: approver,
+        reason: 'x',
+        at: new Date(),
+      }),
+    ).toBeNull();
+    const approved = await repo.approve({
+      key,
+      version: draft.version,
+      approvedBy: approver,
+      reason: 'LEAD sign-off',
+      at: new Date(),
+    });
+    expect(String(approved?.approvedBy)).toBe(approver);
+    expect(approved?.approvalReason).toBe('LEAD sign-off');
+
+    const { rows, total } = await repo.history(key, { limit: 10, skip: 0 });
+    expect(total).toBe(2);
+    expect(rows.map((r) => [r.version, r.status])).toEqual([
+      [2, ConfigEntryStatus.DRAFT],
+      [1, ConfigEntryStatus.ACTIVE],
+    ]);
+    expect((await repo.findDrafts(key)).map((r) => r.version)).toEqual([2]);
   });
 });

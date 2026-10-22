@@ -60,6 +60,58 @@ export class ConfigEntryRepository {
     return this.model.countDocuments({ key });
   }
 
+  /** Versions of a key, newest first (T35 history). */
+  async history(
+    key: string,
+    page: { limit: number; skip: number },
+  ): Promise<{ rows: ConfigEntryRow[]; total: number }> {
+    const [rows, total] = await Promise.all([
+      this.model
+        .find({ key })
+        .sort({ version: -1 })
+        .skip(page.skip)
+        .limit(page.limit)
+        .lean<ConfigEntryRow[]>(),
+      this.model.countDocuments({ key }),
+    ]);
+    return { rows, total };
+  }
+
+  /** Drafts of a key that were never activated, newest first. */
+  findDrafts(key: string): Promise<ConfigEntryRow[]> {
+    return this.model
+      .find({ key, status: ConfigEntryStatus.DRAFT })
+      .sort({ version: -1 })
+      .lean<ConfigEntryRow[]>();
+  }
+
+  /** Records the LEAD sign-off on a version that is not active. */
+  async approve(input: {
+    key: string;
+    version: number;
+    approvedBy: string | null;
+    reason: string | null;
+    at: Date;
+  }): Promise<ConfigEntryRow | null> {
+    return this.model
+      .findOneAndUpdate(
+        {
+          key: input.key,
+          version: input.version,
+          status: { $ne: ConfigEntryStatus.ACTIVE },
+        },
+        {
+          $set: {
+            approvedBy: toObjectId(input.approvedBy),
+            approvedAt: input.at,
+            approvalReason: input.reason,
+          },
+        },
+        { returnDocument: 'after' },
+      )
+      .lean<ConfigEntryRow>();
+  }
+
   /** Inserts the next version as a draft; retries once if another writer took the number. */
   async insertDraft(input: {
     key: string;

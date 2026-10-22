@@ -6,6 +6,7 @@ import { RemoteConfigModule } from '../config/config.module';
 import { AnalyticsModule } from '../analytics/analytics.module';
 import { WalletService } from './wallet.service';
 import { WalletController } from './wallet.controller';
+import { WalletAdminController } from './wallet-admin.controller';
 import { WalletTransactionRepository } from './repositories/wallet-transaction.repository';
 import { DailyCounterRepository } from './repositories/daily-counter.repository';
 import {
@@ -29,7 +30,7 @@ import {
     RemoteConfigModule,
     AnalyticsModule,
   ],
-  controllers: [WalletController],
+  controllers: [WalletController, WalletAdminController],
   providers: [
     WalletService,
     WalletTransactionRepository,

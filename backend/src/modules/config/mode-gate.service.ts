@@ -8,6 +8,7 @@ import { Language } from '@/modules/game-setting/schemas/game-setting.schema';
 import { LocalizationService } from '@/modules/localization/localization.service';
 import { RemoteConfigService } from './config.service';
 import type { LobbyConfig } from './keys/lobby.schema';
+import { type LocalizedText, pickText } from './keys/localized-text';
 import { maintenanceStateAt, type MaintenancePhase } from './app-status';
 
 /** Room kinds from the match contract: auto (matchmade), custom (Room ID), solo (Training). */
@@ -22,7 +23,7 @@ export interface ModeAvailability {
   ranked: boolean;
   /** LC-R3: what the mode select shows. */
   state: 'available' | 'hidden' | 'locked';
-  message: { en: string; ar: string } | null;
+  message: LocalizedText | null;
 }
 
 export const MODE_UNAVAILABLE = 'MODE_UNAVAILABLE';
@@ -77,7 +78,7 @@ export class ModeGateService {
         statusCode: 503,
         code: MAINTENANCE,
         message:
-          maintenance.message?.[lang] ??
+          pickText(maintenance.message, lang) ??
           this.localization.translateByI18('common.MaintenanceActive', lang),
       });
     }
@@ -88,7 +89,7 @@ export class ModeGateService {
       code: MODE_UNAVAILABLE,
       mode: code,
       message:
-        mode.message?.[lang] ??
+        pickText(mode.message, lang) ??
         this.localization.translateByI18('common.ModeUnavailable', lang),
     });
   }
@@ -97,6 +98,27 @@ export class ModeGateService {
 /** New (non-Training) matches are paused from the 5-minute warning (MV-R1). */
 export function pausesNewMatches(phase: MaintenancePhase): boolean {
   return phase === 'warning' || phase === 'active';
+}
+
+/**
+ * Seconds an auto queue of `code` waits before bots fill (LC per-mode sheet);
+ * null for Training and Drift Club, which have no bot fill.
+ */
+export function botFillWaitOf(
+  code: GameModeCode,
+  lobby: LobbyConfig,
+): number | null {
+  const m = lobby.modes;
+  switch (code) {
+    case GameModeCode.DRIFT_DUEL:
+    case GameModeCode.ELIMINATION:
+    case GameModeCode.ROYAL_CHASE:
+    case GameModeCode.DHC_MINI:
+    case GameModeCode.DHC_LONG:
+      return m[code].bot_fill_wait_s;
+    default:
+      return null;
+  }
 }
 
 /** Pure mapping from the `lobby` payload to one mode's availability. */

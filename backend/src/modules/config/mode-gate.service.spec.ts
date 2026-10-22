@@ -249,11 +249,19 @@ describe('Lobby Config payload rules', () => {
     );
   });
 
-  it('accepts the defaults (club room size 8, bot fill 30 s)', () => {
+  it('accepts the defaults (club room size 8, bot fill 30 s per mode)', () => {
     expect(LOBBY_DEFAULTS.club.room_size).toBe(8);
     expect(LOBBY_DEFAULTS.club.challenge_s).toBe(60);
     expect(LOBBY_DEFAULTS.club.roam_s).toBe(120);
-    expect(LOBBY_DEFAULTS.bot_fill_wait_s).toBe(30);
+    for (const mode of [
+      'drift_duel',
+      'elimination',
+      'royal_chase',
+      'dhc_mini',
+      'dhc_long',
+    ] as const) {
+      expect(LOBBY_DEFAULTS.modes[mode].bot_fill_wait_s).toBe(30);
+    }
     expect(LOBBY_DEFAULTS.modes.drift_duel.new_player_pool_matches).toBe(10);
   });
 

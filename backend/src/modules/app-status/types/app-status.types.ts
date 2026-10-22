@@ -1,10 +1,21 @@
 import type { MaintenancePhase } from '@/modules/config/app-status';
+import type { LocalizedText } from '@/modules/config/keys/localized-text';
 
 export const MAINTENANCE_STATUS_EVENT = 'maintenance:status';
 
+/** Socket event: refetch `GET /config/client` (sent for `version_policy`). */
+export const CONFIG_CHANGED_EVENT = 'config:changed';
+
+export interface ConfigChangedPayload {
+  key: 'version_policy';
+  version: number;
+  server_time: string;
+}
+
 /**
  * What happened, on the `maintenance:status` socket event:
- * - `scheduled`: a window was set or changed (banner + countdown);
+ * - `scheduled`: a window was set or changed, or its banner lead time began
+ *   (banner + countdown; `phase` is `none` while the banner is not due yet);
  * - `warning`: T−5 min (APP-06a in the lobby, APP-06b in a race);
  * - `started`: the window began (APP-05 once the current match ends);
  * - `emergency`: immediate (APP-07, then APP-05);
@@ -21,8 +32,8 @@ export interface MaintenanceStatusPayload {
   id: string | null;
   start_at: string | null;
   eta: string | null;
-  /** Both languages: one broadcast reaches every player. */
-  message: { en: string; ar: string } | null;
+  /** Both languages: one broadcast reaches every player; `ar` may be null (Phase 1). */
+  message: LocalizedText | null;
   warning_s: number;
   server_time: string;
 }

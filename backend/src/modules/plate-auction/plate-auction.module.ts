@@ -9,6 +9,7 @@ import { PlateAuctionRepository } from './repositories/plate-auction.repository'
 import { PlateBidRepository } from './repositories/plate-bid.repository';
 import { PlateAuctionService } from './plate-auction.service';
 import { PlateAuctionController } from './plate-auction.controller';
+import { PlateAuctionAdminController } from './plate-auction-admin.controller';
 import { PlateAuctionTaskService } from './jobs/plate-auction-task.service';
 import { WalletModule } from '../wallet/wallet.module';
 import { PlateLeaseModule } from '../plate-lease/plate-lease.module';
@@ -16,6 +17,7 @@ import { SeasonModule } from '../season/season.module';
 import { AssetDataModule } from '../assetData/assetData.module';
 import { RedisModule } from '../redis/redis.module';
 import { SocketModule } from '../socket/socket.module';
+import { UserModule } from '../user/user.module';
 
 @Module({
   imports: [
@@ -29,8 +31,10 @@ import { SocketModule } from '../socket/socket.module';
     forwardRef(() => AssetDataModule),
     RedisModule,
     forwardRef(() => SocketModule),
+    // AdminGuard (@AdminOnly) needs UserService.
+    forwardRef(() => UserModule),
   ],
-  controllers: [PlateAuctionController],
+  controllers: [PlateAuctionController, PlateAuctionAdminController],
   providers: [
     PlateAuctionService,
     PlateAuctionRepository,

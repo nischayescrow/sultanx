@@ -32,11 +32,9 @@ export class PlateAuctionRepository {
       seasonId: input.seasonId,
       startsAt: input.startsAt,
       endsAt: input.endsAt,
-      reservePrice:
-        input.reservePrice ?? PLATE_AUCTION_DEFAULTS.reservePriceRg,
+      reservePrice: input.reservePrice ?? PLATE_AUCTION_DEFAULTS.reservePriceRg,
       minBid: input.minBid ?? PLATE_AUCTION_DEFAULTS.minBidRg,
-      bidIncrement:
-        input.bidIncrement ?? PLATE_AUCTION_DEFAULTS.bidIncrementRg,
+      bidIncrement: input.bidIncrement ?? PLATE_AUCTION_DEFAULTS.bidIncrementRg,
       status:
         input.startsAt <= new Date()
           ? PlateAuctionStatus.LIVE
@@ -147,6 +145,27 @@ export class PlateAuctionRepository {
         {
           $inc: { closeAttempts: 1 },
           $set: { lastCloseError: message.slice(0, 500) },
+        },
+        { returnDocument: 'after' },
+      )
+      .lean();
+  }
+
+  /** SCHEDULED/LIVE → CANCELLED (admin cancel); null when already ended. */
+  async cancelAuction(id: string): Promise<MongoEntity<PlateAuction> | null> {
+    return this.auctionModel
+      .findOneAndUpdate(
+        {
+          _id: id,
+          status: {
+            $in: [PlateAuctionStatus.SCHEDULED, PlateAuctionStatus.LIVE],
+          },
+        },
+        {
+          $set: {
+            status: PlateAuctionStatus.CANCELLED,
+            closeReason: PlateAuctionCloseReason.CANCELLED,
+          },
         },
         { returnDocument: 'after' },
       )

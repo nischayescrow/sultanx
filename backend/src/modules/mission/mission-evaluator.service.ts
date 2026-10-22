@@ -169,6 +169,8 @@ export class MissionEvaluatorService {
     count: number;
     stateCount: number;
     isWin: boolean;
+    /** A draw keeps the SR6 streak (Mission Machine SR6, decision 2026-10-22). */
+    isDraw?: boolean;
     playMinutes: number;
     driftScore: number;
     topSpeed: number;
@@ -214,10 +216,11 @@ export class MissionEvaluatorService {
       }
 
       case MissionTaskType.SR6: {
+        // Win +1; draw keeps the streak; loss or quit resets it.
         if (args.isWin) {
           stateCount = stateCount + 1;
           count = stateCount;
-        } else {
+        } else if (!args.isDraw) {
           stateCount = 0;
           count = 0;
         }

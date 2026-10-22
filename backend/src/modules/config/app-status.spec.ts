@@ -122,6 +122,7 @@ describe('version policy (MV-R6–R10)', () => {
 describe('maintenance state (MV-R1–R3)', () => {
   const start = '2026-10-20T22:00:00.000Z';
   const scheduled: MaintenanceConfig = {
+    banner_lead_s: null,
     scheduled: {
       id: ID,
       start_at: start,
@@ -172,17 +173,64 @@ describe('maintenance state (MV-R1–R3)', () => {
     });
   });
 
-  it('schema: eta must follow the start; both messages required', () => {
+  it('banner lead time: no banner until start − lead, then scheduled', () => {
+    const lead: MaintenanceConfig = { ...scheduled, banner_lead_s: 3_600 };
+    const early = maintenanceStateAt(
+      lead,
+      new Date('2026-10-20T20:59:59.000Z'),
+    );
+    expect(early).toMatchObject({
+      phase: 'none',
+      kind: 'scheduled',
+      id: ID,
+      banner_at: '2026-10-20T21:00:00.000Z',
+    });
+    expect(
+      maintenanceStateAt(lead, new Date('2026-10-20T21:00:00.000Z')).phase,
+    ).toBe('scheduled');
+    expect(
+      maintenanceStateAt(lead, new Date('2026-10-20T21:55:00.000Z')).phase,
+    ).toBe('warning');
+    // null lead = banner from the moment the window is planned.
+    expect(
+      maintenanceStateAt(scheduled, new Date('2026-10-19T00:00:00.000Z')).phase,
+    ).toBe('scheduled');
+  });
+
+  it('schema: banner lead is at least the 5-minute warning', () => {
+    expect(
+      maintenanceSchema.safeParse({ ...scheduled, banner_lead_s: 299 }).success,
+    ).toBe(false);
+    expect(
+      maintenanceSchema.safeParse({ ...scheduled, banner_lead_s: 86_400 })
+        .success,
+    ).toBe(true);
+  });
+
+  it('schema: eta must follow the start; ar optional (Phase 1)', () => {
     expect(
       maintenanceSchema.safeParse({
         ...scheduled,
         scheduled: { ...scheduled.scheduled, eta: start },
       }).success,
     ).toBe(false);
+    const blankAr = maintenanceSchema.safeParse({
+      ...scheduled,
+      scheduled: { ...scheduled.scheduled, message: { en: 'x', ar: '' } },
+    });
+    expect(blankAr.success && blankAr.data.scheduled?.message.ar).toBeNull();
+    const noAr = maintenanceSchema.safeParse({
+      ...scheduled,
+      scheduled: { ...scheduled.scheduled, message: { en: 'x' } },
+    });
+    expect(noAr.success && noAr.data.scheduled?.message).toEqual({
+      en: 'x',
+      ar: null,
+    });
     expect(
       maintenanceSchema.safeParse({
         ...scheduled,
-        scheduled: { ...scheduled.scheduled, message: { en: 'x', ar: '' } },
+        scheduled: { ...scheduled.scheduled, message: { en: '', ar: 'x' } },
       }).success,
     ).toBe(false);
     expect(maintenanceSchema.safeParse(scheduled).success).toBe(true);
