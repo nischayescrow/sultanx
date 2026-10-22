@@ -1,0 +1,64 @@
+{
+  "receipt": {
+    "rg_pack": {
+      "title": "تمت إضافة حزمة الذهب الملكي",
+      "body": "تم التحقق من عملية الشراء وأُضيف الذهب الملكي إلى رصيدك."
+    },
+    "battle_pass_premium": {
+      "title": "تم فتح باتل باس بريميوم",
+      "body": "مسار بريميوم مفتوح الآن. كل مكافآت بريميوم التي وصلت إليها أصبحت في مجموعتك."
+    },
+    "member_car": {
+      "title": "وصلت سيارة العضوية الخاصة بك",
+      "body": "{car_name} مع طقمها الكامل المكوّن من {kit_count} عنصرًا في المرآب الخاص بك."
+    }
+  },
+  "subscription_renewal": {
+    "vault": {
+      "title": "تم تجديد {plan_name}",
+      "body": "تم تجديد {plan_name}. المنحة الفورية في رصيدك ومطالباتك اليومية جاهزة."
+    }
+  },
+  "subscription_lapse": {
+    "default": {
+      "title": "انتهى {plan_name}",
+      "body": "انتهت عضويتك. ما ربحته يبقى معك."
+    }
+  },
+  "auction_result": {
+    "won": {
+      "title": "لقد فزت باللوحة {plate_no}",
+      "body": "اللوحة الآن في المرآب الخاص بك."
+    }
+  },
+  "auction_refund": {
+    "default": {
+      "title": "تم استرداد المزايدة · {plate_no}",
+      "body": "تم تجاوز مزايدتك. عاد الذهب الملكي إلى رصيدك."
+    }
+  },
+  "treasury_statement": {
+    "default": {
+      "title": "كشف الخزينة · الموسم {season_no}",
+      "body": "{text}"
+    }
+  },
+  "support_reply": {
+    "default": {
+      "title": "رد الدعم · التذكرة رقم {ticket_no}",
+      "body": "{text}"
+    }
+  },
+  "season_results": {
+    "default": {
+      "title": "نتائج الموسم {season_no}",
+      "body": "المكافآت التي ربحتها تبقى معك."
+    }
+  },
+  "admin_notice": {
+    "default": {
+      "title": "رسالة من فريق Sultan X",
+      "body": "{text}"
+    }
+  }
+}

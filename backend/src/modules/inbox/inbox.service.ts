@@ -199,7 +199,7 @@ export class InboxService {
     return this.repo.deleteByUserId(userId);
   }
 
-  /** Title/body in `lang`; Arabic falls back to English until AR copy exists. */
+  /** Title/body in `lang`; a key missing from ar/inbox.json falls back to English. */
   view(row: InboxMessageRow, lang: Language): InboxMessageView {
     const variant = row.template ?? DEFAULT_TEMPLATE;
     const args: Record<string, unknown> = {};
