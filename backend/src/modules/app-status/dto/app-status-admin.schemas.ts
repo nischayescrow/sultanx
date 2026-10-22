@@ -1,5 +1,6 @@
 import * as z from 'zod';
 import { BadRequestException } from '@nestjs/common';
+import { localizedText } from '@/modules/config/keys/localized-text';
 
 const build = z.number().int().min(1).max(2_000_000_000);
 const storeUrl = z
@@ -7,10 +8,8 @@ const storeUrl = z
   .max(500)
   .regex(/^https:\/\/\S+$/, 'expected an https URL')
   .nullable();
-const message = z.strictObject({
-  en: z.string().trim().min(1).max(500),
-  ar: z.string().trim().min(1).max(500),
-});
+/** `ar` optional until Phase 2. */
+const message = localizedText(500);
 /** Why the change was made; stored on the audit row (MV-R14). */
 const reason = z.string().trim().min(1).max(500).optional();
 
@@ -47,6 +46,14 @@ export const scheduleBody = z.strictObject({
   start_at: z.iso.datetime(),
   eta: z.iso.datetime().nullable().optional(),
   message,
+  /** Banner lead time in seconds; null = from now; left out = unchanged. */
+  banner_lead_s: z
+    .number()
+    .int()
+    .min(300)
+    .max(30 * 86_400)
+    .nullable()
+    .optional(),
   reason,
 });
 

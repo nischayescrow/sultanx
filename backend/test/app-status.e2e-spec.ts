@@ -136,6 +136,60 @@ describe('App status: version policy + maintenance (e2e)', () => {
         spy.mockRestore();
       }
     });
+
+    it('Phase 1: an EN-only message is served to Arabic clients too', async () => {
+      const spy = stubKey('maintenance', {
+        banner_lead_s: null,
+        scheduled: null,
+        emergency: {
+          id: '01JAAAAAAAAAAAAAAAAAAAAAAA',
+          started_at: new Date().toISOString(),
+          eta: null,
+          message: { en: 'Down for an upgrade', ar: null },
+        },
+      });
+      try {
+        const res = await request(h.server).get(
+          '/config/client?build=900000012&lang=ar',
+        );
+        expect(res.body.data.maintenance.message).toBe('Down for an upgrade');
+        expect(res.body.data.client.message).toBe('Down for an upgrade');
+      } finally {
+        spy.mockRestore();
+      }
+    });
+
+    it('banner lead time: no banner before start − lead, banner after', async () => {
+      const window = (startInMs: number) => ({
+        banner_lead_s: 3_600,
+        scheduled: {
+          id: '01JAAAAAAAAAAAAAAAAAAAAAAA',
+          start_at: new Date(Date.now() + startInMs).toISOString(),
+          eta: null,
+          message: { en: 'Planned upgrade', ar: null },
+        },
+        emergency: null,
+      });
+      const get = async () =>
+        (await request(h.server).get('/config/client?build=900000012')).body
+          .data;
+      let spy = stubKey('maintenance', window(2 * 3_600_000));
+      try {
+        const early = await get();
+        expect(early.maintenance.phase).toBe('none');
+        expect(early.client.upcoming_maintenance).toBe(false);
+      } finally {
+        spy.mockRestore();
+      }
+      spy = stubKey('maintenance', window(30 * 60_000));
+      try {
+        const due = await get();
+        expect(due.maintenance.phase).toBe('scheduled');
+        expect(due.client.upcoming_maintenance).toBe(true);
+      } finally {
+        spy.mockRestore();
+      }
+    });
   });
 
   describe('POST /matches/tickets during maintenance (MV-R1)', () => {

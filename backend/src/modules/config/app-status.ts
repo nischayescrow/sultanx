@@ -1,5 +1,6 @@
 import { Language } from '@/modules/game-setting/schemas/game-setting.schema';
 import type { MaintenanceConfig } from './keys/maintenance.schema';
+import { type LocalizedText, pickText } from './keys/localized-text';
 import {
   MSV_GRACE_DAYS,
   type VersionPolicyConfig,
@@ -11,7 +12,8 @@ export const MAINTENANCE_WARNING_S = 300;
 const DAY_MS = 86_400_000;
 
 /**
- * - `none`: nothing planned.
+ * - `none`: nothing planned, or a planned window whose banner lead time
+ *   (`banner_lead_s`) has not started yet.
  * - `scheduled`: a window is planned; show the banner and countdown.
  * - `warning`: less than 5 minutes to the start (APP-06a lobby / 06b race).
  * - `active`: maintenance is on (APP-05; APP-07 first for an emergency).
@@ -25,7 +27,9 @@ export interface MaintenanceState {
   id: string | null;
   start_at: string | null;
   eta: string | null;
-  message: { en: string; ar: string } | null;
+  message: LocalizedText | null;
+  /** When the advance banner starts (scheduled windows only). */
+  banner_at: string | null;
 }
 
 /** Maintenance state at `at`. An emergency wins over a scheduled window. */
@@ -42,17 +46,23 @@ export function maintenanceStateAt(
       start_at: e.started_at,
       eta: e.eta,
       message: e.message,
+      banner_at: null,
     };
   }
   if (config.scheduled) {
     const s = config.scheduled;
-    const msToStart = Date.parse(s.start_at) - at.getTime();
+    const startMs = Date.parse(s.start_at);
+    const msToStart = startMs - at.getTime();
+    const lead = config.banner_lead_s ?? null;
+    const leadMs = lead === null ? null : lead * 1000;
     const phase: MaintenancePhase =
       msToStart <= 0
         ? 'active'
         : msToStart <= MAINTENANCE_WARNING_S * 1000
           ? 'warning'
-          : 'scheduled';
+          : leadMs === null || msToStart <= leadMs
+            ? 'scheduled'
+            : 'none';
     return {
       phase,
       kind: 'scheduled',
@@ -60,6 +70,8 @@ export function maintenanceStateAt(
       start_at: s.start_at,
       eta: s.eta,
       message: s.message,
+      banner_at:
+        leadMs === null ? null : new Date(startMs - leadMs).toISOString(),
     };
   }
   return {
@@ -69,15 +81,16 @@ export function maintenanceStateAt(
     start_at: null,
     eta: null,
     message: null,
+    banner_at: null,
   };
 }
 
+/** The message in `lang`; Arabic falls back to English while `ar` is empty. */
 export function localizedMessage(
-  message: { en: string; ar: string } | null,
+  message: LocalizedText | null,
   lang: Language,
 ): string | null {
-  if (!message) return null;
-  return lang === Language.ARABIC ? message.ar : message.en;
+  return pickText(message, lang);
 }
 
 /** Hard block below MSV (MV-R6, R11); soft nudge below recommended (MV-R7, R12). */

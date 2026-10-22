@@ -8,6 +8,7 @@ import { ProsperityService } from '../config/prosperity.service';
 import { ClockService } from '../clock/clock.service';
 import { RemoteConfigService } from '../config/config.service';
 import { ServerAnalyticsService } from '../analytics/server-analytics.service';
+import { AdminAuditService } from '../admin-audit/admin-audit.service';
 import {
   WalletCurrency,
   WalletSource,
@@ -43,6 +44,7 @@ describe('WalletService', () => {
         ClockService,
         { provide: RemoteConfigService, useValue: {} },
         { provide: ServerAnalyticsService, useValue: { emit: jest.fn() } },
+        { provide: AdminAuditService, useValue: { record: jest.fn() } },
       ],
     }).compile();
 

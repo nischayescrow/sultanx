@@ -30,14 +30,21 @@ export enum DevicePlatform {
 
 /**
  * Sparse: set only for staff accounts. Players omit this field.
+ * One enum shared with the admin repo (M26a, 2026-10-22).
  * ADMIN can do everything. LIVE_OPS runs Lobby Config (Lobby_Config rule 8).
  * DESIGN owns scoring, reward, rank and economy config, which Lobby Config
  * may not change (Lobby_Config rule 2).
+ * MARKETING, VIEWER and SUPPORT have no game permissions yet. LEAD (the Live
+ * Ops manager) only approves the config changes that need sign-off (T35).
  */
 export enum UserRole {
   ADMIN = 1,
   LIVE_OPS = 2,
   DESIGN = 3,
+  MARKETING = 4,
+  VIEWER = 5,
+  LEAD = 6,
+  SUPPORT = 7,
 }
 
 /** Every staff role; staff accounts are hidden from player-facing lists. */
@@ -45,6 +52,10 @@ export const STAFF_ROLES: readonly UserRole[] = [
   UserRole.ADMIN,
   UserRole.LIVE_OPS,
   UserRole.DESIGN,
+  UserRole.MARKETING,
+  UserRole.VIEWER,
+  UserRole.LEAD,
+  UserRole.SUPPORT,
 ];
 
 export function isStaffRole(role: UserRole | null | undefined): boolean {

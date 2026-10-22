@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { Language } from '@/modules/game-setting/schemas/game-setting.schema';
 import { RemoteConfigService } from './config.service';
 import { availabilityOf } from './mode-gate.service';
+import { pickText } from './keys/localized-text';
 import { indexAt } from './prosperity.service';
 import { ClockService } from '@/modules/clock/clock.service';
 import { GameModeCode } from '@/modules/gamemode/types/game-mode-code';
@@ -82,7 +83,7 @@ export class ClientConfigViewService {
           custom: mode.custom,
           solo: mode.solo,
           ranked: mode.ranked,
-          message: mode.message?.[lang] ?? null,
+          message: pickText(mode.message, lang),
         };
       }),
       club: {

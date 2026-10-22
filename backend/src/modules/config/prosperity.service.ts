@@ -9,6 +9,7 @@ import {
   ProsperitySource,
   toBp,
 } from './keys/prosperity.schema';
+import type { LocalizedText } from './keys/localized-text';
 import type { ConfigActor, ConfigVersion } from './types/config.types';
 
 /** Max step per change: ±5 % of the index in force before it (LC Prosperity sheet). */
@@ -64,7 +65,7 @@ export function applyRate(base: number, rate: ProsperityRate): number {
  * Every activation of the `prosperity` key must keep past changes as they
  * were, and may add (or replace) one pending change that:
  * - stays within 0.80–1.25 and ±5 % of the index in force before it;
- * - carries a Treasury Statement (AR + EN);
+ * - carries a Treasury Statement (EN; AR from Phase 2);
  * - starts at the next season boundary, or now when `emergency` with a disclosure.
  */
 @Injectable()
@@ -112,9 +113,9 @@ export class ProsperityService implements OnModuleInit {
   async proposeIndex(
     input: {
       index: number;
-      statement: { en: string; ar: string };
+      statement: LocalizedText;
       emergency?: boolean;
-      disclosure?: { en: string; ar: string } | null;
+      disclosure?: LocalizedText | null;
     },
     actor: ConfigActor = {},
   ): Promise<ConfigVersion<'prosperity'>> {

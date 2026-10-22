@@ -69,6 +69,7 @@ import { ClockModule } from './modules/clock/clock.module';
 import { ScoringModule } from './modules/scoring/scoring.module';
 import { AdminAuditModule } from './modules/admin-audit/admin-audit.module';
 import { RemoteConfigModule } from './modules/config/config.module';
+import { ConfigAdminModule } from './modules/config-admin/config-admin.module';
 import { PlaySessionModule } from './modules/play-session/play-session.module';
 import { MatchModule } from './modules/match/match.module';
 import { TelemetryModule } from './modules/telemetry/telemetry.module';
@@ -197,6 +198,7 @@ import { InboxModule } from './modules/inbox/inbox.module';
     ScoringModule,
     AdminAuditModule,
     RemoteConfigModule,
+    ConfigAdminModule,
     PlaySessionModule,
     MatchModule,
     TelemetryModule,

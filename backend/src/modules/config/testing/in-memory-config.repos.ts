@@ -42,6 +42,50 @@ export class InMemoryConfigEntries {
     return Promise.resolve(this.rows.filter((r) => r.key === key).length);
   }
 
+  history(key: string, page: { limit: number; skip: number }) {
+    const all = this.rows
+      .filter((r) => r.key === key)
+      .sort((a, b) => b.version - a.version);
+    return Promise.resolve({
+      rows: all
+        .slice(page.skip, page.skip + page.limit)
+        .map((r) => this.clone(r)!),
+      total: all.length,
+    });
+  }
+
+  findDrafts(key: string) {
+    return Promise.resolve(
+      this.rows
+        .filter((r) => r.key === key && r.status === ConfigEntryStatus.DRAFT)
+        .sort((a, b) => b.version - a.version)
+        .map((r) => this.clone(r)!),
+    );
+  }
+
+  approve(input: {
+    key: string;
+    version: number;
+    approvedBy: string | null;
+    reason: string | null;
+    at: Date;
+  }) {
+    const row = this.rows.find(
+      (r) =>
+        r.key === input.key &&
+        r.version === input.version &&
+        r.status !== ConfigEntryStatus.ACTIVE,
+    );
+    if (!row) return Promise.resolve(null);
+    row.approvedBy =
+      input.approvedBy && Types.ObjectId.isValid(input.approvedBy)
+        ? new Types.ObjectId(input.approvedBy)
+        : null;
+    row.approvedAt = input.at;
+    row.approvalReason = input.reason;
+    return Promise.resolve(this.clone(row));
+  }
+
   async insertDraft(input: {
     key: string;
     payload: unknown;
@@ -109,6 +153,9 @@ export class InMemoryConfigEntries {
       activatedAt: null,
       retiredAt: null,
       reason: null,
+      approvedBy: null,
+      approvedAt: null,
+      approvalReason: null,
     };
   }
 

@@ -95,6 +95,18 @@ describe('rank-match-evidence', () => {
     );
   });
 
+  it('a draw keeps the Duel win streak; a win adds 1; a loss resets (RA #7, R28)', () => {
+    const none = RankExitKind.NONE;
+    expect(duelStreakAfterMatch(RankMatchOutcome.DRAW, none, 3)).toBe(3);
+    expect(duelStreakAfterMatch(RankMatchOutcome.DRAW, none, 0)).toBe(0);
+    expect(duelStreakAfterMatch(RankMatchOutcome.WIN, none, 3)).toBe(4);
+    expect(duelStreakAfterMatch(RankMatchOutcome.LOSS, none, 3)).toBe(0);
+    // A quit or disconnect resets even when the match would have been a draw.
+    expect(
+      duelStreakAfterMatch(RankMatchOutcome.DRAW, RankExitKind.QUIT, 3),
+    ).toBe(0);
+  });
+
   it('quit on Drift Duel sets QUIT exit and resets streak after match', () => {
     const input = buildRankXpCalcInput(
       RankedMode.DRIFT_DUEL,
@@ -108,9 +120,9 @@ describe('rank-match-evidence', () => {
       [],
     );
     expect(input.exitKind).toBe(RankExitKind.QUIT);
-    expect(
-      duelStreakAfterMatch(toDuelOutcome(2), RankExitKind.QUIT, 4),
-    ).toBe(0);
+    expect(duelStreakAfterMatch(toDuelOutcome(2), RankExitKind.QUIT, 4)).toBe(
+      0,
+    );
   });
 
   it('builds Elimination input with outlast flags and post-Final-3 quit', () => {
@@ -157,12 +169,12 @@ describe('rank-match-evidence', () => {
       }),
     );
     if (input.mode === RankedMode.ELIMINATION) {
-      expect(input.peers.find((p) => p.userId === 'p1')?.outlastedByPlayer).toBe(
-        true,
-      );
-      expect(input.peers.find((p) => p.userId === 'p2')?.outlastedByPlayer).toBe(
-        false,
-      );
+      expect(
+        input.peers.find((p) => p.userId === 'p1')?.outlastedByPlayer,
+      ).toBe(true);
+      expect(
+        input.peers.find((p) => p.userId === 'p2')?.outlastedByPlayer,
+      ).toBe(false);
     }
   });
 });
