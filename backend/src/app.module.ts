@@ -70,6 +70,7 @@ import { ScoringModule } from './modules/scoring/scoring.module';
 import { AdminAuditModule } from './modules/admin-audit/admin-audit.module';
 import { RemoteConfigModule } from './modules/config/config.module';
 import { ConfigAdminModule } from './modules/config-admin/config-admin.module';
+import { LobbyPopupModule } from './modules/lobby-popup/lobby-popup.module';
 import { PlaySessionModule } from './modules/play-session/play-session.module';
 import { MatchModule } from './modules/match/match.module';
 import { TelemetryModule } from './modules/telemetry/telemetry.module';
@@ -199,6 +200,7 @@ import { InboxModule } from './modules/inbox/inbox.module';
     AdminAuditModule,
     RemoteConfigModule,
     ConfigAdminModule,
+    LobbyPopupModule,
     PlaySessionModule,
     MatchModule,
     TelemetryModule,

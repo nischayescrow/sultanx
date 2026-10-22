@@ -1,0 +1,157 @@
+import * as z from 'zod';
+import { localizedText } from './localized-text';
+import { forbidLobbyKeys } from './lobby.schema';
+
+/** What the popup button opens (ADM-07 "Target"). */
+export const POPUP_TARGET_KINDS = [
+  'event',
+  'offer',
+  'drop',
+  'battle_pass',
+  'screen',
+] as const;
+export type PopupTargetKind = (typeof POPUP_TARGET_KINDS)[number];
+
+/**
+ * Store offers and drops are offer popups: none before Match 15
+ * (Onboarding R4). Battle Pass Premium is the stated exception.
+ */
+export const OFFER_TARGET_KINDS: ReadonlySet<PopupTargetKind> = new Set([
+  'offer',
+  'drop',
+]);
+export const OFFER_POPUP_MIN_MATCHES = 15;
+
+export const POPUP_PLATFORMS = ['android', 'ios'] as const;
+export type PopupPlatform = (typeof POPUP_PLATFORMS)[number];
+
+/** Defaults until Live Ops changes them (admin decision 2026-10-22). */
+export const POPUP_DEFAULT_MAX_PER_SESSION = 1;
+export const POPUP_DEFAULT_COOLDOWN_H = 24;
+
+const isoInstant = z.iso.datetime();
+
+const popupItem = z
+  .strictObject({
+    /** Permanent id, `POP-###`. */
+    id: z.string().regex(/^POP-\d{3}$/, 'id must be POP-### (permanent)'),
+    enabled: z.boolean(),
+    target: z.strictObject({
+      kind: z.enum(POPUP_TARGET_KINDS),
+      /** Event id, offer (BND- / DSC-), drop id or screen id; null for the Battle Pass. */
+      ref: z.string().trim().min(1).max(64).nullable(),
+    }),
+    title: localizedText(60),
+    body: localizedText(200),
+    /** Button label (ADM-07 "Button label"). */
+    cta: localizedText(30),
+    /** Art asset key; null = the target's default art. */
+    art: z.string().trim().min(1).max(128).nullable(),
+    /** Server clock; `from` inclusive, `to` exclusive. */
+    window: z.strictObject({ from: isoInstant, to: isoInstant }),
+    /** 1 = highest (ADM-07); ties go to the earlier window start. */
+    priority: z.number().int().min(1).max(100),
+    /** "All Captains" until segments exist (ADM-27). */
+    audience: z.enum(['all']),
+    platforms: z
+      .array(z.enum(POPUP_PLATFORMS))
+      .min(1)
+      .refine((p) => new Set(p).size === p.length, 'platforms repeat'),
+    /** Builds below it never see the popup; null = every build. */
+    min_build: z.number().int().min(1).max(2_000_000_000).nullable(),
+    /** Times per session for this popup (default 1). */
+    per_session: z.number().int().min(1).max(5),
+    /** Hours before the same Captain sees it again (default 24). */
+    cooldown_h: z.number().int().min(0).max(720),
+    /** Optional extra caps per Captain: per Asia/Riyadh day, per window. */
+    per_day: z.number().int().min(1).max(24).nullable(),
+    per_window: z.number().int().min(1).max(1_000).nullable(),
+  })
+  .superRefine((item, ctx) => {
+    if (Date.parse(item.window.from) >= Date.parse(item.window.to)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['window'],
+        message: 'window.from must be before window.to',
+      });
+    }
+    if (item.target.kind !== 'battle_pass' && item.target.ref === null) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['target', 'ref'],
+        message: `target.ref is required for ${item.target.kind}`,
+      });
+    }
+  });
+
+export type PopupItem = z.infer<typeof popupItem>;
+
+/**
+ * `popups` key: Lobby surfacing popups (Lobby Config R18, Live Events R10,
+ * ADM-07; rules decided 2026-10-22: 1 per session, 24 h cooldown, priority,
+ * none before Session 1 onboarding ends). Popups never carry rewards (LC-R2).
+ * Editable by ADMIN and LIVE_OPS; one admin can act alone (LC-R11).
+ */
+export const popupsSchema = z
+  .strictObject({
+    /** Popups per session across all popups (default 1). */
+    max_per_session: z.number().int().min(0).max(5),
+    items: z.array(popupItem).max(50),
+  })
+  .superRefine((value, ctx) => {
+    const seen = new Set<string>();
+    value.items.forEach((item, i) => {
+      if (seen.has(item.id)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['items', i, 'id'],
+          message: `duplicate popup id ${item.id}`,
+        });
+      }
+      seen.add(item.id);
+    });
+    forbidLobbyKeys(value, ctx, []);
+  });
+
+export type PopupsConfig = z.infer<typeof popupsSchema>;
+
+export const POPUPS_DEFAULTS: PopupsConfig = {
+  max_per_session: POPUP_DEFAULT_MAX_PER_SESSION,
+  items: [],
+};
+
+/** Live for `at`: enabled and inside its window. */
+export function popupLive(item: PopupItem, at: Date): boolean {
+  const t = at.getTime();
+  return (
+    item.enabled &&
+    Date.parse(item.window.from) <= t &&
+    t < Date.parse(item.window.to)
+  );
+}
+
+/**
+ * Platform and build filter. A popup with a minimum build is not served when
+ * the build is unknown ("older builds never see it").
+ */
+export function popupFitsClient(
+  item: PopupItem,
+  client: { build?: number; platform?: PopupPlatform },
+): boolean {
+  if (client.platform && !item.platforms.includes(client.platform)) {
+    return false;
+  }
+  if (item.min_build !== null) {
+    return client.build !== undefined && client.build >= item.min_build;
+  }
+  return true;
+}
+
+/** Priority order: 1 first, then the earlier window start, then id. */
+export function byPopupPriority(a: PopupItem, b: PopupItem): number {
+  return (
+    a.priority - b.priority ||
+    Date.parse(a.window.from) - Date.parse(b.window.from) ||
+    a.id.localeCompare(b.id)
+  );
+}

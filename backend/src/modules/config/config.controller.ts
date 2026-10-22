@@ -43,6 +43,7 @@ export class RemoteConfigController {
     const { data, etag } = await this.view.build(
       query.build,
       query.lang ?? Language.ENGLISH,
+      query.platform,
     );
     void reply.header('ETag', etag);
     void reply.header('Cache-Control', 'no-cache');

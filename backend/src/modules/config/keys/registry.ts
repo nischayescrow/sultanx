@@ -28,6 +28,7 @@ import {
   versionPolicySchema,
 } from './version-policy.schema';
 import { MAINTENANCE_DEFAULTS, maintenanceSchema } from './maintenance.schema';
+import { POPUPS_DEFAULTS, popupsSchema } from './popups.schema';
 
 export interface ConfigKeyDef<S extends z.ZodType = z.ZodType> {
   schema: S;
@@ -167,6 +168,14 @@ export const CONFIG_REGISTRY = {
     editors: [UserRole.LIVE_OPS],
     description:
       'Whole-game maintenance: scheduled window or emergency (P8.2.5–6)',
+  }),
+  popups: defineKey({
+    schema: popupsSchema,
+    defaults: POPUPS_DEFAULTS,
+    // One admin can act alone, no second approval (LC-R11, ADM-07).
+    editors: [UserRole.LIVE_OPS],
+    description:
+      'Lobby surfacing popups: target, copy, window, priority, caps, cooldown, audience (LC-R18, M05)',
   }),
 } as const;
 

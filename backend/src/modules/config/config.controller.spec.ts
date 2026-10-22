@@ -19,6 +19,7 @@ import {
   InMemoryConfigEntries,
   InMemoryConfigSnapshots,
 } from './testing/in-memory-config.repos';
+import { popupItem } from './testing/popup.fixture';
 
 describe('GET /config/client', () => {
   let app: NestFastifyApplication;
@@ -285,6 +286,84 @@ describe('GET /config/client', () => {
       under_maintenance: false,
       message: 'نعود قريبا',
     });
+  });
+
+  it('serves live Lobby popups for the platform and build, priority first (M05)', async () => {
+    const empty = await app.inject({ method: 'GET', url: '/config/client' });
+    expect(empty.json<{ data: ClientConfigView }>().data.popups).toEqual({
+      max_per_session: 1,
+      items: [],
+    });
+
+    await config.createDraft('popups', {
+      max_per_session: 1,
+      items: [
+        popupItem({ id: 'POP-001', priority: 2 }),
+        popupItem({
+          id: 'POP-002',
+          priority: 1,
+          target: { kind: 'battle_pass', ref: null },
+          title: { en: 'Desert Crown', ar: 'التاج' },
+        }),
+        popupItem({ id: 'POP-003', enabled: false }),
+        popupItem({ id: 'POP-004', platforms: ['ios'] }),
+        popupItem({ id: 'POP-005', min_build: 50 }),
+        popupItem({
+          id: 'POP-006',
+          window: {
+            from: '2098-01-01T00:00:00.000Z',
+            to: '2099-01-01T00:00:00.000Z',
+          },
+        }),
+      ],
+    });
+    const { version } = await config.getActive('popups');
+    await config.activate('popups', version + 1);
+
+    const android = await app.inject({
+      method: 'GET',
+      url: '/config/client?build=42&platform=android&lang=ar',
+    });
+    const { popups } = android.json<{ data: ClientConfigView }>().data;
+    expect(popups.items.map((p) => p.id)).toEqual(['POP-002', 'POP-001']);
+    expect(popups.items[0]).toEqual({
+      id: 'POP-002',
+      target: { kind: 'battle_pass', ref: null },
+      title: 'التاج',
+      body: 'The weekend event is live.',
+      cta: 'Open event',
+      art: null,
+      priority: 1,
+      per_session: 1,
+      cooldown_h: 24,
+      per_day: null,
+      per_window: null,
+      ends_at: '2099-01-01T00:00:00.000Z',
+    });
+
+    const ios = await app.inject({
+      method: 'GET',
+      url: '/config/client?build=60&platform=ios',
+    });
+    expect(
+      ios.json<{ data: ClientConfigView }>().data.popups.items.map((p) => p.id),
+    ).toEqual(['POP-002', 'POP-004', 'POP-005', 'POP-001']);
+
+    // No build sent: a popup with a minimum build is not served.
+    const noBuild = await app.inject({ method: 'GET', url: '/config/client' });
+    expect(
+      noBuild
+        .json<{ data: ClientConfigView }>()
+        .data.popups.items.map((p) => p.id),
+    ).not.toContain('POP-005');
+  });
+
+  it('rejects an unknown platform', async () => {
+    const res = await app.inject({
+      method: 'GET',
+      url: '/config/client?platform=web',
+    });
+    expect(res.statusCode).toBe(400);
   });
 
   it('rejects unknown query fields', async () => {

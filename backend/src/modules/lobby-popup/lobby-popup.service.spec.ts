@@ -1,0 +1,297 @@
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+} from '@nestjs/common';
+import { Types } from 'mongoose';
+import { ClockService } from '@/modules/clock/clock.service';
+import { RemoteConfigService } from '@/modules/config/config.service';
+import { Language } from '@/modules/game-setting/schemas/game-setting.schema';
+import {
+  fakeRedis,
+  InMemoryConfigEntries,
+  InMemoryConfigSnapshots,
+} from '@/modules/config/testing/in-memory-config.repos';
+import { popupItem } from '@/modules/config/testing/popup.fixture';
+import type { PopupItem } from '@/modules/config/keys/popups.schema';
+import { LobbyPopupService, popupBlock } from './lobby-popup.service';
+import type {
+  PopupShownInput,
+  PopupStateRow,
+} from './repositories/lobby-popup-state.repository';
+
+const USER = new Types.ObjectId().toHexString();
+const H = 3_600_000;
+/** Inside Season 1 (December 2026, Asia/Riyadh) of the default calendar. */
+const DEC = {
+  from: '2026-12-01T00:00:00.000Z',
+  to: '2026-12-31T00:00:00.000Z',
+};
+
+/** Test double for LobbyPopupStateRepository (same replay/count rules). */
+class InMemoryPopupStates {
+  rows: PopupStateRow[] = [];
+
+  findForUser(userId: string): Promise<PopupStateRow[]> {
+    return Promise.resolve(
+      this.rows.filter((r) => String(r.userId) === userId),
+    );
+  }
+
+  findOne(userId: string, popupId: string): Promise<PopupStateRow | null> {
+    return Promise.resolve(
+      this.rows.find(
+        (r) => String(r.userId) === userId && r.popupId === popupId,
+      ) ?? null,
+    );
+  }
+
+  async recordShown(input: PopupShownInput): Promise<PopupStateRow> {
+    const row = await this.findOne(input.userId, input.popupId);
+    if (!row) {
+      const created: PopupStateRow = {
+        _id: new Types.ObjectId(),
+        userId: new Types.ObjectId(input.userId),
+        popupId: input.popupId,
+        lastShownAt: input.at,
+        lastImpressionId: input.impressionId,
+        dayKey: input.dayKey,
+        dayCount: 1,
+        windowFrom: input.windowFrom,
+        windowCount: 1,
+        createdAt: input.at,
+        updatedAt: input.at,
+      };
+      this.rows.push(created);
+      return created;
+    }
+    if (row.lastImpressionId === input.impressionId) return row;
+    row.dayCount = row.dayKey === input.dayKey ? row.dayCount + 1 : 1;
+    row.windowCount =
+      row.windowFrom.getTime() === input.windowFrom.getTime()
+        ? row.windowCount + 1
+        : 1;
+    Object.assign(row, {
+      lastShownAt: input.at,
+      lastImpressionId: input.impressionId,
+      dayKey: input.dayKey,
+      windowFrom: input.windowFrom,
+      updatedAt: input.at,
+    });
+    return row;
+  }
+}
+
+const state = (over: Partial<PopupStateRow> = {}): PopupStateRow => ({
+  _id: new Types.ObjectId(),
+  userId: new Types.ObjectId(USER),
+  popupId: 'POP-001',
+  lastShownAt: new Date('2026-12-10T09:00:00.000Z'),
+  lastImpressionId: 'x',
+  dayKey: '2026-12-10',
+  dayCount: 1,
+  windowFrom: new Date('2026-01-01T00:00:00.000Z'),
+  windowCount: 1,
+  createdAt: new Date(),
+  updatedAt: new Date(),
+  ...over,
+});
+
+describe('popupBlock (M05 cooldown, caps, Match 15)', () => {
+  const now = new Date('2026-12-10T12:00:00.000Z');
+  const ctx = { now, dayKey: '2026-12-10', completedMatches: 20 };
+
+  it('serves a popup never shown to this Captain', () => {
+    expect(popupBlock(popupItem(), undefined, ctx)).toBeNull();
+  });
+
+  it('holds the same popup for its cooldown (default 24 h)', () => {
+    expect(popupBlock(popupItem(), state(), ctx)).toBe('cooldown');
+    const old = state({ lastShownAt: new Date(now.getTime() - 24 * H) });
+    expect(popupBlock(popupItem(), old, ctx)).toBeNull();
+    expect(popupBlock(popupItem({ cooldown_h: 0 }), state(), ctx)).toBeNull();
+  });
+
+  it('applies the optional per-day and per-window caps', () => {
+    const item = popupItem({ cooldown_h: 0, per_day: 2, per_window: 3 });
+    expect(popupBlock(item, state({ dayCount: 2 }), ctx)).toBe('per_day');
+    expect(
+      popupBlock(item, state({ dayCount: 5, dayKey: '2026-12-09' }), ctx),
+    ).toBeNull();
+    expect(popupBlock(item, state({ windowCount: 3 }), ctx)).toBe('per_window');
+    // A new window (the admin moved its start) counts from zero.
+    expect(
+      popupBlock(
+        item,
+        state({ windowCount: 3, windowFrom: new Date('2025-01-01') }),
+        ctx,
+      ),
+    ).toBeNull();
+  });
+
+  it('keeps offer and drop popups back until Match 15; the Battle Pass is exempt (Onboarding R4)', () => {
+    const early = { ...ctx, completedMatches: 14 };
+    for (const kind of ['offer', 'drop'] as const) {
+      const item = popupItem({ target: { kind, ref: 'BND-001' } });
+      expect(popupBlock(item, undefined, early)).toBe('matches');
+      expect(
+        popupBlock(item, undefined, { ...ctx, completedMatches: 15 }),
+      ).toBeNull();
+    }
+    const bp = popupItem({ target: { kind: 'battle_pass', ref: null } });
+    expect(popupBlock(bp, undefined, early)).toBeNull();
+  });
+});
+
+describe('LobbyPopupService', () => {
+  let config: RemoteConfigService;
+  let clock: ClockService;
+  let states: InMemoryPopupStates;
+  let service: LobbyPopupService;
+  let completedMatches = 20;
+  let now = new Date('2026-12-10T12:00:00.000Z');
+
+  const setItems = async (items: PopupItem[]) => {
+    const { version } = await config.getActive('popups', { fresh: true });
+    await config.createDraft('popups', { max_per_session: 1, items });
+    await config.activate('popups', version + 1);
+  };
+
+  beforeEach(async () => {
+    clock = new ClockService();
+    jest.spyOn(clock, 'now').mockImplementation(() => now);
+    const redis = fakeRedis();
+    config = new RemoteConfigService(
+      new InMemoryConfigEntries() as never,
+      new InMemoryConfigSnapshots() as never,
+      redis.service as never,
+      redis.client as never,
+      { record: async () => undefined } as never,
+      clock,
+    );
+    await config.onModuleInit();
+    states = new InMemoryPopupStates();
+    completedMatches = 20;
+    now = new Date('2026-12-10T12:00:00.000Z');
+    service = new LobbyPopupService(
+      config,
+      clock,
+      {
+        findLeanById: async () => ({ completedMatches }),
+      } as never,
+      states as never,
+    );
+    service.onModuleInit();
+  });
+
+  it('rejects a popup window that crosses a season boundary (ADM-07)', async () => {
+    // Defaults: Season 1 = 2026-12, Season 2 starts 2027-01 (Asia/Riyadh).
+    await expect(
+      setItems([
+        popupItem({
+          window: {
+            from: '2026-12-20T00:00:00.000Z',
+            to: '2027-01-05T00:00:00.000Z',
+          },
+        }),
+      ]),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    await expect(
+      setItems([
+        popupItem({
+          window: {
+            from: '2026-12-05T00:00:00.000Z',
+            to: '2026-12-31T20:00:00.000Z',
+          },
+        }),
+      ]),
+    ).resolves.toBeUndefined();
+  });
+
+  it('serves eligible popups in priority order and records an impression once', async () => {
+    const window = DEC;
+    await setItems([
+      popupItem({ id: 'POP-001', priority: 2, window }),
+      popupItem({ id: 'POP-002', priority: 1, window, platforms: ['ios'] }),
+      popupItem({
+        id: 'POP-003',
+        priority: 1,
+        window,
+        target: { kind: 'battle_pass', ref: null },
+      }),
+    ]);
+    const client = { platform: 'android' as const, lang: Language.ENGLISH };
+
+    const first = await service.eligible(USER, client);
+    expect(first.data.max_per_session).toBe(1);
+    expect(first.data.items.map((p) => p.id)).toEqual(['POP-003', 'POP-001']);
+
+    const shown = await service.shown(USER, 'POP-003', 'imp-1');
+    expect(shown.data).toEqual({
+      id: 'POP-003',
+      shown_at: now.toISOString(),
+      cooldown_ends_at: new Date(now.getTime() + 24 * H).toISOString(),
+      replay: false,
+    });
+    // Replay of the same impression: same answer, not counted again.
+    const replay = await service.shown(USER, 'POP-003', 'imp-1');
+    expect(replay.data).toMatchObject({
+      shown_at: now.toISOString(),
+      replay: true,
+    });
+    expect(states.rows[0].dayCount).toBe(1);
+
+    // Inside the cooldown the popup is not served and a new impression is refused.
+    const after = await service.eligible(USER, client);
+    expect(after.data.items.map((p) => p.id)).toEqual(['POP-001']);
+    await expect(
+      service.shown(USER, 'POP-003', 'imp-2'),
+    ).rejects.toBeInstanceOf(ConflictException);
+
+    // 24 h later it is back.
+    now = new Date(now.getTime() + 24 * H);
+    const nextDay = await service.eligible(USER, client);
+    expect(nextDay.data.items.map((p) => p.id)).toEqual(['POP-003', 'POP-001']);
+  });
+
+  it('hides offer popups before Match 15', async () => {
+    await setItems([
+      popupItem({ window: DEC, target: { kind: 'offer', ref: 'BND-001' } }),
+    ]);
+    completedMatches = 3;
+    const res = await service.eligible(USER, { lang: Language.ENGLISH });
+    expect(res.data.items).toEqual([]);
+    await expect(service.shown(USER, 'POP-001', 'imp-1')).rejects.toThrow(
+      ConflictException,
+    );
+  });
+
+  it('refuses a popup that is unknown (404) or not live (409)', async () => {
+    await setItems([
+      popupItem({
+        window: {
+          from: '2026-12-20T00:00:00.000Z',
+          to: '2026-12-21T00:00:00.000Z',
+        },
+      }),
+    ]);
+    await expect(service.shown(USER, 'POP-999', 'imp-1')).rejects.toThrow(
+      NotFoundException,
+    );
+    await expect(service.shown(USER, 'POP-001', 'imp-1')).rejects.toThrow(
+      ConflictException,
+    );
+  });
+
+  it('serves Arabic text when filled, English otherwise', async () => {
+    await setItems([
+      popupItem({
+        window: DEC,
+        title: { en: 'Cup', ar: 'كأس' },
+        body: { en: 'B', ar: null },
+      }),
+    ]);
+    const res = await service.eligible(USER, { lang: Language.ARABIC });
+    expect(res.data.items[0]).toMatchObject({ title: 'كأس', body: 'B' });
+  });
+});
