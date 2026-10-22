@@ -1,6 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import { Types } from 'mongoose';
-import { LxpBoostService } from './lxp-boost.service';
+import { highestLxpMultiplier, LxpBoostService } from './lxp-boost.service';
 import type { LxpBoostRepository } from './repositories/lxp-boost.repository';
 import { LxpBoostSource } from './types/lxp-boost.types';
 import { InMemoryLxpBoosts } from './testing/in-memory-lxp-boost.repo';
@@ -60,6 +60,47 @@ describe('LxpBoostService (P5.2.5, DR R6, H-#15)', () => {
     expect(
       await service.active(userId, new Date('2026-10-20T09:00:00Z')),
     ).toBeNull();
+  });
+
+  describe('no stacking with an LXP Boost weekend (DR R6, H-#15)', () => {
+    it('highestLxpMultiplier takes the highest, never the product', () => {
+      expect(highestLxpMultiplier(1.5, 2)).toBe(2);
+      expect(highestLxpMultiplier(2, 1.5)).toBe(2);
+      expect(highestLxpMultiplier(2, 2)).toBe(2);
+      expect(highestLxpMultiplier(1.5)).toBe(1.5);
+    });
+
+    it('ignores missing, ≤1 and non-finite values; none → 1', () => {
+      expect(highestLxpMultiplier()).toBe(1);
+      expect(highestLxpMultiplier(null, undefined)).toBe(1);
+      expect(highestLxpMultiplier(0.5, 1)).toBe(1);
+      expect(highestLxpMultiplier(Number.NaN, Infinity, 1.5)).toBe(1.5);
+    });
+
+    it('a 2× weekend over a 1.5× boost gives 2×, not 3×', async () => {
+      await grant('a', 1.5, 7200);
+      const at = new Date('2026-10-20T07:30:00Z');
+      expect(await service.multiplierFor(userId, at, 2)).toBe(2);
+    });
+
+    it('a 2× boost over a 1.5× weekend gives 2×', async () => {
+      await grant('a', 2, 7200);
+      const at = new Date('2026-10-20T07:30:00Z');
+      expect(await service.multiplierFor(userId, at, 1.5)).toBe(2);
+    });
+
+    it('a weekend with no boost applies alone; after the boost ends too', async () => {
+      const at = new Date('2026-10-20T07:30:00Z');
+      expect(await service.multiplierFor(userId, at, 2)).toBe(2);
+      await grant('a', 1.5, 600);
+      expect(
+        await service.multiplierFor(
+          userId,
+          new Date('2026-10-20T08:00:00Z'),
+          2,
+        ),
+      ).toBe(2);
+    });
   });
 
   it('rejects a multiplier ≤1 or >10 and a non-positive duration', async () => {

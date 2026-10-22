@@ -62,8 +62,11 @@ export function dailyBoostRef(userId: string, dayKey: string): string {
  *   a missed day is lost (DR R1, H-#2).
  * - RC goes through the ledger (source DAILY_BONUS, × Prosperity); LXP boosts
  *   start on claim; cosmetics follow the rotation data (`daily_reward` key).
- * - One claim per player per day: the first request writes the row, and a
- *   repeat (or a parallel request) returns that same row and ledger entry.
+ * - One claim per player per day: the request that completes the row gets
+ *   200; a repeat (or a parallel request) gets 400 DAILY_REWARD_LOCKED. A
+ *   retry of an unfinished (pending) row finishes it.
+ * - A rotation item earned on an earlier loop is not granted again
+ *   (`already_owned`, M04).
  */
 @Injectable()
 export class DailyCalendarService {
@@ -82,7 +85,7 @@ export class DailyCalendarService {
     private readonly analytics: ServerAnalyticsService,
   ) {}
 
-  /** Claims today's reward; a repeat the same day returns the first claim. */
+  /** Claims today's reward; a repeat the same day is 400 DAILY_REWARD_LOCKED. */
   async claim(userId: string, lang: Language): Promise<DailyClaimView> {
     const at = this.clock.now();
     const dayKey = this.clock.dayKey(at);
@@ -90,13 +93,17 @@ export class DailyCalendarService {
 
     let row = await this.claims.findByUserDay(userId, dayKey);
     if (row?.status === DailyClaimStatus.COMPLETE) {
-      return this.toClaimView(row, lang, true);
+      throw this.alreadyClaimed(lang);
     }
 
     if (!row) {
       const config = await this.config.get('daily_reward');
       const day = calendarDayOf(dayKey, weekKey);
-      const rotationWeek = rotationWeekFor(weekKey, config.rotation_anchor);
+      const rotationWeek = rotationWeekFor(
+        weekKey,
+        config.rotation_anchor,
+        config.rotation.length,
+      );
       const reward = rewardFor(config, day, rotationWeek);
       if (!hasReward(reward)) {
         throw new BadRequestException({
@@ -110,6 +117,9 @@ export class DailyCalendarService {
       }
 
       const firstClaim = !(await this.claims.existsForUser(userId));
+      const owned =
+        reward.item !== null &&
+        (await this.claims.hasEarnedItem(userId, reward.item.item_id));
       ({ row } = await this.claims.insertPending({
         userId,
         dayKey,
@@ -137,28 +147,36 @@ export class DailyCalendarService {
             }
           : null,
         item: reward.item
-          ? this.plannedItem(reward.item, reward.exclusive)
+          ? this.plannedItem(reward.item, reward.exclusive, owned)
           : null,
       }));
       if (row.status === DailyClaimStatus.COMPLETE) {
-        return this.toClaimView(row, lang, true);
+        throw this.alreadyClaimed(lang);
       }
     }
 
     // Every step is idempotent, so a parallel or retried request may run them too.
     const results = await this.fulfil(userId, row);
     const completed = await this.claims.complete(row._id, results);
-    if (completed) {
-      await this.afterClaim(userId, completed);
-      return this.toClaimView(completed, lang, false);
-    }
-    const final = (await this.claims.findById(row._id)) ?? row;
-    return this.toClaimView(final, lang, true);
+    if (!completed) throw this.alreadyClaimed(lang); // a parallel request won
+    await this.afterClaim(userId, completed);
+    return this.toClaimView(completed, lang);
+  }
+
+  private alreadyClaimed(lang: Language): BadRequestException {
+    return new BadRequestException({
+      statusCode: 400,
+      code: DAILY_REWARD_LOCKED,
+      message: this.localization.translateByI18(
+        'common.DailyRewardAlreadyClaimed',
+        lang,
+      ),
+    });
   }
 
   /**
-   * LOB-03 calendar for this player. `week` = selector value (rotation week);
-   * omitted = the current calendar week.
+   * LOB-03 calendar for this player. `week` = selector value (rotation week
+   * of the current 8-week loop); omitted = the current calendar week.
    */
   async calendar(
     userId: string,
@@ -170,11 +188,12 @@ export class DailyCalendarService {
     const currentWeekKey = this.clock.weekKey(at);
     const config = await this.config.get('daily_reward');
     const anchor = config.rotation_anchor;
-    const currentRotation = rotationWeekFor(currentWeekKey, anchor);
+    const weeks = config.rotation.length;
+    const currentRotation = rotationWeekFor(currentWeekKey, anchor, weeks);
 
-    if (week !== undefined && week > Math.max(config.rotation.length, 1)) {
+    if (week !== undefined && week > Math.max(weeks, 1)) {
       throw new BadRequestException(
-        `week must be between 1 and ${Math.max(config.rotation.length, 1)}`,
+        `week must be between 1 and ${Math.max(weeks, 1)}`,
       );
     }
 
@@ -182,7 +201,11 @@ export class DailyCalendarService {
     let rotationWeek = currentRotation;
     if (week !== undefined) {
       rotationWeek = week;
-      weekKey = anchor ? weekKeyOfRotation(anchor, week) : null;
+      // The selected week of the current loop (DR R12): earlier weeks show
+      // CLAIMED / MISSED, later ones LOCKED.
+      weekKey = anchor
+        ? weekKeyOfRotation(anchor, week, currentWeekKey, weeks)
+        : null;
     }
 
     const [rows, firstClaimDone, activeBoost] = await Promise.all([
@@ -230,7 +253,7 @@ export class DailyCalendarService {
       reset_at: this.clock.startOfNextDay(at).toISOString(),
       rotation_week: currentRotation,
       selected_week: week ?? null,
-      weeks_available: config.rotation.length,
+      weeks_available: weeks,
       preview: weekKey === null,
       first_claim_done: firstClaimDone,
       active_lxp_boost: activeBoost,
@@ -241,6 +264,7 @@ export class DailyCalendarService {
   private plannedItem(
     item: DailyRotationItem,
     exclusive: boolean,
+    owned: boolean,
   ): NonNullable<DailyClaim['item']> {
     return {
       itemId: item.item_id,
@@ -249,7 +273,9 @@ export class DailyCalendarService {
       exclusive,
       assetType: item.asset_ref?.asset_type ?? null,
       assetId: item.asset_ref?.asset_id ?? null,
-      status: DailyClaimItemStatus.PENDING,
+      status: owned
+        ? DailyClaimItemStatus.ALREADY_OWNED
+        : DailyClaimItemStatus.PENDING,
     };
   }
 
@@ -395,11 +421,7 @@ export class DailyCalendarService {
     };
   }
 
-  private toClaimView(
-    row: ClaimRow,
-    lang: Language,
-    replay: boolean,
-  ): DailyClaimView {
+  private toClaimView(row: ClaimRow, lang: Language): DailyClaimView {
     const item = row.item;
     return {
       claim_id: String(row._id),
@@ -408,7 +430,7 @@ export class DailyCalendarService {
       rotation_week: row.rotationWeek ?? null,
       claimed_at: new Date(row.claimedAt).toISOString(),
       first_claim: row.firstClaim,
-      idempotent_replay: replay,
+      idempotent_replay: false,
       rc: row.rc
         ? {
             base: row.rc.base,
@@ -438,7 +460,9 @@ export class DailyCalendarService {
             status:
               item.status === DailyClaimItemStatus.GRANTED
                 ? 'granted'
-                : 'pending_catalog',
+                : item.status === DailyClaimItemStatus.ALREADY_OWNED
+                  ? 'already_owned'
+                  : 'pending_catalog',
           }
         : null,
     };

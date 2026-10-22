@@ -10,12 +10,28 @@ import type {
 const MAX_MULTIPLIER = 10;
 
 /**
+ * No-stack guard (DR R6, H-#15): when a boost and an LXP Boost weekend (or any
+ * other LXP multiplier) are active together, only the highest applies; they
+ * never multiply each other. Missing, non-finite or ≤1 values count as none.
+ */
+export function highestLxpMultiplier(
+  ...multipliers: Array<number | null | undefined>
+): number {
+  return multipliers.reduce<number>(
+    (top, m) =>
+      typeof m === 'number' && Number.isFinite(m) && m > top ? m : top,
+    1,
+  );
+}
+
+/**
  * Timed LXP boosts (P5.2.5, DR R6, H-#15). A boost multiplies LXP only; the
  * timer starts on grant; when several run at once only the highest applies.
  *
  * Callers that grant LXP read `multiplierFor` and pass it to
  * `WalletService.grant({ multiplier })`. The match and Training LXP grants
- * are not wired yet (gameplay paused).
+ * are not wired yet (gameplay paused), and the LXP Boost weekend comes with
+ * Live Events (M24): pass its multiplier as `eventMultiplier`.
  */
 @Injectable()
 export class LxpBoostService {
@@ -53,9 +69,17 @@ export class LxpBoostService {
     return top ? toView(top) : null;
   }
 
-  /** Multiplier for an LXP grant at `at`: the highest active boost, else 1. */
-  async multiplierFor(userId: string, at: Date): Promise<number> {
-    return (await this.active(userId, at))?.multiplier ?? 1;
+  /**
+   * Multiplier for an LXP grant at `at`: the highest of the active boost and
+   * `eventMultiplier` (an LXP Boost weekend), else 1. Never their product.
+   */
+  async multiplierFor(
+    userId: string,
+    at: Date,
+    eventMultiplier?: number | null,
+  ): Promise<number> {
+    const boost = await this.active(userId, at);
+    return highestLxpMultiplier(boost?.multiplier, eventMultiplier);
   }
 
   async findBySourceRef(sourceRef: string): Promise<LxpBoostView | null> {

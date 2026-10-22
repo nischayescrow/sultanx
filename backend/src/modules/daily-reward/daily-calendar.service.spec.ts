@@ -35,6 +35,11 @@ import {
 const riyadhNoon = (day: number) =>
   new Date(Date.UTC(2026, 9, 18 + day, 9, 0, 0));
 
+/** A repeat claim the same day: 400 DAILY_REWARD_LOCKED (one claim per day). */
+const lockedRepeat = {
+  response: { code: DAILY_REWARD_LOCKED },
+};
+
 describe('DailyCalendarService (P5.7, T27)', () => {
   const userId = new Types.ObjectId().toString();
   let config: DailyRewardConfig;
@@ -120,7 +125,7 @@ describe('DailyCalendarService (P5.7, T27)', () => {
   const at = (d: Date) => jest.spyOn(clock, 'now').mockReturnValue(d);
 
   describe('acceptance', () => {
-    it('a Monday claim writes one 50 RC row; a repeat returns that same row', async () => {
+    it('a Monday claim writes one 50 RC row; a repeat is 400 DAILY_REWARD_LOCKED', async () => {
       at(riyadhNoon(1));
       const first = await service.claim(userId, Language.ENGLISH);
 
@@ -144,10 +149,10 @@ describe('DailyCalendarService (P5.7, T27)', () => {
       );
 
       at(new Date(riyadhNoon(1).getTime() + 3_600_000));
-      const again = await service.claim(userId, Language.ENGLISH);
-      expect(again.claim_id).toBe(first.claim_id);
-      expect(again.rc?.transaction_id).toBe('txn-1');
-      expect(again.idempotent_replay).toBe(true);
+      const again = service.claim(userId, Language.ENGLISH);
+      await expect(again).rejects.toBeInstanceOf(BadRequestException);
+      await expect(again).rejects.toMatchObject(lockedRepeat);
+      expect(wallet.grant).toHaveBeenCalledTimes(1);
       expect(ledger.size).toBe(1);
       expect(claims.rows).toHaveLength(1);
     });
@@ -238,25 +243,106 @@ describe('DailyCalendarService (P5.7, T27)', () => {
         quantity: 1,
       });
 
-      await service.claim(userId, Language.ENGLISH);
+      await expect(
+        service.claim(userId, Language.ENGLISH),
+      ).rejects.toMatchObject(lockedRepeat);
       expect(gameDataTrxn.grantInventoryCredits).toHaveBeenCalledTimes(1);
     });
 
-    it('after the last rotation week Days 3/5/7 stay locked (no wrap)', async () => {
-      config.rotation_anchor = '2026-08-24'; // week of 2026-10-19 = week 9
+    it('an item earned on an earlier loop is not granted again (already_owned)', async () => {
+      config.rotation_anchor = '2026-08-24'; // week of 2026-10-19 = 9th week = week 1
+      config.rotation[0].day7.asset_ref = {
+        asset_type: AssetType.DRIFT_TRAIL,
+        asset_id: 21,
+      };
+      at(new Date(Date.UTC(2026, 7, 30, 9))); // Sun 2026-08-30: week 1, loop 1
+      const loop1 = await service.claim(userId, Language.ENGLISH);
+      expect(loop1.item).toMatchObject({
+        item_id: 'TRL-021',
+        status: 'granted',
+      });
+
+      at(riyadhNoon(7)); // Sun 2026-10-25: week 1, loop 2
+      const loop2 = await service.claim(userId, Language.ENGLISH);
+      expect(loop2.rotation_week).toBe(1);
+      expect(loop2.item).toMatchObject({
+        item_id: 'TRL-021',
+        exclusive: true,
+        status: 'already_owned',
+      });
+      expect(gameDataTrxn.grantInventoryCredits).toHaveBeenCalledTimes(1);
+      expect(claims.rows).toHaveLength(2);
+    });
+
+    it('an already_owned claim does not count as earning it (no grant later)', async () => {
+      config.rotation_anchor = '2026-08-24';
+      at(new Date(Date.UTC(2026, 7, 26, 9))); // Wed 2026-08-26: TRL-020, loop 1
+      await service.claim(userId, Language.ENGLISH);
+      at(riyadhNoon(3)); // Wed 2026-10-21: TRL-020, loop 2
+      const loop2 = await service.claim(userId, Language.ENGLISH);
+      expect(loop2.item?.status).toBe('already_owned');
+      at(new Date(Date.UTC(2026, 11, 16, 9))); // Wed 2026-12-16: TRL-020, loop 3
+      const loop3 = await service.claim(userId, Language.ENGLISH);
+      expect(loop3.rotation_week).toBe(1);
+      expect(loop3.item?.status).toBe('already_owned');
+    });
+
+    it('after week 8 the rotation loops to week 1 (DR R12)', async () => {
+      config.rotation_anchor = '2026-08-24'; // week of 2026-10-19 = 9th week
       at(riyadhNoon(5));
-      await expect(
-        service.claim(userId, Language.ENGLISH),
-      ).rejects.toBeInstanceOf(BadRequestException);
+      const res = await service.claim(userId, Language.ENGLISH);
+      expect(res.rotation_week).toBe(1);
+      expect(res.item?.item_id).toBe('STK-006');
     });
   });
 
-  it('parallel claims write one row, one ledger entry, one EV-011', async () => {
+  describe('reset at 00:00 Asia/Riyadh (DR R2, fake clock)', () => {
+    it('23:59:59 Riyadh is still today; 00:00 is a new claimable day', async () => {
+      at(new Date('2026-10-19T20:59:59.000Z')); // Mon 23:59:59 Riyadh
+      const mon = await service.claim(userId, Language.ENGLISH);
+      expect(mon).toMatchObject({ day: 1, day_key: '2026-10-19' });
+      await expect(
+        service.claim(userId, Language.ENGLISH),
+      ).rejects.toMatchObject(lockedRepeat);
+
+      at(new Date('2026-10-19T21:00:00.000Z')); // Tue 00:00 Riyadh
+      const view = await service.calendar(userId, Language.ENGLISH);
+      expect(view.today).toBe(2);
+      expect(view.reset_at).toBe('2026-10-20T21:00:00.000Z');
+      expect(view.days[1].state).toBe('AVAILABLE');
+      const tue = await service.claim(userId, Language.ENGLISH);
+      expect(tue).toMatchObject({
+        day: 2,
+        day_key: '2026-10-20',
+        idempotent_replay: false,
+      });
+      expect(claims.rows).toHaveLength(2);
+    });
+
+    it('Sunday of week 8 → Monday 00:00 Riyadh starts week 1', async () => {
+      config.rotation_anchor = '2026-08-31'; // week of 2026-10-19 = week 8
+      at(new Date('2026-10-25T20:59:59.000Z')); // Sun 23:59:59 Riyadh
+      const sun = await service.claim(userId, Language.ENGLISH);
+      expect(sun).toMatchObject({ day: 7, rotation_week: 8 });
+      expect(sun.item?.item_id).toBe('PDC-019');
+
+      at(new Date('2026-10-25T21:00:00.000Z')); // Mon 2026-10-26 00:00 Riyadh
+      const view = await service.calendar(userId, Language.ENGLISH);
+      expect(view.today_key).toBe('2026-10-26');
+      expect(view.rotation_week).toBe(1);
+      expect(view.days[2].item?.item_id).toBe('TRL-020');
+    });
+  });
+
+  it('parallel claims: one 200, the rest 400; one row, one ledger entry, one EV-011', async () => {
     at(riyadhNoon(1));
-    const results = await Promise.all(
+    const results = await Promise.allSettled(
       Array.from({ length: 5 }, () => service.claim(userId, Language.ENGLISH)),
     );
-    expect(new Set(results.map((r) => r.claim_id)).size).toBe(1);
+    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    for (const r of results.filter((x) => x.status === 'rejected')) {
+      expect((r as PromiseRejectedResult).reason).toMatchObject(lockedRepeat);
+    }
     expect(claims.rows).toHaveLength(1);
     expect(ledger.size).toBe(1);
     expect(analytics.emit).toHaveBeenCalledTimes(1);
@@ -274,9 +360,6 @@ describe('DailyCalendarService (P5.7, T27)', () => {
 
   it('first_claim is true only on the first-ever claim (FTU-06)', async () => {
     at(riyadhNoon(1));
-    expect((await service.claim(userId, Language.ENGLISH)).first_claim).toBe(
-      true,
-    );
     expect((await service.claim(userId, Language.ENGLISH)).first_claim).toBe(
       true,
     );
@@ -360,6 +443,32 @@ describe('DailyCalendarService (P5.7, T27)', () => {
       const future = await service.calendar(userId, Language.ENGLISH, 4);
       expect(future.days[2].item?.item_id).toBe('DEC-022');
       expect(future.days.every((d) => d.state === 'LOCKED')).toBe(true);
+    });
+
+    it('in the second loop week 9 shows the week-1 layout (DR R12)', async () => {
+      config.rotation_anchor = '2026-08-24'; // this week = 9th week = week 1
+      at(riyadhNoon(3));
+
+      const view = await service.calendar(userId, Language.ENGLISH);
+      expect(view.rotation_week).toBe(1);
+      expect(view.weeks_available).toBe(8);
+      expect(view.days.map((d) => d.item?.item_id ?? null)).toEqual([
+        null,
+        null,
+        'TRL-020',
+        null,
+        'STK-006',
+        null,
+        'TRL-021',
+      ]);
+      expect(view.days[2].state).toBe('AVAILABLE');
+
+      // Week 8 of this loop is 7 weeks ahead (LOCKED), week 1 is this week.
+      const w8 = await service.calendar(userId, Language.ENGLISH, 8);
+      expect(w8.days[0].day_key).toBe('2026-12-07');
+      expect(w8.days.every((d) => d.state === 'LOCKED')).toBe(true);
+      const w1 = await service.calendar(userId, Language.ENGLISH, 1);
+      expect(w1.days[0].day_key).toBe('2026-10-19');
     });
 
     it('without an anchor a selected week is a LOCKED content preview', async () => {

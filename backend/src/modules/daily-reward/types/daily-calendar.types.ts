@@ -21,7 +21,10 @@ export interface DailyClaimView {
   claimed_at: string;
   /** First-ever claim: show the FTU-06 notification pre-prompt (NT-032). */
   first_claim: boolean;
-  /** True when this request returned an earlier claim of the same day. */
+  /**
+   * Always false since M04: a repeat claim the same day is 400
+   * DAILY_REWARD_LOCKED. Kept for clients that read it.
+   */
   idempotent_replay: boolean;
   rc: {
     base: number;
@@ -36,8 +39,11 @@ export interface DailyClaimView {
   } | null;
   item:
     | (DailyItemView & {
-        /** granted, or pending_catalog until the PREFIX-### catalog exists. */
-        status: 'granted' | 'pending_catalog';
+        /**
+         * granted; pending_catalog until the PREFIX-### catalog exists;
+         * already_owned when an earlier rotation loop gave it (not granted again).
+         */
+        status: 'granted' | 'pending_catalog' | 'already_owned';
       })
     | null;
 }

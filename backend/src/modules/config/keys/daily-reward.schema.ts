@@ -71,9 +71,9 @@ const rotationWeekSchema = z.strictObject({
  * - `days`: the fixed days (RC × Prosperity, LXP boosts).
  * - `rotation_anchor`: the Monday that starts rotation week 1. Rotation week =
  *   whole weeks since the anchor + 1. Null = no rotation yet (Days 3/5/7 locked).
- * - `rotation`: weeks 1..n in order. After the last week Days 3/5/7 stay
- *   locked until content adds weeks; nothing wraps, so a Day-7 exclusive is
- *   never issued twice (DR R5).
+ * - `rotation`: weeks 1..n in order, a free-running loop: after the last
+ *   week the rotation starts again at week 1 (DR R12). Not tied to Battle
+ *   Pass months.
  * - `legacy_bumper`: keeps the shipped client's bumper claim working
  *   (`isBumper=true`). Turn off at the client cutover (P5.7.5).
  */

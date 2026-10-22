@@ -60,16 +60,36 @@ describe('daily calendar (Daily_Reward GDD)', () => {
 
   describe('rotation (DR R4–R5, Rotation sheet)', () => {
     it('rotation week = whole weeks since the anchor Monday + 1', () => {
-      expect(rotationWeekFor('2026-10-19', '2026-10-19')).toBe(1);
-      expect(rotationWeekFor('2026-10-26', '2026-10-19')).toBe(2);
-      expect(rotationWeekFor('2026-12-07', '2026-10-19')).toBe(8);
-      expect(rotationWeekFor('2026-12-14', '2026-10-19')).toBe(9);
-      expect(weekKeyOfRotation('2026-10-19', 8)).toBe('2026-12-07');
+      expect(rotationWeekFor('2026-10-19', '2026-10-19', 8)).toBe(1);
+      expect(rotationWeekFor('2026-10-26', '2026-10-19', 8)).toBe(2);
+      expect(rotationWeekFor('2026-12-07', '2026-10-19', 8)).toBe(8);
     });
 
-    it('no anchor or before the anchor → no rotation week', () => {
-      expect(rotationWeekFor('2026-10-19', null)).toBeNull();
-      expect(rotationWeekFor('2026-10-12', '2026-10-19')).toBeNull();
+    it('week 8 is followed by week 1 (free-running loop, DR R12)', () => {
+      expect(rotationWeekFor('2026-12-14', '2026-10-19', 8)).toBe(1);
+      expect(rotationWeekFor('2026-12-21', '2026-10-19', 8)).toBe(2);
+      expect(rotationWeekFor('2027-02-01', '2026-10-19', 8)).toBe(8);
+      expect(rotationWeekFor('2027-02-08', '2026-10-19', 8)).toBe(1);
+      // Day 57 after the anchor (Mon of the 9th week) is week 1.
+      expect(rotationWeekFor(addDays('2026-10-19', 56), '2026-10-19', 8)).toBe(
+        1,
+      );
+    });
+
+    it('no anchor, before the anchor or no rotation data → no rotation week', () => {
+      expect(rotationWeekFor('2026-10-19', null, 8)).toBeNull();
+      expect(rotationWeekFor('2026-10-12', '2026-10-19', 8)).toBeNull();
+      expect(rotationWeekFor('2026-10-19', '2026-10-19', 0)).toBeNull();
+    });
+
+    it('a selected week maps to its Monday in the current loop', () => {
+      const anchor = '2026-10-19';
+      expect(weekKeyOfRotation(anchor, 8, '2026-10-19', 8)).toBe('2026-12-07');
+      // Current = week 2 of the second loop (2026-12-21).
+      expect(weekKeyOfRotation(anchor, 1, '2026-12-21', 8)).toBe('2026-12-14');
+      expect(weekKeyOfRotation(anchor, 8, '2026-12-21', 8)).toBe('2027-02-01');
+      // Before the anchor: the first loop.
+      expect(weekKeyOfRotation(anchor, 2, '2026-10-05', 8)).toBe('2026-10-26');
     });
 
     it('week 1: TRL-020 / STK-006 / TRL-021 (exclusive)', () => {
@@ -86,13 +106,11 @@ describe('daily calendar (Daily_Reward GDD)', () => {
       expect(rewardFor(config, 7, 8).item?.item_id).toBe('PDC-019');
     });
 
-    it('after week 8 or without an anchor Days 3/5/7 are empty (no wrap)', () => {
-      for (const week of [9, null]) {
-        for (const day of [3, 5, 7] as const) {
-          const reward = rewardFor(config, day, week);
-          expect(reward.item).toBeNull();
-          expect(hasReward(reward)).toBe(false);
-        }
+    it('without a rotation week Days 3/5/7 are empty', () => {
+      for (const day of [3, 5, 7] as const) {
+        const reward = rewardFor(config, day, null);
+        expect(reward.item).toBeNull();
+        expect(hasReward(reward)).toBe(false);
       }
     });
   });
