@@ -38,6 +38,7 @@ import PlateAuction from "../pages/PlateAuction";
 import PlateLease from "../pages/PlateLease";
 import AuditLog from "../pages/AuditLog";
 import LobbyConfig from "../pages/LobbyConfig";
+import LobbyPopups from "../pages/LobbyPopups";
 import MaintenanceVersion from "../pages/MaintenanceVersion";
 import Prosperity from "../pages/Prosperity";
 import ScoringConstants from "../pages/ScoringConstants";
@@ -334,6 +335,7 @@ const AppRouter = createBrowserRouter([
         ),
       },
       dashboardRoute("/lobby-config", <LobbyConfig />),
+      dashboardRoute("/lobby-popups", <LobbyPopups />),
       dashboardRoute("/maintenance-version", <MaintenanceVersion />),
       dashboardRoute("/prosperity", <Prosperity />),
       dashboardRoute("/scoring-constants", <ScoringConstants />),

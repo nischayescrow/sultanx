@@ -1,0 +1,390 @@
+import { useState } from "react";
+import Button from "@mui/material/Button";
+import Chip from "@mui/material/Chip";
+import MenuItem from "@mui/material/MenuItem";
+import Paper from "@mui/material/Paper";
+import TextField from "@mui/material/TextField";
+import type { PopupItem, PopupsConfig, PopupTargetKind } from "../game-config.type";
+import { fromRiyadhInput, newPopup, toRiyadhInput } from "../popups";
+import type { ConfigFormProps } from "./ConfigKeyEditor";
+import { NumberField, Toggle } from "./fields";
+import ArabicField from "./ArabicField";
+
+const TARGETS: { kind: PopupTargetKind; label: string; ref: string }[] = [
+  { kind: "event", label: "Event", ref: "Event ID" },
+  { kind: "offer", label: "Store offer", ref: "Offer (BND- / DSC-)" },
+  { kind: "drop", label: "Store drop", ref: "Drop ID" },
+  { kind: "battle_pass", label: "Battle Pass", ref: "" },
+  { kind: "screen", label: "Screen", ref: "Screen (e.g. garage, missions)" },
+];
+
+const PLATFORMS: { value: string; label: string; list: PopupItem["platforms"] }[] = [
+  { value: "both", label: "Android and iOS", list: ["android", "ios"] },
+  { value: "android", label: "Android only", list: ["android"] },
+  { value: "ios", label: "iOS only", list: ["ios"] },
+];
+
+const targetLabel = (item: PopupItem) => {
+  const t = TARGETS.find((x) => x.kind === item.target.kind);
+  return item.target.ref ? `${t?.label ?? item.target.kind} · ${item.target.ref}` : t?.label ?? item.target.kind;
+};
+
+const Section = ({ title, children }: { title: string; children: React.ReactNode }) => (
+  <Paper variant="outlined" className="p-3 flex flex-col gap-3">
+    <p className="font-semibold">{title}</p>
+    {children}
+  </Paper>
+);
+
+/**
+ * ADM-07 Lobby popups (Lobby Config R18, Live Events R10; rules decided
+ * 2026-10-22): global rules, the popup table and the editor (Target, Copy &
+ * art, Schedule & frequency, Audience). The game validates every change
+ * (window inside one season, unique ids, no rewards) and applies it at the
+ * next Lobby visit; one admin can act alone (LC-R11).
+ */
+const PopupsForm = ({ value, onChange, disabled }: ConfigFormProps<PopupsConfig>) => {
+  const [selected, setSelected] = useState<string | null>(value.items[0]?.id ?? null);
+  const item = value.items.find((i) => i.id === selected) ?? null;
+
+  const setItem = (patch: Partial<PopupItem>) =>
+    onChange({
+      ...value,
+      items: value.items.map((i) => (i.id === selected ? { ...i, ...patch } : i)),
+    });
+
+  const add = () => {
+    const next = newPopup(value.items);
+    onChange({ ...value, items: [...value.items, next] });
+    setSelected(next.id);
+  };
+
+  const remove = () => {
+    onChange({ ...value, items: value.items.filter((i) => i.id !== selected) });
+    setSelected(null);
+  };
+
+  const sorted = [...value.items].sort((a, b) => a.priority - b.priority || a.id.localeCompare(b.id));
+  const targetDef = TARGETS.find((t) => t.kind === item?.target.kind);
+  const platform =
+    PLATFORMS.find((p) => item && p.list.length === item.platforms.length && p.list.every((x) => item.platforms.includes(x)))
+      ?.value ?? "both";
+
+  return (
+    <div className="flex flex-col gap-4">
+      <Section title="Rules for every popup">
+        <div className="grid gap-3 md:grid-cols-2">
+          <NumberField
+            label="Per-session cap"
+            min={0}
+            max={5}
+            value={value.max_per_session}
+            disabled={disabled}
+            helper="Default 1 per session, across all popups."
+            onChange={(next) => onChange({ ...value, max_per_session: next ?? 1 })}
+          />
+          <p className="text-sm text-slate-600">
+            <b>Cooldown per player:</b> default 24 h before the same popup shows again (set per popup).
+          </p>
+          <p className="text-sm text-slate-600">
+            <b>New Captains:</b> no popup before the Session 1 onboarding flow ends. Offer and drop
+            popups wait for Match 15.
+          </p>
+          <p className="text-sm text-slate-600">
+            <b>Several eligible:</b> the highest priority shows (1 = highest); the rest wait for a
+            later session.
+          </p>
+        </div>
+      </Section>
+
+      <Section title="Popups">
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="text-left text-slate-500">
+                <th className="py-1 pr-3">Popup</th>
+                <th className="py-1 pr-3">Target</th>
+                <th className="py-1 pr-3">Priority</th>
+                <th className="py-1 pr-3">Audience</th>
+                <th className="py-1 pr-3">Cap · cooldown</th>
+                <th className="py-1 pr-3">Window (Riyadh)</th>
+                <th className="py-1">Enabled</th>
+              </tr>
+            </thead>
+            <tbody>
+              {sorted.map((i) => (
+                <tr
+                  key={i.id}
+                  className={`cursor-pointer border-t ${i.id === selected ? "bg-amber-50" : ""}`}
+                  onClick={() => setSelected(i.id)}
+                >
+                  <td className="py-1 pr-3">
+                    <span className="font-mono text-xs text-slate-500">{i.id}</span>{" "}
+                    {i.title.en || "(no title)"}
+                  </td>
+                  <td className="py-1 pr-3">{targetLabel(i)}</td>
+                  <td className="py-1 pr-3">{i.priority}</td>
+                  <td className="py-1 pr-3">All Captains</td>
+                  <td className="py-1 pr-3">
+                    {i.per_session} / session · {i.cooldown_h} h
+                  </td>
+                  <td className="py-1 pr-3 whitespace-nowrap">
+                    {toRiyadhInput(i.window.from).replace("T", " ")} → {toRiyadhInput(i.window.to).replace("T", " ")}
+                  </td>
+                  <td className="py-1">
+                    <Chip size="small" color={i.enabled ? "success" : "default"} label={i.enabled ? "On" : "Off"} />
+                  </td>
+                </tr>
+              ))}
+              {sorted.length === 0 && (
+                <tr>
+                  <td colSpan={7} className="py-2 text-slate-500">
+                    No popups yet.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+        {!disabled && (
+          <Button variant="outlined" sx={{ alignSelf: "flex-start" }} onClick={add}>
+            New popup
+          </Button>
+        )}
+      </Section>
+
+      {item && (
+        <div className="flex flex-col gap-3">
+          <div className="flex items-center justify-between gap-2">
+            <p className="font-semibold">
+              Edit · <span className="font-mono">{item.id}</span> {item.title.en}
+            </p>
+            <div className="flex items-center gap-2">
+              <Toggle label="Enabled" checked={item.enabled} disabled={disabled} onChange={(enabled) => setItem({ enabled })} />
+              {!disabled && (
+                <Button color="error" size="small" onClick={remove}>
+                  Remove
+                </Button>
+              )}
+            </div>
+          </div>
+
+          <div className="grid gap-3 md:grid-cols-2">
+            <Section title="Target">
+              <TextField
+                select
+                size="small"
+                label="Target"
+                value={item.target.kind}
+                disabled={disabled}
+                helperText="What the popup button opens."
+                onChange={(event) => {
+                  const kind = event.target.value as PopupTargetKind;
+                  setItem({ target: { kind, ref: kind === "battle_pass" ? null : item.target.ref ?? "" } });
+                }}
+              >
+                {TARGETS.map((t) => (
+                  <MenuItem key={t.kind} value={t.kind}>
+                    {t.label}
+                  </MenuItem>
+                ))}
+              </TextField>
+              {item.target.kind !== "battle_pass" && (
+                <TextField
+                  size="small"
+                  label={targetDef?.ref ?? "Target ID"}
+                  value={item.target.ref ?? ""}
+                  disabled={disabled}
+                  helperText="Must be live inside the window."
+                  slotProps={{ htmlInput: { maxLength: 64 } }}
+                  onChange={(event) => setItem({ target: { ...item.target, ref: event.target.value } })}
+                />
+              )}
+              <NumberField
+                label="Priority"
+                min={1}
+                max={100}
+                value={item.priority}
+                disabled={disabled}
+                helper="1 = highest."
+                onChange={(priority) => setItem({ priority: priority ?? 1 })}
+              />
+            </Section>
+
+            <Section title="Copy & art">
+              <TextField
+                size="small"
+                label="Title · English"
+                value={item.title.en}
+                disabled={disabled}
+                slotProps={{ htmlInput: { maxLength: 60 } }}
+                onChange={(event) => setItem({ title: { ...item.title, en: event.target.value } })}
+              />
+              <ArabicField
+                label="Title"
+                value={item.title.ar}
+                english={item.title.en}
+                disabled={disabled}
+                maxLength={60}
+                onChange={(ar) => setItem({ title: { ...item.title, ar } })}
+              />
+              <TextField
+                size="small"
+                multiline
+                minRows={2}
+                label="Body · English"
+                value={item.body.en}
+                disabled={disabled}
+                slotProps={{ htmlInput: { maxLength: 200 } }}
+                onChange={(event) => setItem({ body: { ...item.body, en: event.target.value } })}
+              />
+              <ArabicField
+                label="Body"
+                value={item.body.ar}
+                english={item.body.en}
+                disabled={disabled}
+                maxLength={200}
+                multiline
+                onChange={(ar) => setItem({ body: { ...item.body, ar } })}
+              />
+              <TextField
+                size="small"
+                label="Button label · English"
+                value={item.cta.en}
+                disabled={disabled}
+                helperText="e.g. Open event."
+                slotProps={{ htmlInput: { maxLength: 30 } }}
+                onChange={(event) => setItem({ cta: { ...item.cta, en: event.target.value } })}
+              />
+              <ArabicField
+                label="Button label"
+                value={item.cta.ar}
+                english={item.cta.en}
+                disabled={disabled}
+                maxLength={30}
+                onChange={(ar) => setItem({ cta: { ...item.cta, ar } })}
+              />
+              <TextField
+                size="small"
+                label="Art (asset key)"
+                value={item.art ?? ""}
+                disabled={disabled}
+                placeholder="Empty = the target's art"
+                slotProps={{ htmlInput: { maxLength: 128 } }}
+                onChange={(event) => setItem({ art: event.target.value.trim() ? event.target.value : null })}
+              />
+            </Section>
+
+            <Section title="Schedule & frequency">
+              <div className="flex flex-wrap gap-3">
+                <TextField
+                  type="datetime-local"
+                  size="small"
+                  label="Window start · server clock (Riyadh)"
+                  value={toRiyadhInput(item.window.from)}
+                  disabled={disabled}
+                  slotProps={{ inputLabel: { shrink: true } }}
+                  onChange={(event) => setItem({ window: { ...item.window, from: fromRiyadhInput(event.target.value) } })}
+                />
+                <TextField
+                  type="datetime-local"
+                  size="small"
+                  label="Window end · server clock (Riyadh)"
+                  value={toRiyadhInput(item.window.to)}
+                  disabled={disabled}
+                  helperText="Inside one season. Start before end."
+                  slotProps={{ inputLabel: { shrink: true } }}
+                  onChange={(event) => setItem({ window: { ...item.window, to: fromRiyadhInput(event.target.value) } })}
+                />
+              </div>
+              <div className="flex flex-wrap gap-3">
+                <NumberField
+                  label="Per-session cap"
+                  min={1}
+                  max={5}
+                  value={item.per_session}
+                  disabled={disabled}
+                  helper="Default 1."
+                  onChange={(next) => setItem({ per_session: next ?? 1 })}
+                />
+                <NumberField
+                  label="Cooldown (h)"
+                  min={0}
+                  max={720}
+                  value={item.cooldown_h}
+                  disabled={disabled}
+                  helper="Default 24."
+                  onChange={(next) => setItem({ cooldown_h: next ?? 24 })}
+                />
+                <NumberField
+                  label="Per day"
+                  nullable
+                  min={1}
+                  max={24}
+                  value={item.per_day}
+                  disabled={disabled}
+                  helper="Optional extra cap."
+                  onChange={(per_day) => setItem({ per_day })}
+                />
+                <NumberField
+                  label="Per window"
+                  nullable
+                  min={1}
+                  max={1000}
+                  value={item.per_window}
+                  disabled={disabled}
+                  helper="Optional extra cap."
+                  onChange={(per_window) => setItem({ per_window })}
+                />
+              </div>
+            </Section>
+
+            <Section title="Audience">
+              <TextField
+                select
+                size="small"
+                label="Audience"
+                value="all"
+                disabled={disabled}
+                helperText="Segments come with ADM-27 (built in the game backend)."
+              >
+                <MenuItem value="all">All Captains</MenuItem>
+                <MenuItem value="segment" disabled>
+                  Segment (ADM-27, later)
+                </MenuItem>
+              </TextField>
+              <TextField
+                select
+                size="small"
+                label="Platforms"
+                value={platform}
+                disabled={disabled}
+                onChange={(event) =>
+                  setItem({ platforms: PLATFORMS.find((p) => p.value === event.target.value)?.list ?? ["android", "ios"] })
+                }
+              >
+                {PLATFORMS.map((p) => (
+                  <MenuItem key={p.value} value={p.value}>
+                    {p.label}
+                  </MenuItem>
+                ))}
+              </TextField>
+              <NumberField
+                label="Minimum build"
+                nullable
+                min={1}
+                max={2000000000}
+                value={item.min_build}
+                disabled={disabled}
+                helper="Optional. Older builds never see it."
+                onChange={(min_build) => setItem({ min_build })}
+              />
+            </Section>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+export default PopupsForm;

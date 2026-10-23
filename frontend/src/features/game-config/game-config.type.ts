@@ -199,3 +199,32 @@ export type DailyRewardConfig = {
   rotation: DailyRotationWeek[];
   legacy_bumper: boolean;
 };
+
+/** What a Lobby popup's button opens (ADM-07 "Target"). */
+export type PopupTargetKind = "event" | "offer" | "drop" | "battle_pass" | "screen";
+
+/** One Lobby surfacing popup (game `popups` key, M05). Priority 1 = highest. */
+export type PopupItem = {
+  id: string;
+  enabled: boolean;
+  target: { kind: PopupTargetKind; ref: string | null };
+  title: LocalizedText;
+  body: LocalizedText;
+  cta: LocalizedText;
+  art: string | null;
+  window: { from: string; to: string };
+  priority: number;
+  audience: "all";
+  platforms: ("android" | "ios")[];
+  min_build: number | null;
+  per_session: number;
+  cooldown_h: number;
+  per_day: number | null;
+  per_window: number | null;
+};
+
+/** `popups` key: Lobby surfacing popups (Lobby Config R18, Live Events R10, ADM-07). */
+export type PopupsConfig = {
+  max_per_session: number;
+  items: PopupItem[];
+};
