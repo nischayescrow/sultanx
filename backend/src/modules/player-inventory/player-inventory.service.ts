@@ -45,6 +45,7 @@ import {
   pickGarageFields,
   UnknownGarageFieldError,
 } from './inventory.fields';
+import { applyStarterLoadout, STARTER_LOADOUT_CODES } from './starter-loadout';
 import {
   UpdateCarConfigByUserItemDto,
   UpdatePlayerInvByUserDto,
@@ -363,6 +364,9 @@ export class PlayerInventoryService implements OnModuleInit {
     catalog: Map<string, MongoEntity<AssetData>>,
     lang: Language,
   ): PlayerAssetRes {
+    const itemCode = catalog.get(assetRefKey(assetType, asset.assetId))
+      ?.metaData?.itemCode;
+
     return {
       assetId: asset.assetId,
       assetUniqueId: `${assetType}${asset.assetId}`,
@@ -370,6 +374,7 @@ export class PlayerInventoryService implements OnModuleInit {
       assetRarity:
         catalog.get(assetRefKey(assetType, asset.assetId))?.rarity ??
         AssetRarity.COMMON,
+      ...(itemCode ? { itemCode } : {}),
       isNew: Boolean(asset.isNew),
       ...(asset.expiresAt != null ? { expiresAt: asset.expiresAt } : {}),
       ...(asset.seasonId != null ? { seasonId: asset.seasonId } : {}),
@@ -1301,6 +1306,20 @@ export class PlayerInventoryService implements OnModuleInit {
           ownCars.sort((a, b) => a.assetId - b.assetId);
         }
       }
+    }
+
+    // Starter loadout (NFR-S01, TTL-S01 …): granted and equipped on new accounts.
+    const starterRows = await this.assetDataService.findActiveByItemCodes(
+      STARTER_LOADOUT_CODES,
+    );
+    const applied = applyStarterLoadout(defaultInvPayload, starterRows);
+    const missing = STARTER_LOADOUT_CODES.filter(
+      (code) => !applied.includes(code),
+    );
+    if (missing.length) {
+      this.logger.warn(
+        `Starter loadout items missing from the catalog: ${missing.join(', ')}`,
+      );
     }
 
     // Store in Redis using CACHE_TTL default from RedisService.

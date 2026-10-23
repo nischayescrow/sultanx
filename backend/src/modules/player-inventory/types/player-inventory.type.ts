@@ -25,6 +25,8 @@ export interface PlayerAssetRes {
   assetUniqueId: string;
   assetName: string;
   assetRarity: AssetRarity;
+  /** Permanent GDD item id (e.g. NFR-S01), when the catalog row has one. */
+  itemCode?: string;
   isNew?: boolean;
   expiresAt?: Date | null;
   seasonId?: number | null;

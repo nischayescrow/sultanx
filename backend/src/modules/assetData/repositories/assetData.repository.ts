@@ -84,6 +84,20 @@ export class AssetDataRepository {
     return await query.lean();
   }
 
+  /** Active catalog rows by GDD item id (`metaData.itemCode`). */
+  async findActiveByItemCodes(
+    itemCodes: readonly string[],
+  ): Promise<MongoEntity<AssetData>[]> {
+    if (!itemCodes.length) return [];
+
+    return await this.assetDataModel
+      .find({
+        'metaData.itemCode': { $in: [...new Set(itemCodes)] },
+        isActive: true,
+      })
+      .lean();
+  }
+
   /** Returns every AssetData document of the given type. */
   async findByType(
     assetType: AssetType,

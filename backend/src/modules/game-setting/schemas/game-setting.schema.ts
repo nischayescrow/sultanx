@@ -28,10 +28,14 @@ export enum Transmission {
   MANUAL = 1,
 }
 
+/**
+ * Steering scheme (Settings R2): "Tap buttons" / "Steering wheel". The FTU-03
+ * pick becomes this default. Values follow the Unity input map (0 = RCC
+ * TouchScreen, 1 = SteeringWheel); tilt (2, Gyro) is not a GDD scheme.
+ */
 export enum GameControlType {
-  STEERING = 0,
-  BUTTONS = 1,
-  TILT_TO_STEER = 2,
+  TAP_BUTTONS = 0,
+  STEERING_WHEEL = 1,
 }
 
 export enum GameQuality {
@@ -162,7 +166,7 @@ export class Controls {
   @Prop({
     type: Number,
     enum: GameControlType,
-    default: GameControlType.STEERING,
+    default: GameControlType.TAP_BUTTONS,
   })
   gameControlType: number;
 
