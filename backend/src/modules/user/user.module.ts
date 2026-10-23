@@ -38,6 +38,7 @@ import { AdminGuard } from '@/common/guards/admin.guard';
 import { MissionModule } from '../mission/mission.module';
 import { MissionProgressModule } from '../mission-progress/mission-progress.module';
 import { InboxModule } from '../inbox/inbox.module';
+import { NotifModule } from '../notif/notif.module';
 
 @Module({
   imports: [
@@ -69,6 +70,7 @@ import { InboxModule } from '../inbox/inbox.module';
     forwardRef(() => AuthModule),
     forwardRef(() => MissionModule),
     forwardRef(() => InboxModule),
+    forwardRef(() => NotifModule),
     MissionProgressModule,
     RedisModule,
     LocalizationModule,

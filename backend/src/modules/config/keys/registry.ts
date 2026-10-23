@@ -29,6 +29,16 @@ import {
 } from './version-policy.schema';
 import { MAINTENANCE_DEFAULTS, maintenanceSchema } from './maintenance.schema';
 import { POPUPS_DEFAULTS, popupsSchema } from './popups.schema';
+import { NOTIF_DEFAULTS, notifSchema } from './notif.schema';
+import {
+  NOTIF_GUARDRAILS_DEFAULTS,
+  notifGuardrailsSchema,
+  upgradeStoredNotifGuardrails,
+} from './notif-guardrails.schema';
+import {
+  CALENDAR_WINDOWS_DEFAULTS,
+  calendarWindowsSchema,
+} from './calendar-windows.schema';
 
 export interface ConfigKeyDef<S extends z.ZodType = z.ZodType> {
   schema: S;
@@ -44,6 +54,14 @@ export interface ConfigKeyDef<S extends z.ZodType = z.ZodType> {
   approval?: (next: z.infer<S>, current: z.infer<S>) => string | null;
   /** Maps a stored payload of an older shape to the current one (reads only). */
   upgradeStored?: (stored: unknown) => unknown;
+  /**
+   * The key is written only through this dedicated route (e.g. the kill
+   * switch, which re-checks the password); the generic T35 write routes
+   * refuse it.
+   */
+  writeVia?: string;
+  /** Every draft, activation and rollback needs a reason (Guardrail Config "edit = Admin + reason"). */
+  reasonRequired?: boolean;
   description: string;
 }
 
@@ -176,6 +194,31 @@ export const CONFIG_REGISTRY = {
     editors: [UserRole.LIVE_OPS],
     description:
       'Lobby surfacing popups: target, copy, window, priority, caps, cooldown, audience (LC-R18, M05)',
+  }),
+  notif: defineKey({
+    schema: notifSchema,
+    defaults: NOTIF_DEFAULTS,
+    editors: [],
+    writeVia: 'POST /v1/admin/killswitch',
+    description:
+      'Push kill switch: global + 6 category flags, checked before every send batch (Notifications R13, ADM-26, M07)',
+  }),
+  notif_guardrails: defineKey({
+    schema: notifGuardrailsSchema,
+    defaults: NOTIF_GUARDRAILS_DEFAULTS,
+    editors: [],
+    reasonRequired: true,
+    upgradeStored: upgradeStoredNotifGuardrails,
+    description:
+      'Push guardrails: cap values 2/6/4/8 and quiet-hour bounds (ADM-29, M07)',
+  }),
+  calendar_windows: defineKey({
+    schema: calendarWindowsSchema,
+    defaults: CALENDAR_WINDOWS_DEFAULTS,
+    editors: [],
+    reasonRequired: true,
+    description:
+      'Shared live-ops calendar: Ramadan dates + SG-14 geos and freeze windows (Notifications, A/B Testing, Live Ops; M07)',
   }),
 } as const;
 

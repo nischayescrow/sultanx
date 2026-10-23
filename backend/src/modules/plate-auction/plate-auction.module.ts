@@ -18,6 +18,7 @@ import { AssetDataModule } from '../assetData/assetData.module';
 import { RedisModule } from '../redis/redis.module';
 import { SocketModule } from '../socket/socket.module';
 import { UserModule } from '../user/user.module';
+import { NotifModule } from '../notif/notif.module';
 
 @Module({
   imports: [
@@ -33,6 +34,8 @@ import { UserModule } from '../user/user.module';
     forwardRef(() => SocketModule),
     // AdminGuard (@AdminOnly) needs UserService.
     forwardRef(() => UserModule),
+    // NT-017 / NT-018 pushes + Inbox receipts (M07).
+    forwardRef(() => NotifModule),
   ],
   controllers: [PlateAuctionController, PlateAuctionAdminController],
   providers: [

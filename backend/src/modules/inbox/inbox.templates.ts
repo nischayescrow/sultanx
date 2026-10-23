@@ -45,6 +45,26 @@ export const INBOX_TEMPLATES: Readonly<
   [InboxMessageType.ADMIN_NOTICE]: {
     default: { vars: [], text: true },
   },
+  // Copy sheet rows (NT-013 and NT-026 have no copy yet: not writable).
+  [InboxMessageType.SEASON_ENDING]: {
+    default: { vars: ['days_left'] },
+  },
+  [InboxMessageType.RENTAL_EXPIRING]: {
+    default: { vars: ['car_name', 'hours_left'] },
+  },
+  [InboxMessageType.MEMBER_CAR]: {
+    default: { vars: ['car_name', 'kit_count'] },
+  },
+  [InboxMessageType.EARNED_EDITION]: {
+    default: { vars: ['ee_name', 'price_rc'] },
+  },
+  [InboxMessageType.TOURNAMENT]: {
+    registration: { vars: ['cup_name', 'reg_close'] },
+    round_open: { vars: ['round_name', 'rival_name', 'round_close'] },
+  },
+  [InboxMessageType.BP_GRACE]: {
+    default: { vars: ['season_no'] },
+  },
 };
 
 export const DEFAULT_TEMPLATE = 'default';

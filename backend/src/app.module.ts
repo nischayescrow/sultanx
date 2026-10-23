@@ -76,6 +76,7 @@ import { MatchModule } from './modules/match/match.module';
 import { TelemetryModule } from './modules/telemetry/telemetry.module';
 import { AntiCheatModule } from './modules/anti-cheat/anti-cheat.module';
 import { InboxModule } from './modules/inbox/inbox.module';
+import { NotifModule } from './modules/notif/notif.module';
 
 @Module({
   imports: [
@@ -206,6 +207,7 @@ import { InboxModule } from './modules/inbox/inbox.module';
     TelemetryModule,
     AntiCheatModule,
     InboxModule,
+    NotifModule,
   ],
   controllers: [AppController],
   providers: [

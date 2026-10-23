@@ -20,6 +20,23 @@ export enum InboxMessageType {
   DATA_EXPORT_READY = 'data_export_ready',
   /** Admin and compensation notices (claimable attachments are Inbox v2, R20). */
   ADMIN_NOTICE = 'admin_notice',
+  // Also in the Inbox (Ashish 2026-10-22, O2; Notifications R17 to follow).
+  /** Season ending: rank reset T-7d / T-24h (NT-008). */
+  SEASON_ENDING = 'season_ending',
+  /** Archive re-drop vote result (NT-013). */
+  REDROP_VOTE = 'redrop_vote',
+  /** Rental expiring: keep your build (NT-015). */
+  RENTAL_EXPIRING = 'rental_expiring',
+  /** Circle member car delivered (NT-019; life of the account, R19). */
+  MEMBER_CAR = 'member_car',
+  /** Earned Edition release (NT-022). */
+  EARNED_EDITION = 'earned_edition',
+  /** Weekly crew digest (NT-026, Inbox only). */
+  CREW_DIGEST = 'crew_digest',
+  /** Cup registration open / bracket round open (NT-027). */
+  TOURNAMENT = 'tournament',
+  /** Battle Pass grace week open (NT-028). */
+  BP_GRACE = 'bp_grace',
 }
 
 /** R19: receipts and Treasury Statements for the account's life, else 90 days. */
@@ -28,12 +45,17 @@ export enum InboxRetention {
   DAYS_90 = '90d',
 }
 
-/** Notification category (Catalog); System is not a player toggle (R10). */
+/**
+ * Notification category (Catalog; same ids as the 6 push categories). The
+ * Inbox ignores the toggles: System messages always arrive (R10).
+ */
 export enum InboxCategory {
   SYSTEM = 'system',
   ECONOMY = 'economy',
   PROGRESSION = 'progression',
+  LIVEOPS = 'liveops',
   SOCIAL = 'social',
+  MONETIZATION = 'monetization',
 }
 
 export const INBOX_RETENTION_DAYS = 90;
@@ -49,8 +71,10 @@ export interface InboxTypeDef {
 
 /**
  * Per-type rules. Retention follows R19 and the UI 2 Inbox detail pane
- * ("Kept for the life of your account" on receipts, renewals, auction
- * results/refunds and Treasury; "Kept for 90 days" on the rest).
+ * ("Kept for the life of your account" on receipts, renewals, refunds,
+ * auction results/refunds, member cars and Treasury; "Kept for 90 days" on
+ * the rest). `nt` links the row to its catalog type (B6: REFUND → NT-018,
+ * SEASON_RESULTS → NT-034).
  */
 export const INBOX_TYPES: Readonly<Record<InboxMessageType, InboxTypeDef>> = {
   [InboxMessageType.RECEIPT]: {
@@ -74,7 +98,7 @@ export const INBOX_TYPES: Readonly<Record<InboxMessageType, InboxTypeDef>> = {
   [InboxMessageType.REFUND]: {
     retention: InboxRetention.LIFE,
     category: InboxCategory.SYSTEM,
-    nt: null,
+    nt: 'NT-018',
     deeplink: 'sultanx://inbox',
   },
   [InboxMessageType.AUCTION_RESULT]: {
@@ -104,7 +128,7 @@ export const INBOX_TYPES: Readonly<Record<InboxMessageType, InboxTypeDef>> = {
   [InboxMessageType.SEASON_RESULTS]: {
     retention: InboxRetention.DAYS_90,
     category: InboxCategory.PROGRESSION,
-    nt: null,
+    nt: 'NT-034',
     deeplink: 'sultanx://rank',
   },
   [InboxMessageType.DATA_EXPORT_READY]: {
@@ -119,12 +143,64 @@ export const INBOX_TYPES: Readonly<Record<InboxMessageType, InboxTypeDef>> = {
     nt: null,
     deeplink: null,
   },
+  [InboxMessageType.SEASON_ENDING]: {
+    retention: InboxRetention.DAYS_90,
+    category: InboxCategory.PROGRESSION,
+    nt: 'NT-008',
+    deeplink: 'sultanx://rank',
+  },
+  [InboxMessageType.REDROP_VOTE]: {
+    retention: InboxRetention.DAYS_90,
+    category: InboxCategory.LIVEOPS,
+    nt: 'NT-013',
+    deeplink: null,
+  },
+  [InboxMessageType.RENTAL_EXPIRING]: {
+    retention: InboxRetention.DAYS_90,
+    category: InboxCategory.MONETIZATION,
+    nt: 'NT-015',
+    deeplink: null,
+  },
+  [InboxMessageType.MEMBER_CAR]: {
+    retention: InboxRetention.LIFE,
+    category: InboxCategory.MONETIZATION,
+    nt: 'NT-019',
+    deeplink: null,
+  },
+  [InboxMessageType.EARNED_EDITION]: {
+    retention: InboxRetention.DAYS_90,
+    category: InboxCategory.LIVEOPS,
+    nt: 'NT-022',
+    deeplink: null,
+  },
+  [InboxMessageType.CREW_DIGEST]: {
+    retention: InboxRetention.DAYS_90,
+    category: InboxCategory.SOCIAL,
+    nt: 'NT-026',
+    deeplink: 'sultanx://crew',
+  },
+  [InboxMessageType.TOURNAMENT]: {
+    retention: InboxRetention.DAYS_90,
+    category: InboxCategory.LIVEOPS,
+    nt: 'NT-027',
+    deeplink: null,
+  },
+  [InboxMessageType.BP_GRACE]: {
+    retention: InboxRetention.DAYS_90,
+    category: InboxCategory.MONETIZATION,
+    nt: 'NT-028',
+    deeplink: 'sultanx://battle_pass/grace',
+  },
 };
 
-/** `{ en, ar }` text supplied by the source (support reply, admin notice, statement). */
+/**
+ * `{ en, ar }` text supplied by the source (support reply, admin notice,
+ * statement). `ar` is optional until Phase 2 (admin decision 2026-10-22);
+ * Arabic readers see English until it is filled.
+ */
 export interface InboxText {
   en: string;
-  ar: string;
+  ar: string | null;
 }
 
 /** Template variable: ids and display strings only (Compliance: no sensitive data). */
