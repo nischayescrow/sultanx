@@ -37,10 +37,13 @@ export interface FcmTransport {
 /** The token is dead: delete it (Architecture "Token service"). */
 export const DEAD_TOKEN_CODES: ReadonlySet<string> = new Set([
   'messaging/registration-token-not-registered',
+  'messaging/installation-id-not-registered',
   'messaging/invalid-registration-token',
   'messaging/invalid-recipient',
-  'messaging/mismatched-credential',
 ]);
+// `messaging/mismatched-credential` is not here: it also comes back for every
+// token when the server's Firebase credentials point at the wrong project, and
+// pruning on it would delete every device. It stays in the send log's codes.
 
 /** Transient (5xx / throttled): retry with jitter, dead-letter after 3. */
 export const TRANSIENT_CODES: ReadonlySet<string> = new Set([
