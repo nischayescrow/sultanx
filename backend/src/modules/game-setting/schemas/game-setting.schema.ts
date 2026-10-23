@@ -28,10 +28,13 @@ export enum Transmission {
   MANUAL = 1,
 }
 
+/**
+ * Steering scheme (Settings R2): "Steering wheel" / "Tap buttons". The FTU-03
+ * pick becomes this default. Tilt is not a GDD scheme, so 2 is rejected.
+ */
 export enum GameControlType {
   STEERING = 0,
   BUTTONS = 1,
-  TILT_TO_STEER = 2,
 }
 
 export enum GameQuality {

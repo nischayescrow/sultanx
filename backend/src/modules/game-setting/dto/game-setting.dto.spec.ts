@@ -1,6 +1,11 @@
 import { hasErrorOn, validateDto } from '@/test-utils/dto-validation';
 import { UpdateGameSettingDto } from './update-game-setting.dto';
-import { SpeedUnit, SwitchStatus, Language } from '../schemas/game-setting.schema';
+import {
+  GameControlType,
+  SpeedUnit,
+  SwitchStatus,
+  Language,
+} from '../schemas/game-setting.schema';
 
 describe('GameSetting DTOs (unit)', () => {
   it('UpdateGameSettingDto accepts nested partial gameplay', async () => {
@@ -31,5 +36,27 @@ describe('GameSetting DTOs (unit)', () => {
       gameplay: { language: 'xx' },
     });
     expect(errors.length).toBeGreaterThan(0);
+  });
+
+  it('UpdateGameSettingDto accepts the two GDD schemes (Settings R2)', async () => {
+    for (const scheme of [GameControlType.STEERING, GameControlType.BUTTONS]) {
+      const errors = await validateDto(UpdateGameSettingDto, {
+        controls: { gameControlType: scheme },
+      });
+      expect(errors).toHaveLength(0);
+    }
+    expect(GameControlType).toEqual({
+      STEERING: 0,
+      BUTTONS: 1,
+      0: 'STEERING',
+      1: 'BUTTONS',
+    });
+  });
+
+  it('UpdateGameSettingDto rejects tilt (2), which is not a GDD scheme', async () => {
+    const errors = await validateDto(UpdateGameSettingDto, {
+      controls: { gameControlType: 2 },
+    });
+    expect(hasErrorOn(errors, 'controls')).toBe(true);
   });
 });

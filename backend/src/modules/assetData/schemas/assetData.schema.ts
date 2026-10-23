@@ -107,6 +107,14 @@ export class AssetMetaData {
   /** Global supply cap; `1` for 1-of-1 scarce plates. */
   @Prop({ type: Number, required: false, default: undefined, min: 1 })
   globalSupply?: number;
+
+  /** Permanent GDD item id (`PREFIX-###`, e.g. NFR-S01). */
+  @Prop({ type: String, required: false, default: undefined })
+  itemCode?: string;
+
+  /** Hidden item: never sold or listed in the store; only the server grants it. */
+  @Prop({ type: Boolean, required: false, default: undefined })
+  hidden?: boolean;
 }
 
 @Schema({

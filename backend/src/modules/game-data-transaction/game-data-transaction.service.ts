@@ -26,6 +26,7 @@ import { GameDataService } from '../gameData/gameData.service';
 import { GameDataSource } from '../gameData/schemas/gameData.schema';
 import { UserService } from '../user/user.service';
 import { AssetDataService } from '../assetData/assetData.service';
+import { STARTER_LOADOUT_CODES } from '../player-inventory/starter-loadout';
 import { Types } from 'mongoose';
 
 @Injectable()
@@ -358,6 +359,37 @@ export class GameDataTrxnService {
 
             await this.gameDataTrxnRepo.create(trxnPayload);
           }),
+        );
+
+        // Starter loadout items (catalog only, no gameData row) get the same record.
+        const defaultKeys = new Set(
+          defaultAssetArr.map(
+            (asset) =>
+              `${asset.assetRefId.assetType}:${asset.assetRefId.assetId}`,
+          ),
+        );
+        const starterRows = (
+          await this.assetDataService.findActiveByItemCodes(
+            STARTER_LOADOUT_CODES,
+          )
+        ).filter((row) => !defaultKeys.has(`${row.assetType}:${row.assetId}`));
+
+        await Promise.all(
+          starterRows.map((row) =>
+            this.gameDataTrxnRepo.create({
+              userId,
+              source: GameDataSource.DEFAULT_SYSTEM,
+              assetName: row.assetName,
+              assetType: row.assetType,
+              assetId: row.assetId,
+              ...(row.description ? { assetDescription: row.description } : {}),
+              ...(row.rarity !== undefined ? { rarity: row.rarity } : {}),
+              quantity: 1,
+              transactionType: GameDataTrxnType.CREDIT,
+              isConsumable: false,
+              isTradable: false,
+            }),
+          ),
         );
 
         return { status: true };
