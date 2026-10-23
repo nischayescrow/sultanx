@@ -34,6 +34,7 @@ export class TokenService {
       ) {
         return null;
       }
+      
       throw error;
     }
   }
