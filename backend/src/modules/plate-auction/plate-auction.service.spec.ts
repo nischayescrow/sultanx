@@ -9,6 +9,7 @@ import { SeasonService } from '../season/season.service';
 import { RedisService } from '../redis/redis.service';
 import { AssetDataService } from '../assetData/assetData.service';
 import { SocketService } from '../socket/socket.service';
+import { NotifTriggerService } from '../notif/notif-trigger.service';
 import { PlateAuctionStatus, PlateBidStatus } from './types/plate-auction.type';
 import { PLATE_AUCTION_LOCK } from './constants/plate-auction.constants';
 import {
@@ -71,6 +72,12 @@ describe('PlateAuctionService', () => {
 
   const mockAssetData = {
     fetchFullDocs: jest.fn(),
+  };
+
+  const mockNotif = {
+    auctionOutbid: jest.fn().mockResolvedValue(undefined),
+    auctionWon: jest.fn().mockResolvedValue(undefined),
+    auctionRefund: jest.fn().mockResolvedValue(undefined),
   };
 
   const mockSocket = {
@@ -145,6 +152,7 @@ describe('PlateAuctionService', () => {
         { provide: RedisService, useValue: mockRedis },
         { provide: AssetDataService, useValue: mockAssetData },
         { provide: SocketService, useValue: mockSocket },
+        { provide: NotifTriggerService, useValue: mockNotif },
       ],
     }).compile();
 
@@ -239,6 +247,16 @@ describe('PlateAuctionService', () => {
       const refundOrder = mockWallet.applyCredit.mock.invocationCallOrder[0];
       expect(debitOrder).toBeLessThan(leaderOrder);
       expect(leaderOrder).toBeLessThan(refundOrder);
+      // M07: NT-017 to the passed leader, with the refund's Inbox receipt.
+      expect(mockNotif.auctionOutbid).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId: 'user-1',
+          refundedBidId: 'bid-1',
+          newBidId: 'bid-2',
+          plateAssetId: 9001,
+          currentBid: 1100,
+        }),
+      );
     });
 
     it('failed debit leaves the previous leader untouched (no free plate)', async () => {
@@ -314,6 +332,7 @@ describe('PlateAuctionService', () => {
           meta: expect.objectContaining({ reason: 'self_raise' }),
         }),
       );
+      expect(mockNotif.auctionOutbid).not.toHaveBeenCalled();
     });
 
     it('replays an existing bid for the same key without a debit', async () => {
@@ -465,6 +484,19 @@ describe('PlateAuctionService', () => {
         expect.objectContaining({ userId: 'user-2', amount: 5500 }),
       );
       expect(mockBidRepo.deletePending).toHaveBeenCalledWith('bid-pending');
+      // M07: NT-018 Won to the winner, NT-018 Refund to the swept bid.
+      expect(mockNotif.auctionWon).toHaveBeenCalledWith(
+        expect.objectContaining({ userId: 'user-1', finalBid: 6000 }),
+      );
+      expect(mockNotif.auctionRefund).toHaveBeenCalledTimes(1);
+      expect(mockNotif.auctionRefund).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId: 'user-2',
+          bidId: 'bid-orphan',
+          refundRg: 5500,
+          cancelled: false,
+        }),
+      );
       expect(mockAuctionRepo.closeAuction).toHaveBeenCalledWith(
         'auction-1',
         expect.objectContaining({ reserveMet: true, winnerUserId: 'user-1' }),
@@ -625,6 +657,9 @@ describe('PlateAuctionService', () => {
       );
       expect(mockSocket.emitPlateAuctionEnded).toHaveBeenCalledWith(
         expect.objectContaining({ closeReason: 'cancelled' }),
+      );
+      expect(mockNotif.auctionRefund).toHaveBeenCalledWith(
+        expect.objectContaining({ userId: 'user-1', cancelled: true }),
       );
     });
 

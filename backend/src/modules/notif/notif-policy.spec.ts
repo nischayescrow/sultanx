@@ -1,0 +1,210 @@
+import {
+  NOTIF_GUARDRAILS_DEFAULTS,
+  notifGuardrailsSchema,
+  upgradeStoredNotifGuardrails,
+} from '@/modules/config/keys/notif-guardrails.schema';
+import { inRamadan } from '@/modules/config/keys/calendar-windows.schema';
+import {
+  abArm,
+  decide,
+  holdoutBucket,
+  localClock,
+  localInstant,
+  type PolicyInput,
+  type RecentPush,
+  zoneOf,
+} from './notif-policy';
+import { NotifCategory, SuppressReason } from './types/notif.types';
+
+const H = 60 * 60 * 1000;
+
+/** 2026-11-04 (Wednesday) at `hhmm` in `zone`. */
+const at = (hhmm: string, zone = 'Asia/Riyadh') =>
+  localInstant('2026-11-04', hhmm, zone);
+
+function input(over: Partial<PolicyInput> = {}): PolicyInput {
+  return {
+    now: at('12:00'),
+    zone: 'Asia/Riyadh',
+    nt: 'NT-010',
+    daily: false,
+    capExempt: false,
+    priorityBand: 1,
+    category: NotifCategory.LIVEOPS,
+    guardrails: NOTIF_GUARDRAILS_DEFAULTS,
+    history: [],
+    fatigued: false,
+    overlapWeek: false,
+    ramadan: false,
+    ...over,
+  };
+}
+
+const sent = (nt: string, when: Date, band = 2, capExempt = false): RecentPush => ({
+  nt,
+  at: when,
+  priorityBand: band,
+  capExempt,
+});
+
+describe('notif policy (Notifications Guardrails)', () => {
+  describe('local clock', () => {
+    it('reads the Captain zone: GST, CET and PST', () => {
+      const now = new Date('2026-11-04T20:30:00Z');
+      expect(localClock(now, 'Asia/Dubai').minutes).toBe(30); // 00:30 GST
+      expect(localClock(now, 'Europe/Paris').minutes).toBe(21 * 60 + 30);
+      expect(localClock(now, 'America/Los_Angeles').minutes).toBe(12 * 60 + 30);
+    });
+
+    it('local week starts on Monday 00:00', () => {
+      const c = localClock(at('12:00'), 'Asia/Riyadh');
+      expect(c.weekday).toBe(3);
+      expect(c.weekStart.toISOString()).toBe('2026-11-01T21:00:00.000Z');
+    });
+
+    it('falls back to a fixed offset, then to the fallback zone', () => {
+      expect(zoneOf({ tzName: 'Africa/Cairo' }, 'Asia/Riyadh')).toBe('Africa/Cairo');
+      expect(zoneOf({ tzName: null, tzOffsetMin: 60 }, 'Asia/Riyadh')).toBe('Etc/GMT-1');
+      expect(zoneOf({ tzName: 'Not/AZone' }, 'Asia/Riyadh')).toBe('Asia/Riyadh');
+      expect(zoneOf(null, 'Asia/Riyadh')).toBe('Asia/Riyadh');
+    });
+  });
+
+  describe('quiet hours 23:00–09:00 local', () => {
+    it.each(['23:00', '23:59', '02:00', '08:59'])('suppresses at %s and shifts to 09:00', (hhmm) => {
+      const d = decide(input({ now: at(hhmm) }));
+      expect(d.reason).toBe(SuppressReason.QUIET);
+      const expected = hhmm >= '23:00' ? '2026-11-05' : '2026-11-04';
+      expect(d.deferUntil?.toISOString()).toBe(
+        localInstant(expected, '09:00', 'Asia/Riyadh').toISOString(),
+      );
+    });
+
+    it('sends at 09:00 and 22:59', () => {
+      expect(decide(input({ now: at('09:00') })).reason).toBeNull();
+      expect(decide(input({ now: at('22:59') })).reason).toBeNull();
+    });
+
+    it('applies in each Captain zone (no push lands 23:00–09:00 anywhere)', () => {
+      const now = new Date('2026-11-04T22:30:00Z');
+      expect(decide(input({ now, zone: 'Asia/Dubai' })).reason).toBe(SuppressReason.QUIET); // 02:30
+      expect(decide(input({ now, zone: 'Europe/Paris' })).reason).toBe(SuppressReason.QUIET); // 23:30
+      expect(decide(input({ now, zone: 'America/Los_Angeles' })).reason).toBeNull(); // 14:30
+    });
+
+    it('applies to transactional pushes too', () => {
+      expect(decide(input({ now: at('01:00'), capExempt: true, priorityBand: 0 })).reason).toBe(
+        SuppressReason.QUIET,
+      );
+    });
+  });
+
+  describe('caps 2/day, 6/week', () => {
+    it('5 eligible pushes in a day: 2 sent, 3 capped', () => {
+      const history: RecentPush[] = [];
+      const reasons: (SuppressReason | null)[] = [];
+      const times = ['09:00', '13:01', '17:02', '21:03', '22:30'];
+      for (let i = 0; i < 5; i++) {
+        const now = at(times[i]);
+        const d = decide(input({ now, nt: `NT-0${10 + i}`, history }));
+        reasons.push(d.reason);
+        if (!d.reason) history.push(sent(`NT-0${10 + i}`, now));
+      }
+      expect(reasons.filter((r) => r === null)).toHaveLength(2);
+      expect(reasons.filter((r) => r === SuppressReason.CAP)).toHaveLength(3);
+    });
+
+    it('6 per week; 4 when fatigued; 8 in the drop + season-end week', () => {
+      const monday = localClock(at('12:00'), 'Asia/Riyadh').weekStart;
+      const week = (n: number) =>
+        Array.from({ length: n }, (_, i) => sent('NT-0' + (20 + i), new Date(monday.getTime() + (i % 2) * H + 10 * H)));
+      expect(decide(input({ history: week(6) })).reason).toBe(SuppressReason.CAP);
+      expect(decide(input({ history: week(4), fatigued: true })).reason).toBe(SuppressReason.CAP);
+      // Spread so neither the daily cap nor the slot blocks.
+      const spread = Array.from({ length: 6 }, (_, i) =>
+        sent('NT-0' + (30 + i), new Date(at('12:00').getTime() - (i + 1) * 0.45 * 24 * H)),
+      ).filter((r) => r.at >= monday);
+      expect(decide(input({ history: spread, overlapWeek: true })).reason).not.toBe(SuppressReason.CAP);
+    });
+
+    it('transactional pushes are exempt and do not count', () => {
+      const history = [sent('NT-030', at('10:00'), 0, true), sent('NT-030', at('10:30'), 0, true)];
+      expect(decide(input({ history })).reason).toBeNull();
+      const marketing = [sent('NT-010', at('06:00'), 1), sent('NT-022', at('07:00'), 1)];
+      expect(
+        decide(input({ nt: 'NT-005', capExempt: true, priorityBand: 0, history: marketing })).reason,
+      ).toBeNull();
+    });
+  });
+
+  describe('priority: one winner per 4-hour slot', () => {
+    it('a lower or equal band loses to a recent send (drop beats Daily Reward)', () => {
+      const drop = [sent('NT-010', at('10:00'), 1)];
+      const d = decide(input({ now: at('11:00'), nt: 'NT-001', daily: true, priorityBand: 1, history: drop }));
+      expect(d.reason).toBe(SuppressReason.COLLISION);
+    });
+
+    it('a higher band still goes, and the slot frees after 4 h', () => {
+      const p2 = [sent('NT-034', at('10:00'), 3)];
+      expect(decide(input({ now: at('11:00'), priorityBand: 1, history: p2 })).reason).toBeNull();
+      const p1 = [sent('NT-007', at('10:00'), 2)];
+      expect(decide(input({ now: at('14:01'), priorityBand: 2, nt: 'NT-033', history: p1 })).reason).toBeNull();
+    });
+  });
+
+  describe('Ramadan window 19:30–23:30 local', () => {
+    it('marketing waits for the window; transactional does not', () => {
+      const d = decide(input({ now: at('15:00'), ramadan: true }));
+      expect(d.reason).toBe(SuppressReason.RAMADAN);
+      expect(d.deferUntil?.toISOString()).toBe(at('19:30').toISOString());
+      expect(decide(input({ now: at('20:00'), ramadan: true })).reason).toBeNull();
+      expect(
+        decide(input({ now: at('15:00'), ramadan: true, capExempt: true, priorityBand: 0 })).reason,
+      ).toBeNull();
+    });
+  });
+
+  describe('dedupe: same NT 20 h (daily) / 72 h (others)', () => {
+    it('blocks within the window and passes after', () => {
+      const daily = [sent('NT-004', new Date(at('12:00').getTime() - 19 * H), 1)];
+      expect(decide(input({ nt: 'NT-004', daily: true, history: daily })).reason).toBe(SuppressReason.DEDUPE);
+      const dailyOld = [sent('NT-004', new Date(at('12:00').getTime() - 21 * H), 1)];
+      expect(decide(input({ nt: 'NT-004', daily: true, history: dailyOld, priorityBand: 0, capExempt: true })).reason).toBeNull();
+      const other = [sent('NT-017', new Date(at('12:00').getTime() - 71 * H), 1)];
+      expect(decide(input({ nt: 'NT-017', history: other, capExempt: true })).reason).toBe(SuppressReason.DEDUPE);
+    });
+  });
+
+  it('holdout buckets and A/B arms are stable', () => {
+    expect(holdoutBucket('u1')).toBe(holdoutBucket('u1'));
+    const buckets = Array.from({ length: 2000 }, (_, i) => holdoutBucket(`user-${i}`));
+    const share = buckets.filter((b) => b < 5).length / buckets.length;
+    expect(share).toBeGreaterThan(0.03);
+    expect(share).toBeLessThan(0.07);
+    expect(abArm('u1', 'c1', 50)).toBe(abArm('u1', 'c1', 50));
+  });
+});
+
+describe('shared live-ops calendar + guardrail flags (GDD sync 2026-10-23)', () => {
+  it('Ramadan mode comes from calendar_windows: dates and SG-14 geos', () => {
+    const cfg = {
+      ramadan: { from: '2027-02-08T00:00:00.000Z', to: '2027-03-10T00:00:00.000Z', geos: [] as string[] },
+      freeze_windows: [],
+    };
+    expect(inRamadan(cfg, new Date('2027-02-20T12:00:00Z'))).toBe(true);
+    expect(inRamadan(cfg, new Date('2027-03-10T00:00:00Z'))).toBe(false);
+    const gcc = { ...cfg, ramadan: { ...cfg.ramadan, geos: ['SA', 'AE'] } };
+    expect(inRamadan(gcc, new Date('2027-02-20T12:00:00Z'))).toBe(false); // country unknown
+    expect(inRamadan(gcc, new Date('2027-02-20T12:00:00Z'), 'SA')).toBe(true);
+    expect(inRamadan({ ramadan: null, freeze_windows: [] }, new Date())).toBe(false);
+  });
+
+  it('notif_guardrails holds only caps and quiet hours; older rows still read', () => {
+    expect(Object.keys(NOTIF_GUARDRAILS_DEFAULTS).sort()).toEqual(
+      ['daily_cap', 'quiet_hours', 'weekly_cap', 'weekly_cap_fatigued', 'weekly_cap_overlap'],
+    );
+    const old = { ...NOTIF_GUARDRAILS_DEFAULTS, ramadan_window: { start: '19:30', end: '23:30' }, ramadan_geos: [], dedupe_hours_daily: 20, fallback_tz: 'Asia/Riyadh' };
+    expect(notifGuardrailsSchema.safeParse(upgradeStoredNotifGuardrails(old)).success).toBe(true);
+    expect(notifGuardrailsSchema.safeParse({ ...NOTIF_GUARDRAILS_DEFAULTS, daily_cap: 3 }).success).toBe(false);
+  });
+});

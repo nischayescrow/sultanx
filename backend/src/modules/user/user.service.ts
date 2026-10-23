@@ -70,6 +70,7 @@ import { MissionProgressService } from '../mission-progress/mission-progress.ser
 import { randomInt } from 'node:crypto';
 import { userSearchPaging } from './user-search-paging';
 import { InboxService } from '../inbox/inbox.service';
+import { NotifService } from '../notif/notif.service';
 
 /** Named purge steps for resume-on-retry account deletion. */
 export const USER_PURGE_STEPS = [
@@ -90,6 +91,7 @@ export const USER_PURGE_STEPS = [
   'car-config',
   'game-setting',
   'inbox',
+  'notif',
   'user-auth-provider',
   'user',
   'redis-cache',
@@ -162,6 +164,8 @@ export class UserService {
     private readonly missionProgressService: MissionProgressService,
     @Inject(forwardRef(() => InboxService))
     private readonly inboxService: InboxService,
+    @Inject(forwardRef(() => NotifService))
+    private readonly notifService: NotifService,
   ) {}
 
   /** Normalizes mongoose docs to plain objects for Redis JSON storage. */
@@ -1510,6 +1514,11 @@ export class UserService {
       {
         id: 'inbox',
         run: () => this.inboxService.deleteByUserId(user_id),
+      },
+      {
+        // Device tokens, push preferences, send history (Compliance erasure).
+        id: 'notif',
+        run: () => this.notifService.deleteByUserId(user_id),
       },
     ];
 

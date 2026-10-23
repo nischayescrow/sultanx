@@ -33,6 +33,8 @@ import type {
 } from './types/config-admin.types';
 
 export const CONFIG_NOT_EDITOR = 'CONFIG_NOT_EDITOR';
+export const CONFIG_DEDICATED_ROUTE = 'CONFIG_DEDICATED_ROUTE';
+export const CONFIG_REASON_REQUIRED = 'CONFIG_REASON_REQUIRED';
 export const CONFIG_APPROVAL_REQUIRED = 'CONFIG_APPROVAL_REQUIRED';
 
 /** The staff member calling the admin API (AdminGuard sets the role). */
@@ -149,7 +151,7 @@ export class ConfigAdminService {
     actor: StaffActor,
   ): Promise<ConfigVersionView> {
     const key = keyOf(raw);
-    assertEditor(key, actor.role);
+    assertCanWrite(key, actor);
     const draft = await this.config.createDraft(key, payload, actor);
     return this.version(key, draft.version);
   }
@@ -172,7 +174,7 @@ export class ConfigAdminService {
     actor: StaffActor,
   ): Promise<ConfigVersionView> {
     const key = keyOf(raw);
-    assertEditor(key, actor.role);
+    assertCanWrite(key, actor);
     const row = await this.config.entry(key, version);
     if (row.status === ConfigEntryStatus.RETIRED) {
       throw new ConflictException({
@@ -190,7 +192,7 @@ export class ConfigAdminService {
     actor: StaffActor,
   ): Promise<ConfigVersionView> {
     const key = keyOf(raw);
-    assertEditor(key, actor.role);
+    assertCanWrite(key, actor);
     const row = await this.config.entry(key, version);
     if (row.status !== ConfigEntryStatus.RETIRED) {
       throw new ConflictException({
@@ -271,13 +273,31 @@ function keyOf(raw: string): ConfigKey {
   return raw;
 }
 
-function assertEditor(key: ConfigKey, role: UserRole): void {
-  if (role === UserRole.ADMIN) return;
-  if (CONFIG_REGISTRY[key].editors.includes(role)) return;
-  throw new ForbiddenException({
-    code: CONFIG_NOT_EDITOR,
-    message: `${roleName(role)} cannot edit config "${key}"`,
-  });
+/** Editors only; keys with a dedicated route or a mandatory reason say so. */
+function assertCanWrite(key: ConfigKey, actor: StaffActor): void {
+  const def: { writeVia?: string; reasonRequired?: boolean } =
+    CONFIG_REGISTRY[key];
+  if (def.writeVia) {
+    throw new ConflictException({
+      code: CONFIG_DEDICATED_ROUTE,
+      message: `config "${key}" is changed only through ${def.writeVia}`,
+    });
+  }
+  if (
+    actor.role !== UserRole.ADMIN &&
+    !CONFIG_REGISTRY[key].editors.includes(actor.role)
+  ) {
+    throw new ForbiddenException({
+      code: CONFIG_NOT_EDITOR,
+      message: `${roleName(actor.role)} cannot edit config "${key}"`,
+    });
+  }
+  if (def.reasonRequired && !actor.reason?.trim()) {
+    throw new BadRequestException({
+      code: CONFIG_REASON_REQUIRED,
+      message: `config "${key}" needs a reason`,
+    });
+  }
 }
 
 /** Registry rule for `key`; null when the change needs no sign-off. */

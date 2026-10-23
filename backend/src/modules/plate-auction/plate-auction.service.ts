@@ -49,6 +49,7 @@ import { MongoEntity } from '@/types/common.type';
 import { PlateAuction } from './schemas/plate-auction.schema';
 import { PlateBid, PlateBidDocument } from './schemas/plate-bid.schema';
 import { SocketService } from '../socket/socket.service';
+import { NotifTriggerService } from '../notif/notif-trigger.service';
 
 @Injectable()
 export class PlateAuctionService {
@@ -68,6 +69,8 @@ export class PlateAuctionService {
     private readonly assetDataService: AssetDataService,
     @Inject(forwardRef(() => SocketService))
     private readonly socketService: SocketService,
+    @Inject(forwardRef(() => NotifTriggerService))
+    private readonly notif: NotifTriggerService,
   ) {}
 
   /**
@@ -309,6 +312,18 @@ export class PlateAuctionService {
           error instanceof Error ? error.stack : String(error),
         );
       }
+      if (!isSelfRaise) {
+        // NT-017 push + the refund's Inbox receipt (M07); never blocks the bid.
+        void this.notif.auctionOutbid({
+          userId: String(previousBid.userId),
+          auctionId,
+          refundedBidId: String(previousBid._id),
+          newBidId: bidId,
+          plateAssetId: auction.plateAssetId,
+          currentBid: dto.amount,
+          endsAt: new Date(updated.endsAt),
+        });
+      }
     }
 
     await this.invalidateAuctionCaches(auctionId);
@@ -466,6 +481,7 @@ export class PlateAuctionService {
     const winnerUserId = reserveMet
       ? String(auction.currentHighestBidderId)
       : null;
+    let leaseEnd: Date | null = null;
 
     if (winningBidId && winnerUserId) {
       const winningBid = await this.bidRepo.findById(winningBidId);
@@ -482,6 +498,7 @@ export class PlateAuctionService {
 
       const season = (await this.seasonService.findBySeasonId(auction.seasonId))
         .data;
+      leaseEnd = season.endDate;
 
       // Re-granting to the same winner is a no-op, so retries are safe.
       await this.plateLeaseService.grantLease({
@@ -495,7 +512,7 @@ export class PlateAuctionService {
       await this.bidRepo.markWon(winningBidId);
     }
 
-    await this.refundUnresolvedBids(
+    const refunded = await this.refundUnresolvedBids(
       auctionId,
       winningBidId,
       reserveMet ? 'auction_closed' : 'reserve_not_met',
@@ -525,6 +542,28 @@ export class PlateAuctionService {
       finalPrice,
       closeReason,
     });
+
+    // NT-018 Won / Refund: Inbox receipts (life of the account) + pushes (M07).
+    if (winnerUserId && finalPrice !== null) {
+      void this.notif.auctionWon({
+        userId: winnerUserId,
+        auctionId,
+        plateAssetId: auction.plateAssetId,
+        finalBid: finalPrice,
+        leaseEnd: new Date(leaseEnd ?? auction.endsAt),
+      });
+    }
+    for (const bid of refunded) {
+      void this.notif.auctionRefund({
+        userId: bid.userId,
+        auctionId,
+        bidId: bid.bidId,
+        plateAssetId: auction.plateAssetId,
+        refundRg: bid.amount,
+        finalBid: auction.currentHighestBid,
+        cancelled: false,
+      });
+    }
 
     return true;
   }
@@ -570,10 +609,25 @@ export class PlateAuctionService {
         ) {
           throw new BadRequestException('Auction cannot be cancelled!');
         }
-        await this.refundUnresolvedBids(auctionId, null, 'cancelled');
+        const refunded = await this.refundUnresolvedBids(
+          auctionId,
+          null,
+          'cancelled',
+        );
         const cancelled = await this.auctionRepo.cancelAuction(auctionId);
         if (!cancelled) {
           throw new BadRequestException('Auction could not be cancelled!');
+        }
+        for (const bid of refunded) {
+          void this.notif.auctionRefund({
+            userId: bid.userId,
+            auctionId,
+            bidId: bid.bidId,
+            plateAssetId: auction.plateAssetId,
+            refundRg: bid.amount,
+            finalBid: auction.currentHighestBid,
+            cancelled: true,
+          });
         }
         this.emitAuctionEnded(auction, {
           reserveMet: false,
@@ -602,8 +656,9 @@ export class PlateAuctionService {
     auctionId: string,
     winningBidId: string | null,
     reason: string,
-  ): Promise<void> {
+  ): Promise<{ bidId: string; userId: string; amount: number }[]> {
     const bids = await this.bidRepo.findUnresolvedByAuctionId(auctionId);
+    const refunded: { bidId: string; userId: string; amount: number }[] = [];
 
     for (const bid of bids) {
       const bidId = String(bid._id);
@@ -624,7 +679,9 @@ export class PlateAuctionService {
       }
 
       await this.refundBid(bid, auctionId, reason, PlateBidStatus.REFUNDED);
+      refunded.push({ bidId, userId: String(bid.userId), amount: bid.amount });
     }
+    return refunded;
   }
 
   /**
