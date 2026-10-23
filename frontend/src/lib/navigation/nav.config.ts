@@ -34,6 +34,7 @@ import {
   MdOutlineViewList,
   MdOutlineWarningAmber,
   MdTune,
+  MdOutlineCampaign,
 } from "react-icons/md";
 import { RiPoliceBadgeFill } from "react-icons/ri";
 import { TbCalendarEvent, TbLicense } from "react-icons/tb";
@@ -76,6 +77,7 @@ export const NAV_GROUPS: NavGroup[] = [
     icon: IoMdSettings,
     items: [
       { to: "/lobby-config", label: "Lobby Config", icon: MdTune, area: "liveops" },
+      { to: "/lobby-popups", label: "Lobby popups", icon: MdOutlineCampaign, area: "liveops" },
       { to: "/maintenance-version", label: "Maintenance & Version", icon: MdOutlineBuild, area: "liveops" },
       { to: "/prosperity", label: "Prosperity Index", icon: MdOutlineTrendingUp, area: "liveops" },
       { to: "/gamemodes", label: "Game Modes", icon: IoGameController, area: "liveops" },

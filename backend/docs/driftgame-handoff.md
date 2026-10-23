@@ -25,6 +25,7 @@ The admin (`DriftGameAdmin`) shares MongoDB and Redis with DriftGame. As the adm
 | 19 | Wire `AntiCheatValidationService.validateMatch` into settlement. | It is never called, so no flags are created yet; the admin's review queue stays empty. | Anti-cheat queue (C3) |
 | 20 | Crew emblems as catalog ids CEM-001…010 plus seasonal emblems, and the Crew EXP unlock ladder (25k/100k/250k/500k/1M) in `crew-configs` (Crew R1–R16). | `crew-configs` still stores numeric `emblemIds` 1–8; both apps share the schema. | Crew Config (C5) |
 | 21 | Crew season score as the average RXP of current members, at least 3 members to rank (Crew R11). | `crew-season-scores` sums RankXP deltas today; the admin only displays it. | Crew leaderboard view (C5) |
+| 22 | Never reuse a `popups` id: reject a new draft whose `POP-###` id appeared in an earlier version of the key but is not in the live version. Rolling back to an older version stays allowed. | `popupsSchema` only rejects duplicates within one payload, so a removed popup's id can come back on a different popup. `/config/client` only sends the caps (`cooldown_h`, `per_day`, `per_window`) and the Unity client applies them, likely by `id`, so the new popup could inherit the old one's cooldown and counts. The admin's Lobby popups form already allocates above every saved id, but "Edit as JSON" and other callers can still reuse one. | — (admin side already guarded, ADM-07) |
 
 ## One-time database cleanup (admin side, needs a go-ahead)
 
