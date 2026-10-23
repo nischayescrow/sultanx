@@ -20,20 +20,6 @@ import Challenge from "../pages/Challenge";
 import Mission from "../pages/Mission";
 import Crew from "../pages/Crew";
 import CrewConfig from "../pages/CrewConfig";
-import NotificationAudit from "../pages/NotificationAudit";
-import NotificationCalendar from "../pages/NotificationCalendar";
-import NotificationCategoryHealth from "../pages/NotificationCategoryHealth";
-import NotificationEmergency from "../pages/NotificationEmergency";
-import NotificationGroups from "../pages/NotificationGroups";
-import NotificationGuardrails from "../pages/NotificationGuardrails";
-import NotificationHistory from "../pages/NotificationHistory";
-import NotificationMonitor from "../pages/NotificationMonitor";
-import NotificationReview from "../pages/NotificationReview";
-import NotificationScorecards from "../pages/NotificationScorecards";
-import NotificationSegments from "../pages/NotificationSegments";
-import NotificationTemplates from "../pages/NotificationTemplates";
-import NotificationTest from "../pages/NotificationTest";
-import PushNotification from "../pages/PushNotification";
 import PlateAuction from "../pages/PlateAuction";
 import PlateLease from "../pages/PlateLease";
 import AuditLog from "../pages/AuditLog";
@@ -49,6 +35,17 @@ import PlayerLookup from "../pages/PlayerLookup";
 import AntiCheatQueue from "../pages/AntiCheatQueue";
 import Economy from "../pages/Economy";
 import Staff from "../pages/Staff";
+import NotifCampaign from "../pages/notif/NotifCampaign";
+import NotifReview from "../pages/notif/NotifReview";
+import NotifTemplates from "../pages/notif/NotifTemplates";
+import NotifTestSend from "../pages/notif/NotifTestSend";
+import NotifScheduler from "../pages/notif/NotifScheduler";
+import NotifMonitor from "../pages/notif/NotifMonitor";
+import NotifKillSwitch from "../pages/notif/NotifKillSwitch";
+import NotifSegments from "../pages/notif/NotifSegments";
+import NotifScorecards from "../pages/notif/NotifScorecards";
+import NotifCategoryHealth from "../pages/notif/NotifCategoryHealth";
+import NotifGuardrails from "../pages/notif/NotifGuardrails";
 import type { ReactNode } from "react";
 
 /** A page inside the dashboard shell. */
@@ -102,118 +99,18 @@ const AppRouter = createBrowserRouter([
           </DashboardLayout>
         ),
       },
-      {
-        path: "/push-notifications",
-        element: (
-          <DashboardLayout>
-            <PushNotification />
-          </DashboardLayout>
-        ),
-      },
-      {
-        path: "/push-notifications/groups",
-        element: (
-          <DashboardLayout>
-            <NotificationGroups />
-          </DashboardLayout>
-        ),
-      },
-      {
-        path: "/push-notifications/history",
-        element: (
-          <DashboardLayout>
-            <NotificationHistory />
-          </DashboardLayout>
-        ),
-      },
-      {
-        path: "/push-notifications/templates",
-        element: (
-          <DashboardLayout>
-            <NotificationTemplates />
-          </DashboardLayout>
-        ),
-      },
-      {
-        path: "/push-notifications/review",
-        element: (
-          <DashboardLayout>
-            <NotificationReview />
-          </DashboardLayout>
-        ),
-      },
-      {
-        path: "/push-notifications/test",
-        element: (
-          <DashboardLayout>
-            <NotificationTest />
-          </DashboardLayout>
-        ),
-      },
-      {
-        path: "/push-notifications/emergency",
-        element: (
-          <DashboardLayout>
-            <NotificationEmergency />
-          </DashboardLayout>
-        ),
-      },
-      {
-        path: "/push-notifications/guardrails",
-        element: (
-          <DashboardLayout>
-            <NotificationGuardrails />
-          </DashboardLayout>
-        ),
-      },
-      {
-        path: "/push-notifications/audit",
-        element: (
-          <DashboardLayout>
-            <NotificationAudit />
-          </DashboardLayout>
-        ),
-      },
-      {
-        path: "/push-notifications/segments",
-        element: (
-          <DashboardLayout>
-            <NotificationSegments />
-          </DashboardLayout>
-        ),
-      },
-      {
-        path: "/push-notifications/calendar",
-        element: (
-          <DashboardLayout>
-            <NotificationCalendar />
-          </DashboardLayout>
-        ),
-      },
-      {
-        path: "/push-notifications/monitor",
-        element: (
-          <DashboardLayout>
-            <NotificationMonitor />
-          </DashboardLayout>
-        ),
-      },
-      {
-        path: "/push-notifications/scorecards",
-        element: (
-          <DashboardLayout>
-            <NotificationScorecards />
-          </DashboardLayout>
-        ),
-      },
-      {
-        path: "/push-notifications/category-health",
-        element: (
-          <DashboardLayout>
-            <NotificationCategoryHealth />
-          </DashboardLayout>
-        ),
-      },
+      // ADM-22…29 Notifications (M07): pages on DriftGame's notification admin API.
+      dashboardRoute("/push-notifications", <NotifCampaign />),
+      dashboardRoute("/push-notifications/review", <NotifReview />),
+      dashboardRoute("/push-notifications/templates", <NotifTemplates />),
+      dashboardRoute("/push-notifications/test", <NotifTestSend />),
+      dashboardRoute("/push-notifications/scheduler", <NotifScheduler />),
+      dashboardRoute("/push-notifications/monitor", <NotifMonitor />),
+      dashboardRoute("/push-notifications/kill-switch", <NotifKillSwitch />),
+      dashboardRoute("/push-notifications/segments", <NotifSegments />),
+      dashboardRoute("/push-notifications/scorecards", <NotifScorecards />),
+      dashboardRoute("/push-notifications/category-health", <NotifCategoryHealth />),
+      dashboardRoute("/push-notifications/guardrails", <NotifGuardrails />),
       {
         path: "/gamemodes",
         element: (

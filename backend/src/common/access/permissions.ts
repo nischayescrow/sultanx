@@ -14,7 +14,7 @@ import { UserRole } from '@/modules/user/schemas/user.schema';
  * - store:         store, plate auctions and leases
  * - players:       player accounts, wallets, history, deletion requests
  * - social:        crews
- * - notifications: push campaigns (PushAccessGuard narrows this further)
+ * - notifications: push campaigns (DriftGame narrows this per action)
  * - audit:         the shared admin audit log
  */
 export type AdminArea =

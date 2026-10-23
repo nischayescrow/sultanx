@@ -1,14 +1,14 @@
 import { StaffRole } from "../../lib/access/permissions";
 
 /**
- * Push actions per role. Mirrors backend
- * push-notification/notification-access.ts; the backend decides every request.
+ * Push actions per role, for showing or disabling buttons on the ADM-22…29
+ * pages. Mirrors the DriftGame notification admin role matrix; the game
+ * decides every request.
  */
 export type PushPermission =
   | "read"
   | "writeCampaign"
   | "writeTemplate"
-  | "groupWrite"
   | "test"
   | "reschedule"
   | "pause"
@@ -16,7 +16,6 @@ export type PushPermission =
   | "emergency"
   | "guardrailWrite";
 
-/** Group editing is ADMIN-only (custom groups are not in the GDD). */
 const EDITOR: PushPermission[] = ["read", "writeCampaign", "writeTemplate", "test"];
 
 const MATRIX: Record<number, PushPermission[]> = {

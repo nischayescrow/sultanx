@@ -1,0 +1,287 @@
+/** DriftGame notification admin API shapes (M07, ADM-22…29). Field names are the game's (snake_case). */
+
+export const NOTIF_CATEGORIES = [
+  "economy",
+  "progression",
+  "liveops",
+  "social",
+  "monetization",
+  "system",
+] as const;
+export type NotifCategory = (typeof NOTIF_CATEGORIES)[number];
+
+export const CATEGORY_LABEL: Record<string, string> = {
+  economy: "Economy",
+  progression: "Progression",
+  liveops: "LiveOps",
+  social: "Social",
+  monetization: "Monetization",
+  system: "System",
+};
+
+export type CopyVariant = {
+  variant: string;
+  label: string | null;
+  title: string;
+  body: string;
+  cta: string;
+  tone: string;
+};
+
+export type CatalogItem = {
+  id: string;
+  name: string;
+  category: NotifCategory;
+  channel: string;
+  push: boolean;
+  inbox: boolean;
+  priority: "P0" | "P1" | "P2";
+  deeplink: string;
+  trigger: string;
+  source: string | null;
+  variables: string[];
+  expiring: boolean;
+  cap_exempt: boolean;
+  daily: boolean;
+  variants: CopyVariant[];
+  campaignable: boolean;
+};
+
+export type LintIssue = { code: string; level: "error" | "info"; message: string };
+
+export type TemplateStatus = "draft" | "review" | "approved" | "archived";
+
+export type NotifTemplate = {
+  id: string;
+  nt: string;
+  variant: string;
+  locale: "en" | "ar";
+  version: number;
+  title: string;
+  body: string;
+  cta: string;
+  image_url: string | null;
+  tone: string | null;
+  status: TemplateStatus;
+  approved_at: string | null;
+  created_at: string;
+  lint: LintIssue[];
+};
+
+export type CampaignStatus =
+  | "draft"
+  | "in_review"
+  | "scheduled"
+  | "running"
+  | "paused"
+  | "completed"
+  | "cancelled";
+
+export type CampaignSchedule = {
+  mode: "once" | "recurring";
+  local_time: boolean;
+  at: string | null;
+  day: string | null;
+  slot: string | null;
+  repeat: "daily" | "weekly" | null;
+  weekday: number | null;
+  until: string | null;
+};
+
+export type CampaignCopy = {
+  variant: string;
+  title_en: string;
+  body_en: string;
+  cta_en: string;
+  title_ar: string | null;
+  body_ar: string | null;
+  cta_ar: string | null;
+  image_url: string | null;
+};
+
+export type Campaign = {
+  id: string;
+  name: string;
+  nt: string;
+  category: NotifCategory | null;
+  channel: "push" | "inbox";
+  copies: CampaignCopy[];
+  split_percent: number | null;
+  holdout_percent: number;
+  vars: Record<string, string>;
+  deeplink: string | null;
+  segment_id: string;
+  schedule: CampaignSchedule;
+  status: CampaignStatus;
+  audience_size: number | null;
+  approvals_needed: number;
+  approvals: { by: string; role: number; at: string; comment: string | null }[];
+  review_comment: string | null;
+  pause_reason: string | null;
+  next_run_at: string | null;
+  created_at: string;
+  updated_at: string;
+  /** getCampaign only. */
+  lint?: LintIssue[];
+  audience?: number | null;
+};
+
+export type CampaignBody = {
+  name: string;
+  nt: string;
+  variants: string[];
+  split_percent: number | null;
+  holdout_percent: number;
+  vars: Record<string, string>;
+  deeplink: string | null;
+  segment_id: string;
+  schedule: CampaignSchedule;
+};
+
+export type CapsPreview = {
+  segment_id: string;
+  audience: number | null;
+  avg_pushes_per_day: number | null;
+  caps: { daily: number; weekly: number; fatigued: number; overlap: number };
+  quiet_hours: { start: string; end: string };
+};
+
+export type Segment = {
+  id: string;
+  name: string;
+  logic: string;
+  source: string;
+  refresh: string;
+  example: string;
+  available: boolean;
+  missing: string | null;
+  players: number | null;
+};
+
+export type TestDevice = {
+  id: string;
+  label: string;
+  user_id: string;
+  devices: { platform: string; app_version: string | null; last_seen_at: string | null }[];
+};
+
+export type TestSendResult = {
+  payload: unknown;
+  results: { device_id: string; label: string; outcome: string; reason: string | null; send_id: string | null }[];
+  transport_live: boolean;
+};
+
+export type KillSwitchState = {
+  version: number;
+  global_enabled: boolean;
+  categories: { category: NotifCategory; enabled: boolean; sends_today: number }[];
+  campaigns_paused?: number;
+};
+
+export type MonitorRow = Campaign & {
+  sent: number;
+  delivered: number;
+  opened: number;
+  errors: number;
+  error_rate: number;
+  opt_outs: number;
+  uninstall_guard: number | null;
+};
+
+export type Monitor = {
+  campaigns: MonitorRow[];
+  per_minute: { minute: string; sent: number }[];
+  queue: { waiting: number; delayed: number; dead: number };
+  batch_size: number;
+  transport_live: boolean;
+};
+
+export type ScheduleItem = { date: string; label: string; kind: string; ref?: string };
+
+export type CalendarMonth = {
+  month: string;
+  items: ScheduleItem[];
+  ramadan: { from: string; to: string; geos: string[] } | null;
+  freeze_windows: { id: string; label: string; from: string; to: string }[];
+};
+
+export type Guardrails = {
+  guardrails: {
+    version: number;
+    daily_cap: number;
+    weekly_cap: number;
+    weekly_cap_fatigued: number;
+    weekly_cap_overlap: number;
+    quiet_hours: { start: string; end: string };
+  };
+  calendar_windows: CalendarMonth["ramadan"] extends infer R
+    ? { version: number; ramadan: R; freeze_windows: CalendarMonth["freeze_windows"] }
+    : never;
+  kill_switch: { global_enabled: boolean; categories: Record<string, boolean> };
+  fixed_rules: {
+    ramadan_window: { start: string; end: string };
+    dedupe_hours: { daily: number; other: number };
+    priority_slot_hours: number;
+    priority: string;
+    uninstall_guard: string;
+    fallback_tz: string;
+  };
+};
+
+export type Scorecard = {
+  campaign: Campaign;
+  variants: {
+    variant: string;
+    sent: number;
+    delivered: number;
+    opened: number;
+    deep_link: number;
+    dismissed: number;
+    converted: number | null;
+  }[];
+  holdout: number;
+  uplift: number | null;
+  opt_out: number;
+};
+
+export type CategoryHealth = {
+  players: number;
+  opted_in: number;
+  push_on: number;
+  fatigued: number;
+  quiet_hour_violations_30d: number;
+  categories: { category: NotifCategory; opt_in: number; opt_out: number; suppressed_optout_30d: number }[];
+};
+
+export const STATUS_LABEL: Record<CampaignStatus, string> = {
+  draft: "Draft",
+  in_review: "In review",
+  scheduled: "Scheduled",
+  running: "Running",
+  paused: "Paused",
+  completed: "Completed",
+  cancelled: "Cancelled",
+};
+
+/** "12.5%" for a 0–1 share; "—" when unknown. */
+export const pct = (value: number | null | undefined, digits = 1) =>
+  value == null || Number.isNaN(value) ? "—" : `${(value * 100).toFixed(digits)}%`;
+
+/** a / b as a percentage string. */
+export const ratio = (a: number, b: number) => (b > 0 ? pct(a / b) : "—");
+
+/** `{name}` placeholders filled from `vars` (unknown ones stay as they are). */
+export const fillVars = (text: string, vars: Record<string, string>) =>
+  text.replace(/\{([a-z_][a-z0-9_]*)\}/g, (m, k: string) => vars[k] || m);
+
+/** The game's error body: `{ message, code, issues }`. */
+export const gameError = (error: unknown): string => {
+  const data = (error as { response?: { data?: { message?: unknown; code?: string; issues?: LintIssue[] } } })
+    ?.response?.data;
+  if (data?.issues?.length) return data.issues.map((i) => i.message).join(" · ");
+  const m = data?.message;
+  if (Array.isArray(m)) return String(m[0]);
+  if (typeof m === "string" && m) return m;
+  if (data?.code) return data.code;
+  return (error as Error)?.message || "Request failed";
+};
