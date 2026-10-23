@@ -3,8 +3,8 @@
  * - Garage › Starter Loadout, decision A4: a new account owns and equips the
  *   hidden starter items NFR-S01 "Starter Line" + TTL-S01 "Starter Captain";
  *   an existing account is not back-filled.
- * - Onboarding 0:10 / Settings R2: the FTU-03 pick (Steering wheel = 0,
- *   Tap buttons = 1) is the saved Settings default and survives a re-login.
+ * - Onboarding 0:10 / Settings R2: the FTU-03 pick (Tap buttons = 0,
+ *   Steering wheel = 1) is the saved Settings default and survives a re-login.
  *
  * Needs migration 20261023052211-m06StarterLoadout on the target DB.
  * Run: npm run test:e2e -- --runInBand --testPathPatterns=m06-starter-loadout --testPathIgnorePatterns=prod-live-api

@@ -39,17 +39,20 @@ describe('GameSetting DTOs (unit)', () => {
   });
 
   it('UpdateGameSettingDto accepts the two GDD schemes (Settings R2)', async () => {
-    for (const scheme of [GameControlType.STEERING, GameControlType.BUTTONS]) {
+    for (const scheme of [
+      GameControlType.TAP_BUTTONS,
+      GameControlType.STEERING_WHEEL,
+    ]) {
       const errors = await validateDto(UpdateGameSettingDto, {
         controls: { gameControlType: scheme },
       });
       expect(errors).toHaveLength(0);
     }
     expect(GameControlType).toEqual({
-      STEERING: 0,
-      BUTTONS: 1,
-      0: 'STEERING',
-      1: 'BUTTONS',
+      TAP_BUTTONS: 0,
+      STEERING_WHEEL: 1,
+      0: 'TAP_BUTTONS',
+      1: 'STEERING_WHEEL',
     });
   });
 

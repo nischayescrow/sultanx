@@ -66,10 +66,10 @@ Example (new guest):
 
 | Value | Scheme |
 |---|---|
-| `0` | Steering wheel (schema default) |
-| `1` | Tap buttons |
+| `0` | Tap buttons (schema default; Unity RCC TouchScreen) |
+| `1` | Steering wheel (Unity RCC SteeringWheel) |
 
-`2` (tilt) is not a GDD scheme and is now rejected with 400 on `PATCH /game-setting/update/:id`. No stored setting on dev used it (all 1,354 = 0).
+`2` (tilt, legacy Gyro) is not a GDD scheme and is now rejected with 400 on `PATCH /game-setting/update/:id`. No stored setting on dev used it (all 1,354 = 0).
 
 Save: `GET /game-setting/user` → `data.id`; `PATCH /game-setting/update/{id}` with `{ "controls": { "gameControlType": 1 } }`.
 
@@ -77,7 +77,7 @@ Save: `GET /game-setting/user` → `data.id`; `PATCH /game-setting/update/{id}` 
 
 - [ ] FTU-01 cards 4/5 read `owned_nameFrame` / `owned_titles` entries with `itemCode` `NFR-S01` / `TTL-S01` (name, rarity, id); no hard-coded names.
 - [ ] Name-frame sprite lists indexed by assetId need an entry at **10** (or use the bounds-safe `GetNameFrame`).
-- [ ] FTU-03 saves `0` (Steering wheel) or `1` (Tap buttons); never `2`. Legacy SET-05 tilt button: remove in M12.
+- [ ] FTU-03 saves `0` (Tap buttons) or `1` (Steering wheel); never `2` (legacy Gyro/tilt). Legacy SET-05 tilt button: remove in M12.
 - [ ] Re-login reads the saved scheme from `GET /game-setting/user`.
 
 ## 4. Database
