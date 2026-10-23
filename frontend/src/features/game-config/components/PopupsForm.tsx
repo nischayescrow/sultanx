@@ -1,11 +1,13 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import toast from "react-hot-toast";
 import Button from "@mui/material/Button";
 import Chip from "@mui/material/Chip";
 import MenuItem from "@mui/material/MenuItem";
 import Paper from "@mui/material/Paper";
 import TextField from "@mui/material/TextField";
 import type { PopupItem, PopupsConfig, PopupTargetKind } from "../game-config.type";
-import { fromRiyadhInput, newPopup, toRiyadhInput } from "../popups";
+import { fetchUsedPopupIds, fromRiyadhInput, newPopup, toRiyadhInput } from "../popups";
+import { httpStatus } from "../datetime";
 import type { ConfigFormProps } from "./ConfigKeyEditor";
 import { NumberField, Toggle } from "./fields";
 import ArabicField from "./ArabicField";
@@ -46,6 +48,16 @@ const Section = ({ title, children }: { title: string; children: React.ReactNode
 const PopupsForm = ({ value, onChange, disabled }: ConfigFormProps<PopupsConfig>) => {
   const [selected, setSelected] = useState<string | null>(value.items[0]?.id ?? null);
   const item = value.items.find((i) => i.id === selected) ?? null;
+  // Every id ever saved or handed out here; null until the history loads.
+  const [usedIds, setUsedIds] = useState<Set<string> | null>(null);
+
+  useEffect(() => {
+    fetchUsedPopupIds()
+      .then(setUsedIds)
+      .catch((error) => {
+        if (httpStatus(error) !== 401) toast.error("Could not load the popup history, so New popup is off. Reload to retry.");
+      });
+  }, []);
 
   const setItem = (patch: Partial<PopupItem>) =>
     onChange({
@@ -54,7 +66,9 @@ const PopupsForm = ({ value, onChange, disabled }: ConfigFormProps<PopupsConfig>
     });
 
   const add = () => {
-    const next = newPopup(value.items);
+    if (!usedIds) return;
+    const next = newPopup(value.items, usedIds);
+    setUsedIds(new Set(usedIds).add(next.id));
     onChange({ ...value, items: [...value.items, next] });
     setSelected(next.id);
   };
@@ -147,7 +161,7 @@ const PopupsForm = ({ value, onChange, disabled }: ConfigFormProps<PopupsConfig>
           </table>
         </div>
         {!disabled && (
-          <Button variant="outlined" sx={{ alignSelf: "flex-start" }} onClick={add}>
+          <Button variant="outlined" sx={{ alignSelf: "flex-start" }} disabled={!usedIds} onClick={add}>
             New popup
           </Button>
         )}
