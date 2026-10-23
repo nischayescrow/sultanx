@@ -32,7 +32,8 @@ export class FirebaseFcmTransport implements FcmTransport {
     const messaging = await this.client();
     const res = await messaging.sendEach(
       messages.map((m) => ({
-        token: m.token,
+        // The Unity Firebase SDK registers Installation IDs; `token` is deprecated.
+        fid: m.token,
         notification: {
           title: m.title,
           body: m.body,

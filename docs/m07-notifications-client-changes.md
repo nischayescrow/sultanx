@@ -8,7 +8,7 @@ Rules: Notifications (Rules R7–R20, Catalog, Triggers, Copy, Guardrails, Permi
 
 ## 1. Device tokens
 
-`POST /v1/notif/tokens` (60/min). Call after the OS permission is granted and on every FCM `onNewToken`. Multi-device: one row per token; a token moves to the account that registers it.
+`POST /v1/notif/tokens` (60/min). `token` = the device's **Firebase Installation ID** (`FirebaseMessaging.RegistrationReceived` → `InstallationId`; the old registration token is deprecated). Call after the OS permission is granted and whenever the ID changes. Multi-device: one row per token; a token moves to the account that registers it.
 
 ```json
 { "token": "string", "platform": "android | ios", "app_version": "string", "tz_name": "string", "tz_offset_min": "number", "permission": "granted | denied | provisional | undetermined" }
@@ -82,8 +82,10 @@ Response (GET and PUT):
 FCM `notification` = title/body (+ image). `data` (strings):
 
 ```json
-{ "send_id": "string", "nt": "string", "category": "string", "deeplink": "string", "campaign_id": "string", "variant": "string" }
+{ "send_id": "string", "nt": "string", "category": "string", "deeplink": "string", "campaign_id": "string", "variant": "string", "cta": "string" }
 ```
+
+- `campaign_id`, `variant` and `cta` are present only when they apply. `cta` is the in-app card's button text (Copy sheet CTA, English in Phase 1); without it the client shows its own "View".
 
 - Android channel id = `category` (`economy`, `progression`, `liveops`, `social`, `monetization`, `system`). Create the 6 channels at start: `system` high importance, `liveops` default (Architecture). iOS category identifiers are the same strings.
 - `deeplink` is `sultanx://{target}` (Architecture router). Unknown route → lobby + a logged warning; never crash.
