@@ -58,10 +58,10 @@ import { CarConfigModule } from './modules/car-config/car-config.module';
 import { SeasonModule } from './modules/season/season.module';
 import { MissionModule } from './modules/mission/mission.module';
 import { CrewModule } from './modules/crew/crew.module';
-import { PushNotificationModule } from './modules/push-notification/push-notification.module';
 import { WalletModule } from './modules/wallet/wallet.module';
 import { PlateLeaseModule } from './modules/plate-lease/plate-lease.module';
 import { PlateAuctionModule } from './modules/plate-auction/plate-auction.module';
+import { NotifModule } from './modules/notif/notif.module';
 
 @Module({
   imports: [
@@ -118,7 +118,6 @@ import { PlateAuctionModule } from './modules/plate-auction/plate-auction.module
     MissionModule,
     CrewModule,
     PlayerRankModule,
-    PushNotificationModule,
     MatchHistoryModule,
     MatchPlayerDataModule,
     WalletModule,
@@ -127,6 +126,7 @@ import { PlateAuctionModule } from './modules/plate-auction/plate-auction.module
     AuditModule,
     GameApiModule,
     GameConfigModule,
+    NotifModule,
     StaffModule,
     InboxModule,
     AntiCheatModule,

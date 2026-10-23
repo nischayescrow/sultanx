@@ -9,7 +9,7 @@ It reads and writes the **same MongoDB database and Redis** as the user backend 
 
 ## Stack
 
-- **Backend:** NestJS 11 on Express, Mongoose 9, ioredis, nestjs-i18n, class-validator, migrate-mongo, Jest. Also `firebase-admin` (push notifications), `cloudinary` and `@translated/lara`. Path alias `@/` → `backend/src/`.
+- **Backend:** NestJS 11 on Express, Mongoose 9, ioredis, nestjs-i18n, class-validator, migrate-mongo, Jest. Also `cloudinary` and `@translated/lara`. Path alias `@/` → `backend/src/`.
 - **Frontend:** React 19, Vite 7, TypeScript, MUI 7 (+ DataGrid, date pickers), Tailwind 4, Redux Toolkit, react-hook-form + zod, axios, react-router 7, react-hot-toast.
 
 ## Commands
@@ -31,8 +31,8 @@ It reads and writes the **same MongoDB database and Redis** as the user backend 
 
 - `src/main.ts`: CORS from `ALLOWED_ORIGINS`, cookie-parser, global `ValidationPipe` (`whitelist` + `forbidNonWhitelisted`, so any unknown field returns **400**)
 - `src/app.module.ts`: applies `AuthMiddleware` to every route except `/`, `health-check`, `admin/auth/signup/*`, `admin/auth/login/*` and `admin/auth/refresh`
-- `src/middlewares/auth/`: checks the Bearer JWT and the Redis session, and allows staff roles only. Staff who aren't `ADMIN` can reach only `/admin/push-notification` and `/auth/` routes.
-- `src/modules/<feature>/`: 44 modules mirroring DriftGame's. Names are kebab-case here (`asset-data`, `game-data`) where DriftGame uses `assetData`/`gameData`. Admin-only modules: `push-notification`, `firebase`.
+- `src/middlewares/auth/`: checks the Bearer JWT and the Redis session, and allows staff roles only. What each staff role may open is decided per route by `PermissionGuard` (`@RequirePermission(area)`).
+- `src/modules/<feature>/`: 44 modules mirroring DriftGame's. Names are kebab-case here (`asset-data`, `game-data`) where DriftGame uses `assetData`/`gameData`. Push notifications live in DriftGame (M07): `notif` forwards ADM-22…29 to its `/v1/admin` API.
 - **Route pattern:** `admin/<feature>/...` with this CRUD shape:
   - `POST create`
   - `GET findall?limit&page(&all)`

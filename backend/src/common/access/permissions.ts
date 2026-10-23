@@ -14,7 +14,7 @@ import { UserRole } from '@/modules/user/schemas/user.schema';
  * - store:         store, plate auctions and leases
  * - players:       player accounts, wallets, history, deletion requests
  * - social:        crews
- * - notifications: push campaigns (PushAccessGuard narrows this further)
+ * - notifications: push campaigns (DriftGame narrows this per action)
  * - audit:         the shared admin audit log
  */
 export type AdminArea =
@@ -55,6 +55,9 @@ const MATRIX: Record<number, Grants> = {
     store: 'write',
     players: 'read',
     social: 'read',
+    // DriftGame lets DESIGN read the scheduler, monitor, segments, analytics
+    // and guardrails (M07 role matrix); the game narrows it per route.
+    notifications: 'read',
     audit: 'read',
   },
   [UserRole.MARKETING]: { dashboard: 'read', notifications: 'write' },

@@ -1,0 +1,134 @@
+import api from "../../../lib/api";
+import type {
+  CalendarMonth,
+  Campaign,
+  CampaignBody,
+  CampaignSchedule,
+  CapsPreview,
+  CatalogItem,
+  CategoryHealth,
+  Guardrails,
+  KillSwitchState,
+  LintIssue,
+  Monitor,
+  NotifTemplate,
+  Scorecard,
+  Segment,
+  TestDevice,
+  TestSendResult,
+} from "../notif.type";
+
+/** ADM-22…29: the admin proxy to DriftGame's notification admin API (`/admin/notif` → `/v1/admin`). */
+const BASE = "/admin/notif";
+type One<T> = { data: T };
+
+export const fetchCatalog = () => api.get<One<CatalogItem[]>>(`${BASE}/catalog`);
+
+export const lintCopy = (body: {
+  nt: string;
+  title_en: string;
+  body_en: string;
+  cta_en?: string | null;
+  title_ar?: string | null;
+  body_ar?: string | null;
+  vars?: Record<string, string>;
+}) => api.post<One<LintIssue[]>>(`${BASE}/lint`, body);
+
+// Templates + test send (ADM-23)
+export const fetchTemplates = (nt?: string) =>
+  api.get<One<NotifTemplate[]>>(`${BASE}/templates`, { params: nt ? { nt } : {} });
+
+export const createTemplate = (body: {
+  nt: string;
+  variant: string;
+  locale: "en" | "ar";
+  title: string;
+  body: string;
+  cta: string;
+  tone?: string | null;
+}) => api.post<One<NotifTemplate>>(`${BASE}/templates`, body);
+
+export const submitTemplate = (id: string) =>
+  api.post<One<NotifTemplate>>(`${BASE}/templates/${id}/submit`, {});
+
+export const approveTemplate = (id: string, password: string) =>
+  api.post<One<NotifTemplate>>(`${BASE}/templates/${id}/approve`, { password });
+
+export const archiveTemplate = (id: string) =>
+  api.post<One<NotifTemplate>>(`${BASE}/templates/${id}/archive`, {});
+
+export const fetchTestDevices = () => api.get<One<TestDevice[]>>(`${BASE}/test-devices`);
+
+export const addTestDevice = (player_id: string, label: string) =>
+  api.post(`${BASE}/test-devices`, { player_id, label });
+
+export const removeTestDevice = (id: string) => api.delete(`${BASE}/test-devices/${id}`);
+
+export const testSend = (body: {
+  template_id?: string;
+  nt?: string;
+  variant?: string;
+  variables: Record<string, string>;
+  device_ids: string[];
+}) => api.post<One<TestSendResult>>(`${BASE}/test-send`, body);
+
+// Campaigns (ADM-22, 24, 25)
+export const fetchCampaigns = (params: { status?: string; nt?: string; page?: number; limit?: number }) =>
+  api.get<{ data: Campaign[]; total: number }>(`${BASE}/campaigns`, { params });
+
+export const fetchCampaign = (id: string) => api.get<One<Campaign>>(`${BASE}/campaigns/${id}`);
+
+export const createCampaign = (body: CampaignBody) =>
+  api.post<One<Campaign>>(`${BASE}/campaigns`, body);
+
+export const updateCampaign = (id: string, body: CampaignBody) =>
+  api.patch<One<Campaign>>(`${BASE}/campaigns/${id}`, body);
+
+export const submitCampaign = (id: string) =>
+  api.post<One<Campaign>>(`${BASE}/campaigns/${id}/submit`, {});
+
+export const approveCampaign = (id: string, password: string, comment: string | null) =>
+  api.post<One<Campaign>>(`${BASE}/campaigns/${id}/approve`, { password, comment });
+
+export const requestChanges = (id: string, comment: string) =>
+  api.post<One<Campaign>>(`${BASE}/campaigns/${id}/request-changes`, { comment });
+
+export const pauseCampaign = (id: string, reason: string) =>
+  api.post<One<Campaign>>(`${BASE}/campaigns/${id}/pause`, { reason });
+
+export const resumeCampaign = (id: string) =>
+  api.post<One<Campaign>>(`${BASE}/campaigns/${id}/resume`, {});
+
+export const cancelCampaign = (id: string, reason: string) =>
+  api.post<One<Campaign>>(`${BASE}/campaigns/${id}/cancel`, { reason });
+
+export const rescheduleCampaign = (id: string, schedule: CampaignSchedule) =>
+  api.post<One<Campaign>>(`${BASE}/campaigns/${id}/reschedule`, { schedule });
+
+export const fetchCapsPreview = (segment_id: string) =>
+  api.get<One<CapsPreview>>(`${BASE}/campaigns/caps-preview`, { params: { segment_id } });
+
+export const fetchMonitor = () => api.get<One<Monitor>>(`${BASE}/campaigns/running`);
+
+export const fetchSchedule = (month: string) =>
+  api.get<One<CalendarMonth>>(`${BASE}/schedule`, { params: { month } });
+
+// Segments, kill switch, guardrails, analytics (ADM-26…29)
+export const fetchSegments = () => api.get<One<Segment[]>>(`${BASE}/segments`);
+
+export const fetchKillSwitch = () => api.get<One<KillSwitchState>>(`${BASE}/killswitch`);
+
+export const setKillSwitch = (body: {
+  scope: string;
+  enabled: boolean;
+  reason: string;
+  password: string;
+}) => api.post<One<KillSwitchState>>(`${BASE}/killswitch`, body);
+
+export const fetchGuardrails = () => api.get<One<Guardrails>>(`${BASE}/guardrails`);
+
+export const fetchScorecard = (id: string) =>
+  api.get<One<Scorecard>>(`${BASE}/analytics/campaign/${id}`);
+
+export const fetchCategoryHealth = () =>
+  api.get<One<CategoryHealth>>(`${BASE}/analytics/categories`);
