@@ -55,8 +55,8 @@ const MAX_VAR_CHARS = 120;
 
 /** Copy in both languages; Arabic optional in Phase 1. */
 export interface SendCopy {
-  en: { title: string; body: string };
-  ar?: { title: string; body: string } | null;
+  en: { title: string; body: string; cta?: string | null };
+  ar?: { title: string; body: string; cta?: string | null } | null;
   imageUrl?: string | null;
 }
 
@@ -354,6 +354,8 @@ export class NotifSendService implements OnModuleInit {
         deeplink,
       };
       if (req.campaignId) data.campaign_id = req.campaignId;
+      // The in-app card's button (Copy sheet CTA); a display string.
+      if (copy.cta) data.cta = copy.cta;
       if (variant) data.variant = variant;
       outgoing.push({
         id,
@@ -557,15 +559,18 @@ export class NotifSendService implements OnModuleInit {
   }
 
   /** Title/body in the Captain's language; null when a variable is left unfilled. */
-  private async render(
-    req: SendRequest,
-  ): Promise<{ title: string; body: string; imageUrl: string | null } | null> {
+  private async render(req: SendRequest): Promise<{
+    title: string;
+    body: string;
+    cta: string | null;
+    imageUrl: string | null;
+  } | null> {
     let copy = req.copy;
     if (!copy) {
       const item = findNt(req.nt);
       const v = item ? ntVariant(item, req.variant) : null;
       if (!v) return null;
-      copy = { en: { title: v.title, body: v.body } };
+      copy = { en: { title: v.title, body: v.body, cta: v.cta } };
     }
     let text = copy.en;
     if (copy.ar && (await this.langOf(req.userId)) === Language.ARABIC) {
@@ -578,7 +583,12 @@ export class NotifSendService implements OnModuleInit {
     const title = fillVars(text.title, vars);
     const body = fillVars(text.body, vars);
     if (varsIn(title).length || varsIn(body).length) return null;
-    return { title, body, imageUrl: copy.imageUrl ?? null };
+    return {
+      title,
+      body,
+      cta: text.cta ?? null,
+      imageUrl: copy.imageUrl ?? null,
+    };
   }
 
   private async langOf(userId: string): Promise<Language> {

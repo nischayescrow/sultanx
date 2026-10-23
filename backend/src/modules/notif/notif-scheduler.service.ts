@@ -246,10 +246,10 @@ export class NotifSchedulerService implements OnModuleInit {
           vars: c.vars,
           triggerRef: ref,
           copy: {
-            en: { title: copy.title_en, body: copy.body_en },
+            en: { title: copy.title_en, body: copy.body_en, cta: copy.cta_en },
             ar:
               copy.title_ar && copy.body_ar
-                ? { title: copy.title_ar, body: copy.body_ar }
+                ? { title: copy.title_ar, body: copy.body_ar, cta: copy.cta_ar }
                 : null,
             imageUrl: copy.image_url,
           },

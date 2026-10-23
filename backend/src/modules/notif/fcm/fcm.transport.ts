@@ -7,6 +7,7 @@ export const FCM_TRANSPORT = Symbol('FCM_TRANSPORT');
 export const FCM_BATCH_SIZE = 500;
 
 export interface FcmMessage {
+  /** The device's FCM registration id: its Firebase Installation ID (FID). */
   token: string;
   title: string;
   body: string;

@@ -22,7 +22,11 @@ import {
 /** IANA zone name as the device reports it (`Asia/Riyadh`). */
 const TZ_NAME = /^[A-Za-z][A-Za-z0-9_+-]*(\/[A-Za-z0-9_+-]+){0,2}$/;
 
-/** `POST /v1/notif/tokens` (API sheet): register or refresh the device token. */
+/**
+ * `POST /v1/notif/tokens` (API sheet): register or refresh the device token.
+ * `token` is the device's Firebase Installation ID (FID), which the Unity
+ * SDK reports (`FirebaseMessaging.RegistrationReceived`); FCM sends to it.
+ */
 export class RegisterTokenDto {
   @IsString()
   @MinLength(20)
