@@ -39,7 +39,37 @@ export interface RcDailyAlertEvent {
   };
 }
 
-export type ServerAnalyticsEvent = DailyBonusClaimEvent | RcDailyAlertEvent;
+/** EV-023 `achievement_unlock`: achievement tier + Title grant (MF5). */
+export interface AchievementUnlockEvent {
+  name: 'achievement_unlock';
+  userId: string;
+  params: {
+    ach_id: string;
+    /** 1 = Bronze … 5 = Royal. */
+    tier: number;
+    title_id: string;
+  };
+}
+
+/** EV-010 `mission_event`: mission assigned/completed (MF5 sends `completed`). */
+export interface MissionEvent {
+  name: 'mission_event';
+  userId: string;
+  params: {
+    action: 'assigned' | 'completed';
+    mission_id: string;
+    cadence: 'daily' | 'weekly';
+    difficulty: 'e' | 'm' | 'h';
+    /** RC granted (after the Prosperity Index). */
+    rc: number;
+  };
+}
+
+export type ServerAnalyticsEvent =
+  | DailyBonusClaimEvent
+  | RcDailyAlertEvent
+  | AchievementUnlockEvent
+  | MissionEvent;
 
 export type ServerAnalyticsSink = (
   event: ServerAnalyticsEvent & { at: string },

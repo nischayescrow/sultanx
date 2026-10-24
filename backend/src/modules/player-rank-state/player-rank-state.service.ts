@@ -122,6 +122,16 @@ export class PlayerRankStateService {
     return active.seasonId;
   }
 
+  /** One page of a season's rows with highest rank `peakAtLeast` or higher (season-end trail). */
+  async listSeasonPeaks(opts: {
+    seasonId: number;
+    peakAtLeast: PlayerRankNo;
+    afterId?: string;
+    limit: number;
+  }) {
+    return this.stateRepo.findSeasonPeaks(opts);
+  }
+
   /** Reads seasonal state with Redis cache when no projection is requested. */
   async findByUserAndSeason(
     userId: string,

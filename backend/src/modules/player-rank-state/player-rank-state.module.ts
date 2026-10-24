@@ -21,6 +21,10 @@ import { GameDataTrxnModule } from '../game-data-transaction/game-data-transacti
 import { QueueModule } from '../queue/queue.module';
 import { LocalizationModule } from '../localization/localization.module';
 import { GameSettingModule } from '../game-setting/game-setting.module';
+import { RewardGrantModule } from '../reward-grant/reward-grant.module';
+import { RemoteConfigModule } from '../config/config.module';
+import { ClockModule } from '../clock/clock.module';
+import { SeasonTrailService } from './season-trail.service';
 
 @Module({
   imports: [
@@ -37,6 +41,9 @@ import { GameSettingModule } from '../game-setting/game-setting.module';
     GameSettingModule,
     forwardRef(() => RankProgressModule),
     forwardRef(() => UserModule),
+    forwardRef(() => RewardGrantModule),
+    RemoteConfigModule,
+    ClockModule,
   ],
   controllers: [PlayerRankStateController],
   providers: [
@@ -46,6 +53,7 @@ import { GameSettingModule } from '../game-setting/game-setting.module';
     RankMatchSettleService,
     RankDecayService,
     SeasonRankResetService,
+    SeasonTrailService,
   ],
   exports: [
     PlayerRankStateService,
@@ -53,6 +61,7 @@ import { GameSettingModule } from '../game-setting/game-setting.module';
     RankMatchSettleService,
     RankDecayService,
     SeasonRankResetService,
+    SeasonTrailService,
   ],
 })
 export class PlayerRankStateModule {}

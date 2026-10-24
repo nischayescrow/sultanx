@@ -116,6 +116,42 @@ export class PlayerRankStateRepository {
   }
 
   /** Cursor-paginated Sultan X rows eligible for inactivity decay (cron batch). */
+  /**
+   * Rows of a season whose highest rank reached is `peakAtLeast` or higher
+   * (lower PlayerRankNo = higher prestige), in `_id` order for paging.
+   */
+  async findSeasonPeaks(opts: {
+    seasonId: number;
+    peakAtLeast: PlayerRankNo;
+    afterId?: string;
+    limit: number;
+  }): Promise<
+    {
+      _id: Types.ObjectId;
+      userId: Types.ObjectId;
+      peakRankThisSeason: PlayerRankNo;
+    }[]
+  > {
+    const filter: Record<string, unknown> = {
+      seasonId: opts.seasonId,
+      peakRankThisSeason: { $lte: opts.peakAtLeast },
+    };
+    if (opts.afterId) {
+      filter._id = { $gt: new Types.ObjectId(opts.afterId) };
+    }
+    return this.stateModel
+      .find(filter, { userId: 1, peakRankThisSeason: 1 })
+      .sort({ _id: 1 })
+      .limit(opts.limit)
+      .lean<
+        {
+          _id: Types.ObjectId;
+          userId: Types.ObjectId;
+          peakRankThisSeason: PlayerRankNo;
+        }[]
+      >();
+  }
+
   async findDecayCandidates(opts: {
     seasonId: number;
     rank: PlayerRankNo;

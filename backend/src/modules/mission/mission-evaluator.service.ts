@@ -19,6 +19,7 @@ import {
   MissionPopUpItem,
 } from './types/mission-board.type';
 import { computeSeasonMissionWindow } from './mission-window.util';
+import { SR6_MODES } from './mission-board.rules';
 import { Mission } from './schemas/mission.schema';
 import { MongoEntity } from '@/types/common.type';
 import { Language } from '../game-setting/schemas/game-setting.schema';
@@ -171,6 +172,15 @@ export class MissionEvaluatorService {
     isWin: boolean;
     /** A draw keeps the SR6 streak (Mission Machine SR6, decision 2026-10-22). */
     isDraw?: boolean;
+    /**
+     * Mode of the settled match (MF5). When given: Elimination SR5 counts a
+     * top-2 finish (`isTop2`, Mission Machine R5) and SR6 counts Drift Duel
+     * only (R6). Omitted = the legacy rule (SR5 on a win); the settle wiring
+     * comes with G06.
+     */
+    mode?: MissionMode;
+    /** Finished in the top 2 (Elimination SR5, R5). */
+    isTop2?: boolean;
     playMinutes: number;
     driftScore: number;
     topSpeed: number;
@@ -209,13 +219,21 @@ export class MissionEvaluatorService {
       }
 
       case MissionTaskType.SR5: {
-        if (args.isWin) {
+        const counts =
+          args.mode === MissionMode.ELIMINATION && args.isTop2 !== undefined
+            ? args.isTop2
+            : args.isWin;
+        if (counts) {
           count = count + 1;
         }
         break;
       }
 
       case MissionTaskType.SR6: {
+        // Drift Duel only (R6): other modes neither extend nor reset it.
+        if (args.mode !== undefined && !SR6_MODES.has(args.mode)) {
+          break;
+        }
         // Win +1; draw keeps the streak; loss or quit resets it.
         if (args.isWin) {
           stateCount = stateCount + 1;

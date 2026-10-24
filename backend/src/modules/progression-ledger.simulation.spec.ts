@@ -12,6 +12,9 @@ import { RankConfigService } from './rank-config/rank-config.service';
 import { PlayerRankStateService } from './player-rank-state/player-rank-state.service';
 import { PlayerRankService } from './player-rank/player-rank.service';
 import { RankProgressService } from './rank-progress/rank-progress.service';
+import { RankRewardService } from './reward-grant/rank-reward.service';
+
+const RANK_GRANT_ID = '6a1f00000000000000000005';
 import { buildDefaultRankConfigPayload } from './rank-config/defaults/default-rank-config';
 import { PlayerRankNo } from './user/schemas/user.schema';
 import { RankSubTier } from './player-rank-state/schemas/player-rank-state.schema';
@@ -205,29 +208,20 @@ describe('progression ledgers after matches', () => {
             updateState: jest.fn(async (_u, patch) => ({ ...patch, seasonId: 1 })),
           },
         },
-        {
-          provide: PlayerRankService,
-          useValue: {
-            findCatalogByRank: jest.fn().mockResolvedValue({
-              rank: PlayerRankNo.SAQR,
-              rewardId: REWARD_ID,
-            }),
-          },
-        },
         { provide: RankProgressService, useValue: rankProgress },
         {
-          provide: GameDataService,
+          // MF5: the first-ever guarded rank-up item grant (inventory audit id = grant id).
+          provide: RankRewardService,
           useValue: {
-            getGameAndAssetFullDocs: jest.fn().mockResolvedValue([rewardBundle]),
+            grantRankUpItem: jest.fn(async () => {
+              await grantInventoryCredits([{ _id: RANK_GRANT_ID }]);
+              return {
+                grantId: RANK_GRANT_ID,
+                created: true,
+                item: { itemCode: 'NFR-013', status: 'granted' },
+              };
+            }),
           },
-        },
-        {
-          provide: GameDataTrxnService,
-          useValue: { grantInventoryCredits, createAuditOnlyMany: jest.fn() },
-        },
-        {
-          provide: QueueService,
-          useValue: { addJob: jest.fn().mockResolvedValue(undefined) },
         },
       ],
     }).compile();

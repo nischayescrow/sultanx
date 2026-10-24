@@ -173,6 +173,12 @@ describe('GET /config/client', () => {
       level_up_rc: 50,
       base_pay_rc: 10,
       rc_daily_alert: 360,
+      ach_tier_rc: 100,
+      rank_promotion_rc: 200,
+      mission_rc_table: {
+        daily: { easy: 15, medium: 20, hard: 35 },
+        weekly: { easy: 35, medium: 55, hard: 80 },
+      },
     });
   });
 

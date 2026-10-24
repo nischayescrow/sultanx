@@ -3,7 +3,11 @@ import {
   SEASON_CALENDAR_DEFAULTS,
   seasonCalendarSchema,
 } from './season-calendar.schema';
-import { ECONOMY_DEFAULTS, economySchema } from './economy.schema';
+import {
+  ECONOMY_DEFAULTS,
+  economySchema,
+  upgradeStoredEconomy,
+} from './economy.schema';
 
 const S1 = { id: 1, start: '2026-12', months: 1, passes: 1 };
 const RAMADAN = { id: 2, start: '2027-01', months: 2, passes: 2 };
@@ -42,13 +46,43 @@ describe('season_calendar key (B8)', () => {
 });
 
 describe('economy key (M03)', () => {
-  it('defaults: level-up 50 RC, Base pay 10 RC, daily alert 360 RC', () => {
+  it('defaults: level-up 50 RC, Base pay 10 RC, daily alert 360 RC, achievement tier 100, promotion 200, missions 15/20/35 · 35/55/80 (MF5)', () => {
     expect(CONFIG_REGISTRY.economy.schema).toBe(economySchema);
     expect(ECONOMY_DEFAULTS).toEqual({
       level_up_rc: 50,
       base_pay_rc: 10,
       rc_daily_alert: 360,
+      ach_tier_rc: 100,
+      rank_promotion_rc: 200,
+      mission_rc_table: {
+        daily: { easy: 15, medium: 20, hard: 35 },
+        weekly: { easy: 35, medium: 55, hard: 80 },
+      },
     });
+  });
+
+  it('a pre-MF5 stored version reads with the GDD defaults filled (upgradeStored)', () => {
+    const stored = { level_up_rc: 60, base_pay_rc: 10, rc_daily_alert: 360 };
+    const upgraded = upgradeStoredEconomy(stored);
+    expect(economySchema.parse(upgraded)).toEqual({
+      ...ECONOMY_DEFAULTS,
+      level_up_rc: 60,
+    });
+    // A stored MF5 value wins over the default.
+    expect(
+      upgradeStoredEconomy({ ...stored, rank_promotion_rc: 250 }),
+    ).toMatchObject({ rank_promotion_rc: 250, ach_tier_rc: 100 });
+  });
+
+  it.each([
+    { ach_tier_rc: -5 },
+    { rank_promotion_rc: 1.5 },
+    { mission_rc_table: { daily: { easy: 15, medium: 20 }, weekly: ECONOMY_DEFAULTS.mission_rc_table.weekly } },
+    { mission_rc_table: { ...ECONOMY_DEFAULTS.mission_rc_table, monthly: ECONOMY_DEFAULTS.mission_rc_table.daily } },
+  ])('refuses a bad MF5 value %#', (over) => {
+    expect(
+      economySchema.safeParse({ ...ECONOMY_DEFAULTS, ...over }).success,
+    ).toBe(false);
   });
 
   it.each([
