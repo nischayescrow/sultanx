@@ -36,7 +36,10 @@ export class PlayerInventoryController {
     );
   }
 
-  /** Public-style profile view (level, equipped car/theme) for another player. */
+  /**
+   * Public-style profile view (level, equipped car/theme) for another player.
+   * Deprecated (M09): the profile read model is GET /profile/:playerId.
+   */
   @Get('profile/:playerId')
   @HttpCode(HttpStatus.OK)
   findOtherPlayerProfile(

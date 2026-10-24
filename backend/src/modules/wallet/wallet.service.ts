@@ -26,6 +26,7 @@ import { WalletTransactionRepository } from './repositories/wallet-transaction.r
 import { DailyCounterRepository } from './repositories/daily-counter.repository';
 import type { WalletTransaction } from './schemas/wallet-transaction.schema';
 import {
+  FORTUNE_SOURCES,
   LedgerAsset,
   LedgerCappedGrantParams,
   LedgerCappedGrantResult,
@@ -122,6 +123,15 @@ export class WalletService {
   async getBalances(userId: string): Promise<{ data: WalletBalances }> {
     const balances = await this.userService.getWalletBalances(userId);
     return { data: balances };
+  }
+
+  /** Fortune: lifetime RC earned (ECO-03), from the ledger. Public on every profile. */
+  async getFortune(userId: string): Promise<number> {
+    return this.walletTrxnRepo.sumAmount(userId, {
+      asset: LedgerAsset.RC,
+      direction: WalletTrxnDirection.CREDIT,
+      sources: [...FORTUNE_SOURCES],
+    });
   }
 
   async getTransactions(

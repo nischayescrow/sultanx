@@ -477,74 +477,16 @@ export class UserService {
     }
   }
 
-  /** Single-user social/profile card including equipped inventory cosmetics. */
+  /**
+   * Single-user social/profile card including equipped inventory cosmetics.
+   * Same builder as the batch cards (M09: one profile card path).
+   */
   async getUserWithEqpInventory(
     userId: string,
     lang: Language = Language.ENGLISH,
   ): Promise<UserWithEqpInvDocType | null> {
-    try {
-      const NoTitleRes = {
-        20: this.localService.translateByI18('common.NO_TITLE', lang),
-      };
-
-      let findUser: FindByIdFullUserType;
-      try {
-        findUser = await this.findByIdFullDoc(userId, true, lang);
-      } catch (error) {
-        if (error instanceof NotFoundException) {
-          return null;
-        }
-        throw error;
-      }
-
-      const userInventory =
-        await this.playerInvService.findByUserIdMongoDoc(userId);
-
-      const catalogRefs = [
-        userInventory?.eqpTitle != null
-          ? {
-              assetType: AssetType.PLAYER_TITLE,
-              assetId: userInventory.eqpTitle,
-            }
-          : null,
-      ].filter((ref): ref is { assetType: AssetType; assetId: number } =>
-        Boolean(ref),
-      );
-
-      const catalog = await this.assetDataService.fetchAssets(
-        catalogRefs,
-        lang,
-      );
-
-      const assetName = (assetType: AssetType, assetId: number) =>
-        catalog.get(assetRefKey(assetType, assetId))?.assetName ?? '';
-
-      return {
-        id: findUser.playerId,
-        first_name: findUser.firstName,
-        last_name: findUser.lastName,
-        equipped_avatarFrame: userInventory?.eqpAvatarFrame ?? 0,
-        equipped_nameFrame: userInventory?.eqpNameFrame ?? 0,
-        equipped_title:
-          userInventory?.eqpTitle != null
-            ? {
-                [userInventory.eqpTitle]: assetName(
-                  AssetType.PLAYER_TITLE,
-                  userInventory.eqpTitle,
-                ),
-              }
-            : NoTitleRes,
-        rank_text: findUser.rankText,
-        rank_id: findUser.rank,
-        level: findUser.level,
-        picture: findUser.picture,
-        avatar_id: userInventory?.eqpAvatar ?? 0,
-        live_status: findUser.liveStatus,
-      };
-    } catch (error) {
-      console.log(error);
-      throw error;
-    }
+    const cards = await this.getProfilesByMongoUserId([userId], lang);
+    return cards.get(userId) ?? null;
   }
 
   /** Display names for crew directory rows. Skips missing users. */

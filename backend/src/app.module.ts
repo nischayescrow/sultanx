@@ -71,6 +71,7 @@ import { AdminAuditModule } from './modules/admin-audit/admin-audit.module';
 import { RemoteConfigModule } from './modules/config/config.module';
 import { ConfigAdminModule } from './modules/config-admin/config-admin.module';
 import { LobbyPopupModule } from './modules/lobby-popup/lobby-popup.module';
+import { ProfileModule } from './modules/profile/profile.module';
 import { PlaySessionModule } from './modules/play-session/play-session.module';
 import { MatchModule } from './modules/match/match.module';
 import { TelemetryModule } from './modules/telemetry/telemetry.module';
@@ -202,6 +203,7 @@ import { NotifModule } from './modules/notif/notif.module';
     RemoteConfigModule,
     ConfigAdminModule,
     LobbyPopupModule,
+    ProfileModule,
     PlaySessionModule,
     MatchModule,
     TelemetryModule,

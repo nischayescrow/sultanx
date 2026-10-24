@@ -10,6 +10,8 @@ import {
 } from '../schemas/match-players-data.schema';
 import {
   MatchDataPayloadType,
+  ProfileMatchRow,
+  ProfileRoomFilter,
   UserMatchHistoryDocs,
 } from '../types/match-player-data.types';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
@@ -288,38 +290,71 @@ export class MatchPlayerDataRepository {
   }
 
   /**
-   * Settled rows for profile stats in one game mode.
-   * Unsettled join stubs are excluded. dnfReason is returned so a win
-   * requires both position 1 and a completed match.
+   * Settled rows of one game mode for the profile read model (M09), newest
+   * first. `rooms` picks matchmaking or custom rooms (Training never counts);
+   * `from`/`to` bound the match start (season window); `limit` caps the rows.
    */
-  async findUserMatchStats(
+  async findProfileRows(
     userId: string,
-    gameMode: string,
-  ): Promise<MongoEntity<MatchPlayerData>[]> {
+    gameModeId: string,
+    options: {
+      rooms: ProfileRoomFilter;
+      from?: Date;
+      to?: Date;
+      limit?: number;
+    },
+  ): Promise<ProfileMatchRow[]> {
     const userOid = this.toObjectIdOrNull(userId, 'userId');
-    const modeOid = this.toObjectIdOrNull(gameMode, 'gameModeId');
+    const modeOid = this.toObjectIdOrNull(gameModeId, 'gameModeId');
     if (!userOid || !modeOid) {
       return [];
     }
 
-    return this.matchPlayerDataModel.aggregate([
-      { $match: { userId: userOid, settled: true } },
+    const createdAt: Record<string, Date> = {};
+    if (options.from) createdAt.$gte = options.from;
+    if (options.to) createdAt.$lt = options.to;
+
+    return this.matchPlayerDataModel.aggregate<ProfileMatchRow>([
+      {
+        $match: {
+          userId: userOid,
+          settled: true,
+          roomType:
+            options.rooms === 'matchmaking'
+              ? RoomType.ONLINE_ROOM
+              : { $in: [RoomType.CREATED_ROOM, RoomType.JOINED_ROOM] },
+          ...(Object.keys(createdAt).length ? { createdAt } : {}),
+        },
+      },
+      { $sort: { createdAt: -1 } },
       {
         $lookup: {
           from: 'match-history',
           localField: 'matchId',
           foreignField: '_id',
+          pipeline: [
+            { $match: { gameMode: modeOid } },
+            { $project: { _id: 1 } },
+          ],
           as: 'mt',
         },
       },
-      { $unwind: '$mt' },
-      { $match: { 'mt.gameMode': modeOid } },
+      { $match: { 'mt.0': { $exists: true } } },
+      ...(options.limit ? [{ $limit: options.limit }] : []),
       {
         $project: {
-          _id: 1,
-          matchId: '$mt._id',
+          _id: 0,
+          matchId: { $toString: '$matchId' },
+          roomType: 1,
           position: 1,
-          dnfReason: 1,
+          dnfReason: { $ifNull: ['$dnfReason', 0] },
+          driftScore: { $ifNull: ['$driftScore', 0] },
+          longestDriftTime: { $ifNull: ['$longestDriftTime', 0] },
+          topSpeed: { $ifNull: ['$topSpeed', 0] },
+          rankXP: { $ifNull: ['$rankXP', 0] },
+          coins: { $ifNull: ['$coins', 0] },
+          createdAt: 1,
+          updatedAt: 1,
         },
       },
     ]);

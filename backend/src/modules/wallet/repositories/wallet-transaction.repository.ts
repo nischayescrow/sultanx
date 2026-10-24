@@ -107,4 +107,23 @@ export class WalletTransactionRepository {
       .limit(options.limit)
       .lean();
   }
+
+  /** Sum of `amount` over the user's rows of one asset, direction and source set. */
+  async sumAmount(
+    userId: string,
+    options: { asset: LedgerAsset; direction: string; sources: string[] },
+  ): Promise<number> {
+    const [row] = await this.walletTrxnModel.aggregate<{ total: number }>([
+      {
+        $match: {
+          userId: new Types.ObjectId(userId),
+          currency: options.asset,
+          direction: options.direction,
+          source: { $in: options.sources },
+        },
+      },
+      { $group: { _id: null, total: { $sum: '$amount' } } },
+    ]);
+    return row?.total ?? 0;
+  }
 }

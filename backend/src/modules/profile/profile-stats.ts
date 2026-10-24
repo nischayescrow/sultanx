@@ -1,0 +1,190 @@
+import type { ProfileMatchRow } from '../match-player-data/types/match-player-data.types';
+import { DoNotFinishReason } from '../match-player-data/schemas/match-players-data.schema';
+import type {
+  ProfileHistoryRow,
+  ProfileStatsMode,
+  ProfileStatsView,
+} from './types/profile.types';
+
+/** Match History keeps the last 50 matches per player (Stats & History #6). */
+export const HISTORY_LIMIT = 50;
+
+/** Finish positions shown on the Elimination tab (1st shown as WIN). */
+export const ELIMINATION_PLAYERS = 5;
+
+const finished = (row: ProfileMatchRow) =>
+  Number(row.dnfReason ?? 0) === Number(DoNotFinishReason.NONE);
+
+/** A win is 1st place in a finished match (Drift Duel WIN, Elimination 1st). */
+export const isWin = (row: ProfileMatchRow) =>
+  finished(row) && row.position === 1;
+
+const percent = (part: number, whole: number) =>
+  whole > 0 ? Math.round((part / whole) * 100) : 0;
+
+/**
+ * Current win streak from the newest match back. A win adds 1; a loss or a
+ * quit ends it (a draw keeps it, decision 2026-10-22, but settle rows have no
+ * draw flag yet, so every non-win ends it).
+ */
+export function currentStreak(newestFirst: ProfileMatchRow[]): number {
+  let streak = 0;
+  for (const row of newestFirst) {
+    if (!isWin(row)) break;
+    streak += 1;
+  }
+  return streak;
+}
+
+/** Longest run of wins over every match of the mode (All-Time only). */
+export function bestStreak(newestFirst: ProfileMatchRow[]): number {
+  let best = 0;
+  let run = 0;
+  for (let i = newestFirst.length - 1; i >= 0; i -= 1) {
+    run = isWin(newestFirst[i]) ? run + 1 : 0;
+    best = Math.max(best, run);
+  }
+  return best;
+}
+
+/**
+ * Statistics for one ranked mode (Stats & History > Statistics).
+ * `period` = the selected season's matches (or all of them for All-Time);
+ * `all` = every match of the mode, for the live and all-time streaks.
+ * Matches and wins count quits as played, non-won matches; positions count
+ * finished matches only; no loss count is returned (Stats & History #3).
+ */
+export function computeModeStats(
+  mode: ProfileStatsMode,
+  season: number | null,
+  period: ProfileMatchRow[],
+  all: ProfileMatchRow[],
+): ProfileStatsView {
+  const matches = period.length;
+  const wins = period.filter(isWin).length;
+  const done = period.filter(finished);
+
+  let positions: ProfileStatsView['positions'] = null;
+  let top3Rate: number | null = null;
+  if (mode === 'elimination') {
+    positions = Array.from({ length: ELIMINATION_PLAYERS }, (_, i) => ({
+      position: i + 1,
+      count: done.filter((row) => row.position === i + 1).length,
+    }));
+    const placed = positions.reduce((sum, p) => sum + p.count, 0);
+    const top3 = positions.slice(0, 3).reduce((sum, p) => sum + p.count, 0);
+    top3Rate = percent(top3, placed);
+  }
+
+  const longest = period.reduce(
+    (max, row) => Math.max(max, row.longestDriftTime ?? 0),
+    0,
+  );
+
+  return {
+    mode,
+    season,
+    matches,
+    wins,
+    win_rate: percent(wins, matches),
+    top3_rate: top3Rate,
+    positions,
+    streak_current: currentStreak(all),
+    streak_best: bestStreak(all),
+    high_score: period.reduce(
+      (max, row) => Math.max(max, row.driftScore ?? 0),
+      0,
+    ),
+    longest_drift_s: Math.round(longest * 10) / 10,
+  };
+}
+
+/**
+ * One Match History row (Stats & History > Match History, rules #8–9).
+ * Ranked rows carry the signed RXP and the RC earned; Custom Room rows are
+ * FRIENDLY (no RXP/RC); a quit or disconnect is 'Match Abandoned' with the RXP
+ * penalty only.
+ */
+export function toHistoryRow(
+  mode: 'duel' | 'elimination',
+  row: ProfileMatchRow,
+  friendly: boolean,
+): ProfileHistoryRow {
+  const startedAt = new Date(row.createdAt).toISOString();
+  if (!finished(row)) {
+    return {
+      match_id: row.matchId,
+      started_at: startedAt,
+      result: 'abandoned',
+      position: null,
+      players: null,
+      last_place: false,
+      drift_pts: null,
+      longest_s: null,
+      peak_speed: null,
+      rxp: friendly ? null : row.rankXP,
+      rc: null,
+      friendly,
+      session_min: null,
+    };
+  }
+
+  const players = mode === 'duel' ? 2 : ELIMINATION_PLAYERS;
+  const win = row.position === 1;
+  return {
+    match_id: row.matchId,
+    started_at: startedAt,
+    result: win ? 'win' : mode === 'duel' ? 'loss' : 'place',
+    position: row.position,
+    players,
+    last_place: !win && row.position >= players,
+    drift_pts: Math.round(row.driftScore),
+    longest_s: Math.round(row.longestDriftTime),
+    peak_speed: Math.round(row.topSpeed),
+    rxp: friendly ? null : row.rankXP,
+    rc: friendly ? null : Math.round(row.coins),
+    friendly,
+    session_min: null,
+  };
+}
+
+/**
+ * Drift Club session summaries (Match History rule #5): every row of one club
+ * match is one session. Points and RC add up; longest drift and peak speed are
+ * the session best; no RXP (unranked). Newest session first.
+ */
+export function toClubSessions(
+  newestFirst: ProfileMatchRow[],
+  friendly: boolean,
+): ProfileHistoryRow[] {
+  const sessions = new Map<string, ProfileMatchRow[]>();
+  for (const row of newestFirst) {
+    const list = sessions.get(row.matchId) ?? [];
+    list.push(row);
+    sessions.set(row.matchId, list);
+  }
+
+  return [...sessions.entries()].slice(0, HISTORY_LIMIT).map(([id, rows]) => {
+    const start = Math.min(...rows.map((r) => new Date(r.createdAt).getTime()));
+    const end = Math.max(
+      ...rows.map((r) => new Date(r.updatedAt ?? r.createdAt).getTime()),
+    );
+    return {
+      match_id: id,
+      started_at: new Date(start).toISOString(),
+      result: 'session',
+      position: null,
+      players: null,
+      last_place: false,
+      drift_pts: Math.round(rows.reduce((sum, r) => sum + r.driftScore, 0)),
+      longest_s: Math.round(Math.max(...rows.map((r) => r.longestDriftTime))),
+      peak_speed: Math.round(Math.max(...rows.map((r) => r.topSpeed))),
+      rxp: null,
+      rc: friendly
+        ? null
+        : Math.round(rows.reduce((sum, r) => sum + r.coins, 0)),
+      friendly,
+      session_min: Math.max(1, Math.round((end - start) / 60000)),
+    };
+  });
+}
