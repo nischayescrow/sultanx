@@ -12,7 +12,10 @@ import type {
 
 type Row = MongoEntity<DailyClaim>;
 
-/** Test double for DailyClaimRepository: unique (userId, dayKey), CAS complete. */
+/**
+ * Test double for DailyClaimRepository: unique (userId, dayKey), unique
+ * `item.grantKey` (Day 7 exclusives), CAS complete.
+ */
 export class InMemoryDailyClaims {
   rows: Row[] = [];
 
@@ -23,6 +26,15 @@ export class InMemoryDailyClaims {
       (r) => String(r.userId) === data.userId && r.dayKey === data.dayKey,
     );
     if (found) return Promise.resolve({ row: clone(found), inserted: false });
+    const grantKey = data.item?.grantKey;
+    if (grantKey && this.rows.some((r) => r.item?.grantKey === grantKey)) {
+      const item = { ...data.item! };
+      delete item.grantKey;
+      return this.insertPending({
+        ...data,
+        item: { ...item, status: DailyClaimItemStatus.ALREADY_OWNED },
+      });
+    }
     const now = new Date();
     const row: Row = {
       ...clone(data),

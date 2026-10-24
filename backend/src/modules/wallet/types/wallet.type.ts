@@ -68,6 +68,22 @@ export const RC_CREDIT_SOURCES: ReadonlySet<WalletSource> = new Set([
   WalletSource.ADMIN,
 ]);
 
+/**
+ * Fortune (Tycoon #8, ECO-03): lifetime RC earned by playing. RC credits from
+ * these sources count; spending never lowers it. Refunds give back RC that was
+ * spent and admin corrections are not play, so neither counts. `reward` is the
+ * legacy earn source of older rows.
+ */
+export const FORTUNE_SOURCES: ReadonlySet<WalletSource> = new Set([
+  WalletSource.MATCH,
+  WalletSource.MISSION,
+  WalletSource.DAILY_BONUS,
+  WalletSource.CLUB_CHALLENGE,
+  WalletSource.MILESTONE,
+  WalletSource.CUP,
+  WalletSource.REWARD,
+]);
+
 /** RG is bought only (CU-R4): packs, vaults, refunds and admin corrections. */
 export const RG_CREDIT_SOURCES: ReadonlySet<WalletSource> = new Set([
   WalletSource.IAP,

@@ -66,7 +66,7 @@ export class LevelProgressRepository {
   ): Promise<MongoEntity<LevelProgress> | null> {
     const query = this.levelProgressModel
       .findOne({ userId })
-      .sort({ changedAt: -1 });
+      .sort({ changedAt: -1, currentLevel: -1 });
 
     if (projection) {
       query.select(projection);

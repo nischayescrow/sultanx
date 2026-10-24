@@ -24,6 +24,8 @@ export interface UserDocType {
   level_target: number;
   currentBase_XP: number;
   xpFillImage_Percentage: number;
+  /** Level 50 reached (M08): LXP stops, the bar is full, 'Max level'. */
+  is_max_level?: boolean;
   acc_status?: UserAccStatus;
   live_status: UserLiveStatus;
   tutorial_progress: number;

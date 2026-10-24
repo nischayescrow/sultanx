@@ -4,9 +4,6 @@ import { AssetType } from '@/modules/assetData/schemas/assetData.schema';
 /** Permanent catalog item id (Categories: PREFIX-###, kit items CAR-###-K#). */
 export const CATALOG_ITEM_ID = /^[A-Z]{3}-\d{3}(-K\d)?$/;
 
-/** Calendar date `YYYY-MM-DD` (Asia/Riyadh day key). */
-const DAY_KEY = /^\d{4}-\d{2}-\d{2}$/;
-
 /** True when a `YYYY-MM-DD` calendar date is a Monday. */
 export function isMondayKey(dayKey: string): boolean {
   const at = new Date(`${dayKey}T00:00:00Z`);
@@ -30,14 +27,23 @@ const lxpBoostSchema = z.strictObject({
     .max(7 * 86_400),
 });
 
-/** Days 1, 2, 4, 6 are identical every week (DR R3). */
-const fixedDaySchema = z.strictObject({
-  /** Base RC before the Prosperity Index (ledger source DAILY_BONUS). */
-  rc: z.number().int().min(0).max(100_000),
-  lxp_boost: lxpBoostSchema.nullable(),
-});
+/**
+ * Days 1, 2, 4, 6 are identical every week (DR R3). One reward per day (DR
+ * R13): either RC or an LXP boost, never both.
+ */
+const fixedDaySchema = z
+  .strictObject({
+    /** Base RC before the Prosperity Index (ledger source DAILY_BONUS). */
+    rc: z.number().int().min(0).max(100_000),
+    lxp_boost: lxpBoostSchema.nullable(),
+  })
+  .refine(
+    (day) => day.rc > 0 !== (day.lxp_boost !== null),
+    'one reward per day: RC or an LXP boost, not both or neither (DR R13)',
+  );
 
-const rotationItemSchema = z.strictObject({
+/** One Day 3 / Day 7 cosmetic (Daily_Reward Weekly Items; `daily_reward_weeks` key). */
+export const rotationItemSchema = z.strictObject({
   item_id: z.string().regex(CATALOG_ITEM_ID, 'expected PREFIX-###'),
   name: z.strictObject({
     en: z.string().min(1).max(120),
@@ -57,120 +63,49 @@ const rotationItemSchema = z.strictObject({
     .nullable(),
 });
 
-/** Days 3, 5, 7 of one rotation week (DR R4); Day 7 is the exclusive (DR R5). */
-const rotationWeekSchema = z.strictObject({
-  week: z.number().int().min(1),
-  day3: rotationItemSchema,
-  day5: rotationItemSchema,
-  day7: rotationItemSchema,
-});
-
 /**
- * `daily_reward` key: the weekly login calendar (Daily_Reward GDD).
+ * `daily_reward` key: the fixed days of the weekly login calendar
+ * (Daily_Reward GDD). The Day 3 / Day 7 items and the Day 5 rental of each
+ * week are in the `daily_reward_weeks` key (MF4: every week is independent,
+ * no loop).
  *
- * - `days`: the fixed days (RC × Prosperity, LXP boosts).
- * - `rotation_anchor`: the Monday that starts rotation week 1. Rotation week =
- *   whole weeks since the anchor + 1. Null = no rotation yet (Days 3/5/7 locked).
- * - `rotation`: weeks 1..n in order, a free-running loop: after the last
- *   week the rotation starts again at week 1 (DR R12). Not tied to Battle
- *   Pass months.
+ * - `days`: the fixed days (RC × Prosperity, LXP boosts), same every week.
  * - `legacy_bumper`: keeps the shipped client's bumper claim working
  *   (`isBumper=true`). Turn off at the client cutover (P5.7.5).
  */
-export const dailyRewardSchema = z
-  .strictObject({
-    days: z.strictObject({
-      day1: fixedDaySchema,
-      day2: fixedDaySchema,
-      day4: fixedDaySchema,
-      day6: fixedDaySchema,
-    }),
-    rotation_anchor: z
-      .string()
-      .regex(DAY_KEY, 'expected YYYY-MM-DD')
-      .refine(isMondayKey, 'rotation_anchor must be a Monday')
-      .nullable(),
-    rotation: z.array(rotationWeekSchema).max(520),
-    legacy_bumper: z.boolean(),
-  })
-  .superRefine((value, ctx) => {
-    value.rotation.forEach((week, index) => {
-      if (week.week !== index + 1) {
-        ctx.addIssue({
-          code: 'custom',
-          path: ['rotation', index, 'week'],
-          message: `weeks must run 1..n in order (expected ${index + 1})`,
-        });
-      }
-    });
-  });
+export const dailyRewardSchema = z.strictObject({
+  days: z.strictObject({
+    day1: fixedDaySchema,
+    day2: fixedDaySchema,
+    day4: fixedDaySchema,
+    day6: fixedDaySchema,
+  }),
+  legacy_bumper: z.boolean(),
+});
+
+/**
+ * Reads a payload stored before MF4 (with the 8-week loop): the loop fields
+ * moved to `daily_reward_weeks` (migration `mf4DailyRewardWeeks`).
+ */
+export function upgradeStoredDailyReward(stored: unknown): unknown {
+  if (!stored || typeof stored !== 'object') return stored;
+  const rest = { ...(stored as Record<string, unknown>) };
+  delete rest.rotation;
+  delete rest.rotation_anchor;
+  return rest;
+}
 
 export type DailyRewardConfig = z.infer<typeof dailyRewardSchema>;
 export type DailyRotationItem = z.infer<typeof rotationItemSchema>;
 export type DailyLxpBoost = z.infer<typeof lxpBoostSchema>;
 
-function item(item_id: string, en: string): DailyRotationItem {
-  return { item_id, name: { en, ar: null }, asset_ref: null };
-}
-
-/** Daily_Reward GDD: Weekly Calendar + Rotation sheet (weeks 1–8). */
+/** Daily_Reward GDD: Weekly Calendar (fixed days, GDD sync 2026-10-24). */
 export const DAILY_REWARD_DEFAULTS: DailyRewardConfig = {
   days: {
-    day1: { rc: 50, lxp_boost: null },
-    day2: { rc: 0, lxp_boost: { multiplier: 1.5, duration_s: 2 * 3600 } },
-    day4: { rc: 100, lxp_boost: null },
-    day6: { rc: 200, lxp_boost: { multiplier: 2, duration_s: 4 * 3600 } },
+    day1: { rc: 150, lxp_boost: null },
+    day2: { rc: 0, lxp_boost: { multiplier: 2, duration_s: 2 * 3600 } },
+    day4: { rc: 200, lxp_boost: null },
+    day6: { rc: 0, lxp_boost: { multiplier: 2, duration_s: 4 * 3600 } },
   },
-  rotation_anchor: null,
-  rotation: [
-    {
-      week: 1,
-      day3: item('TRL-020', 'Amber Haze Drift Trail'),
-      day5: item('STK-006', 'Desert Set Sticker Pack (×3 Rare)'),
-      day7: item('TRL-021', 'Royal Serpent Gold Drift Trail'),
-    },
-    {
-      week: 2,
-      day3: item('UGL-013', 'Electric Gold Neon Underglow'),
-      day5: item('HRN-006', 'Desert Wind Horn (Animated)'),
-      day7: item('DEC-021', 'Al Buraq Decal (Animated, Legendary)'),
-    },
-    {
-      week: 3,
-      day3: item('TRL-022', 'Royal Blue Drift Trail (tire smoke)'),
-      day5: item('PDC-011', 'Falcon Plate Frame (Animated)'),
-      day7: item('UGL-014', 'Gold Dust Neon Underglow'),
-    },
-    {
-      week: 4,
-      day3: item('DEC-022', 'Sand Dune Decal Pack (×3 Rare)'),
-      day5: item('TRL-023', 'Crimson Flash Drift Trail'),
-      day7: item('PDC-012', 'Sultan Seal Engraved Plate Deco'),
-    },
-    {
-      week: 5,
-      day3: item('TRL-036', 'Night Haze Drift Trail'),
-      day5: item('STK-012', 'Night Set Sticker Pack (×3 Rare)'),
-      day7: item('TRL-037', 'Midnight Gold Drift Trail'),
-    },
-    {
-      week: 6,
-      day3: item('UGL-021', 'Electric Violet Neon Underglow'),
-      day5: item('HRN-008', 'Night Call Horn (Animated)'),
-      day7: item('DEC-033', 'Falcon of the Night Decal (Animated, Legendary)'),
-    },
-    {
-      week: 7,
-      day3: item('TRL-038', 'Silver Smoke Drift Trail (tire smoke)'),
-      day5: item('PDC-018', 'Talon Plate Frame (Animated)'),
-      day7: item('UGL-022', 'Moon Dust Neon Underglow'),
-    },
-    {
-      week: 8,
-      day3: item('DEC-034', 'City Lights Decal Pack (×3 Rare)'),
-      day5: item('TRL-039', 'Indigo Flash Drift Trail'),
-      day7: item('PDC-019', 'Falcon Seal Engraved Plate Deco'),
-    },
-  ],
   legacy_bumper: true,
 };

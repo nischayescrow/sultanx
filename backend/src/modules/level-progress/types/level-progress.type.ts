@@ -12,7 +12,14 @@ export interface LevelProgressDoc {
 
 export interface LevelProgressPopUp {
   current_level: number;
-  assetType: AssetType;
-  assetId: number;
+  /** Set when the item is in the catalog and was granted to inventory. */
+  assetType?: AssetType;
+  assetId?: number;
   amt_text: string;
+  /** Item ID of the level (M08); a `-TBD-` placeholder until named. */
+  item_code?: string;
+  /** Level-up RC credited (after the Prosperity Index). */
+  rc?: number;
+  /** Level 50 reached: LXP stops, 'Max level'. */
+  is_max_level?: boolean;
 }

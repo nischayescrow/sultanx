@@ -1,0 +1,259 @@
+import {
+  ForbiddenException,
+  Inject,
+  Injectable,
+  NotFoundException,
+  forwardRef,
+} from '@nestjs/common';
+import { AssetDataService } from '../assetData/assetData.service';
+import { AssetType } from '../assetData/schemas/assetData.schema';
+import { ClockService } from '../clock/clock.service';
+import { RemoteConfigService } from '../config/config.service';
+import { CrewService } from '../crew/crew.service';
+import { CrewMemberService } from '../crew-member/crew-member.service';
+import { GameSettingService } from '../game-setting/game-setting.service';
+import { GamemodeService } from '../gamemode/gamemode.service';
+import { MatchPlayerDataService } from '../match-player-data/match-player-data.service';
+import type { ProfileMatchRow } from '../match-player-data/types/match-player-data.types';
+import { PlayerInventoryService } from '../player-inventory/player-inventory.service';
+import { PlayerRankStateService } from '../player-rank-state/player-rank-state.service';
+import { levelProgress } from '../playerlevel/level-curve';
+import { UserAccStatus } from '../user/schemas/user.schema';
+import { UserService } from '../user/user.service';
+import { WalletService } from '../wallet/wallet.service';
+import {
+  HISTORY_LIMIT,
+  computeModeStats,
+  toClubSessions,
+  toHistoryRow,
+} from './profile-stats';
+import {
+  PROFILE_MODE_IDENTITY,
+  ProfileHistoryMode,
+  ProfileHistoryView,
+  ProfileStatsMode,
+  ProfileStatsView,
+  ProfileView,
+} from './types/profile.types';
+
+/** SOC-04: unknown, malformed, suspended or deleted ids all read 'Profile unavailable'. */
+export const PROFILE_UNAVAILABLE = 'PROFILE_UNAVAILABLE';
+
+/** Match History is owner-only (Stats & History rule #7). */
+export const HISTORY_OWNER_ONLY = 'HISTORY_OWNER_ONLY';
+
+/**
+ * Profile read model (M09, Player Profile + Stats & History): one shape for the
+ * Mini-Card, own and other profiles, Statistics and Match History. Everything
+ * comes from the server's own records; the client sends only ids and filters.
+ */
+@Injectable()
+export class ProfileService {
+  constructor(
+    @Inject(forwardRef(() => UserService))
+    private readonly users: UserService,
+    @Inject(forwardRef(() => PlayerInventoryService))
+    private readonly inventory: PlayerInventoryService,
+    private readonly assets: AssetDataService,
+    @Inject(forwardRef(() => CrewMemberService))
+    private readonly crewMembers: CrewMemberService,
+    @Inject(forwardRef(() => CrewService))
+    private readonly crews: CrewService,
+    @Inject(forwardRef(() => PlayerRankStateService))
+    private readonly rankState: PlayerRankStateService,
+    @Inject(forwardRef(() => WalletService))
+    private readonly wallet: WalletService,
+    @Inject(forwardRef(() => MatchPlayerDataService))
+    private readonly matches: MatchPlayerDataService,
+    private readonly gameModes: GamemodeService,
+    private readonly gameSettings: GameSettingService,
+    private readonly config: RemoteConfigService,
+    private readonly clock: ClockService,
+  ) {}
+
+  /** Mongo id of an active, visible Captain with this 10-digit Player ID, else SOC-04. */
+  async resolvePlayer(playerId: string): Promise<string> {
+    if (!/^\d{10}$/.test(playerId ?? '')) throw this.unavailable();
+    const found = await this.users.findStatusByPlayerId(playerId);
+    if (!found || found.accStatus !== UserAccStatus.ACTIVE) {
+      throw this.unavailable();
+    }
+    return found.id;
+  }
+
+  /** `GET /profile/:playerId`: the read model; balances only on your own profile. */
+  async getProfile(
+    viewerId: string,
+    playerId: string,
+  ): Promise<{ data: ProfileView }> {
+    const userId = await this.resolvePlayer(playerId);
+    const isSelf = userId === viewerId;
+
+    const [user, inv, lang] = await Promise.all([
+      this.users.findLeanById(userId),
+      this.inventory.findByUserIdMongoDoc(userId).catch(() => null),
+      this.gameSettings.getUserLang(viewerId),
+    ]);
+    if (!user?.playerId) throw this.unavailable();
+
+    const titleId = inv?.eqpTitle ?? null;
+    const [titles, crew, rankView, fortune] = await Promise.all([
+      titleId != null
+        ? this.assets.fetchAssets(
+            [{ assetType: AssetType.PLAYER_TITLE, assetId: titleId }],
+            lang,
+          )
+        : Promise.resolve(null),
+      this.crewOf(userId),
+      this.rankState.getClientViewForUser(userId, viewerId),
+      this.wallet.getFortune(userId),
+    ]);
+
+    const titleName = titles ? [...titles.values()][0]?.assetName : undefined;
+    const rankNo = rankView.player.rank;
+    const rankName = (no: number) =>
+      rankView.ranks.find((r) => Number(r.rank) === no)?.displayName ?? '';
+    // Lower number = higher rank (Sultan X = 1); Sultan X has no next rank.
+    const nextNo = rankView.ranks.some((r) => Number(r.rank) === rankNo - 1)
+      ? rankNo - 1
+      : null;
+    const lvl = levelProgress(user.level, user.totalXp);
+
+    return {
+      data: {
+        player_id: user.playerId,
+        username: user.firstName,
+        is_self: isSelf,
+        character_id: inv?.eqpCharacter ?? null,
+        photo_id: inv?.eqpAvatar ?? 0,
+        photo_frame_id: inv?.eqpAvatarFrame ?? 0,
+        name_frame_id: inv?.eqpNameFrame ?? 0,
+        title:
+          titleId != null
+            ? {
+                id: titleId,
+                name: typeof titleName === 'string' ? titleName : '',
+              }
+            : null,
+        crew,
+        level: {
+          level: lvl.level,
+          level_target: lvl.levelTarget,
+          total_xp: user.totalXp ?? 0,
+          current_base_xp: lvl.currentBaseXp,
+          fill: lvl.fill,
+          is_max_level: lvl.isMaxLevel,
+        },
+        rank: {
+          rank_id: rankNo,
+          name: rankName(rankNo),
+          sub_tier: rankView.player.subTier,
+          next_rank_id: nextNo,
+          next_name: nextNo != null ? rankName(nextNo) : null,
+        },
+        fortune,
+        balances: isSelf
+          ? { rc: user.totalRc ?? 0, rg: user.totalRg ?? 0 }
+          : null,
+        car: {
+          car_id: inv?.eqpCar ?? null,
+          skin_id: inv?.eqpGlobalSkin ?? null,
+        },
+        live_status: user.liveStatus,
+      },
+    };
+  }
+
+  /** `GET /profile/:playerId/stats`: public, read-only, ranked (matchmaking) matches only. */
+  async getStats(
+    playerId: string,
+    mode: ProfileStatsMode,
+    season?: string,
+  ): Promise<{ data: ProfileStatsView }> {
+    const userId = await this.resolvePlayer(playerId);
+    const gameModeId = await this.gameModeId(mode);
+    const seasonId = season && season !== 'all' ? Number(season) : null;
+
+    const all = await this.matches.findProfileRows(userId, gameModeId, {
+      rooms: 'matchmaking',
+    });
+    let period: ProfileMatchRow[] = all;
+    if (seasonId != null) {
+      const calendar = await this.config.getActive('season_calendar');
+      const { start, end } = this.clock.seasonBounds(
+        seasonId,
+        calendar.payload.seasons,
+      );
+      period = all.filter((row) => {
+        const at = new Date(row.createdAt).getTime();
+        return at >= start.getTime() && at < end.getTime();
+      });
+    }
+
+    return { data: computeModeStats(mode, seasonId, period, all) };
+  }
+
+  /** `GET /profile/history`: the caller's own last 50 matches of one mode and source. */
+  async getHistory(
+    userId: string,
+    mode: ProfileHistoryMode,
+    source: 'matchmaking' | 'custom' = 'matchmaking',
+  ): Promise<{ data: ProfileHistoryView }> {
+    const gameModeId = await this.gameModeId(mode);
+    const friendly = source === 'custom';
+
+    if (mode === 'club') {
+      // Club sessions hold several rows each; read enough rows for 50 sessions.
+      const rows = await this.matches.findProfileRows(userId, gameModeId, {
+        rooms: source,
+        limit: HISTORY_LIMIT * 20,
+      });
+      return { data: { mode, source, rows: toClubSessions(rows, friendly) } };
+    }
+
+    const rows = await this.matches.findProfileRows(userId, gameModeId, {
+      rooms: source,
+      limit: HISTORY_LIMIT,
+    });
+    return {
+      data: {
+        mode,
+        source,
+        rows: rows.map((row) => toHistoryRow(mode, row, friendly)),
+      },
+    };
+  }
+
+  /** Legacy routes that took another player's id for history now refuse it (rule #7). */
+  assertOwnHistory(viewerId: string, targetUserId: string): void {
+    if (viewerId !== targetUserId) {
+      throw new ForbiddenException({
+        code: HISTORY_OWNER_ONLY,
+        message: 'Match History is visible to its owner only',
+      });
+    }
+  }
+
+  private async crewOf(userId: string): Promise<ProfileView['crew']> {
+    const member = await this.crewMembers.findByUserId(userId);
+    if (!member?.crewId) return null;
+    const [card] = await this.crews.findCardsByIds([String(member.crewId)]);
+    return card ? { id: card.id, tag: card.tag, name: card.name } : null;
+  }
+
+  private async gameModeId(mode: ProfileHistoryMode): Promise<string> {
+    const doc = await this.gameModes.findByIdentity(
+      PROFILE_MODE_IDENTITY[mode],
+      true,
+      { _id: 1, identity: 1 },
+    );
+    return String(doc._id);
+  }
+
+  private unavailable(): NotFoundException {
+    return new NotFoundException({
+      code: PROFILE_UNAVAILABLE,
+      message: "Profile unavailable · This profile can't be shown to you.",
+    });
+  }
+}

@@ -13,6 +13,7 @@ import { PlayerRankStateModule } from '../player-rank-state/player-rank-state.mo
 import { PlateLeaseModule } from '../plate-lease/plate-lease.module';
 import { AppStatusModule } from '../app-status/app-status.module';
 import { AppStatusTaskService } from './jobs/app-status-task.service';
+import { SeasonTrailTaskService } from './jobs/season-trail-task.service';
 @Module({
   imports: [
     ScheduleModule.forRoot(),
@@ -31,6 +32,7 @@ import { AppStatusTaskService } from './jobs/app-status-task.service';
     UserTaskService,
     RankDecayTaskService,
     AppStatusTaskService,
+    SeasonTrailTaskService,
   ],
   exports: [TasksService],
 })

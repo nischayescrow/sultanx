@@ -145,6 +145,87 @@ describe('MissionEvaluatorService', () => {
       expect(next).toEqual({ count: 0, stateCount: 0 });
     });
 
+    const base = {
+      playMinutes: 0,
+      driftScore: 0,
+      topSpeed: 0,
+      highestSingleDriftScore: 0,
+    };
+
+    it('SR5 Elimination counts a top-2 finish, not only a win (Mission Machine R5, MF5)', () => {
+      const sr5 = {
+        taskType: MissionTaskType.SR5,
+        matchType: MissionMatchType.CUMULATIVE,
+        target: 4,
+      };
+      // 2nd place in a 5-player Elimination lobby.
+      expect(
+        service.applyTaskProgress({
+          ...base,
+          mission: sr5,
+          count: 1,
+          stateCount: 0,
+          isWin: false,
+          mode: MissionMode.ELIMINATION,
+          isTop2: true,
+        }).count,
+      ).toBe(2);
+      // 3rd place: no count.
+      expect(
+        service.applyTaskProgress({
+          ...base,
+          mission: sr5,
+          count: 1,
+          stateCount: 0,
+          isWin: false,
+          mode: MissionMode.ELIMINATION,
+          isTop2: false,
+        }).count,
+      ).toBe(1);
+      // Drift Duel SR5 stays "win n matches".
+      expect(
+        service.applyTaskProgress({
+          ...base,
+          mission: sr5,
+          count: 1,
+          stateCount: 0,
+          isWin: false,
+          mode: MissionMode.DRIFT_DUEL,
+          isTop2: true,
+        }).count,
+      ).toBe(1);
+    });
+
+    it('SR6 counts Drift Duel only: an Elimination match neither extends nor resets the streak (R6, MF5)', () => {
+      const sr6 = {
+        taskType: MissionTaskType.SR6,
+        matchType: MissionMatchType.CUMULATIVE,
+        target: 3,
+      };
+      for (const isWin of [true, false]) {
+        expect(
+          service.applyTaskProgress({
+            ...base,
+            mission: sr6,
+            count: 2,
+            stateCount: 2,
+            isWin,
+            mode: MissionMode.ELIMINATION,
+          }),
+        ).toEqual({ count: 2, stateCount: 2 });
+      }
+      expect(
+        service.applyTaskProgress({
+          ...base,
+          mission: sr6,
+          count: 2,
+          stateCount: 2,
+          isWin: true,
+          mode: MissionMode.DRIFT_DUEL,
+        }),
+      ).toEqual({ count: 3, stateCount: 3 });
+    });
+
     it('SR4 completes when peak reaches target', () => {
       const next = service.applyTaskProgress({
         mission: {

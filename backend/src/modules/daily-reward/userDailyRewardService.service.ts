@@ -238,9 +238,9 @@ export class UserDailyRewardService {
   }
 
   /** LOB-03 calendar (`GET /reward/calendar`). */
-  async getCalendar(user_id: string, week?: number) {
+  async getCalendar(user_id: string) {
     const lang = await this.gameSettService.getUserLang(user_id);
-    return { data: await this.dailyCalendar.calendar(user_id, lang, week) };
+    return { data: await this.dailyCalendar.calendar(user_id, lang) };
   }
 
   /**

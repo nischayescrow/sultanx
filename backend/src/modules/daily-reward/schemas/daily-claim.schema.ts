@@ -13,7 +13,7 @@ export enum DailyClaimItemStatus {
   GRANTED = 'granted',
   /** No legacy catalog row for the item yet; granted by the P6.1 backfill. */
   PENDING_CATALOG = 'pending_catalog',
-  /** Earned on an earlier loop of the rotation; not granted again (M04). */
+  /** The player already earned this item; not granted again (M04, MF4). */
   ALREADY_OWNED = 'already_owned',
 }
 
@@ -79,6 +79,48 @@ export class DailyClaimItem {
     default: DailyClaimItemStatus.PENDING,
   })
   status: DailyClaimItemStatus;
+  /**
+   * Day 7 exclusives only: `daily_exclusive:<userId>:<itemId>`, unique, so
+   * an exclusive is granted to a player at most once (DR R12). Not set when
+   * the item was already owned.
+   */
+  @Prop({ type: String })
+  grantKey?: string;
+}
+
+export enum DailyClaimRentalStatus {
+  /** Recorded; the rental system (M17) grants it (DAILY_RENTAL_GRANTER). */
+  PENDING_RENTAL_SYSTEM = 'pending_rental_system',
+  GRANTED = 'granted',
+}
+
+/** Day 5: a free rental of the week's Thursday drop car (DR R15, MF4). */
+@Schema({ _id: false })
+export class DailyClaimRental {
+  /** Catalog id of the drop car (CAR-###). */
+  @Prop({ type: String, required: true })
+  carId: string;
+
+  @Prop({ type: Number, required: true })
+  minutes: number;
+
+  /** Use before the Monday reset (Asia/Riyadh); the timer starts on first drive. */
+  @Prop({ type: Date, required: true })
+  useBy: Date;
+
+  /** `daily_rental:<userId>:<isoWeek>`: one rental per player per week. */
+  @Prop({ type: String, required: true })
+  grantKey: string;
+
+  @Prop({
+    type: String,
+    enum: DailyClaimRentalStatus,
+    default: DailyClaimRentalStatus.PENDING_RENTAL_SYSTEM,
+  })
+  status: DailyClaimRentalStatus;
+
+  @Prop({ type: String, default: null })
+  rentalId: string | null;
 }
 
 /**
@@ -106,9 +148,13 @@ export class DailyClaim {
   @Prop({ type: Number, required: true, min: 1, max: 7 })
   day: number;
 
-  /** Rotation week (1..n) for Days 3/5/7; null on fixed days or before the anchor. */
+  /** ISO week `YYYY-Www` of `weekKey` (the `daily_reward_weeks` entry key). */
+  @Prop({ type: String, default: null })
+  isoWeek: string | null;
+
+  /** Launch week 1..n of a Day 3/5/7 claim in a Launch week; else null (MF4). */
   @Prop({ type: Number, default: null })
-  rotationWeek: number | null;
+  launchWeek: number | null;
 
   @Prop({ type: String, enum: DailyClaimStatus, required: true })
   status: DailyClaimStatus;
@@ -129,6 +175,9 @@ export class DailyClaim {
   @Prop({ type: DailyClaimItem, default: null })
   item: DailyClaimItem | null;
 
+  @Prop({ type: DailyClaimRental, default: null })
+  rental: DailyClaimRental | null;
+
   createdAt: Date;
   updatedAt: Date;
 }
@@ -144,4 +193,18 @@ DailyClaimSchema.index(
 DailyClaimSchema.index(
   { 'item.status': 1 },
   { name: 'item.status_1', sparse: true },
+);
+/** M17 backfill: Day 5 rentals waiting for the rental system. */
+DailyClaimSchema.index(
+  { 'rental.status': 1 },
+  { name: 'rental.status_1', sparse: true },
+);
+/** A Day 7 exclusive is granted once per player (DR R12, MF4). */
+DailyClaimSchema.index(
+  { 'item.grantKey': 1 },
+  {
+    unique: true,
+    name: 'item.grantKey_1_unique',
+    partialFilterExpression: { 'item.grantKey': { $type: 'string' } },
+  },
 );

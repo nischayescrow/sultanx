@@ -12,6 +12,7 @@ import {
 import { FriendReqService } from '@/modules/friend-req/friend-req.service';
 import { CreateUserDto, UpdateUserDto } from '../dto/create-user.dto';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
+import { LEVEL_CAP, MAX_TOTAL_LXP } from '@/modules/playerlevel/level-curve';
 
 /** Players omit `role`; staff have a role. `$nin` matches a missing field. */
 const NOT_ADMIN_FILTER = { role: { $nin: [...STAFF_ROLES] } };
@@ -396,9 +397,48 @@ export class UserRepository {
       return this.userModel.findById(id);
     }
 
+    // LXP stops at Level 50 (M08 B3): same writes as one pipeline that
+    // clamps totalXp at the cap (never lowers a total already above it).
+    if (($inc.totalXp ?? 0) > 0) {
+      const stage: Record<string, unknown> = {
+        totalXp: UserRepository.cappedXpExpr($inc.totalXp),
+      };
+      for (const [field, by] of Object.entries($inc)) {
+        if (field !== 'totalXp') {
+          stage[field] = { $add: [{ $ifNull: [`$${field}`, 0] }, by] };
+        }
+      }
+      for (const [field, value] of Object.entries($set)) {
+        stage[field] = { $literal: value };
+      }
+      return this.userModel.findByIdAndUpdate(id, [{ $set: stage }], {
+        returnDocument: 'after',
+        updatePipeline: true,
+      });
+    }
+
     return this.userModel.findByIdAndUpdate(id, update, {
       returnDocument: 'after',
     });
+  }
+
+  /** max(old, min(old + delta, cap)): adds LXP up to the Level 50 total. */
+  static cappedXp(old: number, delta: number): number {
+    return Math.max(old, Math.min(old + delta, MAX_TOTAL_LXP));
+  }
+
+  private static cappedXpExpr(delta: number): Record<string, unknown> {
+    return {
+      $let: {
+        vars: { old: { $ifNull: ['$totalXp', 0] } },
+        in: {
+          $max: [
+            '$$old',
+            { $min: [{ $add: ['$$old', delta] }, MAX_TOTAL_LXP] },
+          ],
+        },
+      },
+    };
   }
 
   /**
@@ -462,6 +502,21 @@ export class UserRepository {
     const field = UserRepository.walletField(currency);
     const filter: Record<string, unknown> = { _id: id };
 
+    // LXP credits clamp at the Level 50 total (M08 B3).
+    if (currency === 'LXP' && delta > 0) {
+      const before = await this.userModel.findOneAndUpdate(
+        filter,
+        [{ $set: { totalXp: UserRepository.cappedXpExpr(delta) } }],
+        { returnDocument: 'before', session, updatePipeline: true },
+      );
+      if (!before) return null;
+      const balanceBefore = before.totalXp ?? 0;
+      return {
+        balanceBefore,
+        balanceAfter: UserRepository.cappedXp(balanceBefore, delta),
+      };
+    }
+
     if (delta < 0) {
       filter[field] = { $gte: -delta };
     }
@@ -480,7 +535,7 @@ export class UserRepository {
     return { balanceBefore: balanceAfter - delta, balanceAfter };
   }
 
-  /** Raises level/levelTarget only when the new level is strictly greater. */
+  /** Raises level/levelTarget (+ isMaxLevel) only when the new level is strictly greater. */
   async setLevelIfHigher(
     id: string,
     level: number,
@@ -488,7 +543,7 @@ export class UserRepository {
   ): Promise<UserDocument | null> {
     return this.userModel.findOneAndUpdate(
       { _id: id, level: { $lt: level } },
-      { $set: { level, levelTarget } },
+      { $set: { level, levelTarget, isMaxLevel: level >= LEVEL_CAP } },
       { returnDocument: 'after' },
     );
   }

@@ -104,3 +104,21 @@ export type PlayerBoardDataRes = {
 export type ValidatePlayersBoardDataRes = {
   players: PlayerBoardDataRes[];
 };
+
+/** One settled row for the profile Statistics / Match History read model (M09). */
+export interface ProfileMatchRow {
+  matchId: string;
+  roomType: RoomType;
+  position: number;
+  dnfReason: number;
+  driftScore: number;
+  longestDriftTime: number;
+  topSpeed: number;
+  rankXP: number;
+  coins: number;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+/** Which rooms a profile query reads: matchmaking only, custom rooms only, or both. */
+export type ProfileRoomFilter = 'matchmaking' | 'custom';

@@ -30,7 +30,10 @@ function buildWeekRewards(startYmd: string, weekIndex: number) {
     const day: any = {
       date,
       rewardIds: [`w${weekIndex}-d${i + 1}`],
-      rewardTitleText: { en: `W${weekIndex}D${i + 1}`, ar: `W${weekIndex}D${i + 1}` },
+      rewardTitleText: {
+        en: `W${weekIndex}D${i + 1}`,
+        ar: `W${weekIndex}D${i + 1}`,
+      },
       rewardAmtText: { en: `${(i + 1) * 100}`, ar: `${(i + 1) * 100}` },
     };
     if (i === 6) {
@@ -108,7 +111,9 @@ describe('Daily reward full cycle simulation (7-day weeks + rollover)', () => {
       return structuredClone(doc);
     }),
     findByUserId: jest.fn(async (userId: string) => {
-      const doc = progressStore.find((p) => String(p.userId) === String(userId));
+      const doc = progressStore.find(
+        (p) => String(p.userId) === String(userId),
+      );
       if (!doc) throw new Error('progress not found');
       return structuredClone(doc);
     }),
@@ -274,16 +279,16 @@ describe('Daily reward full cycle simulation (7-day weeks + rollover)', () => {
     // Day after endDate (2026-09-19) → renew should roll 14 days: 20/09 → 03/10
     setNowToRiyadhDay('2026-09-20');
     const before = structuredClone(cycleStore[0]);
-    expect(new Date(before.endDate).toISOString().startsWith('2026-09-19')).toBe(
-      true,
-    );
+    expect(
+      new Date(before.endDate).toISOString().startsWith('2026-09-19'),
+    ).toBe(true);
 
     await rewardProgressService.resetAllUserDailyReward();
 
     const after = cycleStore[0];
-    expect(new Date(after.startDate).toISOString().startsWith('2026-09-20')).toBe(
-      true,
-    );
+    expect(
+      new Date(after.startDate).toISOString().startsWith('2026-09-20'),
+    ).toBe(true);
     expect(new Date(after.endDate).toISOString().startsWith('2026-10-03')).toBe(
       true,
     );

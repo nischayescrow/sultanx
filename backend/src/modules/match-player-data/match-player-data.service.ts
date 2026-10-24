@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ForbiddenException,
   forwardRef,
   Inject,
   Injectable,
@@ -30,6 +31,8 @@ import {
   MatchDataPayloadType,
   MatchScoreboardPlayerDoc,
   MatchScoreboardStatus,
+  ProfileMatchRow,
+  ProfileRoomFilter,
   UserMatchStatsResponse,
 } from './types/match-player-data.types';
 import { removeUndefined } from '@/utils/helperFunctions';
@@ -56,6 +59,7 @@ import {
 import { RankMatchSettleService } from '../player-rank-state/rank-match-settle.service';
 import { reachedFinal3FromPosition } from '../player-rank-state/rank-match-evidence';
 import { effectiveBoardRankXpDelta } from '../player-rank-state/rank-progression.engine';
+import { computeModeStats } from '../profile/profile-stats';
 import { Language } from '../game-setting/schemas/game-setting.schema';
 import { ScoreBoardLabelCopy } from '../score-config/schemas/score-config.schema';
 import { DEFAULT_SCOREBOARD_LABELS } from '../score-config/defaults/default-scoreboard-labels';
@@ -133,6 +137,14 @@ export class MatchPlayerDataService {
 
         if (!findUser) {
           throw new NotFoundException('User not found');
+        }
+
+        // Match History is owner-only (Stats & History #7, M09).
+        if (String(findUser._id) !== callerUserId) {
+          throw new ForbiddenException({
+            code: 'HISTORY_OWNER_ONLY',
+            message: 'Match History is visible to its owner only',
+          });
         }
 
         userId = String(findUser._id);
@@ -1124,7 +1136,29 @@ export class MatchPlayerDataService {
     }
   }
 
-  /** Profile stats: match count, wins, win rate, Eliminate placement histogram. */
+  /** Settled rows of one game mode for the profile read model (M09), newest first. */
+  async findProfileRows(
+    userId: string,
+    gameModeId: string,
+    options: {
+      rooms: ProfileRoomFilter;
+      from?: Date;
+      to?: Date;
+      limit?: number;
+    },
+  ): Promise<ProfileMatchRow[]> {
+    return this.matchPlayerDataRepo.findProfileRows(
+      userId,
+      gameModeId,
+      options,
+    );
+  }
+
+  /**
+   * Legacy profile stats (deprecated; use GET /profile/:playerId/stats). Same
+   * numbers as the M09 read model: ranked (matchmaking) matches of the mode,
+   * through `computeModeStats`. `season` 0 = All-Time.
+   */
   async getUserMatchStats(
     userId: string,
     gameMode: UserStateGameMode = UserStateGameMode.DRIFT_DUAL,
@@ -1132,16 +1166,9 @@ export class MatchPlayerDataService {
     playerId?: string,
   ): Promise<UserMatchStatsResponse> {
     try {
-      let response: UserMatchStatsResponse = {
-        totalMatches: 0,
-        totalWins: 0,
-        winRate: 0,
-        maxGraphHeight: 10,
-        placeDistribution: {},
-      };
-
+      void season;
       const findGameMode = await this.gameModeService.findByIdentity(
-        UserStateGameModes[gameMode] as string,
+        UserStateGameModes[gameMode],
         true,
       );
 
@@ -1155,29 +1182,33 @@ export class MatchPlayerDataService {
         userId = String(findUser._id);
       }
 
-      const findMatchStats = await this.matchPlayerDataRepo.findUserMatchStats(
+      const rows = await this.matchPlayerDataRepo.findProfileRows(
         userId,
         String(findGameMode._id),
+        { rooms: 'matchmaking' },
+      );
+      const isElim = gameMode === UserStateGameMode.ELIMINATE;
+      const stats = computeModeStats(
+        isElim ? 'elimination' : 'duel',
+        null,
+        rows,
+        rows,
       );
 
-      if (!findMatchStats || findMatchStats.length <= 0) {
-        return response;
-      }
+      const response: UserMatchStatsResponse = {
+        totalMatches: stats.matches,
+        totalWins: stats.wins,
+        winRate: stats.matches
+          ? Math.round((stats.wins / stats.matches) * 10000) / 100
+          : 0,
+        maxGraphHeight: 10,
+        placeDistribution: {},
+      };
 
-      response.totalMatches = findMatchStats.length;
-      response.totalWins = findMatchStats.filter(
-        (stat) =>
-          stat.position === 1 && stat.dnfReason === DoNotFinishReason.NONE,
-      ).length;
-
-      response.winRate =
-        Math.round((response.totalWins / response.totalMatches) * 10000) / 100;
-
-      if (gameMode === UserStateGameMode.ELIMINATE) {
-        findMatchStats.forEach((stat) => {
-          response.placeDistribution[stat.position] =
-            (response.placeDistribution[stat.position] || 0) + 1;
-        });
+      if (isElim) {
+        for (const p of stats.positions ?? []) {
+          if (p.count > 0) response.placeDistribution[p.position] = p.count;
+        }
 
         const counts = Object.values(response.placeDistribution);
         const maxCount = counts.length ? Math.max(...counts) : 0;

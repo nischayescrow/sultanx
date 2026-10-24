@@ -27,6 +27,7 @@ const USER_ID_COLLECTIONS = [
   'notif_delivery_events',
   'daily_reward_claims',
   'lxp_boosts',
+  'reward_grants',
 ] as const;
 
 /** Friend requests may store either party as sender/receiver. */

@@ -17,12 +17,35 @@ import {
   seasonCalendarSchema,
 } from './season-calendar.schema';
 import { RANK_DEFAULTS, rankSchema } from './rank.schema';
-import { ECONOMY_DEFAULTS, economySchema } from './economy.schema';
+import {
+  ECONOMY_DEFAULTS,
+  economySchema,
+  upgradeStoredEconomy,
+} from './economy.schema';
+import { ACH_DEFS_DEFAULTS, achDefsSchema } from './ach-defs.schema';
+import {
+  LEVEL_REWARDS_DEFAULTS,
+  levelRewardsSchema,
+} from './level-rewards.schema';
+import {
+  liveMissionPassChange,
+  MISSION_BOARDS_DEFAULTS,
+  missionBoardsSchema,
+} from './mission-boards.schema';
+import {
+  SEASON_TRAILS_DEFAULTS,
+  seasonTrailsSchema,
+} from './season-trails.schema';
 import { AB_DEFAULTS, AbConfig, abSchema } from './ab.schema';
 import {
   DAILY_REWARD_DEFAULTS,
   dailyRewardSchema,
+  upgradeStoredDailyReward,
 } from './daily-reward.schema';
+import {
+  DAILY_REWARD_WEEKS_DEFAULTS,
+  dailyRewardWeeksSchema,
+} from './daily-reward-weeks.schema';
 import {
   VERSION_POLICY_DEFAULTS,
   versionPolicySchema,
@@ -155,8 +178,42 @@ export const CONFIG_REGISTRY = {
     schema: economySchema,
     defaults: ECONOMY_DEFAULTS,
     editors: [UserRole.DESIGN],
+    upgradeStored: upgradeStoredEconomy,
     description:
-      'Economy amounts and alerts: level-up RC, Base pay RC, daily RC alert',
+      'Economy amounts and alerts: level-up RC, Base pay RC, daily RC alert, achievement tier RC, rank promotion RC, mission RC table (ADM-42)',
+  }),
+  ach_defs: defineKey({
+    schema: achDefsSchema,
+    defaults: ACH_DEFS_DEFAULTS,
+    // ADM-46: Design or Admin edits, Ashish reviews; no LEAD approval.
+    editors: [UserRole.DESIGN],
+    description:
+      'Achievements: 7 × 5 tier thresholds, tier titles, counting scope (Achievements R1–R6; MF5)',
+  }),
+  level_rewards: defineKey({
+    schema: levelRewardsSchema,
+    defaults: LEVEL_REWARDS_DEFAULTS,
+    // ADM-49: Design or Admin sets the item per level, Ashish reviews; no LEAD approval.
+    editors: [UserRole.DESIGN],
+    description:
+      'Player Level rewards: one item per level L1–L50 in 5 sets; category, rarity and milestones fixed to the GDD (Level Rewards; ADM-49; M08)',
+  }),
+  mission_boards: defineKey({
+    schema: missionBoardsSchema,
+    defaults: MISSION_BOARDS_DEFAULTS,
+    // ADM-48: Design or Admin edit; the Live Ops manager approves a live pass.
+    editors: [UserRole.DESIGN],
+    approval: (next, current) => liveMissionPassChange(next, current),
+    description:
+      'Mission boards per pass: 56 daily + 24 weekly missions with BPXP per mission; RC from economy (Mission Machine; ADM-48; MF5)',
+  }),
+  season_trails: defineKey({
+    schema: seasonTrailsSchema,
+    defaults: SEASON_TRAILS_DEFAULTS,
+    // Live ops assigns each season's TRL IDs (Rank Rewards Open Item 1).
+    editors: [UserRole.LIVE_OPS],
+    description:
+      'Season-end Drift Trail IDs per season: base + 4 rank tints (Rank Rewards R4; MF5)',
   }),
   ab: defineKey({
     schema: abSchema,
@@ -170,8 +227,17 @@ export const CONFIG_REGISTRY = {
     schema: dailyRewardSchema,
     defaults: DAILY_REWARD_DEFAULTS,
     editors: [UserRole.DESIGN],
+    upgradeStored: upgradeStoredDailyReward,
     description:
-      'Daily Reward calendar: fixed-day RC and LXP boosts, rotation weeks, legacy bumper switch (P5.7)',
+      'Daily Reward fixed days: RC and LXP boosts of Days 1, 2, 4, 6, legacy bumper switch (P5.7)',
+  }),
+  daily_reward_weeks: defineKey({
+    schema: dailyRewardWeeksSchema,
+    defaults: DAILY_REWARD_WEEKS_DEFAULTS,
+    // Live-ops sets each week's items before it starts (DR R4); no approval rule.
+    editors: [UserRole.LIVE_OPS],
+    description:
+      'Daily Reward weekly items: Day 3/5/7 per ISO week, Launch weeks 1–8 used once (DR R4, R12; MF4)',
   }),
   version_policy: defineKey({
     schema: versionPolicySchema,

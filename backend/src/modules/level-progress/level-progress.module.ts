@@ -12,6 +12,7 @@ import { PlayerlevelModule } from '../playerlevel/playerlevel.module';
 import { GameDataTrxnModule } from '../game-data-transaction/game-data-transaction.module';
 import { GameDataModule } from '../gameData/gameData.module';
 import { QueueModule } from '../queue/queue.module';
+import { RewardGrantModule } from '../reward-grant/reward-grant.module';
 
 @Module({
   imports: [
@@ -23,6 +24,7 @@ import { QueueModule } from '../queue/queue.module';
     GameDataModule,
     GameDataTrxnModule,
     QueueModule,
+    forwardRef(() => RewardGrantModule),
   ],
   controllers: [LevelProgressController],
   providers: [LevelProgressService, LevelProgressRepository],

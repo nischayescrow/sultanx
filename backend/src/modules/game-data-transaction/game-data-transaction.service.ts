@@ -20,7 +20,7 @@ import {
   GameDataTrxn,
   GameDataTrxnType,
 } from './schemas/game-data-transaction.schema';
-import { AssetType, CurrencyType } from '../assetData/schemas/assetData.schema';
+import { AssetType } from '../assetData/schemas/assetData.schema';
 import { CarConfigService } from '../car-config/car-config.service';
 import { GameDataService } from '../gameData/gameData.service';
 import { GameDataSource } from '../gameData/schemas/gameData.schema';
@@ -90,11 +90,13 @@ export class GameDataTrxnService {
       await this.applyGrantEffects([createGameDataTrxnDto]);
       return created;
     } catch (error) {
-      await this.gameDataTrxnRepo.deleteById(createdId).catch((rollbackError) => {
-        this.logger.error(
-          `create rollback failed id=${createdId}: ${rollbackError}`,
-        );
-      });
+      await this.gameDataTrxnRepo
+        .deleteById(createdId)
+        .catch((rollbackError) => {
+          this.logger.error(
+            `create rollback failed id=${createdId}: ${rollbackError}`,
+          );
+        });
       this.logger.error(`create failed id=${createdId}: ${error}`);
       throw error;
     }
@@ -182,11 +184,10 @@ export class GameDataTrxnService {
       fieldName: keyof UpdatePlayerInventoryDto,
     ): PlayerAsset[] =>
       (patch[fieldName] as PlayerAsset[] | undefined) ?? [
-        ...((owned[fieldName as string] ?? []) as PlayerAsset[]),
+        ...(owned[fieldName as string] ?? []),
       ];
 
     const carConfigJobs: Promise<unknown>[] = [];
-    let coins = 0;
     let xp = 0;
 
     for (const payload of payloads) {
@@ -230,11 +231,12 @@ export class GameDataTrxnService {
             }),
           );
         }
-      } else if (
-        payload.assetType === AssetType.CURRENCY &&
-        payload.currencyType === CurrencyType.COIN
-      ) {
-        coins += signedQty;
+      } else if (payload.assetType === AssetType.CURRENCY) {
+        // Currency moves only through the ledger (WalletService.grant); a
+        // currency reward row is never written to the user document (M08).
+        this.logger.error(
+          `CURRENCY_OUTSIDE_LEDGER refused user=${userId} type=${payload.currencyType ?? '-'} qty=${signedQty} audit=${payload._id ?? '-'}`,
+        );
       } else if (payload.assetType === AssetType.XP) {
         xp += signedQty;
       }
@@ -247,12 +249,7 @@ export class GameDataTrxnService {
       );
     }
 
-    if (coins !== 0) {
-      writes.push(
-        this.userService.incrementWallet(userId, { totalCoins: coins }),
-      );
-    }
-
+    // Legacy XP rows; totalXp clamps at the Level 50 total (M08 B3).
     if (xp !== 0) {
       writes.push(this.userService.incrementWallet(userId, { totalXp: xp }));
     }
@@ -287,11 +284,10 @@ export class GameDataTrxnService {
     const lockTtlMs = 60_000;
 
     try {
-      const alreadySeeded =
-        await this.gameDataTrxnRepo.existsByUserIdAndSource(
-          userId,
-          GameDataSource.DEFAULT_SYSTEM,
-        );
+      const alreadySeeded = await this.gameDataTrxnRepo.existsByUserIdAndSource(
+        userId,
+        GameDataSource.DEFAULT_SYSTEM,
+      );
 
       if (alreadySeeded) {
         this.logger.log(

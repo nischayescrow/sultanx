@@ -103,7 +103,7 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
     findByUserId: jest.fn().mockResolvedValue([]),
     getWinStreakForGameMode: jest.fn().mockResolvedValue(0),
     isFirstMatchOfDayForGameMode: jest.fn().mockResolvedValue(true),
-    findUserMatchStats: jest.fn().mockResolvedValue([]),
+    findProfileRows: jest.fn().mockResolvedValue([]),
   };
 
   const matchHistoryService = {
@@ -1627,8 +1627,8 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
   });
 
   describe('getUserMatchStats', () => {
-    it('counts a win only when position is 1 and the match was completed', async () => {
-      matchPlayerDataRepo.findUserMatchStats.mockResolvedValueOnce([
+    it('counts a win only when position is 1 and the match was completed (ranked rows, M09 calculator)', async () => {
+      matchPlayerDataRepo.findProfileRows.mockResolvedValueOnce([
         { position: 1, dnfReason: 0 },
         { position: 1, dnfReason: 2 },
         { position: 2, dnfReason: 0 },
@@ -1639,9 +1639,10 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
         UserStateGameMode.DRIFT_DUAL,
       );
 
-      expect(matchPlayerDataRepo.findUserMatchStats).toHaveBeenCalledWith(
+      expect(matchPlayerDataRepo.findProfileRows).toHaveBeenCalledWith(
         USER_ID,
         GAME_MODE_ID,
+        { rooms: 'matchmaking' },
       );
       expect(res.totalMatches).toBe(3);
       expect(res.totalWins).toBe(1);

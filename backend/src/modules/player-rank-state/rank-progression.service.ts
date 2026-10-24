@@ -1,19 +1,11 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
-import { Types } from 'mongoose';
+import { forwardRef, Inject, Injectable } from '@nestjs/common';
 import { RankConfigService } from '../rank-config/rank-config.service';
 import { RankConfigConstants } from '../rank-config/types/rank-config.types';
 import { PlayerRankStateService } from './player-rank-state.service';
-import { PlayerRankService } from '../player-rank/player-rank.service';
 import { RankProgressService } from '../rank-progress/rank-progress.service';
-import { GameDataService } from '../gameData/gameData.service';
-import { GameDataTrxnService } from '../game-data-transaction/game-data-transaction.service';
-import { QueueService } from '../queue/queue.service';
-import { JobName, QueueName } from '../queue/queue.constants';
-import { GameDataSource } from '../gameData/schemas/gameData.schema';
-import { GetGameAssetFullDataType } from '../gameData/types/gameData.type';
-import { GameDataTrxnCreatePayload } from '../game-data-transaction/dto/game-data-transaction.dto';
-import { GameDataTrxnType } from '../game-data-transaction/schemas/game-data-transaction.schema';
 import { PlayerRankNo } from '../user/schemas/user.schema';
+import { RankRewardService } from '../reward-grant/rank-reward.service';
+import { RewardGrantItemStatus } from '../reward-grant/schemas/reward-grant.schema';
 import {
   applyRankXpDelta,
   ApplyRankXpOptions,
@@ -50,11 +42,9 @@ export class RankProgressionService {
   constructor(
     private readonly rankConfigService: RankConfigService,
     private readonly playerRankStateService: PlayerRankStateService,
-    private readonly playerRankService: PlayerRankService,
     private readonly rankProgressService: RankProgressService,
-    private readonly gameDataService: GameDataService,
-    private readonly gameDataTrxnService: GameDataTrxnService,
-    private readonly queueService: QueueService,
+    @Inject(forwardRef(() => RankRewardService))
+    private readonly rankRewards: RankRewardService,
   ) {}
 
   /**
@@ -99,7 +89,7 @@ export class RankProgressionService {
 
   /**
    * Load active config + user seasonal state (unless shared), apply RankXP delta, persist ladder.
-   * Then grant catalog rewards for new-peak FULL_RANK_PROMOTE and write rank-progress audits.
+   * Then grant the first-ever rank-up item for new-peak FULL_RANK_PROMOTE and write rank-progress audits.
    * Clears lastDecayAt when the match touches lastRankedMatchAt (player is active again).
    */
   async applyToUser(
@@ -126,12 +116,7 @@ export class RankProgressionService {
       currentState ??
       (await this.playerRankStateService.ensureForUser(userId, sid));
     const previous = this.toSnapshot(currentDoc);
-    const result = applyRankXpDelta(
-      previous,
-      rankXpDelta,
-      config,
-      xpOptions,
-    );
+    const result = applyRankXpDelta(previous, rankXpDelta, config, xpOptions);
 
     const persisted = await this.playerRankStateService.updateState(
       userId,
@@ -176,10 +161,7 @@ export class RankProgressionService {
    */
   fullRankPromotes(
     events: RankProgressionEvent[],
-  ): Extract<
-    RankProgressionEvent,
-    { type: 'FULL_RANK_PROMOTE' }
-  >[] {
+  ): Extract<RankProgressionEvent, { type: 'FULL_RANK_PROMOTE' }>[] {
     return events.filter(
       (e): e is Extract<RankProgressionEvent, { type: 'FULL_RANK_PROMOTE' }> =>
         e.type === 'FULL_RANK_PROMOTE',
@@ -187,9 +169,13 @@ export class RankProgressionService {
   }
 
   /**
-   * Grants player-rank catalog rewards for new seasonal peak full promotes,
-   * writes rank-progress audit rows, credits inventory via GameDataTrxn, and enqueues queue jobs.
-   * Returns the list of ranks that actually received a reward this apply.
+   * Rank-up items for new seasonal peak full promotes, granted on the first
+   * promotion ever to that rank only (Rank Rewards R1, MF5 guard: a re-climb
+   * in a later season gets no second item), then the rank-progress audits.
+   * Promotion RC (R3) is not paid here: the settle trigger is G01 (paused),
+   * which calls `RankRewardService.onFullRankPromotion`.
+   * Returns the ranks whose item was granted (or recorded for the catalog
+   * backfill) by this apply.
    */
   private async grantAndAudit(
     userId: string,
@@ -205,32 +191,24 @@ export class RankProgressionService {
       events,
     );
     const gameDataTrnxIdByToRank = new Map<PlayerRankNo, string>();
-    const trxns: GameDataTrxnCreatePayload[] = [];
+    const granted: PlayerRankNo[] = [];
 
-    if (promotes.length) {
-      const catalogs = await Promise.all(
-        promotes.map((p) =>
-          this.playerRankService.findCatalogByRank(p.toRank, {
-            rewardId: 1,
-            rank: 1,
-          }),
-        ),
+    for (const promote of promotes) {
+      const item = await this.rankRewards.grantRankUpItem(
+        userId,
+        promote.toRank,
+        { seasonId, matchId },
       );
-      const rewardIds = catalogs.map((doc, i) => {
-        if (!doc?.rewardId) {
-          throw new NotFoundException(
-            `Rank ${promotes[i].toRank} reward not found`,
-          );
+      const status = item.item?.status;
+      if (
+        item.created &&
+        (status === RewardGrantItemStatus.GRANTED ||
+          status === RewardGrantItemStatus.PENDING_CATALOG)
+      ) {
+        granted.push(promote.toRank);
+        if (status === RewardGrantItemStatus.GRANTED) {
+          gameDataTrnxIdByToRank.set(promote.toRank, item.grantId);
         }
-        return String(doc.rewardId);
-      });
-      const rewards =
-        await this.gameDataService.getGameAndAssetFullDocs(rewardIds);
-
-      for (let i = 0; i < promotes.length; i++) {
-        const trxnId = new Types.ObjectId();
-        gameDataTrnxIdByToRank.set(promotes[i].toRank, String(trxnId));
-        trxns.push(this.toRewardTrxn(userId, String(trxnId), rewards[i]));
       }
     }
 
@@ -243,94 +221,9 @@ export class RankProgressionService {
       gameDataTrnxIdByToRank,
     });
 
-    if (progressDocs.length || trxns.length) {
-      await Promise.all([
-        progressDocs.length
-          ? this.rankProgressService.createMany(progressDocs)
-          : Promise.resolve(),
-        trxns.length
-          ? this.gameDataTrxnService.grantInventoryCredits(trxns)
-          : Promise.resolve(),
-      ]);
+    if (progressDocs.length) {
+      await this.rankProgressService.createMany(progressDocs);
     }
-
-    await this.enqueueRankRewardTrxns(userId, trxns, matchId);
-    return promotes.map((p) => p.toRank);
-  }
-
-  /**
-   * Builds a CREDIT GameDataTrxn payload from a catalog reward's game+asset docs.
-   * Source is REWARD_SYSTEM so inventory/ledger treat it as a rank unlock grant.
-   */
-  private toRewardTrxn(
-    userId: string,
-    trxnId: string,
-    getData: GetGameAssetFullDataType,
-  ): GameDataTrxnCreatePayload {
-    const payload: GameDataTrxnCreatePayload = {
-      _id: trxnId,
-      userId,
-      source: GameDataSource.REWARD_SYSTEM,
-      assetName: getData.assetData.assetName,
-      assetType: getData.assetData.assetType,
-      assetId: getData.assetData.assetId,
-      assetDescription:
-        getData.assetData.description !== null
-          ? getData.assetData.description
-          : undefined,
-      quantity: getData.gameData.quantity,
-      transactionType: GameDataTrxnType.CREDIT,
-      isConsumable: getData.gameData.isConsumable,
-      isTradable: getData.gameData.isTradable,
-      expiresAt: getData.gameData.expiresAt,
-    };
-
-    if (getData.assetData.currencyType !== undefined) {
-      payload.currencyType = getData.assetData.currencyType;
-    }
-    if (getData.assetData.rarity !== undefined) {
-      payload.rarity = getData.assetData.rarity;
-    }
-
-    return payload;
-  }
-
-  /**
-   * Enqueues CREATE_ASSET_TRXNS for rank reward credits (idempotent jobId).
-   * On duplicate-job errors, no-ops; on other failures, falls back to audit-only insert.
-   */
-  private async enqueueRankRewardTrxns(
-    userId: string,
-    trxns: GameDataTrxnCreatePayload[],
-    matchId?: string,
-  ): Promise<void> {
-    if (!trxns.length) return;
-
-    const jobId = `rank-rewards-${userId}-${matchId ?? trxns[0]?._id}-${trxns.length}`;
-
-    try {
-      await this.queueService.addJob(
-        QueueName.GAME_DATA_TRXN,
-        JobName.CREATE_ASSET_TRXNS,
-        { userId, trxns },
-        {
-          jobId,
-          attempts: 3,
-          backoff: { type: 'exponential', delay: 1000 },
-          removeOnComplete: 100,
-          removeOnFail: 50,
-        },
-      );
-    } catch (error) {
-      const msg = String((error as Error)?.message ?? error).toLowerCase();
-      if (msg.includes('already') || msg.includes('exists')) {
-        return;
-      }
-      console.error(
-        'enqueueRankRewardTrxns failed, inserting audit trxns inline',
-        error,
-      );
-      await this.gameDataTrxnService.createAuditOnlyMany(trxns);
-    }
+    return granted;
   }
 }
