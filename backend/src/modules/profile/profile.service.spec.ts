@@ -20,7 +20,7 @@ describe('ProfileService (M09 read model)', () => {
   const gameModes = { findByIdentity: jest.fn() };
   const gameSettings = { getUserLang: jest.fn() };
   const config = { getActive: jest.fn() };
-  const clock = { seasonBounds: jest.fn() };
+  const clock = { seasonBounds: jest.fn(), seasonIndex: jest.fn() };
 
   let service: ProfileService;
 
@@ -188,6 +188,46 @@ describe('ProfileService (M09 read model)', () => {
       matches: 2,
       high_score: 900,
     });
+  });
+
+  it('stats list the seasons played: the current one first, then past seasons with a ranked match (SOC-06d)', async () => {
+    const s1 = {
+      position: 1,
+      dnfReason: 0,
+      driftScore: 1,
+      longestDriftTime: 1,
+      createdAt: new Date('2026-12-05T00:00:00Z'),
+    };
+    const s3 = {
+      position: 2,
+      dnfReason: 0,
+      driftScore: 1,
+      longestDriftTime: 1,
+      createdAt: new Date('2027-04-05T00:00:00Z'),
+    };
+    matches.findProfileRows
+      .mockResolvedValueOnce([s3])
+      .mockResolvedValueOnce([s1]);
+    config.getActive.mockResolvedValue({ payload: { seasons: [] } });
+    clock.seasonIndex.mockImplementation((_s: unknown, at?: Date) =>
+      !at ? 4 : at.getUTCFullYear() === 2026 ? 1 : 3,
+    );
+    const { data } = await service.getStats('3170582941', 'duel', 'all');
+    expect(data.seasons).toEqual([
+      { season_id: 4, name: null, current: true },
+      { season_id: 3, name: null, current: false },
+      { season_id: 1, name: null, current: false },
+    ]);
+  });
+
+  it('before Season 1 the list is empty (All-Time only)', async () => {
+    matches.findProfileRows.mockResolvedValue([
+      { position: 1, dnfReason: 0, createdAt: new Date() },
+    ]);
+    config.getActive.mockResolvedValue({ payload: { seasons: [] } });
+    clock.seasonIndex.mockReturnValue(0);
+    const { data } = await service.getStats('3170582941', 'elimination');
+    expect(data.seasons).toEqual([]);
   });
 
   it('history reads only the caller and caps at 50', async () => {

@@ -63,6 +63,11 @@ export type ProfileStatsView = {
   high_score: number;
   /** Seconds, one decimal. */
   longest_drift_s: number;
+  /**
+   * SOC-06d season list: the current season, then the past seasons this Captain played a ranked match in, newest
+   * first (`season_calendar` ids). `name` stays null until season names are decided (shown as SEASON [N]).
+   */
+  seasons?: { season_id: number; name: string | null; current: boolean }[];
 };
 
 export type ProfileHistoryRow = {

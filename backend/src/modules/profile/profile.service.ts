@@ -171,26 +171,52 @@ export class ProfileService {
     season?: string,
   ): Promise<{ data: ProfileStatsView }> {
     const userId = await this.resolvePlayer(playerId);
-    const gameModeId = await this.gameModeId(mode);
+    const other: ProfileStatsMode = mode === 'duel' ? 'elimination' : 'duel';
+    const [gameModeId, otherModeId, calendar] = await Promise.all([
+      this.gameModeId(mode),
+      this.gameModeId(other),
+      this.config.getActive('season_calendar'),
+    ]);
     const seasonId = season && season !== 'all' ? Number(season) : null;
+    const seasons = calendar.payload.seasons;
 
-    const all = await this.matches.findProfileRows(userId, gameModeId, {
-      rooms: 'matchmaking',
-    });
+    const [all, otherRows] = await Promise.all([
+      this.matches.findProfileRows(userId, gameModeId, {
+        rooms: 'matchmaking',
+      }),
+      this.matches.findProfileRows(userId, otherModeId, {
+        rooms: 'matchmaking',
+      }),
+    ]);
     let period: ProfileMatchRow[] = all;
     if (seasonId != null) {
-      const calendar = await this.config.getActive('season_calendar');
-      const { start, end } = this.clock.seasonBounds(
-        seasonId,
-        calendar.payload.seasons,
-      );
+      const { start, end } = this.clock.seasonBounds(seasonId, seasons);
       period = all.filter((row) => {
         const at = new Date(row.createdAt).getTime();
         return at >= start.getTime() && at < end.getTime();
       });
     }
 
-    return { data: computeModeStats(mode, seasonId, period, all) };
+    // SOC-06d season list: the current season, then every past season with a ranked match (either mode), newest first
+    const current = this.clock.seasonIndex(seasons);
+    const played = new Set<number>(current > 0 ? [current] : []);
+    for (const row of [...all, ...otherRows]) {
+      const id = this.clock.seasonIndex(seasons, new Date(row.createdAt));
+      if (id > 0 && id <= current) played.add(id);
+    }
+
+    return {
+      data: {
+        ...computeModeStats(mode, seasonId, period, all),
+        seasons: [...played]
+          .sort((a, b) => b - a)
+          .map((id) => ({
+            season_id: id,
+            name: null,
+            current: id === current,
+          })),
+      },
+    };
   }
 
   /** `GET /profile/history`: the caller's own last 50 matches of one mode and source. */
