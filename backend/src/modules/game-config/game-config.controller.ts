@@ -9,6 +9,7 @@ import {
   ParseIntPipe,
   Patch,
   Post,
+  Query,
   Req,
 } from '@nestjs/common';
 import type { Request } from 'express';
@@ -92,6 +93,15 @@ export class GameConfigController {
   @HttpCode(HttpStatus.OK)
   async prosperityNextStart() {
     return { data: await this.gameConfig.prosperityNextStart() };
+  }
+
+  /** ADM-44 week list (game `GET /reward/admin/weeks`): 1–52 weeks, default 12. */
+  @Get('daily-reward/weeks')
+  @HttpCode(HttpStatus.OK)
+  dailyRewardWeeks(@Req() req: Request, @Query('count') count?: string) {
+    const n = Number(count ?? 12);
+    const weeks = Number.isInteger(n) && n >= 1 && n <= 52 ? n : 12;
+    return this.gameConfig.dailyRewardWeeks(weeks, callOf(req));
   }
 
   @Get(':key')

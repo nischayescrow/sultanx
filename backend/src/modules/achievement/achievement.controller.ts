@@ -2,20 +2,12 @@ import {
   BadRequestException,
   Controller,
   Get,
-  Post,
-  Body,
-  Patch,
   Param,
-  Delete,
   HttpCode,
   HttpStatus,
   Query,
 } from '@nestjs/common';
 import { AchievementService } from './achievement.service';
-import {
-  CreateAchievementDto,
-  UpdateAchievementDto,
-} from './dto/achievement.dto';
 import { isObjectIdOrHexString } from 'mongoose';
 import { RequirePermission } from '@/common/access/access.decorators';
 
@@ -25,6 +17,11 @@ const assertValidId = (id: string) => {
   }
 };
 
+/**
+ * Legacy achievement catalog, read only. Tiers, thresholds and titles are the
+ * DriftGame `ach_defs` key (MF5), edited on ADM-46 through the game config
+ * API; the create/update/delete routes are retired.
+ */
 @RequirePermission('progression')
 @Controller('admin/achievement')
 export class AchievementController {
@@ -49,28 +46,5 @@ export class AchievementController {
     }
 
     return this.achievementService.search(text, limit, page);
-  }
-
-  @Post('create')
-  @HttpCode(HttpStatus.CREATED)
-  create(@Body() createAchievementDto: CreateAchievementDto) {
-    return this.achievementService.create(createAchievementDto);
-  }
-
-  @Patch('update/:id')
-  @HttpCode(HttpStatus.OK)
-  updateById(
-    @Param('id') id: string,
-    @Body() updateAchievementDto: UpdateAchievementDto,
-  ) {
-    assertValidId(id);
-    return this.achievementService.updateById(id.trim(), updateAchievementDto);
-  }
-
-  @Delete('delete/:id')
-  @HttpCode(HttpStatus.OK)
-  disableById(@Param('id') id: string) {
-    assertValidId(id);
-    return this.achievementService.deleteById(id.trim());
   }
 }

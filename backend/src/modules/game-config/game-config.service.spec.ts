@@ -143,6 +143,14 @@ describe('GameConfigService (admin → DriftGame T35)', () => {
     });
   });
 
+  it('reads the ADM-44 week list from the game with the caller token', async () => {
+    const { service, get } = setup();
+    get.mockResolvedValueOnce({ data: [{ iso_week: '2026-W44', source: 'none' }] });
+    const res = await service.dailyRewardWeeks(12, call);
+    expect(get).toHaveBeenCalledWith('/reward/admin/weeks?count=12', AUTH);
+    expect(res.data[0]).toMatchObject({ iso_week: '2026-W44', source: 'none' });
+  });
+
   it('reads the next season start from the game client config', async () => {
     const { service } = setup();
     await expect(service.prosperityNextStart()).resolves.toBe(

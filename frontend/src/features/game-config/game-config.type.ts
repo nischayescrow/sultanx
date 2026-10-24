@@ -145,11 +145,50 @@ export type SeasonDef = {
 
 export type SeasonCalendarConfig = { seasons: SeasonDef[] };
 
+/** Mission RC by difficulty for one cadence (Mission Machine › RC Rewards). */
+export type DifficultyRc = { easy: number; medium: number; hard: number };
+
 /** `economy` key (ADM-42). */
 export type EconomyConfig = {
   level_up_rc: number;
   base_pay_rc: number;
   rc_daily_alert: number;
+  /** RC with every achievement tier (Achievements R2; MF5). */
+  ach_tier_rc: number;
+  /** RC per full-rank promotion, every season (Rank Rewards R3; MF5). */
+  rank_promotion_rc: number;
+  /** Daily 15/20/35, weekly 35/55/80 (MF5). */
+  mission_rc_table: { daily: DifficultyRc; weekly: DifficultyRc };
+};
+
+/** One lifetime achievement (ADM-46, `ach_defs` key). */
+export type AchDef = {
+  id: string;
+  task_key: string;
+  mode: "drift_duel" | "elimination" | "drift_club";
+  /** Bronze, Silver, Gold, Platinum, Royal; rising. */
+  thresholds: number[];
+  /** Player Title per tier, Bronze → Royal (GDD-owned). */
+  titles: string[];
+};
+
+/** `ach_defs` key (ADM-46, MF5). The counting scope is fixed by the GDD. */
+export type AchDefsConfig = {
+  counting_scope: {
+    rooms: "auto_rooms";
+    drift_club_public_rooms: true;
+    custom_rooms: false;
+    modes: string[];
+  };
+  achievements: AchDef[];
+};
+
+export const TRAIL_TINTS = ["saqr", "fursan", "ameer", "malik", "sultan_x"] as const;
+export type TrailTint = (typeof TRAIL_TINTS)[number];
+
+/** `season_trails` key (ADM-41 trail IDs, MF5): one TRL-### per tint per season. */
+export type SeasonTrailsConfig = {
+  seasons: { season_id: number; trails: Record<TrailTint, string> }[];
 };
 
 /** `maintenance` key (ADM-08). */
@@ -186,18 +225,44 @@ export type DailyRotationItem = {
   asset_ref: { asset_type: string; asset_id: number } | null;
 };
 
-export type DailyRotationWeek = {
-  week: number;
+/** Day 5: a free rental of the week's Thursday drop car (DR R15); `car_id` null = not set yet. */
+export type DailyRental = { car_id: string | null; minutes: number };
+
+/** One reward per day (DR R13): Day 3 cosmetic, Day 5 drop-car rental, Day 7 exclusive (DR R5). */
+export type DailyWeekItems = {
   day3: DailyRotationItem;
-  day5: DailyRotationItem;
+  day5: DailyRental;
   day7: DailyRotationItem;
 };
 
+/** `daily_reward` key (DESIGN): the fixed days only since MF4. */
 export type DailyRewardConfig = {
   days: { day1: FixedDay; day2: FixedDay; day4: FixedDay; day6: FixedDay };
-  rotation_anchor: string | null;
-  rotation: DailyRotationWeek[];
   legacy_bumper: boolean;
+};
+
+/**
+ * `daily_reward_weeks` key (LIVE_OPS, MF4): every Mon–Sun week stands alone.
+ * Launch weeks are used once from `launch_start`; after that each ISO week
+ * has its own entry, set before it starts; no entry = fixed days only.
+ */
+export type DailyRewardWeeksConfig = {
+  launch_start: string | null;
+  launch_weeks: (DailyWeekItems & { week: number })[];
+  weeks: (DailyWeekItems & { iso_week: string })[];
+};
+
+/** One row of the game's ADM-44 week list (`GET /reward/admin/weeks`). */
+export type DailyWeekRow = {
+  iso_week: string;
+  week_start: string;
+  current: boolean;
+  source: "launch" | "live_ops" | "none";
+  launch_week: number | null;
+  day3: { item_id: string; name: string } | null;
+  day5: { car_id: string | null; minutes: number } | null;
+  day7: { item_id: string; name: string } | null;
+  warning: string | null;
 };
 
 /** What a Lobby popup's button opens (ADM-07 "Target"). */
@@ -227,4 +292,25 @@ export type PopupItem = {
 export type PopupsConfig = {
   max_per_session: number;
   items: PopupItem[];
+};
+
+/** One mission of a pass board (ADM-48, `mission_boards` key). */
+export type MissionDef = {
+  id: string;
+  type: "daily" | "weekly";
+  /** Weekly: week of the season; daily: day of the season. */
+  index: number;
+  task_type: "SR1" | "SR2" | "SR3" | "SR4" | "SR5" | "SR6";
+  mode: "drift_duel" | "elimination" | "drift_club" | "training";
+  match_type: "single_match" | "cumulative";
+  target: number;
+  text: LocalizedText;
+  difficulty: "easy" | "medium" | "hard";
+  /** Editable here; RC comes from Economy values by difficulty. */
+  bpxp: number;
+};
+
+/** `mission_boards` key (ADM-48, MF5): each pass's daily + weekly boards. */
+export type MissionBoardsConfig = {
+  passes: { pass_id: string; name: string; month: string; missions: MissionDef[] }[];
 };
