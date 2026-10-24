@@ -75,6 +75,8 @@ const MATRIX: Record<number, Grants> = {
     store: "write",
     players: "read",
     social: "read",
+    // Read-only notification boards the game opens to DESIGN (see push-access.ts).
+    notifications: "read",
     audit: "read",
   },
   [StaffRole.MARKETING]: { dashboard: "read", notifications: "write" },

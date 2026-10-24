@@ -82,6 +82,7 @@ function ConfigKeyEditor<T>({
   renderForm,
   allowJson = true,
   requireGddRef = false,
+  onSaved,
 }: {
   configKey: string;
   title: string;
@@ -90,6 +91,8 @@ function ConfigKeyEditor<T>({
   allowJson?: boolean;
   /** Design values (economy, rank): saving needs the GDD reference. */
   requireGddRef?: boolean;
+  /** After a save, approval or activation goes through (a page refreshing its summary of the live values). */
+  onSaved?: () => void;
 }) {
   const role = useSelector((state: RootState) => state.user.data?.role);
   const [detail, setDetail] = useState<ConfigKeyDetail<T> | null>(null);
@@ -185,6 +188,7 @@ function ConfigKeyEditor<T>({
       }
       setPending(null);
       await load();
+      onSaved?.();
     } catch (error) {
       onServerError(error);
       setPending(null);

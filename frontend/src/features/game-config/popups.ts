@@ -1,19 +1,6 @@
 import type { PopupItem, PopupsConfig } from "./game-config.type";
 import { fetchGameConfigKey, fetchGameConfigVersion } from "./services/game-config.service";
 
-/** The game's server clock is Asia/Riyadh (UTC+3, no daylight saving). */
-const RIYADH_MS = 3 * 3_600_000;
-
-export const toRiyadhInput = (iso: string) => {
-  const t = Date.parse(iso);
-  return Number.isNaN(t) ? "" : new Date(t + RIYADH_MS).toISOString().slice(0, 16);
-};
-
-export const fromRiyadhInput = (value: string) => {
-  const t = Date.parse(`${value}:00.000Z`);
-  return Number.isNaN(t) ? "" : new Date(t - RIYADH_MS).toISOString();
-};
-
 /**
  * Every popup id in any saved version of the `popups` key (live, retired or
  * draft). A removed popup's id stays here, so it is never handed out again.

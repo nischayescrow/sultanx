@@ -5,6 +5,7 @@ import { Toggle } from "../../features/game-config/components/fields";
 import { canPush } from "../../features/push-notification/push-access";
 import {
   Badge,
+  LoadState,
   NotifPage,
   PageHeader,
   Panel,
@@ -25,7 +26,8 @@ const NotifKillSwitch = () => {
   const [reason, setReason] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
-  const ready = allowed && !busy && !!reason.trim() && !!password;
+  // Nothing can be flipped until the real flags are loaded (no guessing "Sending").
+  const ready = allowed && !busy && !!state.data && !!reason.trim() && !!password;
 
   const flip = async (scope: string, enabled: boolean) => {
     setBusy(true);
@@ -48,9 +50,10 @@ const NotifKillSwitch = () => {
         title="Kill switch"
         sub="Global and per-category flags, checked before every send batch. Stops in under a minute with no deploy."
       />
+      <LoadState of={state} what="the kill switch" />
       <Panel label="All push sending" tone="hi" right={s ? <Badge tone={s.global_enabled ? "ok" : "bad"}>{s.global_enabled ? "Sending" : "Stopped"}</Badge> : null}>
         <p className="text-slate-600">Flips the global flag and marks running campaigns paused.</p>
-        {s?.global_enabled !== false ? (
+        {!s ? null : s.global_enabled ? (
           <Button variant="contained" color="error" sx={{ alignSelf: "flex-start" }} disabled={!ready} onClick={() => void flip("global", false)}>
             Stop all sending
           </Button>

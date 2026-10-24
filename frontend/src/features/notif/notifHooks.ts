@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useSelector } from "react-redux";
 import toast from "react-hot-toast";
 import type { RootState } from "../../store/store";
@@ -8,17 +8,32 @@ import { gameError } from "./notif.type";
 
 export const useRole = () => useSelector((state: RootState) => state.user.data?.role);
 
-/** Loads once (and on `reload()`); errors other than 401 become a toast. */
+/** The signed-in staff member's user id (the game's approver / actor id). */
+export const useUserId = () => useSelector((state: RootState) => state.user.data?.id);
+
+/**
+ * Loads once (and on `reload()`). A failure other than 401 sets `error` and shows one toast; repeated
+ * failures (a page polling a game server that is down) stay quiet until a load works again.
+ */
 export function useLoad<T>(load: () => Promise<{ data: { data: T } }>, deps: unknown[] = []) {
   const [data, setData] = useState<T | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const failing = useRef(false);
   const reload = useCallback(async () => {
     setLoading(true);
     try {
       const res = await load();
       setData(res.data.data);
-    } catch (error) {
-      if (status(error) !== 401) toast.error(gameError(error));
+      setError(null);
+      failing.current = false;
+    } catch (err) {
+      if (status(err) !== 401) {
+        const message = gameError(err);
+        setError(message);
+        if (!failing.current) toast.error(message);
+        failing.current = true;
+      }
     } finally {
       setLoading(false);
     }
@@ -27,7 +42,7 @@ export function useLoad<T>(load: () => Promise<{ data: { data: T } }>, deps: unk
   useEffect(() => {
     void reload();
   }, [reload]);
-  return { data, setData, loading, reload };
+  return { data, setData, loading, error, reload };
 }
 
 export const status = (error: unknown) =>

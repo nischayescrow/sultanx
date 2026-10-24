@@ -9,6 +9,8 @@ import ArabicField from "../../features/game-config/components/ArabicField";
 import { canPush } from "../../features/push-notification/push-access";
 import {
   Badge,
+  ConfirmDialog,
+  LoadState,
   NotifPage,
   PageHeader,
   Panel,
@@ -47,6 +49,7 @@ const NotifTemplates = () => {
   const [ar, setAr] = useState<Copy>(BLANK);
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
+  const [archiving, setArchiving] = useState<NotifTemplate | null>(null);
 
   const templates = all.data ?? [];
   const item = catalog.data?.find((i) => i.id === nt) ?? null;
@@ -97,6 +100,8 @@ const NotifTemplates = () => {
           </>
         }
       />
+      <LoadState of={all} what="templates" />
+      <LoadState of={catalog} what="the NT catalog" />
       <Table head={["NT", "Template", "Locales", "Version", "Status"]}>
         {rows.map((r) => {
           const t = r.en ?? r.ar!;
@@ -179,7 +184,7 @@ const NotifTemplates = () => {
                   <Button size="small" variant="contained" disabled={!canApprove || busy || !password || (shown.status !== "draft" && shown.status !== "review")}
                     onClick={() => void run(() => approveTemplate(shown.id, password), "Approved").then((ok) => ok && setPassword(""))}>Approve</Button>
                   <Button size="small" color="error" disabled={!canEdit || busy}
-                    onClick={() => void run(() => archiveTemplate(shown.id), "Archived")}>Archive</Button>
+                    onClick={() => setArchiving(shown)}>Archive</Button>
                 </div>
               </div>
             )}
@@ -192,6 +197,15 @@ const NotifTemplates = () => {
           </Panel>
         </div>
       </div>
+      <ConfirmDialog open={!!archiving} busy={busy} confirmLabel="Archive"
+        title={`Archive ${archiving ? `${archiving.nt} · ${archiving.variant} ${archiving.locale.toUpperCase()} v${archiving.version}` : ""}`}
+        onClose={() => setArchiving(null)}
+        onConfirm={() => {
+          if (archiving) void run(() => archiveTemplate(archiving.id), "Archived").then((ok) => ok && setArchiving(null));
+        }}>
+        {archiving?.status === "approved" ? "This is the approved version, so archiving takes it out of use. " : ""}
+        The game cannot un-archive a version; to bring the copy back, save it as a new version.
+      </ConfirmDialog>
     </NotifPage>
   );
 };

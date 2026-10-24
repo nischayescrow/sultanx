@@ -55,6 +55,9 @@ const MATRIX: Record<number, Grants> = {
     store: 'write',
     players: 'read',
     social: 'read',
+    // DriftGame lets DESIGN read the scheduler, monitor, segments, analytics
+    // and guardrails (M07 role matrix); the game narrows it per route.
+    notifications: 'read',
     audit: 'read',
   },
   [UserRole.MARKETING]: { dashboard: 'read', notifications: 'write' },

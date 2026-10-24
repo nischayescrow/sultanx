@@ -3,12 +3,15 @@ import { Link } from "react-router-dom";
 import Button from "@mui/material/Button";
 import {
   Badge,
+  LoadState,
   Note,
   NotifPage,
   PageHeader,
 } from "../../features/notif/components/NotifUi";
-import { useLoad } from "../../features/notif/notifHooks";
+import { useLoad, useRole } from "../../features/notif/notifHooks";
 import { fetchSchedule } from "../../features/notif/services/notif.service";
+import { canOpenPath } from "../../lib/navigation/nav.config";
+import { toRiyadhInput } from "../../features/game-config/datetime";
 
 const DOW = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const BAR: Record<string, string> = {
@@ -22,6 +25,8 @@ const monthOf = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padS
 
 /** ADM-24 Send scheduler: campaigns, recurring system sends and season markers by day (dates in UTC). */
 const NotifScheduler = () => {
+  // DESIGN reads the calendar but not single campaigns.
+  const canReview = canOpenPath(useRole(), "/push-notifications/review");
   const [month, setMonth] = useState(() => monthOf(new Date()));
   const cal = useLoad(() => fetchSchedule(month), [month]);
 
@@ -56,6 +61,7 @@ const NotifScheduler = () => {
           </>
         }
       />
+      <LoadState of={cal} what="the schedule" />
       <div className="overflow-x-auto rounded-md border border-slate-200 p-2">
         <div className="grid gap-2 [grid-template-columns:repeat(7,minmax(130px,1fr))]">
           {DOW.map((d) => <span key={d} className="py-1 text-center text-xs font-bold uppercase tracking-widest text-amber-700">{d}</span>)}
@@ -63,7 +69,7 @@ const NotifScheduler = () => {
             <div key={i} className="flex min-h-[120px] flex-col gap-1 rounded-sm border border-slate-200 p-2">
               <span className={`font-bold ${c.inMonth ? "" : "text-slate-300"}`}>{c.inMonth ? c.day : ""}</span>
               {c.items.map((it, j) =>
-                it.ref ? (
+                it.ref && canReview ? (
                   <Link key={j} to={`/push-notifications/review?id=${it.ref}`} className={`rounded-sm border px-2 py-1 text-xs font-bold ${BAR[it.kind] ?? BAR.marker}`}>{it.label}</Link>
                 ) : (
                   <span key={j} className={`rounded-sm border px-2 py-1 text-xs font-bold ${BAR[it.kind] ?? BAR.marker}`}>{it.label}</span>
@@ -78,7 +84,7 @@ const NotifScheduler = () => {
       )}
       <Note>
         {ramadan
-          ? `Ramadan ${ramadan.from.slice(0, 10)} → ${ramadan.to.slice(0, 10)}: pushes shift into 19:30–23:30 local${ramadan.geos.length ? ` in ${ramadan.geos.join(", ")}` : ""}.`
+          ? `Ramadan ${toRiyadhInput(ramadan.from).slice(0, 10)} → ${toRiyadhInput(ramadan.to).slice(0, 10)} (Riyadh): pushes shift into 19:30–23:30 local${ramadan.geos.length ? ` in ${ramadan.geos.join(", ")}` : ""}.`
           : "Ramadan dates are not set (Guardrails → Ramadan dates)."}
       </Note>
     </NotifPage>

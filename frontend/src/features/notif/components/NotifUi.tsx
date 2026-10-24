@@ -1,5 +1,9 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
+import Button from "@mui/material/Button";
+import MyDialog from "../../../components/ui/MyDialog";
+import { canOpenPath } from "../../../lib/navigation/nav.config";
+import { useRole } from "../notifHooks";
 
 /** Shared pieces of the ADM-22…29 pages (board layout: page header, panels, key/value rows, phone preview). */
 
@@ -125,24 +129,86 @@ export const PhonePreview = ({ pushes }: { pushes: { title: string; body: string
   </div>
 );
 
-/** .tabs between the two Analytics boards (ADM-28a / 28b). */
-export const AnalyticsTabs = ({ on }: { on: "score" | "health" }) => (
-  <div className="flex gap-2">
-    {[
-      ["score", "Scorecards", "/push-notifications/scorecards"],
-      ["health", "Category health", "/push-notifications/category-health"],
-    ].map(([id, label, to]) => (
-      <Link
-        key={id}
-        to={to}
-        className={`rounded-md border px-4 py-2 text-sm font-bold uppercase tracking-wider ${
-          on === id ? "border-transparent bg-amber-500 text-amber-950" : "border-amber-300 text-slate-600"
-        }`}
-      >
-        {label}
-      </Link>
-    ))}
-  </div>
+/** .tabs between the two Analytics boards (ADM-28a / 28b); a board the role cannot open is left out. */
+export const AnalyticsTabs = ({ on }: { on: "score" | "health" }) => {
+  const role = useRole();
+  return (
+    <div className="flex gap-2">
+      {[
+        ["score", "Scorecards", "/push-notifications/scorecards"],
+        ["health", "Category health", "/push-notifications/category-health"],
+      ]
+        .filter(([, , to]) => canOpenPath(role, to))
+        .map(([id, label, to]) => (
+          <Link
+            key={id}
+            to={to}
+            className={`rounded-md border px-4 py-2 text-sm font-bold uppercase tracking-wider ${
+              on === id ? "border-transparent bg-amber-500 text-amber-950" : "border-amber-300 text-slate-600"
+            }`}
+          >
+            {label}
+          </Link>
+        ))}
+    </div>
+  );
+};
+
+/**
+ * What a `useLoad` result is doing while it has nothing to show: "Loading…", or the game's error with Retry.
+ * Pages render it above data that would otherwise look empty or default (an empty monitor, "Sending").
+ */
+export const LoadState = ({
+  of,
+  what,
+}: {
+  of: { loading: boolean; error: string | null; data: unknown; reload: () => unknown };
+  what: string;
+}) => {
+  if (of.error)
+    return (
+      <Note warn>
+        <div className="flex flex-wrap items-center gap-3">
+          <span className="flex-1">
+            Could not load {what}: {of.error}.{of.data != null ? " Showing the last values loaded." : ""}
+          </span>
+          <Button size="small" color="error" variant="outlined" disabled={of.loading} onClick={() => void of.reload()}>
+            Retry
+          </Button>
+        </div>
+      </Note>
+    );
+  if (of.loading && of.data == null) return <Note>Loading {what}…</Note>;
+  return null;
+};
+
+/** Yes/no confirmation for a step the game cannot undo (archive a template, remove a test device). */
+export const ConfirmDialog = ({
+  open,
+  title,
+  confirmLabel,
+  busy,
+  children,
+  onClose,
+  onConfirm,
+}: {
+  open: boolean;
+  title: string;
+  confirmLabel: string;
+  busy?: boolean;
+  children: ReactNode;
+  onClose: () => void;
+  onConfirm: () => void;
+}) => (
+  <MyDialog open={open} onClose={() => !busy && onClose()} headerText={title}>
+    <div className="w-[min(520px,92vw)] p-6 flex flex-col gap-4">
+      <div className="text-slate-600">{children}</div>
+      <div className="flex justify-end gap-2">
+        <Button disabled={busy} onClick={onClose}>Keep</Button>
+        <Button variant="contained" color="error" disabled={busy} onClick={onConfirm}>{confirmLabel}</Button>
+      </div>
+    </div>
+  </MyDialog>
 );
 
 /** Table shell matching the other admin tables. */

@@ -5,6 +5,7 @@ import ReasonDialog from "../../components/ui/ReasonDialog";
 import { canPush } from "../../features/push-notification/push-access";
 import {
   Badge,
+  LoadState,
   NotifPage,
   PageHeader,
   Panel,
@@ -14,6 +15,7 @@ import {
 import { attempt, useLoad, useRole } from "../../features/notif/notifHooks";
 import { fetchMonitor, pauseCampaign, resumeCampaign } from "../../features/notif/services/notif.service";
 import { STATUS_LABEL, ratio, type MonitorRow } from "../../features/notif/notif.type";
+import { canOpenPath } from "../../lib/navigation/nav.config";
 
 /**
  * ADM-25 Campaign live monitor: live counters, errors, opt-outs and the uninstall guard (over 0.1%
@@ -24,6 +26,16 @@ const NotifMonitor = () => {
   const canPause = canPush(role, "pause");
   const mon = useLoad(fetchMonitor);
   const [pausing, setPausing] = useState<MonitorRow | null>(null);
+  // One pause/resume at a time: a second click would only get the game's 409.
+  const [busy, setBusy] = useState(false);
+
+  const write = async (work: () => Promise<unknown>, done: string) => {
+    setBusy(true);
+    const ok = await attempt(work, done);
+    setBusy(false);
+    if (ok) void mon.reload();
+    return ok;
+  };
 
   const { reload } = mon;
   useEffect(() => {
@@ -41,8 +53,9 @@ const NotifMonitor = () => {
         crumb="Notifications · Live monitor"
         title="Running campaigns"
         sub="Live counters, errors, opt-outs and the uninstall guard (over 0.1% within 24 h auto-pauses a campaign)."
-        actions={<Button component={Link} to="/push-notifications/kill-switch" color="error" variant="outlined">Kill switch</Button>}
+        actions={canOpenPath(role, "/push-notifications/kill-switch") && <Button component={Link} to="/push-notifications/kill-switch" color="error" variant="outlined">Kill switch</Button>}
       />
+      <LoadState of={mon} what="the live monitor" />
       <Table head={["Campaign", "Sent", "Delivered", "Opened", "Errors", "Opt-outs", "Uninstall guard", ""]}>
         {rows.map((r) => (
           <tr key={r.id}>
@@ -55,15 +68,15 @@ const NotifMonitor = () => {
             <td>{r.uninstall_guard == null ? <Tbd>[%] needs analytics</Tbd> : `${(r.uninstall_guard * 100).toFixed(2)}%`}</td>
             <td className="text-right">
               {r.status === "paused" ? (
-                <Button size="small" variant="outlined" disabled={!canPause}
-                  onClick={() => void attempt(() => resumeCampaign(r.id), "Resumed").then((ok) => { if (ok) void mon.reload(); })}>Resume</Button>
+                <Button size="small" variant="outlined" disabled={!canPause || busy}
+                  onClick={() => void write(() => resumeCampaign(r.id), "Resumed")}>Resume</Button>
               ) : (
-                <Button size="small" variant="outlined" disabled={!canPause} onClick={() => setPausing(r)}>Pause</Button>
+                <Button size="small" variant="outlined" disabled={!canPause || busy} onClick={() => setPausing(r)}>Pause</Button>
               )}
             </td>
           </tr>
         ))}
-        {rows.length === 0 && <tr><td colSpan={8} className="text-slate-500">No scheduled, running or paused campaigns.</td></tr>}
+        {mon.data && rows.length === 0 && <tr><td colSpan={8} className="text-slate-500">No scheduled, running or paused campaigns.</td></tr>}
       </Table>
       <Panel label="Sends per minute" right={<span className="text-sm text-slate-500">Batches of {mon.data?.batch_size ?? 500} · last hour</span>}>
         {perMinute.length === 0 ? (
@@ -86,14 +99,11 @@ const NotifMonitor = () => {
         open={!!pausing}
         title={`Pause ${pausing?.name ?? ""}`}
         confirmLabel="Pause"
+        busy={busy}
         onClose={() => setPausing(null)}
         onConfirm={async (reason: string) => {
           if (!pausing) return;
-          const ok = await attempt(() => pauseCampaign(pausing.id, reason), "Paused");
-          if (ok) {
-            setPausing(null);
-            void mon.reload();
-          }
+          if (await write(() => pauseCampaign(pausing.id, reason), "Paused")) setPausing(null);
         }}
       />
     </NotifPage>

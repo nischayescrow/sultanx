@@ -9,6 +9,7 @@ import {
   type NotifGuardrailsConfig,
 } from "../../features/notif/components/GuardrailForms";
 import {
+  LoadState,
   Note,
   NotifPage,
   PageHeader,
@@ -17,6 +18,7 @@ import {
 } from "../../features/notif/components/NotifUi";
 import { useLoad, useRole } from "../../features/notif/notifHooks";
 import { fetchGuardrails } from "../../features/notif/services/notif.service";
+import { toRiyadhInput } from "../../features/game-config/datetime";
 
 type Editing = "notif_guardrails" | "calendar_windows" | null;
 
@@ -43,7 +45,7 @@ const NotifGuardrails = () => {
     ["Overlap cap", v(gr && `${gr.weekly_cap_overlap} per week`), "Only when drop week and season end overlap", "notif_guardrails"],
     ["Quiet hours", v(gr && `${gr.quiet_hours.start} – ${gr.quiet_hours.end} local`), "All players", "notif_guardrails"],
     ["Ramadan window", v(fixed && `${fixed.ramadan_window.start} – ${fixed.ramadan_window.end} local`), "SG-14 fasting geos, Ramadan dates", null],
-    ["Ramadan dates", d ? (ram ? `${ram.from.slice(0, 10)} → ${ram.to.slice(0, 10)}${ram.geos.length ? ` · ${ram.geos.join(", ")}` : " · all geos"}` : "Not set") : v(undefined), "Remote config (shared live-ops calendar)", "calendar_windows"],
+    ["Ramadan dates", d ? (ram ? `${toRiyadhInput(ram.from).slice(0, 10)} → ${toRiyadhInput(ram.to).slice(0, 10)} (Riyadh)${ram.geos.length ? ` · ${ram.geos.join(", ")}` : " · all geos"}` : "Not set") : v(undefined), "Remote config (shared live-ops calendar)", "calendar_windows"],
     ["Dedupe", v(fixed && `${fixed.dedupe_hours.daily} h daily · ${fixed.dedupe_hours.other} h others`), "Same NT to the same player", null],
     ["Priority", v(fixed && `One winner per ${fixed.priority_slot_hours}-hour slot`), fixed?.priority ?? "", null],
     ["Uninstall guard", "Over 0.1% within 24 h → auto-pause", "Per campaign (needs the analytics uninstall signal)", null],
@@ -52,6 +54,7 @@ const NotifGuardrails = () => {
   return (
     <NotifPage>
       <PageHeader crumb="Notifications · Guardrails" title="Guardrails" sub="Caps, quiet hours, priority, dedupe and the Ramadan window." />
+      <LoadState of={g} what="guardrails" />
       <Table head={["Guardrail", "Value", "Scope", ""]}>
         {rows.map(([k, val, scope, key]) => (
           <tr key={k}>
@@ -74,6 +77,7 @@ const NotifGuardrails = () => {
           title="Caps and quiet hours"
           intro="The GDD values are upper bounds: a cap can be tightened here, never raised above them. Applies at the next send batch."
           renderForm={(props) => <NotifGuardrailsForm {...props} />}
+          onSaved={() => void g.reload()}
         />
       )}
       {editing === "calendar_windows" && (
@@ -82,6 +86,7 @@ const NotifGuardrails = () => {
           title="Ramadan dates"
           intro="The one shared live-ops calendar: Notifications, A/B testing and Live Ops read it."
           renderForm={(props) => <CalendarWindowsForm {...props} />}
+          onSaved={() => void g.reload()}
         />
       )}
       <Note warn>

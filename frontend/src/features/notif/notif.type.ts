@@ -1,3 +1,5 @@
+import { formatPushDate } from "../push-notification/push-notification.type";
+
 /** DriftGame notification admin API shapes (M07, ADM-22…29). Field names are the game's (snake_case). */
 
 export const NOTIF_CATEGORIES = [
@@ -262,6 +264,20 @@ export const STATUS_LABEL: Record<CampaignStatus, string> = {
   completed: "Completed",
   cancelled: "Cancelled",
 };
+
+export const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+
+/** Campaign states the game still lets change (Scheduler: cancel; reschedule also skips `running`). */
+export const CANCELLABLE: CampaignStatus[] = ["draft", "in_review", "scheduled", "running", "paused"];
+export const RESCHEDULABLE: CampaignStatus[] = ["draft", "in_review", "scheduled", "paused"];
+
+/** One line for a campaign's send window ("2026-10-28 at 19:00 local time", "Every Mon at 18:00 …"). */
+export function scheduleText(s: CampaignSchedule): string {
+  const where = s.local_time ? "player local time" : "Riyadh time";
+  if (s.mode === "once") return s.local_time ? `${s.day ?? "?"} at ${s.slot ?? "?"} ${where}` : formatPushDate(s.at);
+  const when = s.repeat === "weekly" ? `Every ${WEEKDAYS[(s.weekday ?? 1) - 1]}` : "Daily";
+  return `${when} at ${s.slot ?? "?"} ${where}${s.until ? ` until ${s.until}` : ""}`;
+}
 
 /** "12.5%" for a 0–1 share; "—" when unknown. */
 export const pct = (value: number | null | undefined, digits = 1) =>

@@ -1,5 +1,6 @@
 import {
   Badge,
+  LoadState,
   NotifPage,
   PageHeader,
   Table,
@@ -14,6 +15,7 @@ const NotifSegments = () => {
   return (
     <NotifPage>
       <PageHeader crumb="Notifications · Segments" title="Segments" sub="Read-only segment logic from the GDD." />
+      <LoadState of={segs} what="segments" />
       <Table head={["ID", "Segment", "Logic", "Source", "Refresh", "Players"]}>
         {(segs.data ?? []).map((s) => (
           <tr key={s.id}>

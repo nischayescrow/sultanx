@@ -8,12 +8,13 @@ import { formatPushDate } from "../../features/push-notification/push-notificati
 import {
   Badge,
   Kv,
+  LoadState,
   NotifPage,
   PageHeader,
   Panel,
   Tbd,
 } from "../../features/notif/components/NotifUi";
-import { attempt, useLoad, useRole } from "../../features/notif/notifHooks";
+import { attempt, useLoad, useRole, useUserId } from "../../features/notif/notifHooks";
 import {
   approveCampaign,
   fetchCampaign,
@@ -21,9 +22,7 @@ import {
   fetchSegments,
   requestChanges,
 } from "../../features/notif/services/notif.service";
-import { STATUS_LABEL, type Campaign } from "../../features/notif/notif.type";
-
-const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+import { STATUS_LABEL, scheduleText, type Campaign } from "../../features/notif/notif.type";
 
 /** ADM-22b Review & approve: copy, linter, audience and the LEAD sign-off with a password re-check (2 at 100k+). */
 const NotifReview = () => {
@@ -31,6 +30,7 @@ const NotifReview = () => {
   const id = params.get("id");
   const role = useRole();
   const canApprove = canPush(role, "approve");
+  const me = useUserId();
   const queue = useLoad(() => fetchCampaigns({ status: "in_review", limit: 100 }));
   const segments = useLoad(fetchSegments);
   const [loaded, setC] = useState<Campaign | null>(null);
@@ -46,6 +46,8 @@ const NotifReview = () => {
 
   const list = queue.data ?? [];
   const seg = segments.data?.find((s) => s.id === c?.segment_id);
+  // A 100k+ campaign needs a second, different approver; the first one cannot approve again.
+  const approvedByMe = !!c && c.approvals.some((a) => a.by === me);
 
   const act = async (approve: boolean) => {
     if (!c) return;
@@ -78,6 +80,8 @@ const NotifReview = () => {
           </TextField>
         }
       />
+      <LoadState of={queue} what="the review queue" />
+      <LoadState of={segments} what="segments" />
       {c && (
         <div className="flex flex-col gap-4">
           {c.copies.map((copy) => (
@@ -104,7 +108,7 @@ const NotifReview = () => {
             <Panel label="Audience">
               <Kv k="Audience" v={(c.audience ?? c.audience_size)?.toLocaleString() ?? <Tbd>[N]</Tbd>} />
               <Kv k="Eligible" v={seg ? `${seg.id} · ${seg.name}` : c.segment_id} />
-              <Kv k="Send window" v={windowOf(c)} />
+              <Kv k="Send window" v={scheduleText(c.schedule)} />
               <Kv k="Holdout" v={`${c.holdout_percent}% · permanent`} />
               <Kv k="Cost estimate" v={<Tbd>[COST]</Tbd>} />
             </Panel>
@@ -119,7 +123,9 @@ const NotifReview = () => {
               <TextField size="small" type="password" label="Confirm with your password" value={password} autoComplete="current-password"
                 onChange={(e) => setPassword(e.target.value)} />
               <div className="flex flex-wrap gap-2">
-                <Button variant="contained" disabled={!canApprove || busy || !password || c.status !== "in_review"} onClick={() => void act(true)}>Approve</Button>
+                <Button variant="contained" disabled={!canApprove || busy || !password || c.status !== "in_review" || approvedByMe} onClick={() => void act(true)}>
+                  {approvedByMe ? "You approved" : "Approve"}
+                </Button>
                 <Button variant="outlined" disabled={!canApprove || busy || !comment.trim() || c.status !== "in_review"} onClick={() => void act(false)}>Request changes</Button>
               </div>
             </Panel>
@@ -129,13 +135,5 @@ const NotifReview = () => {
     </NotifPage>
   );
 };
-
-function windowOf(c: Campaign): string {
-  const s = c.schedule;
-  const where = s.local_time ? "local time" : "server clock";
-  if (s.mode === "once") return s.local_time ? `${s.day ?? "?"} at ${s.slot ?? "?"} ${where}` : formatPushDate(s.at);
-  const when = s.repeat === "weekly" ? `Every ${WEEKDAYS[(s.weekday ?? 1) - 1]}` : "Daily";
-  return `${when} at ${s.slot ?? "?"} ${where}${s.until ? ` until ${s.until}` : ""}`;
-}
 
 export default NotifReview;

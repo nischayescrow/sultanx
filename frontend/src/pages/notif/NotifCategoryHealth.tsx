@@ -1,5 +1,6 @@
 import {
   AnalyticsTabs,
+  LoadState,
   NotifPage,
   PageHeader,
   Table,
@@ -20,6 +21,7 @@ const NotifCategoryHealth = () => {
         title="Category health"
         sub="Opt-in base, opt-out trend, fatigue and quiet-hour violations by category."
       />
+      <LoadState of={h} what="category health" />
       <AnalyticsTabs on="health" />
       <div className="grid gap-4 [grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr))]">
         {[

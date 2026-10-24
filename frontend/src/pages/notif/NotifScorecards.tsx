@@ -6,6 +6,7 @@ import { formatPushDate } from "../../features/push-notification/push-notificati
 import {
   AnalyticsTabs,
   Kv,
+  LoadState,
   NotifPage,
   PageHeader,
   Panel,
@@ -63,6 +64,7 @@ const NotifScorecards = () => {
           </>
         }
       />
+      <LoadState of={list} what="campaigns" />
       <AnalyticsTabs on="score" />
       {card && (
         <>

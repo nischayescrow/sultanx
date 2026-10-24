@@ -8,6 +8,8 @@ import { canPush } from "../../features/push-notification/push-access";
 import { formatPushDate } from "../../features/push-notification/push-notification.type";
 import {
   Badge,
+  ConfirmDialog,
+  LoadState,
   NotifPage,
   PageHeader,
   Panel,
@@ -42,6 +44,9 @@ const NotifTestSend = () => {
   const [result, setResult] = useState<TestSendResult | null>(null);
   const [sent, setSent] = useState(0);
   const [busy, setBusy] = useState(false);
+  const [removing, setRemoving] = useState<{ id: string; label: string } | null>(null);
+  // Only devices still on the list can be sent to (a removed one would get the game's 400).
+  const live = picked.filter((id) => devices.data?.some((d) => d.id === id));
 
   const item = catalog.data?.find((i) => i.id === nt) ?? null;
   useEffect(() => {
@@ -61,10 +66,10 @@ const NotifTestSend = () => {
       const res = await testSend({
         ...(template ? { template_id: template.id } : { nt, variant }),
         variables: Object.fromEntries(Object.entries(vars).filter(([, v]) => v.trim())),
-        device_ids: picked,
+        device_ids: live,
       });
       setResult(res.data.data);
-      setSent((n) => n + picked.length);
+      setSent((n) => n + live.length);
     }, "Test sent");
     setBusy(false);
   };
@@ -80,6 +85,18 @@ const NotifTestSend = () => {
     }
   };
 
+  const remove = async () => {
+    if (!removing) return;
+    setBusy(true);
+    const ok = await attempt(() => removeTestDevice(removing.id), "Removed");
+    setBusy(false);
+    if (ok) {
+      setPicked((ids) => ids.filter((x) => x !== removing.id));
+      setRemoving(null);
+      void devices.reload();
+    }
+  };
+
   return (
     <NotifPage>
       <PageHeader
@@ -88,6 +105,8 @@ const NotifTestSend = () => {
         title={`Test send${nt ? ` · ${nt}` : ""}`}
         sub="Sends to allow-listed test devices only. 20 per hour."
       />
+      <LoadState of={devices} what="test devices" />
+      <LoadState of={catalog} what="the NT catalog" />
       <div className="flex flex-wrap items-start gap-5">
         <div className="flex-[2_1_560px] min-w-0 flex flex-col gap-4">
           <Panel label="Devices" right={<span className="text-sm text-slate-500">{sent} of 20 this hour (this session)</span>}>
@@ -107,12 +126,12 @@ const NotifTestSend = () => {
                     </td>
                     <td className="text-right">
                       <Button size="small" color="error" disabled={!canTest || busy}
-                        onClick={() => void attempt(() => removeTestDevice(d.id), "Removed").then((ok) => { if (ok) void devices.reload(); })}>Remove</Button>
+                        onClick={() => setRemoving({ id: d.id, label: d.label })}>Remove</Button>
                     </td>
                   </tr>
                 );
               })}
-              {(devices.data ?? []).length === 0 && <tr><td colSpan={4} className="text-slate-500">No test devices yet.</td></tr>}
+              {devices.data?.length === 0 && <tr><td colSpan={4} className="text-slate-500">No test devices yet.</td></tr>}
             </Table>
             <div className="flex flex-wrap items-center gap-2">
               <TextField size="small" label="Player ID" value={player} onChange={(e) => setPlayer(e.target.value)} sx={{ width: 180 }}
@@ -142,7 +161,7 @@ const NotifTestSend = () => {
                   slotProps={{ htmlInput: { maxLength: 120 } }} />
               ))}
             </div>
-            <Button variant="contained" sx={{ alignSelf: "flex-start" }} disabled={!canTest || busy || !copy || picked.length === 0}
+            <Button variant="contained" sx={{ alignSelf: "flex-start" }} disabled={!canTest || busy || !copy || live.length === 0}
               onClick={() => void send()}>Send test</Button>
           </Panel>
         </div>
@@ -166,6 +185,10 @@ const NotifTestSend = () => {
           </Panel>
         </div>
       </div>
+      <ConfirmDialog open={!!removing} title={`Remove ${removing?.label ?? ""}`} confirmLabel="Remove" busy={busy}
+        onClose={() => setRemoving(null)} onConfirm={() => void remove()}>
+        The device leaves the test allow-list; add it again with its Player ID to use it.
+      </ConfirmDialog>
     </NotifPage>
   );
 };

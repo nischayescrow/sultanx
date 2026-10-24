@@ -29,3 +29,20 @@ export const canPush = (role: number | null | undefined, action: string) => {
   if (role === StaffRole.ADMIN) return true;
   return (MATRIX[role ?? -1] ?? []).includes(action as PushPermission);
 };
+
+/**
+ * Roles the game lets read a board (ADMIN always). Boards on the game's
+ * ALL_READ list (scheduler, monitor, segments, category health, guardrails)
+ * need only the `notifications` area, which DESIGN also has.
+ */
+export const PUSH_CAMPAIGN_READERS: number[] = [
+  StaffRole.LIVE_OPS,
+  StaffRole.MARKETING,
+  StaffRole.VIEWER,
+  StaffRole.LEAD,
+];
+export const PUSH_KILL_SWITCH_READERS: number[] = [
+  StaffRole.LIVE_OPS,
+  StaffRole.VIEWER,
+  StaffRole.LEAD,
+];

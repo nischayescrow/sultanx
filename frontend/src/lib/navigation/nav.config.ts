@@ -36,7 +36,11 @@ import {
 } from "react-icons/md";
 import { RiPoliceBadgeFill } from "react-icons/ri";
 import { TbCalendarEvent, TbLicense } from "react-icons/tb";
-import { canAccess, type AdminArea } from "../access/permissions";
+import { canAccess, StaffRole, type AdminArea } from "../access/permissions";
+import {
+  PUSH_CAMPAIGN_READERS,
+  PUSH_KILL_SWITCH_READERS,
+} from "../../features/push-notification/push-access";
 
 export type NavItem = {
   to: string;
@@ -46,6 +50,8 @@ export type NavItem = {
   area: AdminArea;
   /** Match the path exactly (for a page that is a prefix of others). */
   end?: boolean;
+  /** Narrows the page to these roles (ADMIN always) where the game's API does. */
+  roles?: number[];
 };
 
 export type NavGroup = {
@@ -146,15 +152,16 @@ export const NAV_GROUPS: NavGroup[] = [
     label: "Notifications",
     icon: MdNotifications,
     items: [
-      { to: "/push-notifications", label: "Campaigns", icon: MdOutlineSend, area: "notifications", end: true },
-      { to: "/push-notifications/review", label: "Campaign review", icon: MdOutlineFactCheck, area: "notifications" },
-      { to: "/push-notifications/templates", label: "Templates", icon: MdOutlineAssignment, area: "notifications" },
-      { to: "/push-notifications/test", label: "Test send", icon: MdOutlinePhoneAndroid, area: "notifications" },
+      { to: "/push-notifications", label: "Campaigns", icon: MdOutlineSend, area: "notifications", end: true, roles: PUSH_CAMPAIGN_READERS },
+      { to: "/push-notifications/review", label: "Campaign review", icon: MdOutlineFactCheck, area: "notifications", roles: PUSH_CAMPAIGN_READERS },
+      { to: "/push-notifications/templates", label: "Templates", icon: MdOutlineAssignment, area: "notifications", roles: PUSH_CAMPAIGN_READERS },
+      { to: "/push-notifications/test", label: "Test send", icon: MdOutlinePhoneAndroid, area: "notifications", roles: PUSH_CAMPAIGN_READERS },
       { to: "/push-notifications/scheduler", label: "Scheduler", icon: MdOutlineCalendarMonth, area: "notifications" },
       { to: "/push-notifications/monitor", label: "Live monitor", icon: MdOutlineSpeed, area: "notifications" },
-      { to: "/push-notifications/kill-switch", label: "Kill switch", icon: MdOutlineWarningAmber, area: "notifications" },
+      { to: "/push-notifications/kill-switch", label: "Kill switch", icon: MdOutlineWarningAmber, area: "notifications", roles: PUSH_KILL_SWITCH_READERS },
       { to: "/push-notifications/segments", label: "Segments", icon: MdOutlineGroups, area: "notifications" },
-      { to: "/push-notifications/scorecards", label: "Analytics", icon: MdOutlineAssessment, area: "notifications" },
+      // The campaign picker reads the campaign list, which DESIGN cannot.
+      { to: "/push-notifications/scorecards", label: "Analytics", icon: MdOutlineAssessment, area: "notifications", roles: PUSH_CAMPAIGN_READERS },
       { to: "/push-notifications/category-health", label: "Category health", icon: MdOutlineHealthAndSafety, area: "notifications" },
       { to: "/push-notifications/guardrails", label: "Guardrails", icon: MdOutlinePolicy, area: "notifications" },
     ],
@@ -179,18 +186,22 @@ export const NAV_GROUPS: NavGroup[] = [
 
 export const NAV_ITEMS: NavItem[] = NAV_GROUPS.flatMap((group) => group.items);
 
+const canOpenItem = (role: number | null | undefined, item: NavItem) =>
+  canAccess(role, item.area) &&
+  (!item.roles || role === StaffRole.ADMIN || item.roles.includes(role ?? -1));
+
 /** Menu groups trimmed to what `role` may open; empty groups are dropped. */
 export const navForRole = (role: number | null | undefined): NavGroup[] =>
   NAV_GROUPS.map((group) => ({
     ...group,
-    items: group.items.filter((item) => canAccess(role, item.area)),
+    items: group.items.filter((item) => canOpenItem(role, item)),
   })).filter((group) => group.items.length > 0);
 
 export const canOpenPath = (role: number | null | undefined, path: string) => {
   const item = NAV_ITEMS.find((entry) => entry.to === path);
-  return !item || canAccess(role, item.area);
+  return !item || canOpenItem(role, item);
 };
 
 /** Where to land after sign-in, or when a page is not allowed. */
 export const firstPathFor = (role: number | null | undefined): string =>
-  NAV_ITEMS.find((item) => canAccess(role, item.area))?.to ?? "/dashboard";
+  NAV_ITEMS.find((item) => canOpenItem(role, item))?.to ?? "/dashboard";

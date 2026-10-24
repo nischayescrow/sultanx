@@ -1,8 +1,9 @@
+import { useState } from "react";
 import Button from "@mui/material/Button";
 import TextField from "@mui/material/TextField";
 import type { ConfigFormProps } from "../../game-config/components/ConfigKeyEditor";
 import { NumberField } from "../../game-config/components/fields";
-import { fromLocalInput, toLocalInput } from "../../game-config/datetime";
+import { fromRiyadhInput, toRiyadhInput } from "../../game-config/datetime";
 
 export type NotifGuardrailsConfig = {
   daily_cap: number;
@@ -45,6 +46,30 @@ export const NotifGuardrailsForm = ({ value, onChange, disabled }: ConfigFormPro
   </div>
 );
 
+const parseGeos = (text: string) => text.toUpperCase().split(/[\s,]+/).filter(Boolean);
+
+/**
+ * SG-14 country codes as free text. Keeps what was typed (commas and spaces included) and only resyncs when the
+ * codes change from outside (discard, clear), so "SA, AE" can be typed one key at a time.
+ */
+const GeosField = ({ geos, disabled, onChange }: { geos: string[]; disabled?: boolean; onChange: (geos: string[]) => void }) => {
+  const [text, setText] = useState(geos.join(", "));
+  const joined = geos.join(",");
+  const [seen, setSeen] = useState(joined);
+  if (seen !== joined) {
+    setSeen(joined);
+    if (parseGeos(text).join(",") !== joined) setText(geos.join(", "));
+  }
+  return (
+    <TextField size="small" label="SG-14 geos" value={text} disabled={disabled} sx={{ minWidth: 280 }}
+      helperText="ISO country codes, comma separated; empty = every Captain"
+      onChange={(e) => {
+        setText(e.target.value);
+        onChange(parseGeos(e.target.value));
+      }} />
+  );
+};
+
 /**
  * `calendar_windows` (ADMIN, reason required): the shared live-ops calendar. Here: the Ramadan dates and the
  * SG-14 fasting geos (empty = every Captain; the server stores no country yet). Freeze windows belong to A/B (M25).
@@ -55,15 +80,13 @@ export const CalendarWindowsForm = ({ value, onChange, disabled }: ConfigFormPro
     <div className="flex flex-col gap-3">
       {r ? (
         <div className="flex flex-wrap items-start gap-3">
-          <TextField size="small" type="datetime-local" label="Ramadan from" value={toLocalInput(r.from)} disabled={disabled}
+          <TextField size="small" type="datetime-local" label="Ramadan from (Riyadh)" value={toRiyadhInput(r.from)} disabled={disabled}
             slotProps={{ inputLabel: { shrink: true } }}
-            onChange={(e) => onChange({ ...value, ramadan: { ...r, from: fromLocalInput(e.target.value) } })} />
-          <TextField size="small" type="datetime-local" label="Ramadan to" value={toLocalInput(r.to)} disabled={disabled}
+            onChange={(e) => onChange({ ...value, ramadan: { ...r, from: fromRiyadhInput(e.target.value) } })} />
+          <TextField size="small" type="datetime-local" label="Ramadan to (Riyadh)" value={toRiyadhInput(r.to)} disabled={disabled}
             slotProps={{ inputLabel: { shrink: true } }}
-            onChange={(e) => onChange({ ...value, ramadan: { ...r, to: fromLocalInput(e.target.value) } })} />
-          <TextField size="small" label="SG-14 geos" value={r.geos.join(", ")} disabled={disabled} sx={{ minWidth: 280 }}
-            helperText="ISO country codes, comma separated; empty = every Captain"
-            onChange={(e) => onChange({ ...value, ramadan: { ...r, geos: e.target.value.toUpperCase().split(/[\s,]+/).filter(Boolean) } })} />
+            onChange={(e) => onChange({ ...value, ramadan: { ...r, to: fromRiyadhInput(e.target.value) } })} />
+          <GeosField geos={r.geos} disabled={disabled} onChange={(geos) => onChange({ ...value, ramadan: { ...r, geos } })} />
           <Button color="error" disabled={disabled} onClick={() => onChange({ ...value, ramadan: null })}>Clear dates</Button>
         </div>
       ) : (

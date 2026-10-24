@@ -5,17 +5,20 @@ import MenuItem from "@mui/material/MenuItem";
 import TextField from "@mui/material/TextField";
 import ToggleButton from "@mui/material/ToggleButton";
 import ToggleButtonGroup from "@mui/material/ToggleButtonGroup";
-import { Toggle } from "../../features/game-config/components/fields";
 import { canPush } from "../../features/push-notification/push-access";
+import CampaignList from "../../features/notif/components/CampaignList";
 import {
   Badge,
   Kv,
+  LoadState,
+  Note,
   NotifPage,
   PageHeader,
   Panel,
   PhonePreview,
   Tbd,
 } from "../../features/notif/components/NotifUi";
+import ScheduleFields from "../../features/notif/components/ScheduleFields";
 import { attempt, useLoad, useRole } from "../../features/notif/notifHooks";
 import {
   createCampaign,
@@ -29,13 +32,13 @@ import {
 } from "../../features/notif/services/notif.service";
 import {
   fillVars,
+  STATUS_LABEL,
+  type Campaign,
   type CampaignBody,
   type CampaignSchedule,
   type CapsPreview,
   type NotifTemplate,
 } from "../../features/notif/notif.type";
-
-const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 const EMPTY: CampaignBody = {
   name: "",
@@ -58,23 +61,36 @@ const NotifCampaign = () => {
   const [params] = useSearchParams();
   const editId = params.get("id");
   const role = useRole();
-  const canEdit = canPush(role, "writeCampaign");
 
   const catalog = useLoad(fetchCatalog);
   const segments = useLoad(fetchSegments);
   const [form, setForm] = useState<CampaignBody>(EMPTY);
   const [id, setId] = useState<string | null>(editId);
+  /** The campaign behind `?id=`: only a draft can be edited (the game rejects the rest). */
+  const [loaded, setLoaded] = useState<Campaign | null>(null);
   const [templates, setTemplates] = useState<NotifTemplate[]>([]);
   const [capsState, setCaps] = useState<CapsPreview | null>(null);
   const [busy, setBusy] = useState(false);
+  const [listVersion, setListVersion] = useState(0);
+  const canEdit = canPush(role, "writeCampaign") && (!loaded || loaded.status === "draft");
 
   const items = (catalog.data ?? []).filter((i) => i.campaignable && i.push);
   const item = items.find((i) => i.id === form.nt) ?? null;
+
+  // Follows `?id=`: the list's Edit opens a draft here, "New campaign" clears it.
+  const [shownId, setShownId] = useState(editId);
+  if (shownId !== editId) {
+    setShownId(editId);
+    setId(editId);
+    setLoaded(null);
+    if (!editId) setForm(EMPTY);
+  }
 
   useEffect(() => {
     if (!editId) return;
     void attempt(async () => {
       const c = (await fetchCampaign(editId)).data.data;
+      setLoaded(c);
       setForm({
         name: c.name,
         nt: c.nt,
@@ -121,7 +137,10 @@ const NotifCampaign = () => {
       if (submit) await submitCampaign(savedId);
     }, submit ? "Submitted for review" : "Draft saved");
     setBusy(false);
+    setListVersion((v) => v + 1);
     if (ok && submit && savedId) navigate(`/push-notifications/review?id=${savedId}`);
+    // A new draft keeps its id in the URL, so it can be reopened from the list or a reload.
+    else if (ok && savedId && savedId !== editId) navigate(`/push-notifications?id=${savedId}`, { replace: true });
   };
 
   const ready = !!form.nt && !!form.segment_id && !!copyA;
@@ -130,15 +149,23 @@ const NotifCampaign = () => {
     <NotifPage>
       <PageHeader
         crumb="Notifications · Campaign builder"
-        title={id ? "Edit campaign" : "New campaign"}
+        title={id ? `Edit campaign${loaded && loaded.status !== "draft" ? ` · ${STATUS_LABEL[loaded.status]}` : ""}` : "New campaign"}
         sub="Bound to the NT catalog. Caps, quiet hours and dedupe are enforced by the send service; this panel previews them."
         actions={
           <>
+            {id && <Button disabled={busy} onClick={() => navigate("/push-notifications")}>New campaign</Button>}
             <Button variant="outlined" disabled={!canEdit || busy || !ready} onClick={() => void save(false)}>Save draft</Button>
             <Button variant="contained" disabled={!canEdit || busy || !ready} onClick={() => void save(true)}>Submit for review</Button>
           </>
         }
       />
+      <LoadState of={catalog} what="the NT catalog" />
+      <LoadState of={segments} what="segments" />
+      <CampaignList activeId={id} refresh={listVersion} />
+      {loaded?.status === "draft" && loaded.review_comment && <Note warn>Changes requested: {loaded.review_comment}</Note>}
+      {loaded && loaded.status !== "draft" && (
+        <Note>Only drafts can be edited. Use Reschedule or Cancel in the list, or open it on Review.</Note>
+      )}
       <div className="flex flex-wrap items-start gap-5">
         <div className="flex-[2_1_560px] min-w-0 flex flex-col gap-4">
           <Panel label="Message">
@@ -191,7 +218,8 @@ const NotifCampaign = () => {
                     onChange={(e) => set({ variants: [form.variants[0], e.target.value] })}>
                     {[...variants.keys()].filter((v) => v !== form.variants[0]).map((v) => <MenuItem key={v} value={v}>{v}</MenuItem>)}
                   </TextField>
-                  <TextField size="small" type="number" label="A share %" sx={{ width: 120 }} value={form.split_percent ?? 50}
+                  {/* The game's split_percent is variant B's share of the audience. */}
+                  <TextField size="small" type="number" label="B share %" sx={{ width: 120 }} value={form.split_percent ?? 50}
                     slotProps={{ htmlInput: { min: 1, max: 99 } }} onChange={(e) => set({ split_percent: Number(e.target.value) || 50 })} />
                 </>
               )}
@@ -201,48 +229,8 @@ const NotifCampaign = () => {
           </Panel>
 
           <Panel label="Schedule">
-            <div className="flex flex-wrap items-center gap-3">
-              <ToggleButtonGroup size="small" exclusive value={form.schedule.mode} disabled={!canEdit}
-                onChange={(_, v) => v && setSchedule(v === "recurring" ? { mode: v, repeat: "weekly", weekday: 1 } : { mode: v, repeat: null, weekday: null, until: null })}>
-                <ToggleButton value="once">One-shot</ToggleButton>
-                <ToggleButton value="recurring">Recurring</ToggleButton>
-              </ToggleButtonGroup>
-              <Toggle label="Player local time" checked={form.schedule.local_time} disabled={!canEdit || form.schedule.mode === "recurring"}
-                onChange={(on) => setSchedule({ local_time: on })} />
-            </div>
-            <div className="flex flex-wrap gap-3">
-              {form.schedule.mode === "once" && !form.schedule.local_time ? (
-                <TextField size="small" type="datetime-local" label="Send at (your time)" slotProps={{ inputLabel: { shrink: true } }}
-                  value={form.schedule.at ? toLocal(form.schedule.at) : ""} disabled={!canEdit}
-                  onChange={(e) => setSchedule({ at: e.target.value ? new Date(e.target.value).toISOString() : null })} />
-              ) : (
-                <>
-                  {form.schedule.mode === "once" ? (
-                    <TextField size="small" type="date" label="Day" slotProps={{ inputLabel: { shrink: true } }} value={form.schedule.day ?? ""}
-                      disabled={!canEdit} onChange={(e) => setSchedule({ day: e.target.value || null })} />
-                  ) : (
-                    <>
-                      <TextField select size="small" label="Repeat" sx={{ width: 140 }} value={form.schedule.repeat ?? "weekly"}
-                        disabled={!canEdit} onChange={(e) => setSchedule({ repeat: e.target.value as "daily" | "weekly", weekday: e.target.value === "weekly" ? form.schedule.weekday ?? 1 : null })}>
-                        <MenuItem value="daily">Daily</MenuItem>
-                        <MenuItem value="weekly">Weekly</MenuItem>
-                      </TextField>
-                      {form.schedule.repeat === "weekly" && (
-                        <TextField select size="small" label="Weekday" sx={{ width: 140 }} value={form.schedule.weekday ?? 1}
-                          disabled={!canEdit} onChange={(e) => setSchedule({ weekday: Number(e.target.value) })}>
-                          {WEEKDAYS.map((d, i) => <MenuItem key={d} value={i + 1}>{d}</MenuItem>)}
-                        </TextField>
-                      )}
-                      <TextField size="small" type="date" label="Until" slotProps={{ inputLabel: { shrink: true } }} value={form.schedule.until ?? ""}
-                        disabled={!canEdit} onChange={(e) => setSchedule({ until: e.target.value || null })} />
-                    </>
-                  )}
-                  <TextField size="small" type="time" label="Slot · local" slotProps={{ inputLabel: { shrink: true } }} value={form.schedule.slot ?? ""}
-                    disabled={!canEdit} helperText={item ? `${item.id} slot, chosen by admin` : " "}
-                    onChange={(e) => setSchedule({ slot: e.target.value || null })} />
-                </>
-              )}
-            </div>
+            <ScheduleFields schedule={form.schedule} disabled={!canEdit} onChange={setSchedule}
+              slotHelper={item ? `${item.id} slot, chosen by admin` : undefined} />
           </Panel>
         </div>
 
@@ -264,11 +252,5 @@ const NotifCampaign = () => {
   );
 };
 
-/** ISO → `datetime-local` value in the browser's time zone. */
-function toLocal(iso: string) {
-  const d = new Date(iso);
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
 
 export default NotifCampaign;
