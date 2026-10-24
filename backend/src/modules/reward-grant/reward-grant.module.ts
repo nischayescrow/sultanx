@@ -20,10 +20,11 @@ import { RewardGrantService } from './reward-grant.service';
 import { AchievementRewardService } from './achievement-reward.service';
 import { RankRewardService } from './rank-reward.service';
 import { MissionRewardService } from './mission-reward.service';
+import { LevelRewardService } from './level-reward.service';
 
 /**
  * MF5 reward payouts: achievement tiers, rank promotion RC, rank-up items,
- * season-end trails and mission RC, all through the ledger + inventory with
+ * season-end trails and mission RC (+ M08 level-ups), all through the ledger + inventory with
  * one unique grant key each. No routes: the triggers (match settle, mission
  * progress) call these services when G01/G06 un-pause.
  */
@@ -49,12 +50,14 @@ import { MissionRewardService } from './mission-reward.service';
     AchievementRewardService,
     RankRewardService,
     MissionRewardService,
+    LevelRewardService,
   ],
   exports: [
     RewardGrantService,
     AchievementRewardService,
     RankRewardService,
     MissionRewardService,
+    LevelRewardService,
   ],
 })
 export class RewardGrantModule {}

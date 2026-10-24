@@ -11,6 +11,7 @@ import {
   NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
+import { levelProgress } from '../playerlevel/level-curve';
 import { OAuth2Client } from 'google-auth-library';
 import appleSignin from 'apple-signin-auth';
 import { UserService } from '../user/user.service';
@@ -237,8 +238,8 @@ export class AuthService {
       // Empty redirect_uri matches Android/Unity/Play Games server auth codes
       // (same as the old axios flow which omitted redirect_uri entirely).
       const client = new OAuth2Client(
-        process.env.GOOGLE_CLIENT_ID!,
-        process.env.GOOGLE_CLIENT_SECRET!,
+        process.env.GOOGLE_CLIENT_ID,
+        process.env.GOOGLE_CLIENT_SECRET,
         '',
       );
 
@@ -515,20 +516,17 @@ export class AuthService {
       }
 
       const userId = findUser ? String(findUser._id) : newUser.id;
-      const [{ access_token, refresh_token }, currLevel, providers] =
-        await Promise.all([
-          this.createSession(userId),
-          this.playerLevelService.getPlayerLevelInfo(
-            findUser?.level ?? newUser.level,
-          ),
-          this.getUserProviderTypes(userId),
-        ]);
+      const [{ access_token, refresh_token }, providers] = await Promise.all([
+        this.createSession(userId),
+        this.getUserProviderTypes(userId),
+      ]);
 
-      const xpFillImage_Percentage =
-        ((findUser?.totalXp ?? newUser.totalXp) - currLevel.requiredXp) /
-        ((findUser?.levelTarget ?? newUser.levelTarget) - currLevel.requiredXp);
+      const lvl = levelProgress(
+        findUser?.level ?? newUser.level,
+        findUser?.totalXp ?? newUser.totalXp,
+      );
 
-      let data: UserDocType = {
+      const data: UserDocType = {
         id: findUser ? String(findUser.playerId) : newUser.playerId,
         first_name: findUser ? findUser.firstName : newUser.firstName,
         last_name: findUser ? findUser.lastName : newUser.lastName,
@@ -545,12 +543,9 @@ export class AuthService {
         rank_id: findUser ? findUser.rank : newUser.rank,
         level: findUser ? findUser.level : newUser.level,
         level_target: findUser ? findUser.levelTarget : newUser.levelTarget,
-        currentBase_XP: findUser
-          ? currLevel.requiredXp
-          : Number(process.env.LEVEL_BASE_XP!),
-        xpFillImage_Percentage: findUser
-          ? Math.round(xpFillImage_Percentage * 100) / 100
-          : 0,
+        currentBase_XP: lvl.currentBaseXp,
+        xpFillImage_Percentage: lvl.fill,
+        is_max_level: lvl.isMaxLevel,
         tutorial_progress: findUser
           ? findUser.tutorialProgress
           : newUser.tutorialProgress,
@@ -647,20 +642,17 @@ export class AuthService {
       }
 
       const userId = findUser ? String(findUser._id) : newUser.id;
-      const [{ access_token, refresh_token }, currLevel, providers] =
-        await Promise.all([
-          this.createSession(userId),
-          this.playerLevelService.getPlayerLevelInfo(
-            findUser?.level ?? newUser.level,
-          ),
-          this.getUserProviderTypes(userId),
-        ]);
+      const [{ access_token, refresh_token }, providers] = await Promise.all([
+        this.createSession(userId),
+        this.getUserProviderTypes(userId),
+      ]);
 
-      const xpFillImage_Percentage =
-        ((findUser?.totalXp ?? newUser.totalXp) - currLevel.requiredXp) /
-        ((findUser?.levelTarget ?? newUser.levelTarget) - currLevel.requiredXp);
+      const lvl = levelProgress(
+        findUser?.level ?? newUser.level,
+        findUser?.totalXp ?? newUser.totalXp,
+      );
 
-      let data: UserDocType = {
+      const data: UserDocType = {
         id: findUser ? String(findUser.playerId) : newUser.playerId,
         first_name: findUser ? findUser.firstName : newUser.firstName,
         last_name: findUser ? findUser.lastName : newUser.lastName,
@@ -677,12 +669,9 @@ export class AuthService {
         rank_id: findUser ? findUser.rank : newUser.rank,
         level: findUser ? findUser.level : newUser.level,
         level_target: findUser ? findUser.levelTarget : newUser.levelTarget,
-        currentBase_XP: findUser
-          ? currLevel.requiredXp
-          : Number(process.env.LEVEL_BASE_XP!),
-        xpFillImage_Percentage: findUser
-          ? Math.round(xpFillImage_Percentage * 100) / 100
-          : 0,
+        currentBase_XP: lvl.currentBaseXp,
+        xpFillImage_Percentage: lvl.fill,
+        is_max_level: lvl.isMaxLevel,
         tutorial_progress: findUser
           ? findUser.tutorialProgress
           : newUser.tutorialProgress,
@@ -999,21 +988,19 @@ export class AuthService {
       }
 
       const userId = findUser ? String(findUser._id) : newUser.id;
-      const [{ access_token, refresh_token }, currLevel, providers, userLang] =
+      const [{ access_token, refresh_token }, providers, userLang] =
         await Promise.all([
           this.createSession(userId),
-          this.playerLevelService.getPlayerLevelInfo(
-            findUser?.level ?? newUser.level,
-          ),
           this.getUserProviderTypes(userId),
           this.gameSettingService.getUserLang(userId),
         ]);
 
-      const xpFillImage_Percentage =
-        ((findUser?.totalXp ?? newUser.totalXp) - currLevel.requiredXp) /
-        ((findUser?.levelTarget ?? newUser.levelTarget) - currLevel.requiredXp);
+      const lvl = levelProgress(
+        findUser?.level ?? newUser.level,
+        findUser?.totalXp ?? newUser.totalXp,
+      );
 
-      let data: UserDocType = {
+      const data: UserDocType = {
         id: findUser ? findUser.playerId : newUser.playerId,
         first_name: findUser ? findUser.firstName : newUser.firstName,
         last_name: findUser ? findUser.lastName : newUser.lastName,
@@ -1030,8 +1017,9 @@ export class AuthService {
         rank_id: findUser ? findUser.rank : newUser.rank,
         level: findUser ? findUser.level : newUser.level,
         level_target: findUser ? findUser.levelTarget : newUser.levelTarget,
-        currentBase_XP: currLevel.requiredXp,
-        xpFillImage_Percentage: Math.round(xpFillImage_Percentage * 100) / 100,
+        currentBase_XP: lvl.currentBaseXp,
+        xpFillImage_Percentage: lvl.fill,
+        is_max_level: lvl.isMaxLevel,
         tutorial_progress: findUser
           ? findUser.tutorialProgress
           : newUser.tutorialProgress,

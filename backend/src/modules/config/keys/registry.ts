@@ -24,6 +24,10 @@ import {
 } from './economy.schema';
 import { ACH_DEFS_DEFAULTS, achDefsSchema } from './ach-defs.schema';
 import {
+  LEVEL_REWARDS_DEFAULTS,
+  levelRewardsSchema,
+} from './level-rewards.schema';
+import {
   liveMissionPassChange,
   MISSION_BOARDS_DEFAULTS,
   missionBoardsSchema,
@@ -185,6 +189,14 @@ export const CONFIG_REGISTRY = {
     editors: [UserRole.DESIGN],
     description:
       'Achievements: 7 × 5 tier thresholds, tier titles, counting scope (Achievements R1–R6; MF5)',
+  }),
+  level_rewards: defineKey({
+    schema: levelRewardsSchema,
+    defaults: LEVEL_REWARDS_DEFAULTS,
+    // ADM-49: Design or Admin sets the item per level, Ashish reviews; no LEAD approval.
+    editors: [UserRole.DESIGN],
+    description:
+      'Player Level rewards: one item per level L1–L50 in 5 sets; category, rarity and milestones fixed to the GDD (Level Rewards; ADM-49; M08)',
   }),
   mission_boards: defineKey({
     schema: missionBoardsSchema,

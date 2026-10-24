@@ -566,7 +566,7 @@ export class WalletService {
       today = taken.total;
     }
 
-    const granted = this.grantedAmount(params.asset, base, ctx);
+    let granted = this.grantedAmount(params.asset, base, ctx);
     const prosperityIndex = ctx.rate
       ? (ctx.rate.index_bp * ctx.rate.fine_tune_bp) / 100_000_000
       : null;
@@ -594,6 +594,29 @@ export class WalletService {
       ({ balanceBefore, balanceAfter } = change);
     }
 
+    // LXP stops at Level 50 (M08 B3): the projection clamps at the cap, so
+    // the ledger records only what was added; nothing at the cap.
+    let levelCapped = false;
+    if (
+      params.asset === LedgerAsset.LXP &&
+      balanceBefore !== null &&
+      balanceAfter !== null &&
+      balanceAfter - balanceBefore < granted
+    ) {
+      levelCapped = true;
+      granted = Math.max(balanceAfter - balanceBefore, 0);
+      if (granted === 0) {
+        return {
+          row: null,
+          base,
+          granted: 0,
+          prosperityIndex,
+          today,
+          replay: false,
+        };
+      }
+    }
+
     try {
       const row = await this.walletTrxnRepo.create(
         {
@@ -607,7 +630,7 @@ export class WalletService {
           referenceType: params.referenceType,
           referenceId: params.referenceId,
           idempotencyKey: params.idempotencyKey,
-          meta: params.meta,
+          meta: levelCapped ? { ...params.meta, level_cap: true } : params.meta,
           dayKey: ctx.dayKey,
           seasonId: params.seasonId ?? undefined,
           capKey: cap?.capKey,

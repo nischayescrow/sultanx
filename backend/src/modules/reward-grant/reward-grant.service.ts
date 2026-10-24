@@ -3,7 +3,7 @@ import type { MongoEntity } from '@/types/common.type';
 import { WalletService } from '../wallet/wallet.service';
 import { LedgerAsset, WalletSource } from '../wallet/types/wallet.type';
 import { AssetDataService } from '../assetData/assetData.service';
-import { AssetData } from '../assetData/schemas/assetData.schema';
+import { AssetData, AssetType } from '../assetData/schemas/assetData.schema';
 import { GameDataTrxnService } from '../game-data-transaction/game-data-transaction.service';
 import { GameDataTrxnType } from '../game-data-transaction/schemas/game-data-transaction.schema';
 import { GameDataSource } from '../gameData/schemas/gameData.schema';
@@ -21,6 +21,17 @@ import {
   RewardGrantStatus,
 } from './schemas/reward-grant.schema';
 
+/**
+ * Reward items are cosmetics or utility items, never currency or XP: RC and
+ * LXP move only through the ledger (M08 guard for rank-up, achievement-tier
+ * and level items, incl. legacy catalog fallbacks).
+ */
+const NOT_AN_ITEM: ReadonlySet<AssetType> = new Set([
+  AssetType.CURRENCY,
+  AssetType.XP,
+  AssetType.COMBO,
+]);
+
 /** A catalog row to grant, when the GDD item id has none yet (legacy catalog). */
 export type RewardGrantFallback = () => Promise<MongoEntity<AssetData> | null>;
 
@@ -31,8 +42,15 @@ export type RewardGrantSpec = {
   grantKey: string;
   /** RC through the ledger (× Prosperity Index for milestone/mission sources). */
   rc?: { base: number; source: WalletSource; referenceType: string } | null;
-  /** One item through inventory; an item the player owns is not granted again. */
-  item?: { itemCode: string; fallback?: RewardGrantFallback } | null;
+  /**
+   * One item through inventory; an item the player owns is not granted again,
+   * except a consumable (Rename Card), which stacks.
+   */
+  item?: {
+    itemCode: string;
+    fallback?: RewardGrantFallback;
+    consumable?: boolean;
+  } | null;
   meta?: Record<string, unknown>;
 };
 
@@ -42,7 +60,11 @@ export type RewardGrantResult = {
   kind: RewardGrantKind;
   /** False when this key was already paid (or is being paid) by an earlier call. */
   created: boolean;
-  rc: { base: number; granted: number | null; transactionId: string | null } | null;
+  rc: {
+    base: number;
+    granted: number | null;
+    transactionId: string | null;
+  } | null;
   item: {
     itemCode: string;
     status: RewardGrantItemStatus;
@@ -110,7 +132,11 @@ export class RewardGrantService {
     }
 
     if (row.item && row.item.status === RewardGrantItemStatus.PENDING) {
-      const item = await this.grantItem(row, spec.item?.fallback);
+      const item = await this.grantItem(
+        row,
+        spec.item?.fallback,
+        spec.item?.consumable ?? false,
+      );
       await this.repo.setItem(row._id, item);
       row = { ...row, item };
     }
@@ -151,16 +177,27 @@ export class RewardGrantService {
   private async grantItem(
     row: RewardGrantRow,
     fallback?: RewardGrantFallback,
+    consumable = false,
   ): Promise<NonNullable<RewardGrantRow['item']>> {
     const { itemCode } = row.item!;
     const userId = String(row.userId);
-    const asset =
+    let asset: MongoEntity<AssetData> | null =
       (await this.assetData.findActiveByItemCodes([itemCode]))[0] ??
       (fallback ? await fallback() : null);
+    if (asset && NOT_AN_ITEM.has(asset.assetType)) {
+      // A currency/XP catalog row is never an item: the GDD item stays owed.
+      this.logger.error(
+        `REWARD_ITEM_IS_CURRENCY key=${row.grantKey} item=${itemCode} type=${asset.assetType}`,
+      );
+      asset = null;
+    }
 
     if (!asset) {
-      // Recorded for the M15 catalog backfill; one per item id per player.
-      const owned = await this.repo.hasItem(userId, itemCode, row.grantKey);
+      // Recorded for the M15 catalog backfill; one per item id per player
+      // (consumables: one per grant).
+      const owned =
+        !consumable &&
+        (await this.repo.hasItem(userId, itemCode, row.grantKey));
       return {
         itemCode,
         status: owned
@@ -176,7 +213,7 @@ export class RewardGrantService {
       assetType: asset.assetType,
       assetId: asset.assetId,
     };
-    if (await this.owns(userId, asset)) {
+    if (!consumable && (await this.owns(userId, asset))) {
       return { ...resolved, status: RewardGrantItemStatus.ALREADY_OWNED };
     }
 
@@ -193,7 +230,7 @@ export class RewardGrantService {
         rarity: asset.rarity,
         quantity: 1,
         transactionType: GameDataTrxnType.CREDIT,
-        isConsumable: false,
+        isConsumable: consumable,
         isTradable: false,
       },
     ]);

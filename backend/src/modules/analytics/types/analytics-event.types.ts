@@ -65,11 +65,22 @@ export interface MissionEvent {
   };
 }
 
+/** EV-022 `level_up`: Player Level reached (M08), once per player and level. */
+export interface LevelUpEvent {
+  name: 'level_up';
+  userId: string;
+  params: {
+    level: number;
+    lxp_total: number;
+  };
+}
+
 export type ServerAnalyticsEvent =
   | DailyBonusClaimEvent
   | RcDailyAlertEvent
   | AchievementUnlockEvent
-  | MissionEvent;
+  | MissionEvent
+  | LevelUpEvent;
 
 export type ServerAnalyticsSink = (
   event: ServerAnalyticsEvent & { at: string },

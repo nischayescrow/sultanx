@@ -14,6 +14,8 @@ export enum RewardGrantKind {
   SEASON_TRAIL = 'season_trail',
   /** Mission RC from `economy.mission_rc_table` (Mission Machine R14). */
   MISSION = 'mission',
+  /** Player Level up: `economy.level_up_rc` + the level's item (Level Rewards R9; M08). */
+  LEVEL_UP = 'level_up',
 }
 
 export enum RewardGrantStatus {
@@ -25,7 +27,10 @@ export enum RewardGrantStatus {
 export enum RewardGrantItemStatus {
   PENDING = 'pending',
   GRANTED = 'granted',
-  /** No catalog row for the item id yet; granted by the M15 catalog backfill. */
+  /**
+   * No catalog row for the item id yet (or only a currency/XP row, which is
+   * never granted as an item; M08); granted by the M15 catalog backfill.
+   */
   PENDING_CATALOG = 'pending_catalog',
   /** The player already owns this item; not granted again. */
   ALREADY_OWNED = 'already_owned',

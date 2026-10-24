@@ -7,6 +7,7 @@ import {
   Logger,
   NotFoundException,
 } from '@nestjs/common';
+import { levelProgress, MAX_TOTAL_LXP } from '../playerlevel/level-curve';
 import { CreateUserDto, UpdateUserDto } from './dto/create-user.dto';
 import {
   User,
@@ -381,14 +382,8 @@ export class UserService {
         return null;
       }
 
-      const [currLevel, providers] = await Promise.all([
-        this.playerLevelService.getPlayerLevelInfo(findUser.level),
-        this.authService.getUserProviderTypes(id),
-      ]);
-
-      const xpFillImage_Percentage =
-        (findUser.totalXp - currLevel.requiredXp) /
-        (findUser.levelTarget - currLevel.requiredXp);
+      const providers = await this.authService.getUserProviderTypes(id);
+      const lvl = levelProgress(findUser.level, findUser.totalXp);
 
       let data: UserDocType = {
         id: findUser.playerId,
@@ -405,8 +400,9 @@ export class UserService {
         rank_id: findUser.rank,
         level: findUser.level,
         level_target: findUser.levelTarget,
-        currentBase_XP: currLevel.requiredXp,
-        xpFillImage_Percentage: Math.round(xpFillImage_Percentage * 100) / 100,
+        currentBase_XP: lvl.currentBaseXp,
+        xpFillImage_Percentage: lvl.fill,
+        is_max_level: lvl.isMaxLevel,
         tutorial_progress: findUser.tutorialProgress,
         live_status: findUser.liveStatus,
         ...linkPromptState(
@@ -958,7 +954,14 @@ export class UserService {
     levelPopUpOut?: { data?: Partial<LevelProgressPopUp> },
   ): Promise<UserDocument> {
     try {
-      let updated = await this.userRepo.update(id, updateUserDto);
+      // LXP stops at Level 50 (M08 B3).
+      if (
+        updateUserDto.totalXp !== undefined &&
+        updateUserDto.totalXp > MAX_TOTAL_LXP
+      ) {
+        updateUserDto = { ...updateUserDto, totalXp: MAX_TOTAL_LXP };
+      }
+      const updated = await this.userRepo.update(id, updateUserDto);
 
       if (!updated) {
         throw new InternalServerErrorException(
@@ -1007,6 +1010,9 @@ export class UserService {
 
   /**
    * Atomic wallet $inc (+ optional liveStatus $set). Does not trigger level-up.
+   * totalXp clamps at the Level 50 total. Coins are refused: currency moves
+   * only through the ledger (M08); the legacy settle's coins are dropped
+   * until G01 pays match RC through `WalletService.grant`.
    */
   async incrementWallet(
     id: string,
@@ -1017,9 +1023,15 @@ export class UserService {
     },
     set?: { liveStatus?: UserLiveStatus },
   ): Promise<UserDocument> {
+    const { totalCoins, ...rest } = inc;
+    if (totalCoins) {
+      this.logger.error(
+        `CURRENCY_OUTSIDE_LEDGER refused user=${id} totalCoins=${totalCoins}`,
+      );
+    }
     const updated = await this.userRepo.incrementWallet(
       id,
-      removeUndefined(inc),
+      removeUndefined(rest),
       set,
     );
 
@@ -1134,21 +1146,15 @@ export class UserService {
       throw new NotFoundException('User do not found!');
     }
 
-    const currLevel = await this.playerLevelService.getPlayerLevelInfo(
-      user.level,
-    );
-    const xpFillImage_Percentage =
-      user.levelTarget > currLevel.requiredXp
-        ? (user.totalXp - currLevel.requiredXp) /
-          (user.levelTarget - currLevel.requiredXp)
-        : 0;
+    const lvl = levelProgress(user.level, user.totalXp);
 
     return {
       level: user.level,
       current_xp: user.totalXp,
       level_target: user.levelTarget,
-      currentBase_XP: currLevel.requiredXp,
-      xpFillImage_Percentage: Math.round(xpFillImage_Percentage * 100) / 100,
+      currentBase_XP: lvl.currentBaseXp,
+      xpFillImage_Percentage: lvl.fill,
+      is_max_level: lvl.isMaxLevel,
     };
   }
 
@@ -1268,16 +1274,13 @@ export class UserService {
         this.authService.getUserProviderTypes(id),
       ]);
 
-      const [currLevel, playerRankData] = await Promise.all([
-        this.playerLevelService.getPlayerLevelInfo(updated.level),
-        this.playerRankService.findByRank(updated.rank, userLang),
-      ]);
+      const playerRankData = await this.playerRankService.findByRank(
+        updated.rank,
+        userLang,
+      );
+      const lvl = levelProgress(updated.level, updated.totalXp);
 
-      const xpFillImage_Percentage =
-        (updated.totalXp - currLevel.requiredXp) /
-        (updated.levelTarget - currLevel.requiredXp);
-
-      let data: UserDocType = {
+      const data: UserDocType = {
         id: updated.playerId,
         first_name: updated.firstName,
         last_name: updated.lastName,
@@ -1292,8 +1295,9 @@ export class UserService {
         rank_id: updated.rank,
         level: updated.level,
         level_target: updated.levelTarget,
-        currentBase_XP: currLevel.requiredXp,
-        xpFillImage_Percentage: Math.round(xpFillImage_Percentage * 100) / 100,
+        currentBase_XP: lvl.currentBaseXp,
+        xpFillImage_Percentage: lvl.fill,
+        is_max_level: lvl.isMaxLevel,
         tutorial_progress: updated.tutorialProgress,
         live_status: updated.liveStatus,
         providers,
@@ -1330,17 +1334,11 @@ export class UserService {
       fields.push('picture');
     }
 
-    if (
-      'level' in updateUserDto &&
-      (updateUserDto as UpdateUserDto).level !== undefined
-    ) {
+    if ('level' in updateUserDto && updateUserDto.level !== undefined) {
       fields.push('level');
     }
 
-    if (
-      'rank' in updateUserDto &&
-      (updateUserDto as UpdateUserDto).rank !== undefined
-    ) {
+    if ('rank' in updateUserDto && updateUserDto.rank !== undefined) {
       fields.push('rank_id', 'rank_text');
     }
 
