@@ -6,7 +6,6 @@ import DashboardLayout from "../components/layouts/DashboardLayout";
 import Dashboard from "../pages/Dashboard";
 import Users from "../pages/Users";
 import GameMode from "../pages/GameMode";
-import PlayerLevel from "../pages/PlayerLevel";
 import Car from "../pages/Car";
 import FeedbackQuestion from "../pages/FeedbackQuestion";
 import UserFeedback from "../pages/UserFeedback";
@@ -35,6 +34,7 @@ import AntiCheatQueue from "../pages/AntiCheatQueue";
 import Economy from "../pages/Economy";
 import Achievements from "../pages/Achievements";
 import MissionBoards from "../pages/MissionBoards";
+import LevelRewards from "../pages/LevelRewards";
 import Staff from "../pages/Staff";
 import NotifCampaign from "../pages/notif/NotifCampaign";
 import NotifReview from "../pages/notif/NotifReview";
@@ -117,14 +117,6 @@ const AppRouter = createBrowserRouter([
         element: (
           <DashboardLayout>
             <GameMode />
-          </DashboardLayout>
-        ),
-      },
-      {
-        path: "/playerlevels",
-        element: (
-          <DashboardLayout>
-            <PlayerLevel />
           </DashboardLayout>
         ),
       },
@@ -237,6 +229,7 @@ const AppRouter = createBrowserRouter([
       dashboardRoute("/economy", <Economy />),
       dashboardRoute("/achievements", <Achievements />),
       dashboardRoute("/mission-boards", <MissionBoards />),
+      dashboardRoute("/level-rewards", <LevelRewards />),
       dashboardRoute("/staff", <Staff />),
       {
         path: "/audit",

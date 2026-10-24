@@ -314,3 +314,39 @@ export type MissionDef = {
 export type MissionBoardsConfig = {
   passes: { pass_id: string; name: string; month: string; missions: MissionDef[] }[];
 };
+
+/** Level reward category (GDD Level Rewards › Levels; `level_rewards` key, M08). */
+export type LevelRewardCategory =
+  | "post_match_stamp"
+  | "drift_trail"
+  | "decals"
+  | "name_frame"
+  | "car"
+  | "player_title"
+  | "number_plate_decoration"
+  | "photo_frame"
+  | "character_emote"
+  | "exhaust_fx"
+  | "rename_card"
+  | "photo"
+  | "engine_sound_pack"
+  | "horn_sound"
+  | "sticker_animated"
+  | "companion";
+
+/** One Player Level (ADM-49). Only `item_id` / `placeholder` are config. */
+export type LevelRewardRow = {
+  level: number;
+  set: number;
+  category: LevelRewardCategory;
+  rarity: "common" | "uncommon" | "rare" | "epic" | "legendary" | "royal" | "utility";
+  milestone: string | null;
+  star: boolean;
+  anchor: boolean;
+  item_id: string;
+  /** `<PREFIX>-TBD-L<NN>` until the GDD names the item (Open Items #1/#2). */
+  placeholder: boolean;
+};
+
+/** `level_rewards` key (ADM-49, M08): one reward per level L1–L50. */
+export type LevelRewardsConfig = { levels: LevelRewardRow[] };

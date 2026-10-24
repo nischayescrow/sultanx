@@ -1,33 +1,23 @@
 import {
   Controller,
   Get,
-  Post,
-  Body,
-  Patch,
   Param,
-  Delete,
   Query,
   HttpCode,
   HttpStatus,
 } from '@nestjs/common';
 import { PlayerlevelService } from './playerlevel.service';
-import {
-  CreatePlayerlevelDto,
-  UpdatePlayerlevelDto,
-} from './dto/create-playerlevel.dto';
 import { RequirePermission } from '@/common/access/access.decorators';
 
+/**
+ * Legacy level catalog (`playerlevels`), read only. The 50-level reward table
+ * is the DriftGame `level_rewards` key (M08), edited on ADM-49 through the
+ * game config API; the create/update/delete routes are retired.
+ */
 @RequirePermission('progression')
 @Controller('admin/playerlevel')
 export class PlayerlevelController {
   constructor(private readonly playerlevelService: PlayerlevelService) {}
-
-  // <============== GameMode ==============>
-  @Post('create')
-  @HttpCode(HttpStatus.CREATED)
-  createPlayerLevel(@Body() createPlayerlevelDto: CreatePlayerlevelDto) {
-    return this.playerlevelService.create(createPlayerlevelDto);
-  }
 
   @Get('findall')
   @HttpCode(HttpStatus.OK)
@@ -53,20 +43,5 @@ export class PlayerlevelController {
     }
 
     return this.playerlevelService.search(text, limit, page);
-  }
-
-  @Patch('update/:id')
-  @HttpCode(HttpStatus.OK)
-  updatePlayerLevel(
-    @Param('id') id: string,
-    @Body() updatePlayerlevelDto: UpdatePlayerlevelDto,
-  ) {
-    return this.playerlevelService.updateById(id, updatePlayerlevelDto);
-  }
-
-  @Delete('delete/:id')
-  @HttpCode(HttpStatus.OK)
-  removePlayerLevel(@Param('id') id: string) {
-    return this.playerlevelService.deleteById(id);
   }
 }

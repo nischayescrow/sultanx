@@ -90,7 +90,7 @@ export const NAV_GROUPS: NavGroup[] = [
     ],
   },
   {
-    // Admin canvas "Design config" nav: ADM-41…46.
+    // Admin canvas "Design config" nav: ADM-41…46, ADM-49.
     id: "design",
     label: "Design config",
     icon: GiTrophy,
@@ -100,6 +100,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { to: "/rank-season-rules", label: "Rank rules", icon: MdLeaderboard, area: "design" },
       { to: "/daily-reward-calendar", label: "Daily Reward calendar", icon: FaGift, area: "progression" },
       { to: "/achievements", label: "Achievements", icon: GiAchievement, area: "design" },
+      { to: "/level-rewards", label: "Level rewards", icon: RiPoliceBadgeFill, area: "design" },
       { to: "/scoring-constants", label: "Scoring constants", icon: MdOutlineSpeed, area: "design" },
       { to: "/challenges", label: "Challenges", icon: GiPodiumWinner, area: "design" },
     ],
@@ -110,7 +111,6 @@ export const NAV_GROUPS: NavGroup[] = [
     icon: TbCalendarEvent,
     items: [
       { to: "/missions", label: "Missions (legacy board)", icon: MdOutlineAssignment, area: "progression" },
-      { to: "/playerlevels", label: "Player Levels", icon: RiPoliceBadgeFill, area: "progression" },
       { to: "/playerranks", label: "Player Ranks", icon: MdLeaderboard, area: "progression" },
     ],
   },

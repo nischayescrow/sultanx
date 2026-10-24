@@ -1,24 +1,13 @@
-import {
-  BadRequestException,
-  forwardRef,
-  Inject,
-  Injectable,
-} from '@nestjs/common';
-import { Types } from 'mongoose';
-import { Language, MongoEntity } from '../../types/common.type';
+import { forwardRef, Inject, Injectable } from '@nestjs/common';
+import { MongoEntity } from '../../types/common.type';
 import { GameDataService } from '../game-data/game-data.service';
 import { LocalizationService } from '../localization/localization.service';
 import { RedisService } from '../redis/redis.service';
-import {
-  CreatePlayerlevelDto,
-  UpdatePlayerlevelDto,
-} from './dto/create-playerlevel.dto';
 import { PlayerLevelRepository } from './repositories/playerlevel.repository';
-import { PlayerLevel, PlayerLevelStatus } from './schemas/playerLevel.schema';
+import { PlayerLevel } from './schemas/playerLevel.schema';
 import {
   PlayerLevelDoc,
   PlayerLevelFindAllResType,
-  PlayerLevelPayload,
   PlayerLevelResDoc,
 } from './types/playerLevel.type';
 
@@ -82,99 +71,6 @@ export class PlayerlevelService {
     };
   }
 
-  async create(createPlayerlevelDto: CreatePlayerlevelDto) {
-    const level = createPlayerlevelDto.level;
-    const existingLevel = await this.playerLevelRepo.findByLevelNo(level);
-
-    if (existingLevel) {
-      throw new BadRequestException('Player level already exists!');
-    }
-
-    await this.gameDataService.findById(createPlayerlevelDto.rewardId.trim());
-
-    const displayName = createPlayerlevelDto.displayName.trim();
-    const payload: PlayerLevelPayload = {
-      level,
-      xpToLevel: createPlayerlevelDto.xpToLevel,
-      displayName: {
-        en: displayName,
-        ar: await this.localService.translateText(displayName, Language.ARABIC),
-      },
-      rewardId: new Types.ObjectId(createPlayerlevelDto.rewardId.trim()),
-      status: createPlayerlevelDto.status ?? PlayerLevelStatus.NOTACTIVE,
-    };
-
-    await this.playerLevelRepo.create(payload);
-    // DriftGame also caches "not found" for a level number, so clear it too.
-    await this.invalidateCaches(undefined, payload.level);
-
-    return {
-      message: 'Player level created successfully',
-    };
-  }
-
-  async updateById(id: string, updatePlayerlevelDto: UpdatePlayerlevelDto) {
-    const playerLevelId = id.trim();
-    const current = await this.playerLevelRepo.findById(playerLevelId);
-    const payload: Partial<PlayerLevelPayload> = {};
-
-    if (updatePlayerlevelDto.level !== undefined) {
-      const existingLevel = await this.playerLevelRepo.findByLevelNo(
-        updatePlayerlevelDto.level,
-      );
-
-      if (existingLevel && String(existingLevel._id) !== playerLevelId) {
-        throw new BadRequestException('Player level already exists!');
-      }
-
-      payload.level = updatePlayerlevelDto.level;
-    }
-
-    if (updatePlayerlevelDto.xpToLevel !== undefined) {
-      payload.xpToLevel = updatePlayerlevelDto.xpToLevel;
-    }
-
-    if (updatePlayerlevelDto.rewardId !== undefined) {
-      await this.gameDataService.findById(updatePlayerlevelDto.rewardId.trim());
-      payload.rewardId = new Types.ObjectId(
-        updatePlayerlevelDto.rewardId.trim(),
-      );
-    }
-
-    if (updatePlayerlevelDto.displayName !== undefined) {
-      const displayName = updatePlayerlevelDto.displayName.trim();
-      payload.displayName = {
-        en: displayName,
-        ar: await this.localService.translateText(displayName, Language.ARABIC),
-      };
-    }
-
-    if (updatePlayerlevelDto.status !== undefined) {
-      payload.status = updatePlayerlevelDto.status;
-    }
-
-    await this.playerLevelRepo.update(playerLevelId, payload);
-    await this.invalidateCaches(playerLevelId, current.level);
-    if (payload.level !== undefined && payload.level !== current.level) {
-      await this.invalidateCaches(undefined, payload.level);
-    }
-
-    return {
-      message: 'Player level updated successfully',
-    };
-  }
-
-  async deleteById(id: string) {
-    const playerLevelId = id.trim();
-    const current = await this.playerLevelRepo.findById(playerLevelId);
-    await this.playerLevelRepo.deleteById(playerLevelId);
-    await this.invalidateCaches(playerLevelId, current.level);
-
-    return {
-      message: 'Player level deleted successfully',
-    };
-  }
-
   async getLinkedRewardNames(gameDataId: string): Promise<string[]> {
     return this.playerLevelRepo.findNamesByRewardId(gameDataId.trim());
   }
@@ -222,15 +118,5 @@ export class PlayerlevelService {
       rewardName: gameData.data.assetData.assetName.en,
       quantity: gameData.data.quantity,
     };
-  }
-
-  private async invalidateCaches(id?: string, level?: number): Promise<void> {
-    await Promise.all([
-      id ? this.redisService.del(`playerLevelData:${id}`) : Promise.resolve(),
-      level !== undefined
-        ? this.redisService.delPattern(`playerLevelData:level:${level}:lang:*`)
-        : Promise.resolve(),
-      this.redisService.delPattern('playerLevelData:all:lang:*'),
-    ]);
   }
 }
