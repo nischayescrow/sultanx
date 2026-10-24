@@ -12,6 +12,7 @@ import {
   type LocalizedText,
   type ProsperityChange,
   type ProsperityConfig,
+  type ProsperitySource,
 } from "../game-config.type";
 import type { ConfigFormProps } from "./ConfigKeyEditor";
 import { NumberField, Toggle } from "./fields";
@@ -45,6 +46,20 @@ const StatementFields = ({
       disabled={disabled} onChange={(ar) => onChange({ ...value, ar })} />
   </div>
 );
+
+/**
+ * RC sources with their player-facing names and target income shares
+ * (Tycoon Economy; Currency System: Race 43 · Contracts 28 · Daily 16 ·
+ * Challenge 9 · Milestone 4). Display only (ADM-06a).
+ */
+const SOURCE_SHARES: { source: string; name: string; share: string; key: ProsperitySource | null }[] = [
+  { source: "Ranked matches", name: "Race Income", share: "43%", key: "match" },
+  { source: "Missions", name: "Contracts", share: "28%", key: "mission" },
+  { source: "Daily calendar", name: "Daily Reward", share: "16%", key: "daily_bonus" },
+  { source: "Drift Club challenges", name: "Challenge Prizes", share: "9%", key: "club_challenge" },
+  { source: "Player Level", name: "Milestone Rewards", share: "4%", key: "milestone" },
+  { source: "Official Cups", name: "Tournament Prizes", share: "Episodic", key: null },
+];
 
 /**
  * Royal Treasury Rate (Lobby_Config › Prosperity Index): the only RC lever.
@@ -159,6 +174,29 @@ const ProsperityForm = ({ value, onChange, disabled }: ConfigFormProps<Prosperit
 
       <Paper variant="outlined" className="p-3 flex flex-col gap-2">
         <p className="font-semibold">Per-source fine-tune (±10 %, design review)</p>
+        <p className="text-sm text-slate-500">Per-source multipliers within ±10%, for surgical fixes only.</p>
+        <table className="text-sm" aria-label="RC sources and target shares">
+          <thead>
+            <tr className="text-left text-slate-500">
+              <th className="py-1 pr-6">Source</th>
+              <th className="py-1 pr-6">Player-facing name</th>
+              <th className="py-1 pr-6">Target share</th>
+              <th className="py-1">Multiplier</th>
+            </tr>
+          </thead>
+          <tbody>
+            {SOURCE_SHARES.map((row) => (
+              <tr key={row.name} className={`border-t border-slate-100 ${row.key ? "" : "text-slate-500"}`}>
+                <td className="py-1 pr-6">{row.source}</td>
+                <td className="py-1 pr-6">{row.name}</td>
+                <td className="py-1 pr-6">{row.share}</td>
+                <td className="py-1">
+                  {row.key ? `×${value.source_fine_tune[row.key].toFixed(2)}` : "Outside the Index"}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
         <div className="flex flex-wrap gap-3">
           {PROSPERITY_SOURCES.map((source) => (
             <NumberField key={source} label={source.replace("_", " ")} min={0.9} max={1.1}

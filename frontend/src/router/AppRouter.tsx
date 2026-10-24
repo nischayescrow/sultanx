@@ -12,7 +12,6 @@ import FeedbackQuestion from "../pages/FeedbackQuestion";
 import UserFeedback from "../pages/UserFeedback";
 import GameData from "../pages/GameData";
 import PlayerRank from "../pages/PlayerRank";
-import Achievement from "../pages/Achievement";
 import AssetData from "../pages/AssetData";
 import CustomRoom from "../pages/CustomRoom";
 import Store from "../pages/Store";
@@ -34,6 +33,8 @@ import DailyRewardCalendar from "../pages/DailyRewardCalendar";
 import PlayerLookup from "../pages/PlayerLookup";
 import AntiCheatQueue from "../pages/AntiCheatQueue";
 import Economy from "../pages/Economy";
+import Achievements from "../pages/Achievements";
+import MissionBoards from "../pages/MissionBoards";
 import Staff from "../pages/Staff";
 import NotifCampaign from "../pages/notif/NotifCampaign";
 import NotifReview from "../pages/notif/NotifReview";
@@ -200,14 +201,6 @@ const AppRouter = createBrowserRouter([
         ),
       },
       {
-        path: "/achievement",
-        element: (
-          <DashboardLayout>
-            <Achievement />
-          </DashboardLayout>
-        ),
-      },
-      {
         path: "/custom-room",
         element: (
           <DashboardLayout>
@@ -242,6 +235,8 @@ const AppRouter = createBrowserRouter([
       dashboardRoute("/player-lookup", <PlayerLookup />),
       dashboardRoute("/anti-cheat", <AntiCheatQueue />),
       dashboardRoute("/economy", <Economy />),
+      dashboardRoute("/achievements", <Achievements />),
+      dashboardRoute("/mission-boards", <MissionBoards />),
       dashboardRoute("/staff", <Staff />),
       {
         path: "/audit",

@@ -84,12 +84,13 @@ export const NAV_GROUPS: NavGroup[] = [
       { to: "/lobby-popups", label: "Lobby popups", icon: MdOutlineCampaign, area: "liveops" },
       { to: "/maintenance-version", label: "Maintenance & Version", icon: MdOutlineBuild, area: "liveops" },
       { to: "/prosperity", label: "Prosperity Index", icon: MdOutlineTrendingUp, area: "liveops" },
+      { to: "/mission-boards", label: "Mission boards", icon: MdOutlineAssignment, area: "progression" },
       { to: "/gamemodes", label: "Game Modes", icon: IoGameController, area: "liveops" },
       { to: "/feedback-question", label: "Feedback Questions", icon: MdOutlineQuiz, area: "liveops" },
     ],
   },
   {
-    // Admin canvas "Design config" nav: ADM-41…45.
+    // Admin canvas "Design config" nav: ADM-41…46.
     id: "design",
     label: "Design config",
     icon: GiTrophy,
@@ -98,6 +99,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { to: "/economy", label: "Economy values", icon: MdOutlinePayments, area: "design" },
       { to: "/rank-season-rules", label: "Rank rules", icon: MdLeaderboard, area: "design" },
       { to: "/daily-reward-calendar", label: "Daily Reward calendar", icon: FaGift, area: "progression" },
+      { to: "/achievements", label: "Achievements", icon: GiAchievement, area: "design" },
       { to: "/scoring-constants", label: "Scoring constants", icon: MdOutlineSpeed, area: "design" },
       { to: "/challenges", label: "Challenges", icon: GiPodiumWinner, area: "design" },
     ],
@@ -107,10 +109,9 @@ export const NAV_GROUPS: NavGroup[] = [
     label: "Season & Pass",
     icon: TbCalendarEvent,
     items: [
-      { to: "/missions", label: "Missions", icon: MdOutlineAssignment, area: "progression" },
+      { to: "/missions", label: "Missions (legacy board)", icon: MdOutlineAssignment, area: "progression" },
       { to: "/playerlevels", label: "Player Levels", icon: RiPoliceBadgeFill, area: "progression" },
       { to: "/playerranks", label: "Player Ranks", icon: MdLeaderboard, area: "progression" },
-      { to: "/achievement", label: "Achievements", icon: GiAchievement, area: "progression" },
     ],
   },
   {

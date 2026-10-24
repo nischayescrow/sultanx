@@ -8,7 +8,7 @@ const Economy = () => (
     <ConfigKeyEditor<EconomyConfig>
       configKey="economy"
       title="Economy values"
-      intro="The three RC numbers the server reads from config. They are design values: change the GDD first, then publish here with the GDD reference."
+      intro="The RC numbers the server reads from config. They are design values: change the GDD first, then publish here with the GDD reference."
       requireGddRef
       renderForm={(props) => <EconomyForm {...props} />}
     />

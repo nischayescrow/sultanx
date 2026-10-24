@@ -1,17 +1,39 @@
+import { useState } from "react";
 import ConfigKeyEditor from "../features/game-config/components/ConfigKeyEditor";
+import SeasonBoundaryPanel from "../features/game-config/components/SeasonBoundaryPanel";
 import SeasonCalendarForm from "../features/game-config/components/SeasonCalendarForm";
-import type { SeasonCalendarConfig } from "../features/game-config/game-config.type";
+import SeasonTrailsForm from "../features/game-config/components/SeasonTrailsForm";
+import type {
+  SeasonCalendarConfig,
+  SeasonTrailsConfig,
+} from "../features/game-config/game-config.type";
 
-/** ADM-41 Season calendar (DriftGame `season_calendar` key, ADMIN only). */
-const SeasonCalendar = () => (
-  <div className="flex-1 flex flex-col p-6">
+/**
+ * ADM-41 Season calendar (DriftGame `season_calendar` key, ADMIN only) and
+ * the Season Drift Trail IDs per season (`season_trails` key, Live Ops).
+ */
+const SeasonCalendar = () => {
+  const [refreshKey, setRefreshKey] = useState(0);
+  const refresh = () => setRefreshKey((n) => n + 1);
+  return (
+  <div className="flex-1 flex flex-col gap-4 p-6">
     <ConfigKeyEditor<SeasonCalendarConfig>
       configKey="season_calendar"
       title="Season Calendar"
       intro="Seasons on the Riyadh clock, back to back. Rank resets, Battle Pass months and Prosperity Index changes follow these boundaries."
       renderForm={(props) => <SeasonCalendarForm {...props} />}
+      onSaved={refresh}
     />
+    <ConfigKeyEditor<SeasonTrailsConfig>
+      configKey="season_trails"
+      title="Season Drift Trail IDs"
+      intro="New IDs every season: 1 base (Sultan X) + 4 rank tints. Granted at season end by the highest rank reached (Rank rules)."
+      renderForm={(props) => <SeasonTrailsForm {...props} />}
+      onSaved={refresh}
+    />
+    <SeasonBoundaryPanel refreshKey={refreshKey} />
   </div>
-);
+  );
+};
 
 export default SeasonCalendar;

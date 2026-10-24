@@ -1,9 +1,14 @@
 import { useEffect, useState } from "react";
 import Paper from "@mui/material/Paper";
+import { Link } from "react-router-dom";
 import api from "../lib/api";
+import { fetchGameConfigKey } from "../features/game-config/services/game-config.service";
 import ConfigKeyEditor from "../features/game-config/components/ConfigKeyEditor";
 import RankKeyForm from "../features/game-config/components/RankKeyForm";
-import type { RankKeyConfig } from "../features/game-config/game-config.type";
+import type {
+  EconomyConfig,
+  RankKeyConfig,
+} from "../features/game-config/game-config.type";
 import {
   PLAYER_RANK_OPTIONS,
   type RankLadderTier,
@@ -78,6 +83,70 @@ const RankLadder = () => {
   );
 };
 
+/** Rank-up item per full rank (Rank Rewards › Rewards sheet; GDD ids). */
+const RANK_UP_ITEMS = [
+  ["Saqr", "NFR-013", "Saqr Wing Name Frame"],
+  ["Fursan", "PDC-010", "Fursan Crest Plate Deco"],
+  ["Ameer", "STP-007", "Ameer's Royal Seal Stamp"],
+  ["Malik", "PFR-017", "Malik Crown Photo Frame"],
+  ["Sultan X", "TTL-013", "“Sultan X” title (own animated frame)"],
+] as const;
+
+/**
+ * Rank rewards (Rank Rewards R1–R5), read-only here: promotion RC is an
+ * Economy value (ADM-42), trail IDs are set per season (ADM-41), the items
+ * are GDD ids.
+ */
+const RankRewards = () => {
+  const [promotionRc, setPromotionRc] = useState<number | null>(null);
+  useEffect(() => {
+    fetchGameConfigKey<EconomyConfig>("economy")
+      .then((res) => setPromotionRc(res.data.data.active.payload.rank_promotion_rc ?? null))
+      .catch(() => setPromotionRc(null));
+  }, []);
+  return (
+    <Paper className="p-4 flex flex-col gap-2">
+      <p className="font-semibold">Rank rewards (read-only)</p>
+      <div className="text-sm flex flex-col gap-1">
+        <span>
+          Promotion RC: <b>{promotionRc ?? "—"} RC</b> on every full-rank promotion, every season,
+          re-climbs after the soft reset included. Same value as{" "}
+          <Link className="text-blue-700 underline" to="/economy">Economy values</Link> (ADM-42).
+        </span>
+        <span>Rank-up items: first promotion ever only · never re-granted</span>
+        <span>
+          Season-end Drift Trail: that season&apos;s trail in the tint of the highest rank reached
+          · Saqr and above · Salik none
+        </span>
+        <span>
+          Trail IDs:{" "}
+          <Link className="text-blue-700 underline" to="/season-calendar">set per season</Link>{" "}
+          · 1 base (Sultan X) + 4 tints
+        </span>
+        <span className="text-slate-500">Rank rewards are never sold and never in a Battle Pass.</span>
+      </div>
+      <table className="text-sm">
+        <thead>
+          <tr className="text-left text-slate-500">
+            <th className="py-1 pr-6">Rank</th>
+            <th className="py-1 pr-6">Item ID</th>
+            <th className="py-1">Item</th>
+          </tr>
+        </thead>
+        <tbody>
+          {RANK_UP_ITEMS.map(([rank, id, item]) => (
+            <tr key={id} className="border-t border-slate-100">
+              <td className="py-1 pr-6">{rank}</td>
+              <td className="py-1 pr-6 font-mono">{id}</td>
+              <td className="py-1">{item}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </Paper>
+  );
+};
+
 /** ADM-43 Rank rules: soft reset and win-streak scope (DriftGame `rank` key, LEAD approves). */
 const RankSeasonRules = () => (
   <div className="flex-1 flex flex-col gap-4 p-6">
@@ -99,6 +168,7 @@ const RankSeasonRules = () => (
       requireGddRef
       renderForm={(props) => <RankKeyForm {...props} />}
     />
+    <RankRewards />
     <RankLadder />
   </div>
 );
