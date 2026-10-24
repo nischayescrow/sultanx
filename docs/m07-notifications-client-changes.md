@@ -15,14 +15,14 @@ Rules: Notifications (Rules R7–R20, Catalog, Triggers, Copy, Guardrails, Permi
 ```
 
 ```json
-{ "token": "fcm-token…", "platform": "android", "app_version": "1.4.0", "tz_name": "Asia/Riyadh", "tz_offset_min": 180, "permission": "granted" }
+{ "token": "cX9a1b2C3d4E5f6G7h8I9j", "platform": "android", "app_version": "1.4.0", "tz_name": "Asia/Riyadh", "tz_offset_min": 180, "permission": "granted" }
 ```
 
 Response: `{ "data": { "ok": true } }`. `token` 20–4096 chars; `tz_name` an IANA zone; `tz_offset_min` −720…840 (minutes east of UTC); everything but `token` and `platform` optional.
 
 `DELETE /v1/notif/tokens` with `{ "token": "string" }` on sign-out. Response `{ "data": { "ok": true, "removed": "boolean" } }`.
 
-The server deletes a token when FCM answers UNREGISTERED / INVALID, and after 90 days unseen.
+The server deletes a token when FCM answers UNREGISTERED (registration token or Installation ID) / INVALID, and after 90 days unseen. After an app reinstall the FID changes: register the new one.
 
 ## 2. Session-start time zone
 
@@ -120,11 +120,12 @@ Not sent yet (no server event, or no GDD copy): NT-002/011/013/020/021/024/025/0
 
 ## Unity checklist
 
-- [ ] After FTU-06 grants permission: `POST /v1/notif/tokens` (and on token refresh); `DELETE` on sign-out.
+- [ ] After FTU-06 grants permission: `POST /v1/notif/tokens` with the **Firebase Installation ID** as `token` (not the deprecated registration token); register again whenever the FID changes; `DELETE` on sign-out.
 - [ ] `POST /play-sessions` sends `tz_name` + `tz_offset_min`.
 - [ ] 6 Android channels (ids = categories; system high, liveops default).
 - [ ] SET-07: GET/PUT preferences; master toggle + 6 toggles with `example`; SET-07b banner when the OS permission is off.
 - [ ] Lobby Inbox button red dot from `/unread` + `inbox:unread`; mark-read clears it.
 - [ ] LOB-08 list/detail with the retention label (`life` → "Kept for the life of your account", `90d` → "Kept for 90 days"); new types render with the generic layout.
 - [ ] `notif:push` → in-app card; dedupe by `send_id`; report `received`/`opened`/`deeplink_landed`.
+- [ ] In-app card button text = `cta` from the push `data` / `notif:push`; when it is absent, show the client's own "View".
 - [ ] Do not send `xp`/`coins`/totals anywhere; all copy comes from the server.

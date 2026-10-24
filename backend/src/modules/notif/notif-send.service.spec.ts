@@ -210,6 +210,30 @@ describe('NotifSendService (the only path to FCM)', () => {
     );
   });
 
+  it('deletes Installation IDs that FCM reports as not registered', async () => {
+    const { service, tokens, queue } = setup({
+      results: [
+        { success: false, errorCode: 'messaging/installation-id-not-registered' },
+        { success: true, messageId: 'm-1' },
+      ],
+    });
+    await service.sendMany([outbid()]);
+    expect(tokens.deleteTokens).toHaveBeenCalledWith(['tok-a-0000000000000000000']);
+    expect(queue.add).not.toHaveBeenCalledWith('retry', expect.anything(), expect.anything());
+  });
+
+  it('keeps tokens on mismatched-credential (a wrong FCM key must not wipe every device)', async () => {
+    const { service, tokens, queue } = setup({
+      results: [
+        { success: false, errorCode: 'messaging/mismatched-credential' },
+        { success: false, errorCode: 'messaging/mismatched-credential' },
+      ],
+    });
+    await service.sendMany([outbid()]);
+    expect(tokens.deleteTokens).not.toHaveBeenCalled();
+    expect(queue.add).not.toHaveBeenCalledWith('retry', expect.anything(), expect.anything());
+  });
+
   it('dead-letters after the third attempt', async () => {
     const { service, queue, sendLog } = setup({
       results: [{ success: false, errorCode: 'messaging/internal-error' }],
