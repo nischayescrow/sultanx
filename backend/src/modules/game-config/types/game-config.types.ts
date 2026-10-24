@@ -37,3 +37,17 @@ export interface GameClientConfig {
     list: Array<{ id: number; starts_at: string; ends_at: string }>;
   };
 }
+
+/** One row of DriftGame `GET /reward/admin/weeks` (ADM-44, MF4). */
+export interface DailyRewardWeekRow {
+  iso_week: string;
+  week_start: string;
+  current: boolean;
+  source: 'launch' | 'live_ops' | 'none';
+  launch_week: number | null;
+  day3: { item_id: string; name: string } | null;
+  /** Day 5: the week's drop-car rental; `car_id` null = no car set yet. */
+  day5: { car_id: string | null; minutes: number } | null;
+  day7: { item_id: string; name: string } | null;
+  warning: string | null;
+}

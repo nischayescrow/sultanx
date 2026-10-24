@@ -1,5 +1,5 @@
 import api from "../../../lib/api";
-import type { ConfigKeyDetail } from "../game-config.type";
+import type { ConfigKeyDetail, DailyWeekRow } from "../game-config.type";
 
 /** One remote config key served to the game (DriftGame `config_entries`). */
 export type GameConfigKeySummary = {
@@ -61,3 +61,7 @@ export const fetchProsperityNextSeasonStart = () =>
   api.get<{ data: string | null }>(
     `/admin/game-config/prosperity/next-season-start`,
   );
+
+/** ADM-44: the weeks from the current one (server clock) and where their items come from. */
+export const fetchDailyRewardWeeks = (count = 12) =>
+  api.get<{ data: DailyWeekRow[] }>(`/admin/game-config/daily-reward/weeks?count=${count}`);

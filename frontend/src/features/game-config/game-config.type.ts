@@ -186,18 +186,44 @@ export type DailyRotationItem = {
   asset_ref: { asset_type: string; asset_id: number } | null;
 };
 
-export type DailyRotationWeek = {
-  week: number;
+/** Day 5: a free rental of the week's Thursday drop car (DR R15); `car_id` null = not set yet. */
+export type DailyRental = { car_id: string | null; minutes: number };
+
+/** One reward per day (DR R13): Day 3 cosmetic, Day 5 drop-car rental, Day 7 exclusive (DR R5). */
+export type DailyWeekItems = {
   day3: DailyRotationItem;
-  day5: DailyRotationItem;
+  day5: DailyRental;
   day7: DailyRotationItem;
 };
 
+/** `daily_reward` key (DESIGN): the fixed days only since MF4. */
 export type DailyRewardConfig = {
   days: { day1: FixedDay; day2: FixedDay; day4: FixedDay; day6: FixedDay };
-  rotation_anchor: string | null;
-  rotation: DailyRotationWeek[];
   legacy_bumper: boolean;
+};
+
+/**
+ * `daily_reward_weeks` key (LIVE_OPS, MF4): every Mon–Sun week stands alone.
+ * Launch weeks are used once from `launch_start`; after that each ISO week
+ * has its own entry, set before it starts; no entry = fixed days only.
+ */
+export type DailyRewardWeeksConfig = {
+  launch_start: string | null;
+  launch_weeks: (DailyWeekItems & { week: number })[];
+  weeks: (DailyWeekItems & { iso_week: string })[];
+};
+
+/** One row of the game's ADM-44 week list (`GET /reward/admin/weeks`). */
+export type DailyWeekRow = {
+  iso_week: string;
+  week_start: string;
+  current: boolean;
+  source: "launch" | "live_ops" | "none";
+  launch_week: number | null;
+  day3: { item_id: string; name: string } | null;
+  day5: { car_id: string | null; minutes: number } | null;
+  day7: { item_id: string; name: string } | null;
+  warning: string | null;
 };
 
 /** What a Lobby popup's button opens (ADM-07 "Target"). */

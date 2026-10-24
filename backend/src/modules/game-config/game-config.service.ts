@@ -4,6 +4,7 @@ import { UserService } from '@/modules/user/user.service';
 import type {
   ConfigKeySummary,
   ConfigVersionView,
+  DailyRewardWeekRow,
   GameClientConfig,
 } from './types/game-config.types';
 
@@ -165,6 +166,17 @@ export class GameConfigService {
       return this.game.delete(path, call.authorization, body);
     }
     return this.game.post(path, call.authorization, body);
+  }
+
+  /**
+   * ADM-44: the weeks from the current one (server clock) and where their
+   * Day 3/5/7 items come from (Launch week, live-ops week or none = warning).
+   */
+  async dailyRewardWeeks(count: number, call: StaffCall) {
+    return this.game.get<{ data: DailyRewardWeekRow[] }>(
+      `/reward/admin/weeks?count=${count}`,
+      call.authorization,
+    );
   }
 
   /** Start of the next season (game `/config/client`), for the Prosperity editor. */
