@@ -2,56 +2,26 @@ import {
   DAILY_REWARD_DEFAULTS,
   dailyRewardSchema,
   isMondayKey,
+  upgradeStoredDailyReward,
 } from './daily-reward.schema';
-import { AssetType } from '@/modules/assetData/schemas/assetData.schema';
 
 const valid = () => structuredClone(DAILY_REWARD_DEFAULTS);
 
 describe('daily_reward config key', () => {
-  it('the GDD defaults validate (8 rotation weeks, anchor unset)', () => {
+  it('the GDD defaults validate (fixed days, no loop fields)', () => {
     const parsed = dailyRewardSchema.parse(valid());
-    expect(parsed.rotation).toHaveLength(8);
-    expect(parsed.rotation_anchor).toBeNull();
     expect(parsed.legacy_bumper).toBe(true);
-  });
-
-  it('the anchor must be a Monday', () => {
+    expect(parsed).not.toHaveProperty('rotation');
     expect(isMondayKey('2026-10-19')).toBe(true);
     expect(isMondayKey('2026-10-20')).toBe(false);
+  });
+
+  it('the 8-week loop fields are refused; old stored payloads are upgraded', () => {
+    const old = { ...valid(), rotation_anchor: null, rotation: [] };
+    expect(dailyRewardSchema.safeParse(old).success).toBe(false);
     expect(
-      dailyRewardSchema.safeParse({ ...valid(), rotation_anchor: '2026-10-20' })
-        .success,
-    ).toBe(false);
-    expect(
-      dailyRewardSchema.safeParse({ ...valid(), rotation_anchor: '2026-10-19' })
-        .success,
+      dailyRewardSchema.safeParse(upgradeStoredDailyReward(old)).success,
     ).toBe(true);
-  });
-
-  it('weeks must run 1..n in order', () => {
-    const cfg = valid();
-    cfg.rotation[1].week = 3;
-    expect(dailyRewardSchema.safeParse(cfg).success).toBe(false);
-  });
-
-  it('item ids must be PREFIX-###', () => {
-    const cfg = valid();
-    cfg.rotation[0].day3.item_id = 'trail-20';
-    expect(dailyRewardSchema.safeParse(cfg).success).toBe(false);
-  });
-
-  it('asset_ref accepts a cosmetic type, not currency or XP', () => {
-    const cfg = valid();
-    cfg.rotation[0].day3.asset_ref = {
-      asset_type: AssetType.DRIFT_TRAIL,
-      asset_id: 20,
-    };
-    expect(dailyRewardSchema.safeParse(cfg).success).toBe(true);
-    cfg.rotation[0].day3.asset_ref = {
-      asset_type: AssetType.CURRENCY,
-      asset_id: 1,
-    };
-    expect(dailyRewardSchema.safeParse(cfg).success).toBe(false);
   });
 
   it('an LXP boost must be >1× and ≤10×; RC is a whole number', () => {
@@ -61,6 +31,30 @@ describe('daily_reward config key', () => {
     const cfg2 = valid();
     cfg2.days.day1.rc = 50.5;
     expect(dailyRewardSchema.safeParse(cfg2).success).toBe(false);
+  });
+
+  it('GDD 2026-10-24 values: 150 / 2× 2 h / 200 / 2× 4 h = 350 RC a week', () => {
+    const { days } = dailyRewardSchema.parse(valid());
+    expect(days.day1).toEqual({ rc: 150, lxp_boost: null });
+    expect(days.day2).toEqual({
+      rc: 0,
+      lxp_boost: { multiplier: 2, duration_s: 7200 },
+    });
+    expect(days.day4).toEqual({ rc: 200, lxp_boost: null });
+    expect(days.day6).toEqual({
+      rc: 0,
+      lxp_boost: { multiplier: 2, duration_s: 14_400 },
+    });
+    expect(days.day1.rc + days.day4.rc).toBe(350);
+  });
+
+  it('one reward per day (DR R13): RC and a boost together, or neither, is refused', () => {
+    const both = valid();
+    both.days.day6.rc = 200;
+    expect(dailyRewardSchema.safeParse(both).success).toBe(false);
+    const none = valid();
+    none.days.day1.rc = 0;
+    expect(dailyRewardSchema.safeParse(none).success).toBe(false);
   });
 
   it('rotating days cannot be set as fixed days', () => {

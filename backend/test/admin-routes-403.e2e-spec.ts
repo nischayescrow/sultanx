@@ -58,13 +58,14 @@ type RouteInfo = {
   roles: number[];
 };
 
-/** The only routes LEAD may pass (T35 reads + approve). */
+/** The only routes LEAD may pass (T35 reads + approve, the ADM-44 week list). */
 const LEAD_ROUTES = [
   'GET /config/admin',
   'GET /config/admin/:key',
   'GET /config/admin/:key/history',
   'GET /config/admin/:key/versions/:version',
   'POST /config/admin/:key/versions/:version/approve',
+  'GET /reward/admin/weeks',
 ];
 
 /** MARKETING 4, VIEWER 5, LEAD 6 (the notif read roles). */

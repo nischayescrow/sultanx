@@ -16,7 +16,10 @@ export type DailyClaimInsert = Omit<
   'userId' | 'status' | 'createdAt' | 'updatedAt'
 > & { userId: string };
 
-export type DailyClaimResults = Pick<DailyClaim, 'rc' | 'lxpBoost' | 'item'>;
+export type DailyClaimResults = Pick<
+  DailyClaim,
+  'rc' | 'lxpBoost' | 'item' | 'rental'
+>;
 
 @Injectable()
 export class DailyClaimRepository {
@@ -43,6 +46,15 @@ export class DailyClaimRepository {
       if ((error as { code?: number })?.code === 11000) {
         const row = await this.findByUserDay(data.userId, data.dayKey);
         if (row) return { row, inserted: false };
+        // The Day 7 exclusive was granted on another claim (unique grant key).
+        if (data.item?.grantKey) {
+          const item = { ...data.item };
+          delete item.grantKey;
+          return this.insertPending({
+            ...data,
+            item: { ...item, status: DailyClaimItemStatus.ALREADY_OWNED },
+          });
+        }
       }
       throw error;
     }
@@ -82,7 +94,7 @@ export class DailyClaimRepository {
     return row !== null;
   }
 
-  /** True when an earlier completed claim earned the rotation item `itemId`. */
+  /** True when an earlier completed claim earned the item `itemId`. */
   async hasEarnedItem(userId: string, itemId: string): Promise<boolean> {
     const row = await this.model.exists({
       userId: new Types.ObjectId(userId),

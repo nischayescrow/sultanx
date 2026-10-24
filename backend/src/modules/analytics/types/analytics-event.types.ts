@@ -14,7 +14,7 @@ export interface DailyBonusClaimEvent {
      * `rc` or `cosmetic` per the GDD. Day 2 grants only an LXP boost, which
      * the GDD enum does not cover; it is sent as `lxp_boost` (open item).
      */
-    reward_type: 'rc' | 'cosmetic' | 'lxp_boost';
+    reward_type: 'rc' | 'cosmetic' | 'lxp_boost' | 'rental';
     /** RC granted (after the Prosperity Index); 0 on non-RC days. */
     rc: number;
   };

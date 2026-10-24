@@ -22,7 +22,12 @@ import { AB_DEFAULTS, AbConfig, abSchema } from './ab.schema';
 import {
   DAILY_REWARD_DEFAULTS,
   dailyRewardSchema,
+  upgradeStoredDailyReward,
 } from './daily-reward.schema';
+import {
+  DAILY_REWARD_WEEKS_DEFAULTS,
+  dailyRewardWeeksSchema,
+} from './daily-reward-weeks.schema';
 import {
   VERSION_POLICY_DEFAULTS,
   versionPolicySchema,
@@ -170,8 +175,17 @@ export const CONFIG_REGISTRY = {
     schema: dailyRewardSchema,
     defaults: DAILY_REWARD_DEFAULTS,
     editors: [UserRole.DESIGN],
+    upgradeStored: upgradeStoredDailyReward,
     description:
-      'Daily Reward calendar: fixed-day RC and LXP boosts, rotation weeks, legacy bumper switch (P5.7)',
+      'Daily Reward fixed days: RC and LXP boosts of Days 1, 2, 4, 6, legacy bumper switch (P5.7)',
+  }),
+  daily_reward_weeks: defineKey({
+    schema: dailyRewardWeeksSchema,
+    defaults: DAILY_REWARD_WEEKS_DEFAULTS,
+    // Live-ops sets each week's items before it starts (DR R4); no approval rule.
+    editors: [UserRole.LIVE_OPS],
+    description:
+      'Daily Reward weekly items: Day 3/5/7 per ISO week, Launch weeks 1–8 used once (DR R4, R12; MF4)',
   }),
   version_policy: defineKey({
     schema: versionPolicySchema,

@@ -1,12 +1,12 @@
 import { Type } from 'class-transformer';
 import { IsInt, IsOptional, Max, Min } from 'class-validator';
 
-/** `GET /reward/calendar?week=` — LOB-03 week selector (rotation week). */
-export class CalendarQueryDto {
+/** `GET /reward/admin/weeks?count=` — ADM-44 week list from the current week. */
+export class WeekScheduleQueryDto {
   @IsOptional()
   @Type(() => Number)
   @IsInt()
   @Min(1)
-  @Max(520)
-  week?: number;
+  @Max(52)
+  count?: number;
 }

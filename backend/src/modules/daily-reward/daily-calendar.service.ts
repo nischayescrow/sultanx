@@ -1,4 +1,11 @@
-import { BadRequestException, Injectable, Logger } from '@nestjs/common';
+import {
+  BadRequestException,
+  Inject,
+  Injectable,
+  Logger,
+  OnModuleInit,
+  Optional,
+} from '@nestjs/common';
 import type { MongoEntity } from '@/types/common.type';
 import { ClockService } from '../clock/clock.service';
 import { RemoteConfigService } from '../config/config.service';
@@ -22,8 +29,14 @@ import {
 import {
   DailyClaim,
   DailyClaimItemStatus,
+  DailyClaimRentalStatus,
   DailyClaimStatus,
 } from './schemas/daily-claim.schema';
+import {
+  DAILY_RENTAL_GRANTER,
+  type DailyRentalGranter,
+  dailyRentalKey,
+} from './daily-rental.hook';
 import {
   addDays,
   CALENDAR_DAYS,
@@ -32,22 +45,30 @@ import {
   dayStateOf,
   hasReward,
   rewardFor,
-  rotationWeekFor,
-  weekKeyOfRotation,
+  startedWeekChanges,
+  type WeekPlan,
+  weekPlanFor,
 } from './calendar/daily-calendar';
 import type {
   DailyCalendarView,
   DailyClaimView,
   DailyItemView,
+  DailyWeekScheduleRow,
 } from './types/daily-calendar.types';
 
 type ClaimRow = MongoEntity<DailyClaim>;
 
 export const DAILY_REWARD_LOCKED = 'DAILY_REWARD_LOCKED';
+export const DAILY_WEEK_STARTED = 'DAILY_WEEK_STARTED';
 
 /** Ledger idempotency key of a day's RC grant (T27). */
 export function dailyBonusKey(userId: string, dayKey: string): string {
   return `daily_bonus:${userId}:${dayKey}`;
+}
+
+/** Unique key of a Day 7 exclusive grant: once per player, ever (DR R12). */
+export function dailyExclusiveKey(userId: string, itemId: string): string {
+  return `daily_exclusive:${userId}:${itemId}`;
 }
 
 /** Source ref of a day's LXP boost. */
@@ -61,15 +82,23 @@ export function dailyBoostRef(userId: string, dayKey: string): string {
  * - The day is the Asia/Riyadh weekday (Mon = 1). Only today can be claimed;
  *   a missed day is lost (DR R1, H-#2).
  * - RC goes through the ledger (source DAILY_BONUS, × Prosperity); LXP boosts
- *   start on claim; cosmetics follow the rotation data (`daily_reward` key).
+ *   start on claim. Day 3 / Day 7 take the week's cosmetics and Day 5 the
+ *   week's drop-car rental (`daily_reward_weeks`): every Mon–Sun week stands
+ *   alone, with no loop and no fallback (DR R4, R12–R15, MF4); a week without
+ *   items gives the fixed days only. One reward per day (DR R13).
+ * - Day 5 is recorded on the server; the rental itself is granted through
+ *   `DAILY_RENTAL_GRANTER` once the rental system exists (M17), until then
+ *   `pending_rental_system` (see `daily-rental.hook.ts`).
  * - One claim per player per day: the request that completes the row gets
  *   200; a repeat (or a parallel request) gets 400 DAILY_REWARD_LOCKED. A
  *   retry of an unfinished (pending) row finishes it.
- * - A rotation item earned on an earlier loop is not granted again
- *   (`already_owned`, M04).
+ * - An item the player already earned is not granted again (`already_owned`).
+ *   A Day 7 exclusive also carries a unique grant key, so it is granted at
+ *   most once per player even under a bad config (DR R12).
+ * - A week's items are frozen once the week has started (guard below).
  */
 @Injectable()
-export class DailyCalendarService {
+export class DailyCalendarService implements OnModuleInit {
   private readonly logger = new Logger(DailyCalendarService.name);
 
   constructor(
@@ -83,7 +112,27 @@ export class DailyCalendarService {
     private readonly rewardProgress: RewardProgressService,
     private readonly localization: LocalizationService,
     private readonly analytics: ServerAnalyticsService,
+    @Optional()
+    @Inject(DAILY_RENTAL_GRANTER)
+    private readonly rentals?: DailyRentalGranter,
   ) {}
+
+  onModuleInit(): void {
+    // DR R4: each week's items are set before that week starts.
+    this.config.registerGuard('daily_reward_weeks', (next, current, at) => {
+      const issues = startedWeekChanges(next, current, this.clock.weekKey(at));
+      if (issues.length > 0) {
+        throw new BadRequestException({
+          message: `A started week cannot change: ${issues.join('; ')}`,
+          code: DAILY_WEEK_STARTED,
+          issues: issues.map((issue) => {
+            const [path, ...rest] = issue.split(': ');
+            return { path, message: rest.join(': ') };
+          }),
+        });
+      }
+    });
+  }
 
   /** Claims today's reward; a repeat the same day is 400 DAILY_REWARD_LOCKED. */
   async claim(userId: string, lang: Language): Promise<DailyClaimView> {
@@ -97,14 +146,13 @@ export class DailyCalendarService {
     }
 
     if (!row) {
-      const config = await this.config.get('daily_reward');
+      const [config, weeks] = await Promise.all([
+        this.config.get('daily_reward'),
+        this.config.get('daily_reward_weeks'),
+      ]);
       const day = calendarDayOf(dayKey, weekKey);
-      const rotationWeek = rotationWeekFor(
-        weekKey,
-        config.rotation_anchor,
-        config.rotation.length,
-      );
-      const reward = rewardFor(config, day, rotationWeek);
+      const plan = weekPlanFor(weeks, weekKey);
+      const reward = rewardFor(config, day, plan.items);
       if (!hasReward(reward)) {
         throw new BadRequestException({
           statusCode: 400,
@@ -125,7 +173,8 @@ export class DailyCalendarService {
         dayKey,
         weekKey,
         day,
-        rotationWeek: reward.rotating ? rotationWeek : null,
+        isoWeek: plan.iso_week,
+        launchWeek: reward.rotating ? plan.launch_week : null,
         firstClaim,
         claimedAt: at,
         rc:
@@ -147,7 +196,20 @@ export class DailyCalendarService {
             }
           : null,
         item: reward.item
-          ? this.plannedItem(reward.item, reward.exclusive, owned)
+          ? this.plannedItem(userId, reward.item, reward.exclusive, owned)
+          : null,
+        rental: reward.rental
+          ? {
+              carId: reward.rental.car_id,
+              minutes: reward.rental.minutes,
+              // Use before the Monday reset (Car Trial & Rental R12).
+              useBy: new Date(
+                this.clock.startOfWeek(at).getTime() + 7 * 86_400_000,
+              ),
+              grantKey: dailyRentalKey(userId, plan.iso_week),
+              status: DailyClaimRentalStatus.PENDING_RENTAL_SYSTEM,
+              rentalId: null,
+            }
           : null,
       }));
       if (row.status === DailyClaimStatus.COMPLETE) {
@@ -174,64 +236,37 @@ export class DailyCalendarService {
     });
   }
 
-  /**
-   * LOB-03 calendar for this player. `week` = selector value (rotation week
-   * of the current 8-week loop); omitted = the current calendar week.
-   */
-  async calendar(
-    userId: string,
-    lang: Language,
-    week?: number,
-  ): Promise<DailyCalendarView> {
+  /** LOB-03 calendar: the current Mon–Sun week for this player (no week selector, MF4). */
+  async calendar(userId: string, lang: Language): Promise<DailyCalendarView> {
     const at = this.clock.now();
     const todayKey = this.clock.dayKey(at);
-    const currentWeekKey = this.clock.weekKey(at);
-    const config = await this.config.get('daily_reward');
-    const anchor = config.rotation_anchor;
-    const weeks = config.rotation.length;
-    const currentRotation = rotationWeekFor(currentWeekKey, anchor, weeks);
-
-    if (week !== undefined && week > Math.max(weeks, 1)) {
-      throw new BadRequestException(
-        `week must be between 1 and ${Math.max(weeks, 1)}`,
-      );
-    }
-
-    let weekKey: string | null = currentWeekKey;
-    let rotationWeek = currentRotation;
-    if (week !== undefined) {
-      rotationWeek = week;
-      // The selected week of the current loop (DR R12): earlier weeks show
-      // CLAIMED / MISSED, later ones LOCKED.
-      weekKey = anchor
-        ? weekKeyOfRotation(anchor, week, currentWeekKey, weeks)
-        : null;
-    }
+    const weekKey = this.clock.weekKey(at);
+    const [config, weeks] = await Promise.all([
+      this.config.get('daily_reward'),
+      this.config.get('daily_reward_weeks'),
+    ]);
+    const plan = weekPlanFor(weeks, weekKey);
 
     const [rows, firstClaimDone, activeBoost] = await Promise.all([
-      weekKey
-        ? this.claims.findInRange(userId, weekKey, addDays(weekKey, 6))
-        : Promise.resolve([] as ClaimRow[]),
+      this.claims.findInRange(userId, weekKey, addDays(weekKey, 6)),
       this.claims.existsForUser(userId),
       this.boosts.active(userId, at),
     ]);
     const byDay = new Map(rows.map((r) => [r.dayKey, r]));
 
     const days = CALENDAR_DAYS.map((day) => {
-      const reward = rewardFor(config, day, rotationWeek);
-      const dayKey = weekKey ? addDays(weekKey, day - 1) : null;
-      const claim = dayKey ? byDay.get(dayKey) : undefined;
+      const reward = rewardFor(config, day, plan.items);
+      const dayKey = addDays(weekKey, day - 1);
+      const claim = byDay.get(dayKey);
       return {
         day,
         day_key: dayKey,
-        state: dayKey
-          ? dayStateOf({
-              dayKey,
-              todayKey,
-              claimed: claim !== undefined,
-              hasReward: hasReward(reward),
-            })
-          : ('LOCKED' as const),
+        state: dayStateOf({
+          dayKey,
+          todayKey,
+          claimed: claim !== undefined,
+          hasReward: hasReward(reward),
+        }),
         rc: reward.rc > 0 ? reward.rc : null,
         lxp_boost: reward.lxp_boost
           ? {
@@ -242,6 +277,7 @@ export class DailyCalendarService {
         item: reward.item
           ? this.itemView(reward.item, reward.exclusive, lang)
           : null,
+        rental: reward.rental,
         claim_id: claim ? String(claim._id) : null,
       };
     });
@@ -249,24 +285,40 @@ export class DailyCalendarService {
     return {
       server_time: at.toISOString(),
       today_key: todayKey,
-      today: calendarDayOf(todayKey, currentWeekKey),
+      today: calendarDayOf(todayKey, weekKey),
       reset_at: this.clock.startOfNextDay(at).toISOString(),
-      rotation_week: currentRotation,
-      selected_week: week ?? null,
-      weeks_available: weeks,
-      preview: weekKey === null,
+      week_start: weekKey,
+      iso_week: plan.iso_week,
+      has_weekly_items: plan.items !== null,
       first_claim_done: firstClaimDone,
       active_lxp_boost: activeBoost,
       days,
     };
   }
 
+  /**
+   * ADM-44: the next `count` weeks from the current one on the server clock,
+   * with where their Day 3/5/7 items come from. `source: none` = fixed days
+   * only (the admin shows it as a warning).
+   */
+  async schedule(count: number): Promise<DailyWeekScheduleRow[]> {
+    const current = this.clock.weekKey(this.clock.now());
+    const weeks = await this.config.get('daily_reward_weeks');
+    return Array.from({ length: count }, (_, i) =>
+      scheduleRow(weekPlanFor(weeks, addDays(current, i * 7)), i === 0),
+    );
+  }
+
   private plannedItem(
+    userId: string,
     item: DailyRotationItem,
     exclusive: boolean,
     owned: boolean,
   ): NonNullable<DailyClaim['item']> {
     return {
+      ...(exclusive && !owned
+        ? { grantKey: dailyExclusiveKey(userId, item.item_id) }
+        : {}),
       itemId: item.item_id,
       nameEn: item.name.en,
       nameAr: item.name.ar,
@@ -327,7 +379,29 @@ export class DailyCalendarService {
       item = { ...item, status: await this.grantItem(userId, row, item) };
     }
 
-    return { rc, lxpBoost, item };
+    let rental = row.rental;
+    if (
+      rental &&
+      rental.status === DailyClaimRentalStatus.PENDING_RENTAL_SYSTEM &&
+      this.rentals
+    ) {
+      // Idempotent on the weekly key, so a retry never grants twice.
+      const granted = await this.rentals.grant({
+        userId,
+        carId: rental.carId,
+        minutes: rental.minutes,
+        useBy: new Date(rental.useBy),
+        idempotencyKey: rental.grantKey,
+        claimId: String(row._id),
+      });
+      rental = {
+        ...rental,
+        status: DailyClaimRentalStatus.GRANTED,
+        rentalId: granted.rentalId,
+      };
+    }
+
+    return { rc, lxpBoost, item, rental };
   }
 
   /**
@@ -380,7 +454,13 @@ export class DailyCalendarService {
       userId,
       params: {
         day_index: row.day,
-        reward_type: row.item ? 'cosmetic' : row.rc ? 'rc' : 'lxp_boost',
+        reward_type: row.item
+          ? 'cosmetic'
+          : row.rental
+            ? 'rental'
+            : row.rc
+              ? 'rc'
+              : 'lxp_boost',
         rc: rcGranted,
       },
     });
@@ -427,7 +507,7 @@ export class DailyCalendarService {
       claim_id: String(row._id),
       day_key: row.dayKey,
       day: row.day as CalendarDay,
-      rotation_week: row.rotationWeek ?? null,
+      iso_week: row.isoWeek ?? null,
       claimed_at: new Date(row.claimedAt).toISOString(),
       first_claim: row.firstClaim,
       idempotent_replay: false,
@@ -465,6 +545,40 @@ export class DailyCalendarService {
                   : 'pending_catalog',
           }
         : null,
+      rental: row.rental
+        ? {
+            car_id: row.rental.carId,
+            minutes: row.rental.minutes,
+            use_by: new Date(row.rental.useBy).toISOString(),
+            status:
+              row.rental.status === DailyClaimRentalStatus.GRANTED
+                ? 'granted'
+                : 'pending_rental_system',
+          }
+        : null,
     };
   }
+}
+
+function scheduleRow(plan: WeekPlan, current: boolean): DailyWeekScheduleRow {
+  const items = plan.items;
+  const pick = (day: 'day3' | 'day7') =>
+    items ? { item_id: items[day].item_id, name: items[day].name.en } : null;
+  return {
+    iso_week: plan.iso_week,
+    week_start: plan.week_key,
+    current,
+    source: plan.source,
+    launch_week: plan.launch_week,
+    day3: pick('day3'),
+    day5: items
+      ? { car_id: items.day5.car_id, minutes: items.day5.minutes }
+      : null,
+    day7: pick('day7'),
+    warning: !items
+      ? 'No items: fixed days only'
+      : items.day5.car_id === null
+        ? 'No drop car: Day 5 has no reward'
+        : null,
+  };
 }

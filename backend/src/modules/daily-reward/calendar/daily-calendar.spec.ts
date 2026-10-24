@@ -1,4 +1,8 @@
 import { DAILY_REWARD_DEFAULTS } from '@/modules/config/keys/daily-reward.schema';
+import {
+  DAILY_REWARD_WEEKS_DEFAULTS,
+  type DailyRewardWeeksConfig,
+} from '@/modules/config/keys/daily-reward-weeks.schema';
 import { riyadhDayKey, riyadhWeekKey } from '@/modules/clock/clock.util';
 import {
   addDays,
@@ -6,11 +10,22 @@ import {
   dayStateOf,
   hasReward,
   rewardFor,
-  rotationWeekFor,
-  weekKeyOfRotation,
+  startedWeekChanges,
+  weekPlanFor,
 } from './daily-calendar';
 
 const config = structuredClone(DAILY_REWARD_DEFAULTS);
+const LAUNCH = '2026-10-19';
+const weeksCfg = (over: Partial<DailyRewardWeeksConfig> = {}) => ({
+  ...structuredClone(DAILY_REWARD_WEEKS_DEFAULTS),
+  ...over,
+});
+const liveWeek = (iso_week: string, d7 = 'TRL-900') => ({
+  iso_week,
+  day3: { item_id: 'TRL-901', name: { en: 'A', ar: null }, asset_ref: null },
+  day5: { car_id: 'CAR-031', minutes: 45 },
+  day7: { item_id: d7, name: { en: 'C', ar: null }, asset_ref: null },
+});
 
 describe('daily calendar (Daily_Reward GDD)', () => {
   describe('weekday on the Asia/Riyadh clock (DR KP1, H-#2)', () => {
@@ -34,84 +49,176 @@ describe('daily calendar (Daily_Reward GDD)', () => {
   });
 
   describe('fixed days (DR R3, Weekly Calendar)', () => {
-    it('D1 50 RC, D2 1.5× LXP 2 h, D4 100 RC, D6 200 RC + 2× LXP 4 h', () => {
+    it('D1 150 RC, D2 2× LXP 2 h, D4 200 RC, D6 2× LXP 4 h (GDD 2026-10-24)', () => {
       expect(rewardFor(config, 1, null)).toMatchObject({
-        rc: 50,
+        rc: 150,
         lxp_boost: null,
       });
       expect(rewardFor(config, 2, null)).toMatchObject({
         rc: 0,
-        lxp_boost: { multiplier: 1.5, duration_s: 7200 },
+        lxp_boost: { multiplier: 2, duration_s: 7200 },
       });
-      expect(rewardFor(config, 4, null)).toMatchObject({ rc: 100 });
-      expect(rewardFor(config, 6, null)).toMatchObject({
+      expect(rewardFor(config, 4, null)).toMatchObject({
         rc: 200,
+        lxp_boost: null,
+      });
+      // One reward per day (DR R13): Saturday is the boost only, no RC.
+      expect(rewardFor(config, 6, null)).toMatchObject({
+        rc: 0,
         lxp_boost: { multiplier: 2, duration_s: 14_400 },
       });
     });
 
     it('350 RC per week (DR KP2)', () => {
       const total = ([1, 2, 3, 4, 5, 6, 7] as const)
-        .map((d) => rewardFor(config, d, 1).rc)
+        .map(
+          (d) =>
+            rewardFor(
+              config,
+              d,
+              weekPlanFor(weeksCfg({ launch_start: LAUNCH }), LAUNCH).items,
+            ).rc,
+        )
         .reduce((a, b) => a + b, 0);
       expect(total).toBe(350);
     });
   });
 
-  describe('rotation (DR R4–R5, Rotation sheet)', () => {
-    it('rotation week = whole weeks since the anchor Monday + 1', () => {
-      expect(rotationWeekFor('2026-10-19', '2026-10-19', 8)).toBe(1);
-      expect(rotationWeekFor('2026-10-26', '2026-10-19', 8)).toBe(2);
-      expect(rotationWeekFor('2026-12-07', '2026-10-19', 8)).toBe(8);
-    });
+  describe('independent weeks (DR R4, R12, Weekly Items; MF4)', () => {
+    const launched = weeksCfg({ launch_start: LAUNCH });
+    const items = (weekKey: string, cfg = launched) =>
+      weekPlanFor(cfg, weekKey).items;
 
-    it('week 8 is followed by week 1 (free-running loop, DR R12)', () => {
-      expect(rotationWeekFor('2026-12-14', '2026-10-19', 8)).toBe(1);
-      expect(rotationWeekFor('2026-12-21', '2026-10-19', 8)).toBe(2);
-      expect(rotationWeekFor('2027-02-01', '2026-10-19', 8)).toBe(8);
-      expect(rotationWeekFor('2027-02-08', '2026-10-19', 8)).toBe(1);
-      // Day 57 after the anchor (Mon of the 9th week) is week 1.
-      expect(rotationWeekFor(addDays('2026-10-19', 56), '2026-10-19', 8)).toBe(
-        1,
-      );
-    });
-
-    it('no anchor, before the anchor or no rotation data → no rotation week', () => {
-      expect(rotationWeekFor('2026-10-19', null, 8)).toBeNull();
-      expect(rotationWeekFor('2026-10-12', '2026-10-19', 8)).toBeNull();
-      expect(rotationWeekFor('2026-10-19', '2026-10-19', 0)).toBeNull();
-    });
-
-    it('a selected week maps to its Monday in the current loop', () => {
-      const anchor = '2026-10-19';
-      expect(weekKeyOfRotation(anchor, 8, '2026-10-19', 8)).toBe('2026-12-07');
-      // Current = week 2 of the second loop (2026-12-21).
-      expect(weekKeyOfRotation(anchor, 1, '2026-12-21', 8)).toBe('2026-12-14');
-      expect(weekKeyOfRotation(anchor, 8, '2026-12-21', 8)).toBe('2027-02-01');
-      // Before the anchor: the first loop.
-      expect(weekKeyOfRotation(anchor, 2, '2026-10-05', 8)).toBe('2026-10-26');
-    });
-
-    it('week 1: TRL-020 / STK-006 / TRL-021 (exclusive)', () => {
-      expect(rewardFor(config, 3, 1).item?.item_id).toBe('TRL-020');
-      expect(rewardFor(config, 5, 1).item?.item_id).toBe('STK-006');
-      const d7 = rewardFor(config, 7, 1);
+    it('Launch week 1: TRL-020 / drop-car rental / TRL-021 (exclusive)', () => {
+      const plan = weekPlanFor(launched, LAUNCH);
+      expect(plan).toMatchObject({
+        source: 'launch',
+        launch_week: 1,
+        iso_week: '2026-W43',
+      });
+      expect(rewardFor(config, 3, plan.items).item?.item_id).toBe('TRL-020');
+      // Day 5 is the drop-car rental; no car set yet → no Day 5 reward.
+      const d5 = rewardFor(config, 5, plan.items);
+      expect(d5).toMatchObject({ item: null, rental: null, rotating: true });
+      expect(plan.items?.day5).toEqual({ car_id: null, minutes: 30 });
+      const d7 = rewardFor(config, 7, plan.items);
       expect(d7.item?.item_id).toBe('TRL-021');
       expect(d7.exclusive).toBe(true);
     });
 
-    it('week 8: DEC-034 / TRL-039 / PDC-019', () => {
-      expect(rewardFor(config, 3, 8).item?.item_id).toBe('DEC-034');
-      expect(rewardFor(config, 5, 8).item?.item_id).toBe('TRL-039');
-      expect(rewardFor(config, 7, 8).item?.item_id).toBe('PDC-019');
+    it('Launch week 8: DEC-034 City Lights Decal (Rare) / rental / PDC-019', () => {
+      const week8 = addDays(LAUNCH, 49);
+      expect(weekPlanFor(launched, week8).launch_week).toBe(8);
+      expect(items(week8)?.day3).toMatchObject({
+        item_id: 'DEC-034',
+        name: { en: 'City Lights Decal (Rare)' },
+      });
+      expect(items(week8)?.day5.car_id).toBeNull();
+      expect(items(week8)?.day7.item_id).toBe('PDC-019');
     });
 
-    it('without a rotation week Days 3/5/7 are empty', () => {
+    it('Launch weeks are used once: week 9 is not week 1 again (no loop)', () => {
+      // Day 57 after launch: the old loop gave week 1 here.
+      const week9 = addDays(LAUNCH, 56);
+      const plan = weekPlanFor(launched, week9);
+      expect(plan.source).toBe('none');
+      expect(plan.items).toBeNull();
+      for (const day of [3, 5, 7] as const) {
+        expect(hasReward(rewardFor(config, day, plan.items))).toBe(false);
+      }
+      // Fixed days still pay.
+      expect(rewardFor(config, 1, plan.items).rc).toBe(150);
+    });
+
+    it('after the Launch weeks each ISO week takes its own live-ops entry', () => {
+      const cfg = weeksCfg({
+        launch_start: LAUNCH,
+        weeks: [liveWeek('2026-W52')],
+      });
+      const plan = weekPlanFor(cfg, '2026-12-21');
+      expect(plan).toMatchObject({
+        source: 'live_ops',
+        iso_week: '2026-W52',
+        launch_week: null,
+      });
+      expect(plan.items?.day7.item_id).toBe('TRL-900');
+      // Day 5: the week's drop car for the configured minutes (DR R15).
+      expect(rewardFor(config, 5, plan.items)).toMatchObject({
+        item: null,
+        rental: { car_id: 'CAR-031', minutes: 45 },
+      });
+      expect(hasReward(rewardFor(config, 5, plan.items))).toBe(true);
+      // The week after has no entry: fixed days only, no fallback.
+      expect(weekPlanFor(cfg, '2026-12-28').source).toBe('none');
+    });
+
+    it('before launch_start, or with no launch_start, there are no Launch weeks', () => {
+      expect(weekPlanFor(launched, '2026-10-12').source).toBe('none');
+      expect(weekPlanFor(weeksCfg(), LAUNCH).source).toBe('none');
+    });
+
+    it('without items Days 3/5/7 are empty', () => {
       for (const day of [3, 5, 7] as const) {
         const reward = rewardFor(config, day, null);
         expect(reward.item).toBeNull();
         expect(hasReward(reward)).toBe(false);
       }
+    });
+  });
+
+  describe('a started week never changes (DR R4: set before Monday 00:00)', () => {
+    const now = '2026-11-02'; // current week (W45)
+
+    it('a future week can be added, changed and removed', () => {
+      const current = weeksCfg({ weeks: [liveWeek('2026-W46')] });
+      const next = weeksCfg({
+        weeks: [liveWeek('2026-W46', 'TRL-950'), liveWeek('2026-W47')],
+      });
+      expect(startedWeekChanges(next, current, now)).toEqual([]);
+      expect(startedWeekChanges(weeksCfg(), current, now)).toEqual([]);
+    });
+
+    it('the current or a past week cannot be added, changed or removed', () => {
+      const current = weeksCfg({ weeks: [liveWeek('2026-W44')] });
+      expect(startedWeekChanges(weeksCfg(), current, now)).toEqual([
+        'weeks.2026-W44: the week has started',
+      ]);
+      const added = weeksCfg({
+        weeks: [liveWeek('2026-W44'), liveWeek('2026-W45', 'TRL-951')],
+      });
+      expect(startedWeekChanges(added, current, now)).toEqual([
+        'weeks.2026-W45: the week has started',
+      ]);
+    });
+
+    it('launch_start must be after the current week; once started it is frozen', () => {
+      expect(
+        startedWeekChanges(
+          weeksCfg({ launch_start: '2026-11-02' }),
+          weeksCfg(),
+          now,
+        ),
+      ).toEqual(['launch_start: must be a Monday after the current week']);
+      expect(
+        startedWeekChanges(
+          weeksCfg({ launch_start: '2026-11-09' }),
+          weeksCfg(),
+          now,
+        ),
+      ).toEqual([]);
+
+      const live = weeksCfg({ launch_start: '2026-10-26' }); // week 2 now
+      expect(startedWeekChanges(weeksCfg(), live, now)).toContain(
+        'launch_start: the Launch weeks have started',
+      );
+      const editWeek2 = weeksCfg({ launch_start: '2026-10-26' });
+      editWeek2.launch_weeks[1].day5.item_id = 'HRN-099';
+      expect(startedWeekChanges(editWeek2, live, now)).toEqual([
+        'launch_weeks.1: Launch week 2 has started',
+      ]);
+      const editWeek3 = weeksCfg({ launch_start: '2026-10-26' });
+      editWeek3.launch_weeks[2].day5.item_id = 'PDC-099';
+      expect(startedWeekChanges(editWeek3, live, now)).toEqual([]);
     });
   });
 
