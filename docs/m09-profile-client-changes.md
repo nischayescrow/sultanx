@@ -43,7 +43,7 @@ Mini-Card (SOC-01), own profile (SOC-02), other profile (SOC-03) and Fortune (EC
 - `level` uses the M08 curve (100 × N, L50 cap): into level = `total_xp − current_base_xp`, cost = `level_target − current_base_xp`.
 - **`fortune`** = lifetime RC earned: the sum of the ledger's RC credits from `match`, `mission`, `daily_bonus`, `club_challenge`, `milestone`, `cup` (+ legacy `reward`). Spending never lowers it; refunds and admin corrections do not count. Public on every profile.
 - **`balances` is `null` on another Captain's profile** (owner-only RC/RG).
-- `car` = the equipped car and theme (the "last driven" car is not tracked separately).
+- `car` = the car selected in the Garage (Player Profile #7, 2026-10-24: the car the Captain races with).
 - No Creator badge, no stats, no BP tier on the profile.
 
 **Profile unavailable (SOC-04):** an unknown, malformed (not 10 digits), suspended or deleted id → **404** `{ "code": "PROFILE_UNAVAILABLE", "message": "Profile unavailable · This profile can't be shown to you." }`. Player blocking arrives with M10 and will use the same response.
@@ -55,7 +55,8 @@ Public, read-only Statistics (any Captain may open another Captain's stats). Ran
 ```json
 { "data": { "mode": "duel", "season": 1, "matches": 52, "wins": 25, "win_rate": 48,
   "top3_rate": null, "positions": null,
-  "streak_current": 2, "streak_best": 5, "high_score": 8000, "longest_drift_s": 52.0 } }
+  "streak_current": 2, "streak_best": 5, "high_score": 8000, "longest_drift_s": 52.0,
+  "seasons": [ { "season_id": 3, "name": null, "current": true }, { "season_id": 1, "name": null, "current": false } ] } }
 ```
 
 ```json
@@ -64,6 +65,7 @@ Public, read-only Statistics (any Captain may open another Captain's stats). Ran
   "streak_current": 1, "streak_best": 3, "high_score": 18000, "longest_drift_s": 45.0 } }
 ```
 
+- `seasons` (SOC-06d list, Handoff_Profile_Stats_2026-10-24 #3): the current season, then every past season this Captain played a ranked match in (either mode), newest first; empty before Season 1. `name` stays null until season names are decided (show `SEASON [N]`). The client adds ALL-TIME last.
 - No loss count anywhere (Stats & History #3). `win_rate` / `top3_rate` are whole percent.
 - A quit/disconnect counts as a played, non-won match; `positions` count finished matches only.
 - `streak_current` (live) and `streak_best` (All-Time) ignore `season`. A win adds 1; a loss or a quit ends the streak (a draw keeps it per the 2026-10-22 decision, but settle rows have no draw flag yet).

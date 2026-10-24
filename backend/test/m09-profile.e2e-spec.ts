@@ -103,28 +103,76 @@ describe('M09 Profile read model (e2e)', () => {
       .find({ identity: { $in: ['DriftDual', 'Eliminate', 'FreeToPlay'] } })
       .project({ _id: 1, identity: 1 })
       .toArray();
-    modes = Object.fromEntries(rows.map((r) => [r.identity as string, r._id as Types.ObjectId]));
+    modes = Object.fromEntries(
+      rows.map((r) => [r.identity as string, r._id as Types.ObjectId]),
+    );
 
-    const calendar = await h.app.get(RemoteConfigService).getActive('season_calendar');
+    const calendar = await h.app
+      .get(RemoteConfigService)
+      .getActive('season_calendar');
     s1 = h.app.get(ClockService).seasonBounds(1, calendar.payload.seasons);
   }, 180000);
 
   afterAll(async () => {
     const users = [oid(me), oid(other), oid(suspended)];
-    await h.connection.collection('match-player-data').deleteMany({ userId: { $in: users } }).catch(() => undefined);
-    await h.connection.collection('match-history').deleteMany({ _id: { $in: matchIds } }).catch(() => undefined);
-    await h.connection.collection('wallet_transactions').deleteMany({ userId: { $in: users } }).catch(() => undefined);
+    await h.connection
+      .collection('match-player-data')
+      .deleteMany({ userId: { $in: users } })
+      .catch(() => undefined);
+    await h.connection
+      .collection('match-history')
+      .deleteMany({ _id: { $in: matchIds } })
+      .catch(() => undefined);
+    await h.connection
+      .collection('wallet_transactions')
+      .deleteMany({ userId: { $in: users } })
+      .catch(() => undefined);
     await closeHarness(h);
   }, 180000);
 
   it('own profile: read model with Player ID, level, rank + sub-tier, Fortune and balances', async () => {
     // Fortune counts RC earned by play only; a refund and a spend do not move it.
     await h.connection.collection('wallet_transactions').insertMany([
-      { userId: oid(me), currency: 'RC', direction: 'CREDIT', amount: 40, source: 'mission', createdAt: new Date() },
-      { userId: oid(me), currency: 'RC', direction: 'CREDIT', amount: 50, source: 'milestone', createdAt: new Date() },
-      { userId: oid(me), currency: 'RC', direction: 'CREDIT', amount: 25, source: 'refund', createdAt: new Date() },
-      { userId: oid(me), currency: 'RC', direction: 'DEBIT', amount: 10, source: 'store', createdAt: new Date() },
-      { userId: oid(me), currency: 'RG', direction: 'CREDIT', amount: 500, source: 'iap', createdAt: new Date() },
+      {
+        userId: oid(me),
+        currency: 'RC',
+        direction: 'CREDIT',
+        amount: 40,
+        source: 'mission',
+        createdAt: new Date(),
+      },
+      {
+        userId: oid(me),
+        currency: 'RC',
+        direction: 'CREDIT',
+        amount: 50,
+        source: 'milestone',
+        createdAt: new Date(),
+      },
+      {
+        userId: oid(me),
+        currency: 'RC',
+        direction: 'CREDIT',
+        amount: 25,
+        source: 'refund',
+        createdAt: new Date(),
+      },
+      {
+        userId: oid(me),
+        currency: 'RC',
+        direction: 'DEBIT',
+        amount: 10,
+        source: 'store',
+        createdAt: new Date(),
+      },
+      {
+        userId: oid(me),
+        currency: 'RG',
+        direction: 'CREDIT',
+        amount: 500,
+        source: 'iap',
+        createdAt: new Date(),
+      },
     ]);
 
     const res = await get(me, `/profile/${me.playerId}`).expect(200);
@@ -165,13 +213,38 @@ describe('M09 Profile read model (e2e)', () => {
   it('Statistics: ranked matches only, wins, win rate, streaks, bests; public', async () => {
     const t = Date.now();
     // newest first: W, W, L, W (custom room win must not count)
-    await addMatch(me, 'DriftDual', { position: 1, driftScore: 8000, longestDriftTime: 12.4, createdAt: new Date(t - 1000) });
-    await addMatch(me, 'DriftDual', { position: 1, driftScore: 7000, longestDriftTime: 52.04, createdAt: new Date(t - 2000) });
-    await addMatch(me, 'DriftDual', { position: 2, driftScore: 9000, createdAt: new Date(t - 3000) });
-    await addMatch(me, 'DriftDual', { position: 1, createdAt: new Date(t - 4000) });
-    await addMatch(me, 'DriftDual', { position: 1, roomType: CREATED, driftScore: 99999, createdAt: new Date(t - 5000) });
+    await addMatch(me, 'DriftDual', {
+      position: 1,
+      driftScore: 8000,
+      longestDriftTime: 12.4,
+      createdAt: new Date(t - 1000),
+    });
+    await addMatch(me, 'DriftDual', {
+      position: 1,
+      driftScore: 7000,
+      longestDriftTime: 52.04,
+      createdAt: new Date(t - 2000),
+    });
+    await addMatch(me, 'DriftDual', {
+      position: 2,
+      driftScore: 9000,
+      createdAt: new Date(t - 3000),
+    });
+    await addMatch(me, 'DriftDual', {
+      position: 1,
+      createdAt: new Date(t - 4000),
+    });
+    await addMatch(me, 'DriftDual', {
+      position: 1,
+      roomType: CREATED,
+      driftScore: 99999,
+      createdAt: new Date(t - 5000),
+    });
 
-    const res = await get(other, `/profile/${me.playerId}/stats?mode=duel&season=all`).expect(200);
+    const res = await get(
+      other,
+      `/profile/${me.playerId}/stats?mode=duel&season=all`,
+    ).expect(200);
     expect(res.body.data).toMatchObject({
       mode: 'duel',
       season: null,
@@ -185,6 +258,16 @@ describe('M09 Profile read model (e2e)', () => {
       positions: null,
     });
     expect(Object.keys(res.body.data)).not.toContain('losses');
+    // SOC-06d: the current season, then past seasons played, newest first (none before Season 1 / in the future)
+    const calendar = await h.app
+      .get(RemoteConfigService)
+      .getActive('season_calendar');
+    const current = h.app
+      .get(ClockService)
+      .seasonIndex(calendar.payload.seasons);
+    expect(res.body.data.seasons).toEqual(
+      current > 0 ? [{ season_id: current, name: null, current: true }] : [],
+    );
   });
 
   it('Statistics: Elimination positions and the season window', async () => {
@@ -195,8 +278,17 @@ describe('M09 Profile read model (e2e)', () => {
     }
     await addMatch(me, 'Eliminate', { position: 3, createdAt: beforeS1 });
 
-    const season = await get(me, `/profile/${me.playerId}/stats?mode=elimination&season=1`).expect(200);
-    expect(season.body.data).toMatchObject({ season: 1, matches: 4, wins: 1, win_rate: 25, top3_rate: 75 });
+    const season = await get(
+      me,
+      `/profile/${me.playerId}/stats?mode=elimination&season=1`,
+    ).expect(200);
+    expect(season.body.data).toMatchObject({
+      season: 1,
+      matches: 4,
+      wins: 1,
+      win_rate: 25,
+      top3_rate: 75,
+    });
     expect(season.body.data.positions).toEqual([
       { position: 1, count: 1 },
       { position: 2, count: 2 },
@@ -205,12 +297,17 @@ describe('M09 Profile read model (e2e)', () => {
       { position: 5, count: 1 },
     ]);
 
-    const all = await get(me, `/profile/${me.playerId}/stats?mode=elimination`).expect(200);
+    const all = await get(
+      me,
+      `/profile/${me.playerId}/stats?mode=elimination`,
+    ).expect(200);
     expect(all.body.data.matches).toBe(5);
   });
 
   it('Statistics are read-only: unknown query fields and writes are refused', async () => {
-    await get(me, `/profile/${me.playerId}/stats?mode=duel&wins=99`).expect(400);
+    await get(me, `/profile/${me.playerId}/stats?mode=duel&wins=99`).expect(
+      400,
+    );
     await get(me, `/profile/${me.playerId}/stats?mode=ranked`).expect(400);
     await request(h.server)
       .post(`/profile/${me.playerId}/stats`)
@@ -222,30 +319,79 @@ describe('M09 Profile read model (e2e)', () => {
   it('Match History: own only, newest first, FRIENDLY custom rows, Match Abandoned', async () => {
     // after the season-window rows above (season 1 is in the future)
     const t = s1.end.getTime() + 86_400_000;
-    await addMatch(me, 'Eliminate', { position: 1, driftScore: 18000, longestDriftTime: 45, topSpeed: 173, rankXP: 62, coins: 22, createdAt: new Date(t) });
-    await addMatch(me, 'Eliminate', { position: 3, dnfReason: 2, rankXP: -30, createdAt: new Date(t - 1000) });
-    await addMatch(me, 'Eliminate', { position: 2, roomType: CREATED, driftScore: 13800, rankXP: 5, coins: 3, createdAt: new Date(t - 2000) });
+    await addMatch(me, 'Eliminate', {
+      position: 1,
+      driftScore: 18000,
+      longestDriftTime: 45,
+      topSpeed: 173,
+      rankXP: 62,
+      coins: 22,
+      createdAt: new Date(t),
+    });
+    await addMatch(me, 'Eliminate', {
+      position: 3,
+      dnfReason: 2,
+      rankXP: -30,
+      createdAt: new Date(t - 1000),
+    });
+    await addMatch(me, 'Eliminate', {
+      position: 2,
+      roomType: CREATED,
+      driftScore: 13800,
+      rankXP: 5,
+      coins: 3,
+      createdAt: new Date(t - 2000),
+    });
 
     const mm = await get(me, '/profile/history?mode=elimination').expect(200);
     expect(mm.body.data.source).toBe('matchmaking');
-    expect(mm.body.data.rows[0]).toMatchObject({ result: 'win', drift_pts: 18000, rxp: 62, rc: 22, friendly: false });
-    expect(mm.body.data.rows[1]).toMatchObject({ result: 'abandoned', drift_pts: null, rxp: -30, rc: null });
-    expect(mm.body.data.rows.some((r: { friendly: boolean }) => r.friendly)).toBe(false);
+    expect(mm.body.data.rows[0]).toMatchObject({
+      result: 'win',
+      drift_pts: 18000,
+      rxp: 62,
+      rc: 22,
+      friendly: false,
+    });
+    expect(mm.body.data.rows[1]).toMatchObject({
+      result: 'abandoned',
+      drift_pts: null,
+      rxp: -30,
+      rc: null,
+    });
+    expect(
+      mm.body.data.rows.some((r: { friendly: boolean }) => r.friendly),
+    ).toBe(false);
 
-    const cr = await get(me, '/profile/history?mode=elimination&source=custom').expect(200);
+    const cr = await get(
+      me,
+      '/profile/history?mode=elimination&source=custom',
+    ).expect(200);
     expect(cr.body.data.rows).toHaveLength(1);
-    expect(cr.body.data.rows[0]).toMatchObject({ friendly: true, rxp: null, rc: null, position: 2 });
+    expect(cr.body.data.rows[0]).toMatchObject({
+      friendly: true,
+      rxp: null,
+      rc: null,
+      position: 2,
+    });
 
     // `other` sees only their own (empty) history; there is no id parameter.
-    const theirs = await get(other, '/profile/history?mode=elimination').expect(200);
+    const theirs = await get(other, '/profile/history?mode=elimination').expect(
+      200,
+    );
     expect(theirs.body.data.rows).toHaveLength(0);
-    await get(other, `/profile/history?mode=elimination&playerId=${me.playerId}`).expect(400);
+    await get(
+      other,
+      `/profile/history?mode=elimination&playerId=${me.playerId}`,
+    ).expect(400);
   });
 
   it('Match History keeps the last 50', async () => {
     const t = Date.now() - 86_400_000;
     for (let i = 0; i < 55; i += 1) {
-      await addMatch(other, 'DriftDual', { position: 2, createdAt: new Date(t - i * 1000) });
+      await addMatch(other, 'DriftDual', {
+        position: 2,
+        createdAt: new Date(t - i * 1000),
+      });
     }
     const res = await get(other, '/profile/history?mode=duel').expect(200);
     expect(res.body.data.rows).toHaveLength(50);
@@ -253,14 +399,26 @@ describe('M09 Profile read model (e2e)', () => {
   });
 
   it("legacy GET /match-player-data/user refuses another player's history (owner only)", async () => {
-    const res = await get(other, `/match-player-data/user?room_type=0&game_mode=1&playerId=${me.playerId}`).expect(403);
+    const res = await get(
+      other,
+      `/match-player-data/user?room_type=0&game_mode=1&playerId=${me.playerId}`,
+    ).expect(403);
     expect(JSON.stringify(res.body)).toContain('HISTORY_OWNER_ONLY');
-    await get(me, `/match-player-data/user?room_type=0&game_mode=1&playerId=${me.playerId}`).expect(200);
+    await get(
+      me,
+      `/match-player-data/user?room_type=0&game_mode=1&playerId=${me.playerId}`,
+    ).expect(200);
   });
 
   it('legacy GET /match-player-data/user-stats gives the same numbers as the read model', async () => {
-    const legacy = await get(other, `/match-player-data/user-stats?game_mode=1&playerId=${me.playerId}`).expect(200);
-    const now = await get(other, `/profile/${me.playerId}/stats?mode=duel`).expect(200);
+    const legacy = await get(
+      other,
+      `/match-player-data/user-stats?game_mode=1&playerId=${me.playerId}`,
+    ).expect(200);
+    const now = await get(
+      other,
+      `/profile/${me.playerId}/stats?mode=duel`,
+    ).expect(200);
     expect(legacy.body.totalMatches).toBe(now.body.data.matches);
     expect(legacy.body.totalWins).toBe(now.body.data.wins);
   });
