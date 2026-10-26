@@ -21,12 +21,14 @@ import { AchievementRewardService } from './achievement-reward.service';
 import { RankRewardService } from './rank-reward.service';
 import { MissionRewardService } from './mission-reward.service';
 import { LevelRewardService } from './level-reward.service';
+import { RewardGrantController } from './reward-grant.controller';
+import { UserModule } from '../user/user.module';
 
 /**
  * MF5 reward payouts: achievement tiers, rank promotion RC, rank-up items,
  * season-end trails and mission RC (+ M08 level-ups), all through the ledger + inventory with
- * one unique grant key each. No routes: the triggers (match settle, mission
- * progress) call these services when G01/G06 un-pause.
+ * one unique grant key each. The triggers (match settle, mission progress)
+ * call these services; the only route is the ADM-46 stats read.
  */
 @Module({
   imports: [
@@ -43,7 +45,9 @@ import { LevelRewardService } from './level-reward.service';
     AchievementModule,
     PlayerRankModule,
     AnalyticsModule,
+    forwardRef(() => UserModule),
   ],
+  controllers: [RewardGrantController],
   providers: [
     RewardGrantRepository,
     RewardGrantService,

@@ -41,6 +41,19 @@ export class UserRepository {
     return doc !== null;
   }
 
+  /**
+   * Id of the player whose Username is `name`, ignoring case, any status
+   * (Usernames are unique; friend search matches them ignoring case).
+   */
+  async findIdByUsername(name: string): Promise<string | null> {
+    const exact = name.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    if (!exact) return null;
+    const doc = await this.userModel.exists({
+      firstName: { $regex: `^${exact}$`, $options: 'i' },
+    });
+    return doc ? String(doc._id) : null;
+  }
+
   /** Returns Mongo _id when the public playerId is taken, else null. */
   async existsByPlayerId(playerId: string): Promise<{
     _id: Types.ObjectId;
@@ -104,6 +117,25 @@ export class UserRepository {
     }
 
     return findDoc;
+  }
+
+  /**
+   * Active, non-staff player whose Username equals `name`, ignoring case
+   * (Friend System R1: exact match only, no partial search).
+   */
+  async findActiveByUsername(
+    name: string,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<User> | null> {
+    const exact = name.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    if (!exact) return null;
+    const query = this.userModel.findOne({
+      firstName: { $regex: `^${exact}$`, $options: 'i' },
+      accStatus: UserAccStatus.ACTIVE,
+      ...NOT_ADMIN_FILTER,
+    });
+    if (projection) query.select(projection);
+    return await query.lean();
   }
 
   /** Player id lookup that still returns blocked accounts (admins stay hidden). */
@@ -546,6 +578,11 @@ export class UserRepository {
       { $set: { level, levelTarget, isMaxLevel: level >= LEVEL_CAP } },
       { returnDocument: 'after' },
     );
+  }
+
+  /** Player accounts (staff excluded), e.g. the denominator of ADM-46 tier-reach %. */
+  async countPlayers(): Promise<number> {
+    return this.userModel.countDocuments(NOT_ADMIN_FILTER);
   }
 
   /** Hard-deletes the user document by _id. */

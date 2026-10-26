@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   forwardRef,
   Inject,
   Injectable,
@@ -53,6 +54,7 @@ import { MatchPlayerDataService } from '../match-player-data/match-player-data.s
 import { RankProgressService } from '../rank-progress/rank-progress.service';
 import { PlayerRankStateService } from '../player-rank-state/player-rank-state.service';
 import { RecentPlayerService } from '../recent-player/recent-player.service';
+import { PlayerBlockService } from '../player-block/player-block.service';
 import { GameDataTrxnService } from '../game-data-transaction/game-data-transaction.service';
 import { RedisService } from '../redis/redis.service';
 import { LocalizationService } from '../localization/localization.service';
@@ -85,6 +87,7 @@ export const USER_PURGE_STEPS = [
   'rank-progress',
   'player-rank-state',
   'recent-players',
+  'player-blocks',
   'reward-progress',
   'mission-progress',
   'game-data-trxn',
@@ -146,6 +149,7 @@ export class UserService {
     private readonly playerRankStateService: PlayerRankStateService,
     @Inject(forwardRef(() => RecentPlayerService))
     private readonly recentPlayerService: RecentPlayerService,
+    private readonly playerBlockService: PlayerBlockService,
     @Inject(forwardRef(() => GameDataTrxnService))
     private readonly gameDataTrxnService: GameDataTrxnService,
     @Inject(forwardRef(() => UserAuthProviderService))
@@ -438,6 +442,19 @@ export class UserService {
       console.log(error);
       throw error;
     }
+  }
+
+  /** Exact, case-insensitive Username lookup for friend search (M10). */
+  async findActiveByUsername(
+    name: string,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<User> | null> {
+    return this.userRepo.findActiveByUsername(name, projection);
+  }
+
+  /** Player accounts (staff excluded). */
+  async countPlayers(): Promise<number> {
+    return this.userRepo.countPlayers();
   }
 
   /** Account status including blocked users. Null when the id is missing. */
@@ -792,6 +809,33 @@ export class UserService {
       this.nameHistoryRepo.isReserved(name),
     ]);
     return current || reserved;
+  }
+
+  /**
+   * Username held now by another player (ignoring case), or kept in another
+   * player's name history; this player's own old names stay theirs (AU-R17, AU-R18).
+   */
+  async isUsernameTakenBy(name: string, userId: string): Promise<boolean> {
+    const [owner, reserved] = await Promise.all([
+      this.userRepo.findIdByUsername(name),
+      this.nameHistoryRepo.isReserved(name, userId),
+    ]);
+    return (owner !== null && owner !== userId) || reserved;
+  }
+
+  /**
+   * A rename with a Rename Card (ProfileService checks the rules): the old
+   * Username goes to the name history (reserved to this player, and the row
+   * that uses the card), then the new one is set. Returns the client payload.
+   */
+  async renameUser(id: string, oldName: string | null, newName: string) {
+    await this.nameHistoryRepo.record(id, oldName ?? '', new Date());
+    return this.updateUserProfile(id, { firstName: newName }, true);
+  }
+
+  /** Renames this player made (old Usernames kept in the name history). */
+  async countRenames(userId: string): Promise<number> {
+    return this.nameHistoryRepo.countByUser(userId);
   }
 
   /** Returns existing user's _id when playerId is already assigned. */
@@ -1207,8 +1251,27 @@ export class UserService {
     this.emitFriendSnapshotFields(id, ['live_status']);
   }
 
-  /** Client PATCH handler returning message plus full UserDocType including providers. */
-  async updateUserProfile(id: string, updateUserDto: UpdateUserByClientDto) {
+  /**
+   * Client PATCH handler returning message plus full UserDocType including providers.
+   * The Username changes only with a Rename Card (`POST /profile/rename`,
+   * Authentication #17): here an unchanged name is ignored, a new one refused.
+   */
+  async updateUserProfile(
+    id: string,
+    updateUserDto: UpdateUserByClientDto,
+    rename = false,
+  ) {
+    if (!rename && updateUserDto.firstName !== undefined) {
+      const { firstName, ...rest } = updateUserDto;
+      const current = await this.userRepo.findById(id, false, { firstName: 1 });
+      if (current && firstName.trim() !== current.firstName) {
+        throw new ConflictException({
+          code: 'RENAME_CARD_REQUIRED',
+          message: 'Use a Rename Card to change your username.',
+        });
+      }
+      updateUserDto = rest;
+    }
     try {
       const [userLang, updated, providers] = await Promise.all([
         this.gameSettingService.getUserLang(id),
@@ -1426,6 +1489,10 @@ export class UserService {
       {
         id: 'recent-players',
         run: () => this.recentPlayerService.deleteByUserId(user_id),
+      },
+      {
+        id: 'player-blocks',
+        run: () => this.playerBlockService.deleteByUserId(user_id),
       },
       {
         id: 'reward-progress',

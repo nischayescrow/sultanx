@@ -9,6 +9,9 @@ describe('ProfileService (M09 read model)', () => {
   const users = {
     findStatusByPlayerId: jest.fn(),
     findLeanById: jest.fn(),
+    countRenames: jest.fn(),
+    isUsernameTakenBy: jest.fn(),
+    renameUser: jest.fn(),
   };
   const inventory = { findByUserIdMongoDoc: jest.fn() };
   const assets = { fetchAssets: jest.fn() };
@@ -21,6 +24,8 @@ describe('ProfileService (M09 read model)', () => {
   const gameSettings = { getUserLang: jest.fn() };
   const config = { getActive: jest.fn() };
   const clock = { seasonBounds: jest.fn(), seasonIndex: jest.fn() };
+  const grants = { countItems: jest.fn() };
+  const blocks = { isBlockedBy: jest.fn() };
 
   let service: ProfileService;
 
@@ -39,7 +44,10 @@ describe('ProfileService (M09 read model)', () => {
       gameSettings as never,
       config as never,
       clock as never,
+      grants as never,
+      blocks as never,
     );
+    blocks.isBlockedBy.mockResolvedValue(false);
     users.findStatusByPlayerId.mockImplementation((pid: string) =>
       Promise.resolve(
         pid === '4829105736'
@@ -89,6 +97,8 @@ describe('ProfileService (M09 read model)', () => {
     wallet.getFortune.mockResolvedValue(18420);
     gameSettings.getUserLang.mockResolvedValue('en');
     gameModes.findByIdentity.mockResolvedValue({ _id: 'mode1' });
+    grants.countItems.mockResolvedValue(0);
+    users.countRenames.mockResolvedValue(0);
   });
 
   describe('SOC-04 Profile unavailable', () => {
@@ -107,6 +117,16 @@ describe('ProfileService (M09 read model)', () => {
       await expect(
         service.getStats('9999999999', 'duel'),
       ).rejects.toBeInstanceOf(NotFoundException);
+    });
+
+    it('a Captain who blocked you is unavailable (Profile #13, M10)', async () => {
+      blocks.isBlockedBy.mockResolvedValue(true);
+      await expect(
+        service.getProfile(SELF, '3170582941'),
+      ).rejects.toMatchObject({
+        response: expect.objectContaining({ code: PROFILE_UNAVAILABLE }),
+      });
+      expect(blocks.isBlockedBy).toHaveBeenCalledWith(SELF, OTHER);
     });
   });
 
@@ -128,7 +148,82 @@ describe('ProfileService (M09 read model)', () => {
       },
       fortune: 18420,
       balances: { rc: 2450, rg: 160 },
+      rename_cards: 1,
       car: { car_id: 5, skin_id: 9 },
+    });
+  });
+
+  it('Rename Cards: the free card + RNC grants − renames made, never below 0', async () => {
+    grants.countItems.mockResolvedValue(1); // Player Level 12
+    users.countRenames.mockResolvedValue(1);
+    expect(
+      (await service.getProfile(SELF, '4829105736')).data.rename_cards,
+    ).toBe(1);
+    expect(grants.countItems).toHaveBeenCalledWith(SELF, 'RNC-');
+    expect(users.countRenames).toHaveBeenCalledWith(SELF);
+
+    grants.countItems.mockResolvedValue(0);
+    users.countRenames.mockResolvedValue(3);
+    expect(
+      (await service.getProfile(SELF, '4829105736')).data.rename_cards,
+    ).toBe(0);
+  });
+
+  describe('STO-27 rename (Authentication #17-18)', () => {
+    const fail = (raw: string) =>
+      service
+        .rename(SELF, raw)
+        .catch((e: { response?: { code?: string } }) => e.response?.code);
+
+    beforeEach(() => {
+      users.isUsernameTakenBy.mockResolvedValue(false);
+      users.renameUser.mockImplementation(
+        (_id: string, _old: string, name: string) =>
+          Promise.resolve({ message: 'ok', data: { first_name: name } }),
+      );
+    });
+
+    it('letters (Arabic too), numbers, single spaces: 3-30 characters', async () => {
+      for (const ok of ['Falcon7', 'صقر الصحراء', 'Zain Khalil', 'abc'])
+        await expect(service.rename(SELF, ok)).resolves.toBeDefined();
+      for (const bad of [
+        'ab',
+        'Ahmed#4821',
+        'a_b_c',
+        'x'.repeat(31),
+        '   ',
+        'semi;colon',
+      ])
+        expect(await fail(bad)).toBe('USERNAME_INVALID');
+    });
+
+    it('trims and collapses spaces before saving', async () => {
+      await service.rename(SELF, '  Desert   Rider ');
+      expect(users.renameUser).toHaveBeenCalledWith(
+        SELF,
+        'Habeeb01',
+        'Desert Rider',
+      );
+    });
+
+    it('same name, taken name, no card → refused, nothing written', async () => {
+      expect(await fail('Habeeb01')).toBe('USERNAME_UNCHANGED');
+      users.isUsernameTakenBy.mockResolvedValue(true);
+      expect(await fail('Zain Khalil')).toBe('USERNAME_TAKEN');
+      users.isUsernameTakenBy.mockResolvedValue(false);
+      users.countRenames.mockResolvedValue(1); // the free card is used
+      expect(await fail('Falcon7')).toBe('NO_RENAME_CARD');
+      expect(users.renameUser).not.toHaveBeenCalled();
+    });
+
+    it('a rename uses one card and returns the client payload with the cards left', async () => {
+      users.countRenames.mockResolvedValueOnce(0).mockResolvedValueOnce(1);
+      const res = await service.rename(SELF, 'Falcon7');
+      expect(users.isUsernameTakenBy).toHaveBeenCalledWith('Falcon7', SELF);
+      expect(res.data).toMatchObject({
+        first_name: 'Falcon7',
+        rename_cards: 0,
+      });
     });
   });
 
@@ -137,6 +232,8 @@ describe('ProfileService (M09 read model)', () => {
     expect(data.is_self).toBe(false);
     expect(data.fortune).toBe(18420);
     expect(data.balances).toBeNull();
+    expect(data.rename_cards).toBeNull();
+    expect(grants.countItems).not.toHaveBeenCalled();
   });
 
   it('no crew and no title → null, never invented', async () => {

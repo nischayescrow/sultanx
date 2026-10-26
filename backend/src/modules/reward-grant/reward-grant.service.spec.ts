@@ -105,6 +105,18 @@ class MemoryGrantRepo {
   async findRun() {
     return null;
   }
+  async countAchievementTiers() {
+    const counts = new Map<string, number>();
+    for (const r of this.rows.values()) {
+      if (r.kind !== RewardGrantKind.ACHIEVEMENT_TIER) continue;
+      const k = `${String(r.meta.achId)}:${String(r.meta.tier)}`;
+      counts.set(k, (counts.get(k) ?? 0) + 1);
+    }
+    return [...counts].map(([k, players]) => {
+      const [achId, tier] = k.split(':');
+      return { achId, tier: Number(tier), players };
+    });
+  }
 }
 
 /** The ledger: one row per idempotency key, RC × Prosperity Index 1.0. */
@@ -196,6 +208,8 @@ function setup(
       legacyAchievements as never,
       gameData as never,
       analytics as never,
+      assetData as never,
+      { countPlayers: jest.fn(async () => 40) } as never,
     ),
     legacyAchievements,
     gameData,
@@ -366,6 +380,26 @@ describe('AchievementRewardService (Achievements R1–R3)', () => {
     const next = await t.achievements.grantForTotal(USER, 'ACH-003', 12);
     expect(next.filter((g) => g.created).map((g) => g.tier)).toEqual([4]);
     expect(t.wallet.ledger.size).toBe(4);
+  });
+
+  it('ADM-46 stats: players per tier as a share of player accounts; titles missing from the catalog', async () => {
+    const t = setup({
+      catalog: { 'TTL-019': { ...TITLE_ASSET, metaData: { itemCode: 'TTL-019' } } as never },
+    });
+    await t.achievements.grantForTotal(USER, 'ACH-002', 3);
+    const stats = await t.achievements.adminStats();
+    expect(stats.players).toBe(40);
+    expect(stats.tier_rc).toBe(100);
+    const ach2 = stats.achievements.find((a) => a.id === 'ACH-002')!;
+    expect(ach2.tiers.map((x) => [x.threshold, x.title_id, x.players, x.pct])).toEqual([
+      [2, 'TTL-019', 1, 2.5],
+      [3, 'TTL-020', 1, 2.5],
+      [5, 'TTL-021', 0, 0],
+      [7, 'TTL-022', 0, 0],
+      [10, 'TTL-023', 0, 0],
+    ]);
+    expect(stats.missing_titles).toHaveLength(34);
+    expect(stats.missing_titles).not.toContain('TTL-019');
   });
 
   it('refuses an unknown achievement or tier', async () => {

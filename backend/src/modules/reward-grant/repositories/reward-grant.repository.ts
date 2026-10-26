@@ -113,6 +113,20 @@ export class RewardGrantRepository {
     return row !== null;
   }
 
+  /** Items of this id prefix (e.g. 'RNC-') given to the player or held for the catalog backfill. */
+  async countItems(userId: string, itemPrefix: string): Promise<number> {
+    return this.model.countDocuments({
+      userId: new Types.ObjectId(userId),
+      'item.itemCode': { $regex: `^${itemPrefix}` },
+      'item.status': {
+        $in: [
+          RewardGrantItemStatus.GRANTED,
+          RewardGrantItemStatus.PENDING_CATALOG,
+        ],
+      },
+    });
+  }
+
   async setRc(id: Types.ObjectId | string, rc: RewardGrantRc): Promise<void> {
     await this.model.updateOne({ _id: id }, { $set: { rc } });
   }
@@ -132,6 +146,29 @@ export class RewardGrantRepository {
         { new: true },
       )
       .lean<RewardGrantRow>();
+  }
+
+  /** Achievement tier grants per (achievement, tier): one row per player (ADM-46 stats). */
+  async countAchievementTiers(): Promise<
+    { achId: string; tier: number; players: number }[]
+  > {
+    const rows = await this.model.aggregate<{
+      _id: { achId: string; tier: number };
+      players: number;
+    }>([
+      { $match: { kind: RewardGrantKind.ACHIEVEMENT_TIER } },
+      {
+        $group: {
+          _id: { achId: '$meta.achId', tier: '$meta.tier' },
+          players: { $sum: 1 },
+        },
+      },
+    ]);
+    return rows.map((r) => ({
+      achId: r._id.achId,
+      tier: r._id.tier,
+      players: r.players,
+    }));
   }
 
   // ─── Season-end trail runs ─────────────────────────────────────────────
@@ -158,7 +195,7 @@ export class RewardGrantRepository {
         { upsert: true, new: true },
       )
       .lean<RewardSeasonRunRow>();
-    return row!;
+    return row;
   }
 
   async finishRun(

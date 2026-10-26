@@ -19,6 +19,7 @@ import { MatchPlayerDataService } from '../match-player-data/match-player-data.s
 import { RankProgressService } from '../rank-progress/rank-progress.service';
 import { PlayerRankStateService } from '../player-rank-state/player-rank-state.service';
 import { RecentPlayerService } from '../recent-player/recent-player.service';
+import { PlayerBlockService } from '../player-block/player-block.service';
 import { GameDataTrxnService } from '../game-data-transaction/game-data-transaction.service';
 import { UserAuthProviderService } from '../user-auth-provider/user-auth-provider.service';
 import { AssetDataService } from '../assetData/assetData.service';
@@ -59,6 +60,7 @@ describe('UserService', () => {
         { provide: RankProgressService, useValue: stub },
         { provide: PlayerRankStateService, useValue: stub },
         { provide: RecentPlayerService, useValue: stub },
+        { provide: PlayerBlockService, useValue: stub },
         { provide: GameDataTrxnService, useValue: stub },
         { provide: UserAuthProviderService, useValue: stub },
         { provide: AssetDataService, useValue: stub },

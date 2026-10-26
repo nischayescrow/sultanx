@@ -1,4 +1,10 @@
-import { IsIn, IsOptional, Matches } from 'class-validator';
+import {
+  IsIn,
+  IsOptional,
+  IsString,
+  Matches,
+  MaxLength,
+} from 'class-validator';
 
 /** `GET /profile/:playerId/stats` query. `season` = calendar season id or `all`. */
 export class ProfileStatsQueryDto {
@@ -18,4 +24,11 @@ export class ProfileHistoryQueryDto {
   @IsOptional()
   @IsIn(['matchmaking', 'custom'])
   source?: 'matchmaking' | 'custom';
+}
+
+/** `POST /profile/rename` body: the new Username (the rules are checked by the service). */
+export class ProfileRenameDto {
+  @IsString()
+  @MaxLength(64)
+  username: string;
 }

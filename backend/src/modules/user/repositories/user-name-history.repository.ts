@@ -13,13 +13,23 @@ export class UserNameHistoryRepository {
     private readonly model: Model<UserNameHistoryDocument>,
   ) {}
 
-  /** Whether `name` was ever used by a player (any player but `exceptUserId`). */
+  /** Whether `name` was ever used by a player (any player but `exceptUserId`), ignoring case. */
   async isReserved(name: string, exceptUserId?: string): Promise<boolean> {
-    const filter: Record<string, unknown> = { name };
+    const exact = name.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    if (!exact) return false;
+    const filter: Record<string, unknown> = {
+      name: { $regex: `^${exact}$`, $options: 'i' },
+    };
     if (exceptUserId && Types.ObjectId.isValid(exceptUserId)) {
       filter.userId = { $ne: new Types.ObjectId(exceptUserId) };
     }
     return (await this.model.exists(filter)) !== null;
+  }
+
+  /** Renames a player made (one row per name left behind). */
+  async countByUser(userId: string): Promise<number> {
+    if (!Types.ObjectId.isValid(userId)) return 0;
+    return this.model.countDocuments({ userId: new Types.ObjectId(userId) });
   }
 
   /** Keeps a name a player is leaving (rename). */
