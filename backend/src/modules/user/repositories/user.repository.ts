@@ -41,6 +41,19 @@ export class UserRepository {
     return doc !== null;
   }
 
+  /**
+   * Id of the player whose Username is `name`, ignoring case, any status
+   * (Usernames are unique; friend search matches them ignoring case).
+   */
+  async findIdByUsername(name: string): Promise<string | null> {
+    const exact = name.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    if (!exact) return null;
+    const doc = await this.userModel.exists({
+      firstName: { $regex: `^${exact}$`, $options: 'i' },
+    });
+    return doc ? String(doc._id) : null;
+  }
+
   /** Returns Mongo _id when the public playerId is taken, else null. */
   async existsByPlayerId(playerId: string): Promise<{
     _id: Types.ObjectId;

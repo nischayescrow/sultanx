@@ -233,6 +233,59 @@ describe('M09 Profile read model (e2e)', () => {
     expect(await cards()).toBe(1);
   });
 
+  it('STO-27 rename: one Rename Card per change, unique, old names reserved (Authentication #17-18)', async () => {
+    const post = (s: GuestSession, username: string) =>
+      request(h.server)
+        .post('/profile/rename')
+        .set(h.authHeader(s.accessToken))
+        .send({ username });
+    const code = (res: request.Response) =>
+      (res.body.code ?? res.body.message?.code) as string;
+    const nameOf = async (s: GuestSession) =>
+      (await h.connection.collection('users').findOne({ _id: oid(s) }))
+        ?.firstName as string;
+    const before = await nameOf(me);
+    const otherName = await nameOf(other);
+
+    // the legacy PATCH keeps the name: unchanged is fine, a new one needs a card
+    await request(h.server)
+      .patch('/user/update')
+      .set(h.authHeader(me.accessToken))
+      .send({ firstName: before })
+      .expect(200);
+    const patch = await request(h.server)
+      .patch('/user/update')
+      .set(h.authHeader(me.accessToken))
+      .send({ firstName: `Free${me.playerId}` })
+      .expect(409);
+    expect(code(patch)).toBe('RENAME_CARD_REQUIRED');
+
+    expect(code(await post(me, 'a#b').expect(400))).toBe('USERNAME_INVALID');
+    expect(code(await post(me, before).expect(400))).toBe('USERNAME_UNCHANGED');
+    expect(code(await post(me, otherName.toUpperCase()).expect(409))).toBe(
+      'USERNAME_TAKEN',
+    );
+
+    const fresh = `Falcon ${me.playerId}`;
+    const ok = await post(me, `  Falcon   ${me.playerId} `).expect(200);
+    expect(ok.body.data.first_name).toBe(fresh);
+    expect(ok.body.data.rename_cards).toBe(0);
+    expect(await nameOf(me)).toBe(fresh);
+    const view = await get(me, `/profile/${me.playerId}`).expect(200);
+    expect(view.body.data.username).toBe(fresh);
+    expect(
+      await h.connection
+        .collection('user_name_history')
+        .findOne({ userId: oid(me), name: before }),
+    ).not.toBeNull();
+
+    expect(code(await post(me, `Hawk${me.playerId}`).expect(409))).toBe(
+      'NO_RENAME_CARD',
+    );
+    // the old name stays reserved for its owner
+    expect(code(await post(other, before).expect(409))).toBe('USERNAME_TAKEN');
+  });
+
   it.each([
     ['unknown', '0000000001'],
     ['malformed', 'SULTAN-123'],

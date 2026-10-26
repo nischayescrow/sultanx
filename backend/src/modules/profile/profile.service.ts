@@ -1,4 +1,6 @@
 import {
+  BadRequestException,
+  ConflictException,
   ForbiddenException,
   Inject,
   Injectable,
@@ -48,6 +50,28 @@ export const HISTORY_OWNER_ONLY = 'HISTORY_OWNER_ONLY';
 export const RENAME_CARD_PREFIX = 'RNC-';
 /** Every account starts with one free Rename Card (Authentication #17). */
 export const FREE_RENAME_CARDS = 1;
+
+/** Username length: the client update rule (3–30). */
+export const USERNAME_MIN = 3;
+export const USERNAME_MAX = 30;
+/** STO-27: letters (Arabic script included), numbers, single spaces between words. */
+export const USERNAME_PATTERN = /^[\p{L}\p{M}\p{N}]+(?: [\p{L}\p{M}\p{N}]+)*$/u;
+
+export const USERNAME_INVALID = 'USERNAME_INVALID';
+export const USERNAME_UNCHANGED = 'USERNAME_UNCHANGED';
+export const USERNAME_TAKEN = 'USERNAME_TAKEN';
+export const NO_RENAME_CARD = 'NO_RENAME_CARD';
+
+/** The typed name as stored: trimmed, inner runs of spaces made one. */
+export function normaliseUsername(raw: string): string {
+  return (raw ?? '').trim().replace(/\s+/g, ' ');
+}
+
+/** Whether a (normalised) name follows the STO-27 rules. */
+export function isValidUsername(name: string): boolean {
+  const n = [...name].length;
+  return n >= USERNAME_MIN && n <= USERNAME_MAX && USERNAME_PATTERN.test(name);
+}
 
 /**
  * Profile read model (M09, Player Profile + Stats & History): one shape for the
@@ -191,6 +215,46 @@ export class ProfileService {
       this.users.countRenames(userId),
     ]);
     return Math.max(0, FREE_RENAME_CARDS + granted - used);
+  }
+
+  /**
+   * `POST /profile/rename` (STO-27, Authentication #17–18): one Rename Card
+   * changes the Username, no cooldown. The name must follow the rules, differ
+   * from the current one and be free: nobody else holds it now (ignoring case)
+   * and it isn't another player's old name. Returns the client user payload
+   * (as `PATCH /user/update`) plus the Rename Cards left.
+   */
+  async rename(userId: string, raw: string) {
+    const name = normaliseUsername(raw);
+    if (!isValidUsername(name)) {
+      throw new BadRequestException({
+        code: USERNAME_INVALID,
+        message: `Use ${USERNAME_MIN}–${USERNAME_MAX} letters, numbers or Arabic script.`,
+      });
+    }
+    const user = await this.users.findLeanById(userId);
+    if (!user) throw this.unavailable();
+    if (user.firstName === name) {
+      throw new BadRequestException({
+        code: USERNAME_UNCHANGED,
+        message: 'That is already your username.',
+      });
+    }
+    if (await this.users.isUsernameTakenBy(name, userId)) {
+      throw new ConflictException({
+        code: USERNAME_TAKEN,
+        message: 'This username is taken. Try another one.',
+      });
+    }
+    if ((await this.renameCards(userId)) < 1) {
+      throw new ConflictException({
+        code: NO_RENAME_CARD,
+        message: 'You have no Rename Cards left.',
+      });
+    }
+    const res = await this.users.renameUser(userId, user.firstName, name);
+    const renameCards = await this.renameCards(userId);
+    return { ...res, data: { ...res.data, rename_cards: renameCards } };
   }
 
   /** `GET /profile/:playerId/stats`: public, read-only, ranked (matchmaking) matches only. */

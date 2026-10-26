@@ -317,7 +317,7 @@ describe('Current surface smoke — all APIs + socket events (local)', () => {
       request(server)
         .patch('/user/update')
         .set(auth(a))
-        .send({ firstName: `Smoke${Date.now().toString(36).slice(-4)}` }),
+        .send({ tutorialProgress: 0 }), // the Username changes only with a Rename Card (POST /profile/rename)
     );
 
     await expectOk('HTTP', 'POST /game-open/create', async () =>

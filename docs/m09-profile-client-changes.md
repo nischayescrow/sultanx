@@ -100,6 +100,29 @@ Public, read-only Statistics (any Captain may open another Captain's stats). Ran
 - `GET /match-player-data/user` — **another player's `playerId` now returns 403 `HISTORY_OWNER_ONLY`** (Match History is owner-only, rule #7). Your own id or none works as before.
 - `user.service` single profile card (friend sockets) now uses the same builder as the batch cards (same fields).
 
+## 5. Username change with a Rename Card (STO-27)
+
+`POST /profile/rename` (Bearer) — Authentication #17–18. One Rename Card changes the Username, no cooldown; every account starts with 1 free card (`rename_cards`).
+
+Body: `{ "username": "string" }` (trimmed, inner spaces collapsed to one).
+
+Rules, checked in this order:
+
+| Status | `code` | When |
+|---|---|---|
+| 400 | `USERNAME_INVALID` | not 3–30 letters (Arabic script included), numbers, single spaces |
+| 400 | `USERNAME_UNCHANGED` | same as the current Username |
+| 409 | `USERNAME_TAKEN` | another player has it now (case ignored) or it is in another player's name history (your own old names are yours) |
+| 409 | `NO_RENAME_CARD` | `rename_cards` is 0 |
+
+On success the old name goes to `user_name_history` (reserved to this player; this row uses the card), the friend snapshot updates, and the answer is the `PATCH /user/update` payload plus the cards left:
+
+```json
+{ "message": "string", "data": { "id": "string", "first_name": "string", "level": 0, "...": "same fields as PATCH /user/update", "rename_cards": 0 } }
+```
+
+**`PATCH /user/update` no longer changes the Username:** the same name is ignored, a different `firstName` returns **409 `RENAME_CARD_REQUIRED`**. Other fields work as before.
+
 ## Unity checklist
 
 - [ ] Profile service on `SxBackend`: `GET /profile/:playerId`, `/profile/:playerId/stats`, `/profile/history`; 404 `PROFILE_UNAVAILABLE` → SOC-04.
@@ -108,3 +131,5 @@ Public, read-only Statistics (any Captain may open another Captain's stats). Ran
 - [ ] Statistics season dropdown from `/config/client` `seasons.list` (ids ≤ `current_season_id`) + All-Time.
 - [ ] Match History only from the own profile; no Match History entry on another profile.
 - [ ] Stop calling `/match-player-data/user` with another player's id.
+- [ ] Aa opens STO-27; Use 1 Rename Card calls `POST /profile/rename`; map the codes above to the rule line; on success apply `data` like the profile update (lobby name, session, Vivox) and reload the profile.
+- [ ] Stop sending `firstName` on `PATCH /user/update`.
