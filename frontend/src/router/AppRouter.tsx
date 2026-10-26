@@ -30,6 +30,7 @@ import RankSeasonRules from "../pages/RankSeasonRules";
 import SeasonCalendar from "../pages/SeasonCalendar";
 import DailyRewardCalendar from "../pages/DailyRewardCalendar";
 import PlayerLookup from "../pages/PlayerLookup";
+import Reports from "../pages/Reports";
 import AntiCheatQueue from "../pages/AntiCheatQueue";
 import Economy from "../pages/Economy";
 import Achievements from "../pages/Achievements";
@@ -225,6 +226,7 @@ const AppRouter = createBrowserRouter([
       dashboardRoute("/season-calendar", <SeasonCalendar />),
       dashboardRoute("/daily-reward-calendar", <DailyRewardCalendar />),
       dashboardRoute("/player-lookup", <PlayerLookup />),
+      dashboardRoute("/reports", <Reports />),
       dashboardRoute("/anti-cheat", <AntiCheatQueue />),
       dashboardRoute("/economy", <Economy />),
       dashboardRoute("/achievements", <Achievements />),
