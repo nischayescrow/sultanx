@@ -1,6 +1,7 @@
 import { ECONOMY_DEFAULTS } from '../config/keys/economy.schema';
 import {
   BPXP_PER_PASS,
+  DAILY_SR6_MAX_TARGET,
   dailyDifficultyForDay,
   difficultyCode,
   expectedDifficulty,
@@ -113,6 +114,26 @@ describe('Mission Machine board rules (GDD 2026-10-24, MF5)', () => {
         m.text.startsWith(`Finish Top ${SR5_ELIMINATION_TOP_N}`),
       ),
     ).toBe(true);
+  });
+
+  it('daily win streaks are at most 3 (D24-S2 / D52-S2 = 3, GDD 2026-10-26); weekly streaks go to 5', () => {
+    expect(DAILY_SR6_MAX_TARGET).toBe(3);
+    const daily = GDD_MISSION_BOARDS.filter(
+      (m) => m.type === MissionType.DAILY && m.taskType === MissionTaskType.SR6,
+    );
+    expect(Math.max(...daily.map((m) => m.target))).toBe(3);
+    expect(
+      ['D24-S2', 'D52-S2'].map(
+        (id) => GDD_MISSION_BOARDS.find((m) => m.id === id)!.target,
+      ),
+    ).toEqual([3, 3]);
+    const d24 = GDD_MISSION_BOARDS.find((m) => m.id === 'D24-S2')!;
+    expect(
+      validateMissionBoard([{ ...d24, target: 4 }]).map((i) => i.rule),
+    ).toEqual(['streak']);
+    const w4m6 = GDD_MISSION_BOARDS.find((m) => m.id === 'W4-M6')!;
+    expect(w4m6.target).toBe(5);
+    expect(validateMissionBoard([w4m6])).toEqual([]);
   });
 
   it('flags a wrong difficulty, a non-Duel streak, an SR5 in Drift Club, a repeated task type and a wrong RC', () => {

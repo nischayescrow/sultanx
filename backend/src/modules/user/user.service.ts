@@ -53,6 +53,7 @@ import { MatchPlayerDataService } from '../match-player-data/match-player-data.s
 import { RankProgressService } from '../rank-progress/rank-progress.service';
 import { PlayerRankStateService } from '../player-rank-state/player-rank-state.service';
 import { RecentPlayerService } from '../recent-player/recent-player.service';
+import { PlayerBlockService } from '../player-block/player-block.service';
 import { GameDataTrxnService } from '../game-data-transaction/game-data-transaction.service';
 import { RedisService } from '../redis/redis.service';
 import { LocalizationService } from '../localization/localization.service';
@@ -85,6 +86,7 @@ export const USER_PURGE_STEPS = [
   'rank-progress',
   'player-rank-state',
   'recent-players',
+  'player-blocks',
   'reward-progress',
   'mission-progress',
   'game-data-trxn',
@@ -146,6 +148,7 @@ export class UserService {
     private readonly playerRankStateService: PlayerRankStateService,
     @Inject(forwardRef(() => RecentPlayerService))
     private readonly recentPlayerService: RecentPlayerService,
+    private readonly playerBlockService: PlayerBlockService,
     @Inject(forwardRef(() => GameDataTrxnService))
     private readonly gameDataTrxnService: GameDataTrxnService,
     @Inject(forwardRef(() => UserAuthProviderService))
@@ -438,6 +441,19 @@ export class UserService {
       console.log(error);
       throw error;
     }
+  }
+
+  /** Exact, case-insensitive Username lookup for friend search (M10). */
+  async findActiveByUsername(
+    name: string,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<User> | null> {
+    return this.userRepo.findActiveByUsername(name, projection);
+  }
+
+  /** Player accounts (staff excluded). */
+  async countPlayers(): Promise<number> {
+    return this.userRepo.countPlayers();
   }
 
   /** Account status including blocked users. Null when the id is missing. */
@@ -792,6 +808,11 @@ export class UserService {
       this.nameHistoryRepo.isReserved(name),
     ]);
     return current || reserved;
+  }
+
+  /** Renames this player made (old Usernames kept in the name history). */
+  async countRenames(userId: string): Promise<number> {
+    return this.nameHistoryRepo.countByUser(userId);
   }
 
   /** Returns existing user's _id when playerId is already assigned. */
@@ -1426,6 +1447,10 @@ export class UserService {
       {
         id: 'recent-players',
         run: () => this.recentPlayerService.deleteByUserId(user_id),
+      },
+      {
+        id: 'player-blocks',
+        run: () => this.playerBlockService.deleteByUserId(user_id),
       },
       {
         id: 'reward-progress',

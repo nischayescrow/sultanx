@@ -106,6 +106,25 @@ export class UserRepository {
     return findDoc;
   }
 
+  /**
+   * Active, non-staff player whose Username equals `name`, ignoring case
+   * (Friend System R1: exact match only, no partial search).
+   */
+  async findActiveByUsername(
+    name: string,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<User> | null> {
+    const exact = name.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    if (!exact) return null;
+    const query = this.userModel.findOne({
+      firstName: { $regex: `^${exact}$`, $options: 'i' },
+      accStatus: UserAccStatus.ACTIVE,
+      ...NOT_ADMIN_FILTER,
+    });
+    if (projection) query.select(projection);
+    return await query.lean();
+  }
+
   /** Player id lookup that still returns blocked accounts (admins stay hidden). */
   async findStatusByPlayerId(
     playerId: string,
@@ -546,6 +565,11 @@ export class UserRepository {
       { $set: { level, levelTarget, isMaxLevel: level >= LEVEL_CAP } },
       { returnDocument: 'after' },
     );
+  }
+
+  /** Player accounts (staff excluded), e.g. the denominator of ADM-46 tier-reach %. */
+  async countPlayers(): Promise<number> {
+    return this.userModel.countDocuments(NOT_ADMIN_FILTER);
   }
 
   /** Hard-deletes the user document by _id. */

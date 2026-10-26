@@ -127,6 +127,12 @@ describe('M09 Profile read model (e2e)', () => {
       .collection('wallet_transactions')
       .deleteMany({ userId: { $in: users } })
       .catch(() => undefined);
+    for (const c of ['reward_grants', 'user_name_history']) {
+      await h.connection
+        .collection(c)
+        .deleteMany({ userId: { $in: users } })
+        .catch(() => undefined);
+    }
     await closeHarness(h);
   }, 180000);
 
@@ -194,6 +200,37 @@ describe('M09 Profile read model (e2e)', () => {
     expect(res.body.data.is_self).toBe(false);
     expect(res.body.data.fortune).toBe(90);
     expect(res.body.data.balances).toBeNull();
+    expect(res.body.data.rename_cards).toBeNull();
+  });
+
+  it('Rename Cards (owner only): the free card + RNC grants − renames made', async () => {
+    const cards = async () =>
+      (await get(me, `/profile/${me.playerId}`).expect(200)).body.data
+        .rename_cards as number;
+    expect(await cards()).toBe(1);
+
+    await h.connection.collection('reward_grants').insertOne({
+      userId: oid(me),
+      kind: 'level_up',
+      grantKey: `level_up:${me.mongoId}:12:m09e2e`,
+      status: 'complete',
+      rc: null,
+      item: {
+        itemCode: 'RNC-001',
+        status: 'pending_catalog',
+        assetType: null,
+        assetId: null,
+      },
+      meta: {},
+    });
+    expect(await cards()).toBe(2);
+
+    await h.connection.collection('user_name_history').insertOne({
+      userId: oid(me),
+      name: `m09-old-${me.playerId}`,
+      changedAt: new Date(),
+    });
+    expect(await cards()).toBe(1);
   });
 
   it.each([

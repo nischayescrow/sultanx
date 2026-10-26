@@ -74,7 +74,10 @@ export class RecentPlayerRepository {
     return findDoc;
   }
 
-  /** Rows where user is owner or counterparty, newest first (cap 50 unless all). */
+  /**
+   * The player's own rows, last encounter first (cap 50 unless all). `all`
+   * also returns rows other players own about them (account wipe).
+   */
   async findAllRecentPlayers(
     userId: string,
     all: boolean = false,
@@ -86,10 +89,10 @@ export class RecentPlayerRepository {
     }
 
     const query = this.recentPlayerModel
-      .find({
-        $or: [{ userId }, { recentPlayerId: userId }],
-      })
-      .sort({ createdAt: -1 });
+      .find(
+        all ? { $or: [{ userId }, { recentPlayerId: userId }] } : { userId },
+      )
+      .sort({ metAt: -1, createdAt: -1, _id: -1 });
 
     if (!all) {
       query.limit(50);
@@ -141,6 +144,53 @@ export class RecentPlayerRepository {
     }
 
     return findDoc;
+  }
+
+  /** Records an encounter on `ownerId`'s list: new row, or the existing one moves to the top. */
+  async touch(
+    ownerId: string,
+    otherId: string,
+    gameModeId: string | null,
+    metAt: Date,
+    metaData?: Record<string, unknown>,
+  ): Promise<void> {
+    const filter = {
+      userId: new Types.ObjectId(ownerId),
+      recentPlayerId: new Types.ObjectId(otherId),
+    };
+    const update = {
+      $set: {
+        metAt,
+        gameModeId:
+          gameModeId && Types.ObjectId.isValid(gameModeId)
+            ? new Types.ObjectId(gameModeId)
+            : null,
+        recentActivity: 1,
+        ...(metaData ? { metaData } : {}),
+      },
+    };
+    try {
+      await this.recentPlayerModel.updateOne(filter, update, { upsert: true });
+    } catch (error) {
+      // Two upserts at once: the other insert won; apply ours as an update.
+      if (!isMongoDuplicateKeyError(error)) throw error;
+      await this.recentPlayerModel.updateOne(filter, update);
+    }
+  }
+
+  /** Keeps only the newest `keep` rows the player owns (R17). */
+  async trimOwner(ownerId: string, keep: number): Promise<number> {
+    const stale = await this.recentPlayerModel
+      .find({ userId: new Types.ObjectId(ownerId) })
+      .sort({ metAt: -1, createdAt: -1, _id: -1 })
+      .skip(keep)
+      .select({ _id: 1 })
+      .lean();
+    if (stale.length === 0) return 0;
+    const res = await this.recentPlayerModel.deleteMany({
+      _id: { $in: stale.map((r) => r._id) },
+    });
+    return res.deletedCount ?? 0;
   }
 
   /** Hard-delete one recent-player document. */

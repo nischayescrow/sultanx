@@ -22,6 +22,12 @@ export class UserNameHistoryRepository {
     return (await this.model.exists(filter)) !== null;
   }
 
+  /** Renames a player made (one row per name left behind). */
+  async countByUser(userId: string): Promise<number> {
+    if (!Types.ObjectId.isValid(userId)) return 0;
+    return this.model.countDocuments({ userId: new Types.ObjectId(userId) });
+  }
+
   /** Keeps a name a player is leaving (rename). */
   async record(userId: string, name: string, at: Date): Promise<void> {
     await this.model.create([

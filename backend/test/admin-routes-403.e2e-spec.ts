@@ -8,7 +8,9 @@
  * SUPPORT 7 get 403 on every AdminGuard route. LEAD 6 passes only the T35
  * config reads and the approve route (called with an unknown key, so 404).
  * M07: the notification admin API (ADM-22…29) lets roles 4–6 in per its
- * role matrix (NOTIF_ROUTE_ROLES); SUPPORT 7 still gets 403 everywhere.
+ * role matrix (NOTIF_ROUTE_ROLES).
+ * M10: SUPPORT 7 passes only the ADM-18 report queue (SUPPORT_ROUTES;
+ * Customer Support #13 human review) and gets 403 everywhere else.
  *
  * Run: npm run test:e2e -- --runInBand --testPathPatterns=admin-routes-403
  */
@@ -66,6 +68,14 @@ const LEAD_ROUTES = [
   'GET /config/admin/:key/versions/:version',
   'POST /config/admin/:key/versions/:version/approve',
   'GET /reward/admin/weeks',
+  'GET /reward-grant/admin/achievement-stats',
+];
+
+/** The only routes SUPPORT may pass: the ADM-18 moderation queue (M10). */
+const SUPPORT_ROUTES = [
+  'GET /reports/admin',
+  'GET /reports/admin/:caseId',
+  'POST /reports/admin/:caseId/dismiss',
 ];
 
 /** MARKETING 4, VIEWER 5, LEAD 6 (the notif read roles). */
@@ -109,7 +119,12 @@ const NOTIF_ROUTE_ROLES: Record<string, number[]> = {
 
 /** The shared roles 4–7 a route lets in (ADMIN and roles 2–3 not counted). */
 const sharedRolesFor = (key: string): number[] =>
-  NOTIF_ROUTE_ROLES[key] ?? (LEAD_ROUTES.includes(key) ? [6] : []);
+  NOTIF_ROUTE_ROLES[key] ??
+  (LEAD_ROUTES.includes(key)
+    ? [6]
+    : SUPPORT_ROUTES.includes(key)
+      ? [7]
+      : []);
 
 /** A concrete URL for a route pattern; unknown ids so nothing is found. */
 const concrete = (path: string) =>
@@ -242,7 +257,7 @@ describe('Admin-only seed/reset/test routes (e2e)', () => {
 
     const keyOf = (r: RouteInfo) => `${r.method} ${r.path}`;
 
-    it('roles 4–7 are granted only by the T35 LEAD routes and the M07 notif matrix', () => {
+    it('roles 4–7 are granted only by the T35 LEAD routes, the M07 notif matrix and the M10 report queue', () => {
       const shared = (roles: number[]) =>
         roles.filter((role) => role >= 4).sort((a, b) => a - b);
       expect(
@@ -260,11 +275,20 @@ describe('Admin-only seed/reset/test routes (e2e)', () => {
       // No stale matrix rows: every listed route exists and is guarded.
       const keys = new Set(guarded().map(keyOf));
       expect(
-        [...LEAD_ROUTES, ...Object.keys(NOTIF_ROUTE_ROLES)].filter(
+        [
+          ...LEAD_ROUTES,
+          ...SUPPORT_ROUTES,
+          ...Object.keys(NOTIF_ROUTE_ROLES),
+        ].filter(
           (k) => !keys.has(k),
         ),
       ).toEqual([]);
-      expect(guarded().filter((r) => r.roles.includes(7))).toEqual([]);
+      expect(
+        guarded()
+          .filter((r) => r.roles.includes(7))
+          .map(keyOf)
+          .sort(),
+      ).toEqual([...SUPPORT_ROUTES].sort());
     });
 
     it.each([4, 5, 6, 7])(

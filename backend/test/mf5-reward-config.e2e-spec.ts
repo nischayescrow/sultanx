@@ -318,6 +318,27 @@ describe('MF5 reward config (e2e)', () => {
       });
     expect(bad.body.data.valid).toBe(false);
 
+    // Daily win streaks are at most 3 (GDD 2026-10-26: D24-S2 / D52-S2 = 3).
+    const streak4 = await request(h.server)
+      .post('/config/admin/mission_boards/validate')
+      .set(as(design))
+      .send({
+        payload: {
+          passes: MISSION_BOARDS_DEFAULTS.passes.map((p, i) =>
+            i === 0
+              ? {
+                  ...p,
+                  missions: p.missions.map((m) =>
+                    m.id === 'D24-S2' ? { ...m, target: 4 } : m,
+                  ),
+                }
+              : p,
+          ),
+        },
+      });
+    expect(streak4.body.data.valid).toBe(false);
+    expect(JSON.stringify(streak4.body.data.issues)).toMatch(/at most 3/);
+
     const wrongEditor = await request(h.server)
       .post('/config/admin/ach_defs/drafts')
       .set(as(liveOps))
@@ -339,5 +360,35 @@ describe('MF5 reward config (e2e)', () => {
       .set(as(player))
       .send({ payload: ACH_DEFS_DEFAULTS });
     expect(players.status).toBe(403);
+  });
+
+  it('ADM-46 stats: Design reads tier counts (incl. this run’s ACH-002 tiers) and the titles missing from the catalog; players get 403', async () => {
+    const res = await request(h.server)
+      .get('/reward-grant/admin/achievement-stats')
+      .set(h.authHeader(design.accessToken));
+    expect(res.status).toBe(200);
+    const data = res.body.data as {
+      players: number;
+      tier_rc: number;
+      achievements: { id: string; tiers: { tier: number; players: number; title_id: string }[] }[];
+      missing_titles: string[];
+    };
+    expect(data.players).toBeGreaterThan(0);
+    expect(data.tier_rc).toBe(100);
+    const ach2 = data.achievements.find((a) => a.id === 'ACH-002')!;
+    expect(ach2.tiers.map((t) => t.title_id)).toEqual([
+      'TTL-019',
+      'TTL-020',
+      'TTL-021',
+      'TTL-022',
+      'TTL-023',
+    ]);
+    expect(ach2.tiers[0].players).toBeGreaterThanOrEqual(1);
+    expect(Array.isArray(data.missing_titles)).toBe(true);
+
+    const asPlayer = await request(h.server)
+      .get('/reward-grant/admin/achievement-stats')
+      .set(h.authHeader(player.accessToken));
+    expect(asPlayer.status).toBe(403);
   });
 });

@@ -77,6 +77,12 @@ describe('mission_boards key (ADM-48, MF5)', () => {
       /R6/,
     ],
     [
+      'a daily 4-win streak (max 3)',
+      (c: ReturnType<typeof clone>) =>
+        (c.passes[0].missions.find((m) => m.id === 'D24-S2')!.target = 4),
+      /at most 3/,
+    ],
+    [
       'a missing mission',
       (c: ReturnType<typeof clone>) => c.passes[0].missions.pop(),
       /56 daily \+ 24 weekly/,

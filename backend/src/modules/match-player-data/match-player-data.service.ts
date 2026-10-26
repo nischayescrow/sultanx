@@ -24,7 +24,6 @@ import { SavePlayerMatchDataDto } from './dto/save-player-match-data.dto';
 import { MatchPlayerDataRepository } from './repositories/match-player-data.repository';
 import { MatchHistoryService } from '../match-history/match-history.service';
 import { RecentPlayerService } from '../recent-player/recent-player.service';
-import { RecentActivityType } from '../recent-player/schemas/recent-player.schema';
 import { LeaderboardService } from '../leaderboard/leaderboard.service';
 import {
   FindByUserMatchPlyDataResDoc,
@@ -681,8 +680,8 @@ export class MatchPlayerDataService {
       }
 
       // ── Phase C: best-effort social (non-blocking) ──────────────────────
-      void this.linkRecentPlayersAfterMatch(userId, matchId).catch((err) =>
-        this.logger.error(err, 'linkRecentPlayersAfterMatch failed'),
+      void this.linkRecentPlayersAfterMatch(userId, matchId, gameModeId).catch(
+        (err) => this.logger.error(err, 'linkRecentPlayersAfterMatch failed'),
       );
 
       this.logger.debug({
@@ -1104,10 +1103,15 @@ export class MatchPlayerDataService {
     );
   }
 
-  /** After settle, record non-friend opponents in each player's recent list. */
+  /**
+   * After settle, put every other player of the match on this player's
+   * Recent Players and this player on theirs, with the mode (M10, Friend
+   * System R16–R18). Friends included.
+   */
   private async linkRecentPlayersAfterMatch(
     userId: string,
     matchId: string,
+    gameModeId: string | null,
   ): Promise<void> {
     const players = await this.matchPlayerDataRepo.findByMatchId(matchId);
     if (!players || players.length <= 1) return;
@@ -1115,11 +1119,12 @@ export class MatchPlayerDataService {
     await Promise.all(
       players.map(async (ply) => {
         if (String(ply.userId) === userId) return;
-        await this.recentPlayerService.create(String(ply.userId), {
-          recentPlayerId: userId,
-          recentActivity: RecentActivityType.MATCH,
-          metaData: { match_id: matchId },
-        });
+        await this.recentPlayerService.recordEncounter(
+          userId,
+          String(ply.userId),
+          gameModeId,
+          { match_id: matchId },
+        );
       }),
     );
   }

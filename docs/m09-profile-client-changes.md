@@ -18,6 +18,7 @@ Mini-Card (SOC-01), own profile (SOC-02), other profile (SOC-03) and Fortune (EC
   "rank": { "rank_id": "number", "name": "string", "sub_tier": "number", "next_rank_id": "number|null", "next_name": "string|null" },
   "fortune": "number",
   "balances": { "rc": "number", "rg": "number" },
+  "rename_cards": "number|null",
   "car": { "car_id": "number|null", "skin_id": "number|null" },
   "live_status": "number"
 } }
@@ -33,6 +34,7 @@ Mini-Card (SOC-01), own profile (SOC-02), other profile (SOC-03) and Fortune (EC
   "rank": { "rank_id": 5, "name": "Saqr", "sub_tier": 3, "next_rank_id": 4, "next_name": "Fursan" },
   "fortune": 18420,
   "balances": { "rc": 2450, "rg": 160 },
+  "rename_cards": 1,
   "car": { "car_id": 5, "skin_id": 9 },
   "live_status": 1
 } }
@@ -43,6 +45,7 @@ Mini-Card (SOC-01), own profile (SOC-02), other profile (SOC-03) and Fortune (EC
 - `level` uses the M08 curve (100 × N, L50 cap): into level = `total_xp − current_base_xp`, cost = `level_target − current_base_xp`.
 - **`fortune`** = lifetime RC earned: the sum of the ledger's RC credits from `match`, `mission`, `daily_bonus`, `club_challenge`, `milestone`, `cup` (+ legacy `reward`). Spending never lowers it; refunds and admin corrections do not count. Public on every profile.
 - **`balances` is `null` on another Captain's profile** (owner-only RC/RG).
+- **`rename_cards`** (Handoff_Profile_Card_Shell_2026-10-26, the gold badge on the SOC-02a **Aa** icon) = Rename Cards held: the free card every account starts with (Authentication #17) + every Rename Card (`RNC-*`) granted or owed (Player Level 12, prizes, support) − renames made (old Usernames in the name history), never below 0. **`null` on another Captain's profile.** The rename itself and the inventory item are M21; until then the count is read from those records.
 - `car` = the car selected in the Garage (Player Profile #7, 2026-10-24: the car the Captain races with).
 - No Creator badge, no stats, no BP tier on the profile.
 
@@ -101,6 +104,7 @@ Public, read-only Statistics (any Captain may open another Captain's stats). Ran
 
 - [ ] Profile service on `SxBackend`: `GET /profile/:playerId`, `/profile/:playerId/stats`, `/profile/history`; 404 `PROFILE_UNAVAILABLE` → SOC-04.
 - [ ] Mini-Card, own/other profile, Fortune chip and ECO-03c read only this model; RC/RG chips only when `is_self`.
+- [ ] Own profile: **Aa** badge = `rename_cards`; no Aa, pencil or copy on another Captain's profile.
 - [ ] Statistics season dropdown from `/config/client` `seasons.list` (ids ≤ `current_season_id`) + All-Time.
 - [ ] Match History only from the own profile; no Match History entry on another profile.
 - [ ] Stop calling `/match-player-data/user` with another player's id.
