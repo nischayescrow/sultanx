@@ -17,6 +17,7 @@ import { MatchPlayerDataService } from '../match-player-data/match-player-data.s
 import type { ProfileMatchRow } from '../match-player-data/types/match-player-data.types';
 import { PlayerInventoryService } from '../player-inventory/player-inventory.service';
 import { PlayerRankStateService } from '../player-rank-state/player-rank-state.service';
+import { RewardGrantService } from '../reward-grant/reward-grant.service';
 import { levelProgress } from '../playerlevel/level-curve';
 import { UserAccStatus } from '../user/schemas/user.schema';
 import { UserService } from '../user/user.service';
@@ -41,6 +42,11 @@ export const PROFILE_UNAVAILABLE = 'PROFILE_UNAVAILABLE';
 
 /** Match History is owner-only (Stats & History rule #7). */
 export const HISTORY_OWNER_ONLY = 'HISTORY_OWNER_ONLY';
+
+/** Rename Card item ids (Categories #20, Utility `RNC`). */
+export const RENAME_CARD_PREFIX = 'RNC-';
+/** Every account starts with one free Rename Card (Authentication #17). */
+export const FREE_RENAME_CARDS = 1;
 
 /**
  * Profile read model (M09, Player Profile + Stats & History): one shape for the
@@ -69,6 +75,8 @@ export class ProfileService {
     private readonly gameSettings: GameSettingService,
     private readonly config: RemoteConfigService,
     private readonly clock: ClockService,
+    @Inject(forwardRef(() => RewardGrantService))
+    private readonly grants: RewardGrantService,
   ) {}
 
   /** Mongo id of an active, visible Captain with this 10-digit Player ID, else SOC-04. */
@@ -81,7 +89,7 @@ export class ProfileService {
     return found.id;
   }
 
-  /** `GET /profile/:playerId`: the read model; balances only on your own profile. */
+  /** `GET /profile/:playerId`: the read model; balances and Rename Cards only on your own profile. */
   async getProfile(
     viewerId: string,
     playerId: string,
@@ -97,7 +105,7 @@ export class ProfileService {
     if (!user?.playerId) throw this.unavailable();
 
     const titleId = inv?.eqpTitle ?? null;
-    const [titles, crew, rankView, fortune] = await Promise.all([
+    const [titles, crew, rankView, fortune, renameCards] = await Promise.all([
       titleId != null
         ? this.assets.fetchAssets(
             [{ assetType: AssetType.PLAYER_TITLE, assetId: titleId }],
@@ -107,6 +115,7 @@ export class ProfileService {
       this.crewOf(userId),
       this.rankState.getClientViewForUser(userId, viewerId),
       this.wallet.getFortune(userId),
+      isSelf ? this.renameCards(userId) : Promise.resolve(null),
     ]);
 
     const titleName = titles ? [...titles.values()][0]?.assetName : undefined;
@@ -155,6 +164,7 @@ export class ProfileService {
         balances: isSelf
           ? { rc: user.totalRc ?? 0, rg: user.totalRg ?? 0 }
           : null,
+        rename_cards: renameCards,
         car: {
           car_id: inv?.eqpCar ?? null,
           skin_id: inv?.eqpGlobalSkin ?? null,
@@ -162,6 +172,19 @@ export class ProfileService {
         live_status: user.liveStatus,
       },
     };
+  }
+
+  /**
+   * Rename Cards held (SOC-02a Aa badge): the free card + every Rename Card
+   * granted (Player Level 12, prizes, support) − renames made. Read from the
+   * grant and name-history records until the M21 inventory item holds them.
+   */
+  async renameCards(userId: string): Promise<number> {
+    const [granted, used] = await Promise.all([
+      this.grants.countItems(userId, RENAME_CARD_PREFIX),
+      this.users.countRenames(userId),
+    ]);
+    return Math.max(0, FREE_RENAME_CARDS + granted - used);
   }
 
   /** `GET /profile/:playerId/stats`: public, read-only, ranked (matchmaking) matches only. */

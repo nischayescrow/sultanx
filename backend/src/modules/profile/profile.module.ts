@@ -9,6 +9,7 @@ import { GamemodeModule } from '../gamemode/gamemode.module';
 import { MatchPlayerDataModule } from '../match-player-data/match-player-data.module';
 import { PlayerInventoryModule } from '../player-inventory/player-inventory.module';
 import { PlayerRankStateModule } from '../player-rank-state/player-rank-state.module';
+import { RewardGrantModule } from '../reward-grant/reward-grant.module';
 import { UserModule } from '../user/user.module';
 import { WalletModule } from '../wallet/wallet.module';
 import { ProfileController } from './profile.controller';
@@ -29,6 +30,7 @@ import { ProfileService } from './profile.service';
     forwardRef(() => PlayerRankStateModule),
     forwardRef(() => WalletModule),
     forwardRef(() => MatchPlayerDataModule),
+    forwardRef(() => RewardGrantModule),
   ],
   controllers: [ProfileController],
   providers: [ProfileService],

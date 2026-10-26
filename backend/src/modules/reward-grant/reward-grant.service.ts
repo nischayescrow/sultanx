@@ -153,6 +153,11 @@ export class RewardGrantService {
     return this.repo.findByUser(userId, kind);
   }
 
+  /** How many items of this id prefix the player was granted (or is owed by the catalog backfill). */
+  async countItems(userId: string, itemPrefix: string): Promise<number> {
+    return this.repo.countItems(userId, itemPrefix);
+  }
+
   async findByKey(grantKey: string): Promise<RewardGrantRow | null> {
     return this.repo.findByKey(grantKey);
   }

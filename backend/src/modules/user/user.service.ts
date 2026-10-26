@@ -794,6 +794,11 @@ export class UserService {
     return current || reserved;
   }
 
+  /** Renames this player made (old Usernames kept in the name history). */
+  async countRenames(userId: string): Promise<number> {
+    return this.nameHistoryRepo.countByUser(userId);
+  }
+
   /** Returns existing user's _id when playerId is already assigned. */
   async existsByPlayerId(playerId: string): Promise<{
     _id: Types.ObjectId;

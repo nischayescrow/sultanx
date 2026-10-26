@@ -113,6 +113,20 @@ export class RewardGrantRepository {
     return row !== null;
   }
 
+  /** Items of this id prefix (e.g. 'RNC-') given to the player or held for the catalog backfill. */
+  async countItems(userId: string, itemPrefix: string): Promise<number> {
+    return this.model.countDocuments({
+      userId: new Types.ObjectId(userId),
+      'item.itemCode': { $regex: `^${itemPrefix}` },
+      'item.status': {
+        $in: [
+          RewardGrantItemStatus.GRANTED,
+          RewardGrantItemStatus.PENDING_CATALOG,
+        ],
+      },
+    });
+  }
+
   async setRc(id: Types.ObjectId | string, rc: RewardGrantRc): Promise<void> {
     await this.model.updateOne({ _id: id }, { $set: { rc } });
   }

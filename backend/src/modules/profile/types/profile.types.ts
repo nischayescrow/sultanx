@@ -13,7 +13,8 @@ export const PROFILE_MODE_IDENTITY: Record<ProfileHistoryMode, string> = {
 
 /**
  * The one profile read model (M09): Mini-Card (SOC-01), own (SOC-02) and other
- * (SOC-03) profile, Fortune (ECO-03). Server values only; balances owner-only.
+ * (SOC-03) profile, Fortune (ECO-03). Server values only; balances and Rename
+ * Cards owner-only.
  */
 export type ProfileView = {
   player_id: string;
@@ -42,6 +43,8 @@ export type ProfileView = {
   };
   fortune: number;
   balances: { rc: number; rg: number } | null;
+  /** Rename Cards held; null on another Captain's profile. */
+  rename_cards: number | null;
   car: { car_id: number | null; skin_id: number | null };
   live_status: number;
 };
