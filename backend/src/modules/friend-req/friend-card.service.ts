@@ -1,0 +1,108 @@
+import { forwardRef, Inject, Injectable } from '@nestjs/common';
+import { UserService } from '../user/user.service';
+import { GameSettingService } from '../game-setting/game-setting.service';
+import { PlayerRankStateService } from '../player-rank-state/player-rank-state.service';
+import { defaultSubTierForRank } from '../player-rank-state/types/player-rank-state.type';
+import { CrewMemberService } from '../crew-member/crew-member.service';
+import { CrewService } from '../crew/crew.service';
+import { FriendCard } from './types/friends.types';
+import { UserWithEqpInvDocType } from '../user/types/user.type';
+
+/** Batch mini-profiles for the Friends suite lists (M10). */
+@Injectable()
+export class FriendCardService {
+  constructor(
+    @Inject(forwardRef(() => UserService))
+    private readonly users: UserService,
+    @Inject(forwardRef(() => GameSettingService))
+    private readonly gameSettings: GameSettingService,
+    @Inject(forwardRef(() => PlayerRankStateService))
+    private readonly rankState: PlayerRankStateService,
+    @Inject(forwardRef(() => CrewMemberService))
+    private readonly crewMembers: CrewMemberService,
+    @Inject(forwardRef(() => CrewService))
+    private readonly crews: CrewService,
+  ) {}
+
+  /**
+   * Cards keyed by Mongo user id, in the viewer's language. Ids with no
+   * account are left out.
+   */
+  async cards(
+    viewerId: string,
+    userIds: string[],
+  ): Promise<Map<string, { card: FriendCard; raw: UserWithEqpInvDocType }>> {
+    const ids = [...new Set(userIds)];
+    const out = new Map<
+      string,
+      { card: FriendCard; raw: UserWithEqpInvDocType }
+    >();
+    if (ids.length === 0) return out;
+
+    const lang = await this.gameSettings.getUserLang(viewerId);
+    const [profiles, tags, subTiers] = await Promise.all([
+      this.users.getProfilesByMongoUserId(ids, lang),
+      this.crewTags(ids),
+      this.subTiers(ids),
+    ]);
+
+    for (const id of ids) {
+      const p = profiles.get(id);
+      if (!p) continue;
+      const tier = subTiers.get(id);
+      out.set(id, {
+        raw: p,
+        card: {
+          player_id: p.id,
+          username: p.first_name,
+          photo_id: p.avatar_id ?? 0,
+          photo_frame_id: p.equipped_avatarFrame ?? 0,
+          name_frame_id: p.equipped_nameFrame ?? 0,
+          level: p.level ?? 1,
+          rank: {
+            rank_id: p.rank_id,
+            name: p.rank_text ?? '',
+            sub_tier:
+              tier && tier.rank === Number(p.rank_id)
+                ? tier.subTier
+                : defaultSubTierForRank(p.rank_id),
+          },
+          crew_tag: tags.get(id) ?? null,
+        },
+      });
+    }
+    return out;
+  }
+
+  private async crewTags(userIds: string[]): Promise<Map<string, string>> {
+    const members = await this.crewMembers.findByUserIds(userIds);
+    const crewIds = [
+      ...new Set(members.map((m) => String(m.crewId)).filter(Boolean)),
+    ];
+    if (crewIds.length === 0) return new Map();
+    const crewCards = await this.crews.findCardsByIds(crewIds);
+    const tagByCrew = new Map(crewCards.map((c) => [c.id, c.tag]));
+    const out = new Map<string, string>();
+    for (const m of members) {
+      const tag = tagByCrew.get(String(m.crewId));
+      if (tag) out.set(String(m.userId), tag);
+    }
+    return out;
+  }
+
+  /** Current-season rank state (cached per player). */
+  private async subTiers(
+    userIds: string[],
+  ): Promise<Map<string, { rank: number; subTier: number }>> {
+    const rows = await Promise.all(
+      userIds.map((id) =>
+        this.rankState.findByUserAndSeason(id).catch(() => null),
+      ),
+    );
+    const out = new Map<string, { rank: number; subTier: number }>();
+    rows.forEach((row, i) => {
+      if (row) out.set(userIds[i], { rank: row.rank, subTier: row.subTier });
+    });
+    return out;
+  }
+}

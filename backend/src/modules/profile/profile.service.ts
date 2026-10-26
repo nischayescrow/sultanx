@@ -36,6 +36,7 @@ import {
   ProfileStatsView,
   ProfileView,
 } from './types/profile.types';
+import { PlayerBlockService } from '../player-block/player-block.service';
 
 /** SOC-04: unknown, malformed, suspended or deleted ids all read 'Profile unavailable'. */
 export const PROFILE_UNAVAILABLE = 'PROFILE_UNAVAILABLE';
@@ -77,6 +78,7 @@ export class ProfileService {
     private readonly clock: ClockService,
     @Inject(forwardRef(() => RewardGrantService))
     private readonly grants: RewardGrantService,
+    private readonly blocks: PlayerBlockService,
   ) {}
 
   /** Mongo id of an active, visible Captain with this 10-digit Player ID, else SOC-04. */
@@ -96,6 +98,10 @@ export class ProfileService {
   ): Promise<{ data: ProfileView }> {
     const userId = await this.resolvePlayer(playerId);
     const isSelf = userId === viewerId;
+    // A Captain who blocked you shows 'Profile unavailable' (Profile #13, Friend R25; M10).
+    if (!isSelf && (await this.blocks.isBlockedBy(viewerId, userId))) {
+      throw this.unavailable();
+    }
 
     const [user, inv, lang] = await Promise.all([
       this.users.findLeanById(userId),

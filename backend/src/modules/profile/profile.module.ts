@@ -14,11 +14,13 @@ import { UserModule } from '../user/user.module';
 import { WalletModule } from '../wallet/wallet.module';
 import { ProfileController } from './profile.controller';
 import { ProfileService } from './profile.service';
+import { PlayerBlockModule } from '../player-block/player-block.module';
 
 /** Profile read model, Statistics and Match History (M09). */
 @Module({
   imports: [
     AssetDataModule,
+    PlayerBlockModule,
     ClockModule,
     RemoteConfigModule,
     GamemodeModule,

@@ -4,7 +4,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
+import { Model, Types } from 'mongoose';
 import {
   FriendReq,
   FriendReqDocument,
@@ -221,6 +221,147 @@ export class FriendReqRepository {
           receiverId: userId,
         },
       ],
+    });
+  }
+
+  // ── M10 (Friend System rules) ──────────────────────────────────────────
+
+  /** Rows whose 30-day window has not passed (rows without `expiresAt` never expire). */
+  private live(now: Date) {
+    return { expiresAt: { $not: { $lte: now } } };
+  }
+
+  /** New pending request with its R8 expiry. */
+  async createPending(
+    senderId: string,
+    receiverId: string,
+    expiresAt: Date,
+  ): Promise<FriendReqDocument> {
+    return await this.friendReqModel.create({
+      senderId: new Types.ObjectId(senderId),
+      receiverId: new Types.ObjectId(receiverId),
+      status: FriendReqStatus.PENDING,
+      expiresAt,
+    });
+  }
+
+  /** Every live row between two players, either direction, any status. */
+  async findBetween(
+    a: string,
+    b: string,
+    now: Date,
+  ): Promise<MongoEntity<FriendReq>[]> {
+    const ia = new Types.ObjectId(a);
+    const ib = new Types.ObjectId(b);
+    return this.friendReqModel
+      .find({
+        $or: [
+          { senderId: ia, receiverId: ib },
+          { senderId: ib, receiverId: ia },
+        ],
+        ...this.live(now),
+      })
+      .lean();
+  }
+
+  /** Live rows between `userId` and any of `otherIds` (relation badges on lists). */
+  async findRelations(
+    userId: string,
+    otherIds: string[],
+    now: Date,
+  ): Promise<MongoEntity<FriendReq>[]> {
+    if (otherIds.length === 0) return [];
+    const me = new Types.ObjectId(userId);
+    const others = otherIds.map((id) => new Types.ObjectId(id));
+    return this.friendReqModel
+      .find({
+        $or: [
+          { senderId: me, receiverId: { $in: others } },
+          { receiverId: me, senderId: { $in: others } },
+        ],
+        ...this.live(now),
+      })
+      .lean();
+  }
+
+  /** Outgoing requests still counting toward the 50 cap (rejected ones look pending to the sender). */
+  async listOutgoing(
+    userId: string,
+    now: Date,
+  ): Promise<MongoEntity<FriendReq>[]> {
+    return this.friendReqModel
+      .find({
+        senderId: new Types.ObjectId(userId),
+        status: { $in: [FriendReqStatus.PENDING, FriendReqStatus.REJECTED] },
+        ...this.live(now),
+      })
+      .sort({ createdAt: -1, _id: -1 })
+      .lean();
+  }
+
+  /** Incoming requests awaiting Accept / Reject. */
+  async listIncoming(
+    userId: string,
+    now: Date,
+  ): Promise<MongoEntity<FriendReq>[]> {
+    return this.friendReqModel
+      .find({
+        receiverId: new Types.ObjectId(userId),
+        status: FriendReqStatus.PENDING,
+        ...this.live(now),
+      })
+      .sort({ createdAt: -1, _id: -1 })
+      .lean();
+  }
+
+  async countOutgoing(userId: string, now: Date): Promise<number> {
+    return this.friendReqModel.countDocuments({
+      senderId: new Types.ObjectId(userId),
+      status: { $in: [FriendReqStatus.PENDING, FriendReqStatus.REJECTED] },
+      ...this.live(now),
+    });
+  }
+
+  async countIncoming(userId: string, now: Date): Promise<number> {
+    return this.friendReqModel.countDocuments({
+      receiverId: new Types.ObjectId(userId),
+      status: FriendReqStatus.PENDING,
+      ...this.live(now),
+    });
+  }
+
+  /**
+   * → Accepted (expiry removed) while the row still has one of `statuses`
+   * (a mutual request may accept a silently rejected one); null otherwise.
+   */
+  async acceptIfStatus(
+    id: string,
+    statuses: FriendReqStatus[],
+  ): Promise<FriendReqDocument | null> {
+    return this.friendReqModel.findOneAndUpdate(
+      { _id: id, status: { $in: statuses } },
+      { $set: { status: FriendReqStatus.ACCEPTED }, $unset: { expiresAt: 1 } },
+      { returnDocument: 'after' },
+    );
+  }
+
+  /** Pending → Rejected (silent; keeps its expiry); null when no longer pending. */
+  async rejectIfPending(id: string): Promise<FriendReqDocument | null> {
+    return this.friendReqModel.findOneAndUpdate(
+      { _id: id, status: FriendReqStatus.PENDING },
+      { $set: { status: FriendReqStatus.REJECTED } },
+      { returnDocument: 'after' },
+    );
+  }
+
+  /** Deletes one row only while it still has the expected status. */
+  async deleteIfStatus(
+    id: string,
+    statuses: FriendReqStatus[],
+  ): Promise<FriendReqDocument | null> {
+    return this.friendReqModel.findOneAndDelete({
+      _id: id,
+      status: { $in: statuses },
     });
   }
 

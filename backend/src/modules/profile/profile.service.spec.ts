@@ -23,6 +23,7 @@ describe('ProfileService (M09 read model)', () => {
   const config = { getActive: jest.fn() };
   const clock = { seasonBounds: jest.fn(), seasonIndex: jest.fn() };
   const grants = { countItems: jest.fn() };
+  const blocks = { isBlockedBy: jest.fn() };
 
   let service: ProfileService;
 
@@ -42,7 +43,9 @@ describe('ProfileService (M09 read model)', () => {
       config as never,
       clock as never,
       grants as never,
+      blocks as never,
     );
+    blocks.isBlockedBy.mockResolvedValue(false);
     users.findStatusByPlayerId.mockImplementation((pid: string) =>
       Promise.resolve(
         pid === '4829105736'
@@ -112,6 +115,16 @@ describe('ProfileService (M09 read model)', () => {
       await expect(
         service.getStats('9999999999', 'duel'),
       ).rejects.toBeInstanceOf(NotFoundException);
+    });
+
+    it('a Captain who blocked you is unavailable (Profile #13, M10)', async () => {
+      blocks.isBlockedBy.mockResolvedValue(true);
+      await expect(
+        service.getProfile(SELF, '3170582941'),
+      ).rejects.toMatchObject({
+        response: expect.objectContaining({ code: PROFILE_UNAVAILABLE }),
+      });
+      expect(blocks.isBlockedBy).toHaveBeenCalledWith(SELF, OTHER);
     });
   });
 

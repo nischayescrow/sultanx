@@ -1,5 +1,4 @@
 import {
-  ConflictException,
   forwardRef,
   Inject,
   Injectable,
@@ -9,7 +8,6 @@ import {
 import { CreateRecentPlayerDto } from './dto/create-recent-player.dto';
 import { RecentPlayerRepository } from './repositories/recent-player.repository';
 import { UserService } from '../user/user.service';
-import { FriendReqService } from '../friend-req/friend-req.service';
 import { RecentPlayerResType } from './types/recent-player.types';
 import {
   RecentActivityType,
@@ -30,8 +28,6 @@ export class RecentPlayerService {
     private readonly recentPlayerRepo: RecentPlayerRepository,
     @Inject(forwardRef(() => UserService))
     private readonly userService: UserService,
-    @Inject(forwardRef(() => FriendReqService))
-    private readonly friendReqService: FriendReqService,
     @Inject(forwardRef(() => RedisService))
     private readonly redisService: RedisService,
     @Inject(forwardRef(() => GameSettingService))
@@ -207,73 +203,60 @@ export class RecentPlayerService {
     }
   }
 
-  /**
-   * Add opponent after match; skips friends/self.
-   * Max 50 per user: if full, drop oldest (by createdAt) then insert newest.
-   */
+  /** Legacy entry point (dev seed): records one encounter between the two players. */
   async create(userId: string, createRecentPlayerDto: CreateRecentPlayerDto) {
+    await this.recordEncounter(
+      userId,
+      createRecentPlayerDto.recentPlayerId,
+      null,
+      createRecentPlayerDto.metaData,
+    );
+    return { status: true };
+  }
+
+  /**
+   * Two players shared a match (Friend System R16–R20, M10): each gets the
+   * other at the top of their own list with the mode and time; each list
+   * keeps its newest 50. Friends stay on the list (SOC-09f shows 'Friends');
+   * neither player is told (R20).
+   */
+  async recordEncounter(
+    userId: string,
+    otherId: string,
+    gameModeId: string | null,
+    metaData?: Record<string, unknown>,
+  ): Promise<void> {
+    if (!userId || !otherId || userId === otherId) return;
     try {
-      if (userId === createRecentPlayerDto.recentPlayerId) {
-        return;
-      }
-
-      const getUserFriends =
-        await this.friendReqService.getAllFriendIds(userId);
-
-      if (getUserFriends.includes(createRecentPlayerDto.recentPlayerId)) {
-        return;
-      }
-
-      // Mongo existence (both directions) — avoid stale Redis false-negatives.
-      const alreadyLinked = await this.findByRecentPlayerId(
-        userId,
-        createRecentPlayerDto.recentPlayerId,
-        { _id: 1 },
-      );
-      if (alreadyLinked) {
-        return;
-      }
-
-      // Newest first; last entry is oldest LRU victim.
-      const currRecentPlayers =
-        await this.recentPlayerRepo.findAllRecentPlayers(userId, false, {
-          _id: 1,
-          userId: 1,
-          recentPlayerId: 1,
-        });
-
-      if (currRecentPlayers.length >= MAX_RECENT_PLAYERS) {
-        const oldest = currRecentPlayers[currRecentPlayers.length - 1];
-        await this.deleteById(String(oldest._id));
-      }
-
-      try {
-        await this.recentPlayerRepo.create({
-          ...createRecentPlayerDto,
-          userId,
-        });
-      } catch (error) {
-        // Unique (userId, recentPlayerId) race: another request won.
-        if (error instanceof ConflictException) {
-          return { status: true };
-        }
-        throw error;
-      }
-
+      const now = new Date();
+      await Promise.all([
+        this.recentPlayerRepo.touch(userId, otherId, gameModeId, now, metaData),
+        this.recentPlayerRepo.touch(otherId, userId, gameModeId, now, metaData),
+      ]);
+      await Promise.all([
+        this.recentPlayerRepo.trimOwner(userId, MAX_RECENT_PLAYERS),
+        this.recentPlayerRepo.trimOwner(otherId, MAX_RECENT_PLAYERS),
+      ]);
       await Promise.all([
         this.redisService.del(`recentPlayersData:user:${userId}`),
-        this.redisService.del(
-          `recentPlayersData:user:${createRecentPlayerDto.recentPlayerId}`,
-        ),
+        this.redisService.del(`recentPlayersData:user:${otherId}`),
       ]);
-
-      return { status: true };
     } catch (error) {
       this.logger.error(
-        `create failed userId=${userId} recentPlayerId=${createRecentPlayerDto.recentPlayerId}: ${error}`,
+        `recordEncounter failed userId=${userId} otherId=${otherId}: ${error}`,
       );
       throw error;
     }
+  }
+
+  /** The player's own list, last encounter first (max 50), straight from Mongo. */
+  async listOwnRows(userId: string): Promise<MongoEntity<RecentPlayer>[]> {
+    return this.recentPlayerRepo.findAllRecentPlayers(userId, false, {
+      recentPlayerId: 1,
+      metAt: 1,
+      gameModeId: 1,
+      createdAt: 1,
+    });
   }
 
   /** Bidirectional lookup of a recent-player relationship row. */
