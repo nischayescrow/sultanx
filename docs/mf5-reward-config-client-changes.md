@@ -33,7 +33,7 @@ Whole RC, 0–100,000 (strict). All three are milestone/mission RC, so the Prosp
 ### `mission_boards` (editors ADMIN + DESIGN; LEAD approval for a live pass), new
 
 `{ passes: [{ pass_id: "BP#", name, month: "YYYY-MM", missions: [{ id, type: daily|weekly, index, task_type: SR1…SR6, mode, match_type, target, text: { en, ar|null }, difficulty: easy|medium|hard, bpxp }] }] }`. Defaults = the GDD boards: BP1 Desert Crown (2027-01) and BP2 Night Falcon (2027-02), 56 daily + 24 weekly missions each, 6,500 BPXP each. `index` = the week (weekly) or day (daily) of the season.
-- Validation: 56 daily + 24 weekly per pass; unique ids; R5 (SR5 Duel/Elimination), R6 (SR6 Duel only), R8 (weekly difficulty by task), R9 (daily difficulty by day), R10 (two daily slots never share a task type), R13 (BPXP rises with difficulty within a week and never falls week to week), ≥ 5,000 BPXP per pass (tier 50).
+- Validation: 56 daily + 24 weekly per pass; unique ids; R5 (SR5 Duel/Elimination), R6 (SR6 Duel only), daily SR6 target ≤ 3, R8 (weekly difficulty by task), R9 (daily difficulty by day), R10 (two daily slots never share a task type), R13 (BPXP rises with difficulty within a week and never falls week to week), ≥ 5,000 BPXP per pass (tier 50).
 - RC is not stored: the Economy table value by cadence and difficulty.
 - `approval`: a change to a pass whose month has started (live or past, Riyadh) needs LEAD (or ADMIN) approval (ADM-48 "Bilkesh approves a live pass").
 - ADM-48 edits BPXP only; tasks, targets and texts are the GDD board.
@@ -61,13 +61,17 @@ Every payout writes one `reward_grants` row under a unique `grantKey`; the RC go
 
 `SeasonTrailService.runSeasonEnd(seasonId)` + cron `SeasonTrailTaskService` (00:10 Asia/Riyadh daily): for every `season_calendar` season that has ended without a finished run, grants each Captain whose `peakRankThisSeason` (that season's rank-state row) is Saqr or above. One `reward_season_runs` row per season (`running` → `done`, counts); a Redis lock keeps instances from running it twice. A season without `season_trails` IDs logs `SEASON_TRAIL_IDS_MISSING` and is retried the next day. It reads the ended season's rows, so the soft reset (new season rows) does not change the result.
 
+### ADM-46 stats route (new)
+
+`GET /reward-grant/admin/achievement-stats` (ADMIN, LIVE_OPS, DESIGN, LEAD; read, not audited) → `{ data: { players, tier_rc, achievements: [{ id, tiers: [{ tier, threshold, title_id, players, pct }] }], missing_titles } }`: players who reached each tier (from the tier grants), as a share of player accounts (staff excluded); the tier RC; title ids with no Item catalog row yet. Admin proxy: `GET /admin/game-config/achievements/stats`.
+
 ## 3. Missions (rules only)
 
 `src/modules/mission/mission-board.rules.ts`: R8 weekly difficulty (SR3/SR4 Easy · SR1/SR2 Medium · SR5/SR6 Hard), R9 daily (days 1–2 Easy · 3–5 Medium · 6–7 Hard), R10 (two daily slots never share a task type), R5 (SR5 = Drift Duel wins / Elimination top 2), R6 (SR6 Drift Duel only), R13 (BPXP ramp), R14 (RC = table), and the per-pass totals. The GDD BP1/BP2 boards (`mission_boards` defaults; the independent test fixture `mission/testing/gdd-mission-boards.fixture.ts` carries the GDD RC column) validate: 24 + 56 missions, 2,640 RC, 6,500 BPXP per pass. The game still runs the legacy `missions` collection; reading `mission_boards` (progress, claim, BPXP) is M23/G06.
 
 `MissionEvaluatorService.applyTaskProgress` takes optional `mode` + `isTop2`: Elimination SR5 counts a top-2 finish; SR6 ignores non-Duel matches. The settle caller does not pass them yet (G06).
 
-Daily SR6 targets follow the GDD table (D24-S2 / D52-S2 = 4); no "daily max 3" cap (user decision 2026-10-24).
+Daily win streak max 3 (`DAILY_SR6_MAX_TARGET`, rule `streak`): GDD sync 2026-10-26 sets D24-S2 / D52-S2 to "Achieve a 3 Win Streak in Drift Duel" (was 4). Migration `20261026062816-mf5MissionBoardsDailyStreak` writes a new `mission_boards` version on databases seeded with the old 4s (a stored version with a daily streak above 3 no longer validates; until the migration runs the server serves the registry default and logs `CONFIG_PAYLOAD_INVALID`).
 
 ## 4. Unity client
 

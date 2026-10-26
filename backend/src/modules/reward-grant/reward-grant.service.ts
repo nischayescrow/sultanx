@@ -162,6 +162,11 @@ export class RewardGrantService {
     return this.repo.findByKey(grantKey);
   }
 
+  /** Players per (achievement, tier) granted so far. */
+  async countAchievementTiers() {
+    return this.repo.countAchievementTiers();
+  }
+
   /** The season-end trail run of a season, or null before it started. */
   async findSeasonRun(seasonId: number): Promise<RewardSeasonRunRow | null> {
     return this.repo.findRun(seasonId);

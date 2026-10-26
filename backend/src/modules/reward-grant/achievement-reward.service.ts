@@ -1,4 +1,9 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  forwardRef,
+  Inject,
+  Injectable,
+} from '@nestjs/common';
 import { RemoteConfigService } from '../config/config.service';
 import {
   ACH_TIER_NAMES,
@@ -10,6 +15,8 @@ import { WalletSource } from '../wallet/types/wallet.type';
 import { AchievementService } from '../achievement/achievement.service';
 import { GameDataService } from '../gameData/gameData.service';
 import { ServerAnalyticsService } from '../analytics/server-analytics.service';
+import { AssetDataService } from '../assetData/assetData.service';
+import { UserService } from '../user/user.service';
 import {
   RewardGrantService,
   type RewardGrantResult,
@@ -38,6 +45,25 @@ export function achievementPlate(tier: number) {
   return ACH_TIER_PLATES[tier - 1];
 }
 
+export type AchievementAdminStats = {
+  /** Player accounts (staff excluded). */
+  players: number;
+  tier_rc: number;
+  achievements: {
+    id: string;
+    tiers: {
+      tier: number;
+      threshold: number;
+      title_id: string;
+      players: number;
+      /** Share of player accounts, one decimal. */
+      pct: number;
+    }[];
+  }[];
+  /** Title ids with no Item catalog row (`metaData.itemCode`) yet. */
+  missing_titles: string[];
+};
+
 export type AchievementTierGrant = RewardGrantResult & {
   achId: string;
   tier: number;
@@ -61,6 +87,9 @@ export class AchievementRewardService {
     private readonly achievements: AchievementService,
     private readonly gameData: GameDataService,
     private readonly analytics: ServerAnalyticsService,
+    private readonly assetData: AssetDataService,
+    @Inject(forwardRef(() => UserService))
+    private readonly users: UserService,
   ) {}
 
   async defs(): Promise<AchDefsConfig> {
@@ -146,6 +175,47 @@ export class AchievementRewardService {
       out.push(await this.grantTier(userId, achId, tier, ctx));
     }
     return out;
+  }
+
+  /**
+   * ADM-46 live panel + checks: players who reached each tier (all-time,
+   * from the tier grants) as a share of player accounts, the tier RC, and the
+   * title ids that have no catalog row yet (Item catalog check).
+   */
+  async adminStats(): Promise<AchievementAdminStats> {
+    const [defs, economy, players, counts] = await Promise.all([
+      this.defs(),
+      this.config.get('economy'),
+      this.users.countPlayers(),
+      this.grants.countAchievementTiers(),
+    ]);
+    const titles = defs.achievements.flatMap((a) => a.titles);
+    const inCatalog = new Set(
+      (await this.assetData.findActiveByItemCodes(titles))
+        .map((row) => row.metaData?.itemCode)
+        .filter((code): code is string => !!code),
+    );
+    const reached = new Map(
+      counts.map((c) => [`${c.achId}:${c.tier}`, c.players]),
+    );
+    return {
+      players,
+      tier_rc: economy.ach_tier_rc,
+      achievements: defs.achievements.map((a) => ({
+        id: a.id,
+        tiers: a.thresholds.map((threshold, i) => {
+          const count = reached.get(`${a.id}:${i + 1}`) ?? 0;
+          return {
+            tier: i + 1,
+            threshold,
+            title_id: a.titles[i],
+            players: count,
+            pct: players > 0 ? Math.round((count / players) * 1000) / 10 : 0,
+          };
+        }),
+      })),
+      missing_titles: titles.filter((t) => !inCatalog.has(t)),
+    };
   }
 
   /**

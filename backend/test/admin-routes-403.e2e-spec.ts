@@ -66,6 +66,7 @@ const LEAD_ROUTES = [
   'GET /config/admin/:key/versions/:version',
   'POST /config/admin/:key/versions/:version/approve',
   'GET /reward/admin/weeks',
+  'GET /reward-grant/admin/achievement-stats',
 ];
 
 /** MARKETING 4, VIEWER 5, LEAD 6 (the notif read roles). */

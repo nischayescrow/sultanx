@@ -451,6 +451,11 @@ export class UserService {
     return this.userRepo.findActiveByUsername(name, projection);
   }
 
+  /** Player accounts (staff excluded). */
+  async countPlayers(): Promise<number> {
+    return this.userRepo.countPlayers();
+  }
+
   /** Account status including blocked users. Null when the id is missing. */
   async findAccStatusById(id: string): Promise<UserAccStatus | null> {
     if (!id || !Types.ObjectId.isValid(id)) return null;

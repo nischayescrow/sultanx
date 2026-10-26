@@ -39,10 +39,11 @@ export const SR6_MODES: ReadonlySet<MissionMode> = new Set([
   MissionMode.DRIFT_DUEL,
 ]);
 
-/*
- * Daily SR6 targets follow the GDD table (D24-S2 / D52-S2 = 4): no "daily
- * max 3" cap (user decision 2026-10-24, Ashish §10).
+/**
+ * Highest daily SR6 win-streak target (hand-off 2026-10-24 "daily max streak
+ * 3"; GDD 2026-10-26: D24-S2 / D52-S2 = 3). Weekly streaks go up to 5.
  */
+export const DAILY_SR6_MAX_TARGET = 3;
 
 /** BPXP a pass needs for tier 50: 50 tiers × 100 BPXP (Battle Pass; ADM-48 check). */
 export const BPXP_FOR_TIER_50 = 5_000;
@@ -145,6 +146,17 @@ export function validateMissionBoard(
     }
     if (row.taskType === MissionTaskType.SR6 && !SR6_MODES.has(row.mode)) {
       add(row.id, 'R6', 'SR6 Win Streak is Drift Duel only');
+    }
+    if (
+      row.taskType === MissionTaskType.SR6 &&
+      row.type === MissionType.DAILY &&
+      row.target > DAILY_SR6_MAX_TARGET
+    ) {
+      add(
+        row.id,
+        'streak',
+        `a daily win streak target is at most ${DAILY_SR6_MAX_TARGET}`,
+      );
     }
     if (table && row.rc !== undefined) {
       const rc = missionRc(row.type, row.difficulty, table);

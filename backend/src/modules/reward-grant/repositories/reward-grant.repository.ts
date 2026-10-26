@@ -148,6 +148,29 @@ export class RewardGrantRepository {
       .lean<RewardGrantRow>();
   }
 
+  /** Achievement tier grants per (achievement, tier): one row per player (ADM-46 stats). */
+  async countAchievementTiers(): Promise<
+    { achId: string; tier: number; players: number }[]
+  > {
+    const rows = await this.model.aggregate<{
+      _id: { achId: string; tier: number };
+      players: number;
+    }>([
+      { $match: { kind: RewardGrantKind.ACHIEVEMENT_TIER } },
+      {
+        $group: {
+          _id: { achId: '$meta.achId', tier: '$meta.tier' },
+          players: { $sum: 1 },
+        },
+      },
+    ]);
+    return rows.map((r) => ({
+      achId: r._id.achId,
+      tier: r._id.tier,
+      players: r.players,
+    }));
+  }
+
   // ─── Season-end trail runs ─────────────────────────────────────────────
 
   async findRun(seasonId: number): Promise<RewardSeasonRunRow | null> {
@@ -172,7 +195,7 @@ export class RewardGrantRepository {
         { upsert: true, new: true },
       )
       .lean<RewardSeasonRunRow>();
-    return row!;
+    return row;
   }
 
   async finishRun(

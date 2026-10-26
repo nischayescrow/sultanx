@@ -567,6 +567,11 @@ export class UserRepository {
     );
   }
 
+  /** Player accounts (staff excluded), e.g. the denominator of ADM-46 tier-reach %. */
+  async countPlayers(): Promise<number> {
+    return this.userModel.countDocuments(NOT_ADMIN_FILTER);
+  }
+
   /** Hard-deletes the user document by _id. */
   async delete(id: string): Promise<UserDocument | null> {
     return await this.userModel.findByIdAndDelete(id);
