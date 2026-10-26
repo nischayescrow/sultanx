@@ -40,15 +40,25 @@ const DEEPLINK = /^sultanx:\/\/[a-z0-9_-]+(\/[A-Za-z0-9_.-]+)*$/;
 export const INBOX_PAGE_DEFAULT = 20;
 export const INBOX_PAGE_MAX = 50;
 
-const isText = (v: unknown): v is InboxText =>
-  !!v &&
-  typeof v === 'object' &&
-  typeof (v as InboxText).en === 'string' &&
-  typeof (v as InboxText).ar === 'string' &&
-  Object.keys(v).length === 2;
+/** `{ en }` or `{ en, ar }`; `ar` may be null or missing (Phase 1). */
+const isText = (v: unknown): v is InboxText => {
+  if (!v || typeof v !== 'object') return false;
+  const t = v as Partial<InboxText>;
+  return (
+    typeof t.en === 'string' &&
+    (t.ar === undefined || t.ar === null || typeof t.ar === 'string') &&
+    Object.keys(v).every((k) => k === 'en' || k === 'ar')
+  );
+};
 
 const textOk = (v: InboxText, max: number) =>
-  [v.en, v.ar].every((s) => s.trim().length > 0 && s.length <= max);
+  [v.en, ...(v.ar ? [v.ar] : [])].every(
+    (s) => s.trim().length > 0 && s.length <= max,
+  );
+
+/** The text in `lang`; Arabic falls back to English until it is filled. */
+const textIn = (v: InboxText, lang: Language) =>
+  lang === Language.ARABIC && v.ar?.trim() ? v.ar : v.en;
 
 function invalid(message: string): never {
   throw new BadRequestException({ message, code: 'INBOX_INVALID' });
@@ -106,9 +116,9 @@ export class InboxService {
     let text: InboxText | null = null;
     if (template.text) {
       if (!isText(input.text) || !textOk(input.text, MAX_TEXT_CHARS)) {
-        invalid(`${input.type} needs text { en, ar }`);
+        invalid(`${input.type} needs text { en, ar? }`);
       }
-      text = { en: input.text.en, ar: input.text.ar };
+      text = { en: input.text.en, ar: input.text.ar?.trim() || null };
     }
 
     const deeplink =
@@ -204,9 +214,9 @@ export class InboxService {
     const variant = row.template ?? DEFAULT_TEMPLATE;
     const args: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(row.vars ?? {})) {
-      args[k] = isText(v) ? v[lang] : v;
+      args[k] = isText(v) ? textIn(v, lang) : v;
     }
-    if (row.text) args.text = row.text[lang];
+    if (row.text) args.text = textIn(row.text, lang);
     const t = (part: 'title' | 'body') =>
       this.localization.translateByI18(
         inboxTemplateKey(row.type, variant, part),

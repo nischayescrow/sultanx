@@ -9,10 +9,8 @@ import { SeasonService } from '../season/season.service';
 import { RedisService } from '../redis/redis.service';
 import { AssetDataService } from '../assetData/assetData.service';
 import { SocketService } from '../socket/socket.service';
-import {
-  PlateAuctionStatus,
-  PlateBidStatus,
-} from './types/plate-auction.type';
+import { NotifTriggerService } from '../notif/notif-trigger.service';
+import { PlateAuctionStatus, PlateBidStatus } from './types/plate-auction.type';
 import { PLATE_AUCTION_LOCK } from './constants/plate-auction.constants';
 import {
   AssetType,
@@ -34,6 +32,7 @@ describe('PlateAuctionService', () => {
     markLive: jest.fn(),
     recordCloseFailure: jest.fn(),
     create: jest.fn(),
+    cancelAuction: jest.fn(),
   };
 
   const mockBidRepo = {
@@ -73,6 +72,12 @@ describe('PlateAuctionService', () => {
 
   const mockAssetData = {
     fetchFullDocs: jest.fn(),
+  };
+
+  const mockNotif = {
+    auctionOutbid: jest.fn().mockResolvedValue(undefined),
+    auctionWon: jest.fn().mockResolvedValue(undefined),
+    auctionRefund: jest.fn().mockResolvedValue(undefined),
   };
 
   const mockSocket = {
@@ -147,6 +152,7 @@ describe('PlateAuctionService', () => {
         { provide: RedisService, useValue: mockRedis },
         { provide: AssetDataService, useValue: mockAssetData },
         { provide: SocketService, useValue: mockSocket },
+        { provide: NotifTriggerService, useValue: mockNotif },
       ],
     }).compile();
 
@@ -241,6 +247,16 @@ describe('PlateAuctionService', () => {
       const refundOrder = mockWallet.applyCredit.mock.invocationCallOrder[0];
       expect(debitOrder).toBeLessThan(leaderOrder);
       expect(leaderOrder).toBeLessThan(refundOrder);
+      // M07: NT-017 to the passed leader, with the refund's Inbox receipt.
+      expect(mockNotif.auctionOutbid).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId: 'user-1',
+          refundedBidId: 'bid-1',
+          newBidId: 'bid-2',
+          plateAssetId: 9001,
+          currentBid: 1100,
+        }),
+      );
     });
 
     it('failed debit leaves the previous leader untouched (no free plate)', async () => {
@@ -316,6 +332,7 @@ describe('PlateAuctionService', () => {
           meta: expect.objectContaining({ reason: 'self_raise' }),
         }),
       );
+      expect(mockNotif.auctionOutbid).not.toHaveBeenCalled();
     });
 
     it('replays an existing bid for the same key without a debit', async () => {
@@ -456,9 +473,7 @@ describe('PlateAuctionService', () => {
       ]);
       mockWallet.findTransactionByIdempotencyKey.mockResolvedValue(null);
 
-      await expect(service.closeSingleAuction('auction-1')).resolves.toBe(
-        true,
-      );
+      await expect(service.closeSingleAuction('auction-1')).resolves.toBe(true);
 
       expect(mockLease.grantLease).toHaveBeenCalledWith(
         expect.objectContaining({ userId: 'user-1', plateAssetId: 9001 }),
@@ -469,6 +484,19 @@ describe('PlateAuctionService', () => {
         expect.objectContaining({ userId: 'user-2', amount: 5500 }),
       );
       expect(mockBidRepo.deletePending).toHaveBeenCalledWith('bid-pending');
+      // M07: NT-018 Won to the winner, NT-018 Refund to the swept bid.
+      expect(mockNotif.auctionWon).toHaveBeenCalledWith(
+        expect.objectContaining({ userId: 'user-1', finalBid: 6000 }),
+      );
+      expect(mockNotif.auctionRefund).toHaveBeenCalledTimes(1);
+      expect(mockNotif.auctionRefund).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId: 'user-2',
+          bidId: 'bid-orphan',
+          refundRg: 5500,
+          cancelled: false,
+        }),
+      );
       expect(mockAuctionRepo.closeAuction).toHaveBeenCalledWith(
         'auction-1',
         expect.objectContaining({ reserveMet: true, winnerUserId: 'user-1' }),
@@ -545,6 +573,102 @@ describe('PlateAuctionService', () => {
         false,
       );
       expect(mockAuctionRepo.closeAuction).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('admin close / cancel (ADM-14, ledger refunds in the game)', () => {
+    beforeEach(() => {
+      mockSeason.findBySeasonId.mockResolvedValue({
+        data: { seasonId: 1, endDate: new Date('2099-12-31') },
+      });
+      mockAuctionRepo.closeAuction.mockResolvedValue({});
+    });
+
+    it('admin close ends a live auction early: lease to the leader, others refunded', async () => {
+      const early = {
+        ...liveAuction,
+        currentHighestBid: 6000,
+        currentHighestBidderId: 'user-1',
+        currentLeadingBidId: 'bid-1',
+      };
+      mockAuctionRepo.findById.mockResolvedValue(early);
+      mockBidRepo.findById.mockResolvedValue({ ...leaderBid, amount: 6000 });
+      mockBidRepo.findUnresolvedByAuctionId.mockResolvedValue([
+        { ...leaderBid, amount: 6000 },
+        {
+          _id: 'bid-2',
+          userId: 'user-2',
+          amount: 5500,
+          status: PlateBidStatus.ACTIVE,
+        },
+      ]);
+
+      await service.adminClose('auction-1');
+
+      expect(mockLease.grantLease).toHaveBeenCalledWith(
+        expect.objectContaining({ userId: 'user-1' }),
+      );
+      expect(mockWallet.applyCredit).toHaveBeenCalledTimes(1);
+      expect(mockWallet.applyCredit).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId: 'user-2',
+          amount: 5500,
+          idempotencyKey: 'plate-auction:refund:bid-2',
+        }),
+      );
+      expect(mockAuctionRepo.closeAuction).toHaveBeenCalled();
+    });
+
+    it('admin close refuses an auction that is not live', async () => {
+      mockAuctionRepo.findById.mockResolvedValue({
+        ...liveAuction,
+        status: PlateAuctionStatus.CLOSED,
+      });
+      await expect(service.adminClose('auction-1')).rejects.toBeInstanceOf(
+        BadRequestException,
+      );
+      expect(mockAuctionRepo.closeAuction).not.toHaveBeenCalled();
+    });
+
+    it('admin cancel refunds every escrowed bid and grants no lease', async () => {
+      mockAuctionRepo.findById.mockResolvedValue({ ...ledAuction });
+      mockBidRepo.findUnresolvedByAuctionId.mockResolvedValue([
+        { ...leaderBid },
+      ]);
+      mockAuctionRepo.cancelAuction.mockResolvedValue({
+        ...ledAuction,
+        status: PlateAuctionStatus.CANCELLED,
+      });
+
+      const res = await service.adminCancel('auction-1');
+
+      expect(res.status).toBe(PlateAuctionStatus.CANCELLED);
+      expect(mockLease.grantLease).not.toHaveBeenCalled();
+      expect(mockWallet.applyCredit).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId: 'user-1',
+          amount: 1000,
+          meta: expect.objectContaining({ reason: 'cancelled' }),
+        }),
+      );
+      expect(mockBidRepo.markRefunded).toHaveBeenCalledWith(
+        'bid-1',
+        'tx:plate-auction:refund:bid-1',
+      );
+      expect(mockSocket.emitPlateAuctionEnded).toHaveBeenCalledWith(
+        expect.objectContaining({ closeReason: 'cancelled' }),
+      );
+      expect(mockNotif.auctionRefund).toHaveBeenCalledWith(
+        expect.objectContaining({ userId: 'user-1', cancelled: true }),
+      );
+    });
+
+    it('admin cancel returns 409 while the auction lock stays busy', async () => {
+      mockRedis.tryLock.mockResolvedValue(false);
+      await expect(service.adminCancel('auction-1')).rejects.toBeInstanceOf(
+        ConflictException,
+      );
+      expect(mockWallet.applyCredit).not.toHaveBeenCalled();
     });
   });
 

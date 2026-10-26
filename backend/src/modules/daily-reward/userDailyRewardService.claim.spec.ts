@@ -71,12 +71,18 @@ describe('UserDailyRewardService.claimReward (legacy bumper) concurrency', () =>
         { provide: UserService, useValue: {} },
         { provide: GameDataService, useValue: gameDataService },
         { provide: GameDataTrxnService, useValue: gameDataTrxnService },
-        { provide: GameSettingService, useValue: {
-          getUserLang: jest.fn().mockResolvedValue(Language.ENGLISH),
-        } },
-        { provide: LocalizationService, useValue: {
-          translateByI18: jest.fn(() => 'Reward claimed successfully!'),
-        } },
+        {
+          provide: GameSettingService,
+          useValue: {
+            getUserLang: jest.fn().mockResolvedValue(Language.ENGLISH),
+          },
+        },
+        {
+          provide: LocalizationService,
+          useValue: {
+            translateByI18: jest.fn(() => 'Reward claimed successfully!'),
+          },
+        },
         { provide: RedisService, useValue: {} },
         { provide: LevelProgressService, useValue: levelProgressService },
         { provide: QueueService, useValue: queueService },

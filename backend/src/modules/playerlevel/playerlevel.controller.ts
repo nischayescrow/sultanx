@@ -1,16 +1,14 @@
-import { Controller, Get, HttpCode, HttpStatus, Req } from '@nestjs/common';
+import { Controller, Get, HttpCode, HttpStatus } from '@nestjs/common';
 import { PlayerlevelService } from './playerlevel.service';
-import type { FastifyRequest } from 'fastify';
 
 @Controller('playerlevel')
 export class PlayerlevelController {
   constructor(private readonly playerlevelService: PlayerlevelService) {}
-  /** Full level ladder with XP thresholds and rewards (localized, cached). */
-
+  /** The 50-level table: LXP curve, reward per level, level-up RC (M08). */
   @Get('findall')
   @HttpCode(HttpStatus.OK)
-  findAllLevel(@Req() req: FastifyRequest) {
-    return this.playerlevelService.findAllFromRedis(req.user);
+  findAllLevel() {
+    return this.playerlevelService.findAllFromRedis();
   }
 
   // Not exposed to Unity — keep findById for internal/admin use only.

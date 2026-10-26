@@ -1,14 +1,18 @@
-import {
-  forwardRef,
-  Inject,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { forwardRef, Inject, Injectable } from '@nestjs/common';
 import { PlayerLevelRepository } from './repository/playerlevel.repository';
 import {
+  AllLevelDocType,
   AllPlayerLevelDoc,
   PlayerLevelDocType,
 } from './types/playerLevel.type';
+import { RemoteConfigService } from '../config/config.service';
+import {
+  cumulativeLxp,
+  LEVEL_CAP,
+  levelForXp,
+  levelTargetFor,
+} from './level-curve';
+import { LEVEL_CATEGORY_ASSET_TYPE } from './level-category-asset';
 import { UserService } from '../user/user.service';
 import { RedisService } from '../redis/redis.service';
 import {
@@ -18,7 +22,6 @@ import {
 import { GameSettingService } from '../game-setting/game-setting.service';
 import { Language } from '../game-setting/schemas/game-setting.schema';
 import { GameDataService } from '../gameData/gameData.service';
-import { AssetType } from '../assetData/schemas/assetData.schema';
 import { PlayerLevel } from './schemas/playerLevel.schema';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
 
@@ -32,6 +35,7 @@ export class PlayerlevelService {
     private readonly gameSettService: GameSettingService,
     private readonly redisService: RedisService,
     private readonly localService: LocalizationService,
+    private readonly config: RemoteConfigService,
   ) {}
 
   /** Loads a document by Mongo _id (throws or returns per repo). */
@@ -120,9 +124,7 @@ export class PlayerlevelService {
   }
 
   /** Queries records by By Level Nos. */
-  async findByLevelNos(
-    levels: number[],
-  ): Promise<MongoEntity<PlayerLevel>[]> {
+  async findByLevelNos(levels: number[]): Promise<MongoEntity<PlayerLevel>[]> {
     try {
       if (!levels.length) return [];
       return this.playerLevelRepo.findByLevelNos(levels);
@@ -132,106 +134,52 @@ export class PlayerlevelService {
     }
   }
 
-  //All player level information calculated from formula or redis
-  async findAllFromRedis(user_id?: string) {
-    try {
-      const BASE_XP = parseFloat(process.env.LEVEL_BASE_XP!);
-      const MULTIPLIER = parseFloat(process.env.LEVEL_MUTIPLIER!);
-
-      const userLang = user_id
-        ? await this.gameSettService.getUserLang(user_id)
-        : Language.ENGLISH;
-
-      // Get data from redis if exist
-      const getDataFromRedis = await this.redisService.get(
-        `playerLevelData:all:lang:${userLang}`,
-      );
-
-      if (getDataFromRedis) {
-        const data: AllPlayerLevelDoc[] = JSON.parse(getDataFromRedis);
-
-        return { data };
-      }
-
-      const findPlayerLevels =
-        await this.playerLevelRepo.findAllWithGameData(userLang);
-
-      let data: AllPlayerLevelDoc[] = [];
-
-      if (findPlayerLevels && findPlayerLevels.length > 0) {
-        findPlayerLevels.reduce((acc, lvl) => {
-          data.push({
-            levelName: lvl.levelName,
-            requiredXp: acc,
-            reward_type: lvl.reward_type,
-            reward_name: lvl.reward_name,
-            reward_image_no: lvl.reward_image_no,
-            quantity: lvl.quantity,
-          });
-
-          acc += Math.round(BASE_XP * Math.pow(MULTIPLIER, lvl.level - 1));
-
-          return acc;
-        }, 0);
-
-        //Store data in redis for 4 hr
-        await this.redisService.set(
-          `playerLevelData:all:lang:${userLang}`,
-          data,
-        );
-
-        return {
-          data,
-        };
-      } else {
-        return {
-          data: [],
-        };
-      }
-    } catch (error) {
-      console.log(error);
-      throw error;
-    }
+  /**
+   * The 50-level table (GDD Level Rewards; M08): LXP curve 100 × N, the
+   * reward of each level from `level_rewards`, and the level-up RC from
+   * `economy`. Read from config on every call (no Redis copy), so an ADM-49
+   * edit shows at the next fetch.
+   */
+  async findAllFromRedis(): Promise<{ data: AllLevelDocType[] }> {
+    const [rewards, economy] = await Promise.all([
+      this.config.get('level_rewards'),
+      this.config.get('economy'),
+    ]);
+    const data = rewards.levels.map((row) => ({
+      level: row.level,
+      levelName: `Level ${row.level}`,
+      requiredXp: cumulativeLxp(row.level),
+      lxp_from_previous:
+        row.level > 1
+          ? cumulativeLxp(row.level) - cumulativeLxp(row.level - 1)
+          : 0,
+      reward_type: LEVEL_CATEGORY_ASSET_TYPE[row.category],
+      reward_name: row.item_id,
+      quantity: 1,
+      item_id: row.item_id,
+      placeholder: row.placeholder,
+      category: row.category,
+      rarity: row.rarity,
+      set: row.set,
+      star: row.star,
+      anchor: row.anchor,
+      milestone: row.milestone,
+      level_up_rc: row.level > 1 ? economy.level_up_rc : 0,
+      is_max_level: row.level >= LEVEL_CAP,
+    }));
+    return { data };
   }
 
-  /** Get Player Level Info for API or internal callers. */
+  /** One row of the level table (L1–L50; levels out of range are clamped). */
   async getPlayerLevelInfo(level: number): Promise<AllPlayerLevelDoc> {
-    const playerAllLevel = await this.findAllFromRedis();
-
-    if (level < 1) {
-      return {
-        levelName: '',
-        requiredXp: 0,
-        reward_type: AssetType.NAME_FRAME,
-        reward_name: '',
-        reward_image_no: 0,
-        quantity: 0,
-      };
-    }
-
-    return {
-      levelName: playerAllLevel.data[level - 1].levelName,
-      requiredXp: playerAllLevel.data[level - 1].requiredXp,
-      reward_type: playerAllLevel.data[level - 1].reward_type,
-      reward_name: playerAllLevel.data[level - 1].reward_name,
-      reward_image_no: playerAllLevel.data[level - 1].reward_image_no,
-      quantity: playerAllLevel.data[level - 1].quantity,
-    };
+    const l = Math.min(Math.max(Math.floor(level || 1), 1), LEVEL_CAP);
+    const { data } = await this.findAllFromRedis();
+    return data[l - 1];
   }
 
-  /** Find Player Level From Xp. */
-  async findPlayerLevelFromXp(
-    xp: number,
-  ): Promise<{ level: number; data: AllPlayerLevelDoc }> {
-    const playerAllLevel = await this.findAllFromRedis();
-
-    const playerLevelInx = playerAllLevel.data.findIndex(
-      (lvl) => xp <= lvl.requiredXp,
-    );
-
-    return {
-      level: playerLevelInx,
-      data: playerAllLevel.data[playerLevelInx - 1],
-    };
+  /** The level a lifetime LXP total reaches on the 100 × N curve (1–50). */
+  findPlayerLevelFromXp(xp: number): { level: number; levelTarget: number } {
+    const level = levelForXp(xp);
+    return { level, levelTarget: levelTargetFor(level) };
   }
 }

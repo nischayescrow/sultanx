@@ -17,17 +17,51 @@ import {
   seasonCalendarSchema,
 } from './season-calendar.schema';
 import { RANK_DEFAULTS, rankSchema } from './rank.schema';
-import { ECONOMY_DEFAULTS, economySchema } from './economy.schema';
+import {
+  ECONOMY_DEFAULTS,
+  economySchema,
+  upgradeStoredEconomy,
+} from './economy.schema';
+import { ACH_DEFS_DEFAULTS, achDefsSchema } from './ach-defs.schema';
+import {
+  LEVEL_REWARDS_DEFAULTS,
+  levelRewardsSchema,
+} from './level-rewards.schema';
+import {
+  liveMissionPassChange,
+  MISSION_BOARDS_DEFAULTS,
+  missionBoardsSchema,
+} from './mission-boards.schema';
+import {
+  SEASON_TRAILS_DEFAULTS,
+  seasonTrailsSchema,
+} from './season-trails.schema';
 import { AB_DEFAULTS, AbConfig, abSchema } from './ab.schema';
 import {
   DAILY_REWARD_DEFAULTS,
   dailyRewardSchema,
+  upgradeStoredDailyReward,
 } from './daily-reward.schema';
+import {
+  DAILY_REWARD_WEEKS_DEFAULTS,
+  dailyRewardWeeksSchema,
+} from './daily-reward-weeks.schema';
 import {
   VERSION_POLICY_DEFAULTS,
   versionPolicySchema,
 } from './version-policy.schema';
 import { MAINTENANCE_DEFAULTS, maintenanceSchema } from './maintenance.schema';
+import { POPUPS_DEFAULTS, popupsSchema } from './popups.schema';
+import { NOTIF_DEFAULTS, notifSchema } from './notif.schema';
+import {
+  NOTIF_GUARDRAILS_DEFAULTS,
+  notifGuardrailsSchema,
+  upgradeStoredNotifGuardrails,
+} from './notif-guardrails.schema';
+import {
+  CALENDAR_WINDOWS_DEFAULTS,
+  calendarWindowsSchema,
+} from './calendar-windows.schema';
 
 export interface ConfigKeyDef<S extends z.ZodType = z.ZodType> {
   schema: S;
@@ -43,6 +77,14 @@ export interface ConfigKeyDef<S extends z.ZodType = z.ZodType> {
   approval?: (next: z.infer<S>, current: z.infer<S>) => string | null;
   /** Maps a stored payload of an older shape to the current one (reads only). */
   upgradeStored?: (stored: unknown) => unknown;
+  /**
+   * The key is written only through this dedicated route (e.g. the kill
+   * switch, which re-checks the password); the generic T35 write routes
+   * refuse it.
+   */
+  writeVia?: string;
+  /** Every draft, activation and rollback needs a reason (Guardrail Config "edit = Admin + reason"). */
+  reasonRequired?: boolean;
   description: string;
 }
 
@@ -136,8 +178,42 @@ export const CONFIG_REGISTRY = {
     schema: economySchema,
     defaults: ECONOMY_DEFAULTS,
     editors: [UserRole.DESIGN],
+    upgradeStored: upgradeStoredEconomy,
     description:
-      'Economy amounts and alerts: level-up RC, Base pay RC, daily RC alert',
+      'Economy amounts and alerts: level-up RC, Base pay RC, daily RC alert, achievement tier RC, rank promotion RC, mission RC table (ADM-42)',
+  }),
+  ach_defs: defineKey({
+    schema: achDefsSchema,
+    defaults: ACH_DEFS_DEFAULTS,
+    // ADM-46: Design or Admin edits, Ashish reviews; no LEAD approval.
+    editors: [UserRole.DESIGN],
+    description:
+      'Achievements: 7 × 5 tier thresholds, tier titles, counting scope (Achievements R1–R6; MF5)',
+  }),
+  level_rewards: defineKey({
+    schema: levelRewardsSchema,
+    defaults: LEVEL_REWARDS_DEFAULTS,
+    // ADM-49: Design or Admin sets the item per level, Ashish reviews; no LEAD approval.
+    editors: [UserRole.DESIGN],
+    description:
+      'Player Level rewards: one item per level L1–L50 in 5 sets; category, rarity and milestones fixed to the GDD (Level Rewards; ADM-49; M08)',
+  }),
+  mission_boards: defineKey({
+    schema: missionBoardsSchema,
+    defaults: MISSION_BOARDS_DEFAULTS,
+    // ADM-48: Design or Admin edit; the Live Ops manager approves a live pass.
+    editors: [UserRole.DESIGN],
+    approval: (next, current) => liveMissionPassChange(next, current),
+    description:
+      'Mission boards per pass: 56 daily + 24 weekly missions with BPXP per mission; RC from economy (Mission Machine; ADM-48; MF5)',
+  }),
+  season_trails: defineKey({
+    schema: seasonTrailsSchema,
+    defaults: SEASON_TRAILS_DEFAULTS,
+    // Live ops assigns each season's TRL IDs (Rank Rewards Open Item 1).
+    editors: [UserRole.LIVE_OPS],
+    description:
+      'Season-end Drift Trail IDs per season: base + 4 rank tints (Rank Rewards R4; MF5)',
   }),
   ab: defineKey({
     schema: abSchema,
@@ -151,8 +227,17 @@ export const CONFIG_REGISTRY = {
     schema: dailyRewardSchema,
     defaults: DAILY_REWARD_DEFAULTS,
     editors: [UserRole.DESIGN],
+    upgradeStored: upgradeStoredDailyReward,
     description:
-      'Daily Reward calendar: fixed-day RC and LXP boosts, rotation weeks, legacy bumper switch (P5.7)',
+      'Daily Reward fixed days: RC and LXP boosts of Days 1, 2, 4, 6, legacy bumper switch (P5.7)',
+  }),
+  daily_reward_weeks: defineKey({
+    schema: dailyRewardWeeksSchema,
+    defaults: DAILY_REWARD_WEEKS_DEFAULTS,
+    // Live-ops sets each week's items before it starts (DR R4); no approval rule.
+    editors: [UserRole.LIVE_OPS],
+    description:
+      'Daily Reward weekly items: Day 3/5/7 per ISO week, Launch weeks 1–8 used once (DR R4, R12; MF4)',
   }),
   version_policy: defineKey({
     schema: versionPolicySchema,
@@ -167,6 +252,39 @@ export const CONFIG_REGISTRY = {
     editors: [UserRole.LIVE_OPS],
     description:
       'Whole-game maintenance: scheduled window or emergency (P8.2.5–6)',
+  }),
+  popups: defineKey({
+    schema: popupsSchema,
+    defaults: POPUPS_DEFAULTS,
+    // One admin can act alone, no second approval (LC-R11, ADM-07).
+    editors: [UserRole.LIVE_OPS],
+    description:
+      'Lobby surfacing popups: target, copy, window, priority, caps, cooldown, audience (LC-R18, M05)',
+  }),
+  notif: defineKey({
+    schema: notifSchema,
+    defaults: NOTIF_DEFAULTS,
+    editors: [],
+    writeVia: 'POST /v1/admin/killswitch',
+    description:
+      'Push kill switch: global + 6 category flags, checked before every send batch (Notifications R13, ADM-26, M07)',
+  }),
+  notif_guardrails: defineKey({
+    schema: notifGuardrailsSchema,
+    defaults: NOTIF_GUARDRAILS_DEFAULTS,
+    editors: [],
+    reasonRequired: true,
+    upgradeStored: upgradeStoredNotifGuardrails,
+    description:
+      'Push guardrails: cap values 2/6/4/8 and quiet-hour bounds (ADM-29, M07)',
+  }),
+  calendar_windows: defineKey({
+    schema: calendarWindowsSchema,
+    defaults: CALENDAR_WINDOWS_DEFAULTS,
+    editors: [],
+    reasonRequired: true,
+    description:
+      'Shared live-ops calendar: Ramadan dates + SG-14 geos and freeze windows (Notifications, A/B Testing, Live Ops; M07)',
   }),
 } as const;
 

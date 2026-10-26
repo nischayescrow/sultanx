@@ -91,6 +91,8 @@ export type ScoreboardLevelSnapshot = {
   level_target: number;
   currentBase_XP: number;
   xpFillImage_Percentage: number;
+  /** Level 50 reached (M08): full bar, 'Max level'. */
+  is_max_level?: boolean;
 };
 
 export type ScoreBoardFlat = {

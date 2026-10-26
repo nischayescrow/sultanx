@@ -310,4 +310,11 @@ export class AssetDataService {
   ): Promise<MongoEntity<AssetData>[]> {
     return await this.assetDataRepo.findByType(assetType, projection);
   }
+
+  /** Active catalog rows by GDD item id (`metaData.itemCode`); unknown ids are absent. */
+  async findActiveByItemCodes(
+    itemCodes: readonly string[],
+  ): Promise<MongoEntity<AssetData>[]> {
+    return await this.assetDataRepo.findActiveByItemCodes(itemCodes);
+  }
 }

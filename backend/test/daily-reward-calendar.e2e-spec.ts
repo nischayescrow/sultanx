@@ -1,13 +1,20 @@
 /**
- * Daily Reward weekly calendar (P5.7, T27) against the development Mongo:
- * - a Monday claim writes one 50 RC ledger row (source daily_bonus, ×
+ * Daily Reward weekly calendar (P5.7, T27, MF4) against the development Mongo:
+ * - a Monday claim writes one 150 RC ledger row (source daily_bonus, ×
  *   Prosperity); a repeat claim is 400 DAILY_REWARD_LOCKED (once per day);
- * - the Tuesday 1.5× LXP boost ends 2 h after its claim;
- * - LOB-03 states; Wednesday without a rotation anchor is locked;
- * - the 8-week rotation loops: day 57 after the anchor is week 1 (DR R12).
- * The server clock is pinned per case; the guest user and its claims,
- * boosts and ledger rows are removed afterwards. The rotation anchor is
- * stubbed on the config read, so the dev config is not changed.
+ * - the Tuesday 2× LXP boost ends 2 h after its claim; Saturday is the
+ *   boost only (one reward per day, GDD 2026-10-24);
+ * - Day 5 records the week's drop-car rental, pending the rental system;
+ * - LOB-03 states; a week without items gives the fixed days only;
+ * - independent weeks (DR R4, R12): Launch week 1 = the Weekly Items sheet;
+ *   the 9th week after launch has no items (no loop); a Day 7 exclusive is
+ *   granted once even if a later week reuses it; no week selector;
+ * - live-ops: a started week is refused (DAILY_WEEK_STARTED), a future one
+ *   validates; ADM-44 schedule flags weeks without items; players get 403.
+ * The server clock is pinned per case; the guest users and their claims,
+ * boosts and ledger rows are removed afterwards. `daily_reward_weeks` is
+ * stubbed on the config read and only validated through T35, so the dev
+ * config is not changed.
  *
  * Run: npm run test:e2e -- --runInBand --testPathPatterns=daily-reward-calendar
  */
@@ -21,29 +28,71 @@ import {
 } from './utils/e2e-harness';
 import { ClockService } from '../src/modules/clock/clock.service';
 import { RemoteConfigService } from '../src/modules/config/config.service';
-import type { DailyRewardConfig } from '../src/modules/config/keys/daily-reward.schema';
+import { DAILY_REWARD_DEFAULTS } from '../src/modules/config/keys/daily-reward.schema';
+import {
+  DAILY_REWARD_WEEKS_DEFAULTS,
+  type DailyRewardWeeksConfig,
+} from '../src/modules/config/keys/daily-reward-weeks.schema';
 
 const MONDAY = new Date('2026-10-19T09:00:00.000Z'); // 12:00 Riyadh
 const TUESDAY = new Date('2026-10-20T10:17:42.000Z');
 const WEDNESDAY = new Date('2026-10-21T09:00:00.000Z');
-/** Anchor 8 weeks before MONDAY: 2026-10-19 is day 57 of the rotation. */
-const LOOP_ANCHOR = '2026-08-24';
+const FRIDAY = new Date('2026-10-23T09:00:00.000Z');
+const SUNDAY = new Date('2026-10-25T09:00:00.000Z');
+/** Sunday of ISO week 2026-W52. */
+const LATER_SUNDAY = new Date('2026-12-27T09:00:00.000Z');
+const LIVE_OPS = 2;
 
 describe('Daily Reward calendar (e2e)', () => {
   let h: E2eHarness;
   let player: GuestSession;
+  let liveOps: GuestSession;
   let clockSpy: jest.SpyInstance;
+  let configSpy: jest.SpyInstance | null = null;
 
   const at = (d: Date) => clockSpy.mockReturnValue(d);
   const userOid = () => new Types.ObjectId(player.mongoId);
 
+  /**
+   * Serves `weeks` as `daily_reward_weeks` and the GDD fixed days as
+   * `daily_reward` (no dev config write; dev may still hold the M04 version
+   * until the MF4 migration runs).
+   */
+  const stubWeeks = (weeks: DailyRewardWeeksConfig) => {
+    configSpy?.mockRestore();
+    const config = h.app.get(RemoteConfigService);
+    const get = config.get.bind(config) as (key: string) => Promise<unknown>;
+    configSpy = jest
+      .spyOn(config, 'get')
+      .mockImplementation((async (key: string) =>
+        key === 'daily_reward_weeks'
+          ? weeks
+          : key === 'daily_reward'
+            ? DAILY_REWARD_DEFAULTS
+            : get(key)) as typeof config.get);
+  };
+  const weeksWith = (over: Partial<DailyRewardWeeksConfig>) => ({
+    ...structuredClone(DAILY_REWARD_WEEKS_DEFAULTS),
+    ...over,
+  });
+
   beforeAll(async () => {
     h = await createE2eHarness();
     player = await h.auth('daily-calendar');
+    liveOps = await h.auth('daily-calendar-liveops');
+    await h.connection
+      .collection('users')
+      .updateOne(
+        { _id: new Types.ObjectId(liveOps.mongoId) },
+        { $set: { role: LIVE_OPS } },
+      );
     clockSpy = jest.spyOn(h.app.get(ClockService), 'now');
+    // This spec owns the weekly items: none unless a case stubs them.
+    stubWeeks(weeksWith({}));
   }, 180000);
 
   afterAll(async () => {
+    configSpy?.mockRestore();
     clockSpy?.mockRestore();
     // Ledger rows are not in the generic cleanup list.
     await h.connection
@@ -58,8 +107,12 @@ describe('Daily Reward calendar (e2e)', () => {
       .post('/reward/claim')
       .send({})
       .set(h.authHeader(player.accessToken));
+  const calendar = () =>
+    request(h.server)
+      .get('/reward/calendar')
+      .set(h.authHeader(player.accessToken));
 
-  it('Monday: one 50 RC ledger row; a repeat claim is 400 DAILY_REWARD_LOCKED', async () => {
+  it('Monday: one 150 RC ledger row; a repeat claim is 400 DAILY_REWARD_LOCKED', async () => {
     at(MONDAY);
     const first = await claim();
     expect(first.status).toBe(200);
@@ -68,14 +121,15 @@ describe('Daily Reward calendar (e2e)', () => {
     expect(data).toMatchObject({
       day_key: '2026-10-19',
       day: 1,
+      iso_week: '2026-W43',
       first_claim: true,
       idempotent_replay: false,
       lxp_boost: null,
       item: null,
     });
-    expect(data.rc.base).toBe(50);
+    expect(data.rc.base).toBe(150);
     const index: number = data.rc.prosperity_index ?? 1;
-    expect(data.rc.granted).toBe(Math.floor(50 * index));
+    expect(data.rc.granted).toBe(Math.floor(150 * index));
 
     const rows = await h.connection
       .collection('wallet_transactions')
@@ -85,7 +139,7 @@ describe('Daily Reward calendar (e2e)', () => {
     expect(rows[0]).toMatchObject({
       currency: 'RC',
       direction: 'CREDIT',
-      base: 50,
+      base: 150,
       amount: data.rc.granted,
       dayKey: '2026-10-19',
     });
@@ -114,7 +168,7 @@ describe('Daily Reward calendar (e2e)', () => {
     ).toBe(1);
   });
 
-  it('Tuesday: the 1.5× LXP boost ends 2 h after its claim; no RC', async () => {
+  it('Tuesday: the 2× LXP boost ends 2 h after its claim; no RC', async () => {
     at(TUESDAY);
     const res = await claim();
     expect(res.status).toBe(200);
@@ -124,7 +178,7 @@ describe('Daily Reward calendar (e2e)', () => {
       first_claim: false,
       claimed_at: TUESDAY.toISOString(),
       lxp_boost: {
-        multiplier: 1.5,
+        multiplier: 2,
         starts_at: TUESDAY.toISOString(),
         ends_at: new Date(TUESDAY.getTime() + 2 * 3_600_000).toISOString(),
       },
@@ -144,128 +198,241 @@ describe('Daily Reward calendar (e2e)', () => {
     ).toBe(1);
   });
 
-  it('GET /reward/calendar: LOB-03 states and the active boost', async () => {
+  it('GET /reward/calendar: LOB-03 states, the active boost, a week without items', async () => {
     at(new Date(TUESDAY.getTime() + 30 * 60_000));
-    const res = await request(h.server)
-      .get('/reward/calendar')
-      .set(h.authHeader(player.accessToken));
+    const res = await calendar();
     expect(res.status).toBe(200);
     const view = res.body.data;
     expect(view).toMatchObject({
       today_key: '2026-10-20',
       today: 2,
+      week_start: '2026-10-19',
+      iso_week: '2026-W43',
+      has_weekly_items: false,
       first_claim_done: true,
-      active_lxp_boost: { multiplier: 1.5 },
+      active_lxp_boost: { multiplier: 2 },
     });
+    expect(view).not.toHaveProperty('rotation_week');
     expect(view.days).toHaveLength(7);
     const states = view.days.map((d: { state: string }) => d.state);
-    expect(states.slice(0, 2)).toEqual(['CLAIMED', 'CLAIMED']);
-    // Wednesday: TOMORROW once a rotation anchor is set, else LOCKED.
-    expect(states[2]).toBe(view.rotation_week === null ? 'LOCKED' : 'TOMORROW');
-    expect(states[3]).toBe('LOCKED');
+    expect(states).toEqual([
+      'CLAIMED',
+      'CLAIMED',
+      'LOCKED', // no Day 3 item this week
+      'LOCKED',
+      'LOCKED',
+      'LOCKED',
+      'LOCKED',
+    ]);
+    expect(view.days[2].item).toBeNull();
+    // Saturday: the 2× LXP boost only, no RC (DR R13).
     expect(view.days[5]).toMatchObject({
-      rc: 200,
+      rc: null,
       lxp_boost: { multiplier: 2, duration_s: 14_400 },
     });
+    expect(view.days[0].rc).toBe(150);
+    expect(view.days[3].rc).toBe(200);
+    expect(view.days[4]).toMatchObject({ item: null, rental: null });
   });
 
-  it('Wednesday without a rotation anchor: 400 DAILY_REWARD_LOCKED', async () => {
+  it('there is no week selector: ?week= is ignored, the current week is served', async () => {
     at(WEDNESDAY);
-    const cal = await request(h.server)
-      .get('/reward/calendar')
+    const res = await request(h.server)
+      .get('/reward/calendar?week=2')
       .set(h.authHeader(player.accessToken));
-    if (cal.body.data.rotation_week !== null) return; // anchor set on this DB
-    const res = await claim();
-    expect(res.status).toBe(400);
-    expect(res.body.code).toBe('DAILY_REWARD_LOCKED');
+    expect(res.status).toBe(200);
+    expect(res.body.data).toMatchObject({
+      week_start: '2026-10-19',
+      iso_week: '2026-W43',
+    });
+    expect(res.body.data).not.toHaveProperty('selected_week');
   });
 
-  describe('8-week loop (DR R12)', () => {
-    let configSpy: jest.SpyInstance;
-
-    beforeEach(() => {
-      const config = h.app.get(RemoteConfigService);
-      const get = config.get.bind(config) as (key: string) => Promise<unknown>;
-      configSpy = jest.spyOn(config, 'get').mockImplementation((async (
-        key: string,
-      ) => {
-        const payload = await get(key);
-        return key === 'daily_reward'
-          ? {
-              ...(payload as DailyRewardConfig),
-              rotation_anchor: LOOP_ANCHOR,
-            }
-          : payload;
-      }) as typeof config.get);
-    });
-
-    afterEach(() => configSpy.mockRestore());
-
-    it('day 57 after the anchor is rotation week 1 with the week-1 items', async () => {
-      at(MONDAY);
-      const res = await request(h.server)
-        .get('/reward/calendar')
-        .set(h.authHeader(player.accessToken));
-      expect(res.status).toBe(200);
-      const view = res.body.data;
-      expect(view.rotation_week).toBe(1);
-      expect(view.weeks_available).toBe(8);
-      expect(view.days[2].item.item_id).toBe('TRL-020');
-      expect(view.days[4].item.item_id).toBe('STK-006');
-      expect(view.days[6].item).toMatchObject({
-        item_id: 'TRL-021',
-        exclusive: true,
-      });
-    });
-
-    it('Wednesday of the 9th week claims the week-1 Day 3 item; a repeat is 400', async () => {
+  describe('independent weeks (DR R4, R12, Weekly Items)', () => {
+    it('the 9th week after launch has no items (no loop): Wednesday is 400', async () => {
+      stubWeeks(weeksWith({ launch_start: '2026-08-24' }));
       at(WEDNESDAY);
+      const cal = await calendar();
+      expect(cal.body.data.has_weekly_items).toBe(false);
+      expect(cal.body.data.days[2].item).toBeNull();
+      const res = await claim();
+      expect(res.status).toBe(400);
+      expect(res.body.code).toBe('DAILY_REWARD_LOCKED');
+    });
+
+    it('Launch week 1: Wednesday claims TRL-020; a repeat is 400', async () => {
+      stubWeeks(weeksWith({ launch_start: '2026-10-19' }));
+      at(WEDNESDAY);
+      const cal = await calendar();
+      expect(cal.body.data.has_weekly_items).toBe(true);
+      expect(
+        cal.body.data.days.map(
+          (d: { item: { item_id: string } | null }) => d.item?.item_id ?? null,
+        ),
+      ).toEqual([null, null, 'TRL-020', null, null, null, 'TRL-021']);
+
       const first = await claim();
       expect(first.status).toBe(200);
       expect(first.body.data).toMatchObject({
         day: 3,
-        rotation_week: 1,
-        idempotent_replay: false,
-        item: { item_id: 'TRL-020', exclusive: false },
+        iso_week: '2026-W43',
+        item: {
+          item_id: 'TRL-020',
+          exclusive: false,
+          status: 'pending_catalog',
+        },
       });
-
       const again = await claim();
       expect(again.status).toBe(400);
       expect(again.body.code).toBe('DAILY_REWARD_LOCKED');
-      expect(
-        await h.connection
-          .collection('daily_reward_claims')
-          .countDocuments({ userId: userOid(), dayKey: '2026-10-21' }),
-      ).toBe(1);
+      const row = await h.connection
+        .collection('daily_reward_claims')
+        .findOne({ userId: userOid(), dayKey: '2026-10-21' });
+      expect(row).toMatchObject({ isoWeek: '2026-W43', launchWeek: 1 });
     });
 
-    it('week 8 of the current loop is 7 weeks ahead and LOCKED', async () => {
-      at(WEDNESDAY);
-      const res = await request(h.server)
-        .get('/reward/calendar?week=8')
-        .set(h.authHeader(player.accessToken));
+    it('Friday: the drop-car rental is recorded once, pending the rental system', async () => {
+      const launch = weeksWith({ launch_start: '2026-10-19' });
+      launch.launch_weeks[0].day5 = { car_id: 'CAR-031', minutes: 30 };
+      stubWeeks(launch);
+      at(FRIDAY);
+      const cal = await calendar();
+      expect(cal.body.data.days[4]).toMatchObject({
+        state: 'AVAILABLE',
+        item: null,
+        rental: { car_id: 'CAR-031', minutes: 30 },
+      });
+      const res = await claim();
       expect(res.status).toBe(200);
-      expect(res.body.data.days[0].day_key).toBe('2026-12-07');
+      expect(res.body.data).toMatchObject({
+        day: 5,
+        rc: null,
+        item: null,
+        rental: {
+          car_id: 'CAR-031',
+          minutes: 30,
+          use_by: '2026-10-25T21:00:00.000Z',
+          status: 'pending_rental_system',
+        },
+      });
+      const again = await claim();
+      expect(again.status).toBe(400);
+      const row = await h.connection
+        .collection('daily_reward_claims')
+        .findOne({ userId: userOid(), dayKey: '2026-10-23' });
+      expect(row?.rental).toMatchObject({
+        carId: 'CAR-031',
+        grantKey: `daily_rental:${player.mongoId}:2026-W43`,
+        status: 'pending_rental_system',
+      });
+    });
+
+    it('a Day 7 exclusive is granted once, even if a later week reuses it', async () => {
+      const launch = weeksWith({ launch_start: '2026-10-19' });
+      stubWeeks(launch);
+      at(SUNDAY);
+      const sun = await claim();
+      expect(sun.status).toBe(200);
+      expect(sun.body.data.item).toMatchObject({
+        item_id: 'TRL-021',
+        exclusive: true,
+      });
+      expect(sun.body.data.item.status).not.toBe('already_owned');
+
+      // Stubbed past the schema (it refuses a reused exclusive).
+      const { week: _w, ...items } = launch.launch_weeks[0];
+      stubWeeks({ ...launch, weeks: [{ iso_week: '2026-W52', ...items }] });
+      at(LATER_SUNDAY);
+      const later = await claim();
+      expect(later.status).toBe(200);
+      expect(later.body.data.item).toMatchObject({
+        item_id: 'TRL-021',
+        status: 'already_owned',
+      });
       expect(
-        res.body.data.days.every(
-          (d: { state: string }) => d.state === 'LOCKED',
-        ),
-      ).toBe(true);
+        await h.connection.collection('daily_reward_claims').countDocuments({
+          userId: userOid(),
+          'item.grantKey': `daily_exclusive:${player.mongoId}:TRL-021`,
+        }),
+      ).toBe(1);
+      stubWeeks(weeksWith({}));
     });
   });
 
-  it('validates the week selector', async () => {
-    for (const week of ['0', 'abc', '9999']) {
+  describe('live-ops weekly items (T35, ADM-44)', () => {
+    const validate = (payload: unknown) =>
+      request(h.server)
+        .post('/config/admin/daily_reward_weeks/validate')
+        .send({ payload })
+        .set(h.authHeader(liveOps.accessToken));
+    const entry = (iso_week: string) => ({
+      iso_week,
+      day3: {
+        item_id: 'TRL-901',
+        name: { en: 'A', ar: null },
+        asset_ref: null,
+      },
+      day5: { car_id: 'CAR-031', minutes: 30 },
+      day7: {
+        item_id: 'TRL-903',
+        name: { en: 'C', ar: null },
+        asset_ref: null,
+      },
+    });
+
+    beforeAll(() => configSpy?.mockRestore());
+
+    it('a week that has started is refused; a future week validates', async () => {
+      at(WEDNESDAY); // current week 2026-W43
+      const active = await h.app
+        .get(RemoteConfigService)
+        .getActive('daily_reward_weeks', { fresh: true });
+      const base = active.payload;
+      if (base.launch_start) return; // a live launch on this DB: not ours to probe
+
+      const started = await validate({
+        ...base,
+        weeks: [...base.weeks, entry('2026-W43')],
+      });
+      expect(started.status).toBe(200);
+      expect(started.body.data).toMatchObject({
+        valid: false,
+        issues: [expect.objectContaining({ path: 'weeks.2026-W43' })],
+      });
+
+      const future = await validate({
+        ...base,
+        weeks: [...base.weeks, entry('2026-W45')],
+      });
+      expect(future.body.data).toMatchObject({ valid: true });
+
+      const reused = await validate({
+        ...base,
+        weeks: [
+          ...base.weeks,
+          { ...entry('2026-W45'), day7: base.launch_weeks[0].day7 },
+        ],
+      });
+      expect(reused.body.data.valid).toBe(false);
+    });
+
+    it('ADM-44 schedule: 12 weeks from the current one; players get 403', async () => {
+      at(WEDNESDAY);
       const res = await request(h.server)
-        .get(`/reward/calendar?week=${week}`)
+        .get('/reward/admin/weeks')
+        .set(h.authHeader(liveOps.accessToken));
+      expect(res.status).toBe(200);
+      const rows = res.body.data;
+      expect(rows).toHaveLength(12);
+      expect(rows[0]).toMatchObject({ iso_week: '2026-W43', current: true });
+      for (const row of rows) {
+        expect(row.warning === null).toBe(row.source !== 'none');
+      }
+
+      const denied = await request(h.server)
+        .get('/reward/admin/weeks')
         .set(h.authHeader(player.accessToken));
-      expect(res.status).toBe(400);
-    }
-    const preview = await request(h.server)
-      .get('/reward/calendar?week=2')
-      .set(h.authHeader(player.accessToken));
-    expect(preview.status).toBe(200);
-    expect(preview.body.data.selected_week).toBe(2);
-    expect(preview.body.data.days[2].item.item_id).toBe('UGL-013');
+      expect(denied.status).toBe(403);
+    });
   });
 });

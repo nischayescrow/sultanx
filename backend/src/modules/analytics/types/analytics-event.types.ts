@@ -14,7 +14,7 @@ export interface DailyBonusClaimEvent {
      * `rc` or `cosmetic` per the GDD. Day 2 grants only an LXP boost, which
      * the GDD enum does not cover; it is sent as `lxp_boost` (open item).
      */
-    reward_type: 'rc' | 'cosmetic' | 'lxp_boost';
+    reward_type: 'rc' | 'cosmetic' | 'lxp_boost' | 'rental';
     /** RC granted (after the Prosperity Index); 0 on non-RC days. */
     rc: number;
   };
@@ -39,7 +39,48 @@ export interface RcDailyAlertEvent {
   };
 }
 
-export type ServerAnalyticsEvent = DailyBonusClaimEvent | RcDailyAlertEvent;
+/** EV-023 `achievement_unlock`: achievement tier + Title grant (MF5). */
+export interface AchievementUnlockEvent {
+  name: 'achievement_unlock';
+  userId: string;
+  params: {
+    ach_id: string;
+    /** 1 = Bronze … 5 = Royal. */
+    tier: number;
+    title_id: string;
+  };
+}
+
+/** EV-010 `mission_event`: mission assigned/completed (MF5 sends `completed`). */
+export interface MissionEvent {
+  name: 'mission_event';
+  userId: string;
+  params: {
+    action: 'assigned' | 'completed';
+    mission_id: string;
+    cadence: 'daily' | 'weekly';
+    difficulty: 'e' | 'm' | 'h';
+    /** RC granted (after the Prosperity Index). */
+    rc: number;
+  };
+}
+
+/** EV-022 `level_up`: Player Level reached (M08), once per player and level. */
+export interface LevelUpEvent {
+  name: 'level_up';
+  userId: string;
+  params: {
+    level: number;
+    lxp_total: number;
+  };
+}
+
+export type ServerAnalyticsEvent =
+  | DailyBonusClaimEvent
+  | RcDailyAlertEvent
+  | AchievementUnlockEvent
+  | MissionEvent
+  | LevelUpEvent;
 
 export type ServerAnalyticsSink = (
   event: ServerAnalyticsEvent & { at: string },

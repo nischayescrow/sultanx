@@ -49,6 +49,7 @@ import { MongoEntity } from '@/types/common.type';
 import { PlateAuction } from './schemas/plate-auction.schema';
 import { PlateBid, PlateBidDocument } from './schemas/plate-bid.schema';
 import { SocketService } from '../socket/socket.service';
+import { NotifTriggerService } from '../notif/notif-trigger.service';
 
 @Injectable()
 export class PlateAuctionService {
@@ -68,6 +69,8 @@ export class PlateAuctionService {
     private readonly assetDataService: AssetDataService,
     @Inject(forwardRef(() => SocketService))
     private readonly socketService: SocketService,
+    @Inject(forwardRef(() => NotifTriggerService))
+    private readonly notif: NotifTriggerService,
   ) {}
 
   /**
@@ -309,17 +312,23 @@ export class PlateAuctionService {
           error instanceof Error ? error.stack : String(error),
         );
       }
+      if (!isSelfRaise) {
+        // NT-017 push + the refund's Inbox receipt (M07); never blocks the bid.
+        void this.notif.auctionOutbid({
+          userId: String(previousBid.userId),
+          auctionId,
+          refundedBidId: String(previousBid._id),
+          newBidId: bidId,
+          plateAssetId: auction.plateAssetId,
+          currentBid: dto.amount,
+          endsAt: new Date(updated.endsAt),
+        });
+      }
     }
 
     await this.invalidateAuctionCaches(auctionId);
 
-    this.emitBidUpdated(
-      updated,
-      bidId,
-      userId,
-      dto.amount,
-      Boolean(antiSnipe),
-    );
+    this.emitBidUpdated(updated, bidId, userId, dto.amount, Boolean(antiSnipe));
 
     if (antiSnipe) {
       this.emitTimerExtended(updated, antiSnipe.endsAt);
@@ -447,13 +456,17 @@ export class PlateAuctionService {
     return locked.acquired && locked.value;
   }
 
-  private async closeSingleAuctionLocked(auctionId: string): Promise<boolean> {
+  private async closeSingleAuctionLocked(
+    auctionId: string,
+    opts: { early?: boolean } = {},
+  ): Promise<boolean> {
     const auction = await this.auctionRepo.findById(auctionId);
 
-    // Anti-snipe may have pushed endsAt after the cron query ran.
+    // Anti-snipe may have pushed endsAt after the cron query ran. An admin
+    // close (opts.early) ends a live auction now.
     if (
       auction.status !== PlateAuctionStatus.LIVE ||
-      new Date(auction.endsAt) > new Date()
+      (!opts.early && new Date(auction.endsAt) > new Date())
     ) {
       return false;
     }
@@ -462,10 +475,13 @@ export class PlateAuctionService {
       auction.currentHighestBid >= auction.reservePrice &&
       auction.currentLeadingBidId != null;
 
-    const winningBidId = reserveMet ? String(auction.currentLeadingBidId) : null;
+    const winningBidId = reserveMet
+      ? String(auction.currentLeadingBidId)
+      : null;
     const winnerUserId = reserveMet
       ? String(auction.currentHighestBidderId)
       : null;
+    let leaseEnd: Date | null = null;
 
     if (winningBidId && winnerUserId) {
       const winningBid = await this.bidRepo.findById(winningBidId);
@@ -482,6 +498,7 @@ export class PlateAuctionService {
 
       const season = (await this.seasonService.findBySeasonId(auction.seasonId))
         .data;
+      leaseEnd = season.endDate;
 
       // Re-granting to the same winner is a no-op, so retries are safe.
       await this.plateLeaseService.grantLease({
@@ -495,7 +512,7 @@ export class PlateAuctionService {
       await this.bidRepo.markWon(winningBidId);
     }
 
-    await this.refundUnresolvedBids(
+    const refunded = await this.refundUnresolvedBids(
       auctionId,
       winningBidId,
       reserveMet ? 'auction_closed' : 'reserve_not_met',
@@ -526,7 +543,108 @@ export class PlateAuctionService {
       closeReason,
     });
 
+    // NT-018 Won / Refund: Inbox receipts (life of the account) + pushes (M07).
+    if (winnerUserId && finalPrice !== null) {
+      void this.notif.auctionWon({
+        userId: winnerUserId,
+        auctionId,
+        plateAssetId: auction.plateAssetId,
+        finalBid: finalPrice,
+        leaseEnd: new Date(leaseEnd ?? auction.endsAt),
+      });
+    }
+    for (const bid of refunded) {
+      void this.notif.auctionRefund({
+        userId: bid.userId,
+        auctionId,
+        bidId: bid.bidId,
+        plateAssetId: auction.plateAssetId,
+        refundRg: bid.amount,
+        finalBid: auction.currentHighestBid,
+        cancelled: false,
+      });
+    }
+
     return true;
+  }
+
+  /**
+   * Admin close (ADM-14, may be early): same steps as the timed close under
+   * the auction lock, so escrow and leases move only through this service
+   * and the ledger (M26 decision 1).
+   */
+  async adminClose(auctionId: string): Promise<MongoEntity<PlateAuction>> {
+    const locked = await this.withAuctionLock(
+      auctionId,
+      PLATE_AUCTION_LOCK.adminWaitMs,
+      async () => {
+        const auction = await this.auctionRepo.findById(auctionId);
+        if (auction.status !== PlateAuctionStatus.LIVE) {
+          throw new BadRequestException('Only live auctions can be closed!');
+        }
+        return this.closeSingleAuctionLocked(auctionId, { early: true });
+      },
+    );
+    if (!locked.acquired) {
+      throw new ConflictException(
+        'Auction is busy (a bid or close is in progress). Try again.',
+      );
+    }
+    return this.auctionRepo.findById(auctionId);
+  }
+
+  /**
+   * Admin cancel (ADM-14): every escrowed bid is refunded through the ledger
+   * (source refund, one key per bid) and no lease is granted.
+   */
+  async adminCancel(auctionId: string): Promise<MongoEntity<PlateAuction>> {
+    const locked = await this.withAuctionLock(
+      auctionId,
+      PLATE_AUCTION_LOCK.adminWaitMs,
+      async () => {
+        const auction = await this.auctionRepo.findById(auctionId);
+        if (
+          auction.status !== PlateAuctionStatus.SCHEDULED &&
+          auction.status !== PlateAuctionStatus.LIVE
+        ) {
+          throw new BadRequestException('Auction cannot be cancelled!');
+        }
+        const refunded = await this.refundUnresolvedBids(
+          auctionId,
+          null,
+          'cancelled',
+        );
+        const cancelled = await this.auctionRepo.cancelAuction(auctionId);
+        if (!cancelled) {
+          throw new BadRequestException('Auction could not be cancelled!');
+        }
+        for (const bid of refunded) {
+          void this.notif.auctionRefund({
+            userId: bid.userId,
+            auctionId,
+            bidId: bid.bidId,
+            plateAssetId: auction.plateAssetId,
+            refundRg: bid.amount,
+            finalBid: auction.currentHighestBid,
+            cancelled: true,
+          });
+        }
+        this.emitAuctionEnded(auction, {
+          reserveMet: false,
+          winnerUserId: null,
+          finalPrice: null,
+          closeReason: PlateAuctionCloseReason.CANCELLED,
+        });
+        return cancelled;
+      },
+    );
+    if (!locked.acquired) {
+      throw new ConflictException(
+        'Auction is busy (a bid or close is in progress). Try again.',
+      );
+    }
+    await this.invalidateAuctionCaches(auctionId);
+    return locked.value;
   }
 
   /**
@@ -538,8 +656,9 @@ export class PlateAuctionService {
     auctionId: string,
     winningBidId: string | null,
     reason: string,
-  ): Promise<void> {
+  ): Promise<{ bidId: string; userId: string; amount: number }[]> {
     const bids = await this.bidRepo.findUnresolvedByAuctionId(auctionId);
+    const refunded: { bidId: string; userId: string; amount: number }[] = [];
 
     for (const bid of bids) {
       const bidId = String(bid._id);
@@ -560,7 +679,9 @@ export class PlateAuctionService {
       }
 
       await this.refundBid(bid, auctionId, reason, PlateBidStatus.REFUNDED);
+      refunded.push({ bidId, userId: String(bid.userId), amount: bid.amount });
     }
+    return refunded;
   }
 
   /**

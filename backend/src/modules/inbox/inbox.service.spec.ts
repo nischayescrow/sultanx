@@ -172,8 +172,8 @@ describe('InboxService.write (P7.18.2 idempotent writer)', () => {
     ['missing var', { ...support(), vars: {} }, /missing vars: ticket_no/],
     ['missing text', { ...support(), text: undefined }, /needs text/],
     [
-      'one-language text',
-      { ...support(), text: { en: 'hi', ar: '' } },
+      'blank English text',
+      { ...support(), text: { en: ' ', ar: 'مرحبا' } },
       /needs text/,
     ],
     ['bad var name', { ...receipt(), vars: { 'Bad-Name': 1 } }, /bad var/],
@@ -207,6 +207,7 @@ describe('Retention by class (P7.18.1, R19)', () => {
       [
         InboxMessageType.AUCTION_REFUND,
         InboxMessageType.AUCTION_RESULT,
+        InboxMessageType.MEMBER_CAR,
         InboxMessageType.RECEIPT,
         InboxMessageType.REFUND,
         InboxMessageType.SUBSCRIPTION_RENEWAL,

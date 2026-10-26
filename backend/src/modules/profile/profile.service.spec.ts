@@ -1,0 +1,248 @@
+import { ForbiddenException, NotFoundException } from '@nestjs/common';
+import { UserAccStatus } from '../user/schemas/user.schema';
+import { PROFILE_UNAVAILABLE, ProfileService } from './profile.service';
+
+describe('ProfileService (M09 read model)', () => {
+  const SELF = 'aaaaaaaaaaaaaaaaaaaaaaaa';
+  const OTHER = 'bbbbbbbbbbbbbbbbbbbbbbbb';
+
+  const users = {
+    findStatusByPlayerId: jest.fn(),
+    findLeanById: jest.fn(),
+  };
+  const inventory = { findByUserIdMongoDoc: jest.fn() };
+  const assets = { fetchAssets: jest.fn() };
+  const crewMembers = { findByUserId: jest.fn() };
+  const crews = { findCardsByIds: jest.fn() };
+  const rankState = { getClientViewForUser: jest.fn() };
+  const wallet = { getFortune: jest.fn() };
+  const matches = { findProfileRows: jest.fn() };
+  const gameModes = { findByIdentity: jest.fn() };
+  const gameSettings = { getUserLang: jest.fn() };
+  const config = { getActive: jest.fn() };
+  const clock = { seasonBounds: jest.fn(), seasonIndex: jest.fn() };
+
+  let service: ProfileService;
+
+  beforeEach(() => {
+    jest.resetAllMocks();
+    service = new ProfileService(
+      users as never,
+      inventory as never,
+      assets as never,
+      crewMembers as never,
+      crews as never,
+      rankState as never,
+      wallet as never,
+      matches as never,
+      gameModes as never,
+      gameSettings as never,
+      config as never,
+      clock as never,
+    );
+    users.findStatusByPlayerId.mockImplementation((pid: string) =>
+      Promise.resolve(
+        pid === '4829105736'
+          ? { id: SELF, accStatus: UserAccStatus.ACTIVE }
+          : pid === '3170582941'
+            ? { id: OTHER, accStatus: UserAccStatus.ACTIVE }
+            : pid === '1111111111'
+              ? { id: OTHER, accStatus: UserAccStatus.BLOCKED }
+              : null,
+      ),
+    );
+    users.findLeanById.mockImplementation((id: string) =>
+      Promise.resolve({
+        playerId: id === SELF ? '4829105736' : '3170582941',
+        firstName: id === SELF ? 'Habeeb01' : 'Zain Khalil',
+        level: 27,
+        totalXp: 36400,
+        totalRc: 2450,
+        totalRg: 160,
+        liveStatus: 1,
+      }),
+    );
+    inventory.findByUserIdMongoDoc.mockResolvedValue({
+      eqpTitle: 13,
+      eqpAvatar: 4,
+      eqpAvatarFrame: 7,
+      eqpNameFrame: 2,
+      eqpCharacter: 1,
+      eqpCar: 5,
+      eqpGlobalSkin: 9,
+    });
+    assets.fetchAssets.mockResolvedValue(
+      new Map([['player_title:13', { assetName: 'Al-Amir' }]]),
+    );
+    crewMembers.findByUserId.mockResolvedValue({ crewId: 'c1' });
+    crews.findCardsByIds.mockResolvedValue([
+      { id: 'c1', tag: 'DKNG', name: 'Desert Kings' },
+    ]);
+    rankState.getClientViewForUser.mockResolvedValue({
+      player: { rank: 5, subTier: 3 },
+      ranks: [
+        { rank: 6, displayName: 'Salik' },
+        { rank: 5, displayName: 'Saqr' },
+        { rank: 4, displayName: 'Fursan' },
+      ],
+    });
+    wallet.getFortune.mockResolvedValue(18420);
+    gameSettings.getUserLang.mockResolvedValue('en');
+    gameModes.findByIdentity.mockResolvedValue({ _id: 'mode1' });
+  });
+
+  describe('SOC-04 Profile unavailable', () => {
+    it.each(['9999999999', '12345', 'abc', '1111111111'])(
+      '%s → 404 PROFILE_UNAVAILABLE',
+      async (pid) => {
+        const err = await service.getProfile(SELF, pid).catch((e) => e);
+        expect(err).toBeInstanceOf(NotFoundException);
+        expect((err as NotFoundException).getResponse()).toMatchObject({
+          code: PROFILE_UNAVAILABLE,
+        });
+      },
+    );
+
+    it('stats of an unknown id are unavailable too', async () => {
+      await expect(
+        service.getStats('9999999999', 'duel'),
+      ).rejects.toBeInstanceOf(NotFoundException);
+    });
+  });
+
+  it('own profile: 10-digit Player ID, level, rank + sub-tier, crew, Fortune and balances', async () => {
+    const { data } = await service.getProfile(SELF, '4829105736');
+    expect(data).toMatchObject({
+      player_id: '4829105736',
+      username: 'Habeeb01',
+      is_self: true,
+      title: { id: 13, name: 'Al-Amir' },
+      crew: { id: 'c1', tag: 'DKNG', name: 'Desert Kings' },
+      level: { level: 27, level_target: 37800, current_base_xp: 35100 },
+      rank: {
+        rank_id: 5,
+        name: 'Saqr',
+        sub_tier: 3,
+        next_rank_id: 4,
+        next_name: 'Fursan',
+      },
+      fortune: 18420,
+      balances: { rc: 2450, rg: 160 },
+      car: { car_id: 5, skin_id: 9 },
+    });
+  });
+
+  it('another profile: Fortune is public, balances are owner-only', async () => {
+    const { data } = await service.getProfile(SELF, '3170582941');
+    expect(data.is_self).toBe(false);
+    expect(data.fortune).toBe(18420);
+    expect(data.balances).toBeNull();
+  });
+
+  it('no crew and no title → null, never invented', async () => {
+    crewMembers.findByUserId.mockResolvedValue(null);
+    inventory.findByUserIdMongoDoc.mockResolvedValue({});
+    const { data } = await service.getProfile(SELF, '3170582941');
+    expect(data.crew).toBeNull();
+    expect(data.title).toBeNull();
+    expect(assets.fetchAssets).not.toHaveBeenCalled();
+  });
+
+  it('stats read matchmaking rows only and filter the season window', async () => {
+    const inS1 = {
+      position: 1,
+      dnfReason: 0,
+      driftScore: 100,
+      longestDriftTime: 1,
+      createdAt: new Date('2026-12-05T00:00:00Z'),
+    };
+    const before = {
+      position: 1,
+      dnfReason: 0,
+      driftScore: 900,
+      longestDriftTime: 9,
+      createdAt: new Date('2026-11-01T00:00:00Z'),
+    };
+    matches.findProfileRows.mockResolvedValue([inS1, before]);
+    config.getActive.mockResolvedValue({ payload: { seasons: [] } });
+    clock.seasonBounds.mockReturnValue({
+      start: new Date('2026-11-30T21:00:00Z'),
+      end: new Date('2026-12-31T21:00:00Z'),
+    });
+
+    const { data } = await service.getStats('3170582941', 'duel', '1');
+    expect(matches.findProfileRows).toHaveBeenCalledWith(OTHER, 'mode1', {
+      rooms: 'matchmaking',
+    });
+    expect(data).toMatchObject({
+      season: 1,
+      matches: 1,
+      high_score: 100,
+      streak_current: 2,
+      streak_best: 2,
+    });
+
+    const all = await service.getStats('3170582941', 'duel', 'all');
+    expect(all.data).toMatchObject({
+      season: null,
+      matches: 2,
+      high_score: 900,
+    });
+  });
+
+  it('stats list the seasons played: the current one first, then past seasons with a ranked match (SOC-06d)', async () => {
+    const s1 = {
+      position: 1,
+      dnfReason: 0,
+      driftScore: 1,
+      longestDriftTime: 1,
+      createdAt: new Date('2026-12-05T00:00:00Z'),
+    };
+    const s3 = {
+      position: 2,
+      dnfReason: 0,
+      driftScore: 1,
+      longestDriftTime: 1,
+      createdAt: new Date('2027-04-05T00:00:00Z'),
+    };
+    matches.findProfileRows
+      .mockResolvedValueOnce([s3])
+      .mockResolvedValueOnce([s1]);
+    config.getActive.mockResolvedValue({ payload: { seasons: [] } });
+    clock.seasonIndex.mockImplementation((_s: unknown, at?: Date) =>
+      !at ? 4 : at.getUTCFullYear() === 2026 ? 1 : 3,
+    );
+    const { data } = await service.getStats('3170582941', 'duel', 'all');
+    expect(data.seasons).toEqual([
+      { season_id: 4, name: null, current: true },
+      { season_id: 3, name: null, current: false },
+      { season_id: 1, name: null, current: false },
+    ]);
+  });
+
+  it('before Season 1 the list is empty (All-Time only)', async () => {
+    matches.findProfileRows.mockResolvedValue([
+      { position: 1, dnfReason: 0, createdAt: new Date() },
+    ]);
+    config.getActive.mockResolvedValue({ payload: { seasons: [] } });
+    clock.seasonIndex.mockReturnValue(0);
+    const { data } = await service.getStats('3170582941', 'elimination');
+    expect(data.seasons).toEqual([]);
+  });
+
+  it('history reads only the caller and caps at 50', async () => {
+    matches.findProfileRows.mockResolvedValue([]);
+    await service.getHistory(SELF, 'elimination', 'custom');
+    expect(matches.findProfileRows).toHaveBeenCalledWith(SELF, 'mode1', {
+      rooms: 'custom',
+      limit: 50,
+    });
+  });
+
+  it('assertOwnHistory refuses another player', () => {
+    expect(() => service.assertOwnHistory(SELF, OTHER)).toThrow(
+      ForbiddenException,
+    );
+    expect(() => service.assertOwnHistory(SELF, SELF)).not.toThrow();
+  });
+});

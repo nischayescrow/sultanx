@@ -4,6 +4,8 @@ import { LevelProgressService } from './level-progress/level-progress.service';
 import { LevelProgressRepository } from './level-progress/repositories/level-progress.repository';
 import { UserService } from './user/user.service';
 import { PlayerlevelService } from './playerlevel/playerlevel.service';
+import { LevelRewardService } from './reward-grant/level-reward.service';
+import { RewardGrantItemStatus } from './reward-grant/schemas/reward-grant.schema';
 import { GameDataService } from './gameData/gameData.service';
 import { GameDataTrxnService } from './game-data-transaction/game-data-transaction.service';
 import { QueueService } from './queue/queue.service';
@@ -12,6 +14,9 @@ import { RankConfigService } from './rank-config/rank-config.service';
 import { PlayerRankStateService } from './player-rank-state/player-rank-state.service';
 import { PlayerRankService } from './player-rank/player-rank.service';
 import { RankProgressService } from './rank-progress/rank-progress.service';
+import { RankRewardService } from './reward-grant/rank-reward.service';
+
+const RANK_GRANT_ID = '6a1f00000000000000000005';
 import { buildDefaultRankConfigPayload } from './rank-config/defaults/default-rank-config';
 import { PlayerRankNo } from './user/schemas/user.schema';
 import { RankSubTier } from './player-rank-state/schemas/player-rank-state.schema';
@@ -78,6 +83,19 @@ describe('progression ledgers after matches', () => {
 
   const grantInventoryCredits = jest.fn().mockResolvedValue(undefined);
   const createGameDataTrxn = jest.fn();
+  /** M08: level-ups pay through the reward-grant path (RC + level item). */
+  const levelGrant = jest.fn(async (_userId: string, level: number) => ({
+    grantId: new Types.ObjectId().toHexString(),
+    created: true,
+    level,
+    rc: { base: 50, granted: 50, transactionId: 'trx' },
+    item: {
+      itemCode: 'TRL-TBD-L02',
+      status: RewardGrantItemStatus.GRANTED,
+      assetType: null,
+      assetId: null,
+    },
+  }));
 
   const levelRepo = {
     createMany: jest.fn(async (docs: Array<Record<string, unknown>>) => {
@@ -188,6 +206,7 @@ describe('progression ledgers after matches', () => {
           provide: QueueService,
           useValue: { addJob: jest.fn().mockResolvedValue(undefined) },
         },
+        { provide: LevelRewardService, useValue: { grantLevel: levelGrant } },
       ],
     }).compile();
     levelService = levelModule.get(LevelProgressService);
@@ -205,29 +224,20 @@ describe('progression ledgers after matches', () => {
             updateState: jest.fn(async (_u, patch) => ({ ...patch, seasonId: 1 })),
           },
         },
-        {
-          provide: PlayerRankService,
-          useValue: {
-            findCatalogByRank: jest.fn().mockResolvedValue({
-              rank: PlayerRankNo.SAQR,
-              rewardId: REWARD_ID,
-            }),
-          },
-        },
         { provide: RankProgressService, useValue: rankProgress },
         {
-          provide: GameDataService,
+          // MF5: the first-ever guarded rank-up item grant (inventory audit id = grant id).
+          provide: RankRewardService,
           useValue: {
-            getGameAndAssetFullDocs: jest.fn().mockResolvedValue([rewardBundle]),
+            grantRankUpItem: jest.fn(async () => {
+              await grantInventoryCredits([{ _id: RANK_GRANT_ID }]);
+              return {
+                grantId: RANK_GRANT_ID,
+                created: true,
+                item: { itemCode: 'NFR-013', status: 'granted' },
+              };
+            }),
           },
-        },
-        {
-          provide: GameDataTrxnService,
-          useValue: { grantInventoryCredits, createAuditOnlyMany: jest.fn() },
-        },
-        {
-          provide: QueueService,
-          useValue: { addJob: jest.fn().mockResolvedValue(undefined) },
         },
       ],
     }).compile();
@@ -371,7 +381,10 @@ describe('progression ledgers after matches', () => {
     };
 
     // Match 1 — XP still under the level target, rank XP does not promote.
-    playerLevel.findPlayerLevelFromXp.mockResolvedValue({ level: 1 });
+    playerLevel.findPlayerLevelFromXp.mockReturnValue({
+      level: 1,
+      levelTarget: 100,
+    });
     const noLevel = await levelService.applyLevelUpsFromUser({
       _id: USER_ID,
       totalXp: 10,
@@ -393,7 +406,10 @@ describe('progression ledgers after matches', () => {
     expect(achievementRows).toHaveLength(0);
 
     // Match 2 — level-up only.
-    playerLevel.findPlayerLevelFromXp.mockResolvedValue({ level: 2 });
+    playerLevel.findPlayerLevelFromXp.mockReturnValue({
+      level: 2,
+      levelTarget: 300,
+    });
     playerLevel.findByLevelNos.mockResolvedValue([
       { level: 2, rewardId: REWARD_ID },
     ]);
@@ -417,7 +433,7 @@ describe('progression ledgers after matches', () => {
     expect(Types.ObjectId.isValid(String(levelRows[0].gameDataTrnxId))).toBe(
       true,
     );
-    expect(grantInventoryCredits).toHaveBeenCalled();
+    expect(levelGrant).toHaveBeenCalledWith(USER_ID, 2, { lxpTotal: 120 });
 
     // Match 3 — full rank-up, mission completion, achievement tier.
     await rankService.applyToUser(USER_ID, 20, {
@@ -526,11 +542,14 @@ describe('progression ledgers after matches', () => {
       findPlayerLevelFromXp: jest.Mock;
       findByLevelNos: jest.Mock;
     };
-    playerLevel.findPlayerLevelFromXp.mockResolvedValue({ level: 2 });
+    playerLevel.findPlayerLevelFromXp.mockReturnValue({
+      level: 2,
+      levelTarget: 300,
+    });
     playerLevel.findByLevelNos.mockResolvedValue([
       { level: 2, rewardId: REWARD_ID },
     ]);
-    grantInventoryCredits.mockRejectedValueOnce(new Error('level grant down'));
+    levelGrant.mockRejectedValueOnce(new Error('level grant down'));
 
     await expect(
       levelService.applyLevelUpsFromUser({
@@ -541,16 +560,10 @@ describe('progression ledgers after matches', () => {
       }),
     ).rejects.toThrow('level grant down');
 
-    expect(levelRows).toHaveLength(1);
-    expect(levelRows[0]).toEqual(
-      expect.objectContaining({
-        userId: USER_ID,
-        prevLevel: 1,
-        currentLevel: 2,
-        acked: false,
-        gameDataTrnxId: expect.any(String),
-      }),
-    );
+    // M08: no row and no level claim before the grant, so a retry pays it.
+    expect(levelRows).toHaveLength(0);
+    const users = levelService['userService'] as { setLevelIfHigher: jest.Mock };
+    expect(users.setLevelIfHigher).not.toHaveBeenCalled();
 
     grantInventoryCredits.mockRejectedValueOnce(
       new Error('achievement grant down'),

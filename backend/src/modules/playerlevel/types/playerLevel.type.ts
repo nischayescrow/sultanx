@@ -2,6 +2,10 @@ import { Types } from 'mongoose';
 import { PlayerLevelStatus } from '../schemas/playerLevel.schema';
 import { LocalizedTextType } from '@/modules/localization/types/localized.type';
 import { AssetType } from '@/modules/assetData/schemas/assetData.schema';
+import type {
+  LevelRewardCategory,
+  LevelRewardRarity,
+} from '@/modules/config/keys/level-rewards.schema';
 
 export interface PlayerLevelDocType {
   id: string;
@@ -16,11 +20,30 @@ export interface PlayerLevelDocType {
 
 export interface AllPlayerLevelDoc {
   levelName: string;
+  /** Total LXP to reach this level (100 × N curve; L50 = 122,500). */
   requiredXp: number;
-  reward_type: AssetType;
+  /** Inventory type of the reward; null where the catalog has none yet. */
+  reward_type: AssetType | null;
+  /** Item ID of the reward (same as `item_id`). */
   reward_name?: string;
   reward_image_no?: number;
   quantity?: number;
 }
 
-export type AllLevelDocType = AllPlayerLevelDoc & { level: number };
+/** One row of `GET /playerlevel/findall` (M08: config `level_rewards` + curve). */
+export type AllLevelDocType = AllPlayerLevelDoc & {
+  level: number;
+  lxp_from_previous: number;
+  item_id: string;
+  /** True while the item is a `<PREFIX>-TBD-L<NN>` stand-in (Open Items #1/#2). */
+  placeholder: boolean;
+  category: LevelRewardCategory;
+  rarity: LevelRewardRarity;
+  set: number;
+  star: boolean;
+  anchor: boolean;
+  milestone: string | null;
+  /** RC paid on reaching this level (0 at L1). */
+  level_up_rc: number;
+  is_max_level: boolean;
+};

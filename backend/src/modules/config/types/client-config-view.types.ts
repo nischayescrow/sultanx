@@ -1,5 +1,6 @@
 import type { ConfigPayload } from '../keys/registry';
 import type { MaintenancePhase } from '../app-status';
+import type { PopupTargetKind } from '../keys/popups.schema';
 
 /**
  * Gates for the calling build (P8.2): the version policy evaluated for any
@@ -62,6 +63,24 @@ export interface ClientSeasonView {
   ends_at: string;
 }
 
+/** One live Lobby surfacing popup (LOB-01i), text in the requested language. */
+export interface ClientPopupView {
+  id: string;
+  target: { kind: PopupTargetKind; ref: string | null };
+  title: string;
+  body: string;
+  cta: string;
+  art: string | null;
+  /** 1 = highest. */
+  priority: number;
+  per_session: number;
+  cooldown_h: number;
+  per_day: number | null;
+  per_window: number | null;
+  /** Window end (exclusive). */
+  ends_at: string;
+}
+
 /** `GET /config/client` → `data`. */
 export interface ClientConfigView {
   fetch_interval_s: number;
@@ -85,4 +104,10 @@ export interface ClientConfigView {
   /** Season list in order; `current_season_id` is 0 before season 1. */
   seasons: { current_season_id: number; list: ClientSeasonView[] };
   economy: ConfigPayload<'economy'>;
+  /**
+   * Lobby popups live now for this platform and build, in priority order.
+   * Not filtered per Captain: `GET /lobby/popups` adds onboarding, Match-15,
+   * cooldown and caps (M05).
+   */
+  popups: { max_per_session: number; items: ClientPopupView[] };
 }

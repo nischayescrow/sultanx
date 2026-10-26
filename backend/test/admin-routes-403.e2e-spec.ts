@@ -7,6 +7,8 @@
  * M26a (shared roles 2026-10-22): staff with MARKETING 4, VIEWER 5 or
  * SUPPORT 7 get 403 on every AdminGuard route. LEAD 6 passes only the T35
  * config reads and the approve route (called with an unknown key, so 404).
+ * M07: the notification admin API (ADM-22…29) lets roles 4–6 in per its
+ * role matrix (NOTIF_ROUTE_ROLES); SUPPORT 7 still gets 403 everywhere.
  *
  * Run: npm run test:e2e -- --runInBand --testPathPatterns=admin-routes-403
  */
@@ -56,14 +58,58 @@ type RouteInfo = {
   roles: number[];
 };
 
-/** The only routes LEAD may pass (T35 reads + approve). */
+/** The only routes LEAD may pass (T35 reads + approve, the ADM-44 week list). */
 const LEAD_ROUTES = [
   'GET /config/admin',
   'GET /config/admin/:key',
   'GET /config/admin/:key/history',
   'GET /config/admin/:key/versions/:version',
   'POST /config/admin/:key/versions/:version/approve',
+  'GET /reward/admin/weeks',
 ];
+
+/** MARKETING 4, VIEWER 5, LEAD 6 (the notif read roles). */
+const NOTIF_READ = [4, 5, 6];
+
+/**
+ * M07 notification admin API: the shared roles 4–7 each route lets in
+ * (ADM-22…29 role matrix in notif-admin.controller). Routes not listed
+ * (pause, resume, reschedule, kill switch write) are ADMIN / LIVE_OPS only.
+ */
+const NOTIF_ROUTE_ROLES: Record<string, number[]> = {
+  'GET /v1/admin/notif/catalog': NOTIF_READ,
+  'GET /v1/admin/templates': NOTIF_READ,
+  'POST /v1/admin/templates': [4],
+  'POST /v1/admin/templates/:id/submit': [4],
+  'POST /v1/admin/templates/:id/approve': [6],
+  'POST /v1/admin/templates/:id/archive': [4],
+  'POST /v1/admin/notif/lint': NOTIF_READ,
+  'GET /v1/admin/campaigns': NOTIF_READ,
+  'GET /v1/admin/campaigns/running': NOTIF_READ,
+  'GET /v1/admin/campaigns/caps-preview': NOTIF_READ,
+  'GET /v1/admin/campaigns/:id': NOTIF_READ,
+  'POST /v1/admin/campaigns': [4],
+  'PATCH /v1/admin/campaigns/:id': [4],
+  'POST /v1/admin/campaigns/:id/submit': [4],
+  'POST /v1/admin/campaigns/:id/approve': [6],
+  'POST /v1/admin/campaigns/:id/request-changes': [6],
+  'POST /v1/admin/campaigns/:id/cancel': [4],
+  'GET /v1/admin/notif/schedule': NOTIF_READ,
+  'GET /v1/admin/test-devices': NOTIF_READ,
+  'POST /v1/admin/test-devices': [4],
+  'DELETE /v1/admin/test-devices/:id': [4],
+  'POST /v1/admin/test-send': [4],
+  'GET /v1/admin/segments': NOTIF_READ,
+  'GET /v1/admin/segments/:id/preview': NOTIF_READ,
+  'GET /v1/admin/killswitch': [5, 6],
+  'GET /v1/admin/notif/guardrails': NOTIF_READ,
+  'GET /v1/admin/analytics/campaign/:id': NOTIF_READ,
+  'GET /v1/admin/analytics/categories': NOTIF_READ,
+};
+
+/** The shared roles 4–7 a route lets in (ADMIN and roles 2–3 not counted). */
+const sharedRolesFor = (key: string): number[] =>
+  NOTIF_ROUTE_ROLES[key] ?? (LEAD_ROUTES.includes(key) ? [6] : []);
 
 /** A concrete URL for a route pattern; unknown ids so nothing is found. */
 const concrete = (path: string) =>
@@ -194,39 +240,45 @@ describe('Admin-only seed/reset/test routes (e2e)', () => {
       return req.set(h.authHeader(token));
     };
 
-    it('no route grants MARKETING, VIEWER or SUPPORT; only the T35 reads and approve grant LEAD', () => {
-      for (const r of guarded()) {
-        expect(r.roles.filter((role) => [4, 5, 7].includes(role))).toEqual([]);
-      }
+    const keyOf = (r: RouteInfo) => `${r.method} ${r.path}`;
+
+    it('roles 4–7 are granted only by the T35 LEAD routes and the M07 notif matrix', () => {
+      const shared = (roles: number[]) =>
+        roles.filter((role) => role >= 4).sort((a, b) => a - b);
       expect(
         guarded()
-          .filter((r) => r.roles.includes(6))
-          .map((r) => `${r.method} ${r.path}`)
+          .map((r) => `${keyOf(r)} [${shared(r.roles).join(',')}]`)
           .sort(),
-      ).toEqual([...LEAD_ROUTES].sort());
+      ).toEqual(
+        guarded()
+          .map(
+            (r) =>
+              `${keyOf(r)} [${shared(sharedRolesFor(keyOf(r))).join(',')}]`,
+          )
+          .sort(),
+      );
+      // No stale matrix rows: every listed route exists and is guarded.
+      const keys = new Set(guarded().map(keyOf));
+      expect(
+        [...LEAD_ROUTES, ...Object.keys(NOTIF_ROUTE_ROLES)].filter(
+          (k) => !keys.has(k),
+        ),
+      ).toEqual([]);
+      expect(guarded().filter((r) => r.roles.includes(7))).toEqual([]);
     });
 
-    it.each([4, 5, 7])(
-      'role %i gets 403 on every AdminGuard route',
+    it.each([4, 5, 6, 7])(
+      'role %i passes only its granted routes and gets 403 on every other AdminGuard route',
       async (role) => {
         for (const r of guarded()) {
           const res = await call(r, staff[role].accessToken);
-          if (res.status !== 403) {
-            throw new Error(`${r.method} ${r.path} → ${res.status}`);
+          const allowed = sharedRolesFor(keyOf(r)).includes(role);
+          if (allowed ? res.status === 403 : res.status !== 403) {
+            throw new Error(`${keyOf(r)} → ${res.status}`);
           }
         }
       },
       120000,
     );
-
-    it('LEAD gets 403 everywhere except the T35 reads and approve', async () => {
-      for (const r of guarded()) {
-        const res = await call(r, staff[6].accessToken);
-        const allowed = LEAD_ROUTES.includes(`${r.method} ${r.path}`);
-        if (allowed ? res.status === 403 : res.status !== 403) {
-          throw new Error(`${r.method} ${r.path} → ${res.status}`);
-        }
-      }
-    }, 120000);
   });
 });

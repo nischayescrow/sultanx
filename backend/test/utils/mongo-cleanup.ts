@@ -21,8 +21,13 @@ const USER_ID_COLLECTIONS = [
   'leaderboard',
   'account-deletion-requests',
   'inbox_messages',
+  'notif_device_tokens',
+  'notif_profiles',
+  'notif_send_log',
+  'notif_delivery_events',
   'daily_reward_claims',
   'lxp_boosts',
+  'reward_grants',
 ] as const;
 
 /** Friend requests may store either party as sender/receiver. */

@@ -5,6 +5,7 @@ import {
   IsNotEmpty,
   IsNumber,
   IsOptional,
+  IsString,
 } from 'class-validator';
 import { PartialType } from '@nestjs/mapped-types';
 import { Type } from 'class-transformer';
@@ -30,6 +31,18 @@ export class CreateLevelProgressDto {
   @IsOptional()
   @IsMongoId()
   gameDataTrnxId?: string | null;
+
+  @IsOptional()
+  @IsMongoId()
+  rewardGrantId?: string | null;
+
+  @IsOptional()
+  @IsString()
+  itemCode?: string | null;
+
+  @IsOptional()
+  @IsNumber()
+  rcGranted?: number | null;
 
   @IsOptional()
   @IsBoolean()

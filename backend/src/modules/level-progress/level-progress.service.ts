@@ -1,11 +1,4 @@
-import {
-  BadRequestException,
-  forwardRef,
-  Inject,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
-import { Types } from 'mongoose';
+import { forwardRef, Inject, Injectable } from '@nestjs/common';
 import { LevelProgressRepository } from './repositories/level-progress.repository';
 import {
   CreateLevelProgressDto,
@@ -17,14 +10,17 @@ import { UserDocument } from '../user/schemas/user.schema';
 import { PlayerlevelService } from '../playerlevel/playerlevel.service';
 import { GameDataService } from '../gameData/gameData.service';
 import { GameDataTrxnService } from '../game-data-transaction/game-data-transaction.service';
-import { GameDataTrxnCreatePayload } from '../game-data-transaction/dto/game-data-transaction.dto';
-import { GameDataSource } from '../gameData/schemas/gameData.schema';
-import { GameDataTrxnType } from '../game-data-transaction/schemas/game-data-transaction.schema';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
 import { LevelProgress } from './schemas/level-progress.schema';
 import { removeUndefined } from '@/utils/helperFunctions';
 import { QueueService } from '../queue/queue.service';
-import { JobName, QueueName } from '../queue/queue.constants';
+import {
+  LevelRewardService,
+  type LevelUpGrant,
+} from '../reward-grant/level-reward.service';
+import { RewardGrantItemStatus } from '../reward-grant/schemas/reward-grant.schema';
+import { LEVEL_CAP } from '../playerlevel/level-curve';
+import { AssetType } from '../assetData/schemas/assetData.schema';
 
 @Injectable()
 export class LevelProgressService {
@@ -36,6 +32,8 @@ export class LevelProgressService {
     private readonly gameDataService: GameDataService,
     private readonly gameDataTrxnService: GameDataTrxnService,
     private readonly queueService: QueueService,
+    @Inject(forwardRef(() => LevelRewardService))
+    private readonly levelRewards: LevelRewardService,
   ) {}
 
   /** Loads a document by Mongo _id (throws or returns per repo). */
@@ -91,20 +89,25 @@ export class LevelProgressService {
         return { data: [] };
       }
 
-      if (!findDoc.gameDataTrnxId) {
-        return { data: [] };
-      }
-
-      const findData = await this.gameDataTrxnService.findById(
-        String(findDoc.gameDataTrnxId),
-      );
-
       const data: Partial<LevelProgressPopUp> = {
         current_level: findDoc.currentLevel,
-        assetType: findData.assetType,
-        assetId: findData.assetId,
-        amt_text: `+${findData.quantity}`,
+        amt_text: '+1',
+        item_code: findDoc.itemCode ?? undefined,
+        rc: findDoc.rcGranted ?? undefined,
+        is_max_level: findDoc.currentLevel >= LEVEL_CAP,
       };
+
+      if (findDoc.gameDataTrnxId) {
+        const findData = await this.gameDataTrxnService.findById(
+          String(findDoc.gameDataTrnxId),
+        );
+        data.assetType = findData.assetType;
+        data.assetId = findData.assetId;
+        data.amt_text = `+${findData.quantity}`;
+      } else if (!findDoc.itemCode) {
+        // Legacy row without a grant: nothing to show.
+        return { data: [] };
+      }
 
       return { data: removeUndefined<Partial<LevelProgressPopUp>>(data) };
     } catch (error) {
@@ -180,10 +183,12 @@ export class LevelProgressService {
   }
 
   /**
-   * Level-up from an already-loaded user doc (post $inc wallet).
-   * Claims { level, levelTarget } with $set only — never writes totalXp.
-   * Builds levelPopUp synchronously and grants inventory in the request.
-   * Game-data-trxn rows are queued for audit only.
+   * Level-ups from an already-loaded user doc (after an LXP grant). The level
+   * comes from the 100 × N curve, capped at Level 50 (M08 B3). Each level
+   * reached pays `economy.level_up_rc` RC through the ledger and the level's
+   * item from `level_rewards` (B4), once per player and level (reward grant
+   * key), so concurrent or repeated calls pay once. Then { level,
+   * levelTarget, isMaxLevel } is claimed with $set only; never writes totalXp.
    */
   async applyLevelUpsFromUser(findUser: {
     _id: unknown;
@@ -194,189 +199,71 @@ export class LevelProgressService {
     user: UserDocument;
     levelPopUp: Partial<LevelProgressPopUp>;
   } | void> {
-    const t0 = performance.now();
-    const mark = (label: string, since: number) => {
-      const now = performance.now();
-      console.log(
-        `[applyLevelUps] ${label}: ${Math.round(now - since)}ms (total ${Math.round(now - t0)}ms)`,
-      );
-      return now;
-    };
-
-    if (
-      findUser.totalXp === undefined ||
-      findUser.levelTarget === undefined ||
-      findUser.level === undefined ||
-      findUser.totalXp < findUser.levelTarget
-    ) {
-      console.log(
-        `[applyLevelUps] early-return no-level-up total=${Math.round(performance.now() - t0)}ms xp=${findUser.totalXp} target=${findUser.levelTarget} level=${findUser.level}`,
-      );
+    if (findUser.totalXp === undefined || findUser.level === undefined) {
       return;
     }
 
-    let t = t0;
-    const currentLevel = findUser.level;
     const userId = String(findUser._id);
-    const findPlayerNewLevel = await this.pLevelService.findPlayerLevelFromXp(
-      findUser.totalXp,
-    );
-    t = mark('1.findPlayerLevelFromXp', t);
+    const currentLevel = findUser.level;
+    const reached = this.pLevelService.findPlayerLevelFromXp(findUser.totalXp);
+    if (reached.level <= currentLevel) {
+      return;
+    }
 
-    const levelArr = Array.from(
-      { length: findPlayerNewLevel.level - currentLevel },
-      (_, i) => i + currentLevel + 1,
-    );
-
-    if (levelArr.length < 1) {
-      console.log(
-        `[applyLevelUps] early-return empty-levelArr total=${Math.round(performance.now() - t0)}ms`,
+    const grants: LevelUpGrant[] = [];
+    for (let lvl = currentLevel + 1; lvl <= reached.level; lvl++) {
+      grants.push(
+        await this.levelRewards.grantLevel(userId, lvl, {
+          lxpTotal: findUser.totalXp,
+        }),
       );
-      return;
     }
-
-    const levelDocs = await this.pLevelService.findByLevelNos(levelArr);
-    t = mark(`2.findByLevelNos(n=${levelArr.length})`, t);
-
-    const levelByNo = new Map(levelDocs.map((lvl) => [lvl.level, lvl]));
-    const rewardIds = levelArr.map((lvl) => {
-      const doc = levelByNo.get(lvl);
-      if (!doc?.rewardId) {
-        throw new NotFoundException(`Level ${lvl} reward not found`);
-      }
-      return String(doc.rewardId);
-    });
-
-    const rewards = await this.gameDataService.getGameAndAssetFullDocs(
-      rewardIds,
-    );
-    t = mark(`3.getGameAndAssetFullDocs(n=${rewardIds.length})`, t);
-
-    const now = new Date();
-    const progressDocs: CreateLevelProgressDto[] = [];
-    const trxns: GameDataTrxnCreatePayload[] = [];
-    let levelPopUp: Partial<LevelProgressPopUp> | undefined;
-
-    for (let i = 0; i < levelArr.length; i++) {
-      const lvl = levelArr[i];
-      const getData = rewards[i];
-      const trxnId = new Types.ObjectId();
-
-      const payload: GameDataTrxnCreatePayload = {
-        _id: String(trxnId),
-        userId,
-        source: GameDataSource.REWARD_SYSTEM,
-        assetName: getData.assetData.assetName,
-        assetType: getData.assetData.assetType,
-        assetId: getData.assetData.assetId,
-        assetDescription:
-          getData.assetData.description !== null
-            ? getData.assetData.description
-            : undefined,
-        quantity: getData.gameData.quantity,
-        transactionType: GameDataTrxnType.CREDIT,
-        isConsumable: getData.gameData.isConsumable,
-        isTradable: getData.gameData.isTradable,
-        expiresAt: getData.gameData.expiresAt,
-      };
-
-      if (getData.assetData.currencyType !== undefined) {
-        payload.currencyType = getData.assetData.currencyType;
-      }
-
-      if (getData.assetData.rarity !== undefined) {
-        payload.rarity = getData.assetData.rarity;
-      }
-
-      trxns.push(payload);
-      progressDocs.push({
-        userId,
-        prevLevel: lvl - 1,
-        currentLevel: lvl,
-        changedAt: now,
-        gameDataTrnxId: String(trxnId),
-        acked: false,
-      });
-
-      levelPopUp = {
-        current_level: lvl,
-        assetType: getData.assetData.assetType,
-        assetId: getData.assetData.assetId,
-        amt_text: `+${getData.gameData.quantity}`,
-      };
-    }
-    t = mark('4.buildPayloads', t);
-
-    if (!levelPopUp) {
-      return;
-    }
-
-    const findPlayerNextLevel = await this.pLevelService.getPlayerLevelInfo(
-      findPlayerNewLevel.level + 1,
-    );
-    t = mark('5.getPlayerLevelInfo(next)', t);
 
     const user = await this.userService.setLevelIfHigher(
       userId,
-      findPlayerNewLevel.level,
-      findPlayerNextLevel.requiredXp,
+      reached.level,
+      reached.levelTarget,
     );
-    t = mark('6.setLevelIfHigher', t);
-
     if (!user) {
-      console.log(
-        `[applyLevelUps] early-return setLevelIfHigher-null total=${Math.round(performance.now() - t0)}ms`,
-      );
+      // Another call already claimed these levels (and wrote their rows).
       return;
     }
 
-    await Promise.all([
-      this.levelProgressRepo.createMany(progressDocs),
-      this.gameDataTrxnService.grantInventoryCredits(trxns),
-    ]);
-    t = mark('7.createMany+grantInventoryCredits', t);
-
-    await this.enqueueLevelRewardTrxns(userId, trxns);
-    mark('8.enqueueLevelRewardTrxns', t);
-    console.log(
-      `[applyLevelUps] DONE total=${Math.round(performance.now() - t0)}ms user=${userId} levels=${levelArr.join(',')} rewards=${trxns.length}`,
+    const now = new Date();
+    await this.levelProgressRepo.createMany(
+      grants.map((grant) => ({
+        userId,
+        prevLevel: grant.level - 1,
+        currentLevel: grant.level,
+        changedAt: now,
+        // The grant row id is the inventory audit row id (reward-grant).
+        gameDataTrnxId:
+          grant.item?.status === RewardGrantItemStatus.GRANTED
+            ? grant.grantId
+            : null,
+        rewardGrantId: grant.grantId,
+        itemCode: grant.item?.itemCode ?? null,
+        rcGranted: grant.rc?.granted ?? null,
+        acked: false,
+      })),
     );
+
+    const last = grants[grants.length - 1];
+    const levelPopUp: Partial<LevelProgressPopUp> = {
+      current_level: last.level,
+      assetType: last.item?.assetType
+        ? (last.item.assetType as AssetType)
+        : undefined,
+      assetId: last.item?.assetId ?? undefined,
+      amt_text: '+1',
+      item_code: last.item?.itemCode,
+      rc: last.rc?.granted ?? undefined,
+      is_max_level: reached.level >= LEVEL_CAP,
+    };
 
     return {
       user,
       levelPopUp: removeUndefined<Partial<LevelProgressPopUp>>(levelPopUp),
     };
-  }
-
-  /** Queues async work for inventory/audit processing. */
-  private async enqueueLevelRewardTrxns(
-    userId: string,
-    trxns: GameDataTrxnCreatePayload[],
-  ): Promise<void> {
-    if (!trxns.length) return;
-
-    const jobId = `level-rewards-${userId}-${trxns[0]?._id}-${trxns.length}`;
-
-    try {
-      await this.queueService.addJob(
-        QueueName.GAME_DATA_TRXN,
-        JobName.CREATE_ASSET_TRXNS,
-        { userId, trxns },
-        {
-          jobId,
-          attempts: 3,
-          backoff: { type: 'exponential', delay: 1000 },
-          removeOnComplete: 100,
-          removeOnFail: 50,
-        },
-      );
-    } catch (error) {
-      const msg = String((error as Error)?.message ?? error).toLowerCase();
-      if (msg.includes('already') || msg.includes('exists')) {
-        return;
-      }
-      console.error('enqueueLevelRewardTrxns failed, inserting audit trxns inline', error);
-      await this.gameDataTrxnService.createAuditOnlyMany(trxns);
-    }
   }
 }

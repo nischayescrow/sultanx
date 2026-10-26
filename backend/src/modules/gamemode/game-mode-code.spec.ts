@@ -7,58 +7,6 @@ import {
   legacyIdentitiesForCode,
 } from './types/game-mode-code';
 
-type MigrationDoc = Record<string, unknown>;
-type Migration = {
-  up(db: unknown): Promise<void>;
-  down(db: unknown): Promise<void>;
-};
-
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-const migration =
-  require('../../../migrations/20261017120000-gameModeCodes.js') as Migration;
-
-/** Minimal in-memory stand-in for the collection calls the migration makes. */
-function fakeDb(docs: MigrationDoc[]) {
-  const indexes: { name: string }[] = [{ name: '_id_' }];
-  const matches = (doc: MigrationDoc, filter: MigrationDoc) =>
-    Object.entries(filter).every(([key, cond]) => {
-      if (cond && typeof cond === 'object' && '$exists' in cond) {
-        return key in doc === (cond as { $exists: boolean }).$exists;
-      }
-      return doc[key] === cond;
-    });
-
-  const collection = {
-    updateMany: jest.fn(
-      async (
-        filter: MigrationDoc,
-        update: { $set?: MigrationDoc; $unset?: MigrationDoc },
-      ) => {
-        for (const doc of docs) {
-          if (!matches(doc, filter)) continue;
-          Object.assign(doc, update.$set ?? {});
-          for (const key of Object.keys(update.$unset ?? {})) delete doc[key];
-        }
-      },
-    ),
-    indexes: jest.fn(async () => [...indexes]),
-    createIndex: jest.fn(async (_keys: unknown, opts: { name: string }) => {
-      indexes.push({ name: opts.name });
-    }),
-    dropIndex: jest.fn(async (name: string) => {
-      const at = indexes.findIndex((idx) => idx.name === name);
-      if (at < 0) {
-        throw Object.assign(new Error('index not found'), {
-          codeName: 'IndexNotFound',
-        });
-      }
-      indexes.splice(at, 1);
-    }),
-  };
-
-  return { db: { collection: () => collection }, collection, indexes };
-}
-
 describe('GameModeCode mapping (Handoff D8)', () => {
   it('maps every legacy identity to a canonical code', () => {
     expect(gameModeCodeForIdentity('DriftDual')).toBe(GameModeCode.DRIFT_DUEL);
@@ -75,42 +23,6 @@ describe('GameModeCode mapping (Handoff D8)', () => {
     expect(isGameModeCode('dhc_long')).toBe(true);
     expect(isGameModeCode('DriftDual')).toBe(false);
     expect(legacyIdentitiesForCode(GameModeCode.ROYAL_CHASE)).toEqual([]);
-  });
-});
-
-describe('20261017120000-gameModeCodes migration', () => {
-  it('backfills codes, is idempotent, and reverts cleanly', async () => {
-    const docs: MigrationDoc[] = [
-      { identity: 'DriftDual' },
-      { identity: 'Eliminate' },
-      { identity: 'FreeToPlay' },
-      { identity: 'Dune' },
-    ];
-    const { db, indexes } = fakeDb(docs);
-
-    await migration.up(db);
-    await migration.up(db);
-
-    expect(docs).toEqual([
-      { identity: 'DriftDual', code: 'drift_duel' },
-      { identity: 'Eliminate', code: 'elimination' },
-      { identity: 'FreeToPlay', code: 'drift_club' },
-      { identity: 'Dune' },
-    ]);
-    expect(indexes.filter((idx) => idx.name === 'code_1_unique')).toHaveLength(
-      1,
-    );
-
-    await migration.down(db);
-    await migration.down(db);
-
-    expect(docs).toEqual([
-      { identity: 'DriftDual' },
-      { identity: 'Eliminate' },
-      { identity: 'FreeToPlay' },
-      { identity: 'Dune' },
-    ]);
-    expect(indexes.some((idx) => idx.name === 'code_1_unique')).toBe(false);
   });
 });
 

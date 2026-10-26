@@ -24,7 +24,7 @@ export class MatchPlayerDataController {
     private readonly matchPlayerDataService: MatchPlayerDataService,
   ) {}
 
-  /** Paginated match history for the caller (or optional playerId) by room type and game mode. */
+  /** Deprecated (M09): use GET /profile/history. Owner only: another player's id gets 403 HISTORY_OWNER_ONLY. */
   @Get('user')
   @HttpCode(HttpStatus.OK)
   findByUserId(
@@ -74,7 +74,7 @@ export class MatchPlayerDataController {
     );
   }
 
-  /** Aggregate win rate and (Eliminate) placement distribution for profile/stats UI. */
+  /** Deprecated (M09): use GET /profile/:playerId/stats. Same numbers (ranked matches). */
   @Get('user-stats')
   @HttpCode(HttpStatus.OK)
   getUserMatchStats(

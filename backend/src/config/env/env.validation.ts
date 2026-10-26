@@ -36,6 +36,11 @@ const EnvSchema = z.object({
   FIREBASE_PRIVATE_KEY: z
     .string()
     .min(1, 'Firebase project private key is required!'),
+  // 'true' sends real pushes through firebase-admin with the 3 vars above
+  // (M07); anything else uses the stub transport (logs only, sends nothing).
+  FCM_SEND_ENABLED: z.enum(['true', 'false']).optional().default('false'),
+  // 'off' stops the 15-minute push scheduler tick (campaigns, NT-008/031/033/034).
+  NOTIF_SCHEDULER: z.enum(['on', 'off']).optional().default('on'),
 
   // #Guest login: 'true' lets pre-P0 clients sign in with auth_id only (no guest secret).
   // Set 'false' once the minimum app version sends guest_secret.

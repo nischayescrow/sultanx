@@ -141,7 +141,11 @@ Example:
 
 Response: `{ "data": { "transactionId", "currency", "direction", "amount", "balanceBefore", "balanceAfter", "idempotentReplay" } }`. 400 bad body, 403 not ADMIN, 404 unknown player.
 
-### 2.5 Schema changes the admin forms must follow
+### 2.5 Plate auctions: close early / cancel (ADM-14)
+
+`POST /plate-auction/admin/:id/close` and `POST /plate-auction/admin/:id/cancel` (ADMIN, LIVE_OPS; audited). They run under the auction lock in the game: close grants the lease to a reserve-meeting leader and refunds every other escrowed bid; cancel refunds every escrowed bid. Refunds go through the ledger (source `refund`, key `plate-auction:refund:<bidId>`), so the admin never writes RG. Response: `{ "data": <auction> }`; 400 when the auction is not live (close) or already ended (cancel); 409 while a bid holds the lock.
+
+### 2.6 Schema changes the admin forms must follow
 
 | Key | Change |
 |---|---|
@@ -153,7 +157,7 @@ Response: `{ "data": { "transactionId", "currency", "direction", "amount", "bala
 
 Missing or blank `ar` is stored as `null`.
 
-### 2.6 Migration
+### 2.7 Migration
 
 `migrations/20261022065035-mf1ConfigLobbyMaintenance.js` adds one active version each to `lobby` (per-mode bot-fill = the old global value) and `maintenance` (`banner_lead_s: null`). Idempotent; `down` restores the old versions. Until it runs, the server reads an old-shape `lobby` in the new shape.
 

@@ -142,6 +142,7 @@ describe('PlayerInventoryService', () => {
     fetchFullDocsByMongoIds: jest.Mock;
     getParentAssetId: jest.Mock;
     isCompatible: jest.Mock;
+    findActiveByItemCodes: jest.Mock;
   };
   let carConfigService: {
     findByUserId: jest.Mock;
@@ -180,6 +181,7 @@ describe('PlayerInventoryService', () => {
     assetData = {
       fetchFullDocs: jest.fn().mockImplementation(mockFetchFullDocs),
       fetchFullDocsByMongoIds: jest.fn().mockResolvedValue(new Map()),
+      findActiveByItemCodes: jest.fn().mockResolvedValue([]),
       getParentAssetId: jest
         .fn()
         .mockImplementation(
@@ -835,6 +837,44 @@ describe('PlayerInventoryService', () => {
         defaultAsset(AssetType.HORN_SOUND, 1),
         defaultAsset(AssetType.CURRENCY, 0),
       ]);
+    });
+
+    it('grants and equips the starter frame + title over the default pick (M06, A4)', async () => {
+      assetData.findActiveByItemCodes.mockResolvedValue([
+        {
+          assetType: AssetType.NAME_FRAME,
+          assetId: 10,
+          metaData: { itemCode: 'NFR-S01', hidden: true },
+        },
+        {
+          assetType: AssetType.PLAYER_TITLE,
+          assetId: 46,
+          metaData: { itemCode: 'TTL-S01', hidden: true },
+        },
+      ]);
+
+      const payload = await service.createDefaultInvPayload(false);
+
+      expect(assetData.findActiveByItemCodes).toHaveBeenCalledWith(
+        expect.arrayContaining(['NFR-S01', 'TTL-S01']),
+      );
+      expect(payload.ownNameFrames).toEqual([
+        { assetId: 1, isNew: false },
+        { assetId: 10, isNew: false },
+      ]);
+      expect(payload.eqpNameFrame).toBe(10);
+      expect(payload.ownTitles).toEqual([
+        { assetId: 2, isNew: false },
+        { assetId: 46, isNew: false },
+      ]);
+      expect(payload.eqpTitle).toBe(46);
+    });
+
+    it('keeps the default pick when the starter rows are not in the catalog', async () => {
+      const payload = await service.createDefaultInvPayload(false);
+
+      expect(payload.eqpNameFrame).toBe(1);
+      expect(payload.eqpTitle).toBe(2);
     });
 
     it('routes each default asset to its owned array, sorted by assetId', async () => {
