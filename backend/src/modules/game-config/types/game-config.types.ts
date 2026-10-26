@@ -51,3 +51,20 @@ export interface DailyRewardWeekRow {
   day7: { item_id: string; name: string } | null;
   warning: string | null;
 }
+
+/** Game `GET /reward-grant/admin/achievement-stats` (ADM-46, MF5). */
+export type AchievementStats = {
+  players: number;
+  tier_rc: number;
+  achievements: {
+    id: string;
+    tiers: {
+      tier: number;
+      threshold: number;
+      title_id: string;
+      players: number;
+      pct: number;
+    }[];
+  }[];
+  missing_titles: string[];
+};
