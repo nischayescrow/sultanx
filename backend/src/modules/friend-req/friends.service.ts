@@ -288,7 +288,7 @@ export class FriendsService {
       throw this.error(
         409,
         FriendCode.BLOCKED_BY_YOU,
-        'You blocked this Captain. Unblock them in Settings first.',
+        'You blocked this Captain. Unblock them in Settings → Blocked Users to add them.',
       );
     }
 
@@ -340,7 +340,7 @@ export class FriendsService {
       throw this.error(
         409,
         FriendCode.PENDING_IN_FULL,
-        "This Captain can't take more requests right now.",
+        "This Captain can't take more requests right now. Try again later.",
       );
     }
 

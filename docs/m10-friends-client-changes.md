@@ -1,6 +1,6 @@
 # M10 Friends, Recent Players, Block/Report — client changes
 
-Backend branch `gdd-build`. Rules: GDD Friend System (FINAL, reviewed 2026-10-20) #1–31; Player Profile › Mini-Card Actions; Customer Support (report review). Boards: canvas 6 `Friends-Master` (SOC-09a…o, SOC-10a…c), canvas 7 `Set-Master` view `blocked` (SET-13), canvas 1 `Ftu-Master` view `recent` (FTU-11), Admin canvas `ADM-Players-Master` (ADM-18a/b). User decisions 2026-10-26: block works in the GDD direction only; a receiver with 50 incoming requests refuses new ones with a toast code; ADM-18 = queue + case + Dismiss (Suspend / Remove Username → M13 / M21).
+Backend branch `gdd-build`. Rules: GDD Friend System (FINAL, reviewed 2026-10-20) #1–35 (R32–35 toasts, GDD sync 2026-10-26); Player Profile › Mini-Card Actions; Customer Support (report review). Boards: canvas 6 `Friends-Master` (SOC-09a…o, SOC-10a…c), canvas 7 `Set-Master` view `blocked` (SET-13), canvas 1 `Ftu-Master` view `recent` (FTU-11), Admin canvas `ADM-Players-Master` (ADM-18a/b). User decisions 2026-10-26: block works in the GDD direction only; a receiver with 50 incoming requests refuses new ones with a toast code; ADM-18 = queue + case + Dismiss (Suspend / Remove Username → M13 / M21).
 
 All routes need the Bearer token. Every refusal is `{ "statusCode": number, "code": "string", "message": "string" }`: show the toast for `code` (table in §6), not `message`. Player IDs are the 10-digit `playerId`.
 
@@ -79,10 +79,10 @@ The legacy socket actions `friend:request:send` / `:accept` / `:reject` run the 
 | `ALREADY_FRIENDS` | 409 | button "Friends" |
 | `REQUEST_PENDING` | 409 | button "Pending" |
 | `FRIEND_CAP` | 409 | 09m "Friend list is full (200). Remove a friend to add more." · on Accept 09o "…Remove a friend to accept this request." |
-| `FRIEND_CAP_OTHER` | 409 | no board copy (open item) |
+| `FRIEND_CAP_OTHER` | 409 | R32 "This Captain's friend list is full." |
 | `PENDING_OUT_FULL` | 409 | 09n "You have 50 pending requests. Cancel one to send more." |
-| `PENDING_IN_FULL` | 409 | no board copy yet; temporary "This Captain can't take more requests right now." (open item for Ashish) |
-| `BLOCKED_BY_YOU` | 409 | no board copy (open item) |
+| `PENDING_IN_FULL` | 409 | R33 "This Captain can't take more requests right now. Try again later." |
+| `BLOCKED_BY_YOU` | 409 | R34 "You blocked this Captain. Unblock them in Settings → Blocked Users to add them." — the toast button opens SET-13 |
 | `REQUEST_NOT_FOUND` | 404 | request gone (expired / answered): refetch |
 | `FRIEND_REQUEST_FORBIDDEN` | 403 | — |
 | `NOT_FRIENDS` | 404 | refetch |
