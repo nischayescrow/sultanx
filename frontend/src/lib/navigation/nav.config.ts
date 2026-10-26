@@ -33,6 +33,7 @@ import {
   MdOutlineWarningAmber,
   MdTune,
   MdOutlineCampaign,
+  MdOutlineFlag,
 } from "react-icons/md";
 import { RiPoliceBadgeFill } from "react-icons/ri";
 import { TbCalendarEvent, TbLicense } from "react-icons/tb";
@@ -133,6 +134,8 @@ export const NAV_GROUPS: NavGroup[] = [
     icon: HiUsers,
     items: [
       { to: "/player-lookup", label: "Player Lookup", icon: MdOutlinePersonSearch, area: "players" },
+      // ADM-18: the game allows Support and Admin only (M10).
+      { to: "/reports", label: "Reports", icon: MdOutlineFlag, area: "players", roles: [StaffRole.SUPPORT] },
       { to: "/users", label: "Users", icon: HiUsers, area: "players" },
       { to: "/anti-cheat", label: "Anti-cheat Review", icon: MdOutlineGppMaybe, area: "players" },
       { to: "/custom-room", label: "Custom Rooms", icon: MdOutlineMeetingRoom, area: "players" },

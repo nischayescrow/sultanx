@@ -1,4 +1,5 @@
 import Alert from "@mui/material/Alert";
+import { Link } from "react-router-dom";
 import type { AchDefsConfig } from "../game-config.type";
 import type { ConfigFormProps } from "./ConfigKeyEditor";
 import { NumberField } from "./fields";
@@ -31,7 +32,12 @@ const notRising = (thresholds: number[]) =>
  * thresholds per achievement are config; titles, frames and the counting
  * rules change only in the GDD, so they are shown read-only.
  */
-const AchDefsForm = ({ value, onChange, disabled }: ConfigFormProps<AchDefsConfig>) => {
+const AchDefsForm = ({
+  value,
+  onChange,
+  disabled,
+  tierRc,
+}: ConfigFormProps<AchDefsConfig> & { tierRc: number | null }) => {
   const setThreshold = (row: number, tier: number, next: number) =>
     onChange({
       ...value,
@@ -59,7 +65,8 @@ const AchDefsForm = ({ value, onChange, disabled }: ConfigFormProps<AchDefsConfi
               {TIERS.map((t) => (
                 <th key={t} className="py-1 pr-4">{t}</th>
               ))}
-              <th className="py-1">Titles</th>
+              <th className="py-1 pr-4">Titles</th>
+              <th className="py-1">Royal frame</th>
             </tr>
           </thead>
           <tbody>
@@ -80,9 +87,10 @@ const AchDefsForm = ({ value, onChange, disabled }: ConfigFormProps<AchDefsConfi
                       onChange={(next) => setThreshold(row, tier, next ?? 1)} />
                   </td>
                 ))}
-                <td className="py-2 text-slate-500 whitespace-nowrap">
-                  {a.titles[0]}…{a.titles[a.titles.length - 1]}
+                <td className="py-2 pr-4 text-slate-500 whitespace-nowrap">
+                  {a.titles[0]}…{a.titles[a.titles.length - 1].replace(/^TTL-/, "")}
                 </td>
+                <td className="py-2 text-slate-500 whitespace-nowrap">Art pending</td>
               </tr>
             ))}
           </tbody>
@@ -94,14 +102,16 @@ const AchDefsForm = ({ value, onChange, disabled }: ConfigFormProps<AchDefsConfi
         </Alert>
       )}
       <p className="text-sm text-slate-500">
-        Drift Club thresholds (ACH-005/006/007) are set from soft-launch data. Lowering a
-        threshold grants the tier to players already past it at their next update; tiers already
-        earned stay earned.
+        Drift Club thresholds (ACH-005/006/007) are set from soft-launch data. Royal frame: each
+        Royal title&apos;s own animated frame, same slot and Title category; Smit supplies the art.
       </p>
 
       <div className="text-sm flex flex-col gap-1">
         <p className="font-semibold">Rules · read-only</p>
-        <span>Reward per tier: 1 Player Title + achievement tier RC (Economy values, ADM-42)</span>
+        <span>
+          Reward per tier: 1 Player Title + achievement tier RC ({tierRc ?? "—"} RC ·{" "}
+          <Link className="text-blue-700 underline" to="/economy">Economy values</Link>)
+        </span>
         <span>
           Title frames: Bronze–Platinum shared tier plates (bronze, silver, gold, amethyst) ·
           Royal: its own animated frame

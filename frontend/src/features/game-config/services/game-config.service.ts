@@ -65,3 +65,17 @@ export const fetchProsperityNextSeasonStart = () =>
 /** ADM-44: the weeks from the current one (server clock) and where their items come from. */
 export const fetchDailyRewardWeeks = (count = 12) =>
   api.get<{ data: DailyWeekRow[] }>(`/admin/game-config/daily-reward/weeks?count=${count}`);
+
+/** ADM-46 live panel + checks (game achievement stats, MF5). */
+export type AchievementStats = {
+  players: number;
+  tier_rc: number;
+  achievements: {
+    id: string;
+    tiers: { tier: number; threshold: number; title_id: string; players: number; pct: number }[];
+  }[];
+  missing_titles: string[];
+};
+
+export const fetchAchievementStats = () =>
+  api.get<{ data: AchievementStats }>(`/admin/game-config/achievements/stats`);

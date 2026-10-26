@@ -104,6 +104,13 @@ export class GameConfigController {
     return this.gameConfig.dailyRewardWeeks(weeks, callOf(req));
   }
 
+  /** ADM-46: players per achievement tier, tier RC, titles missing from the catalog. */
+  @Get('achievements/stats')
+  @HttpCode(HttpStatus.OK)
+  achievementStats(@Req() req: Request) {
+    return this.gameConfig.achievementStats(callOf(req));
+  }
+
   @Get(':key')
   @HttpCode(HttpStatus.OK)
   getKey(@Req() req: Request, @Param('key') key: string) {

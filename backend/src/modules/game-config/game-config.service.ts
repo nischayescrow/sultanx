@@ -4,6 +4,7 @@ import { UserService } from '@/modules/user/user.service';
 import type {
   ConfigKeySummary,
   ConfigVersionView,
+  AchievementStats,
   DailyRewardWeekRow,
   GameClientConfig,
 } from './types/game-config.types';
@@ -175,6 +176,14 @@ export class GameConfigService {
   async dailyRewardWeeks(count: number, call: StaffCall) {
     return this.game.get<{ data: DailyRewardWeekRow[] }>(
       `/reward/admin/weeks?count=${count}`,
+      call.authorization,
+    );
+  }
+
+  /** ADM-46 live panel + checks (game `/reward-grant/admin/achievement-stats`). */
+  async achievementStats(call: StaffCall) {
+    return this.game.get<{ data: AchievementStats }>(
+      '/reward-grant/admin/achievement-stats',
       call.authorization,
     );
   }

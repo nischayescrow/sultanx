@@ -1,0 +1,316 @@
+import { useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
+import Alert from "@mui/material/Alert";
+import Button from "@mui/material/Button";
+import Chip from "@mui/material/Chip";
+import MenuItem from "@mui/material/MenuItem";
+import Paper from "@mui/material/Paper";
+import TextField from "@mui/material/TextField";
+import { DataGrid, type GridColDef } from "@mui/x-data-grid";
+import toast from "react-hot-toast";
+import { PaginationOption } from "../components/common/Constants";
+import {
+  apiError,
+  formatPushDate,
+} from "../features/push-notification/push-notification.type";
+import {
+  dismissReportCase,
+  fetchReportCase,
+  fetchReportCases,
+} from "../features/report/services/report.service";
+import {
+  ageOf,
+  caseLabel,
+  REASON_LABELS,
+  SURFACE_LABELS,
+  type ReportCaseDetail,
+  type ReportCaseRow,
+  type ReportReason,
+} from "../features/report/report.type";
+
+const REASON_FILTERS: { value: "" | ReportReason; label: string }[] = [
+  { value: "", label: "All" },
+  { value: "harassment", label: REASON_LABELS.harassment },
+  { value: "offensive_profile", label: REASON_LABELS.offensive_profile },
+  { value: "cheating", label: REASON_LABELS.cheating },
+];
+
+const playerName = (p: { username: string | null; player_id: string | null }) =>
+  p.username ?? p.player_id ?? "Deleted account";
+
+/**
+ * ADM-18a Reports and ADM-18b Report case (Admin canvas, Players &
+ * Moderation): the three fixed reasons from profiles, chat and Crews, human
+ * review only, no auto-ban (Friend System R26–R29). The case opens on the
+ * same page (`?case=<id>`). Decisions: Dismiss now; Remove Username (M21) and
+ * Suspend (M13) wait for their modules (user, 2026-10-26).
+ */
+const Reports = () => {
+  const [params, setParams] = useSearchParams();
+  const caseId = params.get("case");
+  return caseId ? (
+    <ReportCase caseId={caseId} onBack={() => setParams({})} />
+  ) : (
+    <ReportQueue onOpen={(id) => setParams({ case: id })} />
+  );
+};
+
+const ReportQueue = ({ onOpen }: { onOpen: (id: string) => void }) => {
+  const [rows, setRows] = useState<ReportCaseRow[]>([]);
+  const [total, setTotal] = useState(0);
+  const [reason, setReason] = useState<"" | ReportReason>("");
+  const [status, setStatus] = useState("open");
+  const [paginationModel, setPaginationModel] = useState({ page: 0, pageSize: 25 });
+  const query = `${reason}|${status}|${paginationModel.page}|${paginationModel.pageSize}`;
+  const [loadedQuery, setLoadedQuery] = useState("");
+  const loading = loadedQuery !== query;
+
+  useEffect(() => {
+    let live = true;
+    fetchReportCases({
+      status: status || undefined,
+      reason: reason || undefined,
+      page: paginationModel.page + 1,
+      limit: paginationModel.pageSize,
+    })
+      .then((res) => {
+        if (!live) return;
+        setRows(res.data.data ?? []);
+        setTotal(res.data.total ?? 0);
+      })
+      .catch((error) => live && toast.error(apiError(error)))
+      .finally(() => live && setLoadedQuery(query));
+    return () => {
+      live = false;
+    };
+  }, [query, reason, status, paginationModel.page, paginationModel.pageSize]);
+
+  const columns: GridColDef<ReportCaseRow>[] = [
+    {
+      field: "case_id", headerName: "Case", width: 140, sortable: false,
+      renderCell: (p) => (
+        <Button size="small" onClick={() => onOpen(p.row.case_id)}>{caseLabel(p.row.case_id)}</Button>
+      ),
+    },
+    { field: "reason", headerName: "Reason", width: 240, valueGetter: (_v, row) => REASON_LABELS[row.reason] },
+    {
+      field: "reported", headerName: "Reported", flex: 1, minWidth: 200,
+      valueGetter: (_v, row) => `${playerName(row.reported)} · ${row.reported.player_id ?? "—"}`,
+    },
+    { field: "reports", headerName: "Reports", width: 100, align: "right", headerAlign: "right" },
+    {
+      field: "surfaces", headerName: "From", flex: 1, minWidth: 200, sortable: false,
+      valueGetter: (_v, row) => row.surfaces.map((s) => SURFACE_LABELS[s] ?? s).join(", "),
+    },
+    { field: "oldest_at", headerName: "Oldest", width: 110, valueGetter: (_v, row) => ageOf(row.oldest_at) },
+    {
+      field: "status", headerName: "Status", width: 120,
+      renderCell: (p) => (
+        <Chip size="small" label={p.row.status} color={p.row.status === "open" ? "warning" : "default"} />
+      ),
+    },
+  ];
+
+  return (
+    <div className="flex-1 flex flex-col p-6 gap-4">
+      <div className="p-4 rounded-sm" style={{ boxShadow: "1px 1px 1px 2px rgba(0,0,0,0.1)" }}>
+        <p className="text-sm text-slate-500">Players · Reports</p>
+        <p className="text-xl font-bold">Reports</p>
+        <p>Three fixed reasons, from profiles, chat and Crews. Human review only; no auto-ban.</p>
+      </div>
+      <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Reason">
+        {REASON_FILTERS.map((r) => (
+          <Chip
+            key={r.label}
+            label={r.label}
+            color={reason === r.value ? "primary" : "default"}
+            variant={reason === r.value ? "filled" : "outlined"}
+            onClick={() => {
+              setReason(r.value);
+              setPaginationModel((m) => ({ ...m, page: 0 }));
+            }}
+          />
+        ))}
+        <TextField select size="small" label="Status" value={status} sx={{ minWidth: 150, ml: "auto" }}
+          onChange={(e) => {
+            setStatus(e.target.value);
+            setPaginationModel((m) => ({ ...m, page: 0 }));
+          }}>
+          <MenuItem value="">All</MenuItem>
+          <MenuItem value="open">open</MenuItem>
+          <MenuItem value="dismissed">dismissed</MenuItem>
+        </TextField>
+      </div>
+      <Paper sx={{ height: 560 }}>
+        <DataGrid rows={rows} columns={columns} loading={loading} rowCount={total}
+          getRowId={(row) => row.case_id}
+          paginationMode="server" paginationModel={paginationModel}
+          onPaginationModelChange={setPaginationModel} pageSizeOptions={PaginationOption}
+          disableRowSelectionOnClick />
+      </Paper>
+      <Alert severity="info">
+        Chat text is kept 7–14 days server-side for report review only. Voice is not recorded.
+        Reports also feed anti-cheat layer 5.
+      </Alert>
+    </div>
+  );
+};
+
+const OUTCOMES = [
+  { key: "dismiss", title: "Dismiss", sub: "No action.", ready: true },
+  {
+    key: "rename",
+    title: "Remove Username or Crew name",
+    sub: "For Offensive Username/Profile. The player gets one free Rename Card. (With M21)",
+    ready: false,
+  },
+  {
+    key: "suspend",
+    title: "Suspend",
+    sub: "Suspension Screen at launch with reason and duration; one appeal. (With M13)",
+    ready: false,
+  },
+];
+
+const ReportCase = ({ caseId, onBack }: { caseId: string; onBack: () => void }) => {
+  const [kase, setKase] = useState<ReportCaseDetail | null>(null);
+  const [loadedId, setLoadedId] = useState("");
+  const loading = loadedId !== caseId;
+  const [note, setNote] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    let live = true;
+    fetchReportCase(caseId)
+      .then((res) => live && setKase(res.data.data))
+      .catch((error) => {
+        if (!live) return;
+        setKase(null);
+        toast.error(apiError(error));
+      })
+      .finally(() => live && setLoadedId(caseId));
+    return () => {
+      live = false;
+    };
+  }, [caseId]);
+
+  const apply = async () => {
+    setSaving(true);
+    try {
+      const res = await dismissReportCase(caseId, note);
+      setKase(res.data.data);
+      toast.success("Case dismissed");
+    } catch (error) {
+      toast.error(apiError(error));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (loading) return <div className="p-6">Loading…</div>;
+  if (!kase) {
+    return (
+      <div className="p-6 flex flex-col gap-3 items-start">
+        <Alert severity="warning">Report case not found.</Alert>
+        <Button onClick={onBack}>Back to Reports</Button>
+      </div>
+    );
+  }
+
+  const open = kase.status === "open";
+  return (
+    <div className="flex-1 flex flex-col p-6 gap-4">
+      <div className="p-4 rounded-sm" style={{ boxShadow: "1px 1px 1px 2px rgba(0,0,0,0.1)" }}>
+        <button type="button" className="text-sm text-blue-700 hover:underline" onClick={onBack}>
+          Players · Reports
+        </button>
+        <p className="text-xl font-bold">
+          {caseLabel(kase.case_id)} · {REASON_LABELS[kase.reason]}
+        </p>
+        <p>
+          Reported player {playerName(kase.reported)} · Player ID {kase.reported.player_id ?? "—"} ·{" "}
+          {kase.reports.length} reports
+        </p>
+      </div>
+      <div className="flex flex-col lg:flex-row gap-4 items-start">
+        <div className="flex-1 min-w-0 flex flex-col gap-4 w-full">
+          <Paper className="p-4 flex flex-col gap-2">
+            <div className="flex items-center">
+              <span className="font-semibold">Evidence · chat</span>
+              <span className="ml-auto text-sm text-slate-500">Kept 7–14 days</span>
+            </div>
+            <p className="text-sm text-slate-500">
+              No chat evidence yet: reported messages are attached once chat arrives (M11).
+            </p>
+          </Paper>
+          <Paper className="p-4 flex flex-col gap-2">
+            <span className="font-semibold">Reports</span>
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="text-left text-slate-500">
+                  <th className="py-1">Reporter</th>
+                  <th className="py-1">Where</th>
+                  <th className="py-1">When</th>
+                </tr>
+              </thead>
+              <tbody>
+                {kase.reports.map((r, i) => (
+                  <tr key={i} className="border-t border-slate-100">
+                    <td className="py-1 font-semibold">
+                      {playerName(r.reporter)} · {r.reporter.player_id ?? "—"}
+                    </td>
+                    <td className="py-1">{SURFACE_LABELS[r.surface] ?? r.surface}</td>
+                    <td className="py-1">{formatPushDate(r.created_at)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </Paper>
+        </div>
+        <div className="w-full lg:w-[380px] flex flex-col gap-4">
+          <Paper className="p-4 flex flex-col gap-3">
+            <span className="font-semibold">Decision</span>
+            {OUTCOMES.map((o) => (
+              <button
+                key={o.key}
+                type="button"
+                disabled={!o.ready || !open}
+                aria-pressed={o.key === "dismiss" && open}
+                className={`text-left rounded-md border p-3 flex flex-col gap-1 ${
+                  o.key === "dismiss" && open ? "border-blue-600 bg-blue-50" : "border-slate-200"
+                } ${!o.ready ? "opacity-50 cursor-not-allowed" : ""}`}
+              >
+                <span className="font-semibold">{o.title}</span>
+                <span className="text-sm text-slate-500">{o.sub}</span>
+              </button>
+            ))}
+            <TextField select size="small" label="Suspension length" value="" disabled>
+              <MenuItem value="">[DURATION]</MenuItem>
+            </TextField>
+            <TextField label="Note" multiline rows={3} value={open ? note : kase.note ?? ""}
+              disabled={!open} inputProps={{ maxLength: 1000 }}
+              onChange={(e) => setNote(e.target.value)} />
+            {open ? (
+              <Button variant="contained" sx={{ alignSelf: "flex-start" }} disabled={saving} onClick={apply}>
+                Apply decision
+              </Button>
+            ) : (
+              <Alert severity="success">
+                Dismissed {formatPushDate(kase.reviewed_at)}.
+              </Alert>
+            )}
+          </Paper>
+          <Paper className="p-4 flex flex-col gap-1" variant="outlined">
+            <span className="font-semibold">Not in the GDD</span>
+            <p className="text-sm text-slate-500">
+              Suspension lengths, a warning action, case states, and whether reporters hear the
+              outcome.
+            </p>
+          </Paper>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export default Reports;
