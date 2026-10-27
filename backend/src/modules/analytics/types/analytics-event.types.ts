@@ -75,12 +75,38 @@ export interface LevelUpEvent {
   };
 }
 
+/**
+ * EV-002 `match_end` with the server's settled values (G01). The client
+ * still sends its own copy with the device-only params (mmr_gap,
+ * fps_bucket, desync_flag), which the server does not know.
+ */
+export interface MatchEndEvent {
+  name: 'match_end';
+  userId: string;
+  params: {
+    mode: string;
+    room_type: 'matchmaking' | 'custom' | 'solo';
+    /** win / loss / draw (Duel), pos_1…pos_5 (Elimination), quit / dc, or done (Training, Drift Club). */
+    result: string;
+    position: number;
+    drift_pts: number;
+    longest_drift_s: number;
+    peak_speed_kmh: number;
+    rank_xp_delta: number;
+    rc_earned: number;
+    duration_s: number;
+    streak: number;
+    first_of_day: boolean;
+  };
+}
+
 export type ServerAnalyticsEvent =
   | DailyBonusClaimEvent
   | RcDailyAlertEvent
   | AchievementUnlockEvent
   | MissionEvent
-  | LevelUpEvent;
+  | LevelUpEvent
+  | MatchEndEvent;
 
 export type ServerAnalyticsSink = (
   event: ServerAnalyticsEvent & { at: string },

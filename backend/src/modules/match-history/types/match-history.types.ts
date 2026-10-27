@@ -14,6 +14,7 @@ export interface MatchHistoryPayload {
   status?: MatchStatus;
   startedAt: Date;
   endedAt?: Date;
+  scoreboard?: MatchLobbyScoreboardRow[];
 }
 
 export type MatchLobbyScoreboardRow = Pick<

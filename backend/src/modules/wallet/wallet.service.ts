@@ -438,6 +438,11 @@ export class WalletService {
     };
   }
 
+  /** Base units counted toward a daily cap today (Riyadh day), e.g. `training_lxp`. */
+  async dailyCounter(capKey: string, userId: string): Promise<number> {
+    return this.counterRepo.read(capKey, userId, this.clock.dayKey());
+  }
+
   /** Refreshes caches and applies level-ups after grants made in the caller's transaction. */
   async afterGrantCommit(userId: string, assets: LedgerAsset[]): Promise<void> {
     if (assets.some((a) => PROJECTED.has(a))) {

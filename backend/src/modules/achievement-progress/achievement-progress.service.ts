@@ -274,13 +274,11 @@ export class AchievementProgressService {
           const familyModeId = String(family.gameMode);
           if (modeIdToIdentity.get(familyModeId) !== modeIdentity) continue;
 
-          const taskProgress =
-            progress.tasks?.[taskKey] ??
-            ({
-              value: 0,
-              unlockedTiers: [],
-              unlockedAt: {},
-            } as AchievementTaskProgress);
+          const taskProgress = progress.tasks?.[taskKey] ?? {
+            value: 0,
+            unlockedTiers: [],
+            unlockedAt: {},
+          };
 
           const value = taskProgress.value ?? 0;
           const unlocked = new Set(taskProgress.unlockedTiers ?? []);
@@ -762,6 +760,62 @@ export class AchievementProgressService {
   }
 
   /** Applies a partial update and returns the saved document. */
+  /**
+   * Server settlement (G01): counts one match toward the lifetime totals of
+   * the `ach_defs` achievements and returns each touched counter's value
+   * after the match. Tier rewards come from `AchievementRewardService`
+   * (MF5), not from the legacy catalog. The caller applies the counting
+   * scope (Achievements R3/R6: Auto Rooms + public Drift Club only).
+   */
+  async recordServerMatch(
+    userId: string,
+    match: {
+      mode: 'drift_duel' | 'elimination';
+      won: boolean;
+      draw: boolean;
+      position: number | null;
+    },
+  ): Promise<Partial<Record<AchievementTaskKey, number>>> {
+    const before = (await this.findByUserId(userId)).data;
+    const prevStreak =
+      before?.tasks?.[AchievementTaskKey.WIN_IN_ROW]?.value ?? 0;
+    const updates: (TaskProgressUpdate | null)[] = [];
+    if (match.mode === 'drift_duel') {
+      if (match.won) updates.push(await this.updateWinDuels());
+      // ACH-002 Win in a row: a draw keeps the run (Rank Algorithm #28).
+      if (!match.draw) {
+        updates.push(await this.updateWinInRow(match.won, prevStreak));
+      }
+    } else {
+      if (match.won) updates.push(await this.updateWinElimination());
+      // ACH-004 Finish top 2 (a draw places everyone 1st).
+      if (match.position !== null && match.position <= 2) {
+        updates.push(await this.updateStayTop2());
+      }
+    }
+    const applied = updates.filter((u): u is TaskProgressUpdate => !!u);
+    if (applied.length === 0) return {};
+
+    let prev = await this.achmtProgressRepo.findOneAndUpdateByUserId(
+      userId,
+      this.buildMongoUpdate(applied),
+    );
+    if (!prev) {
+      await this.createUserAchievements(userId);
+      prev = await this.achmtProgressRepo.findOneAndUpdateByUserId(
+        userId,
+        this.buildMongoUpdate(applied),
+      );
+    }
+    await this.invalidateUserCache(userId);
+    const out: Partial<Record<AchievementTaskKey, number>> = {};
+    for (const u of applied) {
+      const beforeValue = prev?.tasks?.[u.taskKey]?.value ?? 0;
+      out[u.taskKey] = this.computeNewValue(beforeValue, u);
+    }
+    return out;
+  }
+
   async updateAchievement(
     matchData: MatchPlayerDataDocument,
     opts?: {

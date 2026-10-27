@@ -1,5 +1,6 @@
 import { forwardRef, Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
+import { BotModule } from '@/modules/bot/bot.module';
 import { ClockModule } from '@/modules/clock/clock.module';
 import { RemoteConfigModule } from '@/modules/config/config.module';
 import { GamemodeModule } from '@/modules/gamemode/gamemode.module';
@@ -22,6 +23,7 @@ import { Match, MatchSchema } from './schemas/match.schema';
 @Module({
   imports: [
     MongooseModule.forFeature([{ name: Match.name, schema: MatchSchema }]),
+    BotModule,
     ClockModule,
     RemoteConfigModule,
     GamemodeModule,
@@ -41,6 +43,12 @@ import { Match, MatchSchema } from './schemas/match.schema';
     MatchDeadlineScheduler,
     MatchRepository,
   ],
-  exports: [MatchService, MatchTicketGuard, TicketService],
+  exports: [
+    MatchService,
+    MatchTicketGuard,
+    TicketService,
+    MatchRepository,
+    MatchRosterService,
+  ],
 })
 export class MatchModule {}

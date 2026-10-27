@@ -169,11 +169,12 @@ export class RankProgressionService {
   }
 
   /**
-   * Rank-up items for new seasonal peak full promotes, granted on the first
-   * promotion ever to that rank only (Rank Rewards R1, MF5 guard: a re-climb
-   * in a later season gets no second item), then the rank-progress audits.
-   * Promotion RC (R3) is not paid here: the settle trigger is G01 (paused),
-   * which calls `RankRewardService.onFullRankPromotion`.
+   * Full-rank promotion rewards for new seasonal peak promotes (G01 wiring of
+   * `RankRewardService.onFullRankPromotion`): `economy.rank_promotion_rc` RC
+   * once per (player, season, rank), every season (Rank Rewards R3), plus
+   * the rank-up item on the first promotion ever to that rank only (R1, MF5
+   * guard: a re-climb in a later season gets no second item); then the
+   * rank-progress audits. Both grants are idempotent by key.
    * Returns the ranks whose item was granted (or recorded for the catalog
    * backfill) by this apply.
    */
@@ -194,10 +195,11 @@ export class RankProgressionService {
     const granted: PlayerRankNo[] = [];
 
     for (const promote of promotes) {
-      const item = await this.rankRewards.grantRankUpItem(
+      const { item } = await this.rankRewards.onFullRankPromotion(
         userId,
+        seasonId,
         promote.toRank,
-        { seasonId, matchId },
+        { matchId },
       );
       const status = item.item?.status;
       if (

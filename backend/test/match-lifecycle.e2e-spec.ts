@@ -140,9 +140,12 @@ describe('Match ticket + lifecycle (e2e)', () => {
     expect(live.body.data.roster).toHaveLength(2);
     expect(live.body.data.roster[0]).toMatchObject({ slot: 0 });
     expect(live.body.data.roster[0].ai).toBeUndefined();
+    // T16: the AI slot is a leased bot shown at the human's rank (RA #30).
     expect(live.body.data.roster[1]).toMatchObject({
       slot: 1,
-      ai: { profile: 'default' },
+      player_id: 'BOT1',
+      rank: { rank: 'salik' },
+      ai: { profile: 'salik' },
     });
 
     at(31 * SEC);
@@ -252,6 +255,26 @@ describe('Match ticket + lifecycle (e2e)', () => {
     ]);
     const late = await finish(b, tb, 'finished');
     expect(late.body.data.exit).toBe('disconnected');
+  });
+
+  it('the rival quit: an early finished stays finished (the match is over), a bot keeps racing', async () => {
+    const [a, b] = [h.newUser(), h.newUser()];
+    const fusion = newFusionSession();
+    const ta = await ticket(a, { fusion_session: fusion });
+    const tb = await ticket(b, { fusion_session: fusion });
+    await start(a, ta);
+    at(40 * SEC);
+    expect((await finish(b, tb, 'quit')).body.data.exit).toBe('quit');
+    at(45 * SEC);
+    expect((await finish(a, ta, 'finished')).body.data.exit).toBe('finished');
+
+    const c = h.newUser();
+    at(10 * 60 * SEC);
+    const tc = await ticket(c);
+    at(10 * 60 * SEC + 30 * SEC);
+    expect((await start(c, tc, 1)).body.data.status).toBe('live');
+    at(10 * 60 * SEC + 60 * SEC);
+    expect((await finish(c, tc, 'finished')).body.data.exit).toBe('quit');
   });
 
   it('both finish at the end → finished and the match ends', async () => {

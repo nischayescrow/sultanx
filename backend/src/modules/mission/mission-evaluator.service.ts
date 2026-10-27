@@ -74,10 +74,15 @@ export class MissionEvaluatorService {
         return { missionPopUp: [] };
       }
       const isWin =
-        input.dnfReason === DoNotFinishReason.NONE && input.position === 1;
+        input.dnfReason === DoNotFinishReason.NONE &&
+        input.position === 1 &&
+        !input.isDraw;
       const playMinutes = Math.max(
         0,
-        Math.floor((input.finishTimeSec ?? 0) / 60),
+        Math.floor(
+          ((input.serverSettle ? input.playSeconds : input.finishTimeSec) ??
+            0) / 60,
+        ),
       );
 
       const activeForMode = catalog.filter(
@@ -111,6 +116,9 @@ export class MissionEvaluatorService {
           count: item.count ?? 0,
           stateCount: item.stateCount ?? 0,
           isWin,
+          ...(input.serverSettle
+            ? { mode, isTop2: input.isTop2, isDraw: input.isDraw }
+            : {}),
           playMinutes,
           driftScore: input.driftScore ?? 0,
           topSpeed: input.topSpeed ?? 0,
