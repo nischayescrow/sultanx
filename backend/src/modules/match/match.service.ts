@@ -647,20 +647,24 @@ export class MatchService implements OnModuleInit {
       if (match.status === MatchStatus.CANCELLED)
         return done(ParticipantExit.QUIT);
 
+      const othersActive = match.participants.some(
+        (p) => p.ticketId !== me.ticketId && p.exit === null,
+      );
       let exit =
         body.exit === 'finished'
           ? ParticipantExit.FINISHED
           : ParticipantExit.QUIT;
+      // Leaving before the end is a quit while a rival is still racing; when
+      // every human rival has already left and no bot races, the match is over
+      // for this player (Drift Duel R14: the opponent wins).
       if (
         exit === ParticipantExit.FINISHED &&
         match.endsAt &&
-        now.getTime() < match.endsAt.getTime() - FINISH_EARLY_SLACK_MS
+        now.getTime() < match.endsAt.getTime() - FINISH_EARLY_SLACK_MS &&
+        (othersActive || (match.bots ?? []).length > 0)
       ) {
         exit = ParticipantExit.QUIT;
       }
-      const othersActive = match.participants.some(
-        (p) => p.ticketId !== me.ticketId && p.exit === null,
-      );
       const updated = await this.repo.casUpdate(
         match._id,
         match.rev,

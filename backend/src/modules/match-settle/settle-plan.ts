@@ -180,6 +180,12 @@ export function planMatch(
       positions.set(p.slot, outcome === 'loss' ? 2 : 1);
     }
     draw = participants.length > 0 && participants.every((p) => p.draw);
+    // A bot's standing is the other side of the human's result.
+    const human = participants[0];
+    for (const s of slots) {
+      if (s.ticketId !== null || !human) continue;
+      positions.set(s.slot, human.outcome === 'win' ? 2 : 1);
+    }
   } else if (match.mode === GameModeCode.ELIMINATION) {
     const leaveBySlot = new Map(
       humans.map((p) => [p.slot, leaveTickOf(match, p)]),

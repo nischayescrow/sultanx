@@ -674,6 +674,9 @@ describe('G01 match core (e2e)', () => {
       botPoints,
     );
     expect(r.outcome).toBe(8_000 > botPoints ? 'win' : 'loss');
+    expect(r.standings.find((s: any) => s.slot === bot.slot).position).toBe(
+      r.outcome === 'win' ? 2 : 1,
+    );
     const botAccount = await h.connection
       .collection('bot_accounts')
       .findOne({ leasedMatchId: null, createdAt: { $gte: startedAt } });
