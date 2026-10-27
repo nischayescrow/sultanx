@@ -10,8 +10,11 @@ import {
 } from '../types/match.types';
 import type {
   ClientSummary,
+  MatchBotSlot,
+  MatchCutRecord,
   MatchMode,
   MatchRoomKind,
+  ParticipantSettlement,
   PinnedMatchConfig,
   RosterEntry,
   TicketClaims,
@@ -112,6 +115,10 @@ export class MatchParticipant {
     drift_points: number;
     at: Date;
   } | null;
+
+  /** Server settlement (T22): `settling → settled | held | voided`, with the result. */
+  @Prop({ type: SchemaTypes.Mixed, default: null })
+  settlement?: ParticipantSettlement | null;
 }
 
 const MatchParticipantSchema = SchemaFactory.createForClass(MatchParticipant);
@@ -217,6 +224,21 @@ export class Match {
   @Prop({ type: [MatchParticipantSchema], default: [] })
   participants: MatchParticipant[];
 
+  /** Bot accounts behind the AI slots (server only; never in a response, H-D2). */
+  @Prop({ type: [SchemaTypes.Mixed], default: [] })
+  bots?: MatchBotSlot[];
+
+  /** Elimination cuts as decided live (`POST /matches/:id/cuts/:window`). */
+  @Prop({ type: [SchemaTypes.Mixed], default: [] })
+  cuts?: MatchCutRecord[];
+
+  /** Settlement claim time (`ended → scoring`); a stale claim is retried. */
+  @Prop({ type: Date, default: null })
+  scoringAt?: Date | null;
+
+  @Prop({ type: Date, default: null })
+  settledAt?: Date | null;
+
   /** Optimistic concurrency: every write checks and bumps it. */
   @Prop({ type: Number, required: true, default: 0 })
   rev: number;
@@ -248,4 +270,11 @@ MatchSchema.index(
 MatchSchema.index(
   { 'participants.userId': 1, dayKey: 1 },
   { name: 'participants_userId_dayKey' },
+);
+/** Settlement recovery sweep: ended or stuck-in-scoring matches. */
+MatchSchema.index({ status: 1, endedAt: 1 }, { name: 'status_1_endedAt_1' });
+/** Session win streak (MO-02, RA F#7): the player's last settled match in a session. */
+MatchSchema.index(
+  { 'participants.playSessionId': 1, mode: 1, endedAt: -1 },
+  { name: 'participants_playSessionId_mode_endedAt' },
 );

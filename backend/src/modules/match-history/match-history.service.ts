@@ -15,7 +15,10 @@ import {
 } from './schemas/match-history.schema';
 import { CreateMatchHistoryDto } from './dto/create-match-history.dto';
 import { GamemodeService } from '../gamemode/gamemode.service';
-import { MatchHistoryPayload } from './types/match-history.types';
+import {
+  MatchHistoryPayload,
+  MatchLobbyScoreboardRow,
+} from './types/match-history.types';
 import { MatchPlayerDataService } from '../match-player-data/match-player-data.service';
 import { UserService } from '../user/user.service';
 import { UserLiveStatus } from '../user/schemas/user.schema';
@@ -281,6 +284,30 @@ export class MatchHistoryService {
       this.logger.error(`updateById failed id=${id}: ${error}`);
       throw error;
     }
+  }
+
+  /**
+   * Server settlement (G01, P1 T31): writes the completed history row of a
+   * server-owned match under the match id (idempotent), so profile and
+   * match-history reads keep working without the client settle.
+   */
+  async recordServerMatch(
+    matchId: string,
+    data: {
+      gameModeId: string;
+      startedAt: Date;
+      endedAt: Date;
+      scoreboard: MatchLobbyScoreboardRow[];
+    },
+  ): Promise<void> {
+    await this.matchHistoryRepo.upsertServerMatch(matchId, {
+      roomId: `server:${matchId}`,
+      gameMode: data.gameModeId,
+      status: MatchStatus.COMPLETED,
+      startedAt: data.startedAt,
+      endedAt: data.endedAt,
+      scoreboard: data.scoreboard,
+    });
   }
 
   /**

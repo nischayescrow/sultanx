@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   forwardRef,
   Inject,
   Injectable,
@@ -810,6 +811,28 @@ export class UserService {
     return current || reserved;
   }
 
+  /**
+   * Username held now by another player (ignoring case), or kept in another
+   * player's name history; this player's own old names stay theirs (AU-R17, AU-R18).
+   */
+  async isUsernameTakenBy(name: string, userId: string): Promise<boolean> {
+    const [owner, reserved] = await Promise.all([
+      this.userRepo.findIdByUsername(name),
+      this.nameHistoryRepo.isReserved(name, userId),
+    ]);
+    return (owner !== null && owner !== userId) || reserved;
+  }
+
+  /**
+   * A rename with a Rename Card (ProfileService checks the rules): the old
+   * Username goes to the name history (reserved to this player, and the row
+   * that uses the card), then the new one is set. Returns the client payload.
+   */
+  async renameUser(id: string, oldName: string | null, newName: string) {
+    await this.nameHistoryRepo.record(id, oldName ?? '', new Date());
+    return this.updateUserProfile(id, { firstName: newName }, true);
+  }
+
   /** Renames this player made (old Usernames kept in the name history). */
   async countRenames(userId: string): Promise<number> {
     return this.nameHistoryRepo.countByUser(userId);
@@ -1228,8 +1251,27 @@ export class UserService {
     this.emitFriendSnapshotFields(id, ['live_status']);
   }
 
-  /** Client PATCH handler returning message plus full UserDocType including providers. */
-  async updateUserProfile(id: string, updateUserDto: UpdateUserByClientDto) {
+  /**
+   * Client PATCH handler returning message plus full UserDocType including providers.
+   * The Username changes only with a Rename Card (`POST /profile/rename`,
+   * Authentication #17): here an unchanged name is ignored, a new one refused.
+   */
+  async updateUserProfile(
+    id: string,
+    updateUserDto: UpdateUserByClientDto,
+    rename = false,
+  ) {
+    if (!rename && updateUserDto.firstName !== undefined) {
+      const { firstName, ...rest } = updateUserDto;
+      const current = await this.userRepo.findById(id, false, { firstName: 1 });
+      if (current && firstName.trim() !== current.firstName) {
+        throw new ConflictException({
+          code: 'RENAME_CARD_REQUIRED',
+          message: 'Use a Rename Card to change your username.',
+        });
+      }
+      updateUserDto = rest;
+    }
     try {
       const [userLang, updated, providers] = await Promise.all([
         this.gameSettingService.getUserLang(id),

@@ -226,15 +226,19 @@ describe('progression ledgers after matches', () => {
         },
         { provide: RankProgressService, useValue: rankProgress },
         {
-          // MF5: the first-ever guarded rank-up item grant (inventory audit id = grant id).
+          // G01: promotion RC + the MF5 first-ever guarded rank-up item
+          // (inventory audit id = item grant id).
           provide: RankRewardService,
           useValue: {
-            grantRankUpItem: jest.fn(async () => {
+            onFullRankPromotion: jest.fn(async () => {
               await grantInventoryCredits([{ _id: RANK_GRANT_ID }]);
               return {
-                grantId: RANK_GRANT_ID,
-                created: true,
-                item: { itemCode: 'NFR-013', status: 'granted' },
+                rc: { created: true },
+                item: {
+                  grantId: RANK_GRANT_ID,
+                  created: true,
+                  item: { itemCode: 'NFR-013', status: 'granted' },
+                },
               };
             }),
           },

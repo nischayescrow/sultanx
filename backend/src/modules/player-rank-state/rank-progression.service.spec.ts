@@ -11,7 +11,7 @@ import { buildLegacyRankConfigPayload as buildDefaultRankConfigPayload } from '.
 import { RankProgressionEventType } from './rank-progression.engine';
 import { RankProgressReason } from '../rank-progress/schemas/rank-progress.schema';
 
-/** A `grantRankUpItem` result. */
+/** The item part of an `onFullRankPromotion` result. */
 const itemGrant = (
   status: RewardGrantItemStatus,
   created = true,
@@ -22,7 +22,12 @@ const itemGrant = (
   kind: 'rank_item',
   created,
   rc: null,
-  item: { itemCode: 'NFR-013', status, assetType: 'player_title', assetId: 101 },
+  item: {
+    itemCode: 'NFR-013',
+    status,
+    assetType: 'player_title',
+    assetId: 101,
+  },
 });
 
 describe('RankProgressionService', () => {
@@ -43,7 +48,7 @@ describe('RankProgressionService', () => {
   };
 
   const mockRankRewards = {
-    grantRankUpItem: jest.fn(),
+    onFullRankPromotion: jest.fn(),
   };
 
   beforeEach(async () => {
@@ -81,9 +86,9 @@ describe('RankProgressionService', () => {
       ...patch,
       seasonId: 1,
     }));
-    mockRankRewards.grantRankUpItem.mockResolvedValueOnce(
-      itemGrant(RewardGrantItemStatus.GRANTED),
-    );
+    mockRankRewards.onFullRankPromotion.mockResolvedValueOnce({
+      item: itemGrant(RewardGrantItemStatus.GRANTED),
+    });
 
     const result = await service.applyToUser('u1', 20);
 
@@ -107,11 +112,12 @@ describe('RankProgressionService', () => {
       RankProgressionEventType.FULL_RANK_PROMOTE,
     );
 
-    // MF5: the first-ever guarded grant (no RC here; promotion RC is G01).
-    expect(mockRankRewards.grantRankUpItem).toHaveBeenCalledWith(
+    // G01: promotion RC (per season) + the first-ever guarded item (MF5).
+    expect(mockRankRewards.onFullRankPromotion).toHaveBeenCalledWith(
       'u1',
+      1,
       PlayerRankNo.SAQR,
-      { seasonId: 1, matchId: undefined },
+      { matchId: undefined },
     );
     expect(mockRankProgress.createMany).toHaveBeenCalledWith(
       expect.arrayContaining([
@@ -135,16 +141,19 @@ describe('RankProgressionService', () => {
       seasonId: 2,
     }));
     // The (player, rank) grant key was paid in season 1.
-    mockRankRewards.grantRankUpItem.mockResolvedValueOnce(
-      itemGrant(RewardGrantItemStatus.GRANTED, false),
-    );
+    mockRankRewards.onFullRankPromotion.mockResolvedValueOnce({
+      item: itemGrant(RewardGrantItemStatus.GRANTED, false),
+    });
 
     const result = await service.applyToUser('u1', 20, { seasonId: 2 });
 
     expect(result.state.rank).toBe(PlayerRankNo.SAQR);
     expect(result.grantedRewardRanks).toEqual([]);
     const [docs] = mockRankProgress.createMany.mock.calls[0];
-    expect(docs[0]).toMatchObject({ seasonId: 2, reason: RankProgressReason.PROMOTE });
+    expect(docs[0]).toMatchObject({
+      seasonId: 2,
+      reason: RankProgressReason.PROMOTE,
+    });
     expect(docs[0].gameDataTrnxId).toBeUndefined();
   });
 
@@ -154,17 +163,17 @@ describe('RankProgressionService', () => {
       seasonId: 1,
     }));
     mockState.ensureForUser.mockResolvedValueOnce(salikState());
-    mockRankRewards.grantRankUpItem.mockResolvedValueOnce(
-      itemGrant(RewardGrantItemStatus.ALREADY_OWNED),
-    );
+    mockRankRewards.onFullRankPromotion.mockResolvedValueOnce({
+      item: itemGrant(RewardGrantItemStatus.ALREADY_OWNED),
+    });
     expect((await service.applyToUser('u1', 20)).grantedRewardRanks).toEqual(
       [],
     );
 
     mockState.ensureForUser.mockResolvedValueOnce(salikState());
-    mockRankRewards.grantRankUpItem.mockResolvedValueOnce(
-      itemGrant(RewardGrantItemStatus.PENDING_CATALOG),
-    );
+    mockRankRewards.onFullRankPromotion.mockResolvedValueOnce({
+      item: itemGrant(RewardGrantItemStatus.PENDING_CATALOG),
+    });
     expect((await service.applyToUser('u1', 20)).grantedRewardRanks).toEqual([
       PlayerRankNo.SAQR,
     ]);
@@ -191,7 +200,7 @@ describe('RankProgressionService', () => {
 
     expect(result.state.rank).toBe(PlayerRankNo.FURSAN);
     expect(result.grantedRewardRanks).toEqual([]);
-    expect(mockRankRewards.grantRankUpItem).not.toHaveBeenCalled();
+    expect(mockRankRewards.onFullRankPromotion).not.toHaveBeenCalled();
     expect(mockRankProgress.createMany).toHaveBeenCalledWith(
       expect.arrayContaining([
         expect.objectContaining({
@@ -228,7 +237,7 @@ describe('RankProgressionService', () => {
       rankXp: 180,
     });
     expect(result.grantedRewardRanks).toEqual([]);
-    expect(mockRankRewards.grantRankUpItem).not.toHaveBeenCalled();
+    expect(mockRankRewards.onFullRankPromotion).not.toHaveBeenCalled();
     expect(mockRankProgress.createMany).toHaveBeenCalledWith(
       expect.arrayContaining([
         expect.objectContaining({
@@ -256,6 +265,6 @@ describe('RankProgressionService', () => {
     expect(result.events).toHaveLength(0);
     expect(result.grantedRewardRanks).toEqual([]);
     expect(mockRankProgress.createMany).not.toHaveBeenCalled();
-    expect(mockRankRewards.grantRankUpItem).not.toHaveBeenCalled();
+    expect(mockRankRewards.onFullRankPromotion).not.toHaveBeenCalled();
   });
 });

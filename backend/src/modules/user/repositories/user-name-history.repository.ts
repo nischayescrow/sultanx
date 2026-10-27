@@ -13,9 +13,13 @@ export class UserNameHistoryRepository {
     private readonly model: Model<UserNameHistoryDocument>,
   ) {}
 
-  /** Whether `name` was ever used by a player (any player but `exceptUserId`). */
+  /** Whether `name` was ever used by a player (any player but `exceptUserId`), ignoring case. */
   async isReserved(name: string, exceptUserId?: string): Promise<boolean> {
-    const filter: Record<string, unknown> = { name };
+    const exact = name.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    if (!exact) return false;
+    const filter: Record<string, unknown> = {
+      name: { $regex: `^${exact}$`, $options: 'i' },
+    };
     if (exceptUserId && Types.ObjectId.isValid(exceptUserId)) {
       filter.userId = { $ne: new Types.ObjectId(exceptUserId) };
     }

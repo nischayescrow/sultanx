@@ -4,6 +4,8 @@ import {
   HttpCode,
   HttpStatus,
   Param,
+  Post,
+  Body,
   Query,
   Req,
   UnauthorizedException,
@@ -12,10 +14,11 @@ import type { FastifyRequest } from 'fastify';
 import { ProfileService } from './profile.service';
 import {
   ProfileHistoryQueryDto,
+  ProfileRenameDto,
   ProfileStatsQueryDto,
 } from './dto/profile.dto';
 
-/** Profile, Statistics and Match History (M09: SOC-01…04, 06, 07, ECO-03). Read-only. */
+/** Profile, Statistics and Match History (M09: SOC-01…04, 06, 07, ECO-03), Username change (STO-27). */
 @Controller('profile')
 export class ProfileController {
   constructor(private readonly profiles: ProfileService) {}
@@ -26,6 +29,14 @@ export class ProfileController {
   history(@Req() req: FastifyRequest, @Query() query: ProfileHistoryQueryDto) {
     if (!req.user) throw new UnauthorizedException();
     return this.profiles.getHistory(req.user, query.mode, query.source);
+  }
+
+  /** STO-27: change your Username with one Rename Card. */
+  @Post('rename')
+  @HttpCode(HttpStatus.OK)
+  rename(@Req() req: FastifyRequest, @Body() body: ProfileRenameDto) {
+    if (!req.user) throw new UnauthorizedException();
+    return this.profiles.rename(req.user, body.username);
   }
 
   /** Mini-Card / profile read model by 10-digit Player ID; 404 PROFILE_UNAVAILABLE = SOC-04. */

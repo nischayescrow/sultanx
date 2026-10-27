@@ -34,6 +34,7 @@ import { MatchConfigService } from '../../src/modules/match/match-config.service
 import { MatchRosterService } from '../../src/modules/match/match-roster.service';
 import { MatchDeadlineScheduler } from '../../src/modules/match/match-deadline.scheduler';
 import { MatchRepository } from '../../src/modules/match/repositories/match.repository';
+import { BotService } from '../../src/modules/bot/bot.service';
 import {
   Match,
   MatchDocument,
@@ -122,6 +123,30 @@ export async function createMatchE2eApp(
       rank,
       ai: { seed: 7, profile: 'default' },
     }),
+    bot: (
+      bot: { slot: number; playerId: string; displayName: string },
+      rank: RankRef,
+    ) => ({
+      slot: bot.slot,
+      player_id: bot.playerId,
+      display_name: bot.displayName,
+      rank,
+      ai: { seed: 7, profile: rank.rank },
+    }),
+  };
+  // Bot leases (T16) without the account pool: a fixed id per slot.
+  const bots = {
+    leaseForMatch: async (_m: unknown, slots: number[], profile: string) =>
+      slots.map((slot) => ({
+        slot,
+        userId: new Types.ObjectId().toString(),
+        playerId: `BOT${slot}`,
+        displayName: `Player#000000${slot}`,
+        seed: 7,
+        profile,
+      })),
+    release: async () => undefined,
+    releaseForMatch: async () => undefined,
   };
 
   const moduleRef = await Test.createTestingModule({
@@ -146,6 +171,7 @@ export async function createMatchE2eApp(
       },
       { provide: PlaySessionService, useValue: { touch: async () => true } },
       { provide: MatchRosterService, useValue: roster },
+      { provide: BotService, useValue: bots },
       {
         provide: MatchDeadlineScheduler,
         useValue: { setHandler: () => undefined, schedule: async () => {} },

@@ -1129,6 +1129,23 @@ export class MatchPlayerDataService {
     );
   }
 
+  /**
+   * Server settlement (G01, P1 T30): the settled row of a server-owned match
+   * with the server's values (idempotent: inserted once per user and match).
+   */
+  async recordServerRow(
+    userId: string,
+    matchId: string,
+    data: Omit<MatchDataPayloadType, 'userId' | 'matchId'>,
+  ): Promise<void> {
+    await this.matchPlayerDataRepo.upsertByUserAndMatch(userId, matchId, {
+      ...data,
+      settled: true,
+      settledAt: data.settledAt ?? new Date(),
+    });
+    await this.invalidateJoinCaches(matchId);
+  }
+
   /** Remove all match-player documents for a user (account wipe). */
   async deleteByUserId(user_id: string) {
     try {
