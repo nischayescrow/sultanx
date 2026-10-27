@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useSearchParams, type SetURLSearchParams } from "react-router-dom";
 import Alert from "@mui/material/Alert";
 import Button from "@mui/material/Button";
 import Chip from "@mui/material/Chip";
@@ -9,6 +9,8 @@ import TextField from "@mui/material/TextField";
 import { DataGrid, type GridColDef } from "@mui/x-data-grid";
 import toast from "react-hot-toast";
 import { PaginationOption } from "../components/common/Constants";
+import { httpStatus } from "../features/game-config/datetime";
+import { ConfirmDialog } from "../features/notif/components/NotifUi";
 import {
   apiError,
   formatPushDate,
@@ -35,33 +37,66 @@ const REASON_FILTERS: { value: "" | ReportReason; label: string }[] = [
   { value: "cheating", label: REASON_LABELS.cheating },
 ];
 
+const STATUS_FILTERS = ["", "open", "dismissed"];
+
 const playerName = (p: { username: string | null; player_id: string | null }) =>
   p.username ?? p.player_id ?? "Deleted account";
+
+/** Queue view from the URL; anything unknown falls back to the default (open, page 1, 20). */
+const queueOf = (params: URLSearchParams) => {
+  const reason = params.get("reason") ?? "";
+  const status = params.get("status") ?? "open";
+  const page = Number(params.get("page"));
+  const size = Number(params.get("size"));
+  return {
+    reason: (REASON_FILTERS.some((r) => r.value === reason) ? reason : "") as "" | ReportReason,
+    status: STATUS_FILTERS.includes(status) ? status : "open",
+    page: Number.isInteger(page) && page > 1 ? page - 1 : 0,
+    // Must be one of the grid's options, or it hides the page-size select.
+    pageSize: PaginationOption.includes(size) ? size : 20,
+  };
+};
 
 /**
  * ADM-18a Reports and ADM-18b Report case (Admin canvas, Players &
  * Moderation): the three fixed reasons from profiles, chat and Crews, human
  * review only, no auto-ban (Friend System R26–R29). The case opens on the
- * same page (`?case=<id>`). Decisions: Dismiss now; Remove Username (M21) and
- * Suspend (M13) wait for their modules (user, 2026-10-26).
+ * same page (`?case=<id>`); the queue's filters and page stay in the URL too,
+ * so going back returns to the same view. Decisions: Dismiss now; Remove
+ * Username (M21) and Suspend (M13) wait for their modules (user, 2026-10-26).
  */
 const Reports = () => {
   const [params, setParams] = useSearchParams();
   const caseId = params.get("case");
+  const setCase = (id: string | null) => {
+    const next = new URLSearchParams(params);
+    if (id) next.set("case", id);
+    else next.delete("case");
+    setParams(next);
+  };
   return caseId ? (
-    <ReportCase caseId={caseId} onBack={() => setParams({})} />
+    <ReportCase caseId={caseId} onBack={() => setCase(null)} />
   ) : (
-    <ReportQueue onOpen={(id) => setParams({ case: id })} />
+    <ReportQueue params={params} setParams={setParams} onOpen={setCase} />
   );
 };
 
-const ReportQueue = ({ onOpen }: { onOpen: (id: string) => void }) => {
+const ReportQueue = ({ params, setParams, onOpen }: {
+  params: URLSearchParams;
+  setParams: SetURLSearchParams;
+  onOpen: (id: string) => void;
+}) => {
   const [rows, setRows] = useState<ReportCaseRow[]>([]);
   const [total, setTotal] = useState(0);
-  const [reason, setReason] = useState<"" | ReportReason>("");
-  const [status, setStatus] = useState("open");
-  const [paginationModel, setPaginationModel] = useState({ page: 0, pageSize: 25 });
-  const query = `${reason}|${status}|${paginationModel.page}|${paginationModel.pageSize}`;
+  const { reason, status, page, pageSize } = queueOf(params);
+  const paginationModel = { page, pageSize };
+  // Filter and page changes replace the history entry; opening a case adds one.
+  const setQuery = (patch: Partial<Record<"reason" | "status" | "page" | "size", string>>) => {
+    const next = new URLSearchParams(params);
+    for (const [k, v] of Object.entries(patch)) next.set(k, v);
+    setParams(next, { replace: true });
+  };
+  const query = `${reason}|${status}|${page}|${pageSize}`;
   const [loadedQuery, setLoadedQuery] = useState("");
   const loading = loadedQuery !== query;
 
@@ -70,8 +105,8 @@ const ReportQueue = ({ onOpen }: { onOpen: (id: string) => void }) => {
     fetchReportCases({
       status: status || undefined,
       reason: reason || undefined,
-      page: paginationModel.page + 1,
-      limit: paginationModel.pageSize,
+      page: page + 1,
+      limit: pageSize,
     })
       .then((res) => {
         if (!live) return;
@@ -83,7 +118,7 @@ const ReportQueue = ({ onOpen }: { onOpen: (id: string) => void }) => {
     return () => {
       live = false;
     };
-  }, [query, reason, status, paginationModel.page, paginationModel.pageSize]);
+  }, [query, reason, status, page, pageSize]);
 
   const columns: GridColDef<ReportCaseRow>[] = [
     {
@@ -125,17 +160,12 @@ const ReportQueue = ({ onOpen }: { onOpen: (id: string) => void }) => {
             label={r.label}
             color={reason === r.value ? "primary" : "default"}
             variant={reason === r.value ? "filled" : "outlined"}
-            onClick={() => {
-              setReason(r.value);
-              setPaginationModel((m) => ({ ...m, page: 0 }));
-            }}
+            onClick={() => setQuery({ reason: r.value, page: "1" })}
           />
         ))}
         <TextField select size="small" label="Status" value={status} sx={{ minWidth: 150, ml: "auto" }}
-          onChange={(e) => {
-            setStatus(e.target.value);
-            setPaginationModel((m) => ({ ...m, page: 0 }));
-          }}>
+          slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}
+          onChange={(e) => setQuery({ status: e.target.value, page: "1" })}>
           <MenuItem value="">All</MenuItem>
           <MenuItem value="open">open</MenuItem>
           <MenuItem value="dismissed">dismissed</MenuItem>
@@ -145,7 +175,8 @@ const ReportQueue = ({ onOpen }: { onOpen: (id: string) => void }) => {
         <DataGrid rows={rows} columns={columns} loading={loading} rowCount={total}
           getRowId={(row) => row.case_id}
           paginationMode="server" paginationModel={paginationModel}
-          onPaginationModelChange={setPaginationModel} pageSizeOptions={PaginationOption}
+          onPaginationModelChange={(m) => setQuery({ page: String(m.page + 1), size: String(m.pageSize) })}
+          pageSizeOptions={PaginationOption}
           disableRowSelectionOnClick />
       </Paper>
       <Alert severity="info">
@@ -178,6 +209,8 @@ const ReportCase = ({ caseId, onBack }: { caseId: string; onBack: () => void }) 
   const loading = loadedId !== caseId;
   const [note, setNote] = useState("");
   const [saving, setSaving] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const [reload, setReload] = useState(0);
 
   useEffect(() => {
     let live = true;
@@ -192,7 +225,7 @@ const ReportCase = ({ caseId, onBack }: { caseId: string; onBack: () => void }) 
     return () => {
       live = false;
     };
-  }, [caseId]);
+  }, [caseId, reload]);
 
   const apply = async () => {
     setSaving(true);
@@ -202,8 +235,12 @@ const ReportCase = ({ caseId, onBack }: { caseId: string; onBack: () => void }) 
       toast.success("Case dismissed");
     } catch (error) {
       toast.error(apiError(error));
+      // Closed or removed meanwhile (e.g. another reviewer): show where it stands now.
+      const status = httpStatus(error);
+      if (status === 400 || status === 404) setReload((n) => n + 1);
     } finally {
       setSaving(false);
+      setConfirming(false);
     }
   };
 
@@ -291,7 +328,8 @@ const ReportCase = ({ caseId, onBack }: { caseId: string; onBack: () => void }) 
               disabled={!open} inputProps={{ maxLength: 1000 }}
               onChange={(e) => setNote(e.target.value)} />
             {open ? (
-              <Button variant="contained" sx={{ alignSelf: "flex-start" }} disabled={saving} onClick={apply}>
+              <Button variant="contained" sx={{ alignSelf: "flex-start" }} disabled={saving}
+                onClick={() => setConfirming(true)}>
                 Apply decision
               </Button>
             ) : (
@@ -309,6 +347,12 @@ const ReportCase = ({ caseId, onBack }: { caseId: string; onBack: () => void }) 
           </Paper>
         </div>
       </div>
+      <ConfirmDialog open={confirming} busy={saving} confirmLabel="Dismiss"
+        title={`Dismiss ${caseLabel(kase.case_id)}`}
+        onClose={() => setConfirming(false)} onConfirm={() => void apply()}>
+        The case closes with no action against {playerName(kase.reported)}. A dismissed case can't be
+        reopened here.
+      </ConfirmDialog>
     </div>
   );
 };

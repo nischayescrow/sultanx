@@ -32,7 +32,16 @@ type AnyMode = Partial<{
 
 /** ISO instant <-> the UTC `datetime-local` value (minutes). */
 const toInput = (iso?: string | null) => (iso ? iso.slice(0, 16) : "");
-const fromInput = (v: string) => (v ? new Date(`${v}:00Z`).toISOString() : null);
+/** undefined when Date can't hold the value (e.g. a 5-digit year), so the edit is ignored. */
+const fromInput = (v: string) => {
+  if (!v) return null;
+  const at = new Date(`${v}:00Z`);
+  return Number.isNaN(at.getTime()) ? undefined : at.toISOString();
+};
+
+/** Same rule as DriftGame's mode gate: open when any room kind is on. */
+const isOn = (mode: AnyMode) =>
+  "enabled" in mode ? !!mode.enabled : !!mode.auto_enabled || !!mode.custom_enabled;
 
 /**
  * ADM-03 Modes (Lobby_Config Rules, Per-Mode Settings): mode availability and
@@ -43,11 +52,13 @@ const fromInput = (v: string) => (v ? new Date(`${v}:00Z`).toISOString() : null)
  * rewards and player counts are not here (R2).
  */
 const LobbyForm = ({ value, onChange, disabled }: ConfigFormProps<LobbyConfig>) => {
-  const setMode = (key: ModeKey, patch: Partial<AnyMode>) =>
-    onChange({
-      ...value,
-      modes: { ...value.modes, [key]: { ...value.modes[key], ...patch } },
-    });
+  const setMode = (key: ModeKey, patch: Partial<AnyMode>) => {
+    const mode = { ...value.modes[key], ...patch } as AnyMode;
+    // The timer only shows on a locked tile: drop it once the mode is hidden
+    // or on, so an old date can't come back when the mode is locked again.
+    if (mode.opens_at && (mode.when_off !== "locked" || isOn(mode))) mode.opens_at = null;
+    onChange({ ...value, modes: { ...value.modes, [key]: mode } });
+  };
 
   const setClub = (patch: Partial<LobbyConfig["club"]>) =>
     onChange({ ...value, club: { ...value.club, ...patch } });
@@ -58,9 +69,7 @@ const LobbyForm = ({ value, onChange, disabled }: ConfigFormProps<LobbyConfig>) 
         {MODES.map(({ key, name, launch }) => {
           const mode = value.modes[key] as AnyMode;
           const has = (field: keyof AnyMode) => field in mode;
-          const on = has("enabled")
-            ? !!mode.enabled
-            : !!mode.auto_enabled || !!mode.custom_enabled;
+          const on = isOn(mode);
           return (
             <Paper key={key} variant="outlined" className="p-3 flex flex-col gap-2">
               <div className="flex items-center justify-between gap-2">
@@ -120,12 +129,15 @@ const LobbyForm = ({ value, onChange, disabled }: ConfigFormProps<LobbyConfig>) 
                     setMode(key, {
                       message: next ? { en: "Temporarily unavailable", ar: null } : null,
                     })} />
-                {mode.when_off === "locked" && (
+                {mode.when_off === "locked" && !on && (
                   <TextField size="small" type="datetime-local" label="Will open by (UTC)"
                     value={toInput(mode.opens_at)} disabled={disabled} sx={{ width: 230 }}
                     helperText="Optional timer on the locked tile"
                     slotProps={{ inputLabel: { shrink: true } }}
-                    onChange={(event) => setMode(key, { opens_at: fromInput(event.target.value) })} />
+                    onChange={(event) => {
+                      const at = fromInput(event.target.value);
+                      if (at !== undefined) setMode(key, { opens_at: at });
+                    }} />
                 )}
               </div>
               {mode.message && (

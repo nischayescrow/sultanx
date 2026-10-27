@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import Alert from "@mui/material/Alert";
 import Button from "@mui/material/Button";
 import Paper from "@mui/material/Paper";
 import ConfigKeyEditor from "../features/game-config/components/ConfigKeyEditor";
@@ -10,6 +11,7 @@ import {
   fetchGameConfigKey,
   type AchievementStats,
 } from "../features/game-config/services/game-config.service";
+import { apiError } from "../features/push-notification/push-notification.type";
 
 const NAMES: Record<string, string> = {
   "ACH-001": "Malik Al-Maydan",
@@ -25,21 +27,35 @@ const NAMES: Record<string, string> = {
 const GDD_TIER_RC = 100;
 
 /** "Live · players who reached each tier" (all-time) + the board's checks. */
-const LivePanel = ({ stats, defs }: { stats: AchievementStats | null; defs: AchDefsConfig | null }) => {
+const LivePanel = ({ stats, statsError, defs, onRetry }: {
+  stats: AchievementStats | null;
+  statsError: string | null;
+  defs: AchDefsConfig | null;
+  onRetry: () => void;
+}) => {
   const rising = !!defs && defs.achievements.every((a) =>
     a.thresholds.every((t, i) => i === 0 || t > a.thresholds[i - 1]));
-  const titleCount = defs?.achievements.reduce((n, a) => n + a.titles.length, 0) ?? 0;
+  // Counted from the stats (the server's live board), which the title check is about.
+  const titleCount = stats?.achievements.reduce((n, a) => n + a.tiers.length, 0) ?? 0;
+  // Without stats these checks are unknown, never passed.
+  const unchecked = statsError ? "not checked, live stats didn't load" : "checking…";
   const checks: { ok: boolean | null; text: string }[] = [
     { ok: defs ? rising : null, text: "Each row rises Bronze → Royal" },
     {
       ok: stats ? stats.missing_titles.length === 0 : null,
-      text: stats && stats.missing_titles.length > 0
-        ? `${stats.missing_titles.length} of ${titleCount} title IDs are not in the Item catalog yet (M15)`
-        : `All ${titleCount} title IDs exist in the Item catalog`,
+      text: !stats
+        ? `Title IDs in the Item catalog: ${unchecked}`
+        : stats.missing_titles.length > 0
+          ? `${stats.missing_titles.length} of ${titleCount} title IDs are not in the Item catalog yet (M15)`
+          : `All ${titleCount} title IDs exist in the Item catalog`,
     },
     {
       ok: stats ? stats.tier_rc === GDD_TIER_RC : null,
-      text: `Achievement RC matches Economy values (${stats?.tier_rc ?? "—"} RC)`,
+      text: !stats
+        ? `Achievement RC: ${unchecked}`
+        : stats.tier_rc === GDD_TIER_RC
+          ? `Achievement RC in Economy values is the GDD default (${GDD_TIER_RC} RC)`
+          : `Achievement RC in Economy values is ${stats.tier_rc} RC; the GDD default is ${GDD_TIER_RC} RC`,
     },
     { ok: null, text: "Drift Club rows: set from soft-launch data" },
     { ok: null, text: "Lowering a threshold grants the tier to players already past it at next sync" },
@@ -51,6 +67,12 @@ const LivePanel = ({ stats, defs }: { stats: AchievementStats | null; defs: AchD
           <p className="font-semibold">Live · players who reached each tier</p>
           <span className="text-sm text-slate-500">All-time{stats ? ` · ${stats.players.toLocaleString()} players` : ""}</span>
         </div>
+        {statsError && (
+          <Alert severity="warning"
+            action={<Button color="inherit" size="small" onClick={onRetry}>Retry</Button>}>
+            Live stats didn't load: {statsError}
+          </Alert>
+        )}
         <table className="text-sm" aria-label="Players who reached each tier">
           <thead>
             <tr className="text-left text-slate-500">
@@ -92,12 +114,19 @@ const LivePanel = ({ stats, defs }: { stats: AchievementStats | null; defs: AchD
 /** ADM-46 Achievements (DriftGame `ach_defs` key, Design or Admin edit; Ashish reviews). */
 const Achievements = () => {
   const [stats, setStats] = useState<AchievementStats | null>(null);
+  const [statsError, setStatsError] = useState<string | null>(null);
   const [defs, setDefs] = useState<AchDefsConfig | null>(null);
   const [refresh, setRefresh] = useState(0);
   useEffect(() => {
     fetchAchievementStats()
-      .then((res) => setStats(res.data.data))
-      .catch(() => setStats(null));
+      .then((res) => {
+        setStats(res.data.data);
+        setStatsError(null);
+      })
+      .catch((error) => {
+        setStats(null);
+        setStatsError(apiError(error));
+      });
     fetchGameConfigKey<AchDefsConfig>("ach_defs")
       .then((res) => setDefs(res.data.data.active.payload))
       .catch(() => setDefs(null));
@@ -118,7 +147,8 @@ const Achievements = () => {
         renderForm={(props) => <AchDefsForm {...props} tierRc={stats?.tier_rc ?? null} />}
         onSaved={() => setRefresh((n) => n + 1)}
       />
-      <LivePanel stats={stats} defs={defs} />
+      <LivePanel stats={stats} statsError={statsError} defs={defs}
+        onRetry={() => setRefresh((n) => n + 1)} />
     </div>
   );
 };
