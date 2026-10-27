@@ -219,25 +219,26 @@ export class ProfileService {
 
   /**
    * `POST /profile/rename` (STO-27, Authentication #17–18): one Rename Card
-   * changes the Username, no cooldown. The name must follow the rules, differ
-   * from the current one and be free: nobody else holds it now (ignoring case)
-   * and it isn't another player's old name. Returns the client user payload
-   * (as `PATCH /user/update`) plus the Rename Cards left.
+   * changes the Username, no cooldown. The name must differ from the current
+   * one (checked first: a generated `Guest#…` name fails the rules), follow
+   * the rules and be free: nobody else holds it now (ignoring case) and it
+   * isn't another player's old name. Returns the client user payload (as
+   * `PATCH /user/update`) plus the Rename Cards left.
    */
   async rename(userId: string, raw: string) {
     const name = normaliseUsername(raw);
-    if (!isValidUsername(name)) {
-      throw new BadRequestException({
-        code: USERNAME_INVALID,
-        message: `Use ${USERNAME_MIN}–${USERNAME_MAX} letters, numbers or Arabic script.`,
-      });
-    }
     const user = await this.users.findLeanById(userId);
     if (!user) throw this.unavailable();
     if (user.firstName === name) {
       throw new BadRequestException({
         code: USERNAME_UNCHANGED,
         message: 'That is already your username.',
+      });
+    }
+    if (!isValidUsername(name)) {
+      throw new BadRequestException({
+        code: USERNAME_INVALID,
+        message: `Use ${USERNAME_MIN}–${USERNAME_MAX} letters, numbers or Arabic script.`,
       });
     }
     if (await this.users.isUsernameTakenBy(name, userId)) {
