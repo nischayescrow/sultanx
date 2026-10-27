@@ -533,7 +533,7 @@ describe('Friend request socket delivery (e2e)', () => {
     sockB.close();
   }, 30000);
 
-  it('reverse pending: B cannot send to A if A already sent pending request', async () => {
+  it('reverse pending: B sending to A after A asked makes them friends (M10 R9)', async () => {
     const A = await guestLogin(cleanup.makeGuestAuthId('rev-a'));
     const B = await guestLogin(cleanup.makeGuestAuthId('rev-b'));
     const { socket: sockA } = await connectSocket(A.accessToken);
@@ -543,11 +543,26 @@ describe('Friend request socket delivery (e2e)', () => {
     expect(first.message?.status).toBe(200);
 
     const reverse = await sendFriendRequest(sockB, A.playerId);
-    expect(reverse.message?.status).toBe(400);
-    expect(reverse.ack.ok).toBe(false);
+    expect(reverse.message?.status).toBe(200);
+    expect(reverse.ack.ok).toBe(true);
 
+    // A's request was accepted in place: no pending row, one friendship.
     const pendingCount = await countPendingBetween(A.mongoId, B.mongoId);
-    expect(pendingCount).toBe(1);
+    expect(pendingCount).toBe(0);
+    const accepted = await connection.collection('friend-req').countDocuments({
+      $or: [
+        {
+          senderId: new Types.ObjectId(A.mongoId),
+          receiverId: new Types.ObjectId(B.mongoId),
+        },
+        {
+          senderId: new Types.ObjectId(B.mongoId),
+          receiverId: new Types.ObjectId(A.mongoId),
+        },
+      ],
+      status: 1,
+    });
+    expect(accepted).toBe(1);
 
     sockA.close();
     sockB.close();
