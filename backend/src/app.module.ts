@@ -81,6 +81,7 @@ import { TelemetryModule } from './modules/telemetry/telemetry.module';
 import { AntiCheatModule } from './modules/anti-cheat/anti-cheat.module';
 import { BotModule } from './modules/bot/bot.module';
 import { MatchSettleModule } from './modules/match-settle/match-settle.module';
+import { MatchmakingModule } from './modules/matchmaking/matchmaking.module';
 import { InboxModule } from './modules/inbox/inbox.module';
 import { NotifModule } from './modules/notif/notif.module';
 
@@ -218,6 +219,7 @@ import { NotifModule } from './modules/notif/notif.module';
     AntiCheatModule,
     BotModule,
     MatchSettleModule,
+    MatchmakingModule,
     InboxModule,
     NotifModule,
   ],

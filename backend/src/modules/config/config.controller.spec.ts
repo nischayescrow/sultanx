@@ -139,6 +139,7 @@ describe('GET /config/client', () => {
       solo: false,
       ranked: true,
       message: null,
+      opens_at: null,
     });
     expect(body.data.modes).toContainEqual(
       expect.objectContaining({ code: 'royal_chase', state: 'locked' }),

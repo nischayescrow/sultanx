@@ -24,6 +24,8 @@ export interface ModeAvailability {
   /** LC-R3: what the mode select shows. */
   state: 'available' | 'hidden' | 'locked';
   message: LocalizedText | null;
+  /** LC-R3 'Will open by' timer (ISO instant); only while locked. */
+  opens_at: string | null;
 }
 
 export const MODE_UNAVAILABLE = 'MODE_UNAVAILABLE';
@@ -134,6 +136,7 @@ export function availabilityOf(
   let off: {
     when_off: 'hidden' | 'locked';
     message: ModeAvailability['message'];
+    opens_at?: string | null;
   };
 
   switch (code) {
@@ -164,13 +167,15 @@ export function availabilityOf(
   }
 
   const open = auto || custom || solo;
+  const state = open ? 'available' : off.when_off;
   return {
     code,
     auto,
     custom,
     solo,
     ranked,
-    state: open ? 'available' : off.when_off,
+    state,
     message: off.message,
+    opens_at: state === 'locked' ? (off.opens_at ?? null) : null,
   };
 }

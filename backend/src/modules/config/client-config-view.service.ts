@@ -96,6 +96,7 @@ export class ClientConfigViewService {
           solo: mode.solo,
           ranked: mode.ranked,
           message: pickText(mode.message, lang),
+          opens_at: mode.opens_at,
         };
       }),
       club: {

@@ -48,6 +48,8 @@ export interface ClientModeView {
   ranked: boolean;
   /** Admin message in the requested language, shown on a locked tile. */
   message: string | null;
+  /** 'Will open by' instant (ISO) on a locked tile (LC-R3); null = no timer. */
+  opens_at: string | null;
 }
 
 /** One season of the `season_calendar` list (B8). */

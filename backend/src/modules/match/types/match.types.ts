@@ -46,6 +46,11 @@ export enum MatchCancelReason {
   NOT_STARTED = 'not_started',
   /** Every player left the lobby before start. */
   ABANDONED = 'abandoned',
+  /**
+   * A queued Captain left (or never arrived) before the start: the match does
+   * not start short and the others are re-queued (GMS R37, EL-R19).
+   */
+  LEFT_BEFORE_START = 'left_before_start',
 }
 
 export interface RankRef {
@@ -243,6 +248,27 @@ export interface MatchBotSlot {
   userId: string;
   seed: number;
   profile: RankName;
+}
+
+/** A bot leased by the matchmaking queue when it formed the match (G02). */
+export interface QueuedBot extends MatchBotSlot {
+  playerId: string;
+  displayName: string;
+}
+
+/**
+ * Set on a match formed by the matchmaking queue (G02): only the reserved
+ * Captains may take tickets, and the start uses exactly the bots leased at
+ * formation (`ai_fill` = `bots.length`).
+ */
+export interface MatchQueueInfo {
+  formedAt: Date;
+  reserved: string[];
+  bots: QueuedBot[];
+  /** Rank the bots are shown at (the longest-waiting human, RA #30). */
+  botRank: RankRef;
+  /** Set on cancel: Captains who left or never arrived (not re-queued). */
+  left?: string[];
 }
 
 /** One live Elimination cut decision (T19). */
