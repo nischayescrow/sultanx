@@ -33,6 +33,24 @@ export class MatchRepository {
     return this.model.findById(id).lean<MatchRow>();
   }
 
+  /**
+   * Ranked Auto matches the player started (bot-filled, quit or disconnect
+   * included), counted up to `limit` (new-player pool, Room R3).
+   */
+  countStartedRanked(userId: string, limit: number): Promise<number> {
+    return this.model
+      .countDocuments(
+        {
+          'participants.userId': new Types.ObjectId(userId),
+          ranked: true,
+          roomKind: 'auto',
+          startedAt: { $ne: null },
+        },
+        { limit },
+      )
+      .exec();
+  }
+
   findByFusionKey(fusionKey: string): Promise<MatchRow | null> {
     return this.model.findOne({ fusionKey }).lean<MatchRow>();
   }
