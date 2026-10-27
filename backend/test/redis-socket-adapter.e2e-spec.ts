@@ -309,20 +309,29 @@ describe('Redis Socket.IO adapter multi-instance (e2e)', () => {
     const rejectRequestId = String(received.request!.id);
     pass('friend:request:send A@A -> friend:request:received on B@B (adapter)');
 
-    // ========== 4) friend:request:reject B@B -> message on A@A (cross-instance) ==========
-    const rejectNotifyP = waitForEvent<MessagePayload>(
-      sockA,
-      'message',
+    // ========== 4) friend:request:reject B@B: silent for A (M10 R6) ==========
+    // Only the rejecter's own devices hear about it; the sender gets nothing.
+    const rejectNoticesOnA: MessagePayload[] = [];
+    const onAMessage = (p: MessagePayload) => {
+      if (p?.status === 201) rejectNoticesOnA.push(p);
+    };
+    sockA.on('message', onAMessage);
+    const rejectUpdateP = waitForEvent<{ request_id?: string; state?: string }>(
+      sockB,
+      'friend:request:updated',
       15000,
-      (p) => p?.status === 201,
+      (p) => p?.request_id === rejectRequestId,
     );
     const rejectAck = await emitWithAck(sockB, 'friend:request:reject', {
       requestId: rejectRequestId,
     });
-    const rejectNotify = await rejectNotifyP;
+    const rejectUpdate = await rejectUpdateP;
+    await new Promise((r) => setTimeout(r, 1000));
+    sockA.off('message', onAMessage);
     expect(rejectAck?.ok).toBe(true);
-    expect(rejectNotify?.status).toBe(201);
-    pass('friend:request:reject B@B -> message 201 on A@A (adapter)');
+    expect(rejectUpdate?.state).toBe('rejected');
+    expect(rejectNoticesOnA).toHaveLength(0);
+    pass('friend:request:reject B@B -> friend:request:updated on B only, silent on A');
 
     // ========== 5) friend:request:accept path (C@A <- D@B) ==========
     const sockC = await connectSocket(urlA, userC.accessToken);
@@ -380,37 +389,36 @@ describe('Redis Socket.IO adapter multi-instance (e2e)', () => {
     );
 
     // ========== 6) Make A+B friends for invite / status / unfriend tests ==========
-    const receivedB2P = waitForEvent<{ request?: { id?: string } }>(
+    // A's request was silently rejected and still reads Pending for A, so A
+    // cannot resend. B sending to A accepts it in place (M10 R9).
+    const sendBAMsgP = waitForEvent<MessagePayload>(
       sockB,
-      'friend:request:received',
-      15000,
-    );
-    const sendABMsgP = waitForEvent<MessagePayload>(
-      sockA,
       'message',
       15000,
       (p) => p?.status === 200,
     );
-    await emitWithAck(sockA, 'friend:request:send', {
-      receiver_id: userB.playerId,
-    });
-    await sendABMsgP;
-    const receivedB2 = await receivedB2P;
-    const abRequestId = String(receivedB2.request!.id);
-
     const abAcceptMsgP = waitForEvent<MessagePayload>(
       sockA,
       'message',
       15000,
       (p) => p?.status === 200,
     );
-    await emitWithAck(sockB, 'friend:request:accept', {
-      requestId: abRequestId,
+    const abUpdateOnAP = waitForEvent<{ request_id?: string; state?: string }>(
+      sockA,
+      'friend:request:updated',
+      15000,
+      (p) => p?.request_id === rejectRequestId,
+    );
+    const sendBAAck = await emitWithAck(sockB, 'friend:request:send', {
+      receiver_id: userA.playerId,
     });
+    expect(sendBAAck?.ok).toBe(true);
+    await sendBAMsgP;
     await abAcceptMsgP;
+    expect((await abUpdateOnAP)?.state).toBe('accepted');
     // allow friendship presence fan-out to settle
     await new Promise((r) => setTimeout(r, 800));
-    pass('friendship A+B established across instances');
+    pass('friendship A+B established across instances (mutual request)');
 
     // ========== 7) room:invite:send A@A -> room:invite:received B@B ==========
     const inviteReceivedP = waitForEvent<{ invite?: { id?: string } }>(

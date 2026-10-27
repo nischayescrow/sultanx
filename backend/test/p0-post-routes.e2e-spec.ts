@@ -124,9 +124,11 @@ describe('P0 POST twins + input validation (e2e)', () => {
       const get = await request(h.server)
         .get('/friend-req/friend/remove/0000000000')
         .set(h.authHeader(s.accessToken));
+      // M10: the legacy route runs FriendsService.remove (code NOT_FRIENDS).
       for (const res of [post, get]) {
         expect(res.status).toBe(404);
-        expect(res.body.message).toBe('Friend do not found!');
+        expect(res.body.code).toBe('NOT_FRIENDS');
+        expect(res.body.message).toBe('Not friends.');
       }
     });
   });
