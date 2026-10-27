@@ -49,6 +49,8 @@ import {
  */
 export const QUEUE_SILENT_MS = 15_000;
 export const QUEUE_SWEEP_EVERY_MS = 2_000;
+/** A claimed group whose match row is not there after this long was never formed (its Captains search again). */
+export const QUEUE_FORMING_GRACE_MS = 60_000;
 const SWEEP_LOCK = 'mm:sweep';
 const matchLock = (mode: QueueMode) => `mm:match:${mode}`;
 
@@ -260,6 +262,16 @@ export class MatchmakingService implements OnModuleInit, OnModuleDestroy {
       this.repo.byMatch(id),
     ]);
     if (entries.length === 0 || match?.status === MatchStatus.OPEN) return;
+    // No match yet: it is still being formed (claim → lease bots → insert; a
+    // new bot account takes a moment). Only a match that never appeared puts
+    // its Captains back in the queue.
+    if (
+      !match &&
+      this.clock.now().getTime() - id.getTimestamp().getTime() <
+        QUEUE_FORMING_GRACE_MS
+    ) {
+      return;
+    }
     if (match && match.status !== MatchStatus.CANCELLED) {
       await this.repo.removeMany(entries.map((e) => e.userId));
       return;
@@ -332,6 +344,7 @@ export class MatchmakingService implements OnModuleInit, OnModuleDestroy {
       mode: null,
       queued_at: null,
       server_time: this.clock.now().getTime(),
+      fill: null,
       new_player_pool: null,
       requeued: false,
       match: null,
@@ -356,11 +369,26 @@ export class MatchmakingService implements OnModuleInit, OnModuleDestroy {
         };
       }
     }
+    const state =
+      entry.state === 'matched' && !match ? 'searching' : entry.state;
+    const size = MODE_SIZE[entry.mode]!;
+    const searching =
+      state === 'searching'
+        ? await this.repo.countSearching(
+            entry.mode,
+            entry.pool,
+            new Date(this.clock.now().getTime() - QUEUE_SILENT_MS),
+          )
+        : 0;
     return {
-      state: entry.state === 'matched' && !match ? 'searching' : entry.state,
+      state,
       mode: entry.mode,
       queued_at: entry.queuedAt.getTime(),
       server_time: this.clock.now().getTime(),
+      fill:
+        state === 'searching'
+          ? { in: Math.min(Math.max(1, searching), size - 1), of: size }
+          : null,
       new_player_pool:
         entry.pool === 'new'
           ? { match: Math.min(entry.poolMatches + 1, poolSize), of: poolSize }

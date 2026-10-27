@@ -50,6 +50,11 @@ export interface QueueView {
   mode: QueueMode | null;
   queued_at: number | null;
   server_time: number;
+  /**
+   * PLY-07a 'CAPTAINS n/5' (PLY-10b/c/d too): you plus the other Captains searching this mode in your pool now,
+   * capped below the match size (a full group forms at once). Null unless searching.
+   */
+  fill: { in: number; of: number } | null;
   /** PLY-04 view 12 'NEW PLAYER POOL · MATCH n OF m'; null outside the pool. */
   new_player_pool: { match: number; of: number } | null;
   /** True after a matched Captain left before the start (searching again). */

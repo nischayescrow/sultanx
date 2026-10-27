@@ -147,7 +147,7 @@ describe('G02 matchmaking queue (e2e)', () => {
     const b = h.newUser();
     const qa = await queue(a, 'drift_duel', 'CAR-001');
     expect(qa.status).toBe(200);
-    expect(qa.body.data).toMatchObject({ state: 'searching', mode: 'drift_duel', match: null });
+    expect(qa.body.data).toMatchObject({ state: 'searching', mode: 'drift_duel', match: null, fill: { in: 1, of: 2 } });
     expect(qa.body.data.queued_at).toBe(T0.getTime());
 
     at(5 * SEC);
@@ -193,8 +193,8 @@ describe('G02 matchmaking queue (e2e)', () => {
     expect(v.match.players[1].rank).toEqual(v.match.players[0].rank);
 
     const t = await ticketFor(a, v);
-    expect((await c().start(a, t, 0)).status).toBe(422); // AI_FILL_MISMATCH
-    const started = await c().start(a, t, 1);
+    // the master's count can lag its AI spawn: the queue's leased bots win
+    const started = await c().start(a, t, 0);
     expect(started.body.data.status).toBe('live');
     expect(started.body.data.roster[1].ai).toBeDefined();
   });
@@ -319,6 +319,8 @@ describe('G02 matchmaking queue (e2e)', () => {
     expect((await poll(humans[0])).body.data.state).toBe('searching');
     at(20 * SEC);
     for (const u of humans) expect((await poll(u)).body.data.state).toBe('searching');
+    // PLY-07a 'CAPTAINS 3/5'
+    expect((await poll(humans[0])).body.data.fill).toEqual({ in: 3, of: 5 });
     at(30 * SEC);
     const v = (await poll(humans[0])).body.data;
     expect(v.state).toBe('matched');
@@ -329,8 +331,7 @@ describe('G02 matchmaking queue (e2e)', () => {
     for (const u of humans) {
       tickets.push(await ticketFor(u, (await poll(u)).body.data, 'elimination'));
     }
-    expect((await c().start(humans[0], tickets[0], 1)).status).toBe(422);
-    const started = await c().start(humans[0], tickets[0], 2);
+    const started = await c().start(humans[0], tickets[0], 1);
     expect(started.body.data.status).toBe('live');
     expect(started.body.data.roster).toHaveLength(5);
 
@@ -396,6 +397,26 @@ describe('G02 matchmaking queue (e2e)', () => {
     expect(club.status).toBe(200);
     await leave(a);
     await leave(b);
+  });
+
+  it('a match still being formed (slow bot lease) keeps its Captains matched', async () => {
+    const a = h.newUser();
+    await queue(a);
+    const entries = h.conn.model(MatchmakingEntry.name);
+    // claimed for a match whose row is not written yet (the server leases bots between claim and insert)
+    const forming = Types.ObjectId.createFromTime(Math.floor(T0.getTime() / 1000));   // claimed now (test clock)
+    await entries.updateOne(
+      { userId: new Types.ObjectId(a) },
+      { $set: { state: 'matched', matchId: forming, fusionSession: 'mm-forming' } },
+    );
+    expect((await poll(a)).body.data.state).toBe('searching');   // shown as searching, not re-queued
+    expect((await entries.findOne({ userId: new Types.ObjectId(a) }).lean<any>()).state).toBe('matched');
+    // a match that never appeared: back to the queue after the grace period
+    const lost = Types.ObjectId.createFromTime(Math.floor(T0.getTime() / 1000) - 120);
+    await entries.updateOne({ userId: new Types.ObjectId(a) }, { $set: { matchId: lost } });
+    await poll(a);
+    expect((await entries.findOne({ userId: new Types.ObjectId(a) }).lean<any>()).state).toBe('searching');
+    await leave(a);
   });
 
   it('rejects modes without a queue', async () => {

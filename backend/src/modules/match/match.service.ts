@@ -87,15 +87,17 @@ export const MATCH_ERRORS = {
   REJOIN_WINDOW_CLOSED: 'REJOIN_WINDOW_CLOSED',
   QUEUE_REQUIRED: 'QUEUE_REQUIRED',
   NOT_RESERVED: 'MATCH_NOT_RESERVED',
-  AI_FILL_MISMATCH: 'AI_FILL_MISMATCH',
 } as const;
 
 /**
  * Engineering placeholder (not a GDD rule): a match formed by the queue that
- * has not started 60 s after formation (rival found, versus, countdown) is
- * cancelled and its Captains are re-queued.
+ * has not started within the start window after formation (rival found,
+ * versus, countdown, race scene load) is cancelled and its Captains are
+ * re-queued. Same window as a ticket-created match: the race scene's load can
+ * take most of a minute on a slow device, and the master's start call already
+ * cancels at once when a reserved Captain never arrived.
  */
-export const QUEUE_START_WINDOW_MS = 60_000;
+export const QUEUE_START_WINDOW_MS = START_WINDOW_MS;
 
 /** Input for a match formed by the matchmaking queue (G02). */
 export interface QueuedMatchInput {
@@ -651,13 +653,12 @@ export class MatchService implements OnModuleInit {
         continue;
       }
       if (match.queue && aiFill !== match.queue.bots.length) {
-        throw new UnprocessableEntityException(
-          err(
-            422,
-            MATCH_ERRORS.AI_FILL_MISMATCH,
-            `This match starts with ai_fill ${match.queue.bots.length}`,
-          ),
+        // The server leased this match's bots when the queue formed it: their
+        // count wins over the master's (its AI cars may still be spawning).
+        this.logger.warn(
+          `match ${String(match._id)} start: ai_fill ${aiFill}, queue leased ${match.queue.bots.length}`,
         );
+        aiFill = match.queue.bots.length;
       }
       if (match.queue) {
         // A reserved Captain who never arrived left before the start: no

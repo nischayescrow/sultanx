@@ -8,7 +8,7 @@ import { GameModeCode } from '@/modules/gamemode/types/game-mode-code';
 import { Language } from '@/modules/game-setting/schemas/game-setting.schema';
 import { RemoteConfigService } from './config.service';
 import { CAR_GRAB_DEFAULTS } from './keys/club.schema';
-import { LOBBY_DEFAULTS, LobbyConfig } from './keys/lobby.schema';
+import { LOBBY_DEFAULTS, LobbyConfig, lobbySchema } from './keys/lobby.schema';
 import {
   availabilityOf,
   MAINTENANCE,
@@ -230,6 +230,22 @@ describe('ModeGateService', () => {
       when_off: 'hidden',
     });
     expect(availabilityOf(GameModeCode.DRIFT_DUEL, lobby).state).toBe('hidden');
+  });
+
+  it("carries the 'Will open by' timer on a locked tile only (LC-R3, G02)", () => {
+    const at = '2026-11-02T08:00:00.000Z';
+    const locked = withDuel({ auto_enabled: false, custom_enabled: false, opens_at: at });
+    expect(availabilityOf(GameModeCode.DRIFT_DUEL, locked)).toMatchObject({ state: 'locked', opens_at: at });
+    const hidden = withDuel({ auto_enabled: false, custom_enabled: false, when_off: 'hidden', opens_at: at });
+    expect(availabilityOf(GameModeCode.DRIFT_DUEL, hidden).opens_at).toBeNull();
+    const open = withDuel({ opens_at: at });
+    expect(availabilityOf(GameModeCode.DRIFT_DUEL, open).opens_at).toBeNull();
+    // versions stored before G02 have no opens_at: they read as null
+    const old = structuredClone(LOBBY_DEFAULTS) as unknown as { modes: { drift_duel: Record<string, unknown> } };
+    delete old.modes.drift_duel.opens_at;
+    expect(lobbySchema.parse(old).modes.drift_duel.opens_at).toBeNull();
+    expect(lobbySchema.safeParse({ ...LOBBY_DEFAULTS, modes: { ...LOBBY_DEFAULTS.modes,
+      drift_duel: { ...LOBBY_DEFAULTS.modes.drift_duel, opens_at: 'soon' } } }).success).toBe(false);
   });
 });
 

@@ -28,6 +28,7 @@ Response = `QueueView` (§3).
     "mode": "string|null",
     "queued_at": "number|null",
     "server_time": "number",
+    "fill": { "in": "number", "of": "number" },
     "new_player_pool": { "match": "number", "of": "number" },
     "requeued": "boolean",
     "match": {
@@ -50,6 +51,7 @@ Response = `QueueView` (§3).
     "mode": "drift_duel",
     "queued_at": 1793095200000,
     "server_time": 1793095212000,
+    "fill": null,
     "new_player_pool": { "match": 4, "of": 10 },
     "requeued": false,
     "match": {
@@ -71,21 +73,21 @@ Response = `QueueView` (§3).
 | `state` | Screen | Notes |
 |---|---|---|
 | `idle` | Mode Select (or PLY-06c if you were searching) | not queued |
-| `searching` | PLY-04a / PLY-07a / PLY-10b–d | IN QUEUE timer = `server_time − queued_at` (never times out); `new_player_pool` → 'NEW PLAYER POOL · MATCH n OF m'; `requeued: true` after a matched Captain left before the start |
+| `searching` | PLY-04a / PLY-07a / PLY-10b–d | IN QUEUE timer = `server_time − queued_at` (never times out); `fill` → 'CAPTAINS n/5' (you + the others searching this mode in your pool, below the match size); `new_player_pool` → 'NEW PLAYER POOL · MATCH n OF m'; `requeued: true` after a matched Captain left before the start |
 | `matched` | rival found → PLY-04c / PLY-07c versus → PLY-04d countdown | `players`: humans in queue order, then bots; bots look like Captains (never label them, Room R29) |
 | `removed` | PLY-03 'This mode is temporarily unavailable. You have not been matched.' | `removed.code` = `MODE_UNAVAILABLE` or `MAINTENANCE`; OK → `DELETE` |
 
-`new_player_pool`, `match`, `removed` are `null` when not applicable.
+`fill`, `new_player_pool`, `match`, `removed` are `null` when not applicable (`fill` is set only while searching).
 
 ## 4. From matched to the start
 
 1. Join (or create) the Photon/Fusion session named `match.fusion_session`.
 2. `POST /matches/tickets` with `room_kind: "auto"`, `mode`, `fusion_session` (unchanged contract).
 3. Versus → countdown. **No Leave button during the countdown** (UI rule); a crash there is still a pre-start leave (no penalty).
-4. The master calls `POST /matches/:id/start` with **`ai_fill` = `match.ai_fill`** (any other value → 422 `AI_FILL_MISMATCH`). The roster's bots are the ones shown on the versus screen.
+4. The master calls `POST /matches/:id/start` with `ai_fill` = `match.ai_fill`. The server uses the bots it leased for the match either way (a different count is logged, not refused: the master's AI cars may still be spawning). The roster's bots are the ones shown on the versus screen.
 5. If any reserved Captain has no ticket at start, the start answers `status: "cancelled"` (no short start, GMS R37); the others are back to `searching` (`requeued: true`, original `queued_at` kept).
 
-Pre-start leave paths, all no penalty: `DELETE /matchmaking/queue`, or `POST /matches/:id/finish` (`quit`) while the match is still open. A queue-formed match not started 60 s after formation is cancelled and its Captains re-queued (engineering placeholder).
+Pre-start leave paths, all no penalty: `DELETE /matchmaking/queue`, or `POST /matches/:id/finish` (`quit`) while the match is still open. A queue-formed match not started within 5 minutes of formation (the same start window as any match) is cancelled and its Captains re-queued (engineering placeholder).
 
 ## 5. New refusals on `POST /matches/tickets`
 

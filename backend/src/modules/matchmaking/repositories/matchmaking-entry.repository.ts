@@ -77,6 +77,22 @@ export class MatchmakingEntryRepository {
     await this.model.deleteOne({ userId: oid(userId) });
   }
 
+  /** Searching Captains of a mode and pool polled since `since`. */
+  countSearching(
+    mode: QueueMode,
+    pool: 'new' | 'open',
+    since: Date,
+  ): Promise<number> {
+    return this.model
+      .countDocuments({
+        mode,
+        pool,
+        state: 'searching',
+        lastSeenAt: { $gte: since },
+      })
+      .exec();
+  }
+
   searching(mode: QueueMode): Promise<QueueEntryRow[]> {
     return this.model
       .find({ mode, state: 'searching' })
