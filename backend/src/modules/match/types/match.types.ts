@@ -159,7 +159,12 @@ export interface MatchResultView {
     final: number;
   };
   rc: {
+    /** `from_exp + base_pay`, before the Prosperity Index. */
     base: number;
+    /** floor(final EXP ÷ 5). */
+    from_exp?: number;
+    /** Base pay per completed Drift Duel / Elimination match (0 on a quit or disconnect). */
+    base_pay?: number;
     prosperity_index: number;
     granted: number;
     cap?: number | null;
@@ -172,7 +177,7 @@ export interface MatchResultView {
     cap?: number | null;
     today?: number | null;
   };
-  rxp: null;
+  rxp: RxpBlockView | null;
   standings: {
     slot: number;
     player_id: string;
@@ -201,4 +206,82 @@ export interface ClientSummary {
   peak_drift_speed_dkmh: number;
   best_single_drift: number;
   position?: number | null;
+}
+
+export type RxpLineId =
+  | 'BASE'
+  | 'RANK_DIFF'
+  | 'DP'
+  | 'SINGLE_DRIFT'
+  | 'SPEED'
+  | 'STREAK'
+  | 'FINAL3'
+  | 'OUTLAST_HIGHER'
+  | 'OUTLAST_SAME'
+  | 'QUIT'
+  | 'DISCONNECT'
+  | 'FLOOR';
+
+export interface RankStateView {
+  rank: RankName;
+  sub_tier: number | null;
+  rank_xp: number;
+}
+
+/** Contract `RxpBlock`. */
+export interface RxpBlockView {
+  lines: { id: RxpLineId; rxp: number; note?: string }[];
+  total: number;
+  before: RankStateView;
+  after: RankStateView;
+  promoted: null | 'sub_tier' | 'full_rank';
+}
+
+/** Bot account behind an AI slot (server only, Handoff D2). */
+export interface MatchBotSlot {
+  slot: number;
+  userId: string;
+  seed: number;
+  profile: RankName;
+}
+
+/** One live Elimination cut decision (T19). */
+export interface MatchCutRecord {
+  window: number;
+  end_tick: number;
+  cut: number[];
+  position: number | null;
+  draw: boolean;
+  match_over: boolean;
+  decided_at: Date;
+}
+
+export type SettlementState = 'settling' | 'settled' | 'held' | 'voided';
+
+/**
+ * Server settlement of one participant (T22). `result` is the contract
+ * `MatchResult` body; `steps` records the fan-out already done so a retry
+ * never repeats one (ledger grants are idempotent by key on their own).
+ */
+export interface ParticipantSettlement {
+  state: SettlementState;
+  claimedAt: Date;
+  settledAt: Date | null;
+  verdict: string;
+  /** Rewards were paid (settled, or a held result released). */
+  paid: boolean;
+  steps: string[];
+  outcome: 'win' | 'loss' | 'draw' | null;
+  position: number | null;
+  /** completed | quit | disconnect (rewards view of the exit). */
+  rewardExit: 'completed' | 'quit' | 'disconnect';
+  /** Wins (1st places) in a row this play session after this match (MO-02, RA F#7). */
+  streakAfter: number;
+  /** EB-01 paid by this match. */
+  firstOfDay: boolean;
+  /** SR1 (Mission Machine R1): match_start → match_end or eliminated_at. */
+  matchStartAt: Date | null;
+  matchEndAt: Date | null;
+  eliminatedAt: Date | null;
+  result: Omit<MatchResultView, 'status' | 'notice' | 'match_id' | 'mode'>;
 }

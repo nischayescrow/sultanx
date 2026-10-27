@@ -4,6 +4,7 @@ import {
   ForbiddenException,
   GoneException,
   Injectable,
+  Logger,
   NotFoundException,
   OnModuleInit,
   UnprocessableEntityException,
@@ -20,6 +21,7 @@ import { Language } from '@/modules/game-setting/schemas/game-setting.schema';
 import { GameModeCode } from '@/modules/gamemode/types/game-mode-code';
 import { PlaySessionService } from '@/modules/play-session/play-session.service';
 import { TICK_HZ, TICK_MS } from '@/modules/scoring/scoring.types';
+import { BotService } from '@/modules/bot/bot.service';
 import {
   BATCH_MAX_TICKS,
   DEADLINE_AFTER_END_MS,
@@ -48,6 +50,7 @@ import {
   FinishResponse,
   MatchCancelReason,
   MatchMode,
+  MatchBotSlot,
   MatchParticipantView,
   MatchResultView,
   MatchStatus,
@@ -60,6 +63,8 @@ import {
 } from './types/match.types';
 
 const CAS_ATTEMPTS = 8;
+
+type MatchEndedHandler = (matchId: string) => Promise<void>;
 
 export const MATCH_ERRORS = {
   FULL: 'MATCH_FULL',
@@ -120,6 +125,8 @@ function participantView(p: MatchParticipant): MatchParticipantView {
  */
 @Injectable()
 export class MatchService implements OnModuleInit {
+  private readonly logger = new Logger(MatchService.name);
+
   constructor(
     private readonly repo: MatchRepository,
     private readonly tickets: TicketService,
@@ -129,10 +136,28 @@ export class MatchService implements OnModuleInit {
     private readonly roster: MatchRosterService,
     private readonly deadlines: MatchDeadlineScheduler,
     private readonly clock: ClockService,
+    private readonly bots: BotService,
   ) {}
+
+  private endedHandler?: MatchEndedHandler;
 
   onModuleInit(): void {
     this.deadlines.setHandler((matchId) => this.processDeadline(matchId));
+  }
+
+  /** Settlement (T22) registers here; called once a match reaches `ended`. */
+  setEndedHandler(handler: MatchEndedHandler): void {
+    this.endedHandler = handler;
+  }
+
+  private async ended(matchId: string): Promise<void> {
+    if (!this.endedHandler) return;
+    try {
+      await this.endedHandler(matchId);
+    } catch (err) {
+      // The recovery sweep settles it later.
+      this.logger.error(`match ${matchId} settle trigger: ${String(err)}`);
+    }
   }
 
   // ── Ticket ────────────────────────────────────────────────────────────
@@ -440,11 +465,32 @@ export class MatchService implements OnModuleInit {
         humans.map((p) => this.roster.human(String(p.userId), p.slot)),
       );
       const master = roster.find((r) => r.slot === claims.slot) ?? roster[0];
+      const aiSlots: number[] = [];
       for (let i = 0; i < aiFill; i++) {
-        const slot = lowestFreeSlot(roster.map((r) => r.slot));
-        roster.push(this.roster.ai(slot, master.rank));
+        aiSlots.push(
+          lowestFreeSlot([...roster.map((r) => r.slot), ...aiSlots]),
+        );
+      }
+      // Bots are shown at the human's rank (Rank Algorithm #30, G-18).
+      const leased = aiSlots.length
+        ? await this.bots.leaseForMatch(
+            match._id,
+            aiSlots,
+            master.rank.rank,
+            match.expiresAt,
+          )
+        : [];
+      for (const bot of leased) {
+        roster.push(this.roster.bot(bot, master.rank));
       }
       roster.sort((a, b) => a.slot - b.slot);
+      const bots: MatchBotSlot[] = leased.map((b) => ({
+        slot: b.slot,
+        userId: b.userId,
+        seed: b.seed,
+        profile: b.profile,
+      }));
+      const releaseBots = () => this.bots.release(leased.map((b) => b.userId));
 
       const common = {
         roster,
@@ -454,6 +500,7 @@ export class MatchService implements OnModuleInit {
         dayKey: this.clock.dayKey(now),
       };
       if (match.modeSize !== null && roster.length < match.modeSize) {
+        await releaseBots();
         const cancelled = await this.repo.casUpdate(match._id, match.rev, {
           $set: {
             ...common,
@@ -470,9 +517,12 @@ export class MatchService implements OnModuleInit {
       const endsAt = new Date(now.getTime() + match.durationS! * 1000);
       const deadlineAt = new Date(endsAt.getTime() + DEADLINE_AFTER_END_MS);
       const live = await this.repo.casUpdate(match._id, match.rev, {
-        $set: { ...common, status: MatchStatus.LIVE, endsAt, deadlineAt },
+        $set: { ...common, bots, status: MatchStatus.LIVE, endsAt, deadlineAt },
       });
-      if (!live) continue;
+      if (!live) {
+        await releaseBots();
+        continue;
+      }
       await this.deadlines.schedule(String(match._id), deadlineAt, 'end');
       return this.startResponse(live);
     }
@@ -628,7 +678,12 @@ export class MatchService implements OnModuleInit {
         },
         [{ 'p.ticketId': me.ticketId }],
       );
-      if (updated) return done(exit);
+      if (updated) {
+        if (updated.status === MatchStatus.ENDED) {
+          await this.ended(String(match._id));
+        }
+        return done(exit);
+      }
     }
     throw new ConflictException(
       err(409, MATCH_ERRORS.BUSY, 'Match is busy, retry'),
@@ -686,7 +741,10 @@ export class MatchService implements OnModuleInit {
         },
         [{ 'p.exit': null }],
       );
-      if (done) return;
+      if (done) {
+        await this.ended(matchId);
+        return;
+      }
     }
   }
 
@@ -705,6 +763,21 @@ export class MatchService implements OnModuleInit {
       );
     }
     const me = mine[mine.length - 1];
+    const settled = me.settlement;
+    if (settled && settled.state !== 'settling') {
+      return {
+        match_id: String(match._id),
+        mode: match.mode,
+        status: settled.state,
+        notice:
+          settled.state === 'voided'
+            ? 'validation_issue'
+            : settled.state === 'held'
+              ? 'under_review'
+              : null,
+        ...settled.result,
+      };
+    }
     const status =
       match.status === MatchStatus.CANCELLED ? 'cancelled' : 'pending';
     return {

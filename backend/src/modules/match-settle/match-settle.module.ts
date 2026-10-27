@@ -1,0 +1,81 @@
+import { forwardRef, Module } from '@nestjs/common';
+import { MongooseModule } from '@nestjs/mongoose';
+import { AchievementProgressModule } from '@/modules/achievement-progress/achievement-progress.module';
+import { AnalyticsModule } from '@/modules/analytics/analytics.module';
+import { AntiCheatModule } from '@/modules/anti-cheat/anti-cheat.module';
+import { BotModule } from '@/modules/bot/bot.module';
+import { ClockModule } from '@/modules/clock/clock.module';
+import { RemoteConfigModule } from '@/modules/config/config.module';
+import { CrewSeasonScoreModule } from '@/modules/crew-season-score/crew-season-score.module';
+import { GamemodeModule } from '@/modules/gamemode/gamemode.module';
+import { LeaderboardModule } from '@/modules/leaderboard/leaderboard.module';
+import { LxpBoostModule } from '@/modules/lxp-boost/lxp-boost.module';
+import { MatchModule } from '@/modules/match/match.module';
+import { MatchHistoryModule } from '@/modules/match-history/match-history.module';
+import { MatchPlayerDataModule } from '@/modules/match-player-data/match-player-data.module';
+import { MissionModule } from '@/modules/mission/mission.module';
+import { PlayerRankStateModule } from '@/modules/player-rank-state/player-rank-state.module';
+import { RankConfigModule } from '@/modules/rank-config/rank-config.module';
+import { RecentPlayerModule } from '@/modules/recent-player/recent-player.module';
+import { RewardGrantModule } from '@/modules/reward-grant/reward-grant.module';
+import { ScoreConfigModule } from '@/modules/score-config/score-config.module';
+import { ScoringModule } from '@/modules/scoring/scoring.module';
+import { SocketModule } from '@/modules/socket/socket.module';
+import { TelemetryModule } from '@/modules/telemetry/telemetry.module';
+import { UserModule } from '@/modules/user/user.module';
+import { WalletModule } from '@/modules/wallet/wallet.module';
+import { MatchCutService } from './match-cut.service';
+import { MatchSettleController } from './match-settle.controller';
+import { MatchSettleScheduler } from './match-settle.scheduler';
+import { MatchSettleService } from './match-settle.service';
+import { TrainingBestRepository } from './repositories/training-best.repository';
+import {
+  TrainingBest,
+  TrainingBestSchema,
+} from './schemas/training-best.schema';
+
+/**
+ * G01 match core (P1 T16–T24, T29–T31): server settlement, live Elimination
+ * cuts, bot traces and Training LXP. Registered in AppModule only; nothing
+ * imports it (it sits on top of every progression module).
+ */
+@Module({
+  imports: [
+    MongooseModule.forFeature([
+      { name: TrainingBest.name, schema: TrainingBestSchema },
+    ]),
+    ClockModule,
+    ScoringModule,
+    AnalyticsModule,
+    RemoteConfigModule,
+    GamemodeModule,
+    ScoreConfigModule,
+    RankConfigModule,
+    BotModule,
+    MatchModule,
+    TelemetryModule,
+    AntiCheatModule,
+    forwardRef(() => WalletModule),
+    forwardRef(() => LxpBoostModule),
+    forwardRef(() => PlayerRankStateModule),
+    forwardRef(() => MissionModule),
+    forwardRef(() => AchievementProgressModule),
+    forwardRef(() => RewardGrantModule),
+    forwardRef(() => RecentPlayerModule),
+    forwardRef(() => LeaderboardModule),
+    forwardRef(() => CrewSeasonScoreModule),
+    forwardRef(() => UserModule),
+    forwardRef(() => MatchHistoryModule),
+    forwardRef(() => MatchPlayerDataModule),
+    forwardRef(() => SocketModule),
+  ],
+  controllers: [MatchSettleController],
+  providers: [
+    MatchSettleService,
+    MatchSettleScheduler,
+    MatchCutService,
+    TrainingBestRepository,
+  ],
+  exports: [MatchSettleService],
+})
+export class MatchSettleModule {}

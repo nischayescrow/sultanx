@@ -135,6 +135,21 @@ export class MatchHistoryRepository {
     );
   }
 
+  /**
+   * Server settlement (G01, P1 T31): the history row of a server-owned
+   * match, keyed by the match id. Idempotent (insert once, then no-op).
+   */
+  async upsertServerMatch(
+    id: string,
+    data: Partial<MatchHistoryPayload>,
+  ): Promise<void> {
+    await this.matchHistoryModel.updateOne(
+      { _id: new Types.ObjectId(id) },
+      { $setOnInsert: { ...data, _id: new Types.ObjectId(id) } },
+      { upsert: true },
+    );
+  }
+
   /** Hard-delete match history by id; null when missing or id invalid. */
   async delete(id: string): Promise<MatchHistoryDocument | null> {
     if (!id || !Types.ObjectId.isValid(id)) {

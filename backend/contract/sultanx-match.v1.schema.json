@@ -335,7 +335,9 @@
         "rc": {
           "type": "object", "additionalProperties": false, "required": ["base", "prosperity_index", "granted"],
           "properties": {
-            "base": { "type": "integer" },
+            "base": { "type": "integer", "description": "from_exp + base_pay, before the Prosperity Index" },
+            "from_exp": { "type": "integer", "description": "floor(final EXP / 5)" },
+            "base_pay": { "type": "integer", "description": "Base pay per completed Drift Duel / Elimination match; 0 on a quit or disconnect" },
             "prosperity_index": { "type": "number" },
             "granted": { "type": "integer" },
             "cap": { "type": ["integer", "null"] },

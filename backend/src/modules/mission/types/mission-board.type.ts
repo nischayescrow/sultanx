@@ -1,6 +1,4 @@
-import {
-  MissionProgressStatus,
-} from './mission.type';
+import { MissionProgressStatus } from './mission.type';
 
 export enum MissionButtonState {
   GO = 'GO',
@@ -55,6 +53,17 @@ export interface MissionMatchEvalInput {
   topSpeed: number;
   highestSingleDriftScore: number;
   userLang?: string;
+  /**
+   * Server settlement (G01) inputs. When `serverSettle` is set the Mission
+   * Machine rules apply in full: Elimination SR5 = a top-2 finish (R5), SR6
+   * counts Drift Duel only (R6), a draw is not a win and keeps the SR6
+   * streak, and SR1 counts `playSeconds` (match_start → match_end or
+   * eliminated_at, R1) instead of `finishTimeSec`.
+   */
+  serverSettle?: boolean;
+  isDraw?: boolean;
+  isTop2?: boolean;
+  playSeconds?: number;
 }
 
 export function buttonStateFromStatus(

@@ -79,6 +79,8 @@ import { PlaySessionModule } from './modules/play-session/play-session.module';
 import { MatchModule } from './modules/match/match.module';
 import { TelemetryModule } from './modules/telemetry/telemetry.module';
 import { AntiCheatModule } from './modules/anti-cheat/anti-cheat.module';
+import { BotModule } from './modules/bot/bot.module';
+import { MatchSettleModule } from './modules/match-settle/match-settle.module';
 import { InboxModule } from './modules/inbox/inbox.module';
 import { NotifModule } from './modules/notif/notif.module';
 
@@ -214,6 +216,8 @@ import { NotifModule } from './modules/notif/notif.module';
     MatchModule,
     TelemetryModule,
     AntiCheatModule,
+    BotModule,
+    MatchSettleModule,
     InboxModule,
     NotifModule,
   ],

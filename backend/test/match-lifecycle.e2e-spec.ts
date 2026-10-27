@@ -140,9 +140,12 @@ describe('Match ticket + lifecycle (e2e)', () => {
     expect(live.body.data.roster).toHaveLength(2);
     expect(live.body.data.roster[0]).toMatchObject({ slot: 0 });
     expect(live.body.data.roster[0].ai).toBeUndefined();
+    // T16: the AI slot is a leased bot shown at the human's rank (RA #30).
     expect(live.body.data.roster[1]).toMatchObject({
       slot: 1,
-      ai: { profile: 'default' },
+      player_id: 'BOT1',
+      rank: { rank: 'salik' },
+      ai: { profile: 'salik' },
     });
 
     at(31 * SEC);
