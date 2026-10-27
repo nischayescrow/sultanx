@@ -37,7 +37,8 @@ export type ConfigIssue = { path: string; message: string };
 /** Phase 1 is English only: `ar` is optional (null) until Phase 2. */
 export type LocalizedText = { en: string; ar: string | null };
 
-type OffState = { when_off: "hidden" | "locked"; message: LocalizedText | null };
+/** LC-R3: hidden, or locked with the admin message and an optional 'Will open by' instant (ISO, display only). */
+type OffState = { when_off: "hidden" | "locked"; message: LocalizedText | null; opens_at?: string | null };
 
 /** Seconds an auto queue waits before bots fill (per mode); the queue never times out. */
 export type QueuedMode = OffState & {

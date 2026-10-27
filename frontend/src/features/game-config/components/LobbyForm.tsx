@@ -28,12 +28,18 @@ type AnyMode = Partial<{
   bot_fill_wait_s: number;
   mmr_band: number | null;
   new_player_pool_matches: number;
-}> & { when_off: "hidden" | "locked"; message: LocalizedText | null };
+}> & { when_off: "hidden" | "locked"; message: LocalizedText | null; opens_at?: string | null };
+
+/** ISO instant <-> the UTC `datetime-local` value (minutes). */
+const toInput = (iso?: string | null) => (iso ? iso.slice(0, 16) : "");
+const fromInput = (v: string) => (v ? new Date(`${v}:00Z`).toISOString() : null);
 
 /**
  * ADM-03 Modes (Lobby_Config Rules, Per-Mode Settings): mode availability and
  * operational knobs, incl. the bot-fill wait per mode. The queue never times
- * out (LC-R1). Turning a ranked switch on needs LEAD approval. Scoring,
+ * out (LC-R1). A switched-off mode is hidden or shown locked with the admin
+ * message and an optional 'Will open by' timer (LC-R3, display only: the mode
+ * opens when switched on). Turning a ranked switch on needs LEAD approval. Scoring,
  * rewards and player counts are not here (R2).
  */
 const LobbyForm = ({ value, onChange, disabled }: ConfigFormProps<LobbyConfig>) => {
@@ -114,6 +120,13 @@ const LobbyForm = ({ value, onChange, disabled }: ConfigFormProps<LobbyConfig>) 
                     setMode(key, {
                       message: next ? { en: "Temporarily unavailable", ar: null } : null,
                     })} />
+                {mode.when_off === "locked" && (
+                  <TextField size="small" type="datetime-local" label="Will open by (UTC)"
+                    value={toInput(mode.opens_at)} disabled={disabled} sx={{ width: 230 }}
+                    helperText="Optional timer on the locked tile"
+                    slotProps={{ inputLabel: { shrink: true } }}
+                    onChange={(event) => setMode(key, { opens_at: fromInput(event.target.value) })} />
+                )}
               </div>
               {mode.message && (
                 <div className="flex flex-col gap-2">
