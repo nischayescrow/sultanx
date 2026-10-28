@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import {
   BadRequestException,
   ConflictException,
+  GoneException,
   ServiceUnavailableException,
   forwardRef,
   Inject,
@@ -15,7 +16,11 @@ import { AntiCheatValidationService } from '@/modules/anti-cheat/validation.serv
 import { ClockService } from '@/modules/clock/clock.service';
 import { RemoteConfigService } from '@/modules/config/config.service';
 import { GameModeCode } from '@/modules/gamemode/types/game-mode-code';
-import { matchTick, MatchService } from '@/modules/match/match.service';
+import {
+  MATCH_ERRORS,
+  matchTick,
+  MatchService,
+} from '@/modules/match/match.service';
 import {
   MatchRepository,
   MatchRow,
@@ -37,6 +42,7 @@ import {
 } from '../repositories/club-slot.repository';
 import type { ClubSlotResult, ClubSlotRow } from '../schemas/club-slot.schema';
 import type { ClubCarDto } from './club-car.dto';
+import { carHolder, OPEN, pruneCars } from './club-cars';
 import {
   grabOrdinal,
   isGrabSlot,
@@ -77,8 +83,6 @@ const CARS_TTL_MS = 6 * 60 * 60_000;
 /** One car action at a time per room: the first Enter the server receives wins (#38). */
 const CARS_LOCK_MS = 2_000;
 const CARS_LOCK_TRIES = 20;
-/** An open car (nobody holds its key). */
-const OPEN = '-';
 
 interface ClubLiveRow {
   user_id: string;
@@ -507,11 +511,20 @@ export class ClubService {
    * `GET /matches/:id/club/slots/:slot/live` during a challenge (HUD-13c):
    * the standings so far from the telemetry already uploaded (≈ 5 s behind),
    * with the prize each place would win. Display only; the result decides.
+   * Only the slot running now (or next, in free roam) and earlier ones: a
+   * later number would store a slot ahead of its time.
    */
   async live(claims: TicketClaims, k: number): Promise<ClubLiveView> {
     const match = await this.requireClub(claims);
     const room = match.fusionSession!;
     const now = this.clock.now();
+    if (!Number.isInteger(k) || k < 0 || k > slotAt(match.club!, now)) {
+      throw new BadRequestException({
+        statusCode: 400,
+        code: CLUB_ERRORS.BAD_SLOT,
+        message: 'Unknown slot',
+      });
+    }
     const row = await this.decided(match, k, now);
     const t = slotTimes(match.club!, k);
     if (!row || row.kind !== 'challenge' || now < t.startsAt) {
@@ -692,14 +705,27 @@ export class ClubService {
    *   once: the first the server receives wins. A passenger door changes no key.
    * - Lock / Unlock (#25, #36): the key holder closes or opens the held car;
    *   Unlock gives the key up (anyone may claim the car), Lock claims an open car.
-   * - Exit: always confirmed; it frees the driver seat.
+   * - Exit: always confirmed; it frees the driver seat. Entering another car
+   *   frees a seat left without an Exit call (one seat per Captain).
+   * - A Captain who left, or came back on a new ticket, keeps no key and no
+   *   seat: a car they held opens again and their own car is theirs again
+   *   (#22, #26–28). Checked on every action, so every way out is covered.
+   * - Only a Captain in the room on this ticket acts (410 `MATCH_LEFT`).
    */
   async car(claims: TicketClaims, dto: ClubCarDto): Promise<ClubCarView> {
     const match = await this.requireClub(claims);
     const room = match.fusionSession!;
-    const me = await this.playerIdOf(claims.user_id);
     const roomKey = clubRoomKey(match);
-    await this.requireCar(roomKey, dto.car);
+    const { visits, players } = await this.carVisits(roomKey);
+    const me = players.get(claims.user_id);
+    if (me === undefined || visits.get(me) !== claims.ticket_id) {
+      throw new GoneException({
+        statusCode: 410,
+        code: MATCH_ERRORS.LEFT,
+        message: 'You already left this room',
+      });
+    }
+    await this.requireCar(roomKey, visits, dto.car);
     const key = `club:cars:${room}:${roomKey.epoch.getTime()}`;
     const lock = `club:cars:lock:${room}:${roomKey.epoch.getTime()}`;
     const token = randomUUID();
@@ -717,22 +743,19 @@ export class ClubService {
     }
     try {
       const f = (await this.redis.hgetall(key)) ?? {};
-      const holderOf = (car: string): string =>
-        f[`c:${car}`] ?? (car.startsWith('home:') ? car.slice(5) : OPEN);
-      const heldBy = (user: string): string => f[`k:${user}`] ?? `home:${user}`;
-      const holder = holderOf(dto.car);
-      const driver = f[`d:${dto.car}`] ?? '';
-      const set: Record<string, string> = {};
-      const del: string[] = [];
+      // Captains who left or came back hold no key and no seat (#27, #28).
+      const cur = pruneCars(f, visits);
+      const holder = carHolder(cur, dto.car);
+      const driver = cur[`d:${dto.car}`] ?? '';
       let released: string | null = null;
       const claim = (): void => {
-        const prev = heldBy(me);
-        if (prev !== dto.car && holderOf(prev) === me) {
-          set[`c:${prev}`] = OPEN;
+        const prev = cur[`k:${me}`] ?? `home:${me}`;
+        if (prev !== dto.car && carHolder(cur, prev) === me) {
+          cur[`c:${prev}`] = OPEN;
           released = prev;
         }
-        set[`c:${dto.car}`] = me;
-        set[`k:${me}`] = dto.car;
+        cur[`c:${dto.car}`] = me;
+        cur[`k:${me}`] = dto.car;
       };
       switch (dto.action) {
         case 'enter':
@@ -745,10 +768,14 @@ export class ClubService {
           if (holder === OPEN) claim();
           else if (holder !== me)
             this.carRefused(CLUB_ERRORS.CAR_LOCKED, 'This car is locked');
-          set[`d:${dto.car}`] = me;
+          // One seat per Captain: a seat left without an Exit call frees.
+          for (const field of Object.keys(cur)) {
+            if (field.startsWith('d:') && cur[field] === me) delete cur[field];
+          }
+          cur[`d:${dto.car}`] = me;
           break;
         case 'exit':
-          if (driver === me) del.push(`d:${dto.car}`);
+          if (driver === me) delete cur[`d:${dto.car}`];
           break;
         case 'lock':
           if (holder === OPEN) {
@@ -770,21 +797,24 @@ export class ClubService {
               CLUB_ERRORS.CAR_NOT_HELD,
               'You do not hold this key',
             );
-          set[`c:${dto.car}`] = OPEN;
-          del.push(`k:${me}`);
+          cur[`c:${dto.car}`] = OPEN;
+          delete cur[`k:${me}`];
           break;
       }
+      const set: Record<string, string> = {};
+      for (const [field, value] of Object.entries(cur)) {
+        if (f[field] !== value) set[field] = value;
+      }
+      const del = Object.keys(f).filter((field) => !(field in cur));
       if (Object.keys(set).length) await this.redis.hset(key, set);
       if (del.length) await this.redis.hdel(key, ...del);
       await this.redis.pexpire(key, CARS_TTL_MS);
-      const now = { ...f, ...set };
-      for (const d of del) delete now[d];
-      const after = now[`c:${dto.car}`] ?? holderOf(dto.car);
+      const after = carHolder(cur, dto.car);
       return {
         car: dto.car,
         action: dto.action,
         holder: after === OPEN ? '' : after,
-        driver: now[`d:${dto.car}`] ?? '',
+        driver: cur[`d:${dto.car}`] ?? '',
         released,
       };
     } finally {
@@ -793,12 +823,13 @@ export class ClubService {
   }
 
   /** A car of this room: a present Captain's own car, or a decided Car Grab slot's spawn car. */
-  private async requireCar(room: ClubRoomKey, car: string): Promise<void> {
+  private async requireCar(
+    room: ClubRoomKey,
+    visits: ReadonlyMap<string, string>,
+    car: string,
+  ): Promise<void> {
     if (car.startsWith('home:')) {
-      const owner = car.slice(5);
-      for (const e of await this.present(room, this.clock.now())) {
-        if ((await this.playerIdOf(e.userId)) === owner) return;
-      }
+      if (visits.has(car.slice(5))) return;
     } else {
       const row = await this.slots.find(room, Number(car.slice(5)));
       if (row?.kind === 'grab') return;
@@ -810,11 +841,29 @@ export class ClubService {
     });
   }
 
-  private async playerIdOf(userId: string): Promise<string> {
-    const user = await this.users
-      .findLeanById(userId, { playerId: 1 })
-      .catch(() => null);
-    return user?.playerId ?? userId;
+  /**
+   * The Captains in the room now by Player ID (what the car keys carry):
+   * `visits` Player ID → ticket id, `players` user id → Player ID.
+   */
+  private async carVisits(room: ClubRoomKey): Promise<{
+    visits: Map<string, string>;
+    players: Map<string, string>;
+  }> {
+    // still in: one who left this very instant counts for a challenge end, not here
+    const present = (await this.present(room, this.clock.now())).filter(
+      (e) => e.participant.exit === null,
+    );
+    const ids = await this.users.findIdentityByIds(
+      present.map((e) => e.userId),
+    );
+    const players = new Map(ids.map((u) => [u.userId, u.playerId || u.userId]));
+    const visits = new Map<string, string>();
+    for (const e of present) {
+      const p = players.get(e.userId) ?? e.userId;
+      players.set(e.userId, p);
+      visits.set(p, e.participant.ticketId);
+    }
+    return { visits, players };
   }
 
   private carRefused(code: string, message: string): never {

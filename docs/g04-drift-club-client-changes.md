@@ -96,7 +96,7 @@ Ranks and pays once, then every call reads the stored result. `409 CLUB_TOO_EARL
 
 ## 2b. Live standings — `GET /matches/:id/club/slots/:slot/live` (during a challenge)
 
-Display only (HUD-13c), from the telemetry already uploaded (≈ 5 s behind), cached 1 s per room. Show your own row from the local G01 scorer; the result route decides.
+Display only (HUD-13c), from the telemetry already uploaded (≈ 5 s behind), cached 1 s per room. Show your own row from the local G01 scorer; the result route decides. Only the slot running now (or next, in free roam) and earlier ones: a negative or later slot is 400 `CLUB_BAD_SLOT`.
 
 ```json
 { "data": { "slot": "number", "challenge_id": "string|null",
@@ -133,7 +133,9 @@ Rules on the server (Redis `club:cars:<room>:<epoch>`, one action at a time per 
   - two Captains at once: the first the server receives wins;
   - the other gets 409 `CLUB_CAR_TAKEN` (someone is in it) or `CLUB_CAR_LOCKED` (held by someone else).
 - `passenger: true` changes no key.
-- `exit`: always confirmed; frees the driver seat.
+- `exit`: always confirmed; frees the driver seat. Entering another car also frees a seat left without an `exit` call (one seat per Captain).
+- A Captain who left the room holds no key and no seat: a car they held is open again (the Car Grab car too, #26), and their own car leaves with them. Back in the room, their own car is theirs again (#28).
+- A ticket that already left the room: 410 `MATCH_LEFT`.
 - `unlock`: the key holder gives the key up (the car is open).
 - `lock`: claims an open car without driving it.
 - Otherwise 409 `CLUB_CAR_NOT_HELD`.
@@ -168,5 +170,5 @@ A Captain who leaves a live room is settled at once (the room need not empty). `
 - [ ] Car Grab (HUD-14) only on a slot with `kind: "grab"`; announce at `announce_at`.
 - [ ] Stop the legacy master ranking / XP award (`LiveChallengeManager`), and `microChlWon` in the legacy upload for server-settled rooms.
 - [ ] Photo save → `POST …/club/photo`.
-- [ ] EXIT CAR / ENTER / LOCK / UNLOCK → `POST …/club/car` first; a 409 stops the action (taken / locked); without an answer the legacy Photon keys decide.
+- [ ] EXIT CAR / ENTER / LOCK / UNLOCK → `POST …/club/car` first; a 409 stops the action (taken / locked); without an answer the legacy Photon keys decide. When a Captain leaves, show the cars they held as open (the server already treats them so).
 - [ ] Leave / time-up → `/finish`, then the G06 post-match with the `club` block (PST-12 → PST-22b → PST-09d).
