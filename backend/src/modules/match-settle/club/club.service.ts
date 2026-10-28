@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import {
   BadRequestException,
   ConflictException,
+  ServiceUnavailableException,
   forwardRef,
   Inject,
   Injectable,
@@ -29,6 +30,7 @@ import { UserService } from '@/modules/user/user.service';
 import { WalletService } from '@/modules/wallet/wallet.service';
 import { LedgerAsset, WalletSource } from '@/modules/wallet/types/wallet.type';
 import { ClubSlotRepository } from '../repositories/club-slot.repository';
+import type { ClubCarDto } from './club-car.dto';
 import type { ClubSlotResult, ClubSlotRow } from '../schemas/club-slot.schema';
 import {
   grabOrdinal,
@@ -42,6 +44,8 @@ import {
   CLUB_ERRORS,
   CLUB_RC_CAP_KEY,
   CLUB_SETTLE_TIMEOUT_MS,
+  type ClubCarView,
+  type ClubLiveView,
   type ClubSessionView,
   type ClubSlotView,
   type ClubView,
@@ -61,6 +65,23 @@ const PHOTO_TTL_MS = 3 * 60 * 60_000;
 /** Engineering placeholder: one counted photo per 2 s (ACH-005 spam guard). */
 const PHOTO_GAP_MS = 2_000;
 const SLOT_LOCK_MS = 15_000;
+/** Live standings are shared by the room for 1 s (every Captain polls). */
+const LIVE_CACHE_S = 1;
+/** The room's car keys outlive a visit by the room's life (Exit cleanup #28: a new room starts clean). */
+const CARS_TTL_MS = 6 * 60 * 60_000;
+/** One car action at a time per room: the first Enter the server receives wins (#38). */
+const CARS_LOCK_MS = 2_000;
+const CARS_LOCK_TRIES = 20;
+/** An open car (nobody holds its key). */
+const OPEN = '-';
+
+interface ClubLiveRow {
+  user_id: string;
+  position: number;
+  display_name: string;
+  value: number;
+  prize_rc: number;
+}
 
 interface Entrant {
   match: MatchRow;
@@ -124,12 +145,29 @@ export class ClubService {
     for (const k of [current, current + 1]) {
       slots.push(await this.slotView(match, k, now));
     }
-    const humans = (await this.present(room, now)).length;
+    const present = await this.present(room, now);
+    const humans = present.length;
+    const players: ClubView['players'] = [];
+    for (const e of present) {
+      const u = await this.users
+        .findLeanById(e.userId, { playerId: 1, firstName: 1 })
+        .catch(() => null);
+      players.push({
+        user_id: e.userId,
+        player_id: u?.playerId ?? '',
+        display_name: u?.firstName ?? '',
+        joined_at: e.participant.issuedAt.getTime(),
+      });
+    }
     return {
       room,
       public: match.roomKind === 'auto',
       server_time: now.getTime(),
       epoch: clock.epoch.getTime(),
+      started_at: match.startedAt?.getTime() ?? clock.epoch.getTime(),
+      join_tick:
+        match.participants.find((p) => p.ticketId === claims.ticket_id)
+          ?.joinTick ?? 0,
       challenge_s: clock.challenge_s,
       roam_s: clock.roam_s,
       room_size: lobby.club.room_size,
@@ -148,6 +186,7 @@ export class ClubService {
         capped: today >= rule.daily_cap_rc,
       },
       slots,
+      players,
     };
   }
 
@@ -294,39 +333,12 @@ export class ClubService {
       );
     }
 
-    const values: { key: string; value: number; e: Entrant }[] = [];
-    let covered = true;
-    for (const e of entrants) {
-      const from = matchTick(e.match, row.startsAt);
-      const to = matchTick(e.match, row.endsAt);
-      const timeline = await this.telemetry.loadSamples(
-        e.match._id,
-        e.participant.slot,
-        { from, to },
-      );
-      const ticks = timeline.samples.vx.length;
-      if (timeline.tick_start + ticks < to) covered = false;
-      const score = this.scoring.scoreBatches(
-        ticks > 0
-          ? [
-              {
-                tick_start: timeline.tick_start,
-                tick_count: ticks,
-                samples: timeline.samples,
-              },
-            ]
-          : [],
-        { version: e.match.config.scoring_v },
-      );
-      values.push({
-        key: e.userId,
-        value:
-          row.challengeId === 'CH-01'
-            ? score.stats.longest_drift_ms
-            : score.stats.best_single_drift,
-        e,
-      });
-    }
+    const { values, covered } = await this.measure(
+      entrants,
+      row.startsAt,
+      row.endsAt,
+      row.challengeId,
+    );
     if (
       !covered &&
       now.getTime() < row.endsAt.getTime() + CLUB_SETTLE_TIMEOUT_MS
@@ -422,6 +434,113 @@ export class ClubService {
     return closed;
   }
 
+  /**
+   * Each entrant's challenge value over [start, until), scored by the
+   * canonical scorer from telemetry clipped to the window (CH-01 longest
+   * unbroken drift in ms, CH-02 best single drift in points). `covered` is
+   * false while some telemetry up to `until` has not arrived.
+   */
+  private async measure(
+    entrants: Entrant[],
+    start: Date,
+    until: Date,
+    challengeId: string | null,
+  ): Promise<{
+    values: { key: string; value: number; e: Entrant }[];
+    covered: boolean;
+  }> {
+    const values: { key: string; value: number; e: Entrant }[] = [];
+    let covered = true;
+    for (const e of entrants) {
+      const from = matchTick(e.match, start);
+      const to = matchTick(e.match, until);
+      const timeline = await this.telemetry.loadSamples(
+        e.match._id,
+        e.participant.slot,
+        { from, to },
+      );
+      const ticks = timeline.samples.vx.length;
+      if (timeline.tick_start + ticks < to) covered = false;
+      const score = this.scoring.scoreBatches(
+        ticks > 0
+          ? [
+              {
+                tick_start: timeline.tick_start,
+                tick_count: ticks,
+                samples: timeline.samples,
+              },
+            ]
+          : [],
+        { version: e.match.config.scoring_v },
+      );
+      values.push({
+        key: e.userId,
+        value:
+          challengeId === 'CH-01'
+            ? score.stats.longest_drift_ms
+            : score.stats.best_single_drift,
+        e,
+      });
+    }
+    return { values, covered };
+  }
+
+  /**
+   * `GET /matches/:id/club/slots/:slot/live` during a challenge (HUD-13c):
+   * the standings so far from the telemetry already uploaded (≈ 5 s behind),
+   * with the prize each place would win. Display only; the result decides.
+   */
+  async live(claims: TicketClaims, k: number): Promise<ClubLiveView> {
+    const match = await this.requireClub(claims);
+    const room = match.fusionSession!;
+    const now = this.clock.now();
+    const row = await this.decided(match, k, now);
+    const t = slotTimes(match.club!, k);
+    if (!row || row.kind !== 'challenge' || now < t.startsAt) {
+      return { slot: k, challenge_id: row?.challengeId ?? null, rows: [] };
+    }
+    const cacheKey = `club:live:${room}:${k}`;
+    const cached = await this.redis.get(cacheKey);
+    let rows: ClubLiveRow[];
+    if (cached) {
+      rows = JSON.parse(cached) as ClubLiveRow[];
+    } else {
+      const until = now < t.endsAt ? now : t.endsAt;
+      const entrants = await this.entrants(room, until, until);
+      const { values } = await this.measure(
+        entrants,
+        t.startsAt,
+        until,
+        row.challengeId,
+      );
+      const rule = await this.rule();
+      const paid =
+        match.roomKind === 'auto' && entrants.length >= rule.min_humans;
+      rows = [];
+      for (const r of rankChallenge(
+        values.map(({ key, value }) => ({ key, value })),
+        rule.prizes_rc,
+      )) {
+        rows.push({
+          user_id: r.key,
+          position: r.position,
+          display_name: await this.nameOf(r.key),
+          value: r.value,
+          prize_rc: paid ? r.prize : 0,
+        });
+      }
+      await this.redis.set(cacheKey, rows, LIVE_CACHE_S);
+    }
+    return {
+      slot: k,
+      challenge_id: row.challengeId,
+      rows: rows.map(({ user_id, ...r }) => ({
+        ...r,
+        me: user_id === claims.user_id,
+      })),
+    };
+  }
+
   private pending(row: ClubSlotRow, now: Date): ConflictException {
     return new ConflictException({
       statusCode: 409,
@@ -515,6 +634,146 @@ export class ClubService {
       );
     }
     return { counted: true, session_photos: n };
+  }
+
+  // ── Exit / Enter car (Drift Club Rules #22–25, #30–38) ────────────────
+
+  /**
+   * `POST /matches/:id/club/car`: the server confirms every Exit and Enter
+   * (#38); the client moves the character only on its answer.
+   * - A Captain holds one key, the last car claimed (#24); their own car's
+   *   key is theirs when they join. Cars and holders go by Player ID. A Car Grab spawn car starts open (#22).
+   * - Enter: the driver seat of a car whose key the Captain holds, or of an
+   *   open car (claiming it opens the car they held before); two Captains at
+   *   once: the first the server receives wins. A passenger door changes no key.
+   * - Lock / Unlock (#25, #36): the key holder closes or opens the held car;
+   *   Unlock gives the key up (anyone may claim the car), Lock claims an open car.
+   * - Exit: always confirmed; it frees the driver seat.
+   */
+  async car(claims: TicketClaims, dto: ClubCarDto): Promise<ClubCarView> {
+    const match = await this.requireClub(claims);
+    const room = match.fusionSession!;
+    const me = await this.playerIdOf(claims.user_id);
+    await this.requireCar(room, dto.car);
+    const key = `club:cars:${room}`;
+    const lock = `club:cars:lock:${room}`;
+    const token = randomUUID();
+    let held = false;
+    for (let i = 0; i < CARS_LOCK_TRIES && !held; i++) {
+      held = await this.redis.tryLock(lock, token, CARS_LOCK_MS);
+      if (!held) await new Promise((r) => setTimeout(r, 25));
+    }
+    if (!held) {
+      throw new ServiceUnavailableException({
+        statusCode: 503,
+        code: CLUB_ERRORS.PENDING,
+        message: 'The room is busy; try again',
+      });
+    }
+    try {
+      const f = (await this.redis.hgetall(key)) ?? {};
+      const holderOf = (car: string): string =>
+        f[`c:${car}`] ?? (car.startsWith('home:') ? car.slice(5) : OPEN);
+      const heldBy = (user: string): string => f[`k:${user}`] ?? `home:${user}`;
+      const holder = holderOf(dto.car);
+      const driver = f[`d:${dto.car}`] ?? '';
+      const set: Record<string, string> = {};
+      const del: string[] = [];
+      let released: string | null = null;
+      const claim = (): void => {
+        const prev = heldBy(me);
+        if (prev !== dto.car && holderOf(prev) === me) {
+          set[`c:${prev}`] = OPEN;
+          released = prev;
+        }
+        set[`c:${dto.car}`] = me;
+        set[`k:${me}`] = dto.car;
+      };
+      switch (dto.action) {
+        case 'enter':
+          if (driver && driver !== me)
+            this.carRefused(
+              CLUB_ERRORS.CAR_TAKEN,
+              'Someone is driving this car',
+            );
+          if (dto.passenger) break;
+          if (holder === OPEN) claim();
+          else if (holder !== me)
+            this.carRefused(CLUB_ERRORS.CAR_LOCKED, 'This car is locked');
+          set[`d:${dto.car}`] = me;
+          break;
+        case 'exit':
+          if (driver === me) del.push(`d:${dto.car}`);
+          break;
+        case 'lock':
+          if (holder === OPEN) {
+            if (driver && driver !== me)
+              this.carRefused(
+                CLUB_ERRORS.CAR_TAKEN,
+                'Someone is driving this car',
+              );
+            claim();
+          } else if (holder !== me)
+            this.carRefused(
+              CLUB_ERRORS.CAR_NOT_HELD,
+              'You do not hold this key',
+            );
+          break;
+        case 'unlock':
+          if (holder !== me)
+            this.carRefused(
+              CLUB_ERRORS.CAR_NOT_HELD,
+              'You do not hold this key',
+            );
+          set[`c:${dto.car}`] = OPEN;
+          del.push(`k:${me}`);
+          break;
+      }
+      if (Object.keys(set).length) await this.redis.hset(key, set);
+      if (del.length) await this.redis.hdel(key, ...del);
+      await this.redis.pexpire(key, CARS_TTL_MS);
+      const now = { ...f, ...set };
+      for (const d of del) delete now[d];
+      const after = now[`c:${dto.car}`] ?? holderOf(dto.car);
+      return {
+        car: dto.car,
+        action: dto.action,
+        holder: after === OPEN ? '' : after,
+        driver: now[`d:${dto.car}`] ?? '',
+        released,
+      };
+    } finally {
+      await this.redis.unlock(lock, token);
+    }
+  }
+
+  /** A car of this room: a present Captain's own car, or a decided Car Grab slot's spawn car. */
+  private async requireCar(room: string, car: string): Promise<void> {
+    if (car.startsWith('home:')) {
+      const owner = car.slice(5);
+      for (const e of await this.present(room, this.clock.now())) {
+        if ((await this.playerIdOf(e.userId)) === owner) return;
+      }
+    } else {
+      const row = await this.slots.find(room, Number(car.slice(5)));
+      if (row?.kind === 'grab') return;
+    }
+    throw new BadRequestException({
+      statusCode: 400,
+      code: CLUB_ERRORS.CAR_UNKNOWN,
+      message: 'No such car in this room',
+    });
+  }
+
+  private async playerIdOf(userId: string): Promise<string> {
+    const user = await this.users
+      .findLeanById(userId, { playerId: 1 })
+      .catch(() => null);
+    return user?.playerId ?? userId;
+  }
+
+  private carRefused(code: string, message: string): never {
+    throw new ConflictException({ statusCode: 409, code, message });
   }
 
   // ── Session summary (PST-12, used by settlement) ──────────────────────
