@@ -98,6 +98,8 @@ import type {
   LevelSnapView,
   MatchProgressView,
 } from '@/modules/match/types/match.types';
+import { AchievementTaskKey } from '@/modules/achievement/types/achievement.type';
+import { ClubService } from './club/club.service';
 import { TrainingBestRepository } from './repositories/training-best.repository';
 import {
   planMatch,
@@ -206,10 +208,14 @@ export class MatchSettleService implements OnModuleInit, OnModuleDestroy {
     private readonly trainingBests: TrainingBestRepository,
     private readonly clock: ClockService,
     private readonly redis: RedisService,
+    private readonly club: ClubService,
   ) {}
 
   onModuleInit(): void {
     this.matches.setEndedHandler((id) => this.scheduler.enqueue(id));
+    this.matches.setParticipantLeftHandler((id, ticketId) =>
+      this.settleClubParticipant(id, ticketId),
+    );
     this.scheduler.setHandler((id) => this.settleMatch(id));
     if (process.env.NODE_ENV !== 'test') {
       this.sweepTimer = setInterval(() => void this.sweep(), SWEEP_EVERY_MS);
@@ -261,6 +267,30 @@ export class MatchSettleService implements OnModuleInit, OnModuleDestroy {
     await this.finishMatch(match);
   }
 
+  /**
+   * G04: a Captain who left a live Drift Club room is settled at once (own
+   * telemetry only; room-wide cross-checks run when the room ends). The room
+   * settlement later skips them.
+   */
+  async settleClubParticipant(
+    matchId: string,
+    ticketId: string,
+  ): Promise<void> {
+    const match = await this.repo.findById(matchId);
+    if (
+      !match ||
+      match.mode !== GameModeCode.DRIFT_CLUB ||
+      match.status !== MatchStatus.LIVE
+    ) {
+      return;
+    }
+    const p = match.participants.find((x) => x.ticketId === ticketId);
+    if (!p || p.exit === null || p.settlement) return;
+    const ctx = await this.context(match, [ticketId]);
+    const plan = ctx.plan.participants.find((x) => x.ticketId === ticketId);
+    if (plan) await this.settleParticipant(ctx, p, plan);
+  }
+
   // ── Match level ───────────────────────────────────────────────────────
 
   /** `ended → scoring` (or a stale `scoring`); null when nothing to do. */
@@ -300,8 +330,14 @@ export class MatchSettleService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  private async context(match: MatchRow): Promise<SettleContext> {
-    const validation = await this.validation.validateMatch(String(match._id));
+  private async context(
+    match: MatchRow,
+    onlyTickets?: string[],
+  ): Promise<SettleContext> {
+    const validation = await this.validation.validateMatch(
+      String(match._id),
+      onlyTickets,
+    );
     const slots: SlotScore[] = validation.participants.map((v) => ({
       slot: v.slot,
       ticketId: v.ticketId,
@@ -589,6 +625,23 @@ export class MatchSettleService implements OnModuleInit, OnModuleDestroy {
 
     if (match.mode === GameModeCode.TRAINING) {
       return this.trainingRewards(ctx, p, plan, base, opts);
+    }
+    if (match.mode === GameModeCode.DRIFT_CLUB) {
+      // DC-R8/R13: challenge RC was paid live per challenge; no Base pay, EXP or LXP.
+      const club = await this.club.session(match, p, opts.at);
+      return {
+        ...base,
+        rc: {
+          base: club.view.rc_counted,
+          from_exp: 0,
+          base_pay: 0,
+          prosperity_index: club.view.prosperity_index,
+          granted: club.view.rc_granted,
+          cap: club.view.cap,
+          today: club.view.rc_today,
+        },
+        club: club.view,
+      };
     }
     let exp: ExpBreakdown | null = null;
     if (match.mode === GameModeCode.DRIFT_DUEL) {
@@ -1009,8 +1062,16 @@ export class MatchSettleService implements OnModuleInit, OnModuleDestroy {
       });
     }
 
-    // Achievements R3/R6: Auto Rooms only, Drift Duel / Elimination here
-    // (public Drift Club counts with G04).
+    // Achievements R3/R6: Auto Rooms only (public Drift Club counts, G04).
+    if (
+      !done.has(STEP.ACHIEVEMENTS) &&
+      match.roomKind === 'auto' &&
+      match.mode === GameModeCode.DRIFT_CLUB
+    ) {
+      await this.step(match, p, STEP.ACHIEVEMENTS, async () => {
+        await this.clubAchievements(match, p, plan, result, t.endAt);
+      });
+    }
     if (
       !done.has(STEP.ACHIEVEMENTS) &&
       match.roomKind === 'auto' &&
@@ -1114,6 +1175,65 @@ export class MatchSettleService implements OnModuleInit, OnModuleDestroy {
           },
         });
       });
+    }
+  }
+
+  /**
+   * G04 Achievements step of a public Drift Club visit: ACH-007 drift points
+   * count here; ACH-006 challenge wins and ACH-005 photos were counted live,
+   * so their rows show this visit's share (PST-22b).
+   */
+  private async clubAchievements(
+    match: MatchRow,
+    p: MatchParticipant,
+    plan: ParticipantPlan,
+    result: ResultBody,
+    endAt: Date,
+  ): Promise<void> {
+    const userId = String(p.userId);
+    const detail: Partial<Record<string, { before: number; after: number }>> =
+      await this.achievementProgress.recordServerMatchDetailed(userId, {
+        mode: 'drift_club',
+        driftPoints: plan.stats.drift_points,
+      });
+    const session = await this.club.session(match, p, endAt);
+    const now = (await this.achievementProgress.findByUserId(userId)).data;
+    const live: [AchievementTaskKey, number][] = [
+      [AchievementTaskKey.WIN_MICRO_CHALLENGES, session.paidWins],
+      [AchievementTaskKey.PHOTO_SNAPS, session.view.photos],
+    ];
+    for (const [key, n] of live) {
+      const after = now?.tasks?.[key]?.value ?? 0;
+      if (n > 0) detail[key] = { before: Math.max(0, after - n), after };
+    }
+    const defs = await this.achievementRewards.defs();
+    const grants: Record<
+      string,
+      MatchProgressView['achievements'][number]['grants']
+    > = {};
+    for (const def of defs.achievements) {
+      const total = detail[def.task_key]?.after;
+      if (total === undefined || def.mode !== 'drift_club') continue;
+      const paidTiers = await this.achievementRewards.grantForTotal(
+        userId,
+        def.id,
+        total,
+        { matchId: String(match._id) },
+      );
+      grants[def.id] = paidTiers.map((g) => ({
+        tier: g.tier,
+        tier_name: g.tierName,
+        title_id: g.titleId,
+        rc: g.rc?.granted ?? null,
+      }));
+    }
+    if (result.progress) {
+      result.progress.achievements = achievementRows(
+        defs.achievements,
+        'drift_club',
+        detail,
+        grants,
+      );
     }
   }
 

@@ -50,12 +50,23 @@ import { Types, UpdateQuery } from 'mongoose';
 import { Language } from '../game-setting/schemas/game-setting.schema';
 
 /** One server-settled match as the achievement counters see it (G01). */
-export type ServerMatchCount = {
-  mode: 'drift_duel' | 'elimination';
-  won: boolean;
-  draw: boolean;
-  position: number | null;
-};
+export type ServerMatchCount =
+  | {
+      mode: 'drift_duel' | 'elimination';
+      won: boolean;
+      draw: boolean;
+      position: number | null;
+    }
+  | {
+      /**
+       * Public Drift Club (G04): drift points of a room visit (ACH-007),
+       * Micro Challenges won (ACH-006), photos saved (ACH-005).
+       */
+      mode: 'drift_club';
+      driftPoints?: number;
+      challengesWon?: number;
+      photoSnaps?: number;
+    };
 
 @Injectable()
 export class AchievementProgressService {
@@ -801,7 +812,19 @@ export class AchievementProgressService {
     const prevStreak =
       before?.tasks?.[AchievementTaskKey.WIN_IN_ROW]?.value ?? 0;
     const updates: (TaskProgressUpdate | null)[] = [];
-    if (match.mode === 'drift_duel') {
+    if (match.mode === 'drift_club') {
+      updates.push(await this.updateDriftPoints(match.driftPoints ?? 0));
+      updates.push(
+        await this.updateWinMicroChallenges(match.challengesWon ?? 0),
+      );
+      if ((match.photoSnaps ?? 0) > 0) {
+        updates.push({
+          taskKey: AchievementTaskKey.PHOTO_SNAPS,
+          op: 'inc',
+          delta: match.photoSnaps!,
+        });
+      }
+    } else if (match.mode === 'drift_duel') {
       if (match.won) updates.push(await this.updateWinDuels());
       // ACH-002 Win in a row: a draw keeps the run (Rank Algorithm #28).
       if (!match.draw) {

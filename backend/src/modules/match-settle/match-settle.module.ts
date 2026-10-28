@@ -24,11 +24,14 @@ import { SocketModule } from '@/modules/socket/socket.module';
 import { TelemetryModule } from '@/modules/telemetry/telemetry.module';
 import { UserModule } from '@/modules/user/user.module';
 import { WalletModule } from '@/modules/wallet/wallet.module';
+import { ClubService } from './club/club.service';
 import { MatchCutService } from './match-cut.service';
 import { MatchSettleController } from './match-settle.controller';
 import { MatchSettleScheduler } from './match-settle.scheduler';
 import { MatchSettleService } from './match-settle.service';
+import { ClubSlotRepository } from './repositories/club-slot.repository';
 import { TrainingBestRepository } from './repositories/training-best.repository';
+import { ClubSlot, ClubSlotSchema } from './schemas/club-slot.schema';
 import {
   TrainingBest,
   TrainingBestSchema,
@@ -36,13 +39,14 @@ import {
 
 /**
  * G01 match core (P1 T16–T24, T29–T31): server settlement, live Elimination
- * cuts, bot traces and Training LXP. Registered in AppModule only; nothing
+ * cuts, bot traces and Training LXP; Drift Club rooms (G04). Registered in AppModule only; nothing
  * imports it (it sits on top of every progression module).
  */
 @Module({
   imports: [
     MongooseModule.forFeature([
       { name: TrainingBest.name, schema: TrainingBestSchema },
+      { name: ClubSlot.name, schema: ClubSlotSchema },
     ]),
     ClockModule,
     ScoringModule,
@@ -75,6 +79,8 @@ import {
     MatchSettleScheduler,
     MatchCutService,
     TrainingBestRepository,
+    ClubService,
+    ClubSlotRepository,
   ],
   exports: [MatchSettleService],
 })

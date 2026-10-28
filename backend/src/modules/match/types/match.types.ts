@@ -201,6 +201,29 @@ export interface MatchResultView {
    * Null until paid; empty lists when a system did not change.
    */
   progress?: MatchProgressView | null;
+  /** G04: the Drift Club room visit (PST-12); absent for other modes. */
+  club?: MatchClubView | null;
+}
+
+/** Drift Club session summary (PST-12, G04). RC was paid live per challenge. */
+export interface MatchClubView {
+  public: boolean;
+  /** Challenges this Captain was in the room for at their end. */
+  challenges_played: number;
+  won: number;
+  second: number;
+  third: number;
+  /** Base RC of this visit counted toward the daily cap. */
+  rc_counted: number;
+  /** RC paid in this visit (× Prosperity Index). */
+  rc_granted: number;
+  prosperity_index: number;
+  /** Today's counted RC before and after this visit (cap 30, DC-R9). */
+  rc_before: number;
+  rc_today: number;
+  cap: number;
+  time_s: number;
+  photos: number;
 }
 
 /** One Captain Level snapshot (Level Rewards R1: level N → N+1 costs 100 × N). */
@@ -345,6 +368,18 @@ export interface MatchQueueInfo {
   botRank: RankRef;
   /** Set on cancel: Captains who left or never arrived (not re-queued). */
   left?: string[];
+}
+
+/**
+ * Drift Club room clock (G04). Every match record of one Fusion room shares
+ * it, so the Micro Challenge slots stay the same when the room rolls onto a
+ * new record after 8 visits (8 telemetry slots per record).
+ */
+export interface ClubRoomInfo {
+  /** Room start: slot k's challenge runs [epoch + roam + k × cycle, + challenge). */
+  epoch: Date;
+  challenge_s: number;
+  roam_s: number;
 }
 
 /** One live Elimination cut decision (T19). */

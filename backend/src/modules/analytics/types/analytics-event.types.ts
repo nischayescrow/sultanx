@@ -100,7 +100,26 @@ export interface MatchEndEvent {
   };
 }
 
+/**
+ * EV-020 `club_activity` (Analytics: Drift Club session and micro-challenge
+ * telemetry): the server side, `challenge_win` with the RC it paid (G04).
+ * The client sends join / leave / challenge_start.
+ */
+export interface ClubActivityEvent {
+  name: 'club_activity';
+  userId: string;
+  params: {
+    action: 'challenge_win';
+    challenge_id: string;
+    /** Place in the challenge (1–3). */
+    position: number;
+    rc: number;
+    room_type: 'matchmaking' | 'custom';
+  };
+}
+
 export type ServerAnalyticsEvent =
+  | ClubActivityEvent
   | DailyBonusClaimEvent
   | RcDailyAlertEvent
   | AchievementUnlockEvent

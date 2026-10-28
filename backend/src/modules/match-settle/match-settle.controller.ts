@@ -15,6 +15,8 @@ import { BotService } from '@/modules/bot/bot.service';
 import { MatchService } from '@/modules/match/match.service';
 import { MatchTicketGuard } from '@/modules/match/match-ticket.guard';
 import type { MatchTicketRequest } from '@/modules/match/match-ticket.guard';
+import { ClubService } from './club/club.service';
+import type { ClubSlotView, ClubView } from './club/club.types';
 import { MatchCutService, type CutResponse } from './match-cut.service';
 import { MatchSettleService } from './match-settle.service';
 
@@ -30,6 +32,7 @@ export class MatchSettleController {
     private readonly settle: MatchSettleService,
     private readonly matches: MatchService,
     private readonly bots: BotService,
+    private readonly club: ClubService,
   ) {}
 
   @Post('matches/:id/cuts/:window')
@@ -66,6 +69,37 @@ export class MatchSettleController {
         ),
       })),
     };
+  }
+
+  /** G04: Drift Club room clock, the next Micro Challenge / Car Grab slots and today's RC. */
+  @Get('matches/:id/club')
+  @UseGuards(MatchTicketGuard)
+  async clubView(@Req() req: MatchTicketRequest): Promise<{ data: ClubView }> {
+    if (!req.matchTicket) throw new UnauthorizedException();
+    return { data: await this.club.view(req.matchTicket) };
+  }
+
+  /** G04: a challenge's result after its end (ranked and paid once; 409 while pending). */
+  @Post('matches/:id/club/slots/:slot')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(MatchTicketGuard)
+  async clubSlot(
+    @Req() req: MatchTicketRequest,
+    @Param('slot', ParseIntPipe) slot: number,
+  ): Promise<{ data: ClubSlotView }> {
+    if (!req.matchTicket) throw new UnauthorizedException();
+    return { data: await this.club.settleSlot(req.matchTicket, slot) };
+  }
+
+  /** G04: a photo saved in photo mode (HUD-16) counts ACH-005 in public rooms. */
+  @Post('matches/:id/club/photo')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(MatchTicketGuard)
+  async clubPhoto(
+    @Req() req: MatchTicketRequest,
+  ): Promise<{ data: { counted: boolean; session_photos: number } }> {
+    if (!req.matchTicket) throw new UnauthorizedException();
+    return { data: await this.club.photo(req.matchTicket) };
   }
 
   /** TR-R9/R11 + TR-06: today's Training LXP against the cap, and the all-time best drift. */

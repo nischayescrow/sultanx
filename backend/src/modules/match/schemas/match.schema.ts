@@ -10,6 +10,7 @@ import {
 } from '../types/match.types';
 import type {
   ClientSummary,
+  ClubRoomInfo,
   MatchBotSlot,
   MatchCutRecord,
   MatchMode,
@@ -233,6 +234,10 @@ export class Match {
   @Prop({ type: SchemaTypes.Mixed, default: null })
   queue?: MatchQueueInfo | null;
 
+  /** Drift Club room clock (G04); null for other modes. */
+  @Prop({ type: SchemaTypes.Mixed, default: null })
+  club?: ClubRoomInfo | null;
+
   /** Elimination cuts as decided live (`POST /matches/:id/cuts/:window`). */
   @Prop({ type: [SchemaTypes.Mixed], default: [] })
   cuts?: MatchCutRecord[];
@@ -275,6 +280,11 @@ MatchSchema.index(
 MatchSchema.index(
   { 'participants.userId': 1, dayKey: 1 },
   { name: 'participants_userId_dayKey' },
+);
+/** Drift Club room records by Fusion session (G04 Micro Challenges, rollover). */
+MatchSchema.index(
+  { fusionSession: 1, mode: 1, startedAt: 1 },
+  { name: 'fusionSession_1_mode_1_startedAt_1' },
 );
 /** Settlement recovery sweep: ended or stuck-in-scoring matches. */
 MatchSchema.index({ status: 1, endedAt: 1 }, { name: 'status_1_endedAt_1' });
