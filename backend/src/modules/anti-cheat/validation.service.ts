@@ -69,11 +69,22 @@ export class AntiCheatValidationService {
     private readonly flags: AntiCheatFlagRepository,
   ) {}
 
-  async validateMatch(matchId: string): Promise<MatchValidation> {
+  /**
+   * `onlyTickets` (G04): validates just those participants of a live Drift
+   * Club room (a Captain who left). Rules that compare players against each
+   * other (car contacts, observations) need the whole room and are skipped.
+   */
+  async validateMatch(
+    matchId: string,
+    onlyTickets?: readonly string[],
+  ): Promise<MatchValidation> {
     const match = await this.matches.requireMatch(matchId);
     const th = thresholdsFor(match.config.physics_v);
     const constants = this.scoring.constantsFor(match.config.scoring_v);
-    const slots = await this.loadSlots(match);
+    const partial = onlyTickets !== undefined;
+    const slots = (await this.loadSlots(match)).filter(
+      (s) => !partial || onlyTickets.includes(s.ticketId),
+    );
 
     const findings = new Map<number, Finding[]>(slots.map((s) => [s.slot, []]));
     const fl = new Map<number, number[]>();
@@ -91,8 +102,10 @@ export class AntiCheatValidationService {
           ...clientDivergenceRule(data, th),
         );
     }
-    impliedContacts(slots, fl, th);
-    const crossCheck = observationRule(slots, th);
+    if (!partial) impliedContacts(slots, fl, th);
+    const crossCheck = partial
+      ? new Map<number, Finding[]>()
+      : observationRule(slots, th);
     for (const [slot, list] of crossCheck) findings.get(slot)?.push(...list);
     const matchHeld = crossCheck.size > 0;
 

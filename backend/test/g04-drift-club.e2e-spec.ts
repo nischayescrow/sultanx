@@ -1,0 +1,523 @@
+/**
+ * G04 Drift Club rooms against the development Mongo + Redis (full app, guest
+ * accounts, real HTTP: play session → club ticket → signed telemetry →
+ * challenge result → leave → session summary). The clock is virtual.
+ * - DC-R15/R17: 60 s challenge after 120 s free roam; top 3 win 3 / 2 / 1 RC,
+ *   a tie shares the higher prize; ranked by the server from telemetry.
+ * - RC only in public rooms with ≥ 2 human Captains; 30 base RC a Riyadh day
+ *   (partial credit at the cap); no Base pay, EXP, LXP or RXP.
+ * - Room closed mid-challenge → cancelled, 0 RC (DC-R12).
+ * - Car Grab slot from `club_car_grab.grab_slot_frequency` (DC-R20).
+ * - A leaving Captain is settled at once with the visit summary (PST-12);
+ *   ACH-006 / ACH-007 count in public rooms.
+ * - The room rolls onto a new match record after 8 visits, same clock.
+ * Guests, matches, telemetry, club slots, ledger rows and counters made here
+ * are removed afterwards.
+ *
+ * Run: npm run test:e2e -- --runInBand --testPathPatterns=g04-drift-club --testPathIgnorePatterns=prod-live-api
+ */
+// The harness (AppModule) loads first so module files load in app order.
+import {
+  closeHarness,
+  createE2eHarness,
+  type E2eHarness,
+  type GuestSession,
+} from './utils/e2e-harness';
+import request from 'supertest';
+import { Types } from 'mongoose';
+import { Queue } from 'bullmq';
+import type Redis from 'ioredis';
+import { BULLMQ_REDIS } from '../src/modules/redis/redis.constant';
+import { ThrottlerBehindProxyGuard } from '../src/common/guards/throttler-behind-proxy.guard';
+import { ClockService } from '../src/modules/clock/clock.service';
+import { RemoteConfigService } from '../src/modules/config/config.service';
+import { MatchSettleService } from '../src/modules/match-settle/match-settle.service';
+import { MatchService } from '../src/modules/match/match.service';
+import { ScoringService } from '../src/modules/scoring/scoring.service';
+import type { Samples } from '../src/modules/scoring/scoring.types';
+import {
+  batches,
+  drive,
+  type DriveSegment,
+} from './utils/telemetry-fixture.builder';
+
+const SEC = 1000;
+/** 2026-11-04 10:00 Asia/Riyadh (one Riyadh day for the whole spec). */
+const T0 = new Date('2026-11-04T07:00:00.000Z');
+
+type Ticket = {
+  ticket: string;
+  telemetry_key: string;
+  claims: Record<string, any>;
+};
+
+/**
+ * A plausible drive: straight at 60 km/h (5°), and at each `drifts[i].at`
+ * tick a drift of `s` seconds at 158 km/h × 85° (100 pts/s), with ramps of
+ * 2 km/h a tick (under the anti-cheat acceleration limits).
+ */
+function track(
+  drifts: { at: number; s: number }[],
+  total: number,
+): DriveSegment[] {
+  const segs: DriveSegment[] = [];
+  let ticks = 0;
+  let kmh = 60;
+  const push = (n: number, speed: number, deg: number) => {
+    if (n <= 0) return;
+    segs.push({ ticks: n, kmh: speed, deg });
+    ticks += n;
+  };
+  const ramp = (to: number) => {
+    const n = Math.ceil(Math.abs(to - kmh) / 2);
+    for (let i = 1; i <= n; i++) {
+      push(1, Math.round((kmh + ((to - kmh) * i) / n) * 10) / 10, 5);
+    }
+    kmh = to;
+  };
+  for (const d of drifts) {
+    const rampTicks = Math.ceil(Math.abs(158 - kmh) / 2);
+    push(d.at - rampTicks - ticks, kmh, 5);
+    ramp(158);
+    push(Math.round(d.s * 20), 158, 85);
+    ramp(60);
+  }
+  push(total - ticks, kmh, 5);
+  return segs;
+}
+
+describe('G04 Drift Club (e2e)', () => {
+  let h: E2eHarness;
+  const scoring = new ScoringService();
+  const clock = { value: T0 };
+  const matchIds: string[] = [];
+  const rooms: string[] = [];
+  let reqSeq = 0;
+  let fusionSeq = 0;
+  let realGet: RemoteConfigService['get'];
+  let grabOverride: Record<string, unknown> | null = null;
+
+  const at = (ms: number) => {
+    clock.value = new Date(T0.getTime() + ms);
+  };
+  const auth = (s: GuestSession) => ({
+    Authorization: `Bearer ${s.accessToken}`,
+  });
+  const oid = (s: GuestSession) => new Types.ObjectId(s.mongoId);
+  const sessions = new Map<string, string>();
+
+  async function openSession(s: GuestSession) {
+    const res = await request(h.server)
+      .post('/play-sessions')
+      .set(auth(s))
+      .send({ reason: 'cold_start' });
+    expect(res.status).toBeLessThan(300);
+    sessions.set(s.mongoId, res.body.data.play_session_id);
+  }
+
+  const newRoom = () => {
+    const room = `fs-g04-${Date.now().toString(36)}-${++fusionSeq}`;
+    rooms.push(room);
+    return room;
+  };
+
+  async function ticket(s: GuestSession, room: string): Promise<Ticket> {
+    const res = await request(h.server)
+      .post('/matches/tickets')
+      .set(auth(s))
+      .send({
+        request_id: `7f1c2c5e-3c1a-4b7e-9a4f-${(Date.now() * 100 + ++reqSeq).toString(16).slice(-12).padStart(12, '0')}`,
+        play_session_id: sessions.get(s.mongoId),
+        client_build: 120,
+        mode: 'drift_club',
+        room_kind: 'auto',
+        fusion_session: room,
+      });
+    if (res.status !== 200) {
+      throw new Error(`ticket ${res.status} ${JSON.stringify(res.body)}`);
+    }
+    if (!matchIds.includes(res.body.data.claims.match_id)) {
+      matchIds.push(res.body.data.claims.match_id);
+    }
+    return res.body.data;
+  }
+
+  const call = (
+    method: 'get' | 'post',
+    s: GuestSession,
+    t: Ticket,
+    path: string,
+    body: object = {},
+  ) => {
+    const r = request(h.server)
+      [method](`/matches/${t.claims.match_id}/${path}`)
+      .set(auth(s))
+      .set('x-match-ticket', t.ticket);
+    return method === 'post' ? r.send(body) : r;
+  };
+
+  async function stream(s: GuestSession, t: Ticket, samples: Samples) {
+    for (const batch of batches(t as never, samples)) {
+      const res = await request(h.server)
+        .post(`/matches/${t.claims.match_id}/telemetry`)
+        .set(auth(s))
+        .set('x-match-ticket', t.ticket)
+        .set('content-type', 'application/json')
+        .send(JSON.stringify(batch));
+      expect(res.status).toBe(200);
+    }
+  }
+
+  /** Leaves the room; the client summary matches what was streamed (no divergence flag). */
+  const leave = (s: GuestSession, t: Ticket, samples: Samples | null = null) =>
+    call('post', s, t, 'finish', {
+      exit: 'finished',
+      last_seq: -1,
+      client_summary: {
+        drift_points: samples
+          ? scoring.scoreBatches([
+              { tick_start: 0, tick_count: samples.px.length, samples },
+            ]).stats.drift_points
+          : 0,
+        longest_drift_ms: 0,
+        peak_drift_speed_dkmh: 0,
+        best_single_drift: 0,
+      },
+    });
+
+  async function settled(s: GuestSession, matchId: string) {
+    for (let i = 0; i < 60; i++) {
+      const res = await request(h.server)
+        .get(`/matches/${matchId}/result`)
+        .set(auth(s));
+      expect(res.status).toBe(200);
+      if (res.body.data.status !== 'pending') return res.body.data;
+      await new Promise((r) => setTimeout(r, 500));
+    }
+    throw new Error(`no result for ${matchId}`);
+  }
+
+  const counter = async (s: GuestSession) =>
+    (
+      await h.connection
+        .collection('daily_counters')
+        .findOne({ key: 'club_rc', userId: oid(s) })
+    )?.count ?? 0;
+
+  const clubLedger = (s: GuestSession) =>
+    h.connection
+      .collection('wallet_transactions')
+      .find({ userId: oid(s), source: 'club_challenge' })
+      .toArray();
+
+  let A: GuestSession;
+  let B: GuestSession;
+  let C: GuestSession;
+  let view: Record<string, any>;
+
+  beforeAll(async () => {
+    jest
+      .spyOn(ThrottlerBehindProxyGuard.prototype, 'canActivate')
+      .mockResolvedValue(true);
+    h = await createE2eHarness();
+    jest
+      .spyOn(h.app.get(ClockService), 'now')
+      .mockImplementation(() => clock.value);
+    jest.spyOn(h.redis, 'checkRateLimit').mockResolvedValue(true);
+    const cfg = h.app.get(RemoteConfigService);
+    realGet = cfg.get.bind(cfg);
+    jest.spyOn(cfg, 'get').mockImplementation((async (key: string) => {
+      const value = await realGet(key as never);
+      return key === 'club_car_grab' && grabOverride
+        ? { ...(value as object), ...grabOverride }
+        : value;
+    }) as never);
+    A = await h.auth('g04-a');
+    B = await h.auth('g04-b');
+    C = await h.auth('g04-c');
+    at(0);
+    for (const s of [A, B, C]) await openSession(s);
+  }, 180_000);
+
+  afterAll(async () => {
+    jest.restoreAllMocks();
+    if (!h) return;
+    const deadlines = new Queue('match-deadline', {
+      connection: h.app.get<Redis>(BULLMQ_REDIS),
+    });
+    for (const m of matchIds) {
+      for (const kind of ['start', 'end']) {
+        await deadlines.remove(`${m}-${kind}`).catch(() => undefined);
+      }
+    }
+    await deadlines.close();
+    const ids = matchIds.map((m) => new Types.ObjectId(m));
+    const users = h.cleanup.getUserIds().map((u) => new Types.ObjectId(u));
+    await Promise.all([
+      h.connection.collection('matches').deleteMany({ _id: { $in: ids } }),
+      h.connection
+        .collection('match_telemetry')
+        .deleteMany({ matchId: { $in: ids } }),
+      h.connection
+        .collection('anti_cheat_flags')
+        .deleteMany({ matchId: { $in: ids } }),
+      h.connection
+        .collection('match-history')
+        .deleteMany({ _id: { $in: ids } }),
+      h.connection
+        .collection('club_slots')
+        .deleteMany({ room: { $in: rooms } }),
+      h.connection
+        .collection('wallet_transactions')
+        .deleteMany({ userId: { $in: users } }),
+      h.connection
+        .collection('daily_counters')
+        .deleteMany({ userId: { $in: users } }),
+      h.connection
+        .collection('play_sessions')
+        .deleteMany({ userId: { $in: users } }),
+      h.connection
+        .collection('mission-progress')
+        .deleteMany({ userId: { $in: users } }),
+      h.connection
+        .collection('achievement-progress')
+        .deleteMany({ userId: { $in: users } }),
+      h.connection
+        .collection('reward_grants')
+        .deleteMany({ userId: { $in: users } }),
+    ]).catch(() => undefined);
+    await closeHarness(h);
+  }, 180_000);
+
+  it('public room, 2 Captains: server-ranked 3 / 2 RC, a tie pays both 3, no Base pay, visit summary on leave', async () => {
+    const room = newRoom();
+    at(0);
+    const ta = await ticket(A, room);
+    const tb = await ticket(B, room);
+    expect(tb.claims.match_id).toBe(ta.claims.match_id);
+
+    view = (await call('get', A, ta, 'club')).body.data;
+    expect(view).toMatchObject({ room, public: true, humans: 2, min_humans: 2 });
+    expect(view.prizes_rc).toEqual([3, 2, 1]);
+    expect(view.slots[0]).toMatchObject({ slot: 0, kind: 'challenge' });
+    expect(['CH-01', 'CH-02']).toContain(view.slots[0].challenge_id);
+    const roamT = view.roam_s * 20;
+    const cycleT = (view.roam_s + view.challenge_s) * 20;
+    const s0 = roamT; // slot 0 challenge starts
+    const s1 = roamT + cycleT; // slot 1
+    const end1 = s1 + view.challenge_s * 20;
+
+    // A: 4 s in slot 0, 2 s in slot 1; B: 3 s in slot 0, 2 s in slot 1 (tie).
+    const sa = drive(
+      track(
+        [
+          { at: s0 + 40, s: 4 },
+          { at: s1 + 40, s: 2 },
+        ],
+        end1,
+      ),
+      { x: 0 },
+    );
+    const sb = drive(
+      track(
+        [
+          { at: s0 + 40, s: 3 },
+          { at: s1 + 40, s: 2 },
+        ],
+        end1,
+      ),
+      { x: 5_000_000 },
+    );
+
+    // Before the end: too early.
+    at((s0 / 20 + 10) * SEC);
+    const early = await call('post', A, ta, 'club/slots/0');
+    expect(early.status).toBe(409);
+    expect(early.body.code).toBe('CLUB_TOO_EARLY');
+
+    at((end1 / 20 + 1) * SEC);
+    await stream(A, ta, sa);
+    await stream(B, tb, sb);
+
+    const r0 = (await call('post', A, ta, 'club/slots/0')).body.data;
+    expect(r0).toMatchObject({ slot: 0, kind: 'challenge', state: 'settled' });
+    expect(r0.result).toMatchObject({ paid: true, humans: 2, entered: true });
+    expect(r0.result.rows.map((r: any) => [r.position, r.prize_rc])).toEqual([
+      [1, 3],
+      [2, 2],
+    ]);
+    expect(r0.result.me).toMatchObject({ position: 1, prize_rc: 3 });
+    expect(r0.result.rows[0].value).toBe(
+      r0.challenge_id === 'CH-01' ? 4_000 : 400,
+    );
+    // Every later call reads the stored result (no second grant).
+    const again = (await call('post', B, tb, 'club/slots/0')).body.data;
+    expect(again.result.me).toMatchObject({ position: 2, prize_rc: 2 });
+    expect(again.result.rows).toEqual(r0.result.rows.map((r: any) => ({ ...r, me: !r.me })));
+
+    const r1 = (await call('post', B, tb, 'club/slots/1')).body.data;
+    expect(r1.result.rows.map((r: any) => [r.position, r.prize_rc])).toEqual([
+      [1, 3],
+      [1, 3],
+    ]);
+
+    expect((await clubLedger(A)).map((t) => t.meta?.position).sort()).toEqual([1, 1]);
+    expect((await clubLedger(B)).length).toBe(2);
+    expect(await counter(A)).toBe(6);
+    expect(await counter(B)).toBe(5);
+    expect(r1.result.rc).toMatchObject({ today: 5, cap: 30, capped: false });
+
+    // B leaves: settled at once (room still live), the visit summary.
+    expect((await leave(B, tb, sb)).status).toBe(202);
+    const rb = await settled(B, tb.claims.match_id);
+    expect(rb).toMatchObject({ status: 'settled', mode: 'drift_club' });
+    expect(rb.exp.final).toBe(0);
+    expect(rb.rc).toMatchObject({ base: 5, base_pay: 0, from_exp: 0, cap: 30, today: 5 });
+    expect(rb.lxp.granted).toBe(0);
+    expect(rb.rxp).toBeNull();
+    expect(rb.club).toMatchObject({
+      public: true,
+      challenges_played: 2,
+      won: 1,
+      second: 1,
+      third: 0,
+      rc_counted: 5,
+      rc_before: 0,
+      rc_today: 5,
+      cap: 30,
+    });
+
+    // A leaves last: the room ends and settles.
+    expect((await leave(A, ta, sa)).status).toBe(202);
+    await h.app.get(MatchSettleService).settleMatch(ta.claims.match_id);
+    const ra = await settled(A, ta.claims.match_id);
+    expect(ra.status).toBe('settled');
+    expect(ra.club).toMatchObject({ challenges_played: 2, won: 2, rc_counted: 6 });
+    const ach = (ra.progress?.achievements ?? []) as any[];
+    expect(ach.find((x) => x.id === 'ACH-006')).toMatchObject({ before: 0, after: 2 });
+    expect(ach.find((x) => x.id === 'ACH-007')?.after).toBeGreaterThan(0);
+  }, 300_000);
+
+  it('1 human in a public room: ranked, no prize; room empty at the end → cancelled', async () => {
+    const room = newRoom();
+    at(10 * 60 * SEC);
+    const tc = await ticket(C, room);
+    const v = (await call('get', C, tc, 'club')).body.data;
+    const s0 = v.roam_s * 20;
+    const end0 = s0 + v.challenge_s * 20;
+    at(10 * 60 * SEC + (end0 / 20 + 1) * SEC);
+    await stream(C, tc, drive(track([{ at: s0 + 40, s: 3 }], end0), { x: 0 }));
+    const r0 = (await call('post', C, tc, 'club/slots/0')).body.data;
+    expect(r0.result).toMatchObject({ paid: false, humans: 1 });
+    expect(r0.result.me).toMatchObject({ position: 1, prize_rc: 0, granted_rc: 0 });
+    expect(await clubLedger(C)).toHaveLength(0);
+
+    // C leaves during slot 1: nobody is in the room at its end → cancelled, 0 RC.
+    const end1 = end0 + (v.roam_s + v.challenge_s) * 20;
+    at(10 * 60 * SEC + ((end1 - 100) / 20) * SEC);
+    expect((await leave(C, tc)).status).toBe(202);
+    at(10 * 60 * SEC + (end1 / 20 + 1) * SEC);
+    const r1 = (await call('post', C, tc, 'club/slots/1')).body.data;
+    expect(r1).toMatchObject({ state: 'cancelled' });
+    expect(r1.result.rows).toEqual([]);
+  }, 300_000);
+
+  it('daily cap: partial credit up to 30 base RC (DC-R10), then "limit reached"', async () => {
+    await h.connection
+      .collection('daily_counters')
+      .updateOne(
+        { key: 'club_rc', userId: oid(A) },
+        { $set: { count: 29 } },
+      );
+    const room = newRoom();
+    const base = 20 * 60 * SEC;
+    at(base);
+    const ta = await ticket(A, room);
+    const tb = await ticket(B, room);
+    const v = (await call('get', A, ta, 'club')).body.data;
+    const s0 = v.roam_s * 20;
+    const end0 = s0 + v.challenge_s * 20;
+    at(base + (end0 / 20 + 1) * SEC);
+    await stream(A, ta, drive(track([{ at: s0 + 40, s: 4 }], end0), { x: 0 }));
+    await stream(B, tb, drive(track([{ at: s0 + 40, s: 2 }], end0), { x: 5_000_000 }));
+    const r = (await call('post', A, ta, 'club/slots/0')).body.data;
+    expect(r.result.me).toMatchObject({ position: 1, prize_rc: 3, capped: true });
+    expect(r.result.rc).toMatchObject({ today: 30, capped: true });
+    const row = (await clubLedger(A)).find((t) => t.meta?.match_id === ta.claims.match_id);
+    expect(row?.meta?.position).toBe(1);
+    await leave(B, tb);
+    await leave(A, ta);
+  }, 300_000);
+
+  it('Car Grab on every Nth slot from club_car_grab (frequency 3 here); a grab slot pays nothing', async () => {
+    grabOverride = {
+      grab_slot_frequency: 3,
+      car_stack: ['CAR-001', 'CAR-002'],
+      min_room_players: 2,
+      announce_lead_s: 30,
+      active_window: null,
+    };
+    try {
+      const room = newRoom();
+      const base = 40 * 60 * SEC;
+      at(base);
+      const ta = await ticket(A, room);
+      const tb = await ticket(B, room);
+      const v = (await call('get', A, ta, 'club')).body.data;
+      expect(v.grab).toMatchObject({ slot_frequency: 3, announce_lead_s: 30 });
+      const cycle = v.roam_s + v.challenge_s;
+      // Slot 2 is the grab candidate: undecided before its announce time …
+      at(base + (v.roam_s + 2 * cycle - 60) * SEC);
+      let w = (await call('get', A, ta, 'club')).body.data;
+      const slot2 = w.slots.find((s: any) => s.slot === 2);
+      expect(slot2).toMatchObject({ grab_candidate: true, kind: null });
+      expect(slot2.announce_at).toBe(slot2.starts_at - 30 * SEC);
+      // … decided at it: a Car Grab with the first car of the stack.
+      at(base + (v.roam_s + 2 * cycle - 30) * SEC);
+      w = (await call('get', B, tb, 'club')).body.data;
+      expect(w.slots.find((s: any) => s.slot === 2)).toMatchObject({
+        kind: 'grab',
+        car: 'CAR-001',
+        car_index: 0,
+        challenge_id: null,
+      });
+      at(base + (v.roam_s + 2 * cycle + v.challenge_s + 1) * SEC);
+      const r = (await call('post', A, ta, 'club/slots/2')).body.data;
+      expect(r).toMatchObject({ kind: 'grab', state: 'decided' });
+      expect(r.result.rows).toEqual([]);
+      await leave(B, tb);
+      await leave(A, ta);
+    } finally {
+      grabOverride = null;
+    }
+  }, 300_000);
+
+  it('a room rolls onto a new match record after 8 visits, keeping its clock', async () => {
+    const room = newRoom();
+    const base = 60 * 60 * SEC;
+    at(base);
+    const tb = await ticket(B, room);
+    const first = tb.claims.match_id;
+    let ta = await ticket(A, room);
+    for (let i = 0; i < 6; i++) {
+      at(base + (i + 1) * SEC);
+      await leave(A, ta);
+      ta = await ticket(A, room);
+    }
+    expect(ta.claims.match_id).toBe(first); // 8 visits on the first record
+    expect(ta.claims.slot).toBe(7);
+    at(base + 10 * SEC);
+    await leave(A, ta);
+    const next = await ticket(A, room); // 9th visit
+    expect(next.claims.match_id).not.toBe(first);
+    expect(next.claims.slot).toBe(0);
+    const v1 = (await call('get', B, tb, 'club')).body.data;
+    const v2 = (await call('get', A, next, 'club')).body.data;
+    expect(v2.epoch).toBe(v1.epoch);
+    expect(v2.room).toBe(room);
+    expect(v2.humans).toBe(2);
+    await leave(A, next);
+    await leave(B, tb);
+    await h.app.get(MatchService).processDeadline(first);
+  }, 300_000);
+});

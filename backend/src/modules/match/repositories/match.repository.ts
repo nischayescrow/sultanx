@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import { MongoEntity } from '@/types/common.type';
+import { GameModeCode } from '@/modules/gamemode/types/game-mode-code';
 import { Match, MatchDocument } from '../schemas/match.schema';
 import { MatchStatus, ParticipantExit } from '../types/match.types';
 import type {
@@ -53,6 +54,39 @@ export class MatchRepository {
 
   findByFusionKey(fusionKey: string): Promise<MatchRow | null> {
     return this.model.findOne({ fusionKey }).lean<MatchRow>();
+  }
+
+  /**
+   * Drift Club records of one Fusion room that overlap [from, to): live ones
+   * and ones that ended inside the range, oldest first (G04).
+   */
+  findClubRoom(
+    fusionSession: string,
+    from: Date,
+    to: Date,
+  ): Promise<MatchRow[]> {
+    return this.model
+      .find({
+        fusionSession,
+        mode: GameModeCode.DRIFT_CLUB,
+        startedAt: { $ne: null, $lt: to },
+        $or: [{ endedAt: null }, { endedAt: { $gte: from } }],
+      })
+      .sort({ startedAt: 1 })
+      .lean<MatchRow[]>();
+  }
+
+  /** The oldest live Drift Club record of a Fusion room (its room clock), or null. */
+  findLiveClubRoom(fusionSession: string): Promise<MatchRow | null> {
+    return this.model
+      .findOne({
+        fusionSession,
+        mode: GameModeCode.DRIFT_CLUB,
+        status: MatchStatus.LIVE,
+        club: { $ne: null },
+      })
+      .sort({ startedAt: 1 })
+      .lean<MatchRow>();
   }
 
   /** The match holding this player's ticket request (idempotent retry). */

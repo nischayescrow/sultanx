@@ -288,7 +288,8 @@
       "properties": {
         "rank": { "$ref": "#/$defs/RankName" },
         "sub_tier": { "type": ["integer", "null"] },
-        "rank_xp": { "type": "integer" }
+        "rank_xp": { "type": "integer" },
+        "need": { "type": ["integer", "null"], "description": "RXP of the current sub-tier (rank config). G06" }
       }
     },
     "RxpBlock": {
@@ -364,10 +365,65 @@
               "player_id": { "type": "string" },
               "display_name": { "type": "string" },
               "drift_points": { "type": "integer" },
-              "position": { "type": ["integer", "null"] }
+              "position": { "type": ["integer", "null"] },
+              "rank": { "type": "string", "description": "Rank at the match start (bots: the Captain's rank). G06" },
+              "bot": { "type": "boolean" },
+              "level": { "type": ["integer", "null"], "description": "Captain Level at settle. G06" }
             }
           }
-        }
+        },
+        "progress": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/MatchProgress" }], "description": "G06 post-match steps: what this match changed" }
+      }
+    },
+    "LevelSnap": {
+      "type": "object", "additionalProperties": false, "required": ["level", "xp", "need", "total_xp", "is_max"],
+      "properties": {
+        "level": { "type": "integer", "minimum": 1, "maximum": 50 },
+        "xp": { "type": "integer", "description": "LXP inside the current level" },
+        "need": { "type": "integer", "description": "LXP the current level needs (100 x level; 0 at the cap)" },
+        "total_xp": { "type": "integer" },
+        "is_max": { "type": "boolean" }
+      }
+    },
+    "MatchProgress": {
+      "type": "object", "additionalProperties": false, "required": ["level", "achievements", "missions", "rank_reward", "bpxp"],
+      "properties": {
+        "level": {
+          "oneOf": [{ "type": "null" }, {
+            "type": "object", "additionalProperties": false, "required": ["before", "after", "ups"],
+            "properties": {
+              "before": { "$ref": "#/$defs/LevelSnap" },
+              "after": { "$ref": "#/$defs/LevelSnap" },
+              "ups": { "type": "array", "items": {
+                "type": "object", "additionalProperties": false, "required": ["level", "rc", "item_code", "category", "rarity"],
+                "properties": { "level": { "type": "integer" }, "rc": { "type": ["integer", "null"] }, "item_code": { "type": ["string", "null"] },
+                  "category": { "type": ["string", "null"] }, "rarity": { "type": ["string", "null"] } } } }
+            }
+          }]
+        },
+        "achievements": { "type": "array", "items": {
+          "type": "object", "additionalProperties": false,
+          "required": ["id", "task_key", "before", "after", "thresholds", "titles", "tier_before", "tier_after", "grants"],
+          "properties": {
+            "id": { "type": "string" }, "task_key": { "type": "string" }, "before": { "type": "integer" }, "after": { "type": "integer" },
+            "thresholds": { "type": "array", "items": { "type": "integer" } }, "titles": { "type": "array", "items": { "type": "string" } },
+            "tier_before": { "type": "integer" }, "tier_after": { "type": "integer" },
+            "grants": { "type": "array", "items": {
+              "type": "object", "additionalProperties": false, "required": ["tier", "tier_name", "title_id", "rc"],
+              "properties": { "tier": { "type": "integer" }, "tier_name": { "type": "string" }, "title_id": { "type": "string" }, "rc": { "type": ["integer", "null"] } } } }
+          } } },
+        "missions": { "type": "array", "items": {
+          "type": "object", "additionalProperties": false,
+          "required": ["mission_id", "task", "text", "before", "after", "target", "completed", "reward"],
+          "properties": {
+            "mission_id": { "type": "integer" }, "task": { "type": "string" }, "text": { "type": "string" },
+            "before": { "type": "integer" }, "after": { "type": "integer" }, "target": { "type": "integer" }, "completed": { "type": "boolean" },
+            "reward": { "oneOf": [{ "type": "null" }, { "type": "object", "additionalProperties": false, "required": ["name", "quantity", "asset_type"],
+              "properties": { "name": { "type": "string" }, "quantity": { "type": "number" }, "asset_type": { "type": "string" } } }] }
+          } } },
+        "rank_reward": { "oneOf": [{ "type": "null" }, { "type": "object", "additionalProperties": false, "required": ["rank", "rc", "item_code"],
+          "properties": { "rank": { "type": "string" }, "rc": { "type": ["integer", "null"] }, "item_code": { "type": ["string", "null"] } } }] },
+        "bpxp": { "type": ["integer", "null"], "description": "Battle Pass XP: null until the pass is live (M23)" }
       }
     },
 
