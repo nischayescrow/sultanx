@@ -5,6 +5,7 @@ import type {
 } from '@/modules/match/types/match.types';
 import type { AchDef } from '@/modules/config/keys/ach-defs.schema';
 import { tiersReached } from '@/modules/reward-grant/achievement-reward.service';
+import type { RewardGrantRow } from '@/modules/reward-grant/repositories/reward-grant.repository';
 
 /**
  * G06 post-match progress block (PST-05/06/07/09/19/22): pure builders, so the
@@ -77,6 +78,28 @@ export function achievementRows(
     });
   }
   return rows;
+}
+
+type GrantLike = Pick<RewardGrantRow, 'rc' | 'item' | 'meta'> | null;
+
+/**
+ * Full-rank promotion payout of this match (Rank Rewards R1/R3). The RC is
+ * paid once per (player, season, rank) and the item once ever, so a grant
+ * row can belong to an earlier match (a re-climb after a demotion): only
+ * the parts this match paid are shown; null when it paid neither.
+ */
+export function rankRewardOf(
+  rank: string,
+  matchId: string,
+  rc: GrantLike,
+  item: GrantLike,
+): MatchProgressView['rank_reward'] {
+  const paidHere = (g: GrantLike) =>
+    !!g && (g.meta as { matchId?: string | null })?.matchId === matchId;
+  const rcNow = paidHere(rc) ? (rc!.rc?.granted ?? null) : null;
+  const itemNow = paidHere(item) ? (item!.item?.itemCode ?? null) : null;
+  if (rcNow === null && itemNow === null) return null;
+  return { rank, rc: rcNow, item_code: itemNow };
 }
 
 /** An empty block: no system changed (unpaid, held, voided, unranked rooms). */

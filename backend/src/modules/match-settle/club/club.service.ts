@@ -9,6 +9,8 @@ import {
 } from '@nestjs/common';
 import { AchievementProgressService } from '@/modules/achievement-progress/achievement-progress.service';
 import { ServerAnalyticsService } from '@/modules/analytics/server-analytics.service';
+import { Verdict } from '@/modules/anti-cheat/rules/types';
+import { AntiCheatValidationService } from '@/modules/anti-cheat/validation.service';
 import { ClockService } from '@/modules/clock/clock.service';
 import { RemoteConfigService } from '@/modules/config/config.service';
 import { GameModeCode } from '@/modules/gamemode/types/game-mode-code';
@@ -28,7 +30,10 @@ import { TelemetryService } from '@/modules/telemetry/telemetry.service';
 import { UserService } from '@/modules/user/user.service';
 import { WalletService } from '@/modules/wallet/wallet.service';
 import { LedgerAsset, WalletSource } from '@/modules/wallet/types/wallet.type';
-import { ClubSlotRepository } from '../repositories/club-slot.repository';
+import {
+  ClubSlotRepository,
+  type ClubRoomKey,
+} from '../repositories/club-slot.repository';
 import type { ClubSlotResult, ClubSlotRow } from '../schemas/club-slot.schema';
 import {
   grabOrdinal,
@@ -103,6 +108,7 @@ export class ClubService {
     private readonly analytics: ServerAnalyticsService,
     private readonly redis: RedisService,
     private readonly clock: ClockService,
+    private readonly validation: AntiCheatValidationService,
   ) {}
 
   // ── Room view ─────────────────────────────────────────────────────────
@@ -124,7 +130,7 @@ export class ClubService {
     for (const k of [current, current + 1]) {
       slots.push(await this.slotView(match, k, now));
     }
-    const humans = (await this.present(room, now)).length;
+    const humans = (await this.present(clubRoomKey(match), now)).length;
     return {
       room,
       public: match.roomKind === 'auto',
@@ -190,8 +196,9 @@ export class ClubService {
     k: number,
     now: Date,
   ): Promise<ClubSlotRow | null> {
-    const room = match.fusionSession!;
-    const stored = await this.slots.find(room, k);
+    const key = clubRoomKey(match);
+    const room = key.room;
+    const stored = await this.slots.find(key, k);
     if (stored) return stored;
     const t = slotTimes(match.club!, k);
     const grab = await this.config.get('club_car_grab');
@@ -202,7 +209,7 @@ export class ClubService {
       : Number.NEGATIVE_INFINITY;
     if (now.getTime() < decideAt) return null;
 
-    const humans = (await this.present(room, now)).length;
+    const humans = (await this.present(key, now)).length;
     const windowOk =
       grab.active_window === null ||
       (now.getTime() >= Date.parse(grab.active_window.from) &&
@@ -215,6 +222,7 @@ export class ClubService {
     const ordinal = isGrab ? grabOrdinal(k, grab.grab_slot_frequency) : null;
     return this.slots.decide({
       room,
+      epoch: key.epoch,
       slot: k,
       roomKind: match.roomKind,
       kind: isGrab ? 'grab' : 'challenge',
@@ -261,13 +269,13 @@ export class ClubService {
   }
 
   private async settleOnce(row: ClubSlotRow, now: Date): Promise<ClubSlotRow> {
-    const lockKey = `club:slot:${row.room}:${row.slot}`;
+    const lockKey = `club:slot:${row.room}:${row.epoch.getTime()}:${row.slot}`;
     const token = randomUUID();
     if (!(await this.redis.tryLock(lockKey, token, SLOT_LOCK_MS))) {
       throw this.pending(row, now);
     }
     try {
-      const fresh = (await this.slots.find(row.room, row.slot))!;
+      const fresh = (await this.slots.find(row, row.slot))!;
       if (fresh.state !== 'decided') return fresh;
       return await this.computeAndClose(fresh, now);
     } finally {
@@ -279,18 +287,18 @@ export class ClubService {
     row: ClubSlotRow,
     now: Date,
   ): Promise<ClubSlotRow> {
-    const entrants = await this.entrants(row.room, row.startsAt, row.endsAt);
+    const entrants = await this.entrants(row, row.startsAt, row.endsAt);
     if (entrants.length === 0) {
       // DC-R12: the room closed mid-challenge; nothing is paid.
       return (
-        (await this.slots.close(row.room, row.slot, {
+        (await this.slots.close(row, row.slot, {
           state: 'cancelled',
           humans: 0,
           paid: false,
           entrants: [],
           results: [],
           settledAt: now,
-        })) ?? (await this.slots.find(row.room, row.slot))!
+        })) ?? (await this.slots.find(row, row.slot))!
       );
     }
 
@@ -334,6 +342,14 @@ export class ClubService {
       throw this.pending(row, now);
     }
 
+    // Anti-cheat before any RC (AC-R1–R14 on each Captain's own telemetry):
+    // a voided Captain does not place, so the others move up; a held one
+    // places but is not paid.
+    const verdicts = await this.verdicts(entrants);
+    for (const v of values) {
+      if (verdicts.get(v.key) === Verdict.VOID) v.value = 0;
+    }
+
     const rule = await this.rule();
     const humans = entrants.length;
     // DC-R14: private (custom) rooms never pay, whatever the rule says.
@@ -346,19 +362,20 @@ export class ClubService {
     for (const r of ranked) {
       const e = values.find((v) => v.key === r.key)!.e;
       const prize = paid ? r.prize : 0;
+      const withheld = verdicts.get(r.key) === Verdict.HOLD;
       let granted = 0;
       let counted = 0;
       let capped = false;
       let index: number | null = null;
-      if (prize > 0) {
+      if (prize > 0 && !withheld) {
         const grant = await this.wallet.grantCapped({
           userId: r.key,
           asset: LedgerAsset.RC,
           amount: prize,
           source: WalletSource.CLUB_CHALLENGE,
-          idempotencyKey: clubGrantKey(row.room, row.slot, r.key),
+          idempotencyKey: clubGrantKey(row, row.slot, r.key),
           referenceType: 'club_slot',
-          referenceId: `${row.room}:${row.slot}`,
+          referenceId: `${row.room}:${row.epoch.getTime()}:${row.slot}`,
           capKey: CLUB_RC_CAP_KEY,
           cap: rule.daily_cap_rc,
           meta: {
@@ -384,10 +401,11 @@ export class ClubService {
         counted_rc: counted,
         prosperity_index: index,
         capped,
+        withheld,
       });
     }
 
-    const closed = await this.slots.close(row.room, row.slot, {
+    const closed = await this.slots.close(row, row.slot, {
       state: 'settled',
       humans,
       paid,
@@ -395,10 +413,10 @@ export class ClubService {
       results,
       settledAt: now,
     });
-    if (!closed) return (await this.slots.find(row.room, row.slot))!;
+    if (!closed) return (await this.slots.find(row, row.slot))!;
     // ACH-006 Win Micro Challenges: paid public challenges only, every 1st place.
     if (paid) {
-      for (const r of results.filter((x) => x.position === 1)) {
+      for (const r of results.filter((x) => x.position === 1 && !x.withheld)) {
         await this.countAchievement(
           r.user_id,
           { challengesWon: 1 },
@@ -406,7 +424,7 @@ export class ClubService {
         );
       }
     }
-    for (const r of results.filter((x) => x.prize_rc > 0)) {
+    for (const r of results.filter((x) => x.prize_rc > 0 && !x.withheld)) {
       this.analytics.emit({
         name: 'club_activity',
         userId: r.user_id,
@@ -420,6 +438,30 @@ export class ClubService {
       });
     }
     return closed;
+  }
+
+  /**
+   * Each entrant's anti-cheat verdict from their own telemetry; the rules
+   * that compare Captains need the whole room and run when it ends. One at a
+   * time (each writes its record's validation). A failed check holds the
+   * prize rather than paying unchecked RC.
+   */
+  private async verdicts(entrants: Entrant[]): Promise<Map<string, Verdict>> {
+    const out = new Map<string, Verdict>();
+    for (const e of entrants) {
+      try {
+        const v = await this.validation.validateMatch(String(e.match._id), [
+          e.participant.ticketId,
+        ]);
+        out.set(e.userId, v.participants[0]?.verdict ?? Verdict.NONE);
+      } catch (err) {
+        this.logger.error(
+          `club anti-cheat ${String(e.match._id)} ${e.participant.ticketId}: ${String(err)}`,
+        );
+        out.set(e.userId, Verdict.HOLD);
+      }
+    }
+    return out;
   }
 
   private pending(row: ClubSlotRow, now: Date): ConflictException {
@@ -474,6 +516,7 @@ export class ClubService {
               prize_rc: mine.prize_rc,
               granted_rc: mine.granted_rc,
               capped: mine.capped,
+              withheld: mine.withheld ?? false,
             }
           : null,
         rc: {
@@ -529,11 +572,16 @@ export class ClubService {
     until: Date,
   ): Promise<{ view: ClubSessionView; paidWins: number }> {
     const userId = String(p.userId);
-    const room = match.fusionSession ?? '';
     const rule = await this.rule();
-    const played = room
-      ? await this.slots.playedIn(room, userId, p.issuedAt, until)
-      : [];
+    const played =
+      match.fusionSession && match.club
+        ? await this.slots.playedIn(
+            clubRoomKey(match),
+            userId,
+            p.issuedAt,
+            until,
+          )
+        : [];
     let won = 0;
     let paidWins = 0;
     let second = 0;
@@ -545,7 +593,8 @@ export class ClubService {
       const mine = row.results.find((r) => r.user_id === userId);
       if (!mine) continue;
       if (mine.position === 1) won++;
-      if (mine.position === 1 && row.paid) paidWins++;
+      // ACH-006 counted only paid, unheld wins (computeAndClose)
+      if (mine.position === 1 && row.paid && !mine.withheld) paidWins++;
       else if (mine.position === 2) second++;
       else if (mine.position === 3) third++;
       counted += mine.counted_rc ?? 0;
@@ -602,21 +651,23 @@ export class ClubService {
   }
 
   /** Human Captains in the room at `at` (every record of the room), one per user. */
-  private async present(room: string, at: Date): Promise<Entrant[]> {
-    return this.entrants(room, at, at);
+  private async present(key: ClubRoomKey, at: Date): Promise<Entrant[]> {
+    return this.entrants(key, at, at);
   }
 
-  /** Captains in the room at `end` (joined before it, not left before it). */
+  /**
+   * Captains in the room at `end` (joined before it, not left before it).
+   * Only this room's records: an older room under the same Fusion session
+   * name that never ended has another epoch.
+   */
   private async entrants(
-    room: string,
+    key: ClubRoomKey,
     start: Date,
     end: Date,
   ): Promise<Entrant[]> {
-    const records = await this.repo.findClubRoom(
-      room,
-      start,
-      new Date(end.getTime() + 1),
-    );
+    const records = (
+      await this.repo.findClubRoom(key.room, start, new Date(end.getTime() + 1))
+    ).filter((m) => m.club?.epoch.getTime() === key.epoch.getTime());
     const byUser = new Map<string, Entrant>();
     for (const match of records) {
       for (const p of match.participants) {
@@ -679,11 +730,16 @@ export class ClubService {
   }
 }
 
+/** The room a Drift Club record belongs to: Fusion session + room clock epoch. */
+export function clubRoomKey(match: MatchRow): ClubRoomKey {
+  return { room: match.fusionSession!, epoch: match.club!.epoch };
+}
+
 /** Ledger idempotency key of one challenge prize. */
 export function clubGrantKey(
-  room: string,
+  key: ClubRoomKey,
   slot: number,
   userId: string,
 ): string {
-  return `club:${room}:${slot}:${userId}:rc`;
+  return `club:${key.room}:${key.epoch.getTime()}:${slot}:${userId}:rc`;
 }

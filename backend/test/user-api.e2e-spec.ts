@@ -237,13 +237,21 @@ describe('DriftGame User Backend APIs (e2e)', () => {
       const res = await request(h.server)
         .patch('/user/update')
         .set(h.authHeader(primary.accessToken))
-        .send({
-          firstName: `E2E-${h.cleanup.runId.slice(-6)}`,
-          tutorialProgress: 1,
-        });
+        // the Username changes only with a Rename Card (M09, POST /profile/rename)
+        .send({ tutorialProgress: 1 });
       if (okStatus(res.status, [200])) m.passed++;
       else m.failed++;
       expect(res.status).toBe(200);
+    });
+
+    it('PATCH /user/update refuses a new Username without a Rename Card', async () => {
+      const res = await request(h.server)
+        .patch('/user/update')
+        .set(h.authHeader(primary.accessToken))
+        .send({ firstName: `E2E-${h.cleanup.runId.slice(-6)}` });
+      if (okStatus(res.status, [409])) m.passed++;
+      else m.failed++;
+      expect(res.status).toBe(409);
     });
 
     it('PATCH /user/update rejects socket-owned liveStatus', async () => {

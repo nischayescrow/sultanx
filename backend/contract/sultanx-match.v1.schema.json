@@ -368,7 +368,7 @@
               "position": { "type": ["integer", "null"] },
               "rank": { "type": "string", "description": "Rank at the match start (bots: the Captain's rank). G06" },
               "bot": { "type": "boolean" },
-              "level": { "type": ["integer", "null"], "description": "Captain Level at settle. G06" }
+              "level": { "type": ["integer", "null"], "description": "Captain Level before this match's LXP. G06" }
             }
           }
         },
