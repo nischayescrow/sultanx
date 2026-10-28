@@ -52,9 +52,12 @@ import {
   MatchMode,
   MatchBotSlot,
   MatchParticipantView,
+  MatchQueueInfo,
   MatchResultView,
   MatchStatus,
   ParticipantExit,
+  QueuedBot,
+  RankRef,
   RejoinResponse,
   RosterEntry,
   StartResponse,
@@ -82,7 +85,32 @@ export const MATCH_ERRORS = {
   AI_FILL_TOO_EARLY: 'AI_FILL_TOO_EARLY',
   AI_FILL_TOO_MANY: 'AI_FILL_TOO_MANY',
   REJOIN_WINDOW_CLOSED: 'REJOIN_WINDOW_CLOSED',
+  QUEUE_REQUIRED: 'QUEUE_REQUIRED',
+  NOT_RESERVED: 'MATCH_NOT_RESERVED',
 } as const;
+
+/**
+ * Engineering placeholder (not a GDD rule): a match formed by the queue that
+ * has not started within the start window after formation (rival found,
+ * versus, countdown, race scene load) is cancelled and its Captains are
+ * re-queued. Same window as a ticket-created match: the race scene's load can
+ * take most of a minute on a slow device, and the master's start call already
+ * cancels at once when a reserved Captain never arrived.
+ */
+export const QUEUE_START_WINDOW_MS = START_WINDOW_MS;
+
+/** Input for a match formed by the matchmaking queue (G02). */
+export interface QueuedMatchInput {
+  /** Match id the queue entries were claimed with. */
+  id?: Types.ObjectId;
+  mode: MatchMode;
+  fusionSession: string;
+  /** Human Captains in queue order (the first one waited longest). */
+  reserved: string[];
+  /** Empty slots filled with bots after the bot-fill wait. */
+  aiFill: number;
+  botRank: RankRef;
+}
 
 function err(statusCode: number, code: string, message: string) {
   return { statusCode, code, message };
@@ -94,6 +122,16 @@ export function matchTick(match: MatchRow, at: Date): number {
   const tick = Math.floor((at.getTime() - match.startedAt.getTime()) / TICK_MS);
   const max = match.durationS === null ? Infinity : match.durationS * TICK_HZ;
   return Math.max(0, Math.min(tick, max));
+}
+
+/** Reserved Captains of a queue-formed match without an active ticket. */
+export function notArrived(match: MatchRow): string[] {
+  const arrived = new Set(
+    match.participants
+      .filter((p) => p.exit === null)
+      .map((p) => String(p.userId)),
+  );
+  return (match.queue?.reserved ?? []).filter((u) => !arrived.has(u));
 }
 
 /** Lowest slot no current participant or roster entry uses. */
@@ -140,6 +178,9 @@ export class MatchService implements OnModuleInit {
   ) {}
 
   private endedHandler?: MatchEndedHandler;
+  private queueListener?: MatchEndedHandler;
+  /** Set by the matchmaking module: Duel/Elimination auto rooms come from the queue only. */
+  private queueRequired = false;
 
   onModuleInit(): void {
     this.deadlines.setHandler((matchId) => this.processDeadline(matchId));
@@ -148,6 +189,28 @@ export class MatchService implements OnModuleInit {
   /** Settlement (T22) registers here; called once a match reaches `ended`. */
   setEndedHandler(handler: MatchEndedHandler): void {
     this.endedHandler = handler;
+  }
+
+  /**
+   * Matchmaking (G02) turns this on: an auto Duel / Elimination ticket must
+   * name a match the queue formed (Room R1: players never choose opponents).
+   * The listener hears when a queue-formed match starts or is cancelled.
+   */
+  requireQueueForAuto(listener: MatchEndedHandler): void {
+    this.queueRequired = true;
+    this.queueListener = listener;
+  }
+
+  private async queueChanged(match: MatchRow): Promise<void> {
+    if (!match.queue || !this.queueListener) return;
+    try {
+      await this.queueListener(String(match._id));
+    } catch (err) {
+      // The queue sweep reconciles it later.
+      this.logger.error(
+        `match ${String(match._id)} queue update: ${String(err)}`,
+      );
+    }
   }
 
   private async ended(matchId: string): Promise<void> {
@@ -204,6 +267,19 @@ export class MatchService implements OnModuleInit {
           ? null
           : await this.repo.findByFusionKey(body.fusion_session!);
       if (!match) {
+        if (
+          this.queueRequired &&
+          body.room_kind === 'auto' &&
+          MODE_SIZE[body.mode] !== undefined
+        ) {
+          throw new ConflictException(
+            err(
+              409,
+              MATCH_ERRORS.QUEUE_REQUIRED,
+              'Auto rooms are formed by the matchmaking queue (POST /matchmaking/queue)',
+            ),
+          );
+        }
         const created = await this.createMatch(userId, body);
         if (created) return created;
         continue; // another player created this Fusion session's match first
@@ -290,6 +366,139 @@ export class MatchService implements OnModuleInit {
     return this.ticketResponse(participant);
   }
 
+  /**
+   * A match formed by the matchmaking queue (G02): open, no tickets yet, the
+   * reserved Captains only, bots leased now so the rival-found and versus
+   * screens can show them. `ai_fill` is allowed at once (the queue waited).
+   */
+  async createQueued(input: QueuedMatchInput): Promise<MatchRow> {
+    const now = this.clock.now();
+    const at = now.getTime();
+    const { mode } = input;
+    const modeSize = MODE_SIZE[mode];
+    const durationS = MODE_DURATION_S[mode];
+    if (
+      modeSize === undefined ||
+      durationS === null ||
+      input.reserved.length + input.aiFill !== modeSize
+    ) {
+      throw new BadRequestException(
+        err(400, MATCH_ERRORS.REQUEST_INVALID, `Bad queue group for ${mode}`),
+      );
+    }
+    const { pinned, lobby } = await this.matchConfig.pin(mode);
+    const startBy = new Date(at + QUEUE_START_WINDOW_MS);
+    const expiresAt = new Date(
+      startBy.getTime() + durationS * 1000 + TICKET_AFTER_END_MS,
+    );
+    const id = input.id ?? new Types.ObjectId();
+    const slots = Array.from(
+      { length: input.aiFill },
+      (_, i) => input.reserved.length + i,
+    );
+    const leased = slots.length
+      ? await this.bots.leaseForMatch(id, slots, input.botRank.rank, expiresAt)
+      : [];
+    const bots: QueuedBot[] = leased.map((b) => ({
+      slot: b.slot,
+      userId: b.userId,
+      seed: b.seed,
+      profile: b.profile,
+      playerId: b.playerId,
+      displayName: b.displayName,
+    }));
+    const queue: MatchQueueInfo = {
+      formedAt: now,
+      reserved: [...input.reserved],
+      bots,
+      botRank: input.botRank,
+    };
+    const created = await this.repo.insert({
+      _id: id,
+      mode,
+      roomKind: 'auto',
+      fusionSession: input.fusionSession,
+      fusionKey: input.fusionSession,
+      roomCode: null,
+      ranked: availabilityOf(mode, lobby).ranked,
+      progression: true,
+      capacity: modeSize,
+      modeSize,
+      durationS,
+      windows:
+        mode === GameModeCode.ELIMINATION ? [...ELIMINATION_WINDOWS] : [],
+      config: pinned,
+      botFillAt: now,
+      startBy,
+      expiresAt,
+      status: MatchStatus.OPEN,
+      startedAt: null,
+      endsAt: null,
+      deadlineAt: null,
+      endedAt: null,
+      dayKey: null,
+      cancelReason: null,
+      startedBy: null,
+      aiFill: 0,
+      roster: [],
+      participants: [],
+      queue,
+    });
+    if (!created) {
+      await this.bots.release(bots.map((b) => b.userId));
+      throw new ConflictException(
+        err(409, MATCH_ERRORS.BUSY, 'Fusion session already in use'),
+      );
+    }
+    await this.deadlines.schedule(String(id), startBy, 'start');
+    return created;
+  }
+
+  /**
+   * A reserved Captain leaves a queue-formed match before the start (queue
+   * Leave, PLY-05c): the match is cancelled with no penalty and the others
+   * are re-queued. False when the match is no longer open.
+   */
+  async leaveQueued(matchId: string, userId: string): Promise<boolean> {
+    for (let attempt = 0; attempt < CAS_ATTEMPTS; attempt++) {
+      const match = await this.repo.findById(matchId);
+      if (!match?.queue || match.status !== MatchStatus.OPEN) return false;
+      if (!match.queue.reserved.includes(userId)) return false;
+      if (await this.cancelQueued(match, this.clock.now(), [userId])) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * Cancels an open queue-formed match and frees its bots; null on a lost
+   * race. `left` = the Captains who left (or never arrived): the queue drops
+   * them and re-queues the others.
+   */
+  private async cancelQueued(
+    match: MatchRow,
+    now: Date,
+    left: string[],
+    extra: { $pull?: Record<string, unknown> } = {},
+    reason: MatchCancelReason = MatchCancelReason.LEFT_BEFORE_START,
+  ): Promise<MatchRow | null> {
+    const cancelled = await this.repo.casUpdate(match._id, match.rev, {
+      ...extra,
+      $set: {
+        status: MatchStatus.CANCELLED,
+        cancelReason: reason,
+        endedAt: now,
+        'queue.left': left,
+      },
+      $unset: { fusionKey: 1 },
+    });
+    if (!cancelled) return null;
+    await this.bots.release((match.queue?.bots ?? []).map((b) => b.userId));
+    await this.queueChanged(cancelled);
+    return cancelled;
+  }
+
   private async join(
     match: MatchRow,
     userId: string,
@@ -305,6 +514,15 @@ export class MatchService implements OnModuleInit {
           409,
           MATCH_ERRORS.MISMATCH,
           'Fusion session belongs to another mode or room',
+        ),
+      );
+    }
+    if (match.queue && !match.queue.reserved.includes(userId)) {
+      throw new ConflictException(
+        err(
+          409,
+          MATCH_ERRORS.NOT_RESERVED,
+          'This match was formed by the queue for other Captains',
         ),
       );
     }
@@ -434,6 +652,24 @@ export class MatchService implements OnModuleInit {
         await this.processDeadline(String(match._id));
         continue;
       }
+      if (match.queue && aiFill !== match.queue.bots.length) {
+        // The server leased this match's bots when the queue formed it: their
+        // count wins over the master's (its AI cars may still be spawning).
+        this.logger.warn(
+          `match ${String(match._id)} start: ai_fill ${aiFill}, queue leased ${match.queue.bots.length}`,
+        );
+        aiFill = match.queue.bots.length;
+      }
+      if (match.queue) {
+        // A reserved Captain who never arrived left before the start: no
+        // short start, the others are re-queued (GMS R37).
+        const missing = notArrived(match);
+        if (missing.length > 0) {
+          const cancelled = await this.cancelQueued(match, now, missing);
+          if (cancelled) return this.startResponse(cancelled);
+          continue;
+        }
+      }
       if (aiFill > 0 && match.roomKind !== 'auto') {
         throw new UnprocessableEntityException(
           err(
@@ -471,17 +707,21 @@ export class MatchService implements OnModuleInit {
           lowestFreeSlot([...roster.map((r) => r.slot), ...aiSlots]),
         );
       }
-      // Bots are shown at the human's rank (Rank Algorithm #30, G-18).
-      const leased = aiSlots.length
-        ? await this.bots.leaseForMatch(
-            match._id,
-            aiSlots,
-            master.rank.rank,
-            match.expiresAt,
-          )
-        : [];
+      // Bots are shown at the human's rank (Rank Algorithm #30, G-18). A
+      // queue-formed match already holds its bots (leased at formation).
+      const queued = match.queue ?? null;
+      const leased = queued
+        ? queued.bots
+        : aiSlots.length
+          ? await this.bots.leaseForMatch(
+              match._id,
+              aiSlots,
+              master.rank.rank,
+              match.expiresAt,
+            )
+          : [];
       for (const bot of leased) {
-        roster.push(this.roster.bot(bot, master.rank));
+        roster.push(this.roster.bot(bot, queued?.botRank ?? master.rank));
       }
       roster.sort((a, b) => a.slot - b.slot);
       const bots: MatchBotSlot[] = leased.map((b) => ({
@@ -490,7 +730,10 @@ export class MatchService implements OnModuleInit {
         seed: b.seed,
         profile: b.profile,
       }));
-      const releaseBots = () => this.bots.release(leased.map((b) => b.userId));
+      const releaseBots = () =>
+        queued
+          ? Promise.resolve()
+          : this.bots.release(leased.map((b) => b.userId));
 
       const common = {
         roster,
@@ -524,6 +767,7 @@ export class MatchService implements OnModuleInit {
         continue;
       }
       await this.deadlines.schedule(String(match._id), deadlineAt, 'end');
+      await this.queueChanged(live);
       return this.startResponse(live);
     }
     throw new ConflictException(
@@ -623,6 +867,20 @@ export class MatchService implements OnModuleInit {
       if (me.exit !== null) return done(me.exit);
       const now = this.clock.now();
 
+      if (match.status === MatchStatus.OPEN && match.queue) {
+        // Leaving before the start costs nothing; the match does not start
+        // short and the others are re-queued (GMS R18/R37).
+        const cancelled = await this.cancelQueued(
+          match,
+          now,
+          [claims.user_id],
+          {
+            $pull: { participants: { ticketId: me.ticketId } },
+          },
+        );
+        if (cancelled) return done(ParticipantExit.QUIT);
+        continue;
+      }
       if (match.status === MatchStatus.OPEN) {
         const remaining = match.participants.filter(
           (p) => p.ticketId !== me.ticketId,
@@ -709,6 +967,17 @@ export class MatchService implements OnModuleInit {
 
       if (match.status === MatchStatus.OPEN) {
         if (now < match.startBy) return;
+        if (match.queue) {
+          const cancelled = await this.cancelQueued(
+            match,
+            now,
+            notArrived(match),
+            {},
+            MatchCancelReason.NOT_STARTED,
+          );
+          if (cancelled) return;
+          continue;
+        }
         const done = await this.repo.casUpdate(match._id, match.rev, {
           $set: {
             status: MatchStatus.CANCELLED,
@@ -890,6 +1159,15 @@ export class MatchService implements OnModuleInit {
       excludeMatch._id,
       limit,
     );
+  }
+
+  /** New-player pool count (Room R3): started ranked Auto matches, up to `limit`. */
+  countStartedRanked(userId: string, limit: number): Promise<number> {
+    return this.repo.countStartedRanked(userId, limit);
+  }
+
+  findById(matchId: string): Promise<MatchRow | null> {
+    return this.repo.findById(matchId);
   }
 
   countSharedOnDay(

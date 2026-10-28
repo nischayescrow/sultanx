@@ -1,0 +1,483 @@
+import {
+  BadRequestException,
+  forwardRef,
+  HttpException,
+  Inject,
+  Injectable,
+  Logger,
+  OnModuleDestroy,
+  OnModuleInit,
+} from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
+import { Types } from 'mongoose';
+import { ulid } from '@/common/ids/ulid';
+import { ClockService } from '@/modules/clock/clock.service';
+import { RemoteConfigService } from '@/modules/config/config.service';
+import { ModeGateService } from '@/modules/config/mode-gate.service';
+import { Language } from '@/modules/game-setting/schemas/game-setting.schema';
+import { MODE_SIZE } from '@/modules/match/match.constants';
+import { MatchService } from '@/modules/match/match.service';
+import { MatchRosterService } from '@/modules/match/match-roster.service';
+import type { MatchRow } from '@/modules/match/repositories/match.repository';
+import { MatchStatus } from '@/modules/match/types/match.types';
+import { PlayerRankStateService } from '@/modules/player-rank-state/player-rank-state.service';
+import { RankConfigService } from '@/modules/rank-config/rank-config.service';
+import { RedisService } from '@/modules/redis/redis.service';
+import { SocketService } from '@/modules/socket/socket.service';
+import { UserService } from '@/modules/user/user.service';
+import { formGroups, ladderPoints } from './matchmaking.matcher';
+import {
+  MatchmakingEntryRepository,
+  QueueEntryRow,
+} from './repositories/matchmaking-entry.repository';
+import type { EnqueueDto } from './dto/enqueue.dto';
+import {
+  QUEUE_ERRORS,
+  QUEUE_MODES,
+  QUEUE_SOCKET_EVENT,
+  type QueueMode,
+  type QueuePlayerView,
+  type QueueView,
+} from './types/matchmaking.types';
+
+/**
+ * Engineering placeholders (not GDD rules):
+ * - a searching client polls `GET /matchmaking/queue` about every 2 s; one
+ *   silent for 15 s is treated as disconnected (Room R31: no queue hold, the
+ *   search restarts on reconnect);
+ * - the matcher sweep runs every 2 s on one replica.
+ */
+export const QUEUE_SILENT_MS = 15_000;
+export const QUEUE_SWEEP_EVERY_MS = 2_000;
+/** A claimed group whose match row is not there after this long was never formed (its Captains search again). */
+export const QUEUE_FORMING_GRACE_MS = 60_000;
+const SWEEP_LOCK = 'mm:sweep';
+const matchLock = (mode: QueueMode) => `mm:match:${mode}`;
+
+/**
+ * Auto Room matchmaking (G02; Room System R1/R3/R27–R32, Lobby Config
+ * R1/R4, GMS R18/R30/R37): one MMR queue per mode, new-player pool, bot fill
+ * after the per-mode wait, removed-from-queue on a mode switch-off, restart
+ * on reconnect, re-queue when a matched Captain leaves before the start.
+ * The queue forms the match (`MatchService.createQueued`); tickets for it
+ * are taken as before.
+ */
+@Injectable()
+export class MatchmakingService implements OnModuleInit, OnModuleDestroy {
+  private readonly logger = new Logger(MatchmakingService.name);
+  private sweepTimer?: NodeJS.Timeout;
+
+  constructor(
+    private readonly repo: MatchmakingEntryRepository,
+    private readonly matches: MatchService,
+    private readonly roster: MatchRosterService,
+    private readonly modeGate: ModeGateService,
+    private readonly config: RemoteConfigService,
+    private readonly rankConfig: RankConfigService,
+    @Inject(forwardRef(() => PlayerRankStateService))
+    private readonly rankStates: PlayerRankStateService,
+    @Inject(forwardRef(() => UserService))
+    private readonly users: UserService,
+    @Inject(forwardRef(() => SocketService))
+    private readonly socket: SocketService,
+    private readonly redis: RedisService,
+    private readonly clock: ClockService,
+  ) {}
+
+  onModuleInit(): void {
+    this.matches.requireQueueForAuto((id) => this.reconcile(id));
+    if (process.env.NODE_ENV !== 'test') {
+      this.sweepTimer = setInterval(
+        () => void this.sweep(),
+        QUEUE_SWEEP_EVERY_MS,
+      );
+      this.sweepTimer.unref();
+    }
+  }
+
+  onModuleDestroy(): void {
+    if (this.sweepTimer) clearInterval(this.sweepTimer);
+  }
+
+  // ── Player routes ─────────────────────────────────────────────────────
+
+  /**
+   * `POST /matchmaking/queue`: starts (or restarts) the search. The mode
+   * gate answers 409 MODE_UNAVAILABLE / 503 MAINTENANCE (no penalty). A
+   * Captain already matched into an open match gets that match back.
+   */
+  async enqueue(
+    userId: string,
+    body: EnqueueDto,
+    lang: Language = Language.ENGLISH,
+  ): Promise<QueueView> {
+    if (!(QUEUE_MODES as readonly string[]).includes(body.mode)) {
+      throw new BadRequestException({
+        statusCode: 400,
+        code: QUEUE_ERRORS.MODE_NOT_QUEUED,
+        message: `${body.mode} has no matchmaking queue`,
+      });
+    }
+    const current = await this.repo.findByUser(userId);
+    if (current?.state === 'matched' && current.matchId) {
+      const match = await this.matches.findById(String(current.matchId));
+      if (match?.status === MatchStatus.OPEN) return this.view(userId);
+      await this.reconcile(String(current.matchId));
+    }
+    await this.modeGate.assertCanStart(body.mode, 'auto', lang);
+    const lobby = await this.config.get('lobby');
+    const poolSize = lobby.modes[body.mode].new_player_pool_matches;
+    const [mmr, played] = await Promise.all([
+      this.mmrOf(userId),
+      poolSize > 0
+        ? this.matches.countStartedRanked(userId, poolSize)
+        : Promise.resolve(0),
+    ]);
+    await this.repo.startSearch(userId, {
+      mode: body.mode,
+      mmr,
+      pool: poolSize > 0 && played < poolSize ? 'new' : 'open',
+      poolMatches: played,
+      car: body.car ?? null,
+      now: this.clock.now(),
+    });
+    await this.runMatcher(body.mode);
+    return this.view(userId);
+  }
+
+  /** `GET /matchmaking/queue`: heartbeat + state (poll about every 2 s). */
+  async poll(userId: string): Promise<QueueView> {
+    const entry = await this.repo.findByUser(userId);
+    if (!entry) return this.idle();
+    await this.repo.touch(userId, this.clock.now());
+    if (entry.state === 'searching') await this.runMatcher(entry.mode);
+    if (entry.state === 'matched' && entry.matchId) {
+      const match = await this.matches.findById(String(entry.matchId));
+      if (match?.status !== MatchStatus.OPEN) {
+        await this.reconcile(String(entry.matchId));
+      }
+    }
+    return this.view(userId);
+  }
+
+  /**
+   * `DELETE /matchmaking/queue`: CANCEL SEARCH, PLY-05c LEAVE, PLY-03 OK,
+   * PLY-06c LEAVE QUEUE. Never a penalty or cooldown (GMS R18/R37). A
+   * matched Captain's match is cancelled and the others are re-queued.
+   */
+  async leave(userId: string): Promise<QueueView> {
+    const entry = await this.repo.findByUser(userId);
+    if (!entry) return this.idle();
+    await this.repo.remove(userId);
+    if (entry.state === 'matched' && entry.matchId) {
+      await this.matches.leaveQueued(String(entry.matchId), userId);
+    }
+    return this.idle();
+  }
+
+  // ── Matcher ───────────────────────────────────────────────────────────
+
+  /**
+   * Forms every match the mode's queue allows now (one replica at a time).
+   * Returns the number of matches formed.
+   */
+  async runMatcher(mode: QueueMode): Promise<number> {
+    const token = randomUUID();
+    if (!(await this.redis.tryLock(matchLock(mode), token, 10_000))) return 0;
+    let formed = 0;
+    try {
+      const now = this.clock.now();
+      const lobby = await this.config.get('lobby');
+      const settings = lobby.modes[mode];
+      const rows = (await this.repo.searching(mode)).filter(
+        (r) => now.getTime() - r.lastSeenAt.getTime() <= QUEUE_SILENT_MS,
+      );
+      const groups = formGroups(
+        rows.map((r) => ({
+          userId: String(r.userId),
+          mmr: r.mmr,
+          pool: r.pool,
+          queuedAt: r.queuedAt.getTime(),
+        })),
+        {
+          size: MODE_SIZE[mode]!,
+          band: settings.mmr_band,
+          botFillWaitMs: settings.bot_fill_wait_s * 1000,
+          now: now.getTime(),
+        },
+      );
+      for (const group of groups) {
+        if (await this.formMatch(mode, group.userIds, group.aiFill)) formed++;
+      }
+    } catch (err) {
+      this.logger.error(`matcher ${mode}: ${String(err)}`);
+    } finally {
+      await this.redis.unlock(matchLock(mode), token);
+    }
+    return formed;
+  }
+
+  private async formMatch(
+    mode: QueueMode,
+    userIds: string[],
+    aiFill: number,
+  ): Promise<boolean> {
+    const id = new Types.ObjectId();
+    const fusionSession = `mm-${mode}-${ulid(this.clock.now())}`;
+    const claimed = await this.repo.claim(userIds, mode, id, fusionSession);
+    if (claimed !== userIds.length) {
+      await this.repo.unclaim(id);
+      return false;
+    }
+    try {
+      const anchor = await this.roster.human(userIds[0], 0);
+      await this.matches.createQueued({
+        id,
+        mode,
+        fusionSession,
+        reserved: userIds,
+        aiFill,
+        botRank: anchor.rank,
+      });
+    } catch (err) {
+      this.logger.error(`form ${mode} match: ${String(err)}`);
+      await this.repo.unclaim(id);
+      return false;
+    }
+    await this.push(userIds);
+    return true;
+  }
+
+  /**
+   * After a queue-formed match starts or is cancelled (MatchService
+   * listener, polls, sweep): started → the search is over; cancelled →
+   * Captains who left or went silent are dropped, the others search again
+   * with their original queue time (GMS R37, EL-R19).
+   */
+  async reconcile(matchId: string): Promise<void> {
+    if (!Types.ObjectId.isValid(matchId)) return;
+    const id = new Types.ObjectId(matchId);
+    const [match, entries] = await Promise.all([
+      this.matches.findById(matchId),
+      this.repo.byMatch(id),
+    ]);
+    if (entries.length === 0 || match?.status === MatchStatus.OPEN) return;
+    // No match yet: it is still being formed (claim → lease bots → insert; a
+    // new bot account takes a moment). Only a match that never appeared puts
+    // its Captains back in the queue.
+    if (
+      !match &&
+      this.clock.now().getTime() - id.getTimestamp().getTime() <
+        QUEUE_FORMING_GRACE_MS
+    ) {
+      return;
+    }
+    if (match && match.status !== MatchStatus.CANCELLED) {
+      await this.repo.removeMany(entries.map((e) => e.userId));
+      return;
+    }
+    const now = this.clock.now().getTime();
+    const left = new Set(match?.queue?.left ?? []);
+    const back = entries.filter(
+      (e) =>
+        !left.has(String(e.userId)) &&
+        now - e.lastSeenAt.getTime() <= QUEUE_SILENT_MS,
+    );
+    const drop = entries.filter((e) => !back.includes(e));
+    await this.repo.removeMany(drop.map((e) => e.userId));
+    await this.repo.requeue(
+      back.map((e) => e.userId),
+      id,
+    );
+    const users = [...back, ...drop].map((e) => String(e.userId));
+    if (back.length > 0) await this.runMatcher(back[0].mode);
+    await this.push(users);
+  }
+
+  /**
+   * Every 2 s (one replica): silent searchers dropped (R31), switched-off
+   * modes emptied (LC-R4, PLY-03), matched rows reconciled, matcher run.
+   */
+  async sweep(): Promise<void> {
+    const token = randomUUID();
+    if (!(await this.redis.tryLock(SWEEP_LOCK, token, QUEUE_SWEEP_EVERY_MS))) {
+      return;
+    }
+    try {
+      const now = this.clock.now();
+      await this.repo.dropSilent(new Date(now.getTime() - QUEUE_SILENT_MS));
+      for (const mode of QUEUE_MODES) {
+        const code = await this.blockedCode(mode);
+        if (code) {
+          await this.push(await this.repo.removeMode(mode, code));
+          continue;
+        }
+        await this.runMatcher(mode);
+      }
+      for (const matchId of await this.repo.matchedIds()) {
+        await this.reconcile(String(matchId));
+      }
+    } catch (err) {
+      this.logger.error(`queue sweep: ${String(err)}`);
+    }
+  }
+
+  /** `MODE_UNAVAILABLE` / `MAINTENANCE` when new auto matches are refused. */
+  private async blockedCode(mode: QueueMode): Promise<string | null> {
+    try {
+      await this.modeGate.assertCanStart(mode, 'auto');
+      return null;
+    } catch (err) {
+      if (err instanceof HttpException) {
+        const body = err.getResponse() as { code?: string };
+        return body.code ?? QUEUE_ERRORS.MODE_UNAVAILABLE;
+      }
+      throw err;
+    }
+  }
+
+  // ── Views ─────────────────────────────────────────────────────────────
+
+  private idle(): QueueView {
+    return {
+      state: 'idle',
+      mode: null,
+      queued_at: null,
+      server_time: this.clock.now().getTime(),
+      fill: null,
+      new_player_pool: null,
+      requeued: false,
+      match: null,
+      removed: null,
+    };
+  }
+
+  async view(userId: string): Promise<QueueView> {
+    const entry = await this.repo.findByUser(userId);
+    if (!entry) return this.idle();
+    const lobby = await this.config.get('lobby');
+    const poolSize = lobby.modes[entry.mode].new_player_pool_matches;
+    let match: QueueView['match'] = null;
+    if (entry.state === 'matched' && entry.matchId) {
+      const row = await this.matches.findById(String(entry.matchId));
+      if (row?.queue && row.status === MatchStatus.OPEN) {
+        match = {
+          match_id: String(row._id),
+          fusion_session: entry.fusionSession ?? row.fusionSession ?? '',
+          ai_fill: row.queue.bots.length,
+          players: await this.players(row, userId),
+        };
+      }
+    }
+    const state =
+      entry.state === 'matched' && !match ? 'searching' : entry.state;
+    const size = MODE_SIZE[entry.mode]!;
+    const searching =
+      state === 'searching'
+        ? await this.repo.countSearching(
+            entry.mode,
+            entry.pool,
+            new Date(this.clock.now().getTime() - QUEUE_SILENT_MS),
+          )
+        : 0;
+    return {
+      state,
+      mode: entry.mode,
+      queued_at: entry.queuedAt.getTime(),
+      server_time: this.clock.now().getTime(),
+      fill:
+        state === 'searching'
+          ? { in: Math.min(Math.max(1, searching), size - 1), of: size }
+          : null,
+      new_player_pool:
+        entry.pool === 'new'
+          ? { match: Math.min(entry.poolMatches + 1, poolSize), of: poolSize }
+          : null,
+      requeued: entry.requeued,
+      match,
+      removed:
+        entry.state === 'removed'
+          ? { code: entry.removedCode ?? QUEUE_ERRORS.MODE_UNAVAILABLE }
+          : null,
+    };
+  }
+
+  /**
+   * Rival-found / versus rows: humans in queue order, then the bots. A bot
+   * looks like any Captain and is shown at the longest-waiting human's rank
+   * (RA #30) and level (G02 choice, flagged for Ashish).
+   */
+  private async players(
+    match: MatchRow,
+    me: string,
+  ): Promise<QueuePlayerView[]> {
+    const queue = match.queue!;
+    const entries = await this.repo.byMatch(match._id);
+    const cars = new Map(entries.map((e) => [String(e.userId), e.car]));
+    const humans = await Promise.all(
+      queue.reserved.map(async (userId, i) => {
+        const [row, user] = await Promise.all([
+          this.roster.human(userId, i),
+          this.users.findLeanById(userId, { level: 1 }),
+        ]);
+        return {
+          player_id: row.player_id,
+          display_name: row.display_name,
+          level: user?.level ?? 1,
+          rank: row.rank,
+          car: cars.get(userId) ?? null,
+          you: userId === me,
+        };
+      }),
+    );
+    const botLevel = humans[0]?.level ?? 1;
+    const bots = queue.bots.map((b) => ({
+      player_id: b.playerId,
+      display_name: b.displayName,
+      level: botLevel,
+      rank: queue.botRank,
+      car: null,
+      you: false,
+    }));
+    return [...humans, ...bots];
+  }
+
+  private async push(userIds: string[]): Promise<void> {
+    for (const userId of userIds) {
+      try {
+        this.socket.emitToUser(
+          userId,
+          QUEUE_SOCKET_EVENT,
+          await this.view(userId),
+        );
+      } catch (err) {
+        this.logger.warn(`queue push ${userId}: ${String(err)}`);
+      }
+    }
+  }
+
+  /** Ladder points from the current season's rank state (0 when none). */
+  async mmrOf(userId: string): Promise<number> {
+    try {
+      const [state, config] = await Promise.all([
+        this.rankStates.findByUserAndSeason(userId),
+        this.rankConfig.getActive(),
+      ]);
+      if (!state) return 0;
+      return ladderPoints(
+        config.ladder,
+        state.rank,
+        state.subTier,
+        state.rankXp,
+      );
+    } catch (err) {
+      this.logger.warn(`MMR for ${userId}: ${String(err)}`);
+      return 0;
+    }
+  }
+
+  /** For tests and the bot-rank lookup. */
+  entry(userId: string): Promise<QueueEntryRow | null> {
+    return this.repo.findByUser(userId);
+  }
+}

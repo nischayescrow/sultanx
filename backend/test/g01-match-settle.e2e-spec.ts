@@ -29,6 +29,7 @@ import { Queue } from 'bullmq';
 import type Redis from 'ioredis';
 import { BULLMQ_REDIS } from '../src/modules/redis/redis.constant';
 import { MatchService } from '../src/modules/match/match.service';
+import { MatchRosterService } from '../src/modules/match/match-roster.service';
 import { ThrottlerBehindProxyGuard } from '../src/common/guards/throttler-behind-proxy.guard';
 import {
   batches,
@@ -137,6 +138,25 @@ describe('G01 match core (e2e)', () => {
   let reqSeq = 0;
 
   const oid = (s: GuestSession) => new Types.ObjectId(s.mongoId);
+
+  /** G02: auto Duel / Elimination matches come from the queue (QUEUE_REQUIRED). */
+  async function queued(
+    mode: 'drift_duel' | 'elimination',
+    fusion: string,
+    players: GuestSession[],
+    aiFill = 0,
+  ): Promise<void> {
+    const anchor = await h.app
+      .get(MatchRosterService)
+      .human(players[0].mongoId, 0);
+    await h.app.get(MatchService).createQueued({
+      mode,
+      fusionSession: fusion,
+      reserved: players.map((p) => p.mongoId),
+      aiFill,
+      botRank: anchor.rank,
+    });
+  }
   const at = (ms: number) => {
     clock.value = new Date(T0.getTime() + ms);
   };
@@ -257,6 +277,7 @@ describe('G01 match core (e2e)', () => {
   ): Promise<string> {
     at(offsetMs);
     const fusion = `fs-g01-${Date.now().toString(36)}-${++fusionSeq}`;
+    await queued('drift_duel', fusion, [a.s, b.s]);
     const ta = await ticket(a.s, {
       mode: 'drift_duel',
       room_kind: 'auto',
@@ -641,10 +662,12 @@ describe('G01 match core (e2e)', () => {
     const P = await h.auth('g01-p');
     at(5 * 3_600 * SEC);
     await openSession(P);
+    const botFusion = `fs-g01-bot-${Date.now()}`;
+    await queued('drift_duel', botFusion, [P], 1);
     const t = await ticket(P, {
       mode: 'drift_duel',
       room_kind: 'auto',
-      fusion_session: `fs-g01-bot-${Date.now()}`,
+      fusion_session: botFusion,
     });
     at(5 * 3_600 * SEC + 31 * SEC);
     const live = await post(P, t, 'start', { ai_fill: 1 });
@@ -723,6 +746,7 @@ describe('G01 match core (e2e)', () => {
 
     const fusion = `fs-g01-elim-${Date.now()}`;
     const players = [EA, EB, EC, EX, EY];
+    await queued('elimination', fusion, players);
     const tickets: Ticket[] = [];
     for (const s of players)
       tickets.push(

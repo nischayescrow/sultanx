@@ -216,6 +216,12 @@ describe('ProfileService (M09 read model)', () => {
       expect(users.renameUser).not.toHaveBeenCalled();
     });
 
+    it('a generated Guest# name sent back is unchanged, not invalid', async () => {
+      users.findLeanById.mockResolvedValueOnce({ firstName: 'Guest#3302188' });
+      expect(await fail(' Guest#3302188 ')).toBe('USERNAME_UNCHANGED');
+      expect(await fail('Guest#3302189')).toBe('USERNAME_INVALID');
+    });
+
     it('a rename uses one card and returns the client payload with the cards left', async () => {
       users.countRenames.mockResolvedValueOnce(0).mockResolvedValueOnce(1);
       const res = await service.rename(SELF, 'Falcon7');

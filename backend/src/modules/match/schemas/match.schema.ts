@@ -13,6 +13,7 @@ import type {
   MatchBotSlot,
   MatchCutRecord,
   MatchMode,
+  MatchQueueInfo,
   MatchRoomKind,
   ParticipantSettlement,
   PinnedMatchConfig,
@@ -227,6 +228,10 @@ export class Match {
   /** Bot accounts behind the AI slots (server only; never in a response, H-D2). */
   @Prop({ type: [SchemaTypes.Mixed], default: [] })
   bots?: MatchBotSlot[];
+
+  /** Matchmaking queue formation (G02); null for ticket-created matches. */
+  @Prop({ type: SchemaTypes.Mixed, default: null })
+  queue?: MatchQueueInfo | null;
 
   /** Elimination cuts as decided live (`POST /matches/:id/cuts/:window`). */
   @Prop({ type: [SchemaTypes.Mixed], default: [] })

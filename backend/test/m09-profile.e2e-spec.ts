@@ -244,6 +244,20 @@ describe('M09 Profile read model (e2e)', () => {
     const nameOf = async (s: GuestSession) =>
       (await h.connection.collection('users').findOne({ _id: oid(s) }))
         ?.firstName as string;
+
+    // a generated Guest# name sent back is unchanged (checked before the rules)
+    expect(code(await post(me, await nameOf(me)).expect(400))).toBe(
+      'USERNAME_UNCHANGED',
+    );
+    // names that follow the rules (Guest# names don't), as if chosen earlier
+    for (const [s, name] of [
+      [me, `Captain ${me.playerId}`],
+      [other, `Rival ${other.playerId}`],
+    ] as const) {
+      await h.connection
+        .collection('users')
+        .updateOne({ _id: oid(s) }, { $set: { firstName: name } });
+    }
     const before = await nameOf(me);
     const otherName = await nameOf(other);
 

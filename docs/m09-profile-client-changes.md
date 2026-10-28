@@ -110,8 +110,8 @@ Rules, checked in this order:
 
 | Status | `code` | When |
 |---|---|---|
+| 400 | `USERNAME_UNCHANGED` | same as the current Username (also a generated `Guest#…` / `Player#…` name sent back as is) |
 | 400 | `USERNAME_INVALID` | not 3–30 letters (Arabic script included), numbers, single spaces |
-| 400 | `USERNAME_UNCHANGED` | same as the current Username |
 | 409 | `USERNAME_TAKEN` | another player has it now (case ignored) or it is in another player's name history (your own old names are yours) |
 | 409 | `NO_RENAME_CARD` | `rename_cards` is 0 |
 

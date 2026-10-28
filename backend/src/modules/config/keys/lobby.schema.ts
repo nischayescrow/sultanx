@@ -50,10 +50,16 @@ export function forbidLobbyKeys(
 /** `ar` optional until Phase 2 (admin decision 2026-10-22). */
 const localizedMessage = localizedText(200);
 
-/** LC-R3: a disabled mode is hidden, or shown locked with the admin message. */
+/**
+ * LC-R3: a disabled mode is hidden, or shown locked with the admin message
+ * and an optional 'Will open by' timer (`opens_at`, display only: the mode
+ * opens when an admin switches it on, LC-R7). Versions stored before G02
+ * have no `opens_at` and read as null.
+ */
 const offState = {
   when_off: z.enum(['hidden', 'locked']),
   message: localizedMessage.nullable(),
+  opens_at: z.iso.datetime().nullable().default(null),
 };
 
 /**
@@ -159,7 +165,7 @@ export function upgradeStoredLobby(stored: unknown): unknown {
   return { ...rest, modes };
 }
 
-const off = { when_off: 'locked' as const, message: null };
+const off = { when_off: 'locked' as const, message: null, opens_at: null };
 /** LC per-mode sheet default. */
 const BOT_FILL_WAIT_S = 30;
 const queued = {
