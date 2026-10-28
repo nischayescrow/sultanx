@@ -452,6 +452,21 @@ describe('G01 match core (e2e)', () => {
     });
     expect(r1.exp.final).toBe(16 + 10 + 12 + 30 + 0 + 15);
     expect(r1.rc).toMatchObject({ from_exp: 16, base_pay: 10, base: 26 });
+    // G06 progress block: a new Captain, L1 0 / 100 → +83 LXP, first Duel win = ACH-001 Bronze.
+    expect(r1.progress.level.before).toMatchObject({ level: 1, xp: 0, need: 100, is_max: false });
+    expect(r1.progress.level.after.total_xp).toBe(r1.lxp.granted);
+    expect(r1.progress.level.ups).toEqual(
+      r1.lxp.granted >= 100 ? [expect.objectContaining({ level: 2 })] : [],
+    );
+    const ach1 = r1.progress.achievements.find((a: any) => a.id === 'ACH-001');
+    expect(ach1).toMatchObject({ before: 0, after: 1, tier_before: 0, tier_after: 1 });
+    expect(ach1.grants).toEqual([expect.objectContaining({ tier: 1 })]);
+    expect(Array.isArray(r1.progress.missions)).toBe(true);
+    expect(r1.progress).toMatchObject({ rank_reward: null, bpxp: null });
+    expect(r1.standings.map((s: any) => [s.rank, s.bot])).toEqual([
+      ['salik', false],
+      ['salik', false],
+    ]);
 
     // Match 2 (23:35): A's 2nd straight win; B drives example B (loss, not first today).
     const m2 = await duel(
@@ -502,6 +517,13 @@ describe('G01 match core (e2e)', () => {
     expect(a3.rc).toMatchObject({ from_exp: 18, base_pay: 10, base: 28 });
     expect(a3.rc.granted).toBe(rcPaid(28, a3.rc.prosperity_index));
     expect(a3.lxp).toMatchObject({ base: 93 });
+    // Level bar: before + granted LXP = after; every level reached is listed with its payout.
+    const lv = a3.progress.level;
+    expect(lv.after.total_xp - lv.before.total_xp).toBe(a3.lxp.granted);
+    expect(lv.ups.map((u: any) => u.level)).toEqual(
+      Array.from({ length: lv.after.level - lv.before.level }, (_, i) => lv.before.level + 1 + i),
+    );
+    for (const u of lv.ups) expect(u.rc).toBeGreaterThan(0);
 
     // Ledger: one RC + one LXP row per match, keyed m:{match}:{user}:{asset}.
     const rows = await ledger(A, m3);
@@ -542,6 +564,7 @@ describe('G01 match core (e2e)', () => {
   it('re-settling (job retry, stale claim) pays nothing twice', async () => {
     const id = matchIds[0];
     const before = await ledger(A, id);
+    const shown = await result(A, id);
     await settle.settleMatch(id);
     // Simulate a crashed worker: back to `scoring`, participant stuck in `settling`.
     await h.connection.collection('matches').updateOne(
@@ -568,6 +591,8 @@ describe('G01 match core (e2e)', () => {
       'settled',
       'settled',
     ]);
+    // G06: the post-match block survives the retry (levels / achievements not lost or re-counted).
+    expect((await result(A, id)).progress).toEqual(shown.progress);
   }, 120_000);
 
   it('quit after the start: DP lines only, no Base pay, −30 RXP; the opponent wins with Base pay', async () => {
@@ -700,9 +725,13 @@ describe('G01 match core (e2e)', () => {
     expect(r.standings.find((s: any) => s.slot === bot.slot).position).toBe(
       r.outcome === 'win' ? 2 : 1,
     );
+    // the bot that played (the pool reuses a free bot before creating one), released after the settle
+    const botUser = await h.connection
+      .collection('users')
+      .findOne({ playerId: bot.player_id });
     const botAccount = await h.connection
       .collection('bot_accounts')
-      .findOne({ leasedMatchId: null, createdAt: { $gte: startedAt } });
+      .findOne({ userId: botUser!._id, leasedMatchId: null });
     expect(botAccount).toBeTruthy();
     expect(
       await h.connection

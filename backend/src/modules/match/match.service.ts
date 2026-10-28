@@ -17,6 +17,7 @@ import {
   availabilityOf,
   botFillWaitOf,
 } from '@/modules/config/mode-gate.service';
+import type { LobbyConfig } from '@/modules/config/keys/lobby.schema';
 import { Language } from '@/modules/game-setting/schemas/game-setting.schema';
 import { GameModeCode } from '@/modules/gamemode/types/game-mode-code';
 import { PlaySessionService } from '@/modules/play-session/play-session.service';
@@ -47,6 +48,7 @@ import {
 } from './dto/ticket-request.dto';
 import type { FinishMatchDto } from './dto/finish-match.dto';
 import {
+  ClubRoomInfo,
   FinishResponse,
   MatchCancelReason,
   MatchMode,
@@ -68,6 +70,10 @@ import {
 const CAS_ATTEMPTS = 8;
 
 type MatchEndedHandler = (matchId: string) => Promise<void>;
+type ParticipantLeftHandler = (
+  matchId: string,
+  ticketId: string,
+) => Promise<void>;
 
 export const MATCH_ERRORS = {
   FULL: 'MATCH_FULL',
@@ -178,6 +184,7 @@ export class MatchService implements OnModuleInit {
   ) {}
 
   private endedHandler?: MatchEndedHandler;
+  private leftHandler?: ParticipantLeftHandler;
   private queueListener?: MatchEndedHandler;
   /** Set by the matchmaking module: Duel/Elimination auto rooms come from the queue only. */
   private queueRequired = false;
@@ -189,6 +196,15 @@ export class MatchService implements OnModuleInit {
   /** Settlement (T22) registers here; called once a match reaches `ended`. */
   setEndedHandler(handler: MatchEndedHandler): void {
     this.endedHandler = handler;
+  }
+
+  /**
+   * Settlement registers here (G04): a Captain who leaves a live Drift Club
+   * room is settled at once, so the session summary does not wait for the
+   * room to empty.
+   */
+  setParticipantLeftHandler(handler: ParticipantLeftHandler): void {
+    this.leftHandler = handler;
   }
 
   /**
@@ -220,6 +236,21 @@ export class MatchService implements OnModuleInit {
     } catch (err) {
       // The recovery sweep settles it later.
       this.logger.error(`match ${matchId} settle trigger: ${String(err)}`);
+    }
+  }
+
+  private async participantLeft(
+    matchId: string,
+    ticketId: string,
+  ): Promise<void> {
+    if (!this.leftHandler) return;
+    try {
+      await this.leftHandler(matchId, ticketId);
+    } catch (err) {
+      // Settled with the rest of the room when it ends (recovery sweep).
+      this.logger.error(
+        `match ${matchId} ticket ${ticketId} early settle: ${String(err)}`,
+      );
     }
   }
 
@@ -284,6 +315,7 @@ export class MatchService implements OnModuleInit {
         if (created) return created;
         continue; // another player created this Fusion session's match first
       }
+      if (await this.rollClubRoom(match)) continue;
       const joined = await this.join(match, userId, body);
       if (joined) return joined;
     }
@@ -322,6 +354,10 @@ export class MatchService implements OnModuleInit {
         ? new Date(at + botFillWaitS * 1000)
         : null;
     const id = new Types.ObjectId();
+    const club =
+      mode === GameModeCode.DRIFT_CLUB
+        ? await this.clubRoomClock(body.fusion_session ?? null, lobby, now)
+        : null;
     const base = {
       _id: id,
       mode,
@@ -350,6 +386,7 @@ export class MatchService implements OnModuleInit {
       startedBy: null,
       aiFill: 0,
       roster: [],
+      club,
     };
     const participant = this.newParticipant(base, 0, userId, body, now);
     const created = await this.repo.insert({
@@ -364,6 +401,46 @@ export class MatchService implements OnModuleInit {
       openEnded ? 'end' : 'start',
     );
     return this.ticketResponse(participant);
+  }
+
+  /**
+   * G04: a Drift Club record joins the room clock of the room's live
+   * records (rollover), or starts a new one with the timing in Lobby Config.
+   */
+  private async clubRoomClock(
+    fusionSession: string | null,
+    lobby: LobbyConfig,
+    now: Date,
+  ): Promise<ClubRoomInfo> {
+    const live = fusionSession
+      ? await this.repo.findLiveClubRoom(fusionSession)
+      : null;
+    if (live?.club) return { ...live.club };
+    return {
+      epoch: now,
+      challenge_s: lobby.club.challenge_s,
+      roam_s: lobby.club.roam_s,
+    };
+  }
+
+  /**
+   * G04: a Drift Club record whose 8 telemetry slots were all used by past
+   * visits, while the room still has space, hands the Fusion session to a new
+   * record (same room clock). Players inside keep their tickets.
+   */
+  private async rollClubRoom(match: MatchRow): Promise<boolean> {
+    if (
+      match.mode !== GameModeCode.DRIFT_CLUB ||
+      match.status !== MatchStatus.LIVE ||
+      match.participants.length < match.capacity ||
+      match.participants.filter((p) => p.exit === null).length >= match.capacity
+    ) {
+      return false;
+    }
+    await this.repo.casUpdate(match._id, match.rev, {
+      $unset: { fusionKey: 1 },
+    });
+    return true; // the caller retries: a fresh record is created
   }
 
   /**
@@ -943,6 +1020,9 @@ export class MatchService implements OnModuleInit {
       if (updated) {
         if (updated.status === MatchStatus.ENDED) {
           await this.ended(String(match._id));
+        } else if (match.mode === GameModeCode.DRIFT_CLUB) {
+          // Not awaited: /finish answers at once; the result route polls.
+          void this.participantLeft(String(match._id), me.ticketId);
         }
         return done(exit);
       }

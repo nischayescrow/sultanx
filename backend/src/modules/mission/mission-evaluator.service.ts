@@ -15,6 +15,7 @@ import {
   resolveMissionModeFromMatch,
 } from './types/mission.type';
 import {
+  MissionChange,
   MissionMatchEvalInput,
   MissionPopUpItem,
 } from './types/mission-board.type';
@@ -39,13 +40,13 @@ export class MissionEvaluatorService {
   /** Runs domain rules and persists resulting state. */
   async applyForSettledMatch(
     input: MissionMatchEvalInput,
-  ): Promise<{ missionPopUp: MissionPopUpItem[] }> {
+  ): Promise<{ missionPopUp: MissionPopUpItem[]; changes: MissionChange[] }> {
     const mode = resolveMissionModeFromMatch(
       input.gameModeIdentity,
       input.roomType,
     );
     if (!mode) {
-      return { missionPopUp: [] };
+      return { missionPopUp: [], changes: [] };
     }
 
     try {
@@ -71,7 +72,7 @@ export class MissionEvaluatorService {
             ? (progress._id as { toHexString: () => string }).toHexString()
             : String(progress._id ?? '');
       if (!progressId) {
-        return { missionPopUp: [] };
+        return { missionPopUp: [], changes: [] };
       }
       const isWin =
         input.dnfReason === DoNotFinishReason.NONE &&
@@ -96,6 +97,7 @@ export class MissionEvaluatorService {
       );
 
       const newlyClaimed: MissionPopUpItem[] = [];
+      const changes: MissionChange[] = [];
 
       for (const mission of activeForMode) {
         const item = progressById.get(mission.missionId);
@@ -145,6 +147,18 @@ export class MissionEvaluatorService {
           },
         );
 
+        const change: MissionChange = {
+          mission_id: mission.missionId,
+          task: mission.taskType,
+          text: this.localizationService.translate(mission.missionText, lang),
+          before: item.count ?? 0,
+          after: next.count,
+          target: mission.target,
+          completed: reached,
+          reward: null,
+        };
+        changes.push(change);
+
         if (!reached) {
           continue;
         }
@@ -159,16 +173,21 @@ export class MissionEvaluatorService {
 
         if (claimed) {
           newlyClaimed.push(claimed);
+          change.reward = {
+            name: claimed.assetName,
+            quantity: claimed.quantity,
+            asset_type: claimed.assetType,
+          };
         }
       }
 
-      return { missionPopUp: newlyClaimed };
+      return { missionPopUp: newlyClaimed, changes };
     } catch (error) {
       console.error(
         'MissionEvaluatorService.applyForSettledMatch failed',
         error,
       );
-      return { missionPopUp: [] };
+      return { missionPopUp: [], changes: [] };
     }
   }
 

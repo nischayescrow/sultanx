@@ -1,0 +1,91 @@
+import { LEVEL_CAP, levelProgress } from '@/modules/playerlevel/level-curve';
+import type {
+  LevelSnapView,
+  MatchProgressView,
+} from '@/modules/match/types/match.types';
+import type { AchDef } from '@/modules/config/keys/ach-defs.schema';
+import { tiersReached } from '@/modules/reward-grant/achievement-reward.service';
+
+/**
+ * G06 post-match progress block (PST-05/06/07/09/19/22): pure builders, so the
+ * settle only reads state before and after the match and the GDD worked
+ * examples are unit-tested here.
+ */
+
+/** Captain Level bar for a level and a lifetime LXP total (Level Rewards R1, R8). */
+export function levelSnap(level: number, totalXp: number): LevelSnapView {
+  const p = levelProgress(level, totalXp);
+  const xp = Math.max(0, Math.floor(totalXp) - p.currentBaseXp);
+  return {
+    level: p.level,
+    xp: p.isMaxLevel ? 0 : xp,
+    need: p.isMaxLevel ? 0 : p.levelTarget - p.currentBaseXp,
+    total_xp: Math.max(0, Math.floor(totalXp)),
+    is_max: p.isMaxLevel,
+  };
+}
+
+/** Levels first reached between two snapshots (L2–L50). */
+export function levelsReached(
+  before: LevelSnapView,
+  after: LevelSnapView,
+): number[] {
+  const out: number[] = [];
+  for (let l = before.level + 1; l <= Math.min(after.level, LEVEL_CAP); l++) {
+    out.push(l);
+  }
+  return out;
+}
+
+type AchRow = MatchProgressView['achievements'][number];
+
+/**
+ * One row per achievement counter the match moved (Achievements R1–R3):
+ * the tier before / after from the thresholds, and the tiers first reached
+ * now with their title + RC grant.
+ */
+export function achievementRows(
+  defs: readonly Pick<
+    AchDef,
+    'id' | 'task_key' | 'mode' | 'thresholds' | 'titles'
+  >[],
+  mode: string,
+  detail: Partial<Record<string, { before: number; after: number }>>,
+  grants: Readonly<
+    Record<
+      string,
+      { tier: number; tier_name: string; title_id: string; rc: number | null }[]
+    >
+  >,
+): AchRow[] {
+  const rows: AchRow[] = [];
+  for (const def of defs) {
+    const d = detail[def.task_key];
+    if (!d || def.mode !== mode || d.after === d.before) continue;
+    const tierBefore = tiersReached(def, d.before).length;
+    const tierAfter = tiersReached(def, d.after).length;
+    rows.push({
+      id: def.id,
+      task_key: def.task_key,
+      before: d.before,
+      after: d.after,
+      thresholds: [...def.thresholds],
+      titles: [...def.titles],
+      tier_before: tierBefore,
+      tier_after: tierAfter,
+      grants: (grants[def.id] ?? []).filter((g) => g.tier > tierBefore),
+    });
+  }
+  return rows;
+}
+
+/** An empty block: no system changed (unpaid, held, voided, unranked rooms). */
+export function emptyProgress(): MatchProgressView {
+  return {
+    level: null,
+    achievements: [],
+    missions: [],
+    rank_reward: null,
+    bpxp: null,
+  };
+}

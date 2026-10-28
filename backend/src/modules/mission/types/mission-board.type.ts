@@ -32,6 +32,23 @@ export interface MissionBoardReward {
   currencyType?: string | number;
 }
 
+/**
+ * One mission whose progress a settled match changed (G06 post-match
+ * Missions step, PST-09): before / after count, completed when the target
+ * was reached by this match, with the reward it paid.
+ */
+export interface MissionChange {
+  mission_id: number;
+  /** SR1 … SR6. */
+  task: string;
+  text: string;
+  before: number;
+  after: number;
+  target: number;
+  completed: boolean;
+  reward: { name: string; quantity: number; asset_type: string } | null;
+}
+
 export interface MissionPopUpItem {
   missionId: number;
   missionText: string;
