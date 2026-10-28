@@ -22,6 +22,8 @@ export interface ClubSlotResult {
   prosperity_index: number | null;
   /** The daily cap cut this prize (DC-R10/R11). */
   capped: boolean;
+  /** Anti-cheat held this Captain: placed, prize not paid (absent on older rows). */
+  withheld?: boolean;
 }
 
 /**
@@ -34,6 +36,13 @@ export class ClubSlot {
   /** Fusion session of the room (shared by its rolled-over match records). */
   @Prop({ type: String, required: true })
   room: string;
+
+  /**
+   * The room clock's epoch (`match.club.epoch`). A Fusion session name can
+   * come back for a later room, so a slot is keyed by name + epoch + number.
+   */
+  @Prop({ type: Date, required: true })
+  epoch: Date;
 
   @Prop({ type: Number, required: true })
   slot: number;
@@ -95,8 +104,8 @@ export const ClubSlotSchema = SchemaFactory.createForClass(ClubSlot);
 export type ClubSlotRow = ClubSlot & { _id: Types.ObjectId };
 
 ClubSlotSchema.index(
-  { room: 1, slot: 1 },
-  { unique: true, name: 'room_1_slot_1_unique' },
+  { room: 1, epoch: 1, slot: 1 },
+  { unique: true, name: 'room_1_epoch_1_slot_1_unique' },
 );
 /** Session summary: the challenges a Captain played in a room (PST-12). */
 ClubSlotSchema.index(

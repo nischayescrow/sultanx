@@ -59,6 +59,8 @@ export interface ClubSlotView {
       prize_rc: number;
       granted_rc: number;
       capped: boolean;
+      /** Placed, but anti-cheat held the prize (only shown to this Captain). */
+      withheld: boolean;
     } | null;
     rc: { today: number; cap: number; capped: boolean };
   };

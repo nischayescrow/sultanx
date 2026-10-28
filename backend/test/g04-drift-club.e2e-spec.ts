@@ -161,9 +161,16 @@ describe('G04 Drift Club (e2e)', () => {
     s: GuestSession,
     t: Ticket,
     samples: Samples,
-    tickStart = 0,
+    opts: { badHud?: boolean; tickStart?: number } = {},
   ) {
-    for (const batch of batches(t as never, samples, { tickStart })) {
+    const chain = batches(t as never, samples, {
+      tickStart: opts.tickStart ?? 0,
+      // a HUD total far from the canonical score: anti-cheat holds (G01)
+      extra: opts.badHud
+        ? (i) => ({ hud: { points_total: 1_000_000 * (i + 1) } })
+        : undefined,
+    });
+    for (const batch of chain) {
       const res = await request(h.server)
         .post(`/matches/${t.claims.match_id}/telemetry`)
         .set(auth(s))
@@ -358,7 +365,7 @@ describe('G04 Drift Club (e2e)', () => {
 
     at((end1 / 20 + 1) * SEC);
     await stream(A, ta, sa);
-    await stream(B, tb, sb, 40);
+    await stream(B, tb, sb, { tickStart: 40 });
 
     // Live standings (display) at the end agree with the result.
     const live = (await call('get', B, tb, 'club/slots/0/live')).body.data;
@@ -677,5 +684,139 @@ describe('G04 Drift Club (e2e)', () => {
     } finally {
       grabOverride = null;
     }
+  }, 300_000);
+
+  /** Both Captains start the day's club RC from 0 (earlier tests used the cap). */
+  const resetCounters = () =>
+    h.connection
+      .collection('daily_counters')
+      .updateMany(
+        { key: 'club_rc', userId: { $in: [oid(A), oid(B)] } },
+        { $set: { count: 0 } },
+      );
+
+  /**
+   * A and B in `room` from `base`; slot 0 with A's 4 s drift and B's drive.
+   * Returns slot 0's result (asked by A) once both left.
+   */
+  async function playSlot0(
+    room: string,
+    base: number,
+    b: { samples: (s0: number, end0: number) => Samples; badHud?: boolean },
+  ) {
+    at(base);
+    const ta = await ticket(A, room);
+    const tb = await ticket(B, room);
+    const v = (await call('get', A, ta, 'club')).body.data;
+    const s0 = v.roam_s * 20;
+    const end0 = s0 + v.challenge_s * 20;
+    at(base + (end0 / 20 + 1) * SEC);
+    await stream(A, ta, drive(track([{ at: s0 + 40, s: 4 }], end0), { x: 0 }));
+    await stream(B, tb, b.samples(s0, end0), { badHud: b.badHud });
+    const ra = (await call('post', A, ta, 'club/slots/0')).body.data;
+    const rb = (await call('post', B, tb, 'club/slots/0')).body.data;
+    await leave(B, tb);
+    await leave(A, ta);
+    return { v, ra, rb, matchId: ta.claims.match_id as string };
+  }
+
+  const honestB = (s0: number, end0: number) =>
+    drive(track([{ at: s0 + 40, s: 2 }], end0), { x: 5_000_000 });
+
+  it('a Fusion session name used again by a later room: new clock, its own slots, ranked and paid again', async () => {
+    await resetCounters();
+    const room = newRoom();
+    const first = await playSlot0(room, 80 * 60 * SEC, { samples: honestB });
+    const second = await playSlot0(room, 100 * 60 * SEC, { samples: honestB });
+
+    expect(second.matchId).not.toBe(first.matchId);
+    expect(second.v.epoch).not.toBe(first.v.epoch);
+    // the later room's slot 0 is its own (not the earlier room's stored result)
+    expect(second.ra.starts_at).toBe(second.v.epoch + second.v.roam_s * SEC);
+    expect(second.ra.starts_at).not.toBe(first.ra.starts_at);
+    for (const r of [first.ra, second.ra]) {
+      expect(r).toMatchObject({ state: 'settled' });
+      expect(r.result.me).toMatchObject({
+        position: 1,
+        prize_rc: 3,
+        granted_rc: 3,
+      });
+    }
+    const paidTo = async (s: GuestSession) =>
+      (await clubLedger(s))
+        .filter((t) =>
+          [first.matchId, second.matchId].includes(t.meta?.match_id),
+        )
+        .map((t) => t.meta?.match_id)
+        .sort();
+    expect(await paidTo(A)).toEqual([first.matchId, second.matchId].sort());
+    expect(await paidTo(B)).toEqual([first.matchId, second.matchId].sort());
+    expect(
+      await h.connection
+        .collection('club_slots')
+        .countDocuments({ room, slot: 0 }),
+    ).toBe(2);
+  }, 300_000);
+
+  it('anti-cheat before challenge RC: a voided Captain (320 km/h) does not place, the others move up', async () => {
+    await resetCounters();
+    const room = newRoom();
+    // B "wins" with a 6 s drift at 320 km/h (over the physics cap → void)
+    const cheat = (s0: number, end0: number) =>
+      drive(
+        [
+          { ticks: s0 + 40, kmh: 60, deg: 5 },
+          { ticks: 120, kmh: 320, deg: 20 },
+          { ticks: end0 - s0 - 160, kmh: 60, deg: 5 },
+        ],
+        { x: 5_000_000 },
+      );
+    const { ra, rb, matchId } = await playSlot0(room, 120 * 60 * SEC, {
+      samples: cheat,
+    });
+    expect(ra).toMatchObject({ state: 'settled' });
+    expect(ra.result.humans).toBe(2);
+    expect(
+      ra.result.rows.map((r: any) => [r.position, r.prize_rc, r.me]),
+    ).toEqual([[1, 3, true]]);
+    expect(rb.result.me).toBeNull();
+    expect(
+      (await clubLedger(B)).filter((t) => t.meta?.match_id === matchId),
+    ).toHaveLength(0);
+    expect(
+      (await clubLedger(A)).filter((t) => t.meta?.match_id === matchId),
+    ).toHaveLength(1);
+  }, 300_000);
+
+  it('anti-cheat before challenge RC: a held Captain (HUD off) places but is not paid; the rest are paid', async () => {
+    await resetCounters();
+    const room = newRoom();
+    // B has the longest drift (6 s) but its HUD totals do not match the score
+    const { ra, rb, matchId } = await playSlot0(room, 140 * 60 * SEC, {
+      samples: (s0, end0) =>
+        drive(track([{ at: s0 + 40, s: 6 }], end0), { x: 5_000_000 }),
+      badHud: true,
+    });
+    expect(
+      ra.result.rows.map((r: any) => [r.position, r.prize_rc, r.granted_rc]),
+    ).toEqual([
+      [1, 3, 0],
+      [2, 2, 2],
+    ]);
+    expect(rb.result.me).toMatchObject({
+      position: 1,
+      prize_rc: 3,
+      granted_rc: 0,
+      withheld: true,
+    });
+    expect(ra.result.me).toMatchObject({
+      position: 2,
+      granted_rc: 2,
+      withheld: false,
+    });
+    expect(
+      (await clubLedger(B)).filter((t) => t.meta?.match_id === matchId),
+    ).toHaveLength(0);
+    expect(await counter(B)).toBe(0);
   }, 300_000);
 });

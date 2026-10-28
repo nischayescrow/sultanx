@@ -595,6 +595,30 @@ describe('G01 match core (e2e)', () => {
     expect((await result(A, id)).progress).toEqual(shown.progress);
   }, 120_000);
 
+  it('G06: a worker that crashed after the LXP grant (no progress written yet) keeps the level bar on retry', async () => {
+    const id = matchIds[0];
+    const shown = await result(A, id);
+    expect(shown.progress.level).not.toBeNull();
+    await h.connection.collection('matches').updateOne(
+      { _id: new Types.ObjectId(id) },
+      {
+        $set: {
+          status: 'scoring',
+          scoringAt: new Date(0),
+          'participants.$[].settlement.state': 'settling',
+          'participants.$[].settlement.claimedAt': new Date(0),
+        },
+        $unset: { 'participants.$[].settlement.result.progress': '' },
+      },
+    );
+    await settle.settleMatch(id);
+    const again = await result(A, id);
+    // the bar before comes from the saved pre-grant snapshot, not the live
+    // level (A played later matches, so `after` has moved on since)
+    expect(again.progress.level.before).toEqual(shown.progress.level.before);
+    expect(again.standings).toEqual(shown.standings);
+  }, 120_000);
+
   it('quit after the start: DP lines only, no Base pay, −30 RXP; the opponent wins with Base pay', async () => {
     const [C, D] = [await h.auth('g01-c'), await h.auth('g01-d')];
     at(2 * 3_600 * SEC);

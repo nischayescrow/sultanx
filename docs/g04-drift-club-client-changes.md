@@ -62,7 +62,7 @@ Ranks and pays once, then every call reads the stored result. `409 CLUB_TOO_EARL
     "result": {
       "paid": "boolean", "humans": "number", "entered": "boolean",
       "rows": [ { "position": "number", "display_name": "string", "value": "number", "prize_rc": "number", "granted_rc": "number", "me": "boolean" } ],
-      "me": { "position": "number", "value": "number", "prize_rc": "number", "granted_rc": "number", "capped": "boolean" },
+      "me": { "position": "number", "value": "number", "prize_rc": "number", "granted_rc": "number", "capped": "boolean", "withheld": "boolean" },
       "rc": { "today": "number", "cap": "number", "capped": "boolean" }
     }
   }
@@ -81,7 +81,7 @@ Ranks and pays once, then every call reads the stored result. `409 CLUB_TOO_EARL
         { "position": 2, "display_name": "Habeeb01", "value": 4800, "prize_rc": 2, "granted_rc": 2, "me": true },
         { "position": 3, "display_name": "LailaRacer", "value": 4100, "prize_rc": 1, "granted_rc": 1, "me": false }
       ],
-      "me": { "position": 2, "value": 4800, "prize_rc": 2, "granted_rc": 2, "capped": false },
+      "me": { "position": 2, "value": 4800, "prize_rc": 2, "granted_rc": 2, "capped": false, "withheld": false },
       "rc": { "today": 14, "cap": 30, "capped": false }
     }
   }
@@ -91,6 +91,8 @@ Ranks and pays once, then every call reads the stored result. `409 CLUB_TOO_EARL
 - Placed = in the room at the end with a value > 0. Ties share the higher prize, the next place is skipped (1, 1, 3).
 - `paid` = public room and ≥ 2 humans at the end. `prize_rc` is 0 otherwise. `granted_rc` is after the 30 RC/day cap (partial credit, `capped`) and the Prosperity Index. The client never reports RC.
 - `me` is null when the Captain did not place.
+- Anti-cheat runs on every Captain's own telemetry before any RC is paid. A voided Captain does not place (the others move up; their `me` is null). A held Captain places but is not paid: `granted_rc` 0 and `me.withheld` true (only that Captain sees `withheld`; others just see `granted_rc` 0). Show "Prize under review" for `withheld`.
+- A room is its Fusion session **and** its clock: if a later room reuses a session name, it gets a new `epoch` and its own slots from 0 (the earlier room's results are never returned).
 
 ## 2b. Live standings — `GET /matches/:id/club/slots/:slot/live` (during a challenge)
 
@@ -122,7 +124,7 @@ Body: `{ "action": "enter" | "exit" | "lock" | "unlock", "car": "home:<playerId>
 
 Answer: `{ "data": { "car", "action", "holder": "<playerId>" | "", "driver": "<playerId>" | "", "released": "<car>" | null } }`.
 
-Rules on the server (Redis `club:cars:<room>`, one action at a time per room):
+Rules on the server (Redis `club:cars:<room>:<epoch>`, one action at a time per room):
 
 - A Captain holds one key, the last car claimed (#24). Their own car's key is theirs on joining; a spawn car starts open (#22).
 - `enter` (driver seat):
@@ -162,9 +164,9 @@ A Captain who leaves a live room is settled at once (the room need not empty). `
 
 - [ ] On club go: `GET /matches/:id/club`; drive the HUD-13 cycle from `epoch` / `server_time` (no accept / skip; everyone takes part).
 - [ ] Stream club telemetry from `join_tick` (late joins).
-- [ ] Live standings (HUD-13c): own row from the G01 GDD scorer (`SxDriftScorer`), the others from `GET …/club/slots/:slot/live`; the result from `POST …/club/slots/:slot` (retry on 409).
+- [ ] Live standings (HUD-13c): own row from the G01 GDD scorer (`SxDriftScorer`), the others from `GET …/club/slots/:slot/live`; the result from `POST …/club/slots/:slot` (retry on 409). The server result is final: a Captain the live standings showed may be missing (voided) or unpaid (`me.withheld`).
 - [ ] Car Grab (HUD-14) only on a slot with `kind: "grab"`; announce at `announce_at`.
 - [ ] Stop the legacy master ranking / XP award (`LiveChallengeManager`), and `microChlWon` in the legacy upload for server-settled rooms.
 - [ ] Photo save → `POST …/club/photo`.
-- [ ] EXIT CAR / ENTER / LOCK / UNLOCK → `POST …/club/car` first; move the character only on a 200.
+- [ ] EXIT CAR / ENTER / LOCK / UNLOCK → `POST …/club/car` first; a 409 stops the action (taken / locked); without an answer the legacy Photon keys decide.
 - [ ] Leave / time-up → `/finish`, then the G06 post-match with the `club` block (PST-12 → PST-22b → PST-09d).

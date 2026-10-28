@@ -87,6 +87,7 @@ import {
   emptyProgress,
   levelSnap,
   levelsReached,
+  rankRewardOf,
 } from './match-progress';
 import { RewardGrantService } from '@/modules/reward-grant/reward-grant.service';
 import { levelUpKey } from '@/modules/reward-grant/level-reward.service';
@@ -375,22 +376,35 @@ export class MatchSettleService implements OnModuleInit, OnModuleDestroy {
       .catch(() => null);
     const economy = await this.config.get('economy');
     const plan = planMatch(match, slots, rules?.mo01?.draw_tolerance_bp ?? 50);
+    // Captain Level before this match's LXP: a participant settled by an
+    // earlier attempt already has its LXP, so its stored bar wins.
     const levels = new Map<number, number>();
-    for (const s of [
-      ...match.participants.map((p) => ({
-        slot: p.slot,
-        userId: String(p.userId),
-      })),
-      ...(match.bots ?? []).map((b) => ({
-        slot: b.slot,
-        userId: String(b.userId),
-      })),
-    ]) {
-      const u = await this.users
-        .findLeanById(s.userId, { level: 1 })
-        .catch(() => null);
-      if (u?.level) levels.set(s.slot, u.level);
-    }
+    await Promise.all(
+      [
+        ...match.participants.map((p) => ({
+          slot: p.slot,
+          userId: String(p.userId),
+          known:
+            p.settlement?.levelBefore?.level ??
+            p.settlement?.result?.progress?.level?.before.level ??
+            null,
+        })),
+        ...(match.bots ?? []).map((b) => ({
+          slot: b.slot,
+          userId: String(b.userId),
+          known: null,
+        })),
+      ].map(async (s) => {
+        const level =
+          s.known ??
+          (
+            await this.users
+              .findLeanById(s.userId, { level: 1 })
+              .catch(() => null)
+          )?.level;
+        if (level) levels.set(s.slot, level);
+      }),
+    );
     return {
       match,
       validation,
@@ -477,10 +491,19 @@ export class MatchSettleService implements OnModuleInit, OnModuleDestroy {
         ? (p.exitAt ?? match.endedAt)
         : (match.endsAt ?? match.endedAt));
 
-    // G06: the Captain Level before the LXP grant (kept from a first attempt).
+    // G06: the Captain Level before the LXP grant, saved before the grant so a
+    // retry after it (the grant is idempotent) still has the first bar.
     const stored = me.settlement?.result?.progress ?? null;
-    const levelBefore =
-      stored?.level?.before ?? (paid ? await this.levelNow(userId) : null);
+    let levelBefore =
+      me.settlement?.levelBefore ?? stored?.level?.before ?? null;
+    if (paid && !levelBefore) {
+      levelBefore = await this.levelNow(userId);
+      if (levelBefore) {
+        await this.repo.setSettlementFields(match._id, p.ticketId, {
+          levelBefore,
+        });
+      }
+    }
 
     const result = await this.rewards(ctx, p, plan, {
       paid,
@@ -510,16 +533,15 @@ export class MatchSettleService implements OnModuleInit, OnModuleDestroy {
       result.rxp = me.settlement?.result?.rxp ?? null;
     }
 
-    result.progress =
-      paid && levelBefore
-        ? await this.progress(
-            userId,
-            String(match._id),
-            result,
-            levelBefore,
-            stored,
-          )
-        : null;
+    result.progress = paid
+      ? await this.progress(
+          userId,
+          String(match._id),
+          result,
+          levelBefore,
+          stored,
+        )
+      : null;
 
     await this.repo.setSettlementFields(match._id, p.ticketId, {
       verdict,
@@ -542,8 +564,6 @@ export class MatchSettleService implements OnModuleInit, OnModuleDestroy {
         streakAfter,
         firstOfDay,
       });
-      // G06: the missions / achievements the fan-out moved.
-      await this.repo.setSettlementFields(match._id, p.ticketId, { result });
     }
     if (!done.has(STEP.HISTORY)) {
       await this.step(match, p, STEP.HISTORY, () =>
@@ -795,6 +815,14 @@ export class MatchSettleService implements OnModuleInit, OnModuleDestroy {
 
   // ── Post-match progress (G06) ─────────────────────────────────────────
 
+  private async saveProgress(
+    match: MatchRow,
+    p: MatchParticipant,
+    result: ResultBody,
+  ): Promise<void> {
+    await this.repo.setSettlementFields(match._id, p.ticketId, { result });
+  }
+
   private async levelNow(userId: string): Promise<LevelSnapView | null> {
     try {
       const s = await this.users.getScoreboardLevelSnapshot(userId);
@@ -808,49 +836,46 @@ export class MatchSettleService implements OnModuleInit, OnModuleDestroy {
   /**
    * The level / rank part of the progress block, read back after the grants
    * (level-ups and promotions pay through MF5 / M08 reward grants, keyed per
-   * player); missions and achievements are filled by the fan-out.
+   * player); missions and achievements are filled by the fan-out. `level`
+   * stays null when the bar before the match could not be read.
    */
   private async progress(
     userId: string,
     matchId: string,
     result: ResultBody,
-    before: LevelSnapView,
+    before: LevelSnapView | null,
     stored: MatchProgressView | null,
   ): Promise<MatchProgressView> {
     const out: MatchProgressView = stored
       ? { ...emptyProgress(), ...stored }
       : emptyProgress();
     // a retry keeps the bar as first shown (later matches move the live level on)
-    if (stored?.level) return out;
-    const after = (await this.levelNow(userId)) ?? before;
-    const ups: NonNullable<MatchProgressView['level']>['ups'] = [];
-    for (const level of levelsReached(before, after)) {
-      const g = await this.grants.findByKey(levelUpKey(userId, level));
-      const meta = (g?.meta ?? {}) as { category?: string; rarity?: string };
-      ups.push({
-        level,
-        rc: g?.rc?.granted ?? null,
-        item_code: g?.item?.itemCode ?? null,
-        category: meta.category ?? null,
-        rarity: meta.rarity ?? null,
-      });
+    if (before && !stored?.level) {
+      const after = (await this.levelNow(userId)) ?? before;
+      const ups: NonNullable<MatchProgressView['level']>['ups'] = [];
+      for (const level of levelsReached(before, after)) {
+        const g = await this.grants.findByKey(levelUpKey(userId, level));
+        const meta = (g?.meta ?? {}) as { category?: string; rarity?: string };
+        ups.push({
+          level,
+          rc: g?.rc?.granted ?? null,
+          item_code: g?.item?.itemCode ?? null,
+          category: meta.category ?? null,
+          rarity: meta.rarity ?? null,
+        });
+      }
+      out.level = { before, after, ups };
     }
-    out.level = { before, after, ups };
 
     if (result.rxp?.promoted === 'full_rank' && !stored?.rank_reward) {
       const state = await this.rankStates.ensureForUser(userId);
-      const rc = await this.grants.findByKey(
-        rankPromotionKey(userId, state.seasonId, state.rank),
-      );
-      const item = await this.grants.findByKey(rankItemKey(userId, state.rank));
-      const itemMeta = (item?.meta ?? {}) as { matchId?: string | null };
-      out.rank_reward = {
-        rank: result.rxp.after.rank,
-        rc: rc?.rc?.granted ?? null,
-        // the rank-up item is paid once ever (Rank Rewards R2): only when this match paid it
-        item_code:
-          itemMeta.matchId === matchId ? (item?.item?.itemCode ?? null) : null,
-      };
+      const [rc, item] = await Promise.all([
+        this.grants.findByKey(
+          rankPromotionKey(userId, state.seasonId, state.rank),
+        ),
+        this.grants.findByKey(rankItemKey(userId, state.rank)),
+      ]);
+      out.rank_reward = rankRewardOf(result.rxp.after.rank, matchId, rc, item);
     }
     return out;
   }
@@ -1058,7 +1083,11 @@ export class MatchSettleService implements OnModuleInit, OnModuleDestroy {
           isTop2: plan.position !== null && plan.position <= 2,
           playSeconds,
         });
-        if (result.progress) result.progress.missions = changes;
+        if (result.progress) {
+          result.progress.missions = changes;
+          // saved with the step: a retry skips a claimed step (G06)
+          await this.saveProgress(match, p, result);
+        }
       });
     }
 
@@ -1070,6 +1099,8 @@ export class MatchSettleService implements OnModuleInit, OnModuleDestroy {
     ) {
       await this.step(match, p, STEP.ACHIEVEMENTS, async () => {
         await this.clubAchievements(match, p, plan, result, t.endAt);
+        // saved with the step: a retry skips a claimed step (G06)
+        if (result.progress) await this.saveProgress(match, p, result);
       });
     }
     if (
@@ -1116,6 +1147,7 @@ export class MatchSettleService implements OnModuleInit, OnModuleDestroy {
             detail,
             grants,
           );
+          await this.saveProgress(match, p, result);
         }
       });
     }

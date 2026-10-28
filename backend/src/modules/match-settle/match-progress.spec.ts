@@ -3,6 +3,7 @@ import {
   emptyProgress,
   levelSnap,
   levelsReached,
+  rankRewardOf,
 } from './match-progress';
 import { cumulativeLxp } from '@/modules/playerlevel/level-curve';
 
@@ -72,6 +73,37 @@ describe('match-progress (G06 post-match block)', () => {
         stay_top2: { before: 62, after: 63 },
       }, {});
       expect(rows.map((r) => r.id)).toEqual(['ACH-004']);
+    });
+  });
+
+  describe('rankRewardOf (Rank Rewards R1/R3: only what this match paid)', () => {
+    const rcGrant = (matchId: string | null) =>
+      ({ rc: { granted: 200 }, item: null, meta: { matchId } }) as never;
+    const itemGrant = (matchId: string | null) =>
+      ({ rc: null, item: { itemCode: 'TRL-005' }, meta: { matchId } }) as never;
+
+    it('first promotion to the rank: RC + item', () => {
+      expect(rankRewardOf('fursan', 'm1', rcGrant('m1'), itemGrant('m1'))).toEqual({
+        rank: 'fursan',
+        rc: 200,
+        item_code: 'TRL-005',
+      });
+    });
+
+    it('new season re-climb: RC again, the item was paid by an earlier match', () => {
+      expect(rankRewardOf('fursan', 'm2', rcGrant('m2'), itemGrant('m1'))).toEqual({
+        rank: 'fursan',
+        rc: 200,
+        item_code: null,
+      });
+    });
+
+    it('same-season re-climb after a demotion: nothing paid now → null', () => {
+      expect(rankRewardOf('fursan', 'm3', rcGrant('m1'), itemGrant('m1'))).toBeNull();
+    });
+
+    it('no grant rows → null', () => {
+      expect(rankRewardOf('fursan', 'm1', null, null)).toBeNull();
     });
   });
 
