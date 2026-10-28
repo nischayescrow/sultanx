@@ -1,4 +1,5 @@
 import {
+  Body,
   Controller,
   Get,
   HttpCode,
@@ -15,8 +16,14 @@ import { BotService } from '@/modules/bot/bot.service';
 import { MatchService } from '@/modules/match/match.service';
 import { MatchTicketGuard } from '@/modules/match/match-ticket.guard';
 import type { MatchTicketRequest } from '@/modules/match/match-ticket.guard';
+import { ClubCarDto } from './club/club-car.dto';
 import { ClubService } from './club/club.service';
-import type { ClubSlotView, ClubView } from './club/club.types';
+import type {
+  ClubCarView,
+  ClubLiveView,
+  ClubSlotView,
+  ClubView,
+} from './club/club.types';
 import { MatchCutService, type CutResponse } from './match-cut.service';
 import { MatchSettleService } from './match-settle.service';
 
@@ -91,6 +98,17 @@ export class MatchSettleController {
     return { data: await this.club.settleSlot(req.matchTicket, slot) };
   }
 
+  /** G04: standings so far during a challenge (display only, ≈ 5 s behind; the result decides). */
+  @Get('matches/:id/club/slots/:slot/live')
+  @UseGuards(MatchTicketGuard)
+  async clubLive(
+    @Req() req: MatchTicketRequest,
+    @Param('slot', ParseIntPipe) slot: number,
+  ): Promise<{ data: ClubLiveView }> {
+    if (!req.matchTicket) throw new UnauthorizedException();
+    return { data: await this.club.live(req.matchTicket, slot) };
+  }
+
   /** G04: a photo saved in photo mode (HUD-16) counts ACH-005 in public rooms. */
   @Post('matches/:id/club/photo')
   @HttpCode(HttpStatus.OK)
@@ -100,6 +118,18 @@ export class MatchSettleController {
   ): Promise<{ data: { counted: boolean; session_photos: number } }> {
     if (!req.matchTicket) throw new UnauthorizedException();
     return { data: await this.club.photo(req.matchTicket) };
+  }
+
+  /** G04: Exit / Enter / Lock / Unlock a car of the room (Drift Club #30–38): the server confirms, first Enter wins. */
+  @Post('matches/:id/club/car')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(MatchTicketGuard)
+  async clubCar(
+    @Req() req: MatchTicketRequest,
+    @Body() dto: ClubCarDto,
+  ): Promise<{ data: ClubCarView }> {
+    if (!req.matchTicket) throw new UnauthorizedException();
+    return { data: await this.club.car(req.matchTicket, dto) };
   }
 
   /** TR-R9/R11 + TR-06: today's Training LXP against the cap, and the all-time best drift. */

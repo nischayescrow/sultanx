@@ -14,6 +14,7 @@ A room starts in free roam. Slot `k` = `roam_s` free roam, then a `challenge_s` 
 {
   "data": {
     "room": "string", "public": "boolean", "server_time": "number", "epoch": "number",
+    "started_at": "number", "join_tick": "number",
     "challenge_s": "number", "roam_s": "number", "room_size": "number", "humans": "number",
     "prizes_rc": ["number"], "min_humans": "number",
     "grab": { "slot_frequency": "number", "announce_lead_s": "number", "min_room_players": "number", "winner_delay_enabled": "boolean" },
@@ -28,6 +29,7 @@ A room starts in free roam. Slot `k` = `roam_s` free roam, then a `challenge_s` 
 {
   "data": {
     "room": "Room_MODE5_3f2c", "public": true, "server_time": 1793520000000, "epoch": 1793519880000,
+    "started_at": 1793519880000, "join_tick": 2400,
     "challenge_s": 60, "roam_s": 120, "room_size": 8, "humans": 2,
     "prizes_rc": [3, 2, 1], "min_humans": 2,
     "grab": { "slot_frequency": 4, "announce_lead_s": 30, "min_room_players": 4, "winner_delay_enabled": false },
@@ -42,6 +44,7 @@ A room starts in free roam. Slot `k` = `roam_s` free roam, then a `challenge_s` 
 }
 ```
 
+- **`started_at` / `join_tick` (fix for late joins):** a Captain who joins a live room must stream telemetry from `join_tick` (tick n = `started_at` + n × 50 ms), else the server answers `409 TICK_DISCONTINUITY`.
 - `slots` = the slot running now (or next, in free roam) and the one after. Re-read at `announce_at` for a grab candidate.
 - `challenge_id`: `CH-01` Longest Drift (value = ms), `CH-02` Best Single Drift (value = points). Picked by the server (seeded by room + slot).
 - Car Grab `car` is the `club_car_grab.car_stack` entry (`CAR-###`, cycling per room); until M15 maps catalog ids, spawn from the legacy resolved stack at `car_index`.
@@ -91,9 +94,50 @@ Ranks and pays once, then every call reads the stored result. `409 CLUB_TOO_EARL
 - Anti-cheat runs on every Captain's own telemetry before any RC is paid. A voided Captain does not place (the others move up; their `me` is null). A held Captain places but is not paid: `granted_rc` 0 and `me.withheld` true (only that Captain sees `withheld`; others just see `granted_rc` 0). Show "Prize under review" for `withheld`.
 - A room is its Fusion session **and** its clock: if a later room reuses a session name, it gets a new `epoch` and its own slots from 0 (the earlier room's results are never returned).
 
+## 2b. Live standings — `GET /matches/:id/club/slots/:slot/live` (during a challenge)
+
+Display only (HUD-13c), from the telemetry already uploaded (≈ 5 s behind), cached 1 s per room. Show your own row from the local G01 scorer; the result route decides.
+
+```json
+{ "data": { "slot": "number", "challenge_id": "string|null",
+            "rows": [ { "position": "number", "display_name": "string", "value": "number", "prize_rc": "number", "me": "boolean" } ] } }
+```
+
+```json
+{ "data": { "slot": 0, "challenge_id": "CH-01",
+            "rows": [ { "position": 1, "display_name": "Kafu_88", "value": 6200, "prize_rc": 3, "me": false },
+                      { "position": 2, "display_name": "Habeeb01", "value": 4800, "prize_rc": 2, "me": true } ] } }
+```
+
 ## 3. Photo — `POST /matches/:id/club/photo` (HUD-16 SAVE TO DEVICE)
 
 `{ "data": { "counted": "boolean", "session_photos": "number" } }`. Counts ACH-005 in public rooms (one per 2 s).
+
+## 3b. Exit / Enter car — `POST /matches/:id/club/car` (Drift Club Rules #30–38)
+
+The server confirms every Exit, Enter, Lock and Unlock before the client moves the character (#38).
+
+Body: `{ "action": "enter" | "exit" | "lock" | "unlock", "car": "home:<playerId>" | "grab:<slot>", "passenger"?: boolean }`.
+
+- `home:<playerId>`: a present Captain's own car, by 10-digit Player ID (`PlayerData.BackendUserId` in the room).
+- `grab:<slot>`: the Car Grab spawn car of a decided grab slot.
+
+Answer: `{ "data": { "car", "action", "holder": "<playerId>" | "", "driver": "<playerId>" | "", "released": "<car>" | null } }`.
+
+Rules on the server (Redis `club:cars:<room>:<epoch>`, one action at a time per room):
+
+- A Captain holds one key, the last car claimed (#24). Their own car's key is theirs on joining; a spawn car starts open (#22).
+- `enter` (driver seat):
+  - allowed for a car whose key you hold, or an open car;
+  - claiming an open car opens the car you held before (`released`);
+  - two Captains at once: the first the server receives wins;
+  - the other gets 409 `CLUB_CAR_TAKEN` (someone is in it) or `CLUB_CAR_LOCKED` (held by someone else).
+- `passenger: true` changes no key.
+- `exit`: always confirmed; frees the driver seat.
+- `unlock`: the key holder gives the key up (the car is open).
+- `lock`: claims an open car without driving it.
+- Otherwise 409 `CLUB_CAR_NOT_HELD`.
+- Not a car of the room: 400 `CLUB_CAR_UNKNOWN`.
 
 ## 4. `MatchResult` for Drift Club (`GET /matches/:id/result`, socket `match:result`)
 
@@ -119,8 +163,10 @@ A Captain who leaves a live room is settled at once (the room need not empty). `
 ## Unity checklist
 
 - [ ] On club go: `GET /matches/:id/club`; drive the HUD-13 cycle from `epoch` / `server_time` (no accept / skip; everyone takes part).
-- [ ] Live standings (HUD-13c) from the G01 GDD telemetry scorer (`SxDriftScorer`), shared over Fusion; the result from `POST …/club/slots/:slot` (retry on 409). The server result is final: a Captain the live standings showed may be missing (voided) or unpaid (`me.withheld`).
+- [ ] Stream club telemetry from `join_tick` (late joins).
+- [ ] Live standings (HUD-13c): own row from the G01 GDD scorer (`SxDriftScorer`), the others from `GET …/club/slots/:slot/live`; the result from `POST …/club/slots/:slot` (retry on 409). The server result is final: a Captain the live standings showed may be missing (voided) or unpaid (`me.withheld`).
 - [ ] Car Grab (HUD-14) only on a slot with `kind: "grab"`; announce at `announce_at`.
 - [ ] Stop the legacy master ranking / XP award (`LiveChallengeManager`), and `microChlWon` in the legacy upload for server-settled rooms.
 - [ ] Photo save → `POST …/club/photo`.
+- [ ] EXIT CAR / ENTER / LOCK / UNLOCK → `POST …/club/car` first; a 409 stops the action (taken / locked); without an answer the legacy Photon keys decide.
 - [ ] Leave / time-up → `/finish`, then the G06 post-match with the `club` block (PST-12 → PST-22b → PST-09d).
