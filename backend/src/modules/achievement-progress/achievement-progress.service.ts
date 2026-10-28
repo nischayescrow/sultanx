@@ -49,6 +49,14 @@ import { CreateAchievementProgressTrxn } from '../achievement-progress-trxn/type
 import { Types, UpdateQuery } from 'mongoose';
 import { Language } from '../game-setting/schemas/game-setting.schema';
 
+/** One server-settled match as the achievement counters see it (G01). */
+export type ServerMatchCount = {
+  mode: 'drift_duel' | 'elimination';
+  won: boolean;
+  draw: boolean;
+  position: number | null;
+};
+
 @Injectable()
 export class AchievementProgressService {
   constructor(
@@ -769,13 +777,26 @@ export class AchievementProgressService {
    */
   async recordServerMatch(
     userId: string,
-    match: {
-      mode: 'drift_duel' | 'elimination';
-      won: boolean;
-      draw: boolean;
-      position: number | null;
-    },
+    match: ServerMatchCount,
   ): Promise<Partial<Record<AchievementTaskKey, number>>> {
+    const detail = await this.recordServerMatchDetailed(userId, match);
+    const out: Partial<Record<AchievementTaskKey, number>> = {};
+    for (const [key, v] of Object.entries(detail)) {
+      out[key as AchievementTaskKey] = v.after;
+    }
+    return out;
+  }
+
+  /**
+   * Same as `recordServerMatch`, plus each touched counter's value before
+   * the match (G06 post-match Achievements step, PST-22 / PST-19).
+   */
+  async recordServerMatchDetailed(
+    userId: string,
+    match: ServerMatchCount,
+  ): Promise<
+    Partial<Record<AchievementTaskKey, { before: number; after: number }>>
+  > {
     const before = (await this.findByUserId(userId)).data;
     const prevStreak =
       before?.tasks?.[AchievementTaskKey.WIN_IN_ROW]?.value ?? 0;
@@ -808,12 +829,17 @@ export class AchievementProgressService {
       );
     }
     await this.invalidateUserCache(userId);
-    const out: Partial<Record<AchievementTaskKey, number>> = {};
+    const detail: Partial<
+      Record<AchievementTaskKey, { before: number; after: number }>
+    > = {};
     for (const u of applied) {
       const beforeValue = prev?.tasks?.[u.taskKey]?.value ?? 0;
-      out[u.taskKey] = this.computeNewValue(beforeValue, u);
+      detail[u.taskKey] = {
+        before: beforeValue,
+        after: this.computeNewValue(beforeValue, u),
+      };
     }
-    return out;
+    return detail;
   }
 
   async updateAchievement(

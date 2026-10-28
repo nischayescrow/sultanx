@@ -189,7 +189,81 @@ export interface MatchResultView {
     display_name: string;
     drift_points: number;
     position: number | null;
+    /** Rank at the match start (bots carry the Captain's rank, RA #30). G06. */
+    rank?: string;
+    /** True for a leased bot seat. G06. */
+    bot?: boolean;
+    /** Captain Level at settle (null when unknown). G06. */
+    level?: number | null;
   }[];
+  /**
+   * G06 post-match steps (PST-05/06/07/09/19/22): what this match changed.
+   * Null until paid; empty lists when a system did not change.
+   */
+  progress?: MatchProgressView | null;
+}
+
+/** One Captain Level snapshot (Level Rewards R1: level N → N+1 costs 100 × N). */
+export interface LevelSnapView {
+  level: number;
+  /** LXP inside the current level. */
+  xp: number;
+  /** LXP the current level needs (0 at the cap). */
+  need: number;
+  total_xp: number;
+  is_max: boolean;
+}
+
+export interface MatchProgressView {
+  level: {
+    before: LevelSnapView;
+    after: LevelSnapView;
+    /** Every level reached by this match: +RC and the level item (R9). */
+    ups: {
+      level: number;
+      rc: number | null;
+      item_code: string | null;
+      category: string | null;
+      rarity: string | null;
+    }[];
+  } | null;
+  /** Achievement counters this match moved (Auto Rooms only, R3/R6). */
+  achievements: {
+    id: string;
+    task_key: string;
+    before: number;
+    after: number;
+    thresholds: number[];
+    titles: string[];
+    tier_before: number;
+    tier_after: number;
+    /** Tiers first reached in this match: title + RC (R1/R2). */
+    grants: {
+      tier: number;
+      tier_name: string;
+      title_id: string;
+      rc: number | null;
+    }[];
+  }[];
+  /** Missions whose progress this match changed (PST-09). */
+  missions: {
+    mission_id: number;
+    task: string;
+    text: string;
+    before: number;
+    after: number;
+    target: number;
+    completed: boolean;
+    reward: { name: string; quantity: number; asset_type: string } | null;
+  }[];
+  /** Full-rank promotion payout (Rank Rewards R1/R3). */
+  rank_reward: {
+    rank: string;
+    rc: number | null;
+    item_code: string | null;
+  } | null;
+  /** Battle Pass XP: none until the pass is live (M23). */
+  bpxp: number | null;
 }
 
 /** One participant as seen by telemetry and anti-cheat. */
@@ -231,6 +305,8 @@ export interface RankStateView {
   rank: RankName;
   sub_tier: number | null;
   rank_xp: number;
+  /** RXP of the current sub-tier (rank config; the G06 Rank step bar). */
+  need?: number | null;
 }
 
 /** Contract `RxpBlock`. */

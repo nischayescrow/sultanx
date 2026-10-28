@@ -1,0 +1,81 @@
+import {
+  achievementRows,
+  emptyProgress,
+  levelSnap,
+  levelsReached,
+} from './match-progress';
+import { cumulativeLxp } from '@/modules/playerlevel/level-curve';
+
+describe('match-progress (G06 post-match block)', () => {
+  describe('levelSnap (Level Rewards R1: N → N+1 costs 100 × N)', () => {
+    it('PST-05b worked example: L27 2,650 / 2,700 + 93 LXP → L28 43 / 2,800', () => {
+      const base27 = cumulativeLxp(27);
+      const before = levelSnap(27, base27 + 2650);
+      expect(before).toMatchObject({ level: 27, xp: 2650, need: 2700, is_max: false });
+      const after = levelSnap(28, base27 + 2650 + 93);
+      expect(after).toMatchObject({ level: 28, xp: 43, need: 2800 });
+      expect(levelsReached(before, after)).toEqual([28]);
+    });
+
+    it('L50 is the cap: bar full, no need, no further level (R8)', () => {
+      const s = levelSnap(50, cumulativeLxp(50));
+      expect(s).toMatchObject({ level: 50, xp: 0, need: 0, is_max: true });
+      expect(levelsReached(levelSnap(49, cumulativeLxp(49)), s)).toEqual([50]);
+    });
+
+    it('a multi-level jump lists every level reached', () => {
+      expect(levelsReached(levelSnap(1, 0), levelSnap(4, cumulativeLxp(4)))).toEqual([2, 3, 4]);
+    });
+
+    it('no level change → no ups', () => {
+      expect(levelsReached(levelSnap(3, 300), levelSnap(3, 350))).toEqual([]);
+    });
+  });
+
+  describe('achievementRows (Achievements R1–R3)', () => {
+    const defs = [
+      { id: 'ACH-001', task_key: 'win_duels', mode: 'drift_duel', thresholds: [1, 10, 50, 200, 500], titles: ['TTL-014', 'TTL-015', 'TTL-016', 'TTL-017', 'TTL-018'] },
+      { id: 'ACH-002', task_key: 'win_in_row', mode: 'drift_duel', thresholds: [2, 5, 10, 20, 50], titles: ['TTL-019', 'TTL-020', 'TTL-021', 'TTL-022', 'TTL-023'] },
+      { id: 'ACH-004', task_key: 'stay_top2', mode: 'elimination', thresholds: [1, 10, 50, 200, 500], titles: ['TTL-029', 'TTL-030', 'TTL-031', 'TTL-032', 'TTL-033'] },
+    ] as never;
+
+    it('PST-19 worked example: Win Duels 9 → 10 = Silver tier, title + RC', () => {
+      const rows = achievementRows(defs, 'drift_duel', { win_duels: { before: 9, after: 10 } }, {
+        'ACH-001': [
+          { tier: 1, tier_name: 'Bronze', title_id: 'TTL-014', rc: 100 },
+          { tier: 2, tier_name: 'Silver', title_id: 'TTL-015', rc: 100 },
+        ],
+      });
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({ id: 'ACH-001', before: 9, after: 10, tier_before: 1, tier_after: 2 });
+      // Bronze was paid earlier: only the tier first reached now is listed
+      expect(rows[0].grants).toEqual([{ tier: 2, tier_name: 'Silver', title_id: 'TTL-015', rc: 100 }]);
+    });
+
+    it('PST-22a: progress inside a tier has no grant; unchanged counters are left out', () => {
+      const rows = achievementRows(defs, 'drift_duel', {
+        win_duels: { before: 121, after: 122 },
+        win_in_row: { before: 5, after: 5 },
+      }, {});
+      expect(rows.map((r) => r.id)).toEqual(['ACH-001']);
+      expect(rows[0]).toMatchObject({ tier_before: 3, tier_after: 3, grants: [] });
+    });
+
+    it('a streak reset (lower after) is still a change', () => {
+      const rows = achievementRows(defs, 'drift_duel', { win_in_row: { before: 4, after: 0 } }, {});
+      expect(rows[0]).toMatchObject({ id: 'ACH-002', before: 4, after: 0, tier_before: 1, tier_after: 0 });
+    });
+
+    it('only the achievements of the mode played', () => {
+      const rows = achievementRows(defs, 'elimination', {
+        win_duels: { before: 1, after: 2 },
+        stay_top2: { before: 62, after: 63 },
+      }, {});
+      expect(rows.map((r) => r.id)).toEqual(['ACH-004']);
+    });
+  });
+
+  it('emptyProgress: nothing changed, no BPXP until the pass is live', () => {
+    expect(emptyProgress()).toEqual({ level: null, achievements: [], missions: [], rank_reward: null, bpxp: null });
+  });
+});

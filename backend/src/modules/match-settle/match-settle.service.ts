@@ -82,6 +82,22 @@ import {
   trainingLxp,
 } from './match-exp.calculator';
 import { MatchSettleScheduler } from './match-settle.scheduler';
+import {
+  achievementRows,
+  emptyProgress,
+  levelSnap,
+  levelsReached,
+} from './match-progress';
+import { RewardGrantService } from '@/modules/reward-grant/reward-grant.service';
+import { levelUpKey } from '@/modules/reward-grant/level-reward.service';
+import {
+  rankItemKey,
+  rankPromotionKey,
+} from '@/modules/reward-grant/rank-reward.service';
+import type {
+  LevelSnapView,
+  MatchProgressView,
+} from '@/modules/match/types/match.types';
 import { TrainingBestRepository } from './repositories/training-best.repository';
 import {
   planMatch,
@@ -138,6 +154,8 @@ interface SettleContext {
   basePayRc: number;
   gameModeId: string | null;
   legacyIdentity: string | null;
+  /** Captain Level per roster slot at settle (G06 result cards). */
+  levels: Map<number, number>;
 }
 
 type ResultBody = ParticipantSettlement['result'];
@@ -175,6 +193,7 @@ export class MatchSettleService implements OnModuleInit, OnModuleDestroy {
     private readonly missions: MissionEvaluatorService,
     private readonly achievementProgress: AchievementProgressService,
     private readonly achievementRewards: AchievementRewardService,
+    private readonly grants: RewardGrantService,
     private readonly recentPlayers: RecentPlayerService,
     private readonly leaderboards: LeaderboardService,
     private readonly crewScores: CrewSeasonScoreService,
@@ -320,6 +339,22 @@ export class MatchSettleService implements OnModuleInit, OnModuleDestroy {
       .catch(() => null);
     const economy = await this.config.get('economy');
     const plan = planMatch(match, slots, rules?.mo01?.draw_tolerance_bp ?? 50);
+    const levels = new Map<number, number>();
+    for (const s of [
+      ...match.participants.map((p) => ({
+        slot: p.slot,
+        userId: String(p.userId),
+      })),
+      ...(match.bots ?? []).map((b) => ({
+        slot: b.slot,
+        userId: String(b.userId),
+      })),
+    ]) {
+      const u = await this.users
+        .findLeanById(s.userId, { level: 1 })
+        .catch(() => null);
+      if (u?.level) levels.set(s.slot, u.level);
+    }
     return {
       match,
       validation,
@@ -328,6 +363,7 @@ export class MatchSettleService implements OnModuleInit, OnModuleDestroy {
       basePayRc: economy.base_pay_rc,
       gameModeId,
       legacyIdentity,
+      levels,
     };
   }
 
@@ -405,6 +441,11 @@ export class MatchSettleService implements OnModuleInit, OnModuleDestroy {
         ? (p.exitAt ?? match.endedAt)
         : (match.endsAt ?? match.endedAt));
 
+    // G06: the Captain Level before the LXP grant (kept from a first attempt).
+    const stored = me.settlement?.result?.progress ?? null;
+    const levelBefore =
+      stored?.level?.before ?? (paid ? await this.levelNow(userId) : null);
+
     const result = await this.rewards(ctx, p, plan, {
       paid,
       streakAfter,
@@ -433,6 +474,17 @@ export class MatchSettleService implements OnModuleInit, OnModuleDestroy {
       result.rxp = me.settlement?.result?.rxp ?? null;
     }
 
+    result.progress =
+      paid && levelBefore
+        ? await this.progress(
+            userId,
+            String(match._id),
+            result,
+            levelBefore,
+            stored,
+          )
+        : null;
+
     await this.repo.setSettlementFields(match._id, p.ticketId, {
       verdict,
       paid,
@@ -454,6 +506,8 @@ export class MatchSettleService implements OnModuleInit, OnModuleDestroy {
         streakAfter,
         firstOfDay,
       });
+      // G06: the missions / achievements the fan-out moved.
+      await this.repo.setSettlementFields(match._id, p.ticketId, { result });
     }
     if (!done.has(STEP.HISTORY)) {
       await this.step(match, p, STEP.HISTORY, () =>
@@ -673,13 +727,79 @@ export class MatchSettleService implements OnModuleInit, OnModuleDestroy {
   }
 
   private standings(ctx: SettleContext): ResultBody['standings'] {
+    const bots = new Set((ctx.match.bots ?? []).map((b) => b.slot));
     return ctx.match.roster.map((r) => ({
       slot: r.slot,
       player_id: r.player_id,
       display_name: r.display_name,
       drift_points: ctx.plan.points.get(r.slot) ?? 0,
       position: ctx.plan.positions.get(r.slot) ?? null,
+      rank: r.rank.rank,
+      bot: bots.has(r.slot),
+      level: ctx.levels.get(r.slot) ?? null,
     }));
+  }
+
+  // ── Post-match progress (G06) ─────────────────────────────────────────
+
+  private async levelNow(userId: string): Promise<LevelSnapView | null> {
+    try {
+      const s = await this.users.getScoreboardLevelSnapshot(userId);
+      return levelSnap(s.level, s.current_xp);
+    } catch (err) {
+      this.logger.warn(`level snapshot ${userId}: ${String(err)}`);
+      return null;
+    }
+  }
+
+  /**
+   * The level / rank part of the progress block, read back after the grants
+   * (level-ups and promotions pay through MF5 / M08 reward grants, keyed per
+   * player); missions and achievements are filled by the fan-out.
+   */
+  private async progress(
+    userId: string,
+    matchId: string,
+    result: ResultBody,
+    before: LevelSnapView,
+    stored: MatchProgressView | null,
+  ): Promise<MatchProgressView> {
+    const out: MatchProgressView = stored
+      ? { ...emptyProgress(), ...stored }
+      : emptyProgress();
+    // a retry keeps the bar as first shown (later matches move the live level on)
+    if (stored?.level) return out;
+    const after = (await this.levelNow(userId)) ?? before;
+    const ups: NonNullable<MatchProgressView['level']>['ups'] = [];
+    for (const level of levelsReached(before, after)) {
+      const g = await this.grants.findByKey(levelUpKey(userId, level));
+      const meta = (g?.meta ?? {}) as { category?: string; rarity?: string };
+      ups.push({
+        level,
+        rc: g?.rc?.granted ?? null,
+        item_code: g?.item?.itemCode ?? null,
+        category: meta.category ?? null,
+        rarity: meta.rarity ?? null,
+      });
+    }
+    out.level = { before, after, ups };
+
+    if (result.rxp?.promoted === 'full_rank' && !stored?.rank_reward) {
+      const state = await this.rankStates.ensureForUser(userId);
+      const rc = await this.grants.findByKey(
+        rankPromotionKey(userId, state.seasonId, state.rank),
+      );
+      const item = await this.grants.findByKey(rankItemKey(userId, state.rank));
+      const itemMeta = (item?.meta ?? {}) as { matchId?: string | null };
+      out.rank_reward = {
+        rank: result.rxp.after.rank,
+        rc: rc?.rc?.granted ?? null,
+        // the rank-up item is paid once ever (Rank Rewards R2): only when this match paid it
+        item_code:
+          itemMeta.matchId === matchId ? (item?.item?.itemCode ?? null) : null,
+      };
+    }
+    return out;
   }
 
   // ── Rank ──────────────────────────────────────────────────────────────
@@ -818,19 +938,28 @@ export class MatchSettleService implements OnModuleInit, OnModuleDestroy {
           )
         ? 'sub_tier'
         : null;
-    const view = (s: {
+    const view = async (s: {
       rank: PlayerRankNo;
       subTier: number;
       rankXp: number;
     }) => {
       const ref = rankRefOf(s.rank, s.subTier);
-      return { rank: ref.rank, sub_tier: ref.sub_tier, rank_xp: s.rankXp };
+      // G06 Rank step bar: RXP of the current sub-tier (rank config)
+      const need = await this.rankConfig
+        .getXpPerSubTier(s.rank)
+        .catch(() => null);
+      return {
+        rank: ref.rank,
+        sub_tier: ref.sub_tier,
+        rank_xp: s.rankXp,
+        need,
+      };
     };
     return {
       lines,
       total: calc.total_rank_xp,
-      before: view(applied.previous),
-      after: view(applied.state),
+      before: await view(applied.previous),
+      after: await view(applied.state),
       promoted,
     };
   }
@@ -861,7 +990,7 @@ export class MatchSettleService implements OnModuleInit, OnModuleDestroy {
 
     if (!done.has(STEP.MISSIONS)) {
       await this.step(match, p, STEP.MISSIONS, async () => {
-        await this.missions.applyForSettledMatch({
+        const { changes } = await this.missions.applyForSettledMatch({
           userId,
           gameModeIdentity: ctx.legacyIdentity,
           roomType: roomTypeOf(match),
@@ -876,6 +1005,7 @@ export class MatchSettleService implements OnModuleInit, OnModuleDestroy {
           isTop2: plan.position !== null && plan.position <= 2,
           playSeconds,
         });
+        if (result.progress) result.progress.missions = changes;
       });
     }
 
@@ -888,7 +1018,7 @@ export class MatchSettleService implements OnModuleInit, OnModuleDestroy {
         match.mode === GameModeCode.ELIMINATION)
     ) {
       await this.step(match, p, STEP.ACHIEVEMENTS, async () => {
-        const totals = await this.achievementProgress.recordServerMatch(
+        const detail = await this.achievementProgress.recordServerMatchDetailed(
           userId,
           {
             mode: match.mode as 'drift_duel' | 'elimination',
@@ -898,12 +1028,33 @@ export class MatchSettleService implements OnModuleInit, OnModuleDestroy {
           },
         );
         const defs = await this.achievementRewards.defs();
+        const grants: Record<
+          string,
+          MatchProgressView['achievements'][number]['grants']
+        > = {};
         for (const def of defs.achievements) {
-          const total = totals[def.task_key];
+          const total = detail[def.task_key]?.after;
           if (total === undefined || def.mode !== String(match.mode)) continue;
-          await this.achievementRewards.grantForTotal(userId, def.id, total, {
-            matchId: String(match._id),
-          });
+          const paidTiers = await this.achievementRewards.grantForTotal(
+            userId,
+            def.id,
+            total,
+            { matchId: String(match._id) },
+          );
+          grants[def.id] = paidTiers.map((g) => ({
+            tier: g.tier,
+            tier_name: g.tierName,
+            title_id: g.titleId,
+            rc: g.rc?.granted ?? null,
+          }));
+        }
+        if (result.progress) {
+          result.progress.achievements = achievementRows(
+            defs.achievements,
+            String(match.mode),
+            detail,
+            grants,
+          );
         }
       });
     }
