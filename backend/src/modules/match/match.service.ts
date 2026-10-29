@@ -70,6 +70,16 @@ import {
 const CAS_ATTEMPTS = 8;
 
 type MatchEndedHandler = (matchId: string) => Promise<void>;
+
+/**
+ * G05: the Custom Room module checks a `room_kind: custom` ticket (the
+ * Captain is in that room, the Host pressed Start) and hears which match the
+ * room's session became.
+ */
+export interface CustomRoomTicketGate {
+  assertTicket(userId: string, body: TicketRequestDto): Promise<void>;
+  matchLinked(body: TicketRequestDto, matchId: string): Promise<void>;
+}
 type ParticipantLeftHandler = (
   matchId: string,
   ticketId: string,
@@ -188,6 +198,7 @@ export class MatchService implements OnModuleInit {
   private queueListener?: MatchEndedHandler;
   /** Set by the matchmaking module: Duel/Elimination auto rooms come from the queue only. */
   private queueRequired = false;
+  private customRooms?: CustomRoomTicketGate;
 
   onModuleInit(): void {
     this.deadlines.setHandler((matchId) => this.processDeadline(matchId));
@@ -215,6 +226,11 @@ export class MatchService implements OnModuleInit {
   requireQueueForAuto(listener: MatchEndedHandler): void {
     this.queueRequired = true;
     this.queueListener = listener;
+  }
+
+  /** Custom Rooms (G05) register here: custom tickets need a started room. */
+  setCustomRoomGate(gate: CustomRoomTicketGate): void {
+    this.customRooms = gate;
   }
 
   private async queueChanged(match: MatchRow): Promise<void> {
@@ -291,6 +307,9 @@ export class MatchService implements OnModuleInit {
         ),
       );
     }
+    if (body.room_kind === 'custom') {
+      await this.customRooms?.assertTicket(userId, body);
+    }
 
     for (let attempt = 0; attempt < CAS_ATTEMPTS; attempt++) {
       const match =
@@ -312,12 +331,12 @@ export class MatchService implements OnModuleInit {
           );
         }
         const created = await this.createMatch(userId, body);
-        if (created) return created;
+        if (created) return this.linkCustom(body, created);
         continue; // another player created this Fusion session's match first
       }
       if (await this.rollClubRoom(match)) continue;
       const joined = await this.join(match, userId, body);
-      if (joined) return joined;
+      if (joined) return this.linkCustom(body, joined);
     }
     throw new ConflictException(
       err(
@@ -326,6 +345,20 @@ export class MatchService implements OnModuleInit {
         'Match is busy, retry with the same request_id',
       ),
     );
+  }
+
+  private async linkCustom(
+    body: TicketRequestDto,
+    ticket: TicketResponse,
+  ): Promise<TicketResponse> {
+    if (body.room_kind !== 'custom' || !this.customRooms) return ticket;
+    try {
+      await this.customRooms.matchLinked(body, ticket.claims.match_id);
+    } catch (err) {
+      // The room reads its match from the session later (lobby poll).
+      this.logger.error(`custom room ${body.room_code} link: ${String(err)}`);
+    }
+    return ticket;
   }
 
   private async createMatch(
