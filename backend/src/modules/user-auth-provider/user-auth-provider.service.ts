@@ -96,6 +96,7 @@ export class UserAuthProviderService {
       const created = await this.userAuthProviderRepo.create(
         createUserAuthProviderDto,
       );
+      
       return {
         provider: created.toObject() as MongoEntity<UserAuthProvider>,
         created: true,

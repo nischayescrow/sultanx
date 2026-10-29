@@ -38,6 +38,7 @@ import type { Samples } from '../src/modules/scoring/scoring.types';
 import {
   batches,
   drive,
+  sliceSamples,
   type DriveSegment,
 } from './utils/telemetry-fixture.builder';
 
@@ -156,8 +157,20 @@ describe('G04 Drift Club (e2e)', () => {
     return method === 'post' ? r.send(body) : r;
   };
 
-  async function stream(s: GuestSession, t: Ticket, samples: Samples) {
-    for (const batch of batches(t as never, samples)) {
+  async function stream(
+    s: GuestSession,
+    t: Ticket,
+    samples: Samples,
+    opts: { badHud?: boolean; tickStart?: number } = {},
+  ) {
+    const chain = batches(t as never, samples, {
+      tickStart: opts.tickStart ?? 0,
+      // a HUD total far from the canonical score: anti-cheat holds (G01)
+      extra: opts.badHud
+        ? (i) => ({ hud: { points_total: 1_000_000 * (i + 1) } })
+        : undefined,
+    });
+    for (const batch of chain) {
       const res = await request(h.server)
         .post(`/matches/${t.claims.match_id}/telemetry`)
         .set(auth(s))
@@ -293,12 +306,25 @@ describe('G04 Drift Club (e2e)', () => {
     const room = newRoom();
     at(0);
     const ta = await ticket(A, room);
+    at(2 * SEC);
     const tb = await ticket(B, room);
     expect(tb.claims.match_id).toBe(ta.claims.match_id);
+    // B joined 2 s into the live room: its telemetry starts at tick 40.
+    expect((await call('get', B, tb, 'club')).body.data.join_tick).toBe(40);
 
     view = (await call('get', A, ta, 'club')).body.data;
-    expect(view).toMatchObject({ room, public: true, humans: 2, min_humans: 2 });
+    expect(view).toMatchObject({
+      room,
+      public: true,
+      humans: 2,
+      min_humans: 2,
+    });
     expect(view.prizes_rc).toEqual([3, 2, 1]);
+    expect(view.players.map((p: any) => p.user_id)).toEqual([
+      A.mongoId,
+      B.mongoId,
+    ]);
+    expect(view.players[0].player_id).toMatch(/^\d{10}$/);
     expect(view.slots[0]).toMatchObject({ slot: 0, kind: 'challenge' });
     expect(['CH-01', 'CH-02']).toContain(view.slots[0].challenge_id);
     const roamT = view.roam_s * 20;
@@ -318,7 +344,8 @@ describe('G04 Drift Club (e2e)', () => {
       ),
       { x: 0 },
     );
-    const sb = drive(
+    // B's drive from its join tick (40).
+    const full = drive(
       track(
         [
           { at: s0 + 40, s: 3 },
@@ -328,6 +355,7 @@ describe('G04 Drift Club (e2e)', () => {
       ),
       { x: 5_000_000 },
     );
+    const sb = sliceSamples(full, 40, end1);
 
     // Before the end: too early.
     at((s0 / 20 + 10) * SEC);
@@ -337,7 +365,14 @@ describe('G04 Drift Club (e2e)', () => {
 
     at((end1 / 20 + 1) * SEC);
     await stream(A, ta, sa);
-    await stream(B, tb, sb);
+    await stream(B, tb, sb, { tickStart: 40 });
+
+    // Live standings (display) at the end agree with the result.
+    const live = (await call('get', B, tb, 'club/slots/0/live')).body.data;
+    expect(live.rows.map((r: any) => [r.position, r.prize_rc, r.me])).toEqual([
+      [1, 3, false],
+      [2, 2, true],
+    ]);
 
     const r0 = (await call('post', A, ta, 'club/slots/0')).body.data;
     expect(r0).toMatchObject({ slot: 0, kind: 'challenge', state: 'settled' });
@@ -353,7 +388,9 @@ describe('G04 Drift Club (e2e)', () => {
     // Every later call reads the stored result (no second grant).
     const again = (await call('post', B, tb, 'club/slots/0')).body.data;
     expect(again.result.me).toMatchObject({ position: 2, prize_rc: 2 });
-    expect(again.result.rows).toEqual(r0.result.rows.map((r: any) => ({ ...r, me: !r.me })));
+    expect(again.result.rows).toEqual(
+      r0.result.rows.map((r: any) => ({ ...r, me: !r.me })),
+    );
 
     const r1 = (await call('post', B, tb, 'club/slots/1')).body.data;
     expect(r1.result.rows.map((r: any) => [r.position, r.prize_rc])).toEqual([
@@ -361,7 +398,9 @@ describe('G04 Drift Club (e2e)', () => {
       [1, 3],
     ]);
 
-    expect((await clubLedger(A)).map((t) => t.meta?.position).sort()).toEqual([1, 1]);
+    expect((await clubLedger(A)).map((t) => t.meta?.position).sort()).toEqual([
+      1, 1,
+    ]);
     expect((await clubLedger(B)).length).toBe(2);
     expect(await counter(A)).toBe(6);
     expect(await counter(B)).toBe(5);
@@ -372,7 +411,13 @@ describe('G04 Drift Club (e2e)', () => {
     const rb = await settled(B, tb.claims.match_id);
     expect(rb).toMatchObject({ status: 'settled', mode: 'drift_club' });
     expect(rb.exp.final).toBe(0);
-    expect(rb.rc).toMatchObject({ base: 5, base_pay: 0, from_exp: 0, cap: 30, today: 5 });
+    expect(rb.rc).toMatchObject({
+      base: 5,
+      base_pay: 0,
+      from_exp: 0,
+      cap: 30,
+      today: 5,
+    });
     expect(rb.lxp.granted).toBe(0);
     expect(rb.rxp).toBeNull();
     expect(rb.club).toMatchObject({
@@ -392,9 +437,16 @@ describe('G04 Drift Club (e2e)', () => {
     await h.app.get(MatchSettleService).settleMatch(ta.claims.match_id);
     const ra = await settled(A, ta.claims.match_id);
     expect(ra.status).toBe('settled');
-    expect(ra.club).toMatchObject({ challenges_played: 2, won: 2, rc_counted: 6 });
+    expect(ra.club).toMatchObject({
+      challenges_played: 2,
+      won: 2,
+      rc_counted: 6,
+    });
     const ach = (ra.progress?.achievements ?? []) as any[];
-    expect(ach.find((x) => x.id === 'ACH-006')).toMatchObject({ before: 0, after: 2 });
+    expect(ach.find((x) => x.id === 'ACH-006')).toMatchObject({
+      before: 0,
+      after: 2,
+    });
     expect(ach.find((x) => x.id === 'ACH-007')?.after).toBeGreaterThan(0);
   }, 300_000);
 
@@ -409,7 +461,11 @@ describe('G04 Drift Club (e2e)', () => {
     await stream(C, tc, drive(track([{ at: s0 + 40, s: 3 }], end0), { x: 0 }));
     const r0 = (await call('post', C, tc, 'club/slots/0')).body.data;
     expect(r0.result).toMatchObject({ paid: false, humans: 1 });
-    expect(r0.result.me).toMatchObject({ position: 1, prize_rc: 0, granted_rc: 0 });
+    expect(r0.result.me).toMatchObject({
+      position: 1,
+      prize_rc: 0,
+      granted_rc: 0,
+    });
     expect(await clubLedger(C)).toHaveLength(0);
 
     // C leaves during slot 1: nobody is in the room at its end → cancelled, 0 RC.
@@ -425,10 +481,7 @@ describe('G04 Drift Club (e2e)', () => {
   it('daily cap: partial credit up to 30 base RC (DC-R10), then "limit reached"', async () => {
     await h.connection
       .collection('daily_counters')
-      .updateOne(
-        { key: 'club_rc', userId: oid(A) },
-        { $set: { count: 29 } },
-      );
+      .updateOne({ key: 'club_rc', userId: oid(A) }, { $set: { count: 29 } });
     const room = newRoom();
     const base = 20 * 60 * SEC;
     at(base);
@@ -439,11 +492,21 @@ describe('G04 Drift Club (e2e)', () => {
     const end0 = s0 + v.challenge_s * 20;
     at(base + (end0 / 20 + 1) * SEC);
     await stream(A, ta, drive(track([{ at: s0 + 40, s: 4 }], end0), { x: 0 }));
-    await stream(B, tb, drive(track([{ at: s0 + 40, s: 2 }], end0), { x: 5_000_000 }));
+    await stream(
+      B,
+      tb,
+      drive(track([{ at: s0 + 40, s: 2 }], end0), { x: 5_000_000 }),
+    );
     const r = (await call('post', A, ta, 'club/slots/0')).body.data;
-    expect(r.result.me).toMatchObject({ position: 1, prize_rc: 3, capped: true });
+    expect(r.result.me).toMatchObject({
+      position: 1,
+      prize_rc: 3,
+      capped: true,
+    });
     expect(r.result.rc).toMatchObject({ today: 30, capped: true });
-    const row = (await clubLedger(A)).find((t) => t.meta?.match_id === ta.claims.match_id);
+    const row = (await clubLedger(A)).find(
+      (t) => t.meta?.match_id === ta.claims.match_id,
+    );
     expect(row?.meta?.position).toBe(1);
     await leave(B, tb);
     await leave(A, ta);
@@ -515,9 +578,345 @@ describe('G04 Drift Club (e2e)', () => {
     const v2 = (await call('get', A, next, 'club')).body.data;
     expect(v2.epoch).toBe(v1.epoch);
     expect(v2.room).toBe(room);
+    // The 9th visit opened the new record: tick 0, streams from 0.
+    expect(v2.join_tick).toBe(0);
+    expect(v1.started_at).toBe(v1.epoch);
     expect(v2.humans).toBe(2);
     await leave(A, next);
     await leave(B, tb);
     await h.app.get(MatchService).processDeadline(first);
+  }, 300_000);
+
+  it('exit / enter car: the server confirms, first Enter wins, one key per Captain, locked cars refused (#22–25, #30–38)', async () => {
+    grabOverride = {
+      grab_slot_frequency: 3,
+      car_stack: ['CAR-001'],
+      min_room_players: 2,
+      announce_lead_s: 30,
+      active_window: null,
+    };
+    try {
+      const room = newRoom();
+      const base = 70 * 60 * SEC;
+      at(base);
+      // play sessions idle out under the test clock: fresh ones for this visit
+      for (const s of [A, B, C]) await openSession(s);
+      const ta = await ticket(A, room);
+      const tb = await ticket(B, room);
+      const tc = await ticket(C, room);
+      const car = (s: GuestSession, t: Ticket, action: string, c: string) =>
+        call('post', s, t, 'club/car', { action, car: c });
+      const homeA = `home:${A.playerId}`;
+
+      // Own car: the key is the Captain's on joining; a seated car is taken.
+      let r = await car(A, ta, 'enter', homeA);
+      expect(r.status).toBe(200);
+      expect(r.body.data).toMatchObject({
+        holder: A.playerId,
+        driver: A.playerId,
+        released: null,
+      });
+      r = await car(B, tb, 'enter', homeA);
+      expect(r.status).toBe(409);
+      expect(r.body.code).toBe('CLUB_CAR_TAKEN');
+      // Parked and held: locked to others (#35); only the holder unlocks.
+      expect((await car(A, ta, 'exit', homeA)).body.data.driver).toBe('');
+      r = await car(B, tb, 'enter', homeA);
+      expect(r.status).toBe(409);
+      expect(r.body.code).toBe('CLUB_CAR_LOCKED');
+      expect((await car(B, tb, 'unlock', homeA)).body.code).toBe(
+        'CLUB_CAR_NOT_HELD',
+      );
+      expect((await car(A, ta, 'unlock', homeA)).body.data.holder).toBe('');
+
+      // Two Captains at the open car at once: the first the server receives wins (#38),
+      // and the winner's own car opens (one-key rule #24).
+      const both = await Promise.all([
+        car(B, tb, 'enter', homeA),
+        car(C, tc, 'enter', homeA),
+      ]);
+      const won = both.filter((x) => x.status === 200);
+      expect(won).toHaveLength(1);
+      expect(both.filter((x) => x.status === 409)).toHaveLength(1);
+      const [winner, wt, other, ot] =
+        won[0] === both[0] ? [B, tb, C, tc] : [C, tc, B, tb];
+      expect(won[0].body.data).toMatchObject({
+        holder: winner.playerId,
+        released: `home:${winner.playerId}`,
+      });
+      expect((await car(A, ta, 'lock', homeA)).body.code).toBe(
+        'CLUB_CAR_NOT_HELD',
+      );
+      // The winner's own car is open now: the other Captain borrows it.
+      r = await car(other, ot, 'enter', `home:${winner.playerId}`);
+      expect(r.status).toBe(200);
+      expect(r.body.data.released).toBe(`home:${other.playerId}`);
+      // Lock claims an open car without driving it (#25 / #36).
+      r = await car(A, ta, 'lock', `home:${other.playerId}`);
+      expect(r.status).toBe(200);
+      expect(r.body.data).toMatchObject({ holder: A.playerId, driver: '' });
+      expect((await car(winner, wt, 'exit', homeA)).status).toBe(200);
+
+      // Car Grab: the spawn car of a decided grab slot starts open; first in wins it (#22).
+      const v = (await call('get', A, ta, 'club')).body.data;
+      const cycle = v.roam_s + v.challenge_s;
+      at(base + (v.roam_s + 2 * cycle - 30) * SEC);
+      await call('get', A, ta, 'club');
+      const grab = await Promise.all([
+        car(B, tb, 'enter', 'grab:2'),
+        car(C, tc, 'enter', 'grab:2'),
+      ]);
+      expect(grab.filter((x) => x.status === 200)).toHaveLength(1);
+      expect(grab.filter((x) => x.status === 409)).toHaveLength(1);
+
+      // Not a car of this room.
+      expect((await car(A, ta, 'enter', 'grab:1')).body.code).toBe(
+        'CLUB_CAR_UNKNOWN',
+      );
+      expect((await car(A, ta, 'enter', 'home:1000000001')).body.code).toBe(
+        'CLUB_CAR_UNKNOWN',
+      );
+      expect((await car(A, ta, 'enter', 'car-7')).status).toBe(400);
+
+      await leave(C, tc);
+      await leave(B, tb);
+      await leave(A, ta);
+    } finally {
+      grabOverride = null;
+    }
+  }, 300_000);
+
+  /** Both Captains start the day's club RC from 0 (earlier tests used the cap). */
+  const resetCounters = () =>
+    h.connection
+      .collection('daily_counters')
+      .updateMany(
+        { key: 'club_rc', userId: { $in: [oid(A), oid(B)] } },
+        { $set: { count: 0 } },
+      );
+
+  /**
+   * A and B in `room` from `base`; slot 0 with A's 4 s drift and B's drive.
+   * Returns slot 0's result (asked by A) once both left.
+   */
+  async function playSlot0(
+    room: string,
+    base: number,
+    b: { samples: (s0: number, end0: number) => Samples; badHud?: boolean },
+  ) {
+    at(base);
+    const ta = await ticket(A, room);
+    const tb = await ticket(B, room);
+    const v = (await call('get', A, ta, 'club')).body.data;
+    const s0 = v.roam_s * 20;
+    const end0 = s0 + v.challenge_s * 20;
+    at(base + (end0 / 20 + 1) * SEC);
+    await stream(A, ta, drive(track([{ at: s0 + 40, s: 4 }], end0), { x: 0 }));
+    await stream(B, tb, b.samples(s0, end0), { badHud: b.badHud });
+    const ra = (await call('post', A, ta, 'club/slots/0')).body.data;
+    const rb = (await call('post', B, tb, 'club/slots/0')).body.data;
+    await leave(B, tb);
+    await leave(A, ta);
+    return { v, ra, rb, matchId: ta.claims.match_id as string };
+  }
+
+  const honestB = (s0: number, end0: number) =>
+    drive(track([{ at: s0 + 40, s: 2 }], end0), { x: 5_000_000 });
+
+  it('a Fusion session name used again by a later room: new clock, its own slots, ranked and paid again', async () => {
+    await resetCounters();
+    const room = newRoom();
+    const first = await playSlot0(room, 80 * 60 * SEC, { samples: honestB });
+    const second = await playSlot0(room, 100 * 60 * SEC, { samples: honestB });
+
+    expect(second.matchId).not.toBe(first.matchId);
+    expect(second.v.epoch).not.toBe(first.v.epoch);
+    // the later room's slot 0 is its own (not the earlier room's stored result)
+    expect(second.ra.starts_at).toBe(second.v.epoch + second.v.roam_s * SEC);
+    expect(second.ra.starts_at).not.toBe(first.ra.starts_at);
+    for (const r of [first.ra, second.ra]) {
+      expect(r).toMatchObject({ state: 'settled' });
+      expect(r.result.me).toMatchObject({
+        position: 1,
+        prize_rc: 3,
+        granted_rc: 3,
+      });
+    }
+    const paidTo = async (s: GuestSession) =>
+      (await clubLedger(s))
+        .filter((t) =>
+          [first.matchId, second.matchId].includes(t.meta?.match_id),
+        )
+        .map((t) => t.meta?.match_id)
+        .sort();
+    expect(await paidTo(A)).toEqual([first.matchId, second.matchId].sort());
+    expect(await paidTo(B)).toEqual([first.matchId, second.matchId].sort());
+    expect(
+      await h.connection
+        .collection('club_slots')
+        .countDocuments({ room, slot: 0 }),
+    ).toBe(2);
+  }, 300_000);
+
+  it('anti-cheat before challenge RC: a voided Captain (320 km/h) does not place, the others move up', async () => {
+    await resetCounters();
+    const room = newRoom();
+    // B "wins" with a 6 s drift at 320 km/h (over the physics cap → void)
+    const cheat = (s0: number, end0: number) =>
+      drive(
+        [
+          { ticks: s0 + 40, kmh: 60, deg: 5 },
+          { ticks: 120, kmh: 320, deg: 20 },
+          { ticks: end0 - s0 - 160, kmh: 60, deg: 5 },
+        ],
+        { x: 5_000_000 },
+      );
+    const { ra, rb, matchId } = await playSlot0(room, 120 * 60 * SEC, {
+      samples: cheat,
+    });
+    expect(ra).toMatchObject({ state: 'settled' });
+    expect(ra.result.humans).toBe(2);
+    expect(
+      ra.result.rows.map((r: any) => [r.position, r.prize_rc, r.me]),
+    ).toEqual([[1, 3, true]]);
+    expect(rb.result.me).toBeNull();
+    expect(
+      (await clubLedger(B)).filter((t) => t.meta?.match_id === matchId),
+    ).toHaveLength(0);
+    expect(
+      (await clubLedger(A)).filter((t) => t.meta?.match_id === matchId),
+    ).toHaveLength(1);
+  }, 300_000);
+
+  it('anti-cheat before challenge RC: a held Captain (HUD off) places but is not paid; the rest are paid', async () => {
+    await resetCounters();
+    const room = newRoom();
+    // B has the longest drift (6 s) but its HUD totals do not match the score
+    const { ra, rb, matchId } = await playSlot0(room, 140 * 60 * SEC, {
+      samples: (s0, end0) =>
+        drive(track([{ at: s0 + 40, s: 6 }], end0), { x: 5_000_000 }),
+      badHud: true,
+    });
+    expect(
+      ra.result.rows.map((r: any) => [r.position, r.prize_rc, r.granted_rc]),
+    ).toEqual([
+      [1, 3, 0],
+      [2, 2, 2],
+    ]);
+    expect(rb.result.me).toMatchObject({
+      position: 1,
+      prize_rc: 3,
+      granted_rc: 0,
+      withheld: true,
+    });
+    expect(ra.result.me).toMatchObject({
+      position: 2,
+      granted_rc: 2,
+      withheld: false,
+    });
+    expect(
+      (await clubLedger(B)).filter((t) => t.meta?.match_id === matchId),
+    ).toHaveLength(0);
+    expect(await counter(B)).toBe(0);
+  }, 300_000);
+  it('a Captain who leaves keeps no key or seat: the spawn car opens, one seat per Captain, their car is theirs again next visit (#22, #26–28)', async () => {
+    grabOverride = {
+      grab_slot_frequency: 3,
+      car_stack: ['CAR-001'],
+      min_room_players: 2,
+      announce_lead_s: 30,
+      active_window: null,
+    };
+    try {
+      const room = newRoom();
+      const base = 160 * 60 * SEC;
+      at(base);
+      for (const s of [A, B, C]) await openSession(s);
+      const ta = await ticket(A, room);
+      const tb = await ticket(B, room);
+      const tc = await ticket(C, room);
+      const car = (s: GuestSession, t: Ticket, action: string, c: string) =>
+        call('post', s, t, 'club/car', { action, car: c });
+      const homeA = `home:${A.playerId}`;
+      const homeB = `home:${B.playerId}`;
+      const homeC = `home:${C.playerId}`;
+
+      // A drives their own car, then gets into B's open car with no Exit call:
+      // A's own seat frees with the key (one seat per Captain).
+      expect((await car(A, ta, 'enter', homeA)).status).toBe(200);
+      expect((await car(B, tb, 'unlock', homeB)).status).toBe(200);
+      let r = await car(A, ta, 'enter', homeB);
+      expect(r.body.data).toMatchObject({
+        holder: A.playerId,
+        driver: A.playerId,
+        released: homeA,
+      });
+      r = await car(C, tc, 'enter', homeA);
+      expect(r.status).toBe(200);
+      expect(r.body.data).toMatchObject({
+        holder: C.playerId,
+        driver: C.playerId,
+      });
+
+      // C wins the Car Grab car and leaves the room driving it: the car
+      // opens again and its seat frees (#22, #26).
+      const v = (await call('get', A, ta, 'club')).body.data;
+      const cycle = v.roam_s + v.challenge_s;
+      at(base + (v.roam_s + 2 * cycle - 30) * SEC);
+      await call('get', A, ta, 'club');
+      expect((await car(C, tc, 'enter', 'grab:2')).status).toBe(200);
+      expect((await leave(C, tc)).status).toBeLessThan(300);
+      r = await car(C, tc, 'exit', 'grab:2');
+      expect(r.status).toBe(410);
+      expect(r.body.code).toBe('MATCH_LEFT');
+      expect((await car(A, ta, 'enter', homeC)).body.code).toBe(
+        'CLUB_CAR_UNKNOWN',
+      );
+      r = await car(B, tb, 'enter', 'grab:2');
+      expect(r.status).toBe(200);
+      expect(r.body.data).toMatchObject({
+        holder: B.playerId,
+        driver: B.playerId,
+      });
+
+      // C comes back: their own car is theirs again, locked to others (#28).
+      const tc2 = await ticket(C, room);
+      r = await car(A, ta, 'enter', homeC);
+      expect(r.status).toBe(409);
+      expect(r.body.code).toBe('CLUB_CAR_LOCKED');
+      r = await car(C, tc2, 'enter', homeC);
+      expect(r.status).toBe(200);
+      expect(r.body.data).toMatchObject({
+        holder: C.playerId,
+        driver: C.playerId,
+        released: null,
+      });
+
+      await leave(C, tc2);
+      await leave(B, tb);
+      await leave(A, ta);
+    } finally {
+      grabOverride = null;
+    }
+  }, 300_000);
+
+  it('live standings: only the running slot (or next, in free roam) and earlier ones; no slot stored ahead of its time', async () => {
+    const room = newRoom();
+    at(180 * 60 * SEC);
+    await openSession(A);
+    const ta = await ticket(A, room);
+    for (const k of [-1, 1, 123456]) {
+      const r = await call('get', A, ta, `club/slots/${k}/live`);
+      expect(r.status).toBe(400);
+      expect(r.body.code).toBe('CLUB_BAD_SLOT');
+    }
+    expect((await call('get', A, ta, 'club/slots/0/live')).status).toBe(200);
+    const stored = await h.connection
+      .collection('club_slots')
+      .find({ room })
+      .project({ slot: 1, _id: 0 })
+      .toArray();
+    expect(stored.map((x) => x.slot)).toEqual([0]);
+    await leave(A, ta);
   }, 300_000);
 });

@@ -15,6 +15,10 @@ export const CLUB_ERRORS = {
   BAD_SLOT: 'CLUB_BAD_SLOT',
   TOO_EARLY: 'CLUB_TOO_EARLY',
   PENDING: 'CLUB_PENDING',
+  CAR_UNKNOWN: 'CLUB_CAR_UNKNOWN',
+  CAR_LOCKED: 'CLUB_CAR_LOCKED',
+  CAR_TAKEN: 'CLUB_CAR_TAKEN',
+  CAR_NOT_HELD: 'CLUB_CAR_NOT_HELD',
 } as const;
 
 /** One challenge / Car Grab slot of the room (HUD-13, HUD-14). */
@@ -55,9 +59,25 @@ export interface ClubSlotView {
       prize_rc: number;
       granted_rc: number;
       capped: boolean;
+      /** Placed, but anti-cheat held the prize (only shown to this Captain). */
+      withheld: boolean;
     } | null;
     rc: { today: number; cap: number; capped: boolean };
   };
+}
+
+/** `GET /matches/:id/club/slots/:slot/live` (HUD-13c standings so far). */
+export interface ClubLiveView {
+  slot: number;
+  challenge_id: string | null;
+  rows: {
+    position: number;
+    display_name: string;
+    value: number;
+    /** What this place would win now (0 when the room does not pay). */
+    prize_rc: number;
+    me: boolean;
+  }[];
 }
 
 /** `GET /matches/:id/club`. */
@@ -67,6 +87,13 @@ export interface ClubView {
   server_time: number;
   /** Room clock start, ms: slot k runs [epoch + roam + k × (roam + challenge), + challenge). */
   epoch: number;
+  /**
+   * This match record's tick 0 (ms) and this ticket's first tick: a Captain
+   * who joins a live room streams telemetry from `join_tick`
+   * (tick n = `started_at` + n × 50 ms).
+   */
+  started_at: number;
+  join_tick: number;
   challenge_s: number;
   roam_s: number;
   room_size: number;
@@ -83,7 +110,36 @@ export interface ClubView {
   rc: { today: number; cap: number; capped: boolean };
   /** The slot running now (or next during free roam) and the one after. */
   slots: ClubSlotView[];
+  /**
+   * Human Captains in the room now (every record), oldest first: the players
+   * list (HUD-06d) loads each card by `player_id` (GET /profile/:playerId).
+   */
+  players: {
+    user_id: string;
+    player_id: string;
+    display_name: string;
+    joined_at: number;
+  }[];
 }
 
 /** `MatchResult.club` (PST-12 Drift Club session summary). */
 export type ClubSessionView = MatchClubView;
+
+/**
+ * A car of the room (Drift Club Rules #22–25, #30–38): a Captain's own car
+ * `home:<playerId>` or the Car Grab spawn car of a slot `grab:<slot>`.
+ * Holders and drivers are 10-digit Player IDs (what the room's Photon players carry).
+ */
+export type ClubCarAction = 'enter' | 'exit' | 'lock' | 'unlock';
+
+/** `POST /matches/:id/club/car`: the server's answer to an Exit / Enter / Lock. */
+export interface ClubCarView {
+  car: string;
+  action: ClubCarAction;
+  /** Who holds the car's key now; '' = open (anyone may enter). */
+  holder: string;
+  /** The Captain in the driver seat now; '' = nobody. */
+  driver: string;
+  /** The car whose key this Captain gave up (one-key rule #24), or null. */
+  released: string | null;
+}

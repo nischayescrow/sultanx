@@ -193,7 +193,7 @@ export interface MatchResultView {
     rank?: string;
     /** True for a leased bot seat. G06. */
     bot?: boolean;
-    /** Captain Level at settle (null when unknown). G06. */
+    /** Captain Level before this match's LXP (null when unknown). G06. */
     level?: number | null;
   }[];
   /**
@@ -420,5 +420,10 @@ export interface ParticipantSettlement {
   matchStartAt: Date | null;
   matchEndAt: Date | null;
   eliminatedAt: Date | null;
+  /**
+   * G06: the Captain Level bar before this match's LXP, written before the
+   * grant so a settle retry after the grant still shows the level-up.
+   */
+  levelBefore?: LevelSnapView | null;
   result: Omit<MatchResultView, 'status' | 'notice' | 'match_id' | 'mode'>;
 }

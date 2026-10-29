@@ -1,6 +1,6 @@
-# G06 Post-match â€” client changes
+# G06 Post-match — client changes
 
-Backend branch `gdd-build`. Rules: GDD Level Rewards R1/R8/R9, Achievements R1â€“R3/R6, Rank Rewards R1â€“R3, Mission Machine R1/R5/R6, UI registry PST-05/06/07/09/19/22 ("a step shows only if its system changed", UIX-353). Builds on G01 (`backend/docs/g01-match-core-client-changes.md`).
+Backend branch `gdd-build`. Rules: GDD Level Rewards R1/R8/R9, Achievements R1–R3/R6, Rank Rewards R1–R3, Mission Machine R1/R5/R6, UI registry PST-05/06/07/09/19/22 ("a step shows only if its system changed", UIX-353). Builds on G01 (`backend/docs/g01-match-core-client-changes.md`).
 
 **Additive only.** `GET /matches/:id/result` and socket `match:result` keep every G01 field. New: a `progress` block (what this match changed) and `rank` / `bot` / `level` on each standings row. The legacy `PATCH /match-player-data/update` is unchanged; the G06 client stops calling it for server-settled matches (Duel, Elimination, Training), so each match is settled once.
 
@@ -47,10 +47,10 @@ Backend branch `gdd-build`. Rules: GDD Level Rewards R1/R8/R9, Achievements R1â
 }
 ```
 
-- `level`: the Captain Level bar before the LXP grant and after it (`xp` / `need` inside the level, 100 Ã— level; `need` 0 and `is_max` at L50). `ups` = every level reached by this match with its payout (M08: +`economy.level_up_rc` RC Ã— Prosperity, the level item; `item_code` may be a `<PREFIX>-TBD-L<NN>` placeholder until the catalog has it).
-- `achievements`: only counters this match moved (Auto Rooms, Drift Duel / Elimination; Drift Club with G04). `tier_*` = tiers reached (0 = none, 1 Bronze â€¦ 5 Royal). `grants` = tiers first reached now: title + RC (`economy.ach_tier_rc`).
+- `level`: the Captain Level bar before the LXP grant and after it (`xp` / `need` inside the level, 100 × level; `need` 0 and `is_max` at L50). Null (rest of the block still filled) if the server could not read the bar; the client skips the Level step. `ups` = every level reached by this match with its payout (M08: +`economy.level_up_rc` RC × Prosperity, the level item; `item_code` may be a `<PREFIX>-TBD-L<NN>` placeholder until the catalog has it).
+- `achievements`: only counters this match moved (Auto Rooms, Drift Duel / Elimination; Drift Club with G04). `tier_*` = tiers reached (0 = none, 1 Bronze … 5 Royal). `grants` = tiers first reached now: title + RC (`economy.ach_tier_rc`).
 - `missions`: only missions whose progress changed. `completed` = target reached by this match; `reward` = what it paid (auto-claimed). The legacy season mission board is used until the Battle Pass boards go live (M23); it has no mission codes or BPXP.
-- `rank_reward`: a full-rank promotion's payout (`economy.rank_promotion_rc`, once per player, season and rank; `item_code` only when this match paid the first-ever rank-up item). Sub-tier changes are in `rxp.promoted` (no reward).
+- `rank_reward`: what this match's full-rank promotion paid (`economy.rank_promotion_rc`, once per player, season and rank; `item_code` only when this match paid the first-ever rank-up item). Each part is null when an earlier match already paid it, and the whole field is null when this match paid nothing (for example a re-climb to the same rank after a demotion in one season). Sub-tier changes are in `rxp.promoted` (no reward).
 - `bpxp`: always null until the pass is live (M23); the client skips the Pass step.
 - A settle retry keeps the block as first written.
 
@@ -60,13 +60,13 @@ New `need` = RXP of the current sub-tier from the rank config (the Rank step bar
 
 ## 3. `standings[]`
 
-New per row: `rank` (rank at the match start; a bot carries the Captain's rank), `bot`, and `level` (Captain Level at settle, null when unknown).
+New per row: `rank` (rank at the match start; a bot carries the Captain's rank), `bot`, and `level` (Captain Level before this match's LXP, the same for every player's result; null when unknown).
 
 ## Unity checklist
 
-- [ ] Build the post-match steps from `MatchResult` only (Result â†’ Income â†’ Level â†’ Achievements â†’ Rank â†’ Missions; Pass when `bpxp` is not null); skip a step whose block is empty.
-- [ ] Level step: bar from `progress.level.before` â†’ `after`; level-up screen per `ups[]` (RC + item).
+- [ ] Build the post-match steps from `MatchResult` only (Result → Income → Level → Achievements → Rank → Missions; Pass when `bpxp` is not null); skip a step whose block is empty.
+- [ ] Level step: bar from `progress.level.before` → `after`; level-up screen per `ups[]` (RC + item).
 - [ ] Achievements step: rows from `progress.achievements`; tier-up screen per `grants[]`.
-- [ ] Rank step: `rxp` (+ `rank_reward` on a full-rank promotion).
+- [ ] Rank step: `rxp` (+ the reward screen only when `rank_reward` is not null).
 - [ ] Missions step: `progress.missions`.
 - [ ] Stop the legacy `PATCH /match-player-data/update` (GameModeExp) for server-settled matches.

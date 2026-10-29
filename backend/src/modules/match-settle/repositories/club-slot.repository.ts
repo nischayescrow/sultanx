@@ -8,9 +8,13 @@ import {
   ClubSlotRow,
 } from '../schemas/club-slot.schema';
 
+/** One Drift Club room: its Fusion session name and its clock's epoch. */
+export type ClubRoomKey = Pick<ClubSlot, 'room' | 'epoch'>;
+
 export type ClubSlotDecision = Pick<
   ClubSlot,
   | 'room'
+  | 'epoch'
   | 'slot'
   | 'roomKind'
   | 'kind'
@@ -29,8 +33,10 @@ export class ClubSlotRepository {
     private readonly model: Model<ClubSlotDocument>,
   ) {}
 
-  find(room: string, slot: number): Promise<ClubSlotRow | null> {
-    return this.model.findOne({ room, slot }).lean<ClubSlotRow>();
+  find(key: ClubRoomKey, slot: number): Promise<ClubSlotRow | null> {
+    return this.model
+      .findOne({ room: key.room, epoch: key.epoch, slot })
+      .lean<ClubSlotRow>();
   }
 
   /** Stores the slot's kind once; the first decision wins (returns the stored row). */
@@ -38,7 +44,7 @@ export class ClubSlotRepository {
     try {
       const row = await this.model
         .findOneAndUpdate(
-          { room: d.room, slot: d.slot },
+          { room: d.room, epoch: d.epoch, slot: d.slot },
           {
             $setOnInsert: {
               ...d,
@@ -56,13 +62,13 @@ export class ClubSlotRepository {
     } catch (err) {
       // Parallel upsert on the unique index: the other one stored it.
       if ((err as { code?: number })?.code !== 11000) throw err;
-      return (await this.find(d.room, d.slot))!;
+      return (await this.find(d, d.slot))!;
     }
   }
 
   /** `decided → settled | cancelled` once; null when another call already did. */
   close(
-    room: string,
+    key: ClubRoomKey,
     slot: number,
     fields: {
       state: 'settled' | 'cancelled';
@@ -75,7 +81,7 @@ export class ClubSlotRepository {
   ): Promise<ClubSlotRow | null> {
     return this.model
       .findOneAndUpdate(
-        { room, slot, state: 'decided' },
+        { room: key.room, epoch: key.epoch, slot, state: 'decided' },
         { $set: fields },
         { returnDocument: 'after' },
       )
@@ -84,14 +90,15 @@ export class ClubSlotRepository {
 
   /** Settled challenges of a room this Captain took part in, ending in [from, to] (PST-12). */
   playedIn(
-    room: string,
+    key: ClubRoomKey,
     userId: string,
     from: Date,
     to: Date,
   ): Promise<ClubSlotRow[]> {
     return this.model
       .find({
-        room,
+        room: key.room,
+        epoch: key.epoch,
         kind: 'challenge',
         state: 'settled',
         entrants: userId,

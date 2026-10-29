@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto';
 import {
   BadRequestException,
   ConflictException,
+  GoneException,
+  ServiceUnavailableException,
   forwardRef,
   Inject,
   Injectable,
@@ -9,10 +11,16 @@ import {
 } from '@nestjs/common';
 import { AchievementProgressService } from '@/modules/achievement-progress/achievement-progress.service';
 import { ServerAnalyticsService } from '@/modules/analytics/server-analytics.service';
+import { Verdict } from '@/modules/anti-cheat/rules/types';
+import { AntiCheatValidationService } from '@/modules/anti-cheat/validation.service';
 import { ClockService } from '@/modules/clock/clock.service';
 import { RemoteConfigService } from '@/modules/config/config.service';
 import { GameModeCode } from '@/modules/gamemode/types/game-mode-code';
-import { matchTick, MatchService } from '@/modules/match/match.service';
+import {
+  MATCH_ERRORS,
+  matchTick,
+  MatchService,
+} from '@/modules/match/match.service';
 import {
   MatchRepository,
   MatchRow,
@@ -28,8 +36,13 @@ import { TelemetryService } from '@/modules/telemetry/telemetry.service';
 import { UserService } from '@/modules/user/user.service';
 import { WalletService } from '@/modules/wallet/wallet.service';
 import { LedgerAsset, WalletSource } from '@/modules/wallet/types/wallet.type';
-import { ClubSlotRepository } from '../repositories/club-slot.repository';
+import {
+  ClubSlotRepository,
+  type ClubRoomKey,
+} from '../repositories/club-slot.repository';
 import type { ClubSlotResult, ClubSlotRow } from '../schemas/club-slot.schema';
+import type { ClubCarDto } from './club-car.dto';
+import { carHolder, OPEN, pruneCars } from './club-cars';
 import {
   grabOrdinal,
   isGrabSlot,
@@ -42,6 +55,8 @@ import {
   CLUB_ERRORS,
   CLUB_RC_CAP_KEY,
   CLUB_SETTLE_TIMEOUT_MS,
+  type ClubCarView,
+  type ClubLiveView,
   type ClubSessionView,
   type ClubSlotView,
   type ClubView,
@@ -61,6 +76,21 @@ const PHOTO_TTL_MS = 3 * 60 * 60_000;
 /** Engineering placeholder: one counted photo per 2 s (ACH-005 spam guard). */
 const PHOTO_GAP_MS = 2_000;
 const SLOT_LOCK_MS = 15_000;
+/** Live standings are shared by the room for 1 s (every Captain polls). */
+const LIVE_CACHE_S = 1;
+/** The room's car keys outlive a visit by the room's life (Exit cleanup #28: a new room starts clean). */
+const CARS_TTL_MS = 6 * 60 * 60_000;
+/** One car action at a time per room: the first Enter the server receives wins (#38). */
+const CARS_LOCK_MS = 2_000;
+const CARS_LOCK_TRIES = 20;
+
+interface ClubLiveRow {
+  user_id: string;
+  position: number;
+  display_name: string;
+  value: number;
+  prize_rc: number;
+}
 
 interface Entrant {
   match: MatchRow;
@@ -103,6 +133,7 @@ export class ClubService {
     private readonly analytics: ServerAnalyticsService,
     private readonly redis: RedisService,
     private readonly clock: ClockService,
+    private readonly validation: AntiCheatValidationService,
   ) {}
 
   // ── Room view ─────────────────────────────────────────────────────────
@@ -124,12 +155,29 @@ export class ClubService {
     for (const k of [current, current + 1]) {
       slots.push(await this.slotView(match, k, now));
     }
-    const humans = (await this.present(room, now)).length;
+    const present = await this.present(clubRoomKey(match), now);
+    const humans = present.length;
+    const players: ClubView['players'] = [];
+    for (const e of present) {
+      const u = await this.users
+        .findLeanById(e.userId, { playerId: 1, firstName: 1 })
+        .catch(() => null);
+      players.push({
+        user_id: e.userId,
+        player_id: u?.playerId ?? '',
+        display_name: u?.firstName ?? '',
+        joined_at: e.participant.issuedAt.getTime(),
+      });
+    }
     return {
       room,
       public: match.roomKind === 'auto',
       server_time: now.getTime(),
       epoch: clock.epoch.getTime(),
+      started_at: match.startedAt?.getTime() ?? clock.epoch.getTime(),
+      join_tick:
+        match.participants.find((p) => p.ticketId === claims.ticket_id)
+          ?.joinTick ?? 0,
       challenge_s: clock.challenge_s,
       roam_s: clock.roam_s,
       room_size: lobby.club.room_size,
@@ -148,6 +196,7 @@ export class ClubService {
         capped: today >= rule.daily_cap_rc,
       },
       slots,
+      players,
     };
   }
 
@@ -190,8 +239,9 @@ export class ClubService {
     k: number,
     now: Date,
   ): Promise<ClubSlotRow | null> {
-    const room = match.fusionSession!;
-    const stored = await this.slots.find(room, k);
+    const key = clubRoomKey(match);
+    const room = key.room;
+    const stored = await this.slots.find(key, k);
     if (stored) return stored;
     const t = slotTimes(match.club!, k);
     const grab = await this.config.get('club_car_grab');
@@ -202,7 +252,7 @@ export class ClubService {
       : Number.NEGATIVE_INFINITY;
     if (now.getTime() < decideAt) return null;
 
-    const humans = (await this.present(room, now)).length;
+    const humans = (await this.present(key, now)).length;
     const windowOk =
       grab.active_window === null ||
       (now.getTime() >= Date.parse(grab.active_window.from) &&
@@ -215,6 +265,7 @@ export class ClubService {
     const ordinal = isGrab ? grabOrdinal(k, grab.grab_slot_frequency) : null;
     return this.slots.decide({
       room,
+      epoch: key.epoch,
       slot: k,
       roomKind: match.roomKind,
       kind: isGrab ? 'grab' : 'challenge',
@@ -261,13 +312,13 @@ export class ClubService {
   }
 
   private async settleOnce(row: ClubSlotRow, now: Date): Promise<ClubSlotRow> {
-    const lockKey = `club:slot:${row.room}:${row.slot}`;
+    const lockKey = `club:slot:${row.room}:${row.epoch.getTime()}:${row.slot}`;
     const token = randomUUID();
     if (!(await this.redis.tryLock(lockKey, token, SLOT_LOCK_MS))) {
       throw this.pending(row, now);
     }
     try {
-      const fresh = (await this.slots.find(row.room, row.slot))!;
+      const fresh = (await this.slots.find(row, row.slot))!;
       if (fresh.state !== 'decided') return fresh;
       return await this.computeAndClose(fresh, now);
     } finally {
@@ -279,59 +330,40 @@ export class ClubService {
     row: ClubSlotRow,
     now: Date,
   ): Promise<ClubSlotRow> {
-    const entrants = await this.entrants(row.room, row.startsAt, row.endsAt);
+    const entrants = await this.entrants(row, row.startsAt, row.endsAt);
     if (entrants.length === 0) {
       // DC-R12: the room closed mid-challenge; nothing is paid.
       return (
-        (await this.slots.close(row.room, row.slot, {
+        (await this.slots.close(row, row.slot, {
           state: 'cancelled',
           humans: 0,
           paid: false,
           entrants: [],
           results: [],
           settledAt: now,
-        })) ?? (await this.slots.find(row.room, row.slot))!
+        })) ?? (await this.slots.find(row, row.slot))!
       );
     }
 
-    const values: { key: string; value: number; e: Entrant }[] = [];
-    let covered = true;
-    for (const e of entrants) {
-      const from = matchTick(e.match, row.startsAt);
-      const to = matchTick(e.match, row.endsAt);
-      const timeline = await this.telemetry.loadSamples(
-        e.match._id,
-        e.participant.slot,
-        { from, to },
-      );
-      const ticks = timeline.samples.vx.length;
-      if (timeline.tick_start + ticks < to) covered = false;
-      const score = this.scoring.scoreBatches(
-        ticks > 0
-          ? [
-              {
-                tick_start: timeline.tick_start,
-                tick_count: ticks,
-                samples: timeline.samples,
-              },
-            ]
-          : [],
-        { version: e.match.config.scoring_v },
-      );
-      values.push({
-        key: e.userId,
-        value:
-          row.challengeId === 'CH-01'
-            ? score.stats.longest_drift_ms
-            : score.stats.best_single_drift,
-        e,
-      });
-    }
+    const { values, covered } = await this.measure(
+      entrants,
+      row.startsAt,
+      row.endsAt,
+      row.challengeId,
+    );
     if (
       !covered &&
       now.getTime() < row.endsAt.getTime() + CLUB_SETTLE_TIMEOUT_MS
     ) {
       throw this.pending(row, now);
+    }
+
+    // Anti-cheat before any RC (AC-R1–R14 on each Captain's own telemetry):
+    // a voided Captain does not place, so the others move up; a held one
+    // places but is not paid.
+    const verdicts = await this.verdicts(entrants);
+    for (const v of values) {
+      if (verdicts.get(v.key) === Verdict.VOID) v.value = 0;
     }
 
     const rule = await this.rule();
@@ -346,19 +378,20 @@ export class ClubService {
     for (const r of ranked) {
       const e = values.find((v) => v.key === r.key)!.e;
       const prize = paid ? r.prize : 0;
+      const withheld = verdicts.get(r.key) === Verdict.HOLD;
       let granted = 0;
       let counted = 0;
       let capped = false;
       let index: number | null = null;
-      if (prize > 0) {
+      if (prize > 0 && !withheld) {
         const grant = await this.wallet.grantCapped({
           userId: r.key,
           asset: LedgerAsset.RC,
           amount: prize,
           source: WalletSource.CLUB_CHALLENGE,
-          idempotencyKey: clubGrantKey(row.room, row.slot, r.key),
+          idempotencyKey: clubGrantKey(row, row.slot, r.key),
           referenceType: 'club_slot',
-          referenceId: `${row.room}:${row.slot}`,
+          referenceId: `${row.room}:${row.epoch.getTime()}:${row.slot}`,
           capKey: CLUB_RC_CAP_KEY,
           cap: rule.daily_cap_rc,
           meta: {
@@ -384,10 +417,11 @@ export class ClubService {
         counted_rc: counted,
         prosperity_index: index,
         capped,
+        withheld,
       });
     }
 
-    const closed = await this.slots.close(row.room, row.slot, {
+    const closed = await this.slots.close(row, row.slot, {
       state: 'settled',
       humans,
       paid,
@@ -395,10 +429,10 @@ export class ClubService {
       results,
       settledAt: now,
     });
-    if (!closed) return (await this.slots.find(row.room, row.slot))!;
+    if (!closed) return (await this.slots.find(row, row.slot))!;
     // ACH-006 Win Micro Challenges: paid public challenges only, every 1st place.
     if (paid) {
-      for (const r of results.filter((x) => x.position === 1)) {
+      for (const r of results.filter((x) => x.position === 1 && !x.withheld)) {
         await this.countAchievement(
           r.user_id,
           { challengesWon: 1 },
@@ -406,7 +440,7 @@ export class ClubService {
         );
       }
     }
-    for (const r of results.filter((x) => x.prize_rc > 0)) {
+    for (const r of results.filter((x) => x.prize_rc > 0 && !x.withheld)) {
       this.analytics.emit({
         name: 'club_activity',
         userId: r.user_id,
@@ -420,6 +454,147 @@ export class ClubService {
       });
     }
     return closed;
+  }
+
+  /**
+   * Each entrant's challenge value over [start, until), scored by the
+   * canonical scorer from telemetry clipped to the window (CH-01 longest
+   * unbroken drift in ms, CH-02 best single drift in points). `covered` is
+   * false while some telemetry up to `until` has not arrived.
+   */
+  private async measure(
+    entrants: Entrant[],
+    start: Date,
+    until: Date,
+    challengeId: string | null,
+  ): Promise<{
+    values: { key: string; value: number; e: Entrant }[];
+    covered: boolean;
+  }> {
+    const values: { key: string; value: number; e: Entrant }[] = [];
+    let covered = true;
+    for (const e of entrants) {
+      const from = matchTick(e.match, start);
+      const to = matchTick(e.match, until);
+      const timeline = await this.telemetry.loadSamples(
+        e.match._id,
+        e.participant.slot,
+        { from, to },
+      );
+      const ticks = timeline.samples.vx.length;
+      if (timeline.tick_start + ticks < to) covered = false;
+      const score = this.scoring.scoreBatches(
+        ticks > 0
+          ? [
+              {
+                tick_start: timeline.tick_start,
+                tick_count: ticks,
+                samples: timeline.samples,
+              },
+            ]
+          : [],
+        { version: e.match.config.scoring_v },
+      );
+      values.push({
+        key: e.userId,
+        value:
+          challengeId === 'CH-01'
+            ? score.stats.longest_drift_ms
+            : score.stats.best_single_drift,
+        e,
+      });
+    }
+    return { values, covered };
+  }
+
+  /**
+   * `GET /matches/:id/club/slots/:slot/live` during a challenge (HUD-13c):
+   * the standings so far from the telemetry already uploaded (≈ 5 s behind),
+   * with the prize each place would win. Display only; the result decides.
+   * Only the slot running now (or next, in free roam) and earlier ones: a
+   * later number would store a slot ahead of its time.
+   */
+  async live(claims: TicketClaims, k: number): Promise<ClubLiveView> {
+    const match = await this.requireClub(claims);
+    const room = match.fusionSession!;
+    const now = this.clock.now();
+    if (!Number.isInteger(k) || k < 0 || k > slotAt(match.club!, now)) {
+      throw new BadRequestException({
+        statusCode: 400,
+        code: CLUB_ERRORS.BAD_SLOT,
+        message: 'Unknown slot',
+      });
+    }
+    const row = await this.decided(match, k, now);
+    const t = slotTimes(match.club!, k);
+    if (!row || row.kind !== 'challenge' || now < t.startsAt) {
+      return { slot: k, challenge_id: row?.challengeId ?? null, rows: [] };
+    }
+    const key = clubRoomKey(match);
+    const cacheKey = `club:live:${room}:${key.epoch.getTime()}:${k}`;
+    const cached = await this.redis.get(cacheKey);
+    let rows: ClubLiveRow[];
+    if (cached) {
+      rows = JSON.parse(cached) as ClubLiveRow[];
+    } else {
+      const until = now < t.endsAt ? now : t.endsAt;
+      const entrants = await this.entrants(key, until, until);
+      const { values } = await this.measure(
+        entrants,
+        t.startsAt,
+        until,
+        row.challengeId,
+      );
+      const rule = await this.rule();
+      const paid =
+        match.roomKind === 'auto' && entrants.length >= rule.min_humans;
+      rows = [];
+      for (const r of rankChallenge(
+        values.map(({ key, value }) => ({ key, value })),
+        rule.prizes_rc,
+      )) {
+        rows.push({
+          user_id: r.key,
+          position: r.position,
+          display_name: await this.nameOf(r.key),
+          value: r.value,
+          prize_rc: paid ? r.prize : 0,
+        });
+      }
+      await this.redis.set(cacheKey, rows, LIVE_CACHE_S);
+    }
+    return {
+      slot: k,
+      challenge_id: row.challengeId,
+      rows: rows.map(({ user_id, ...r }) => ({
+        ...r,
+        me: user_id === claims.user_id,
+      })),
+    };
+  }
+
+  /**
+   * Each entrant's anti-cheat verdict from their own telemetry; the rules
+   * that compare Captains need the whole room and run when it ends. One at a
+   * time (each writes its record's validation). A failed check holds the
+   * prize rather than paying unchecked RC.
+   */
+  private async verdicts(entrants: Entrant[]): Promise<Map<string, Verdict>> {
+    const out = new Map<string, Verdict>();
+    for (const e of entrants) {
+      try {
+        const v = await this.validation.validateMatch(String(e.match._id), [
+          e.participant.ticketId,
+        ]);
+        out.set(e.userId, v.participants[0]?.verdict ?? Verdict.NONE);
+      } catch (err) {
+        this.logger.error(
+          `club anti-cheat ${String(e.match._id)} ${e.participant.ticketId}: ${String(err)}`,
+        );
+        out.set(e.userId, Verdict.HOLD);
+      }
+    }
+    return out;
   }
 
   private pending(row: ClubSlotRow, now: Date): ConflictException {
@@ -474,6 +649,7 @@ export class ClubService {
               prize_rc: mine.prize_rc,
               granted_rc: mine.granted_rc,
               capped: mine.capped,
+              withheld: mine.withheld ?? false,
             }
           : null,
         rc: {
@@ -517,6 +693,183 @@ export class ClubService {
     return { counted: true, session_photos: n };
   }
 
+  // ── Exit / Enter car (Drift Club Rules #22–25, #30–38) ────────────────
+
+  /**
+   * `POST /matches/:id/club/car`: the server confirms every Exit and Enter
+   * (#38); the client moves the character only on its answer.
+   * - A Captain holds one key, the last car claimed (#24); their own car's
+   *   key is theirs when they join. Cars and holders go by Player ID. A Car Grab spawn car starts open (#22).
+   * - Enter: the driver seat of a car whose key the Captain holds, or of an
+   *   open car (claiming it opens the car they held before); two Captains at
+   *   once: the first the server receives wins. A passenger door changes no key.
+   * - Lock / Unlock (#25, #36): the key holder closes or opens the held car;
+   *   Unlock gives the key up (anyone may claim the car), Lock claims an open car.
+   * - Exit: always confirmed; it frees the driver seat. Entering another car
+   *   frees a seat left without an Exit call (one seat per Captain).
+   * - A Captain who left, or came back on a new ticket, keeps no key and no
+   *   seat: a car they held opens again and their own car is theirs again
+   *   (#22, #26–28). Checked on every action, so every way out is covered.
+   * - Only a Captain in the room on this ticket acts (410 `MATCH_LEFT`).
+   */
+  async car(claims: TicketClaims, dto: ClubCarDto): Promise<ClubCarView> {
+    const match = await this.requireClub(claims);
+    const room = match.fusionSession!;
+    const roomKey = clubRoomKey(match);
+    const { visits, players } = await this.carVisits(roomKey);
+    const me = players.get(claims.user_id);
+    if (me === undefined || visits.get(me) !== claims.ticket_id) {
+      throw new GoneException({
+        statusCode: 410,
+        code: MATCH_ERRORS.LEFT,
+        message: 'You already left this room',
+      });
+    }
+    await this.requireCar(roomKey, visits, dto.car);
+    const key = `club:cars:${room}:${roomKey.epoch.getTime()}`;
+    const lock = `club:cars:lock:${room}:${roomKey.epoch.getTime()}`;
+    const token = randomUUID();
+    let held = false;
+    for (let i = 0; i < CARS_LOCK_TRIES && !held; i++) {
+      held = await this.redis.tryLock(lock, token, CARS_LOCK_MS);
+      if (!held) await new Promise((r) => setTimeout(r, 25));
+    }
+    if (!held) {
+      throw new ServiceUnavailableException({
+        statusCode: 503,
+        code: CLUB_ERRORS.PENDING,
+        message: 'The room is busy; try again',
+      });
+    }
+    try {
+      const f = (await this.redis.hgetall(key)) ?? {};
+      // Captains who left or came back hold no key and no seat (#27, #28).
+      const cur = pruneCars(f, visits);
+      const holder = carHolder(cur, dto.car);
+      const driver = cur[`d:${dto.car}`] ?? '';
+      let released: string | null = null;
+      const claim = (): void => {
+        const prev = cur[`k:${me}`] ?? `home:${me}`;
+        if (prev !== dto.car && carHolder(cur, prev) === me) {
+          cur[`c:${prev}`] = OPEN;
+          released = prev;
+        }
+        cur[`c:${dto.car}`] = me;
+        cur[`k:${me}`] = dto.car;
+      };
+      switch (dto.action) {
+        case 'enter':
+          if (driver && driver !== me)
+            this.carRefused(
+              CLUB_ERRORS.CAR_TAKEN,
+              'Someone is driving this car',
+            );
+          if (dto.passenger) break;
+          if (holder === OPEN) claim();
+          else if (holder !== me)
+            this.carRefused(CLUB_ERRORS.CAR_LOCKED, 'This car is locked');
+          // One seat per Captain: a seat left without an Exit call frees.
+          for (const field of Object.keys(cur)) {
+            if (field.startsWith('d:') && cur[field] === me) delete cur[field];
+          }
+          cur[`d:${dto.car}`] = me;
+          break;
+        case 'exit':
+          if (driver === me) delete cur[`d:${dto.car}`];
+          break;
+        case 'lock':
+          if (holder === OPEN) {
+            if (driver && driver !== me)
+              this.carRefused(
+                CLUB_ERRORS.CAR_TAKEN,
+                'Someone is driving this car',
+              );
+            claim();
+          } else if (holder !== me)
+            this.carRefused(
+              CLUB_ERRORS.CAR_NOT_HELD,
+              'You do not hold this key',
+            );
+          break;
+        case 'unlock':
+          if (holder !== me)
+            this.carRefused(
+              CLUB_ERRORS.CAR_NOT_HELD,
+              'You do not hold this key',
+            );
+          cur[`c:${dto.car}`] = OPEN;
+          delete cur[`k:${me}`];
+          break;
+      }
+      const set: Record<string, string> = {};
+      for (const [field, value] of Object.entries(cur)) {
+        if (f[field] !== value) set[field] = value;
+      }
+      const del = Object.keys(f).filter((field) => !(field in cur));
+      if (Object.keys(set).length) await this.redis.hset(key, set);
+      if (del.length) await this.redis.hdel(key, ...del);
+      await this.redis.pexpire(key, CARS_TTL_MS);
+      const after = carHolder(cur, dto.car);
+      return {
+        car: dto.car,
+        action: dto.action,
+        holder: after === OPEN ? '' : after,
+        driver: cur[`d:${dto.car}`] ?? '',
+        released,
+      };
+    } finally {
+      await this.redis.unlock(lock, token);
+    }
+  }
+
+  /** A car of this room: a present Captain's own car, or a decided Car Grab slot's spawn car. */
+  private async requireCar(
+    room: ClubRoomKey,
+    visits: ReadonlyMap<string, string>,
+    car: string,
+  ): Promise<void> {
+    if (car.startsWith('home:')) {
+      if (visits.has(car.slice(5))) return;
+    } else {
+      const row = await this.slots.find(room, Number(car.slice(5)));
+      if (row?.kind === 'grab') return;
+    }
+    throw new BadRequestException({
+      statusCode: 400,
+      code: CLUB_ERRORS.CAR_UNKNOWN,
+      message: 'No such car in this room',
+    });
+  }
+
+  /**
+   * The Captains in the room now by Player ID (what the car keys carry):
+   * `visits` Player ID → ticket id, `players` user id → Player ID.
+   */
+  private async carVisits(room: ClubRoomKey): Promise<{
+    visits: Map<string, string>;
+    players: Map<string, string>;
+  }> {
+    // still in: one who left this very instant counts for a challenge end, not here
+    const present = (await this.present(room, this.clock.now())).filter(
+      (e) => e.participant.exit === null,
+    );
+    const ids = await this.users.findIdentityByIds(
+      present.map((e) => e.userId),
+    );
+    const players = new Map(ids.map((u) => [u.userId, u.playerId || u.userId]));
+    const visits = new Map<string, string>();
+    for (const e of present) {
+      const p = players.get(e.userId) ?? e.userId;
+      players.set(e.userId, p);
+      visits.set(p, e.participant.ticketId);
+    }
+    return { visits, players };
+  }
+
+  private carRefused(code: string, message: string): never {
+    throw new ConflictException({ statusCode: 409, code, message });
+  }
+
   // ── Session summary (PST-12, used by settlement) ──────────────────────
 
   /**
@@ -529,11 +882,16 @@ export class ClubService {
     until: Date,
   ): Promise<{ view: ClubSessionView; paidWins: number }> {
     const userId = String(p.userId);
-    const room = match.fusionSession ?? '';
     const rule = await this.rule();
-    const played = room
-      ? await this.slots.playedIn(room, userId, p.issuedAt, until)
-      : [];
+    const played =
+      match.fusionSession && match.club
+        ? await this.slots.playedIn(
+            clubRoomKey(match),
+            userId,
+            p.issuedAt,
+            until,
+          )
+        : [];
     let won = 0;
     let paidWins = 0;
     let second = 0;
@@ -545,7 +903,8 @@ export class ClubService {
       const mine = row.results.find((r) => r.user_id === userId);
       if (!mine) continue;
       if (mine.position === 1) won++;
-      if (mine.position === 1 && row.paid) paidWins++;
+      // ACH-006 counted only paid, unheld wins (computeAndClose)
+      if (mine.position === 1 && row.paid && !mine.withheld) paidWins++;
       else if (mine.position === 2) second++;
       else if (mine.position === 3) third++;
       counted += mine.counted_rc ?? 0;
@@ -602,21 +961,23 @@ export class ClubService {
   }
 
   /** Human Captains in the room at `at` (every record of the room), one per user. */
-  private async present(room: string, at: Date): Promise<Entrant[]> {
-    return this.entrants(room, at, at);
+  private async present(key: ClubRoomKey, at: Date): Promise<Entrant[]> {
+    return this.entrants(key, at, at);
   }
 
-  /** Captains in the room at `end` (joined before it, not left before it). */
+  /**
+   * Captains in the room at `end` (joined before it, not left before it).
+   * Only this room's records: an older room under the same Fusion session
+   * name that never ended has another epoch.
+   */
   private async entrants(
-    room: string,
+    key: ClubRoomKey,
     start: Date,
     end: Date,
   ): Promise<Entrant[]> {
-    const records = await this.repo.findClubRoom(
-      room,
-      start,
-      new Date(end.getTime() + 1),
-    );
+    const records = (
+      await this.repo.findClubRoom(key.room, start, new Date(end.getTime() + 1))
+    ).filter((m) => m.club?.epoch.getTime() === key.epoch.getTime());
     const byUser = new Map<string, Entrant>();
     for (const match of records) {
       for (const p of match.participants) {
@@ -679,11 +1040,16 @@ export class ClubService {
   }
 }
 
+/** The room a Drift Club record belongs to: Fusion session + room clock epoch. */
+export function clubRoomKey(match: MatchRow): ClubRoomKey {
+  return { room: match.fusionSession!, epoch: match.club!.epoch };
+}
+
 /** Ledger idempotency key of one challenge prize. */
 export function clubGrantKey(
-  room: string,
+  key: ClubRoomKey,
   slot: number,
   userId: string,
 ): string {
-  return `club:${room}:${slot}:${userId}:rc`;
+  return `club:${key.room}:${key.epoch.getTime()}:${slot}:${userId}:rc`;
 }
