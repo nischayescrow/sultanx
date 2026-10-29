@@ -39,6 +39,6 @@ import { PlayerRankStateModule } from '../player-rank-state/player-rank-state.mo
   ],
   controllers: [FriendsController],
   providers: [FriendsService, FriendCardService],
-  exports: [FriendsService],
+  exports: [FriendsService, FriendCardService],
 })
 export class FriendsModule {}
