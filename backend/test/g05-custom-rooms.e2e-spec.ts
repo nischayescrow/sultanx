@@ -32,6 +32,8 @@ import { GameModeCode } from '../src/modules/gamemode/types/game-mode-code';
 import { MatchStatus } from '../src/modules/match/types/match.types';
 import { PlayerBlockService } from '../src/modules/player-block/player-block.service';
 import { RecentPlayerService } from '../src/modules/recent-player/recent-player.service';
+import Redis from 'ioredis';
+import { RedisService } from '../src/modules/redis/redis.service';
 import { SocketService } from '../src/modules/socket/socket.service';
 import {
   UserAccStatus,
@@ -60,6 +62,26 @@ describe('G05 custom rooms (e2e)', () => {
   const pushes: { userId: string; event: string; payload: any }[] = [];
   const encounters: [string, string][] = [];
   let seq = 0;
+  /** `RedisService` counters that expire on the test clock. */
+  const keys = new Map<string, { n: number; until: number }>();
+  const nowMs = () => h.clock.value.getTime();
+  const alive = (k: string) => {
+    const e = keys.get(k);
+    if (e && e.until <= nowMs()) keys.delete(k);
+    return keys.get(k);
+  };
+  const clockRedis = {
+    get: async (k: string) => (alive(k) ? String(alive(k)!.n) : null),
+    pttl: async (k: string) => (alive(k) ? alive(k)!.until - nowMs() : -2),
+    del: async (k: string) => Number(keys.delete(k)),
+    countAttempt: async (k: string, windowMs: number, limit: number, cooldownMs: number) => {
+      const e = alive(k) ?? { n: 0, until: nowMs() + windowMs };
+      e.n += 1;
+      if (e.n === limit) e.until = nowMs() + cooldownMs;
+      keys.set(k, e);
+      return { count: e.n, ttlMs: e.until - nowMs() };
+    },
+  };
 
   const card = (id: string) => ({
     player_id: pid.get(id)!,
@@ -143,6 +165,9 @@ describe('G05 custom rooms (e2e)', () => {
               pushes.push({ userId, event, payload }),
           },
         },
+        // R18 try counter on the virtual clock (the Lua script itself runs on
+        // the local Redis in its own test below).
+        { provide: RedisService, useValue: clockRedis },
       ],
     });
     const gate = h.app.get(ModeGateService) as any;
@@ -555,5 +580,78 @@ describe('G05 custom rooms (e2e)', () => {
     const closed = await h.conn.model(CustomRoom.name).findById(row._id).lean<any>();
     expect(closed).toMatchObject({ state: 'closed', closedReason: 'empty' });
     expect(closed.activeCode).toBeUndefined();
+  });
+
+  it('private join: 30 parallel wrong guesses check only 5, then the cooldown holds even for the right password (R18)', async () => {
+    const host = user();
+    const id = await room(host, 'elimination', 'private', 'SAQR77');
+    const g = user();
+    const res = await Promise.all(
+      Array.from({ length: 30 }, (_, i) => join(g, id, `bad${i}x`)),
+    );
+    const codes = res.map((r) => r.body.code);
+    expect(codes.filter((c) => c === 'WRONG_PASSWORD')).toHaveLength(4);
+    expect(codes.filter((c) => c === 'PASSWORD_COOLDOWN')).toHaveLength(26);
+    expect((await join(g, id, 'SAQR77')).body).toMatchObject({ code: 'PASSWORD_COOLDOWN', retry_after_s: 60 });
+    expect((await join(g, id)).body.code).toBe('PASSWORD_COOLDOWN');
+    await advance(61 * SEC, id, host);
+    expect((await join(g, id, 'SAQR77')).status).toBe(200);
+    // the right password cleared the counter
+    expect([...keys.keys()].some((k) => k.endsWith(`:${g}`))).toBe(false);
+  });
+
+  it('list: an older open room shows behind 50 newer full rooms; joinable rows only, most open slots first (R13/R14)', async () => {
+    const open = await room(user(), 'drift_duel');
+    for (let i = 0; i < 50; i++) await filled('drift_duel', 2);
+    const l = await req('GET', user(), '/custom-rooms?mode=drift_duel');
+    const rows = l.body.data.rooms;
+    expect(rows.map((r: any) => r.room_id)).toContain(open);
+    expect(rows.every((r: any) => r.players < r.capacity)).toBe(true);
+
+    const clubHost = user();
+    const club = await room(clubHost, 'drift_club');
+    expect((await start(clubHost, club)).body.data.state).toBe('live');
+    const four = await filled('elimination', 4);
+    const two = await filled('elimination', 2);
+    const full = await filled('elimination', 5);
+    await start(full.users[0], full.id);
+    const e = (await req('GET', user(), '/custom-rooms?mode=elimination')).body.data.rooms;
+    const ids = e.map((r: any) => r.room_id);
+    expect(ids).not.toContain(full.id);
+    expect(ids.indexOf(two.id)).toBeLessThan(ids.indexOf(four.id));
+    const slots = e.map((r: any) => r.capacity - r.players);
+    expect(slots).toEqual([...slots].sort((a, b) => b - a));
+    const c = (await req('GET', user(), '/custom-rooms?mode=drift_club')).body.data.rooms;
+    expect(c.find((r: any) => r.room_id === club)).toMatchObject({ state: 'live' });
+  });
+
+  it('countAttempt on the local Redis: parallel callers each get their own count; the limit-th starts the cooldown', async () => {
+    const client = new Redis({
+      host: process.env.REDIS_HOST!,
+      port: Number(process.env.REDIS_PORT),
+      username: process.env.REDIS_USERNAME,
+      password: process.env.REDIS_PASSWORD,
+      keyPrefix: 'driftgame:',
+    });
+    const redis = new RedisService(client, {} as SocketService);
+    const key = `custom-room:pw:e2e:${Date.now()}`;
+    try {
+      const out = await Promise.all(
+        Array.from({ length: 30 }, () => redis.countAttempt(key, 86_400_000, 5, 60_000)),
+      );
+      expect(out.map((o) => o.count).sort((a, b) => a - b)).toEqual(
+        Array.from({ length: 30 }, (_, i) => i + 1),
+      );
+      const ttl = await redis.pttl(key);
+      expect(ttl).toBeGreaterThan(50_000);
+      expect(ttl).toBeLessThanOrEqual(60_000);
+      const fresh = await redis.countAttempt(`${key}:b`, 86_400_000, 5, 60_000);
+      expect(fresh.count).toBe(1);
+      expect(fresh.ttlMs).toBeGreaterThan(60_000);
+    } finally {
+      await redis.del(key);
+      await redis.del(`${key}:b`);
+      client.disconnect();
+    }
   });
 });

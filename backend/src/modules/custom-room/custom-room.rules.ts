@@ -19,6 +19,8 @@ export const PASSWORD_MAX = 8;
 /** R18: 5 wrong passwords per player per room, then 60 s. */
 export const PASSWORD_TRIES = 5;
 export const PASSWORD_COOLDOWN_MS = 60_000;
+/** Placeholder: how long a player's wrong tries in a room are remembered. */
+export const PASSWORD_TRIES_WINDOW_MS = 24 * 60 * 60_000;
 
 /** R21: an invite lasts 2 minutes. */
 export const INVITE_TTL_MS = 2 * 60_000;

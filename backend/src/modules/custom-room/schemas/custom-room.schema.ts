@@ -47,20 +47,6 @@ export class RoomInvite {
   expiresAt: Date;
 }
 
-/** R18: wrong passwords per player in this room. */
-@Schema({ _id: false, versionKey: false })
-export class RoomPasswordTries {
-  @Prop({ type: SchemaTypes.ObjectId, required: true })
-  userId: Types.ObjectId;
-
-  @Prop({ type: Number, required: true })
-  count: number;
-
-  /** Set at the 5th wrong try: no tries until then (60 s). */
-  @Prop({ type: Date, default: null })
-  until: Date | null;
-}
-
 /** Drift Club R16: a host-started Micro Challenge in a private room (no RC). */
 @Schema({ _id: false, versionKey: false })
 export class RoomClubChallenge {
@@ -135,8 +121,7 @@ export class CustomRoom {
   @Prop({ type: [RoomInvite], default: [] })
   invites: RoomInvite[];
 
-  @Prop({ type: [RoomPasswordTries], default: [] })
-  pwTries: RoomPasswordTries[];
+  // R18 wrong-password tries live in Redis (`custom-room:pw:*`), counted atomically.
 
   /** Countdown end after Start (R22). */
   @Prop({ type: Date, default: null })

@@ -25,6 +25,7 @@ import { MatchRepository } from '@/modules/match/repositories/match.repository';
 import { MatchStatus } from '@/modules/match/types/match.types';
 import { PlayerBlockService } from '@/modules/player-block/player-block.service';
 import { RecentPlayerService } from '@/modules/recent-player/recent-player.service';
+import { RedisService } from '@/modules/redis/redis.service';
 import { SocketService } from '@/modules/socket/socket.service';
 import {
   UserAccStatus,
@@ -47,6 +48,7 @@ import {
   nextHost,
   PASSWORD_COOLDOWN_MS,
   PASSWORD_TRIES,
+  PASSWORD_TRIES_WINDOW_MS,
   passwordValid,
   randomRoomCode,
   ROOM_ID_ATTEMPTS,
@@ -94,6 +96,19 @@ function fail(
   );
 }
 
+/** R18 wrong-try counter per player per room (room `_id`: Room IDs are recycled). */
+function passwordTriesKey(room: RoomRow, userId: string): string {
+  return `custom-room:pw:${String(room._id)}:${userId}`;
+}
+
+/** R18: 429 with the seconds left on the counter's cooldown. */
+function cooldown(ttlMs: number): never {
+  const ms = ttlMs > 0 ? Math.min(ttlMs, PASSWORD_COOLDOWN_MS) : 1000;
+  fail(429, ROOM_ERRORS.PASSWORD_COOLDOWN, 'Too many tries. Try again later.', {
+    retry_after_s: Math.ceil(ms / 1000),
+  });
+}
+
 /** Socket nudge to the room's players; clients re-read `GET /custom-rooms/:id`. */
 export const ROOM_UPDATE_EVENT = 'custom-room:update';
 /** To a removed player (ROOM-04 'removed' toast). */
@@ -139,6 +154,7 @@ export class CustomRoomService implements OnModuleInit {
     private readonly gamemodes: GamemodeService,
     @Inject(forwardRef(() => SocketService))
     private readonly sockets: SocketService,
+    private readonly redis: RedisService,
   ) {}
 
   onModuleInit(): void {
@@ -153,7 +169,10 @@ export class CustomRoomService implements OnModuleInit {
   async list(userId: string, mode: RoomMode): Promise<RoomListView> {
     const now = this.clock.now();
     const open: RoomRow[] = [];
-    for (const raw of await this.repo.listActive(mode, LIST_LIMIT)) {
+    // Only joinable rows come back; a time rule (silent player, mode off)
+    // may still change one, so each is brought up to date and re-checked.
+    const rows = await this.repo.listOpen(mode, isTimed(mode), LIST_LIMIT);
+    for (const raw of rows) {
       const room = await this.reconcile(raw, now);
       if (room && listed(room)) open.push(room);
     }
@@ -225,7 +244,6 @@ export class CustomRoomService implements OnModuleInit {
           leftHosts: [],
           kicked: [],
           invites: [],
-          pwTries: [],
           startsAt: null,
           fusionSession: null,
           matchId: null,
@@ -380,7 +398,7 @@ export class CustomRoomService implements OnModuleInit {
         ? room.invites.find((i) => i.id === how.inviteId)
         : undefined;
       if (room.visibility === 'private' && !invite && !how.friend) {
-        await this.checkPassword(room, userId, how.password ?? null, now);
+        await this.checkPassword(room, userId, how.password ?? null);
       }
       await this.refuseIfInRoom(userId);
 
@@ -403,11 +421,7 @@ export class CustomRoomService implements OnModuleInit {
       try {
         updated = await this.repo.casUpdate(room._id, room.rev, {
           $push: { members: member, activeMembers: oid(userId) },
-          $set: {
-            ...set,
-            invites,
-            pwTries: room.pwTries.filter((t) => !same(t.userId, userId)),
-          },
+          $set: { ...set, invites },
         });
       } catch (err) {
         if (err instanceof RoomDuplicateError)
@@ -422,49 +436,35 @@ export class CustomRoomService implements OnModuleInit {
     fail(409, ROOM_ERRORS.ROOM_BUSY, 'Room is busy, try again');
   }
 
-  /** R17/R18: wrong tries per player per room; 5th wrong → 60 s. */
+  /**
+   * R17/R18: 5 tries per player per room, then 60 s. A try is counted in
+   * Redis before the password is compared, so parallel guesses each use one
+   * and nothing past the 5th is ever checked. The right password clears it.
+   */
   private async checkPassword(
     room: RoomRow,
     userId: string,
     password: string | null,
-    now: Date,
   ): Promise<void> {
-    const tries = room.pwTries.find((t) => same(t.userId, userId));
-    if (tries?.until && tries.until > now) {
-      fail(
-        429,
-        ROOM_ERRORS.PASSWORD_COOLDOWN,
-        'Too many tries. Try again later.',
-        {
-          retry_after_s: Math.ceil(
-            (tries.until.getTime() - now.getTime()) / 1000,
-          ),
-        },
-      );
-    }
+    const key = passwordTriesKey(room, userId);
     if (!password) {
+      if (Number(await this.redis.get(key)) >= PASSWORD_TRIES) {
+        cooldown(await this.redis.pttl(key));
+      }
       fail(400, ROOM_ERRORS.PASSWORD_REQUIRED, 'This room needs its password');
     }
-    if (password === room.password) return;
-
-    const count = (tries?.until ? 0 : (tries?.count ?? 0)) + 1;
-    const until =
-      count >= PASSWORD_TRIES
-        ? new Date(now.getTime() + PASSWORD_COOLDOWN_MS)
-        : null;
-    const rest = room.pwTries.filter((t) => !same(t.userId, userId));
-    // Best effort: a lost race may miss one count, never lets a try through.
-    await this.repo.casUpdate(room._id, room.rev, {
-      $set: { pwTries: [...rest, { userId: oid(userId), count, until }] },
-    });
-    if (until) {
-      fail(
-        429,
-        ROOM_ERRORS.PASSWORD_COOLDOWN,
-        'Too many tries. Try again later.',
-        { retry_after_s: Math.ceil(PASSWORD_COOLDOWN_MS / 1000) },
-      );
+    const { count, ttlMs } = await this.redis.countAttempt(
+      key,
+      PASSWORD_TRIES_WINDOW_MS,
+      PASSWORD_TRIES,
+      PASSWORD_COOLDOWN_MS,
+    );
+    if (count > PASSWORD_TRIES) cooldown(ttlMs);
+    if (password === room.password) {
+      await this.redis.del(key);
+      return;
     }
+    if (count === PASSWORD_TRIES) cooldown(ttlMs);
     fail(403, ROOM_ERRORS.WRONG_PASSWORD, 'Wrong password', {
       tries_left: triesLeft(count),
     });
