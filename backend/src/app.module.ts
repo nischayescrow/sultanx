@@ -82,6 +82,7 @@ import { AntiCheatModule } from './modules/anti-cheat/anti-cheat.module';
 import { BotModule } from './modules/bot/bot.module';
 import { MatchSettleModule } from './modules/match-settle/match-settle.module';
 import { MatchmakingModule } from './modules/matchmaking/matchmaking.module';
+import { CustomRoomModule } from './modules/custom-room/custom-room.module';
 import { InboxModule } from './modules/inbox/inbox.module';
 import { NotifModule } from './modules/notif/notif.module';
 
@@ -220,6 +221,7 @@ import { NotifModule } from './modules/notif/notif.module';
     BotModule,
     MatchSettleModule,
     MatchmakingModule,
+    CustomRoomModule,
     InboxModule,
     NotifModule,
   ],
