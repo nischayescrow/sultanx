@@ -463,6 +463,11 @@ describe('G05 custom rooms (e2e)', () => {
     expect(pushes.some((p) => p.payload?.event === 'host')).toBe(true);
     const back = await join(host, id);
     expect(back.body.code).toBe('HOST_LEFT');
+    // the new Host's invite to them is refused too (it could never be accepted)
+    befriend(first, host);
+    const invite = await req('POST', first, `/custom-rooms/${id}/invites`, { player_id: pid.get(host) });
+    expect(invite.status).toBe(409);
+    expect(invite.body.code).toBe('HOST_LEFT');
   });
 
   it('invites: friends / Recent only, 2 min, accept skips the password, decline, ends when the room fills (R19–R21, Friend R30)', async () => {
