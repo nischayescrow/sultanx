@@ -115,8 +115,8 @@ export const ROOM_UPDATE_EVENT = 'custom-room:update';
 export const ROOM_REMOVED_EVENT = 'custom-room:removed';
 /** To everyone in a room Lobby Config closed (ROOM-06 'closed'). */
 export const ROOM_CLOSED_EVENT = 'custom-room:closed';
-/** Invitee card (ROOM-05a), same event name as the legacy socket invite. */
-export const INVITE_RECEIVED_EVENT = 'room:invite:received';
+/** Invitee card (ROOM-05a). Not the legacy `room:invite:received`: the old invite card must not open for it. */
+export const INVITE_RECEIVED_EVENT = 'custom-room:invite:received';
 /** Invitee card ends early: room filled, started or closed (ROOM-05b). */
 export const INVITE_ENDED_EVENT = 'custom-room:invite:ended';
 
