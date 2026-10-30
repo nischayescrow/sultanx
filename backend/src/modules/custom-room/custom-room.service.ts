@@ -652,6 +652,14 @@ export class CustomRoomService implements OnModuleInit {
       if ((room.kicked ?? []).some((id) => same(id, target.id))) {
         fail(409, ROOM_ERRORS.KICKED, 'Removed players cannot come back');
       }
+      // R23: a Host who left cannot come back, so an invite could never be accepted
+      if ((room.leftHosts ?? []).some((id) => same(id, target.id))) {
+        fail(
+          409,
+          ROOM_ERRORS.HOST_LEFT,
+          'This player left this room as its host and cannot come back',
+        );
+      }
       const pending = room.invites.find(
         (i) =>
           same(i.userId, target.id) &&
