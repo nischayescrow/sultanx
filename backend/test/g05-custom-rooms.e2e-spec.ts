@@ -464,7 +464,7 @@ describe('G05 custom rooms (e2e)', () => {
     const row = sent.body.data.invites.find((i: any) => i.player_id === pid.get(f1));
     expect(row.state).toBe('invited');
     expect(row.expires_at).toBe(new Date(T0.getTime() + 120 * SEC).toISOString());
-    const ev = pushes.find((p) => p.userId === f1 && p.event === 'room:invite:received')!;
+    const ev = pushes.find((p) => p.userId === f1 && p.event === 'custom-room:invite:received')!;
     expect(ev.payload.invite).toMatchObject({
       room_id: id, room_code: id, mode: 'drift_duel', mode_type: 0, max_players: 2,
       players: 1, has_password: true, sender: { player_id: pid.get(host) },
