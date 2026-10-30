@@ -87,7 +87,7 @@ After Start (state `starting` or `live`), each Captain asks `POST /matches/ticke
 | 409 `ROOM_STARTED` | late join in a timed mode (R26) | toast |
 | 400 `PASSWORD_REQUIRED` | private create without a 4–8 password, or join without one | ROOM-02 error / ROOM-03 |
 | 403 `WRONG_PASSWORD` (+`tries_left`) | wrong password | ROOM-03 'Wrong password · N tries left' |
-| 429 `PASSWORD_COOLDOWN` (+`retry_after_s`) | 5th wrong try, and during the 60 s | ROOM-03c 'Try again in 0:42' |
+| 429 `PASSWORD_COOLDOWN` (+`retry_after_s`) | 5th wrong try, and any try during the 60 s (even the right password) | ROOM-03c 'Try again in 0:42' |
 | 409 `HOST_LEFT` | a Host who left tries to come back (R23) | toast |
 | 409 `KICKED` (+`room_id`) | a removed player tries to join (list, friend join, invite) the same room again (user decision 2026-10-29); the Host's invite to them is refused too | toast |
 | 403 `NOT_HOST` / `NOT_MEMBER` | host-only action | — |

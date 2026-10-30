@@ -69,13 +69,33 @@ export class CustomRoomRepository {
     return this.model.findOne({ 'invites.id': inviteId }).lean<RoomRow>();
   }
 
-  /** ROOM-01 candidates: active rooms of a mode, newest first. */
-  listActive(mode: RoomMode, limit: number): Promise<RoomRow[]> {
+  /**
+   * ROOM-01 rows (R13/R14): rooms a Captain can join now (players in, a free
+   * slot; timed modes before Start, Drift Club any time), most open slots
+   * first, then newest. Filtered and sorted before the limit, so full or
+   * started rooms never push an open one off the list.
+   */
+  listOpen(mode: RoomMode, timed: boolean, limit: number): Promise<RoomRow[]> {
     return this.model
-      .find({ mode, state: ACTIVE })
-      .sort({ createdAt: -1 })
-      .limit(limit)
-      .lean<RoomRow[]>();
+      .aggregate<RoomRow>([
+        {
+          $match: {
+            mode,
+            state: timed ? 'waiting' : ACTIVE,
+            'members.0': { $exists: true },
+            $expr: { $lt: [{ $size: '$members' }, '$capacity'] },
+          },
+        },
+        {
+          $addFields: {
+            _open: { $subtract: ['$capacity', { $size: '$members' }] },
+          },
+        },
+        { $sort: { _open: -1, createdAt: -1 } },
+        { $limit: limit },
+        { $unset: '_open' },
+      ])
+      .exec();
   }
 
   /** Every active room (sweep: empty rooms, silent members, mode switched off). */

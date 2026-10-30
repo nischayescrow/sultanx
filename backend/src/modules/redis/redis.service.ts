@@ -304,6 +304,36 @@ export class RedisService
   }
 
   /**
+   * Counts one attempt in one script: the first starts a `windowMs` window,
+   * the `limit`-th switches the key to `cooldownMs`. Parallel callers each
+   * use one attempt. Returns the count and the ms left on the key.
+   */
+  async countAttempt(
+    key: string,
+    windowMs: number,
+    limit: number,
+    cooldownMs: number,
+  ): Promise<{ count: number; ttlMs: number }> {
+    const [count, ttlMs] = (await this.redis.eval(
+      `local n = redis.call("incr", KEYS[1])
+       if n == 1 then redis.call("pexpire", KEYS[1], ARGV[1]) end
+       if n == tonumber(ARGV[2]) then redis.call("pexpire", KEYS[1], ARGV[3]) end
+       return {n, redis.call("pttl", KEYS[1])}`,
+      1,
+      key,
+      String(windowMs),
+      String(limit),
+      String(cooldownMs),
+    )) as [number, number];
+    return { count: Number(count), ttlMs: Number(ttlMs) };
+  }
+
+  /** Ms left on a key: -2 when missing, -1 when it has no expiry. */
+  async pttl(key: string): Promise<number> {
+    return await this.redis.pttl(key);
+  }
+
+  /**
    * Bumps a version counter and deletes the cached value in one script.
    * A filler that read the old version can no longer write that value back.
    */
