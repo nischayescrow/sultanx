@@ -88,7 +88,7 @@ After Start (state `starting` or `live`), each Captain asks `POST /matches/ticke
 | 400 `PASSWORD_REQUIRED` | private create without a 4–8 password, or join without one | ROOM-02 error / ROOM-03 |
 | 403 `WRONG_PASSWORD` (+`tries_left`) | wrong password | ROOM-03 'Wrong password · N tries left' |
 | 429 `PASSWORD_COOLDOWN` (+`retry_after_s`) | 5th wrong try, and any try during the 60 s (even the right password) | ROOM-03c 'Try again in 0:42' |
-| 409 `HOST_LEFT` | a Host who left tries to come back (R23) | toast |
+| 409 `HOST_LEFT` | a Host who left tries to come back (R23); the Host's invite to them is refused too | toast (inviter: "This Captain left this room as its host and can't come back.") |
 | 409 `KICKED` (+`room_id`) | a removed player tries to join (list, friend join, invite) the same room again (user decision 2026-10-29); the Host's invite to them is refused too | toast |
 | 403 `NOT_HOST` / `NOT_MEMBER` | host-only action | — |
 | 409 `ROOM_NOT_FULL` (+`players`, `needs`) | Start before every slot is filled | Start disabled |
@@ -103,7 +103,7 @@ After Start (state `starting` or `live`), each Captain asks `POST /matches/ticke
 - `custom-room:update` `{ room_id, rev, event, actor }` to every player in the room on any change (`joined`, `left`, `kicked`, `silent`, `host`, `start`, `live`, `lobby`, `invite_expired`, `invite_declined`, `club_challenge`) → re-read `GET /custom-rooms/:id`.
 - `custom-room:removed` `{ room_id }` to a removed player → ROOM-04 'The host removed you from room 7390.'
 - `custom-room:closed` `{ room_id, reason, message }` (`mode_off` with the admin message → ROOM-06 'This room is closing'; `empty`; `last_left`).
-- `room:invite:received` `{ invite: { id, room_id, room_code, mode, mode_type, max_players, players, has_password, expires_at, sender: <FriendCard> } }` → ROOM-05a card (timer from `expires_at`). The legacy `room:invite:send` / `room:invite:respond` socket flow is unchanged for the old UI.
+- `custom-room:invite:received` `{ invite: { id, room_id, room_code, mode, mode_type, max_players, players, has_password, expires_at, sender: <FriendCard> } }` → ROOM-05a card (timer from `expires_at`). Its own event name, so the legacy `room:invite:received` card never opens for it; the legacy `room:invite:send` / `room:invite:respond` socket flow is unchanged for the old UI.
 - `custom-room:invite:ended` `{ invite_id, room_id, reason: "filled"|"started"|"closed" }` → ROOM-05b.
 
 ## 7. Presence
@@ -123,6 +123,6 @@ Joining a room adds every Captain already in it to both Recent Players lists (Fr
 - [ ] ROOM-06d: countdown to `starts_at`, then ticket with `fusion_session`, load the race (G03 HUD), post-match PST-13 (FRIENDLY, no rewards).
 - [ ] ROOM-06i: Drift Club custom room: Start → load the club scene; keep polling `GET /:id` every 10 s inside; private challenge via `/club/challenge`.
 - [ ] ROOM-07: friends (`/friends`) and Recent (`/friends/recent`) rows + `invites[]` states; Invite → `/invites`.
-- [ ] ROOM-05: `room:invite:received` card; Accept / Decline routes; `custom-room:invite:ended` / timer → 05b.
+- [ ] ROOM-05: `custom-room:invite:received` card; Accept / Decline routes; `custom-room:invite:ended` / timer → 05b.
 - [ ] Mini-Card / SOC-09: 'Invite to room' = `/invites` into your own room; 'Join room' only for friends in `GET /custom-rooms/friends` → `/friends/join`.
 - [ ] HUD-19 (G04): create a Custom Room of that mode, then `/invites`.

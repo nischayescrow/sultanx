@@ -463,6 +463,11 @@ describe('G05 custom rooms (e2e)', () => {
     expect(pushes.some((p) => p.payload?.event === 'host')).toBe(true);
     const back = await join(host, id);
     expect(back.body.code).toBe('HOST_LEFT');
+    // the new Host's invite to them is refused too (it could never be accepted)
+    befriend(first, host);
+    const invite = await req('POST', first, `/custom-rooms/${id}/invites`, { player_id: pid.get(host) });
+    expect(invite.status).toBe(409);
+    expect(invite.body.code).toBe('HOST_LEFT');
   });
 
   it('invites: friends / Recent only, 2 min, accept skips the password, decline, ends when the room fills (R19–R21, Friend R30)', async () => {
@@ -489,7 +494,7 @@ describe('G05 custom rooms (e2e)', () => {
     const row = sent.body.data.invites.find((i: any) => i.player_id === pid.get(f1));
     expect(row.state).toBe('invited');
     expect(row.expires_at).toBe(new Date(T0.getTime() + 120 * SEC).toISOString());
-    const ev = pushes.find((p) => p.userId === f1 && p.event === 'room:invite:received')!;
+    const ev = pushes.find((p) => p.userId === f1 && p.event === 'custom-room:invite:received')!;
     expect(ev.payload.invite).toMatchObject({
       room_id: id, room_code: id, mode: 'drift_duel', mode_type: 0, max_players: 2,
       players: 1, has_password: true, sender: { player_id: pid.get(host) },

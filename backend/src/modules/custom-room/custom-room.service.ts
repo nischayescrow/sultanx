@@ -115,8 +115,8 @@ export const ROOM_UPDATE_EVENT = 'custom-room:update';
 export const ROOM_REMOVED_EVENT = 'custom-room:removed';
 /** To everyone in a room Lobby Config closed (ROOM-06 'closed'). */
 export const ROOM_CLOSED_EVENT = 'custom-room:closed';
-/** Invitee card (ROOM-05a), same event name as the legacy socket invite. */
-export const INVITE_RECEIVED_EVENT = 'room:invite:received';
+/** Invitee card (ROOM-05a). Not the legacy `room:invite:received`: the old invite card must not open for it. */
+export const INVITE_RECEIVED_EVENT = 'custom-room:invite:received';
 /** Invitee card ends early: room filled, started or closed (ROOM-05b). */
 export const INVITE_ENDED_EVENT = 'custom-room:invite:ended';
 
@@ -651,6 +651,14 @@ export class CustomRoomService implements OnModuleInit {
       }
       if ((room.kicked ?? []).some((id) => same(id, target.id))) {
         fail(409, ROOM_ERRORS.KICKED, 'Removed players cannot come back');
+      }
+      // R23: a Host who left cannot come back, so an invite could never be accepted
+      if ((room.leftHosts ?? []).some((id) => same(id, target.id))) {
+        fail(
+          409,
+          ROOM_ERRORS.HOST_LEFT,
+          'This player left this room as its host and cannot come back',
+        );
       }
       const pending = room.invites.find(
         (i) =>
