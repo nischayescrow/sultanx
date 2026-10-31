@@ -11,6 +11,7 @@ import {
   MissionMode,
   MissionProgressStatus,
   MissionTaskType,
+  MissionType,
   catalogModeMatches,
   resolveMissionModeFromMatch,
 } from './types/mission.type';
@@ -149,6 +150,7 @@ export class MissionEvaluatorService {
 
         const change: MissionChange = {
           mission_id: mission.missionId,
+          cadence: mission.type === MissionType.WEEKLY ? 'weekly' : 'daily',
           task: mission.taskType,
           text: this.localizationService.translate(mission.missionText, lang),
           before: item.count ?? 0,

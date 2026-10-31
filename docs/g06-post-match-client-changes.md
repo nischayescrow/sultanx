@@ -17,7 +17,7 @@ Backend branch `gdd-build`. Rules: GDD Level Rewards R1/R8/R9, Achievements R1â€
     "achievements": [ { "id": "string", "task_key": "string", "before": "number", "after": "number",
                         "thresholds": ["number"], "titles": ["string"], "tier_before": "number", "tier_after": "number",
                         "grants": [ { "tier": "number", "tier_name": "string", "title_id": "string", "rc": "number|null" } ] } ],
-    "missions": [ { "mission_id": "number", "task": "string", "text": "string", "before": "number", "after": "number",
+    "missions": [ { "mission_id": "number", "cadence": "string", "task": "string", "text": "string", "before": "number", "after": "number",
                     "target": "number", "completed": "boolean",
                     "reward": { "name": "string", "quantity": "number", "asset_type": "string" } } ],
     "rank_reward": { "rank": "string", "rc": "number|null", "item_code": "string|null" },
@@ -38,7 +38,7 @@ Backend branch `gdd-build`. Rules: GDD Level Rewards R1/R8/R9, Achievements R1â€
                         "thresholds": [1, 10, 50, 200, 500], "titles": ["TTL-014", "TTL-015", "TTL-016", "TTL-017", "TTL-018"],
                         "tier_before": 1, "tier_after": 2,
                         "grants": [ { "tier": 2, "tier_name": "Silver", "title_id": "TTL-015", "rc": 100 } ] } ],
-    "missions": [ { "mission_id": 12, "task": "SR3", "text": "1,000 drift points in one Drift Duel drift", "before": 840,
+    "missions": [ { "mission_id": 12, "cadence": "weekly", "task": "SR3", "text": "1,000 drift points in one Drift Duel drift", "before": 840,
                     "after": 1000, "target": 1000, "completed": true,
                     "reward": { "name": "Royal Coin", "quantity": 50, "asset_type": "coin" } } ],
     "rank_reward": null,
@@ -70,3 +70,7 @@ New per row: `rank` (rank at the match start; a bot carries the Captain's rank),
 - [ ] Rank step: `rxp` (+ the reward screen only when `rank_reward` is not null).
 - [ ] Missions step: `progress.missions`.
 - [ ] Stop the legacy `PATCH /match-player-data/update` (GameModeExp) for server-settled matches.
+
+### Change (2026-10-31): `missions[].cadence`
+
+`daily` | `weekly` (the mission's type). PST-09 shows it in the mission tag pill (DAILY / WEEKLY); the gold line carries the mission id and its task category.
