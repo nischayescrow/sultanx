@@ -39,6 +39,8 @@ export interface MissionBoardReward {
  */
 export interface MissionChange {
   mission_id: number;
+  /** The mission's cadence (PST-09 tag pill: DAILY / WEEKLY). */
+  cadence: 'daily' | 'weekly';
   /** SR1 … SR6. */
   task: string;
   text: string;

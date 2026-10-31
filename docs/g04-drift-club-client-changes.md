@@ -113,7 +113,7 @@ Display only (HUD-13c), from the telemetry already uploaded (≈ 5 s behind), ca
 
 `{ "data": { "counted": "boolean", "session_photos": "number" } }`. Counts ACH-005 in public rooms (one per 2 s).
 
-## 3b. Exit / Enter car — `POST /matches/:id/club/car` (Drift Club Rules #30–38)
+## 3b. Exit / Enter car and Ride — `POST /matches/:id/club/car` (Drift Club Rules #30–47)
 
 The server confirms every Exit, Enter, Lock and Unlock before the client moves the character (#38).
 
@@ -122,7 +122,7 @@ Body: `{ "action": "enter" | "exit" | "lock" | "unlock", "car": "home:<playerId>
 - `home:<playerId>`: a present Captain's own car, by 10-digit Player ID (`PlayerData.BackendUserId` in the room).
 - `grab:<slot>`: the Car Grab spawn car of a decided grab slot.
 
-Answer: `{ "data": { "car", "action", "holder": "<playerId>" | "", "driver": "<playerId>" | "", "released": "<car>" | null } }`.
+Answer: `{ "data": { "car", "action", "holder": "<playerId>" | "", "driver": "<playerId>" | "", "passenger": "<playerId>" | "", "released": "<car>" | null } }`. `passenger` is new (MF8).
 
 Rules on the server (Redis `club:cars:<room>:<epoch>`, one action at a time per room):
 
@@ -132,8 +132,12 @@ Rules on the server (Redis `club:cars:<room>:<epoch>`, one action at a time per 
   - claiming an open car opens the car you held before (`released`);
   - two Captains at once: the first the server receives wins;
   - the other gets 409 `CLUB_CAR_TAKEN` (someone is in it) or `CLUB_CAR_LOCKED` (held by someone else).
-- `passenger: true` changes no key.
-- `exit`: always confirmed; frees the driver seat. Entering another car also frees a seat left without an `exit` call (one seat per Captain).
+- `enter` with `passenger: true` (Ride, #39–47, MF8):
+  - the passenger seat of a car that has a driver; no driver (or you are the driver): 409 `CLUB_RIDE_NO_DRIVER`;
+  - one passenger per car: someone else in the seat: 409 `CLUB_SEAT_TAKEN`;
+  - no key changes hands, a locked car does not matter, the driver cannot refuse;
+  - one seat per Captain: taking it frees any other seat of yours.
+- `exit`: always confirmed; frees your seat (driver or passenger). A driver who exits leaves the passenger in the car (#45). Entering another car also frees a seat left without an `exit` call (one seat per Captain).
 - A Captain who left the room holds no key and no seat: a car they held is open again (the Car Grab car too, #26), and their own car leaves with them. Back in the room, their own car is theirs again (#28).
 - A ticket that already left the room: 410 `MATCH_LEFT`.
 - `unlock`: the key holder gives the key up (the car is open).
@@ -171,4 +175,5 @@ A Captain who leaves a live room is settled at once (the room need not empty). `
 - [ ] Stop the legacy master ranking / XP award (`LiveChallengeManager`), and `microChlWon` in the legacy upload for server-settled rooms.
 - [ ] Photo save → `POST …/club/photo`.
 - [ ] EXIT CAR / ENTER / LOCK / UNLOCK → `POST …/club/car` first; a 409 stops the action (taken / locked); without an answer the legacy Photon keys decide. When a Captain leaves, show the cars they held as open (the server already treats them so).
+- [ ] RIDE (HUD-13m) → `POST …/club/car` `{ action: "enter", passenger: true }` first; seat the Captain only on 200 (409 `CLUB_SEAT_TAKEN` / `CLUB_RIDE_NO_DRIVER` = no seat). The passenger's EXIT CAR sends `exit` with the same car.
 - [ ] Leave / time-up → `/finish`, then the G06 post-match with the `club` block (PST-12 → PST-22b → PST-09d).

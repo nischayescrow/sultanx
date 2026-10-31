@@ -657,6 +657,79 @@ describe('G04 Drift Club (e2e)', () => {
       expect(r.body.data).toMatchObject({ holder: A.playerId, driver: '' });
       expect((await car(winner, wt, 'exit', homeA)).status).toBe(200);
 
+      // Ride (#39–47): only a driven car, one passenger, no key changes hands,
+      // the driver cannot refuse, a driver who exits leaves the passenger in.
+      const ride = (s: GuestSession, t: Ticket, c: string) =>
+        call('post', s, t, 'club/car', {
+          action: 'enter',
+          car: c,
+          passenger: true,
+        });
+      const homeO = `home:${other.playerId}`;
+      r = await ride(A, ta, homeO);
+      expect(r.status).toBe(409);
+      expect(r.body.code).toBe('CLUB_RIDE_NO_DRIVER');
+      expect((await car(other, ot, 'enter', homeO)).status).toBe(409); // A locked it
+      expect((await car(A, ta, 'unlock', homeO)).status).toBe(200);
+      expect((await car(other, ot, 'enter', homeO)).body.data.driver).toBe(
+        other.playerId,
+      );
+      r = await ride(A, ta, homeO);
+      expect(r.status).toBe(200);
+      expect(r.body.data).toMatchObject({
+        driver: other.playerId,
+        passenger: A.playerId,
+        holder: other.playerId,
+        released: null,
+      });
+      r = await ride(winner, wt, homeO);
+      expect(r.status).toBe(409);
+      expect(r.body.code).toBe('CLUB_SEAT_TAKEN');
+      r = await car(other, ot, 'exit', homeO);
+      expect(r.body.data).toMatchObject({ driver: '', passenger: A.playerId });
+      r = await car(A, ta, 'exit', homeO);
+      expect(r.body.data).toMatchObject({ driver: '', passenger: '' });
+
+      // One seat per Captain across both seats; a repeat Ride is idempotent;
+      // the driver cannot ride their own car.
+      const homeW = `home:${winner.playerId}`; // opened when `other` claimed homeO
+      expect((await car(other, ot, 'enter', homeO)).body.data.driver).toBe(
+        other.playerId,
+      );
+      expect((await ride(A, ta, homeO)).status).toBe(200);
+      r = await ride(A, ta, homeO);
+      expect(r.status).toBe(200);
+      expect(r.body.data.passenger).toBe(A.playerId);
+      r = await ride(other, ot, homeO);
+      expect(r.status).toBe(409);
+      expect(r.body.code).toBe('CLUB_RIDE_NO_DRIVER');
+      // The passenger takes another car's driver seat: their passenger seat frees.
+      r = await car(A, ta, 'enter', homeW);
+      expect(r.status).toBe(200);
+      expect(r.body.data.driver).toBe(A.playerId);
+      r = await ride(winner, wt, homeO);
+      expect(r.status).toBe(200);
+      expect(r.body.data.passenger).toBe(winner.playerId);
+      // A driver who rides another car frees their driver seat; their car keeps its passenger.
+      r = await ride(other, ot, homeW);
+      expect(r.status).toBe(200);
+      expect(r.body.data).toMatchObject({
+        driver: A.playerId,
+        passenger: other.playerId,
+      });
+      r = await car(other, ot, 'lock', homeO); // the key holder: a no-op that reads the seats
+      expect(r.body.data).toMatchObject({
+        holder: other.playerId,
+        driver: '',
+        passenger: winner.playerId,
+      });
+      for (const [s, t, c] of [
+        [winner, wt, homeO],
+        [other, ot, homeW],
+        [A, ta, homeW],
+      ] as const)
+        expect((await car(s, t, 'exit', c)).status).toBe(200);
+
       // Car Grab: the spawn car of a decided grab slot starts open; first in wins it (#22).
       const v = (await call('get', A, ta, 'club')).body.data;
       const cycle = v.roam_s + v.challenge_s;
