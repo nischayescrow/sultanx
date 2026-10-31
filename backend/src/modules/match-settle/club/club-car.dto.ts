@@ -10,7 +10,11 @@ export class ClubCarDto {
   @Matches(/^(home:\d{6,12}|grab:\d{1,6})$/)
   car: string;
 
-  /** Enter by a passenger door: no key changes hands (the key is the driver seat's). */
+  /**
+   * Ride (Rules #39–47): the passenger seat of a car that has a driver, one
+   * passenger per car; no key changes hands and the driver cannot refuse.
+   * With `exit` it is ignored (the server knows the Captain's seat).
+   */
   @IsOptional()
   @IsBoolean()
   passenger?: boolean;

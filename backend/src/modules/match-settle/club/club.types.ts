@@ -19,6 +19,8 @@ export const CLUB_ERRORS = {
   CAR_LOCKED: 'CLUB_CAR_LOCKED',
   CAR_TAKEN: 'CLUB_CAR_TAKEN',
   CAR_NOT_HELD: 'CLUB_CAR_NOT_HELD',
+  SEAT_TAKEN: 'CLUB_SEAT_TAKEN',
+  NO_DRIVER: 'CLUB_RIDE_NO_DRIVER',
 } as const;
 
 /** One challenge / Car Grab slot of the room (HUD-13, HUD-14). */
@@ -140,6 +142,8 @@ export interface ClubCarView {
   holder: string;
   /** The Captain in the driver seat now; '' = nobody. */
   driver: string;
+  /** The Captain in the passenger seat now (Rules #39–47); '' = nobody. */
+  passenger: string;
   /** The car whose key this Captain gave up (one-key rule #24), or null. */
   released: string | null;
 }

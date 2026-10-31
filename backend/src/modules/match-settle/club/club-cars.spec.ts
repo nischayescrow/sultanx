@@ -81,4 +81,20 @@ describe('Drift Club car keys (Rules #22–28)', () => {
       [`c:home:${B}`]: OPEN,
     });
   });
+  it('a passenger seat goes with a Captain who left, or with the car of an owner who left (#39–47)', () => {
+    const f = {
+      [`v:${A}`]: 't1',
+      [`v:${B}`]: 't2',
+      [`d:home:${A}`]: A,
+      [`p:home:${A}`]: C,
+      [`p:home:${C}`]: B,
+      [`p:grab:2`]: B,
+    };
+    expect(pruneCars(f, room([A, 't1'], [B, 't2']))).toEqual({
+      [`v:${A}`]: 't1',
+      [`v:${B}`]: 't2',
+      [`d:home:${A}`]: A,
+      [`p:grab:2`]: B,
+    });
+  });
 });
