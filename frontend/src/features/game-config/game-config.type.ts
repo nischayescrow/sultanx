@@ -75,6 +75,8 @@ export type LobbyConfig = {
     challenge_s: number;
     roam_s: number;
     max_shards: number | null;
+    /** Drift Club #59: room length in minutes (default 60; absent on versions before MF9). */
+    room_min?: number;
   };
 };
 
