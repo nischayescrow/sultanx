@@ -81,4 +81,12 @@ export class PlaySessionRepository {
       { $set: { open: false, closedAt: at, closeReason: reason } },
     );
   }
+
+  /** Account purge: every session of the player, open or closed. */
+  async deleteByUserId(userId: string): Promise<{ deletedCount: number }> {
+    const res = await this.model.deleteMany({
+      userId: new Types.ObjectId(userId),
+    });
+    return { deletedCount: res.deletedCount };
+  }
 }

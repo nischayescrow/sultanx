@@ -1,7 +1,10 @@
 import {
+  CLUB_INVITE_LEAD_MS,
+  CLUB_INVITE_MS,
   clubChallengeAllowed,
   clubClosedToJoin,
   clubGrabAllowed,
+  clubHostInviteAt,
   clubRoomEndsAt,
   clubTimeLeftMs,
 } from './club-room-time';
@@ -34,5 +37,26 @@ describe('Drift Club Room Timer (#59–66)', () => {
     expect(clubChallengeAllowed(null, start)).toBe(true);
     expect(clubGrabAllowed(ends, at(5 * MIN + 1))).toBe(true);
     expect(clubGrabAllowed(ends, at(5 * MIN))).toBe(false);
+  });
+
+  it('Custom Room Host start: the 10 s invite opens 2 s after the press, the challenge when it ends (#16, D6)', () => {
+    const press = at(42 * MIN);
+    const { inviteAt, startedAt } = clubHostInviteAt(press);
+    expect(CLUB_INVITE_LEAD_MS).toBe(2_000);
+    expect(inviteAt.getTime() - press.getTime()).toBe(CLUB_INVITE_LEAD_MS);
+    expect(startedAt.getTime() - inviteAt.getTime()).toBe(CLUB_INVITE_MS);
+    // #62 is judged at the invite: a press at 3:01 left opens it at 2:59 left.
+    expect(
+      clubChallengeAllowed(
+        ends,
+        clubHostInviteAt(at(3 * MIN + 1_000)).inviteAt,
+      ),
+    ).toBe(false);
+    expect(
+      clubChallengeAllowed(
+        ends,
+        clubHostInviteAt(at(3 * MIN + 2_001)).inviteAt,
+      ),
+    ).toBe(true);
   });
 });

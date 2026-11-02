@@ -40,6 +40,8 @@ import { MissionProgressModule } from '../mission-progress/mission-progress.modu
 import { InboxModule } from '../inbox/inbox.module';
 import { NotifModule } from '../notif/notif.module';
 import { PlayerBlockModule } from '../player-block/player-block.module';
+import { PlaySessionModule } from '../play-session/play-session.module';
+import { WalletModule } from '../wallet/wallet.module';
 
 @Module({
   imports: [
@@ -72,6 +74,8 @@ import { PlayerBlockModule } from '../player-block/player-block.module';
     forwardRef(() => MissionModule),
     forwardRef(() => InboxModule),
     forwardRef(() => NotifModule),
+    forwardRef(() => PlaySessionModule),
+    forwardRef(() => WalletModule),
     MissionProgressModule,
     PlayerBlockModule,
     RedisModule,

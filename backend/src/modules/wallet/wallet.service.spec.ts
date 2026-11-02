@@ -1,4 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import { Types } from 'mongoose';
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import { WalletService } from './wallet.service';
 import { UserService } from '../user/user.service';
@@ -293,5 +294,22 @@ describe('WalletService', () => {
         source: WalletSource.ADMIN,
       }),
     ).rejects.toBeInstanceOf(BadRequestException);
+  });
+});
+
+describe('DailyCounterRepository.deleteByUserId (account purge)', () => {
+  it('deletes every counter of the player, all keys and days, by its ObjectId', async () => {
+    const userId = new Types.ObjectId().toString();
+    const model = {
+      deleteMany: jest.fn().mockResolvedValue({ deletedCount: 2 }),
+    };
+    const repo = new DailyCounterRepository(model as never);
+
+    await expect(repo.deleteByUserId(userId)).resolves.toEqual({
+      deletedCount: 2,
+    });
+    expect(model.deleteMany).toHaveBeenCalledWith({
+      userId: new Types.ObjectId(userId),
+    });
   });
 });

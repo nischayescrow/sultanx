@@ -182,7 +182,9 @@ export class ClubService {
     return {
       room,
       public: match.roomKind === 'auto',
-      server_time: now.getTime(),
+      // Stamped after the slot / player reads: the client's clock offset
+      // must not include the server's own work.
+      server_time: this.clock.now().getTime(),
       room_ends_at: endsAt?.getTime() ?? null,
       room_s: endsAt
         ? Math.round((endsAt.getTime() - clock.epoch.getTime()) / 1000)

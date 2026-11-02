@@ -353,6 +353,8 @@ describe('MF9 Drift Club rooms (e2e)', () => {
       last_join_s: 300,
       last_challenge_s: 180,
       invite_s: 10,
+      // stamped right before the answer (virtual clock: the same instant)
+      server_time: T0.getTime() + base,
     });
     expect(v.slots[0]).toMatchObject({
       slot: 0,

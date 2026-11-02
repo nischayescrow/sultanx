@@ -22,9 +22,9 @@ import { GamemodeService } from '@/modules/gamemode/gamemode.service';
 import type { TicketRequestDto } from '@/modules/match/dto/ticket-request.dto';
 import { MatchService } from '@/modules/match/match.service';
 import {
-  CLUB_INVITE_MS,
   clubChallengeAllowed,
   clubClosedToJoin,
+  clubHostInviteAt,
   clubRoomEndsAt,
 } from '@/modules/match/club-room-time';
 import { MatchRepository } from '@/modules/match/repositories/match.repository';
@@ -74,15 +74,21 @@ import {
   type RoomRow,
   type RoomUpdate,
 } from './repositories/custom-room.repository';
-import type { RoomInvite, RoomMember } from './schemas/custom-room.schema';
+import type {
+  RoomClubChallenge,
+  RoomInvite,
+  RoomMember,
+} from './schemas/custom-room.schema';
 import {
   ROOM_ERRORS,
+  type ClubChallengeView,
   type FriendRoomRow,
   type RoomCloseReason,
   type RoomInviteEvent,
   type RoomListRow,
   type RoomListView,
   type RoomMode,
+  type RoomUpdateEvent,
   type RoomView,
 } from './types/custom-room.types';
 
@@ -216,7 +222,8 @@ export class CustomRoomService implements OnModuleInit {
       }),
       my_room_id: mine?.code ?? null,
       refresh_s: LIST_REFRESH_S,
-      server_time: now.getTime(),
+      // stamped after the reads, like the room view (client clock skew)
+      server_time: this.clock.now().getTime(),
     };
   }
 
@@ -727,6 +734,7 @@ export class CustomRoomService implements OnModuleInit {
             expires_at: invite.expiresAt.toISOString(),
             room_ends_at: room.clubEndsAt?.getTime() ?? null,
             sender,
+            server_time: this.clock.now().getTime(),
           },
         };
         this.sockets.emitToUser(target.id, INVITE_RECEIVED_EVENT, event);
@@ -826,8 +834,12 @@ export class CustomRoomService implements OnModuleInit {
       if (isTimed(room.mode) || room.state !== 'live') {
         fail(409, ROOM_ERRORS.ROOM_STATE, 'Only in a live Drift Club room');
       }
-      // Drift Club #62: no Host start in the last 3 min (HUD-15b).
-      if (!clubChallengeAllowed(room.clubEndsAt, now)) {
+      // Drift Club #16: Start sends the same 10 s invite (after the delivery
+      // lead, so every member gets the full ring); the 60 s run after it.
+      const { inviteAt, startedAt } = clubHostInviteAt(now);
+      // Drift Club #62: no new invite in the last 3 min (HUD-15b), judged
+      // where the invite opens, as Auto rooms do.
+      if (!clubChallengeAllowed(room.clubEndsAt, inviteAt)) {
         fail(409, ROOM_ERRORS.ROOM_ENDS_SOON, 'ROOM ENDS SOON', {
           ends_at: room.clubEndsAt?.getTime() ?? null,
         });
@@ -838,8 +850,6 @@ export class CustomRoomService implements OnModuleInit {
           next_at: prev.nextAt.getTime(),
         });
       }
-      // Drift Club #16: Start sends the same 10 s invite; the 60 s run after it.
-      const startedAt = new Date(now.getTime() + CLUB_INVITE_MS);
       const endsAt = new Date(
         startedAt.getTime() + lobby.club.challenge_s * 1000,
       );
@@ -847,7 +857,7 @@ export class CustomRoomService implements OnModuleInit {
         $set: {
           clubChallenge: {
             challengeId: dto.challenge_id,
-            inviteAt: now,
+            inviteAt,
             startedAt,
             endsAt,
             nextAt: new Date(endsAt.getTime() + CHALLENGE_COOLDOWN_MS),
@@ -855,7 +865,10 @@ export class CustomRoomService implements OnModuleInit {
         },
       });
       if (!updated) continue;
-      this.nudge(updated, 'club_challenge', userId);
+      // The nudge carries the challenge: the card opens before the re-read.
+      this.nudge(updated, 'club_challenge', userId, {
+        challenge: challengeView(updated.clubChallenge),
+      });
       return this.view(userId, updated, lang);
     }
     fail(409, ROOM_ERRORS.ROOM_BUSY, 'Room is busy, try again');
@@ -1179,7 +1192,13 @@ export class CustomRoomService implements OnModuleInit {
       const a = await this.modeGate.availability(room.mode);
       message = pickText(a.message, lang);
     }
-    const challenge = room.clubChallenge;
+    const club = isTimed(room.mode)
+      ? null
+      : {
+          room_s: (await this.config.get('lobby')).club.room_min * 60,
+          ends_at: room.clubEndsAt?.getTime() ?? null,
+          challenge: challengeView(room.clubChallenge),
+        };
     return {
       room_id: room.code,
       mode: room.mode,
@@ -1212,27 +1231,13 @@ export class CustomRoomService implements OnModuleInit {
             }))
         : [],
       spectators: { count: 0, cap: SPECTATOR_CAP },
-      club: isTimed(room.mode)
-        ? null
-        : {
-            room_s: (await this.config.get('lobby')).club.room_min * 60,
-            ends_at: room.clubEndsAt?.getTime() ?? null,
-            challenge: challenge
-              ? {
-                  challenge_id: challenge.challengeId,
-                  invite_at: (
-                    challenge.inviteAt ?? challenge.startedAt
-                  ).getTime(),
-                  started_at: challenge.startedAt.getTime(),
-                  ends_at: challenge.endsAt.getTime(),
-                  next_at: challenge.nextAt.getTime(),
-                }
-              : null,
-          },
+      club,
       closed_reason: room.closedReason,
       message,
       rev: room.rev,
-      server_time: now.getTime(),
+      // Stamped after the card / config reads: the client's clock skew
+      // (ClockSkewS) must not include the server's own work.
+      server_time: this.clock.now().getTime(),
     };
   }
 
@@ -1284,14 +1289,21 @@ export class CustomRoomService implements OnModuleInit {
     }
   }
 
-  private nudge(room: RoomRow, event: string, actorId?: string): void {
+  private nudge(
+    room: RoomRow,
+    event: string,
+    actorId?: string,
+    extra: { challenge?: ClubChallengeView | null } = {},
+  ): void {
+    const payload: RoomUpdateEvent = {
+      room_id: room.code,
+      rev: room.rev,
+      event,
+      actor: actorId ?? null,
+      ...(extra.challenge ? { challenge: extra.challenge } : {}),
+    };
     for (const m of room.members) {
-      this.sockets.emitToUser(String(m.userId), ROOM_UPDATE_EVENT, {
-        room_id: room.code,
-        rev: room.rev,
-        event,
-        actor: actorId ?? null,
-      });
+      this.sockets.emitToUser(String(m.userId), ROOM_UPDATE_EVENT, payload);
     }
   }
 
@@ -1349,4 +1361,21 @@ function joinable(room: RoomRow, now: Date): boolean {
 /** Drift Club #61: a started club room in its last 5 min (or past its end). */
 function endingSoon(room: RoomRow, now: Date): boolean {
   return !isTimed(room.mode) && clubClosedToJoin(room.clubEndsAt, now);
+}
+
+/**
+ * Drift Club R16 / #16: `club.challenge` of the room view and of the
+ * `club_challenge` nudge (one shape for both).
+ */
+function challengeView(
+  c: RoomClubChallenge | null | undefined,
+): ClubChallengeView | null {
+  if (!c) return null;
+  return {
+    challenge_id: c.challengeId,
+    invite_at: (c.inviteAt ?? c.startedAt).getTime(),
+    started_at: c.startedAt.getTime(),
+    ends_at: c.endsAt.getTime(),
+    next_at: c.nextAt.getTime(),
+  };
 }

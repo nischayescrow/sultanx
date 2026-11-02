@@ -625,6 +625,8 @@ export class MatchPlayerDataService {
             userId,
             gameModeIdentity,
             roomType: savedMatchData.roomType,
+            // Room System R2: a Custom Room gives no mission credit
+            isPrivateRoom: savedMatchData.isPrivateRoom === true,
             position: savedMatchData.position ?? dto.position ?? 0,
             dnfReason: savedMatchData.dnfReason ?? dto.dnf_reason ?? 0,
             finishTimeSec:

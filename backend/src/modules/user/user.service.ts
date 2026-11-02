@@ -74,6 +74,8 @@ import { randomInt } from 'node:crypto';
 import { userSearchPaging } from './user-search-paging';
 import { InboxService } from '../inbox/inbox.service';
 import { NotifService } from '../notif/notif.service';
+import { PlaySessionService } from '../play-session/play-session.service';
+import { WalletService } from '../wallet/wallet.service';
 
 /** Named purge steps for resume-on-retry account deletion. */
 export const USER_PURGE_STEPS = [
@@ -96,6 +98,8 @@ export const USER_PURGE_STEPS = [
   'game-setting',
   'inbox',
   'notif',
+  'play-sessions',
+  'daily-counters',
   'user-auth-provider',
   'user',
   'redis-cache',
@@ -171,6 +175,10 @@ export class UserService {
     private readonly inboxService: InboxService,
     @Inject(forwardRef(() => NotifService))
     private readonly notifService: NotifService,
+    @Inject(forwardRef(() => PlaySessionService))
+    private readonly playSessionService: PlaySessionService,
+    @Inject(forwardRef(() => WalletService))
+    private readonly walletService: WalletService,
   ) {}
 
   /** Normalizes mongoose docs to plain objects for Redis JSON storage. */
@@ -1526,6 +1534,16 @@ export class UserService {
         // Device tokens, push preferences, send history (Compliance erasure).
         id: 'notif',
         run: () => this.notifService.deleteByUserId(user_id),
+      },
+      {
+        // Win-streak sessions (Handoff #3); not history.
+        id: 'play-sessions',
+        run: () => this.playSessionService.deleteByUserId(user_id),
+      },
+      {
+        // Daily cap counters only; the ledger and match records stay (Legal #3).
+        id: 'daily-counters',
+        run: () => this.walletService.deleteDailyCountersByUserId(user_id),
       },
     ];
 
