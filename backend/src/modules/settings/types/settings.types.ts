@@ -11,6 +11,10 @@ export type DriftButton = (typeof DRIFT_BUTTON_SIDES)[number];
  */
 export type ViewerListSource = 'captain' | 'config_default' | 'undecided';
 
+/** SET-08 rows: the Captain's active sign-in methods (Authentication Rules 4, 7, 10). */
+export const SIGN_IN_METHODS = ['google', 'apple', 'guest'] as const;
+export type SignInMethod = (typeof SIGN_IN_METHODS)[number];
+
 /** `GET /settings` and `PATCH /settings` payload (SET-04, SET-05, SET-12). */
 export type SettingsView = {
   audio: { master: number; music: number; sfx: number; voice: number };
@@ -26,7 +30,26 @@ export type SettingsView = {
     appear_in_viewer_lists: boolean | null;
     source: ViewerListSource;
   };
+  account: {
+    /** Active methods only; `guest` drops out once Google or Apple is linked. */
+    sign_in_methods: SignInMethod[];
+  };
 };
+
+/** Auth provider rows → SET-08 methods: ACTIVE rows only, Google, Apple and Guest (Facebook is retired). */
+export function activeSignInMethods(
+  rows: { authType: number; status: number }[],
+): SignInMethod[] {
+  const byType: Record<number, SignInMethod> = {
+    0: 'google',
+    2: 'apple',
+    3: 'guest',
+  };
+  const active = new Set(
+    rows.filter((r) => r.status === 0).map((r) => byType[r.authType]),
+  );
+  return SIGN_IN_METHODS.filter((m) => active.has(m));
+}
 
 /** Settings Defaults sheet values for docs written before M12. */
 export const AUDIO_DEFAULTS = {

@@ -14,7 +14,9 @@ import {
 import { GameSettDocType } from '../game-setting/types/gameSetting.type';
 import { RemoteConfigService } from '../config/config.service';
 import { UpdateSettingsDto } from './dto/settings.dto';
+import { AccountDataRepository } from './account-data/account-data.repository';
 import {
+  activeSignInMethods,
   AUDIO_DEFAULTS,
   effectiveViewerListFlag,
   SettingsView,
@@ -31,11 +33,12 @@ export class SettingsService {
     @Inject(forwardRef(() => GameSettingService))
     private readonly gameSettings: GameSettingService,
     private readonly config: RemoteConfigService,
+    private readonly accountData: AccountDataRepository,
   ) {}
 
   async get(userId: string): Promise<{ data: SettingsView }> {
     const doc = await this.loadOrCreate(userId);
-    return { data: await this.toView(doc) };
+    return { data: await this.toView(doc, userId) };
   }
 
   async update(
@@ -63,8 +66,14 @@ export class SettingsService {
     }
   }
 
-  private async toView(doc: Partial<GameSettDocType>): Promise<SettingsView> {
-    const { viewer_list_default } = await this.config.get('account_privacy');
+  private async toView(
+    doc: Partial<GameSettDocType>,
+    userId: string,
+  ): Promise<SettingsView> {
+    const [{ viewer_list_default }, providers] = await Promise.all([
+      this.config.get('account_privacy'),
+      this.accountData.providerTypes(userId),
+    ]);
     const viewer = effectiveViewerListFlag(
       doc.privacy?.appearInViewerLists,
       viewer_list_default,
@@ -90,6 +99,7 @@ export class SettingsService {
         appear_in_viewer_lists: viewer.value,
         source: viewer.source,
       },
+      account: { sign_in_methods: activeSignInMethods(providers) },
     };
   }
 

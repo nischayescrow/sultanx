@@ -14,13 +14,15 @@ All routes need the Bearer token. Every refusal is `{ "statusCode": number, "cod
 ```json
 { "audio": { "master": 100, "music": 75, "sfx": 90, "voice": 85 },
   "controls": { "steering": "tap_buttons", "drift_button": null, "sensitivity": null },
-  "privacy": { "appear_in_viewer_lists": null, "source": "undecided" } }
+  "privacy": { "appear_in_viewer_lists": null, "source": "undecided" },
+  "account": { "sign_in_methods": ["guest"] } }
 ```
 
 - **audio**: integers 0–100. New accounts get the Settings Defaults sheet values above. Older accounts keep their stored values; a missing `voice` reads 85.
 - **controls.steering**: `tap_buttons` | `steering_wheel` (stored as the old `gameControlType` 0/1, so `/game-setting` readers keep working). Default = the onboarding choice the client already writes.
 - **controls.drift_button**: `left` | `right`. **controls.sensitivity**: integer 1–10. Both are `null` until the Captain picks one: the GDD gives no default. The client shows its own starting position for `null` (board sample: right / 5) and sends the value only when the Captain changes it.
 - **privacy.appear_in_viewer_lists**: the SOC-05 "Appear in profile viewer lists" toggle. `source`: `captain` (their own choice) · `config_default` (they never touched it; the value comes from server config) · `undecided` (the per-market default is still a Legal open item, OI-020: value is `null`). How the toggle looks for `undecided` is not in the GDD yet: ask before shipping. Viewer lists themselves come with the Circle feature; this only stores the choice.
+- **account.sign_in_methods** (read-only, SET-08): the active methods, any of `google` · `apple` · `guest`, in that order. `guest` drops out once Google or Apple is linked (link disables the guest row), so `["guest"]` = a guest who must see Link account instead of Sign out (Authentication Rule 4). Provider emails are not stored, so the rows show Linked / Not linked only. Refetch after a link, an unlink or a `PROVIDER_ALREADY_LINKED` / `PROVIDER_NOT_LINKED` refusal.
 - Unknown fields (e.g. `graphics`) → 400. Graphics quality, FPS cap and Show FPS stay on the device (X.4.11 device-tier table is still open); do not send them.
 - `PATCH /game-setting/update/:id` still works for the old client and also accepts `sound.voice`, `controls.driftButtonSide`, `controls.steeringSensitivity`, `privacy.appearInViewerLists`.
 

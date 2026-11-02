@@ -3,6 +3,8 @@
  * Mongo and Redis:
  * - SET-04/05/12: GET/PATCH /settings defaults, mapping and validation;
  * - SET-10a/b: link conflict, already linked, unlink blocked, not linked;
+ *   a guest who links never sees APP-11 again;
+ * - SET-11b: Delete schedules the account deletion;
  * - SET-14: data export request -> job -> DATA_EXPORT_READY Inbox row ->
  *   owner-only download;
  * - G03 carry-in: account deletion clears the new per-account state and every
@@ -26,6 +28,7 @@ import { RemoteConfigService } from '../src/modules/config/config.service';
 import { UserService } from '../src/modules/user/user.service';
 import { AuthType } from '../src/modules/user-auth-provider/schemas/user-auth-provider.schema';
 import { InboxMessageType } from '../src/modules/inbox/types/inbox.types';
+import { DeleteAccReqStatus } from '../src/modules/delete-acc-req/schema/delete-acc-req.schema';
 
 describe('M12 Settings / link codes / data export / purge (e2e)', () => {
   let h: E2eHarness;
@@ -80,6 +83,7 @@ describe('M12 Settings / link codes / data export / purge (e2e)', () => {
         drift_button: null,
         sensitivity: null,
       });
+      expect(res.body.data.account).toEqual({ sign_in_methods: ['guest'] });
       const cfg = await h.app.get(RemoteConfigService).get('account_privacy');
       expect(res.body.data.privacy).toEqual(
         cfg.viewer_list_default === null
@@ -152,13 +156,44 @@ describe('M12 Settings / link codes / data export / purge (e2e)', () => {
       b = await h.auth('pc2_m12-link-b');
     });
 
-    it('guest links Google', async () => {
+    /** APP-11 state on /user/find (Authentication R5). */
+    const linkPrompt = async (s: GuestSession) => {
+      const res = await request(h.server)
+        .get('/user/find?fields=completedMatches,accountLinked,showLinkPrompt')
+        .set(as(s));
+      expect(res.status).toBe(200);
+      return res.body.data as {
+        accountLinked: boolean;
+        showLinkPrompt: boolean;
+      };
+    };
+
+    it('guest links Google; APP-11 never shows again', async () => {
+      // Fixture: a guest past the 10th match, prompt due.
+      await h.connection
+        .collection('users')
+        .updateOne(
+          { _id: new Types.ObjectId(a.mongoId) },
+          { $set: { completedMatches: 10 } },
+        );
+      await h.app.get(UserService).invalidateProfileCaches(a.mongoId);
+      expect(await linkPrompt(a)).toMatchObject({
+        accountLinked: false,
+        showLinkPrompt: true,
+      });
+
       const res = await request(h.server)
         .post('/auth/link/provider')
         .set(as(a))
         .send({ authType: AuthType.GOOGLE, auth_code: 'one' });
       expect(res.status).toBe(200);
       expect(res.body.providers).toEqual([AuthType.GOOGLE]);
+      const view = await request(h.server).get('/settings').set(as(a));
+      expect(view.body.data.account).toEqual({ sign_in_methods: ['google'] });
+      expect(await linkPrompt(a)).toMatchObject({
+        accountLinked: true,
+        showLinkPrompt: false,
+      });
     });
 
     it('the same Google identity on another account → 409 LINK_CONFLICT', async () => {
@@ -268,6 +303,22 @@ describe('M12 Settings / link codes / data export / purge (e2e)', () => {
   });
 
   describe('account deletion clears M12 state and Redis (G03)', () => {
+    it('SET-11b Delete schedules the deletion; the account plays on until the job', async () => {
+      const s = await h.auth('pc2_m12-delete');
+      const res = await request(h.server).delete('/user/delete/me').set(as(s));
+      expect(res.status).toBe(200);
+
+      const req = await h.connection
+        .collection('account-deletion-requests')
+        .findOne({ userId: new Types.ObjectId(s.mongoId) });
+      expect(req).toBeTruthy();
+      rawRows.push({ collection: 'account-deletion-requests', id: req!._id });
+      expect(req!.status).toBe(DeleteAccReqStatus.PENDING);
+      expect(new Date(req!.deleteAt as Date).getTime()).toBeGreaterThan(
+        Date.now(),
+      );
+    });
+
     it('purge removes per-account state and every Redis key with the user id', async () => {
       const s = await h.auth('pc2_m12-purge');
       const uid = new Types.ObjectId(s.mongoId);

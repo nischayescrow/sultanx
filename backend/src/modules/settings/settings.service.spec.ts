@@ -5,12 +5,18 @@ import {
   DriftButtonSide,
   GameControlType,
 } from '../game-setting/schemas/game-setting.schema';
-import { effectiveViewerListFlag } from './types/settings.types';
+import {
+  activeSignInMethods,
+  effectiveViewerListFlag,
+} from './types/settings.types';
 import { ACCOUNT_PRIVACY_DEFAULTS } from '../config/keys/account-privacy.schema';
 
 function setup(
   doc: Record<string, unknown> | null,
   viewerDefault: boolean | null = null,
+  providers: { authType: number; status: number }[] = [
+    { authType: 3, status: 0 },
+  ],
 ) {
   let stored = doc;
   const gameSettings = {
@@ -29,7 +35,12 @@ function setup(
       viewer_list_default: viewerDefault,
     })),
   };
-  const service = new SettingsService(gameSettings as never, config as never);
+  const accountData = { providerTypes: jest.fn(async () => providers) };
+  const service = new SettingsService(
+    gameSettings as never,
+    config as never,
+    accountData as never,
+  );
   return { service, gameSettings };
 }
 
@@ -96,6 +107,35 @@ describe('SettingsService (SET-04, SET-05, SET-12)', () => {
       appear_in_viewer_lists: true,
       source: 'config_default',
     });
+  });
+});
+
+describe('activeSignInMethods (SET-08)', () => {
+  it('a guest has only guest', () => {
+    expect(activeSignInMethods([{ authType: 3, status: 0 }])).toEqual([
+      'guest',
+    ]);
+  });
+
+  it('linking disables guest; unlinked rows and Facebook are left out', () => {
+    expect(
+      activeSignInMethods([
+        { authType: 3, status: 1 },
+        { authType: 2, status: 0 },
+        { authType: 0, status: 0 },
+        { authType: 1, status: 0 },
+        { authType: 0, status: 2 },
+      ]),
+    ).toEqual(['google', 'apple']);
+  });
+
+  it('GET /settings carries the methods', async () => {
+    const { service } = setup({ id: 'gs1' }, null, [
+      { authType: 0, status: 0 },
+      { authType: 3, status: 1 },
+    ]);
+    const { data } = await service.get('u1');
+    expect(data.account).toEqual({ sign_in_methods: ['google'] });
   });
 });
 
