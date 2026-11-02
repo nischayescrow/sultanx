@@ -10,7 +10,7 @@ Backend branch `gdd-build`. Rules: Room System R2/R4–R26/R33/R34, Friend Syste
 
 | Route | What |
 |---|---|
-| `GET /custom-rooms?mode=<mode>` | ROOM-01 list. `mode` = `drift_duel` · `elimination` · `drift_club` (other modes → 400; their tabs stay Locked). Poll every `refresh_s` (5 s) while open. |
+| `GET /custom-rooms?mode=<mode>` | ROOM-01 list. `mode` = `all` (the All tab, default: every live mode in one list, each row with its own `mode`; see `mf9-drift-club-rooms-client-changes.md` §4a) · `drift_duel` · `elimination` · `drift_club` (other modes → 400; their tabs stay Locked). Poll every `refresh_s` (5 s) while open. |
 | `POST /custom-rooms` | ROOM-02 create. Body `{ "mode", "visibility": "public"\|"private", "password"?: "4–8 chars" }`. 201 → `RoomView`. |
 | `GET /custom-rooms/mine` | The Captain's active room (`RoomView`) or `null`: 'Return to my room', app restart. |
 | `GET /custom-rooms/:id` | ROOM-06 lobby. **Poll every 5 s while in the lobby, and every 10 s inside a Drift Club room**: the read is the presence heartbeat. A player silent for 30 s is dropped (slot freed, Host passed). After a timed match the players get 2 min (post-match) before the rule applies again. |

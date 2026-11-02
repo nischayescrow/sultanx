@@ -13,6 +13,11 @@ export const ROOM_MODES = [
 ] as const;
 export type RoomMode = (typeof ROOM_MODES)[number];
 
+/** ROOM-01 tabs (Room System #13): one mode, or `all` (every live mode in one list). */
+export const ROOM_LIST_ALL = 'all';
+export const ROOM_LIST_MODES = [ROOM_LIST_ALL, ...ROOM_MODES] as const;
+export type RoomListMode = (typeof ROOM_LIST_MODES)[number];
+
 export const ROOM_VISIBILITIES = ['public', 'private'] as const;
 export type RoomVisibility = (typeof ROOM_VISIBILITIES)[number];
 
@@ -87,7 +92,7 @@ export const ROOM_ERRORS = {
   PLAYER_NOT_FOUND: 'PLAYER_NOT_FOUND',
 } as const;
 
-/** ROOM-01 row (R12): Room ID · players · Host; private rooms lock Join. */
+/** ROOM-01 row (R12): Room ID · Mode · players · Host; private rooms lock Join. */
 export interface RoomListRow {
   room_id: string;
   mode: RoomMode;
@@ -103,7 +108,8 @@ export interface RoomListRow {
 }
 
 export interface RoomListView {
-  mode: RoomMode;
+  /** The requested tab; on `all` each row carries its own mode. */
+  mode: RoomListMode;
   rooms: RoomListRow[];
   /** The Captain's own active room (create/join refuse while it exists). */
   my_room_id: string | null;
