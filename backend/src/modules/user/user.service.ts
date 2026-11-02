@@ -74,6 +74,7 @@ import { randomInt } from 'node:crypto';
 import { userSearchPaging } from './user-search-paging';
 import { InboxService } from '../inbox/inbox.service';
 import { NotifService } from '../notif/notif.service';
+import { AccountPurgeService } from '../settings/account-data/account-purge.service';
 
 /** Named purge steps for resume-on-retry account deletion. */
 export const USER_PURGE_STEPS = [
@@ -96,6 +97,8 @@ export const USER_PURGE_STEPS = [
   'game-setting',
   'inbox',
   'notif',
+  'account-state',
+  'account-records',
   'user-auth-provider',
   'user',
   'redis-cache',
@@ -171,6 +174,7 @@ export class UserService {
     private readonly inboxService: InboxService,
     @Inject(forwardRef(() => NotifService))
     private readonly notifService: NotifService,
+    private readonly accountPurge: AccountPurgeService,
   ) {}
 
   /** Normalizes mongoose docs to plain objects for Redis JSON storage. */
@@ -1527,6 +1531,16 @@ export class UserService {
         id: 'notif',
         run: () => this.notifService.deleteByUserId(user_id),
       },
+      {
+        // M12 / G03: popups, boosts, bests, queue, claims, progress logs, exports.
+        id: 'account-state',
+        run: () => this.accountPurge.purgeState(user_id),
+      },
+      {
+        // Ledgers, telemetry, reports, name history: per OI-019 config.
+        id: 'account-records',
+        run: () => this.accountPurge.purgeRecords(user_id),
+      },
     ];
 
     const remainingChildren = childSteps.filter((s) => !done.has(s.id));
@@ -1577,7 +1591,10 @@ export class UserService {
       },
       {
         id: 'redis-cache',
-        run: () => this.deleteUserCaches(user_id),
+        run: async () => {
+          await this.deleteUserCaches(user_id);
+          await this.accountPurge.sweepRedis(user_id);
+        },
       },
     ];
 

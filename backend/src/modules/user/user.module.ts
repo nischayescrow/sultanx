@@ -38,6 +38,7 @@ import { AdminGuard } from '@/common/guards/admin.guard';
 import { MissionModule } from '../mission/mission.module';
 import { MissionProgressModule } from '../mission-progress/mission-progress.module';
 import { InboxModule } from '../inbox/inbox.module';
+import { AccountDataModule } from '../settings/account-data/account-data.module';
 import { NotifModule } from '../notif/notif.module';
 import { PlayerBlockModule } from '../player-block/player-block.module';
 
@@ -71,6 +72,7 @@ import { PlayerBlockModule } from '../player-block/player-block.module';
     forwardRef(() => AuthModule),
     forwardRef(() => MissionModule),
     forwardRef(() => InboxModule),
+    AccountDataModule,
     forwardRef(() => NotifModule),
     MissionProgressModule,
     PlayerBlockModule,
