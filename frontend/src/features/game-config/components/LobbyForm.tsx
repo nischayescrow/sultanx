@@ -30,6 +30,13 @@ type AnyMode = Partial<{
   new_player_pool_matches: number;
 }> & { when_off: "hidden" | "locked"; message: LocalizedText | null; opens_at?: string | null };
 
+/**
+ * Shortest Drift Club room (minutes). The game takes no new Captains in the
+ * last 5 min and no challenge in the last 3 min (Drift Club #61–62), so a
+ * shorter room is dead on arrival. DriftGame itself still accepts 1.
+ */
+const CLUB_ROOM_MIN = 6;
+
 /** ISO instant <-> the UTC `datetime-local` value (minutes). */
 const toInput = (iso?: string | null) => (iso ? iso.slice(0, 16) : "");
 /** undefined when Date can't hold the value (e.g. a 5-digit year), so the edit is ignored. */
@@ -165,9 +172,13 @@ const LobbyForm = ({ value, onChange, disabled }: ConfigFormProps<LobbyConfig>) 
             disabled={disabled} onChange={(next) => setClub({ challenge_s: next ?? 60 })} />
           <NumberField label="Free roam between (s)" min={0} max={1800} value={value.club.roam_s}
             disabled={disabled} onChange={(next) => setClub({ roam_s: next ?? 120 })} />
-          <NumberField label="Room length (min)" min={1} max={240} value={value.club.room_min ?? 60}
-            disabled={disabled} helper="Auto rooms from creation, Custom rooms from Start"
-            onChange={(next) => setClub({ room_min: next ?? 60 })} />
+          {/* Empty or below the floor settles to CLUB_ROOM_MIN on blur, so typing "10" isn't cut short. */}
+          <NumberField label="Room length (min)" min={CLUB_ROOM_MIN} max={240} value={value.club.room_min ?? 60}
+            disabled={disabled} helper={`${CLUB_ROOM_MIN}–240 · Auto rooms from creation, Custom rooms from Start`}
+            onChange={(next) => setClub({ room_min: next ?? CLUB_ROOM_MIN })}
+            onBlur={() => {
+              if ((value.club.room_min ?? 60) < CLUB_ROOM_MIN) setClub({ room_min: CLUB_ROOM_MIN });
+            }} />
           <NumberField label="Max shards" nullable min={1} max={10000} value={value.club.max_shards}
             disabled={disabled} helper="Empty = no limit"
             onChange={(next) => setClub({ max_shards: next })} />
