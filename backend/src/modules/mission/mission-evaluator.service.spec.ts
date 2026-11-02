@@ -11,6 +11,7 @@ import {
   MissionMode,
   MissionTaskType,
   MissionType,
+  resolveMissionModeFromMatch,
 } from './types/mission.type';
 
 describe('MissionEvaluatorService', () => {
@@ -454,6 +455,49 @@ describe('MissionEvaluatorService', () => {
     expect(trxnService.completeMission).toHaveBeenCalled();
     expect(res.missionPopUp).toHaveLength(1);
     expect(res.missionPopUp[0].missionId).toBe(202);
+  });
+
+  it('Custom Rooms give no mission credit: roomType 1 / 2 or a private room (Room System R2)', async () => {
+    for (const room of [
+      { roomType: 1 },
+      { roomType: 2 },
+      { roomType: 0, isPrivateRoom: true },
+    ]) {
+      const res = await service.applyForSettledMatch({
+        userId: 'u1',
+        gameModeIdentity: 'FreeToPlay',
+        ...room,
+        position: 1,
+        dnfReason: 0,
+        finishTimeSec: 600,
+        driftScore: 5000,
+        topSpeed: 120,
+        highestSingleDriftScore: 900,
+      });
+      expect(res).toEqual({ missionPopUp: [], changes: [] });
+    }
+    expect(boardService.syncActiveWindow).not.toHaveBeenCalled();
+    expect(progressService.updateProgressItemStatus).not.toHaveBeenCalled();
+    expect(trxnService.completeMission).not.toHaveBeenCalled();
+    expect(trxnService.claimReward).not.toHaveBeenCalled();
+  });
+
+  it('resolveMissionModeFromMatch: Custom Rooms resolve to no mode; online rooms and Training keep theirs', () => {
+    expect(resolveMissionModeFromMatch('FreeToPlay', 0)).toBe(
+      MissionMode.DRIFT_CLUB,
+    );
+    expect(resolveMissionModeFromMatch('DriftDual', 0, false)).toBe(
+      MissionMode.DRIFT_DUEL,
+    );
+    expect(resolveMissionModeFromMatch('Eliminate', null)).toBe(
+      MissionMode.ELIMINATION,
+    );
+    expect(resolveMissionModeFromMatch('FreeToPlay', 3)).toBe(
+      MissionMode.TRAINING,
+    );
+    expect(resolveMissionModeFromMatch('FreeToPlay', 1)).toBeNull();
+    expect(resolveMissionModeFromMatch('DriftDual', 2)).toBeNull();
+    expect(resolveMissionModeFromMatch('Eliminate', 0, true)).toBeNull();
   });
 
   it('skips unknown modes', async () => {

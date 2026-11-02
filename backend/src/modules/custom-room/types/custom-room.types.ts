@@ -130,7 +130,10 @@ export interface RoomInviteRow {
 export interface ClubChallengeView {
   /** CH-01 / CH-02 (DC Challenges sheet). */
   challenge_id: string;
-  /** The 10 s LIVE CHALLENGE invite opens (Drift Club #16); = started_at − 10 s. */
+  /**
+   * The 10 s LIVE CHALLENGE invite opens (Drift Club #16): the Host's Start
+   * + 2 s delivery lead (CLUB_INVITE_LEAD_MS); = started_at − 10 s.
+   */
   invite_at: number;
   started_at: number;
   ends_at: number;
@@ -174,7 +177,23 @@ export interface RoomView {
   /** Admin message when Lobby Config closed the room (LC-R6). */
   message: string | null;
   rev: number;
+  /** ms; stamped right before the answer (client clock skew). */
   server_time: number;
+}
+
+/** `custom-room:update` nudge to a room's players; they re-read the room. */
+export interface RoomUpdateEvent {
+  room_id: string;
+  rev: number;
+  /** What changed: joined, start, live, lobby, left, kicked, host, club_challenge, … */
+  event: string;
+  /** User id of the player who caused it, if any. */
+  actor: string | null;
+  /**
+   * `club_challenge` only: the new `club.challenge` (same shape as the room
+   * view), so members show the invite card before their re-read lands.
+   */
+  challenge?: ClubChallengeView;
 }
 
 /** A friend waiting in a public room (Friend R31; SOC-09 Join, Mini-Card). */
@@ -204,5 +223,7 @@ export interface RoomInviteEvent {
     /** Drift Club after Start: room end, ms (ROOM-05c time left); else null. */
     room_ends_at: number | null;
     sender: FriendCard;
+    /** ms at send: the invitee's clock skew for the 2 min timer (no room read yet). */
+    server_time: number;
   };
 }

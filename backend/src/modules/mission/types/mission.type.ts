@@ -73,14 +73,24 @@ export function catalogModeMatches(
 
 export const MISSION_FTUE_MATCH_UNLOCK = 10;
 
-/** Resolve catalog mode from settle identity + roomType (Training = roomType 3). */
+/**
+ * Resolve catalog mode from settle identity + roomType (Training = roomType 3).
+ * Custom Rooms resolve to null: zero progression of any kind, missions
+ * included (Room System R2, Drift Club #14).
+ */
 export function resolveMissionModeFromMatch(
   gameModeIdentity: string | null | undefined,
   roomType: number | null | undefined,
+  isPrivateRoom?: boolean | null,
 ): MissionMode | null {
   // RoomType.TRAINING = 3
   if (roomType === 3) {
     return MissionMode.TRAINING;
+  }
+  // RoomType.CREATED_ROOM = 1 / JOINED_ROOM = 2 (public or private Custom
+  // Room); a private room flag on any other row counts as one too.
+  if (roomType === 1 || roomType === 2 || isPrivateRoom === true) {
+    return null;
   }
   if (gameModeIdentity === 'DriftDual') {
     return MissionMode.DRIFT_DUEL;
