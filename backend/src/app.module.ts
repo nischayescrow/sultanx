@@ -85,6 +85,7 @@ import { MatchmakingModule } from './modules/matchmaking/matchmaking.module';
 import { CustomRoomModule } from './modules/custom-room/custom-room.module';
 import { InboxModule } from './modules/inbox/inbox.module';
 import { NotifModule } from './modules/notif/notif.module';
+import { SettingsModule } from './modules/settings/settings.module';
 
 @Module({
   imports: [
@@ -224,6 +225,7 @@ import { NotifModule } from './modules/notif/notif.module';
     CustomRoomModule,
     InboxModule,
     NotifModule,
+    SettingsModule,
   ],
   controllers: [AppController],
   providers: [

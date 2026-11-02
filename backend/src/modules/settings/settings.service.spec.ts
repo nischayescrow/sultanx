@@ -1,0 +1,111 @@
+import { NotFoundException } from '@nestjs/common';
+import { SettingsService } from './settings.service';
+import {
+  DefaultGameSetting,
+  DriftButtonSide,
+  GameControlType,
+} from '../game-setting/schemas/game-setting.schema';
+import { effectiveViewerListFlag } from './types/settings.types';
+import { ACCOUNT_PRIVACY_DEFAULTS } from '../config/keys/account-privacy.schema';
+
+function setup(
+  doc: Record<string, unknown> | null,
+  viewerDefault: boolean | null = null,
+) {
+  let stored = doc;
+  const gameSettings = {
+    findByUserId: jest.fn(async () => {
+      if (!stored) throw new NotFoundException();
+      return { data: stored };
+    }),
+    create: jest.fn(async () => {
+      stored = { id: 'gs1', ...DefaultGameSetting };
+    }),
+    updateById: jest.fn(async () => ({ status: true })),
+  };
+  const config = {
+    get: jest.fn(async () => ({
+      ...ACCOUNT_PRIVACY_DEFAULTS,
+      viewer_list_default: viewerDefault,
+    })),
+  };
+  const service = new SettingsService(gameSettings as never, config as never);
+  return { service, gameSettings };
+}
+
+describe('SettingsService (SET-04, SET-05, SET-12)', () => {
+  it('a doc from before M12 reads with the Settings Defaults for missing fields', async () => {
+    const { service } = setup({
+      id: 'gs1',
+      sound: { master: 50, music: 50, sfx: 50, engine: 50 },
+      controls: { gameControlType: GameControlType.STEERING_WHEEL },
+    });
+    const { data } = await service.get('u1');
+    expect(data.audio).toEqual({ master: 50, music: 50, sfx: 50, voice: 85 });
+    expect(data.controls).toEqual({
+      steering: 'steering_wheel',
+      drift_button: null,
+      sensitivity: null,
+    });
+    expect(data.privacy).toEqual({
+      appear_in_viewer_lists: null,
+      source: 'undecided',
+    });
+  });
+
+  it('no settings doc yet → creates the default doc first', async () => {
+    const { service, gameSettings } = setup(null);
+    const { data } = await service.get('u1');
+    expect(gameSettings.create).toHaveBeenCalledWith('u1', DefaultGameSetting);
+    expect(data.audio).toEqual({ master: 100, music: 75, sfx: 90, voice: 85 });
+    expect(data.controls.steering).toBe('tap_buttons');
+  });
+
+  it('PATCH maps the GDD shape onto the game-setting doc', async () => {
+    const { service, gameSettings } = setup({ id: 'gs1' });
+    await service.update('u1', {
+      audio: { voice: 40 },
+      controls: {
+        steering: 'steering_wheel',
+        drift_button: 'left',
+        sensitivity: 7,
+      },
+      privacy: { appear_in_viewer_lists: false },
+    });
+    expect(gameSettings.updateById).toHaveBeenCalledWith('gs1', 'u1', {
+      sound: { voice: 40 },
+      controls: {
+        gameControlType: GameControlType.STEERING_WHEEL,
+        driftButtonSide: DriftButtonSide.LEFT,
+        steeringSensitivity: 7,
+      },
+      privacy: { appearInViewerLists: false },
+    });
+  });
+
+  it('an empty PATCH writes nothing', async () => {
+    const { service, gameSettings } = setup({ id: 'gs1' });
+    await service.update('u1', {});
+    expect(gameSettings.updateById).not.toHaveBeenCalled();
+  });
+
+  it('config default applies until the Captain picks (OI-020)', async () => {
+    const { service } = setup({ id: 'gs1' }, true);
+    const { data } = await service.get('u1');
+    expect(data.privacy).toEqual({
+      appear_in_viewer_lists: true,
+      source: 'config_default',
+    });
+  });
+});
+
+describe('effectiveViewerListFlag (Profile Rule 17)', () => {
+  it.each([
+    [false, true, { value: false, source: 'captain' }],
+    [true, null, { value: true, source: 'captain' }],
+    [null, false, { value: false, source: 'config_default' }],
+    [undefined, null, { value: null, source: 'undecided' }],
+  ])('stored %p, default %p', (stored, def, expected) => {
+    expect(effectiveViewerListFlag(stored, def)).toEqual(expected);
+  });
+});
