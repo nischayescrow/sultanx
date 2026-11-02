@@ -1,6 +1,6 @@
 /**
  * Account deletion purge flow:
- * 1) Successful end-to-end wipe
+ * 1) Successful end-to-end wipe (incl. play sessions and daily cap counters)
  * 2) Artificial mid-purge failure → resume remaining steps on retry
  *
  * Run: npx jest --config ./test/jest-e2e.json --runInBand --testPathPatterns=user-account-delete
@@ -89,6 +89,28 @@ describe('User account delete purge (e2e)', () => {
     let reqDoc = await findDeleteReq(guest.mongoId);
     expect(reqDoc?.status).toBe(DeleteAccReqStatus.PENDING);
 
+    // Per-user state the `play-sessions` / `daily-counters` steps remove.
+    const userOid = new Types.ObjectId(guest.mongoId);
+    const now = new Date();
+    await h.connection.collection('play_sessions').insertOne({
+      _id: `e2e-purge-${guest.mongoId}`,
+      userId: userOid,
+      open: false,
+      openReason: 'cold_start',
+      startedAt: now,
+      lastSeenAt: now,
+      closedAt: now,
+      closeReason: 'cold_start',
+    });
+    await h.connection.collection('daily_counters').insertOne({
+      key: 'e2e_purge',
+      userId: userOid,
+      dayKey: '2026-11-02',
+      count: 1,
+      createdAt: now,
+      updatedAt: now,
+    });
+
     await makeDeleteDue(guest.mongoId);
     await userTask.processPendingAccDeletions();
 
@@ -108,6 +130,17 @@ describe('User account delete purge (e2e)', () => {
 
     const session = await h.redis.hgetall(`sessions:${guest.mongoId}`);
     expect(!session || Object.keys(session).length === 0).toBe(true);
+
+    expect(
+      await h.connection
+        .collection('play_sessions')
+        .countDocuments({ userId: userOid }),
+    ).toBe(0);
+    expect(
+      await h.connection
+        .collection('daily_counters')
+        .countDocuments({ userId: userOid }),
+    ).toBe(0);
   }, 120000);
 
   it('mid-break: artificial step failure keeps DELETING; retry finishes remaining', async () => {

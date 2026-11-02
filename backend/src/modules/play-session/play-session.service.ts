@@ -80,6 +80,11 @@ export class PlaySessionService {
     return idleFor < PLAY_SESSION_IDLE_MS ? session._id : null;
   }
 
+  /** Account purge (`play-sessions` step). */
+  deleteByUserId(userId: string): Promise<{ deletedCount: number }> {
+    return this.repo.deleteByUserId(userId);
+  }
+
   private activeSince(at: Date): Date {
     return new Date(at.getTime() - PLAY_SESSION_IDLE_MS);
   }

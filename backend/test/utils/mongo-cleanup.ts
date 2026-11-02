@@ -28,6 +28,8 @@ const USER_ID_COLLECTIONS = [
   'daily_reward_claims',
   'lxp_boosts',
   'reward_grants',
+  'play_sessions',
+  'daily_counters',
 ] as const;
 
 /** Friend requests may store either party as sender/receiver. */

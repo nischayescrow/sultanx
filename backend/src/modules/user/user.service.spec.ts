@@ -1,6 +1,6 @@
 import { AuthType } from '../user-auth-provider/schemas/user-auth-provider.schema';
 import { Test, TestingModule } from '@nestjs/testing';
-import { UserService } from './user.service';
+import { USER_PURGE_STEPS, UserService } from './user.service';
 import { UserRepository } from './repositories/user.repository';
 import { UserNameHistoryRepository } from './repositories/user-name-history.repository';
 import { GameSettingService } from '../game-setting/game-setting.service';
@@ -32,6 +32,8 @@ import { MissionBoardService } from '../mission/mission-board.service';
 import { MissionProgressService } from '../mission-progress/mission-progress.service';
 import { InboxService } from '../inbox/inbox.service';
 import { NotifService } from '../notif/notif.service';
+import { PlaySessionService } from '../play-session/play-session.service';
+import { WalletService } from '../wallet/wallet.service';
 
 describe('UserService', () => {
   let service: UserService;
@@ -73,6 +75,8 @@ describe('UserService', () => {
         { provide: MissionProgressService, useValue: stub },
         { provide: InboxService, useValue: stub },
         { provide: NotifService, useValue: stub },
+        { provide: PlaySessionService, useValue: stub },
+        { provide: WalletService, useValue: stub },
       ],
     }).compile();
 
@@ -155,6 +159,119 @@ describe('UserService', () => {
         },
       });
       expect(redis.set).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('account purge (deleteUserAllData)', () => {
+    const USER_ID = '65f000000000000000000002';
+    const ok = () => jest.fn().mockResolvedValue({ deletedCount: 1 });
+    let deps: Record<string, Record<string, jest.Mock>>;
+
+    beforeEach(() => {
+      deps = {
+        achmtProgressService: { deleteByUserId: ok() },
+        feedbackService: { deleteByUserId: ok() },
+        friendReqService: { deleteByUserId: ok() },
+        gameOpenService: { deleteByUserId: ok() },
+        leaderBoardService: { deleteByUserId: ok() },
+        levelProgressService: { deleteByUserId: ok() },
+        matchPlayerDataService: { deleteByUserId: ok() },
+        rankProgressService: { deleteByUserId: ok() },
+        playerRankStateService: { deleteByUserId: ok() },
+        recentPlayerService: { deleteByUserId: ok() },
+        playerBlockService: { deleteByUserId: ok() },
+        rewardProgressService: { deleteByUserId: ok() },
+        missionProgressService: { deleteByUserId: ok() },
+        gameDataTrxnService: { deleteByUserId: ok() },
+        playerInvService: { deleteByUserId: ok() },
+        carConfigService: { deleteByUserId: ok() },
+        gameSettingService: { deleteByUserId: ok() },
+        inboxService: { deleteByUserId: ok() },
+        notifService: { deleteByUserId: ok() },
+        playSessionService: { deleteByUserId: ok() },
+        walletService: { deleteDailyCountersByUserId: ok() },
+        userAuthProviderService: { deleteByUserId: ok() },
+        userRepo: { delete: ok() },
+        redisService: {
+          del: jest.fn().mockResolvedValue(1),
+          delLangKeys: jest.fn().mockResolvedValue(undefined),
+        },
+      };
+      Object.assign(service as unknown as Record<string, unknown>, deps);
+    });
+
+    it('runs every step, the new ones included', async () => {
+      const res = await service.deleteUserAllData(USER_ID);
+
+      expect(res.done).toBe(true);
+      expect([...res.completedSteps].sort()).toEqual(
+        [...USER_PURGE_STEPS].sort(),
+      );
+    });
+
+    it('play-sessions: deletes the Captain sessions; a failure keeps the user row for the retry', async () => {
+      const fail = new Error('play_sessions down');
+      deps.playSessionService.deleteByUserId.mockRejectedValueOnce(fail);
+
+      const first = await service.deleteUserAllData(USER_ID);
+
+      expect(deps.playSessionService.deleteByUserId).toHaveBeenCalledWith(
+        USER_ID,
+      );
+      expect(first).toMatchObject({
+        done: false,
+        failedStep: 'play-sessions',
+        error: 'play_sessions down',
+      });
+      expect(first.completedSteps).not.toContain('play-sessions');
+      expect(first.completedSteps).toContain('daily-counters');
+      expect(deps.userRepo.delete).not.toHaveBeenCalled();
+
+      jest.clearAllMocks();
+      const retry = await service.deleteUserAllData(
+        USER_ID,
+        first.completedSteps,
+      );
+
+      expect(retry.done).toBe(true);
+      expect(retry.completedSteps).toContain('play-sessions');
+      expect(deps.playSessionService.deleteByUserId).toHaveBeenCalledTimes(1);
+      expect(
+        deps.walletService.deleteDailyCountersByUserId,
+      ).not.toHaveBeenCalled();
+      expect(deps.userRepo.delete).toHaveBeenCalledWith(USER_ID);
+    });
+
+    it('daily-counters: deletes the Captain counters; a failure keeps the user row for the retry', async () => {
+      deps.walletService.deleteDailyCountersByUserId.mockRejectedValueOnce(
+        new Error('daily_counters down'),
+      );
+
+      const first = await service.deleteUserAllData(USER_ID);
+
+      expect(
+        deps.walletService.deleteDailyCountersByUserId,
+      ).toHaveBeenCalledWith(USER_ID);
+      expect(first).toMatchObject({
+        done: false,
+        failedStep: 'daily-counters',
+      });
+      expect(first.completedSteps).toContain('play-sessions');
+      expect(deps.userRepo.delete).not.toHaveBeenCalled();
+
+      jest.clearAllMocks();
+      const retry = await service.deleteUserAllData(
+        USER_ID,
+        first.completedSteps,
+      );
+
+      expect(retry.done).toBe(true);
+      expect(retry.completedSteps).toContain('daily-counters');
+      expect(
+        deps.walletService.deleteDailyCountersByUserId,
+      ).toHaveBeenCalledTimes(1);
+      expect(deps.playSessionService.deleteByUserId).not.toHaveBeenCalled();
+      expect(deps.userRepo.delete).toHaveBeenCalledWith(USER_ID);
     });
   });
 });
