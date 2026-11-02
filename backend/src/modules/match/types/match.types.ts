@@ -271,6 +271,8 @@ export interface MatchProgressView {
   /** Missions whose progress this match changed (PST-09). */
   missions: {
     mission_id: number;
+    /** daily | weekly (PST-09 tag pill). */
+    cadence: 'daily' | 'weekly';
     task: string;
     text: string;
     before: number;

@@ -702,7 +702,10 @@ export class ClubService {
    *   key is theirs when they join. Cars and holders go by Player ID. A Car Grab spawn car starts open (#22).
    * - Enter: the driver seat of a car whose key the Captain holds, or of an
    *   open car (claiming it opens the car they held before); two Captains at
-   *   once: the first the server receives wins. A passenger door changes no key.
+   *   once: the first the server receives wins.
+   * - Ride (#39–47): `passenger: true` takes the passenger seat of a car that
+   *   has a driver (one per car); no key changes hands, the driver cannot
+   *   refuse, and a driver who exits leaves the passenger in the car.
    * - Lock / Unlock (#25, #36): the key holder closes or opens the held car;
    *   Unlock gives the key up (anyone may claim the car), Lock claims an open car.
    * - Exit: always confirmed; it frees the driver seat. Entering another car
@@ -757,25 +760,49 @@ export class ClubService {
         cur[`c:${dto.car}`] = me;
         cur[`k:${me}`] = dto.car;
       };
+      // One seat per Captain: a seat left without an Exit call frees.
+      const freeSeats = (): void => {
+        for (const field of Object.keys(cur)) {
+          const kind = field.slice(0, 2);
+          if ((kind === 'd:' || kind === 'p:') && cur[field] === me)
+            delete cur[field];
+        }
+      };
       switch (dto.action) {
         case 'enter':
+          if (dto.passenger) {
+            // Ride (#39–40): a car with a driver, one passenger; locks and
+            // keys do not apply and the driver cannot refuse.
+            if (!driver || driver === me)
+              this.carRefused(
+                CLUB_ERRORS.NO_DRIVER,
+                'Nobody is driving this car',
+              );
+            const seated = cur[`p:${dto.car}`] ?? '';
+            if (seated && seated !== me)
+              this.carRefused(
+                CLUB_ERRORS.SEAT_TAKEN,
+                'The passenger seat is taken',
+              );
+            freeSeats();
+            cur[`p:${dto.car}`] = me;
+            break;
+          }
           if (driver && driver !== me)
             this.carRefused(
               CLUB_ERRORS.CAR_TAKEN,
               'Someone is driving this car',
             );
-          if (dto.passenger) break;
           if (holder === OPEN) claim();
           else if (holder !== me)
             this.carRefused(CLUB_ERRORS.CAR_LOCKED, 'This car is locked');
-          // One seat per Captain: a seat left without an Exit call frees.
-          for (const field of Object.keys(cur)) {
-            if (field.startsWith('d:') && cur[field] === me) delete cur[field];
-          }
+          freeSeats();
           cur[`d:${dto.car}`] = me;
           break;
         case 'exit':
+          // A driver who exits leaves the passenger in the car (#45).
           if (driver === me) delete cur[`d:${dto.car}`];
+          if (cur[`p:${dto.car}`] === me) delete cur[`p:${dto.car}`];
           break;
         case 'lock':
           if (holder === OPEN) {
@@ -815,6 +842,7 @@ export class ClubService {
         action: dto.action,
         holder: after === OPEN ? '' : after,
         driver: cur[`d:${dto.car}`] ?? '',
+        passenger: cur[`p:${dto.car}`] ?? '',
         released,
       };
     } finally {

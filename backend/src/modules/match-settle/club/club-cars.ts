@@ -4,6 +4,7 @@
  *   `home:<playerId>` defaults to its owner, a spawn car `grab:<slot>` to open;
  * - `k:<playerId>` the one car whose key the Captain holds (#24);
  * - `d:<car>` the Captain in the driver seat;
+ * - `p:<car>` the Captain in the passenger seat (one per car, #39);
  * - `v:<playerId>` the ticket (visit) the Captain's entries belong to.
  */
 export type CarFields = Record<string, string>;
@@ -38,7 +39,7 @@ export function pruneCars(
     if (kind === 'c:') {
       if (goneCar(id)) continue;
       out[field] = value !== OPEN && gone(value) ? OPEN : value;
-    } else if (kind === 'd:') {
+    } else if (kind === 'd:' || kind === 'p:') {
       if (!goneCar(id) && !gone(value)) out[field] = value;
     } else if (kind === 'k:') {
       if (!gone(id)) out[field] = value;
