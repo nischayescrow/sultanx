@@ -62,6 +62,10 @@ import {
   CALENDAR_WINDOWS_DEFAULTS,
   calendarWindowsSchema,
 } from './calendar-windows.schema';
+import {
+  ACCOUNT_PRIVACY_DEFAULTS,
+  accountPrivacySchema,
+} from './account-privacy.schema';
 
 export interface ConfigKeyDef<S extends z.ZodType = z.ZodType> {
   schema: S;
@@ -285,6 +289,14 @@ export const CONFIG_REGISTRY = {
     reasonRequired: true,
     description:
       'Shared live-ops calendar: Ramadan dates + SG-14 geos and freeze windows (Notifications, A/B Testing, Live Ops; M07)',
+  }),
+  account_privacy: defineKey({
+    schema: accountPrivacySchema,
+    defaults: ACCOUNT_PRIVACY_DEFAULTS,
+    editors: [],
+    reasonRequired: true,
+    description:
+      'Legal open items: deletion anonymise/purge (OI-019) and profile-viewer default (OI-020); null = undecided (M12)',
   }),
 } as const;
 
