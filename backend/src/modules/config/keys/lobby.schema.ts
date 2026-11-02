@@ -131,6 +131,12 @@ export const lobbySchema = z
       roam_s: z.number().int().min(0).max(1_800),
       /** Max concurrent public shards; null = no limit set. */
       max_shards: z.number().int().min(1).max(10_000).nullable(),
+      /**
+       * Drift Club #59 / LC-R1: room length in minutes (default 60); Auto
+       * rooms from creation, Custom rooms from Start. Versions stored before
+       * MF9 read as 60.
+       */
+      room_min: z.number().int().min(1).max(240).default(60),
     }),
   })
   .superRefine((value, ctx) => forbidLobbyKeys(value, ctx, []));
@@ -205,5 +211,11 @@ export const LOBBY_DEFAULTS: LobbyConfig = {
       ...off,
     },
   },
-  club: { room_size: 8, challenge_s: 60, roam_s: 120, max_shards: null },
+  club: {
+    room_size: 8,
+    challenge_s: 60,
+    roam_s: 120,
+    max_shards: null,
+    room_min: 60,
+  },
 };

@@ -31,6 +31,8 @@ export const ROOM_CLOSE_REASONS = [
   'last_left',
   /** Lobby Config switched the mode's Custom Rooms off (LC-R6, R32). */
   'mode_off',
+  /** Drift Club #63: the room time ran out (ROOM-01c). */
+  'time_ended',
 ] as const;
 export type RoomCloseReason = (typeof ROOM_CLOSE_REASONS)[number];
 
@@ -49,6 +51,10 @@ export const ROOM_ERRORS = {
   ROOM_FULL: 'ROOM_FULL',
   /** R26: no late join after Start in timed modes. */
   ROOM_STARTED: 'ROOM_STARTED',
+  /** Drift Club #61 / R26: no join, invite or friend Join in the last 5 min. */
+  ROOM_ENDING: 'ROOM_ENDING',
+  /** Drift Club #62: no Host start in the last 3 min (HUD-15b ROOM ENDS SOON). */
+  ROOM_ENDS_SOON: 'ROOM_ENDS_SOON',
   PASSWORD_REQUIRED: 'PASSWORD_REQUIRED',
   WRONG_PASSWORD: 'WRONG_PASSWORD',
   /** R18: 5 wrong passwords → 60 s. */
@@ -92,6 +98,8 @@ export interface RoomListRow {
   /** Drift Club rooms keep their list row while live (R26 late join). */
   state: RoomState;
   created_at: string;
+  /** Drift Club after Start: room end, ms (ROOM-01b TIME LEFT); null otherwise. */
+  ends_at: number | null;
 }
 
 export interface RoomListView {
@@ -122,6 +130,8 @@ export interface RoomInviteRow {
 export interface ClubChallengeView {
   /** CH-01 / CH-02 (DC Challenges sheet). */
   challenge_id: string;
+  /** The 10 s LIVE CHALLENGE invite opens (Drift Club #16); = started_at − 10 s. */
+  invite_at: number;
   started_at: number;
   ends_at: number;
   /** Host may start the next one from here (Drift Club R16: 60 s cooldown). */
@@ -153,7 +163,13 @@ export interface RoomView {
   invites: RoomInviteRow[];
   /** ROOM-10: spectator slots (filled by G08). */
   spectators: { count: number; cap: number };
-  club: { challenge: ClubChallengeView | null } | null;
+  club: {
+    challenge: ClubChallengeView | null;
+    /** Room length, s (ROOM-06i ROOM TIME chip, ROOM-02c note; Drift Club #59). */
+    room_s: number;
+    /** Room end, ms, once started (ROOM ENDS IN chip); null in the lobby. */
+    ends_at: number | null;
+  } | null;
   closed_reason: RoomCloseReason | null;
   /** Admin message when Lobby Config closed the room (LC-R6). */
   message: string | null;
@@ -169,6 +185,8 @@ export interface FriendRoomRow {
   players: number;
   capacity: number;
   state: RoomState;
+  /** Drift Club after Start: room end, ms (friend Join shows time left). */
+  ends_at: number | null;
 }
 
 /** `room:invite:received` body (shape of the legacy event + G05 fields). */
@@ -183,6 +201,8 @@ export interface RoomInviteEvent {
     players: number;
     has_password: boolean;
     expires_at: string;
+    /** Drift Club after Start: room end, ms (ROOM-05c time left); else null. */
+    room_ends_at: number | null;
     sender: FriendCard;
   };
 }

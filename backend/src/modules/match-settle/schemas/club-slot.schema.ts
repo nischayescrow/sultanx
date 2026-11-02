@@ -89,6 +89,17 @@ export class ClubSlot {
   @Prop({ type: [String], default: [] })
   entrants: string[];
 
+  /**
+   * Drift Club #15–17 (MF9): user ids who tapped ACCEPT on the 10 s LIVE
+   * CHALLENGE invite. Only they take part; absent on rows before MF9.
+   */
+  @Prop({ type: [String], default: [] })
+  accepted?: string[];
+
+  /** Drift Club #32: accepted Captains who got out of the car (left the challenge, no prize). */
+  @Prop({ type: [String], default: [] })
+  withdrawn?: string[];
+
   @Prop({ type: [SchemaTypes.Mixed], default: [] })
   results: ClubSlotResult[];
 
