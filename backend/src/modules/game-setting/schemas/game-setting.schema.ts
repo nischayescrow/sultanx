@@ -38,6 +38,12 @@ export enum GameControlType {
   STEERING_WHEEL = 1,
 }
 
+/** SET-05 drift button side (left- or right-handed). */
+export enum DriftButtonSide {
+  LEFT = 'left',
+  RIGHT = 'right',
+}
+
 export enum GameQuality {
   LOW = 0,
   MEDIUM = 1,
@@ -172,23 +178,47 @@ export class Controls {
 
   @Prop({ type: DriftTunning })
   driftTunning: DriftTunning;
+
+  /** SET-05; the GDD gives no default, so null until the Captain picks. */
+  @Prop({ type: String, enum: DriftButtonSide, default: null })
+  driftButtonSide: DriftButtonSide | null;
+
+  /** SET-05 steering sensitivity 1-10 (input feel only, never scoring). */
+  @Prop({ type: Number, min: 1, max: 10, default: null })
+  steeringSensitivity: number | null;
 }
 
 @Schema({
   _id: false,
 })
 export class Sound {
-  @Prop({ type: Number, min: 0, max: 100, default: 50 })
+  @Prop({ type: Number, min: 0, max: 100, default: 100 })
   master: number;
 
-  @Prop({ type: Number, min: 0, max: 100, default: 50 })
+  @Prop({ type: Number, min: 0, max: 100, default: 75 })
   music: number;
 
-  @Prop({ type: Number, min: 0, max: 100, default: 50 })
+  @Prop({ type: Number, min: 0, max: 100, default: 90 })
   sfx: number;
 
   @Prop({ type: Number, min: 0, max: 100, default: 50 })
   engine: number;
+
+  /** Voice chat volume (Settings R1). */
+  @Prop({ type: Number, min: 0, max: 100, default: 85 })
+  voice: number;
+}
+
+@Schema({
+  _id: false,
+})
+export class Privacy {
+  /**
+   * SET-12 'Appear in profile viewer lists'. null = never set, so the
+   * `account_privacy.viewer_list_default` config applies (OI-020).
+   */
+  @Prop({ type: Boolean, default: null })
+  appearInViewerLists: boolean | null;
 }
 
 @Schema({
@@ -214,6 +244,9 @@ export class GameSetting extends Document {
 
   @Prop({ type: Sound })
   sound: Sound;
+
+  @Prop({ type: Privacy })
+  privacy?: Privacy;
 
   createdAt?: Date;
   updatedAt?: Date;
@@ -261,10 +294,12 @@ export const DefaultGameSetting: CreateGameSettingDto = {
     vignet: 0,
     fps: 0,
   },
+  // Settings Defaults sheet: Master 100 %, Music 75 %, SFX 90 % (Voice 85 %
+  // comes from the schema default).
   sound: {
-    master: 50,
-    music: 50,
-    sfx: 50,
+    master: 100,
+    music: 75,
+    sfx: 90,
     engine: 50,
   },
 };

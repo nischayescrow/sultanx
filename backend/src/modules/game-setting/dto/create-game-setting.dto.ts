@@ -2,6 +2,7 @@ import {
   IsEnum,
   IsNotEmpty,
   IsNumber,
+  IsOptional,
   Max,
   Min,
   ValidateNested,
@@ -162,6 +163,13 @@ export class SoundSettingDto {
   @Min(0)
   @Max(100)
   engine: number;
+
+  /** Voice chat volume (Settings R1); the schema default is 85. */
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  @Max(100)
+  voice?: number;
 }
 
 export class CreateGameSettingDto {
