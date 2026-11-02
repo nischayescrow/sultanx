@@ -21,6 +21,12 @@ import { Language } from '@/modules/game-setting/schemas/game-setting.schema';
 import { GamemodeService } from '@/modules/gamemode/gamemode.service';
 import type { TicketRequestDto } from '@/modules/match/dto/ticket-request.dto';
 import { MatchService } from '@/modules/match/match.service';
+import {
+  CLUB_INVITE_MS,
+  clubChallengeAllowed,
+  clubClosedToJoin,
+  clubRoomEndsAt,
+} from '@/modules/match/club-room-time';
 import { MatchRepository } from '@/modules/match/repositories/match.repository';
 import { MatchStatus } from '@/modules/match/types/match.types';
 import { PlayerBlockService } from '@/modules/player-block/player-block.service';
@@ -161,6 +167,7 @@ export class CustomRoomService implements OnModuleInit {
     this.matches.setCustomRoomGate({
       assertTicket: (userId, body) => this.assertTicket(userId, body),
       matchLinked: (body, matchId) => this.matchLinked(body, matchId),
+      clubEndsAt: (body) => this.clubEndsAt(body),
     });
   }
 
@@ -174,7 +181,7 @@ export class CustomRoomService implements OnModuleInit {
     const rows = await this.repo.listOpen(mode, isTimed(mode), LIST_LIMIT);
     for (const raw of rows) {
       const room = await this.reconcile(raw, now);
-      if (room && listed(room)) open.push(room);
+      if (room && listed(room, now)) open.push(room);
     }
     const at = (r: RoomRow) => (r.createdAt ?? now).getTime();
     open.sort((a, b) =>
@@ -204,6 +211,7 @@ export class CustomRoomService implements OnModuleInit {
           },
           state: room.state,
           created_at: new Date(at(room)).toISOString(),
+          ends_at: room.clubEndsAt?.getTime() ?? null,
         };
       }),
       my_room_id: mine?.code ?? null,
@@ -250,6 +258,7 @@ export class CustomRoomService implements OnModuleInit {
           matches: 0,
           emptySince: null,
           clubChallenge: null,
+          clubEndsAt: null,
           closedReason: null,
           closedAt: null,
         });
@@ -338,7 +347,8 @@ export class CustomRoomService implements OnModuleInit {
     const want = new Set(friendIds.map(String));
     for (const raw of rooms) {
       const room = await this.reconcile(raw, now);
-      if (!room || room.visibility !== 'public' || !joinable(room)) continue;
+      if (!room || room.visibility !== 'public' || !joinable(room, now))
+        continue;
       const ids = room.members
         .map((m) => String(m.userId))
         .filter((id) => want.has(id));
@@ -353,6 +363,7 @@ export class CustomRoomService implements OnModuleInit {
           players: room.members.length,
           capacity: room.capacity,
           state: room.state,
+          ends_at: room.clubEndsAt?.getTime() ?? null,
         });
       }
     }
@@ -386,7 +397,12 @@ export class CustomRoomService implements OnModuleInit {
           room_id: room.code,
         });
       }
-      if (!joinable(room)) {
+      if (endingSoon(room, now)) {
+        fail(409, ROOM_ERRORS.ROOM_ENDING, 'This room ends soon', {
+          room_id: room.code,
+        });
+      }
+      if (!joinable(room, now)) {
         fail(409, ROOM_ERRORS.ROOM_STARTED, 'This room has started');
       }
       if (room.members.length >= room.capacity) {
@@ -580,12 +596,17 @@ export class CustomRoomService implements OnModuleInit {
       // LC-R5 / MV-R1: no new match in maintenance or with the mode off.
       await this.modeGate.assertCanStart(room.mode, 'custom', lang);
       const timed = isTimed(room.mode);
+      // Drift Club #59: the room time counts from Start (lobby time is not counted).
+      const clubEndsAt = timed
+        ? null
+        : clubRoomEndsAt(now, (await this.config.get('lobby')).club.room_min);
       const updated = await this.repo.casUpdate(room._id, room.rev, {
         $set: {
           state: timed ? 'starting' : 'live',
           startsAt: new Date(now.getTime() + (timed ? COUNTDOWN_MS : 0)),
           fusionSession: `cr-${room.code}-${ulid(now)}`,
           matchId: null,
+          clubEndsAt,
           invites: timed
             ? room.invites.map((i) =>
                 i.state === 'invited'
@@ -640,7 +661,11 @@ export class CustomRoomService implements OnModuleInit {
       const now = this.clock.now();
       const room = await this.requireActive(code);
       this.requireHost(room, userId);
-      if (!joinable(room)) {
+      // Drift Club #61: INVITE greys out in the last 5 min (HUD-13zf).
+      if (endingSoon(room, now)) {
+        fail(409, ROOM_ERRORS.ROOM_ENDING, 'This room ends soon');
+      }
+      if (!joinable(room, now)) {
         fail(409, ROOM_ERRORS.ROOM_STATE, 'The room has started');
       }
       if (room.members.length >= room.capacity) {
@@ -700,6 +725,7 @@ export class CustomRoomService implements OnModuleInit {
             players: room.members.length,
             has_password: room.visibility === 'private',
             expires_at: invite.expiresAt.toISOString(),
+            room_ends_at: room.clubEndsAt?.getTime() ?? null,
             sender,
           },
         };
@@ -800,18 +826,29 @@ export class CustomRoomService implements OnModuleInit {
       if (isTimed(room.mode) || room.state !== 'live') {
         fail(409, ROOM_ERRORS.ROOM_STATE, 'Only in a live Drift Club room');
       }
+      // Drift Club #62: no Host start in the last 3 min (HUD-15b).
+      if (!clubChallengeAllowed(room.clubEndsAt, now)) {
+        fail(409, ROOM_ERRORS.ROOM_ENDS_SOON, 'ROOM ENDS SOON', {
+          ends_at: room.clubEndsAt?.getTime() ?? null,
+        });
+      }
       const prev = room.clubChallenge;
       if (prev && prev.nextAt > now) {
         fail(409, ROOM_ERRORS.CHALLENGE_COOLDOWN, 'Challenge cooldown', {
           next_at: prev.nextAt.getTime(),
         });
       }
-      const endsAt = new Date(now.getTime() + lobby.club.challenge_s * 1000);
+      // Drift Club #16: Start sends the same 10 s invite; the 60 s run after it.
+      const startedAt = new Date(now.getTime() + CLUB_INVITE_MS);
+      const endsAt = new Date(
+        startedAt.getTime() + lobby.club.challenge_s * 1000,
+      );
       const updated = await this.repo.casUpdate(room._id, room.rev, {
         $set: {
           clubChallenge: {
             challengeId: dto.challenge_id,
-            startedAt: now,
+            inviteAt: now,
+            startedAt,
             endsAt,
             nextAt: new Date(endsAt.getTime() + CHALLENGE_COOLDOWN_MS),
           },
@@ -864,6 +901,15 @@ export class CustomRoomService implements OnModuleInit {
       });
       if (updated) return;
     }
+  }
+
+  /** Drift Club #59: the started room's end, for its match records' clock. */
+  async clubEndsAt(body: TicketRequestDto): Promise<Date | null> {
+    const room = body.room_code
+      ? await this.repo.findActiveByCode(body.room_code)
+      : null;
+    if (!room || room.fusionSession !== body.fusion_session) return null;
+    return room.clubEndsAt ?? null;
   }
 
   // ── Sweep (empty rooms, silent players, mode switched off) ────────────
@@ -932,6 +978,10 @@ export class CustomRoomService implements OnModuleInit {
         return { kind: 'close', reason: 'empty', message: null };
       }
     }
+    // Drift Club #63: at 0:00 the room closes for everyone (ROOM-01c).
+    if (!timed && room.clubEndsAt && room.clubEndsAt <= now) {
+      return { kind: 'close', reason: 'time_ended', message: null };
+    }
     if (room.state === 'starting' && room.startsAt && room.startsAt <= now) {
       return {
         kind: 'update',
@@ -967,14 +1017,23 @@ export class CustomRoomService implements OnModuleInit {
         .map((m) => String(m.userId));
       if (silent.length > 0) return { kind: 'drop', userIds: silent };
     }
-    if (room.invites.some((i) => i.state === 'invited' && i.expiresAt <= now)) {
+    // Drift Club #61: open invites expire in the last 5 min.
+    const ending = endingSoon(room, now);
+    const lapsed = (i: RoomInvite) =>
+      i.state === 'invited' && (ending || i.expiresAt <= now);
+    if (room.invites.some(lapsed)) {
+      if (ending) this.endInvites(room, 'ending');
       return {
         kind: 'update',
         update: {
           $set: {
             invites: room.invites.map((i) =>
-              i.state === 'invited' && i.expiresAt <= now
-                ? { ...i, state: 'expired' as const }
+              lapsed(i)
+                ? {
+                    ...i,
+                    state: 'expired' as const,
+                    expiresAt: i.expiresAt <= now ? i.expiresAt : now,
+                  }
                 : i,
             ),
           },
@@ -1156,9 +1215,14 @@ export class CustomRoomService implements OnModuleInit {
       club: isTimed(room.mode)
         ? null
         : {
+            room_s: (await this.config.get('lobby')).club.room_min * 60,
+            ends_at: room.clubEndsAt?.getTime() ?? null,
             challenge: challenge
               ? {
                   challenge_id: challenge.challengeId,
+                  invite_at: (
+                    challenge.inviteAt ?? challenge.startedAt
+                  ).getTime(),
                   started_at: challenge.startedAt.getTime(),
                   ends_at: challenge.endsAt.getTime(),
                   next_at: challenge.nextAt.getTime(),
@@ -1204,7 +1268,7 @@ export class CustomRoomService implements OnModuleInit {
 
   private endInvites(
     room: RoomRow,
-    reason: 'filled' | 'started' | 'closed',
+    reason: 'filled' | 'started' | 'closed' | 'ending',
     except?: string,
   ): void {
     const now = this.clock.now();
@@ -1261,17 +1325,28 @@ export class CustomRoomService implements OnModuleInit {
   }
 }
 
-/** R13: listed while a Captain can join now (open slot, not started; Drift Club any time). */
-function listed(room: RoomRow): boolean {
+/**
+ * R13: listed while a Captain can join now (open slot, not started; Drift
+ * Club after Start too, with TIME LEFT, until its last 5 min).
+ */
+function listed(room: RoomRow, now: Date): boolean {
   return (
     room.members.length > 0 &&
     room.members.length < room.capacity &&
-    joinable(room)
+    joinable(room, now)
   );
 }
 
-/** R26: no late join after Start in timed modes; Drift Club any time while open. */
-function joinable(room: RoomRow): boolean {
+/**
+ * R26: no late join after Start in timed modes; Drift Club any time while
+ * open, except its last 5 min (Drift Club #61).
+ */
+function joinable(room: RoomRow, now: Date): boolean {
   if (room.state === 'closed') return false;
-  return isTimed(room.mode) ? room.state === 'waiting' : true;
+  return isTimed(room.mode) ? room.state === 'waiting' : !endingSoon(room, now);
+}
+
+/** Drift Club #61: a started club room in its last 5 min (or past its end). */
+function endingSoon(room: RoomRow, now: Date): boolean {
+  return !isTimed(room.mode) && clubClosedToJoin(room.clubEndsAt, now);
 }

@@ -59,11 +59,9 @@ export type FriendRequestsView = {
   outgoing_cap: number;
 };
 
-/** SOC-09f row (R16–R20). */
+/** SOC-09f row (R16–R20); no time shown (R18, MF9): order is newest first. */
 export type RecentPlayerEntry = {
   player: FriendCard;
-  /** Last time you shared a match, ISO-8601 UTC. */
-  met_at: string;
   /** Mode of that match; null for older rows. */
   mode: { code: string | null; name: string } | null;
   relation: FriendRelation;

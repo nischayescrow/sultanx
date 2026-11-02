@@ -216,8 +216,9 @@ export class FriendsService {
   }
 
   /**
-   * SOC-09f: your last 50 players, last encounter first, with the mode and
-   * time (R16–R18). Players you blocked are left out (R22).
+   * SOC-09f: your last 50 players, last encounter first, with the last mode
+   * together and no time (R16–R18, GDD 2026-10-31). Players you blocked are
+   * left out (R22).
    */
   async recentPlayers(
     userId: string,
@@ -239,10 +240,8 @@ export class FriendsService {
       const id = String(r.recentPlayerId);
       const c = cards.get(id);
       if (!c) continue;
-      const met = r.metAt ?? r.createdAt ?? this.clock.now();
       data.push({
         player: c.card,
-        met_at: new Date(met).toISOString(),
         mode: r.gameModeId ? (modes.get(String(r.gameModeId)) ?? null) : null,
         relation: relations.get(id) ?? 'none',
       });

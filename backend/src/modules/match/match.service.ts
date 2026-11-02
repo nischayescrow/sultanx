@@ -36,6 +36,7 @@ import {
   START_WINDOW_MS,
   TICKET_AFTER_END_MS,
 } from './match.constants';
+import { clubClosedToJoin, clubRoomEndsAt } from './club-room-time';
 import { MatchConfigService } from './match-config.service';
 import { MatchDeadlineScheduler } from './match-deadline.scheduler';
 import { MatchRosterService } from './match-roster.service';
@@ -79,6 +80,8 @@ type MatchEndedHandler = (matchId: string) => Promise<void>;
 export interface CustomRoomTicketGate {
   assertTicket(userId: string, body: TicketRequestDto): Promise<void>;
   matchLinked(body: TicketRequestDto, matchId: string): Promise<void>;
+  /** Drift Club #59: a Custom Drift Club room's end, pinned at the Host's Start. */
+  clubEndsAt(body: TicketRequestDto): Promise<Date | null>;
 }
 type ParticipantLeftHandler = (
   matchId: string,
@@ -103,6 +106,8 @@ export const MATCH_ERRORS = {
   REJOIN_WINDOW_CLOSED: 'REJOIN_WINDOW_CLOSED',
   QUEUE_REQUIRED: 'QUEUE_REQUIRED',
   NOT_RESERVED: 'MATCH_NOT_RESERVED',
+  /** Drift Club #61/#65: the room takes no new Captains in its last 5 min. */
+  CLUB_ROOM_ENDING: 'CLUB_ROOM_ENDING',
 } as const;
 
 /**
@@ -375,7 +380,14 @@ export class MatchService implements OnModuleInit {
     const capacity =
       mode === GameModeCode.DRIFT_CLUB ? lobby.club.room_size : (modeSize ?? 1);
     const startBy = new Date(at + START_WINDOW_MS);
-    const deadlineAt = openEnded ? new Date(at + OPEN_ENDED_MAX_MS) : null;
+    const club =
+      mode === GameModeCode.DRIFT_CLUB
+        ? await this.clubRoomClock(body, lobby, now)
+        : null;
+    // Drift Club #63: the room's records end when its time runs out.
+    const deadlineAt = openEnded
+      ? (club?.ends_at ?? new Date(at + OPEN_ENDED_MAX_MS))
+      : null;
     const expiresAt = new Date(
       openEnded
         ? deadlineAt!.getTime() + TICKET_AFTER_END_MS
@@ -387,10 +399,6 @@ export class MatchService implements OnModuleInit {
         ? new Date(at + botFillWaitS * 1000)
         : null;
     const id = new Types.ObjectId();
-    const club =
-      mode === GameModeCode.DRIFT_CLUB
-        ? await this.clubRoomClock(body.fusion_session ?? null, lobby, now)
-        : null;
     const base = {
       _id: id,
       mode,
@@ -439,21 +447,57 @@ export class MatchService implements OnModuleInit {
   /**
    * G04: a Drift Club record joins the room clock of the room's live
    * records (rollover), or starts a new one with the timing in Lobby Config.
+   * MF9 Room Timer (#59): a new room ends `room_min` after creation (Auto)
+   * or after the Host's Start (Custom); a room in its last 5 min takes no
+   * new record (#61, #65).
    */
   private async clubRoomClock(
-    fusionSession: string | null,
+    body: TicketRequestDto,
     lobby: LobbyConfig,
     now: Date,
   ): Promise<ClubRoomInfo> {
-    const live = fusionSession
-      ? await this.repo.findLiveClubRoom(fusionSession)
+    const live = body.fusion_session
+      ? await this.repo.findLiveClubRoom(body.fusion_session)
       : null;
-    if (live?.club) return { ...live.club };
-    return {
+    if (live?.club) {
+      this.refuseIfClubEnding(live, now);
+      return { ...live.club };
+    }
+    const custom =
+      body.room_kind === 'custom'
+        ? await this.customRooms?.clubEndsAt(body)
+        : null;
+    const endsAt = custom ?? clubRoomEndsAt(now, lobby.club.room_min);
+    const clock: ClubRoomInfo = {
       epoch: now,
       challenge_s: lobby.club.challenge_s,
       roam_s: lobby.club.roam_s,
+      ends_at: endsAt,
     };
+    this.refuseIfClubEnding(
+      { mode: GameModeCode.DRIFT_CLUB, club: clock },
+      now,
+    );
+    return clock;
+  }
+
+  /** Drift Club #61 / #65: no new Captain (or reconnect) in the last 5 min. */
+  private refuseIfClubEnding(
+    match: Pick<MatchRow, 'mode' | 'club'>,
+    now: Date,
+  ): void {
+    if (
+      match.mode === GameModeCode.DRIFT_CLUB &&
+      clubClosedToJoin(match.club?.ends_at, now)
+    ) {
+      throw new ConflictException(
+        err(
+          409,
+          MATCH_ERRORS.CLUB_ROOM_ENDING,
+          'This room ends soon; join a new room',
+        ),
+      );
+    }
   }
 
   /**
@@ -645,6 +689,7 @@ export class MatchService implements OnModuleInit {
     const mine = match.participants.filter((p) => String(p.userId) === userId);
     const active = mine.find((p) => p.exit === null);
     if (active) return this.ticketResponse(active);
+    this.refuseIfClubEnding(match, now);
 
     const lateJoin =
       match.status === MatchStatus.LIVE && match.modeSize === null;

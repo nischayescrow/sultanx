@@ -53,6 +53,10 @@ export class RoomClubChallenge {
   @Prop({ type: String, required: true })
   challengeId: string;
 
+  /** Drift Club #16: Start sends the 10 s invite first (absent before MF9). */
+  @Prop({ type: Date, default: null })
+  inviteAt?: Date | null;
+
   @Prop({ type: Date, required: true })
   startedAt: Date;
 
@@ -144,6 +148,13 @@ export class CustomRoom {
 
   @Prop({ type: RoomClubChallenge, default: null })
   clubChallenge: RoomClubChallenge | null;
+
+  /**
+   * Drift Club #59: the room closes for everyone at this time, pinned at the
+   * Host's Start (`lobby.club.room_min`); null in the lobby and in timed modes.
+   */
+  @Prop({ type: Date, default: null })
+  clubEndsAt: Date | null;
 
   @Prop({ type: String, enum: ROOM_CLOSE_REASONS, default: null })
   closedReason: RoomCloseReason | null;

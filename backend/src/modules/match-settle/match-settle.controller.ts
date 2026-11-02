@@ -19,6 +19,7 @@ import type { MatchTicketRequest } from '@/modules/match/match-ticket.guard';
 import { ClubCarDto } from './club/club-car.dto';
 import { ClubService } from './club/club.service';
 import type {
+  ClubAcceptView,
   ClubCarView,
   ClubLiveView,
   ClubSlotView,
@@ -96,6 +97,18 @@ export class MatchSettleController {
   ): Promise<{ data: ClubSlotView }> {
     if (!req.matchTicket) throw new UnauthorizedException();
     return { data: await this.club.settleSlot(req.matchTicket, slot) };
+  }
+
+  /** MF9: ACCEPT on the 10 s LIVE CHALLENGE invite (Drift Club #15); only accepted Captains take part. */
+  @Post('matches/:id/club/slots/:slot/accept')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(MatchTicketGuard)
+  async clubAccept(
+    @Req() req: MatchTicketRequest,
+    @Param('slot', ParseIntPipe) slot: number,
+  ): Promise<{ data: ClubAcceptView }> {
+    if (!req.matchTicket) throw new UnauthorizedException();
+    return { data: await this.club.accept(req.matchTicket, slot) };
   }
 
   /** G04: standings so far during a challenge (display only, ≈ 5 s behind; the result decides). */

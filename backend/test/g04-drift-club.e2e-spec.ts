@@ -157,6 +157,23 @@ describe('G04 Drift Club (e2e)', () => {
     return method === 'post' ? r.send(body) : r;
   };
 
+  /**
+   * MF9 (Drift Club #15): ACCEPT on slot k's 10 s invite for each Captain
+   * (5 s before the challenge starts); the clock goes back where it was.
+   */
+  async function accept(k: number, ...who: [GuestSession, Ticket][]) {
+    const saved = clock.value;
+    const v = (await call('get', who[0][0], who[0][1], 'club')).body.data;
+    const startsAt =
+      v.epoch + (v.roam_s + k * (v.roam_s + v.challenge_s)) * SEC;
+    clock.value = new Date(startsAt - 5 * SEC);
+    for (const [s, t] of who) {
+      const r = await call('post', s, t, `club/slots/${k}/accept`);
+      expect(r.status).toBe(200);
+    }
+    clock.value = saved;
+  }
+
   async function stream(
     s: GuestSession,
     t: Ticket,
@@ -311,6 +328,8 @@ describe('G04 Drift Club (e2e)', () => {
     expect(tb.claims.match_id).toBe(ta.claims.match_id);
     // B joined 2 s into the live room: its telemetry starts at tick 40.
     expect((await call('get', B, tb, 'club')).body.data.join_tick).toBe(40);
+    await accept(0, [A, ta], [B, tb]);
+    await accept(1, [A, ta], [B, tb]);
 
     view = (await call('get', A, ta, 'club')).body.data;
     expect(view).toMatchObject({
@@ -454,6 +473,7 @@ describe('G04 Drift Club (e2e)', () => {
     const room = newRoom();
     at(10 * 60 * SEC);
     const tc = await ticket(C, room);
+    await accept(0, [C, tc]);
     const v = (await call('get', C, tc, 'club')).body.data;
     const s0 = v.roam_s * 20;
     const end0 = s0 + v.challenge_s * 20;
@@ -487,6 +507,7 @@ describe('G04 Drift Club (e2e)', () => {
     at(base);
     const ta = await ticket(A, room);
     const tb = await ticket(B, room);
+    await accept(0, [A, ta], [B, tb]);
     const v = (await call('get', A, ta, 'club')).body.data;
     const s0 = v.roam_s * 20;
     const end0 = s0 + v.challenge_s * 20;
@@ -780,6 +801,7 @@ describe('G04 Drift Club (e2e)', () => {
     at(base);
     const ta = await ticket(A, room);
     const tb = await ticket(B, room);
+    await accept(0, [A, ta], [B, tb]);
     const v = (await call('get', A, ta, 'club')).body.data;
     const s0 = v.roam_s * 20;
     const end0 = s0 + v.challenge_s * 20;
