@@ -165,6 +165,9 @@ const LobbyForm = ({ value, onChange, disabled }: ConfigFormProps<LobbyConfig>) 
             disabled={disabled} onChange={(next) => setClub({ challenge_s: next ?? 60 })} />
           <NumberField label="Free roam between (s)" min={0} max={1800} value={value.club.roam_s}
             disabled={disabled} onChange={(next) => setClub({ roam_s: next ?? 120 })} />
+          <NumberField label="Room length (min)" min={1} max={240} value={value.club.room_min ?? 60}
+            disabled={disabled} helper="Auto rooms from creation, Custom rooms from Start"
+            onChange={(next) => setClub({ room_min: next ?? 60 })} />
           <NumberField label="Max shards" nullable min={1} max={10000} value={value.club.max_shards}
             disabled={disabled} helper="Empty = no limit"
             onChange={(next) => setClub({ max_shards: next })} />
