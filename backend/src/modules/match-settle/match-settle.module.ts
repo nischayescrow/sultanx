@@ -6,6 +6,7 @@ import { AntiCheatModule } from '@/modules/anti-cheat/anti-cheat.module';
 import { BotModule } from '@/modules/bot/bot.module';
 import { ClockModule } from '@/modules/clock/clock.module';
 import { RemoteConfigModule } from '@/modules/config/config.module';
+import { CrewModule } from '@/modules/crew/crew.module';
 import { CrewSeasonScoreModule } from '@/modules/crew-season-score/crew-season-score.module';
 import { GamemodeModule } from '@/modules/gamemode/gamemode.module';
 import { LeaderboardModule } from '@/modules/leaderboard/leaderboard.module';
@@ -68,6 +69,7 @@ import {
     forwardRef(() => RecentPlayerModule),
     forwardRef(() => LeaderboardModule),
     forwardRef(() => CrewSeasonScoreModule),
+    forwardRef(() => CrewModule),
     forwardRef(() => UserModule),
     forwardRef(() => MatchHistoryModule),
     forwardRef(() => MatchPlayerDataModule),
