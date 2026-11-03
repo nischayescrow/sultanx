@@ -72,6 +72,7 @@ import {
   parseLanguage,
   setContextLang,
 } from '@/common/request-context/request-context';
+import { SuspensionService } from '../support/suspension.service';
 
 /** Error code on a refresh refused because the account is blocked/suspended. */
 export const ACCOUNT_NOT_ACTIVE = 'ACCOUNT_NOT_ACTIVE';
@@ -102,6 +103,8 @@ export class AuthService {
     @Inject(forwardRef(() => PlayerInventoryService))
     private readonly playerInventoryService: PlayerInventoryService,
     private readonly localService: LocalizationService,
+    @Inject(forwardRef(() => SuspensionService))
+    private readonly suspensions: SuspensionService,
   ) {}
 
   private readonly REFRESH_TOKEN_TTL_MS = 4 * 60 * 60 * 1000;
@@ -526,7 +529,10 @@ export class AuthService {
         if (!bind.created) {
           findUser = await this.userService.findByIdFullDoc(bind.userId, true);
           if (findUser.accStatus !== UserAccStatus.ACTIVE) {
-            throw new BadRequestException('User account is not active!');
+            await this.refuseInactiveSignIn(
+              String(findUser._id),
+              'User account is not active!',
+            );
           }
           const [getUserLang] = await Promise.all([
             this.gameSettingService.getUserLang(String(findUser._id)),
@@ -543,7 +549,10 @@ export class AuthService {
         );
 
         if (findUser.accStatus !== UserAccStatus.ACTIVE) {
-          throw new BadRequestException('User account is not active!');
+          await this.refuseInactiveSignIn(
+            String(findUser._id),
+            'User account is not active!',
+          );
         }
 
         const [getUserLang, _] = await Promise.all([
@@ -652,7 +661,10 @@ export class AuthService {
         if (!bind.created) {
           findUser = await this.userService.findByIdFullDoc(bind.userId, true);
           if (findUser.accStatus !== UserAccStatus.ACTIVE) {
-            throw new BadRequestException('User account is not active!');
+            await this.refuseInactiveSignIn(
+              String(findUser._id),
+              'User account is not active!',
+            );
           }
           const [getUserLang] = await Promise.all([
             this.gameSettingService.getUserLang(String(findUser._id)),
@@ -669,7 +681,10 @@ export class AuthService {
         );
 
         if (findUser.accStatus !== UserAccStatus.ACTIVE) {
-          throw new BadRequestException('User account is not active!');
+          await this.refuseInactiveSignIn(
+            String(findUser._id),
+            'User account is not active!',
+          );
         }
 
         const [getUserLang, _] = await Promise.all([
@@ -746,6 +761,27 @@ export class AuthService {
       this.socketService.finalizeLogoutPresence(user_id),
       this.redisService.del(`sessions:${user_id}`),
     ]);
+  }
+
+  /**
+   * Sign-in on a non-active account (M13). A temporary suspension that has
+   * run out is lifted and sign-in goes on; a suspended account gets the
+   * APP-12 data (reason, length, case, support token) with the usual message;
+   * any other block keeps the plain refusal.
+   */
+  private async refuseInactiveSignIn(
+    userId: string,
+    message: string,
+  ): Promise<void> {
+    const refusal = await this.suspensions.signInRefusal(userId);
+    if (refusal === 'lifted') return;
+    if (!refusal) throw new BadRequestException(message);
+    throw new BadRequestException({
+      statusCode: 400,
+      error: 'Bad Request',
+      message,
+      ...refusal,
+    });
   }
 
   /** Public logout wrapper around {@link revokeSession}. */
@@ -1006,7 +1042,10 @@ export class AuthService {
           guestSecret = null;
           findUser = await this.userService.findByIdFullDoc(bind.userId, true);
           if (findUser.accStatus !== UserAccStatus.ACTIVE) {
-            throw new BadRequestException('User account is not active');
+            await this.refuseInactiveSignIn(
+              String(findUser._id),
+              'User account is not active',
+            );
           }
           await this.getUserAccDelReq(String(findUser._id));
         } else {
@@ -1019,7 +1058,10 @@ export class AuthService {
         );
 
         if (findUser.accStatus !== UserAccStatus.ACTIVE) {
-          throw new BadRequestException('User account is not active');
+          await this.refuseInactiveSignIn(
+            String(findUser._id),
+            'User account is not active',
+          );
         }
 
         await this.getUserAccDelReq(String(findUser._id));

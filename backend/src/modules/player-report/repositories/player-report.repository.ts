@@ -128,13 +128,30 @@ export class PlayerReportRepository {
     note: string | null,
     now: Date,
   ): Promise<MongoEntity<ReportCase> | null> {
+    return this.close(
+      caseId,
+      ReportCaseStatus.DISMISSED,
+      reviewerId,
+      note,
+      now,
+    );
+  }
+
+  /** Open → `status`; null when the case is not open any more. */
+  async close(
+    caseId: string,
+    status: ReportCaseStatus.DISMISSED | ReportCaseStatus.SUSPENDED,
+    reviewerId: string,
+    note: string | null,
+    now: Date,
+  ): Promise<MongoEntity<ReportCase> | null> {
     if (!Types.ObjectId.isValid(caseId)) return null;
     return this.cases
       .findOneAndUpdate(
         { _id: new Types.ObjectId(caseId), status: ReportCaseStatus.OPEN },
         {
           $set: {
-            status: ReportCaseStatus.DISMISSED,
+            status,
             reviewedBy: new Types.ObjectId(reviewerId),
             reviewedAt: now,
             note,
