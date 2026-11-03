@@ -9,6 +9,9 @@ export enum MissionButtonState {
 /** Flattened board row for Unity Mission screen. */
 export interface MissionBoardItem {
   missionId: number;
+  /** SR1 … SR6; SR1 count and target are seconds (show mm:ss). */
+  taskType: string;
+  /** Progress units: SR1 in seconds, every other task as the catalog. */
   target: number;
   count: number;
   missionText: string;
@@ -44,6 +47,7 @@ export interface MissionChange {
   /** SR1 … SR6. */
   task: string;
   text: string;
+  /** before / after / target in progress units: SR1 in seconds (mm:ss). */
   before: number;
   after: number;
   target: number;

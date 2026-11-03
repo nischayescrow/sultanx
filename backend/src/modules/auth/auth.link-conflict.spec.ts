@@ -10,7 +10,15 @@ function setup(opts: {
   otherAccountRow?: unknown;
   createError?: Error;
   activeProviders?: { _id: string; authType: AuthType }[];
+  /** Link / unlink actions already counted this hour (Rule 15). */
+  linkChanges?: number;
 }) {
+  let linkChanges = opts.linkChanges ?? 0;
+  const redisService = {
+    checkRateLimit: jest.fn(
+      async (_key: string, limit: number) => ++linkChanges <= limit,
+    ),
+  };
   const userService = {
     findByIdFullDoc: jest.fn(async () => ({
       _id: 'u1',
@@ -38,7 +46,7 @@ function setup(opts: {
     none,
     none,
     none,
-    none,
+    redisService as never,
     none,
     userAuthProviderService as never,
     gameSettingService as never,
@@ -52,7 +60,7 @@ function setup(opts: {
       'getUserDataGoogle',
     )
     .mockResolvedValue({ sub: 'google-sub-1' });
-  return { service, userAuthProviderService };
+  return { service, userAuthProviderService, redisService };
 }
 
 const linkGoogle = { authType: AuthType.GOOGLE, auth_code: 'code' };
@@ -137,5 +145,43 @@ describe('POST /auth/unlink/provider codes (Rule 10, SET-10b)', () => {
     });
     await service.unlinkAuthProvider('u1', AuthType.APPLE);
     expect(userAuthProviderService.deleteById).toHaveBeenCalledWith('p2');
+  });
+});
+
+describe('link / unlink rate limit (Rule 15, MF10)', () => {
+  it('a 6th action in the hour → 429 LINK_RATE_LIMITED, nothing written', async () => {
+    const { service, userAuthProviderService } = setup({ linkChanges: 5 });
+    await expect(
+      codeOf(service.linkAuthProvider('u1', linkGoogle)),
+    ).resolves.toEqual({ status: 429, code: AuthLinkCode.LINK_RATE_LIMITED });
+    await expect(service.linkAuthProvider('u1', linkGoogle)).rejects.toThrow(
+      'Too many sign-in changes. Try again in an hour.',
+    );
+    expect(userAuthProviderService.create).not.toHaveBeenCalled();
+  });
+
+  it('link and unlink share one limit; failed attempts count', async () => {
+    const { service, redisService } = setup({
+      otherAccountRow: { userId: 'u2' },
+      activeProviders: [{ _id: 'p1', authType: AuthType.GOOGLE }],
+    });
+    for (let i = 0; i < 3; i++) {
+      await expect(
+        codeOf(service.linkAuthProvider('u1', linkGoogle)),
+      ).resolves.toMatchObject({ code: AuthLinkCode.LINK_CONFLICT });
+    }
+    for (let i = 0; i < 2; i++) {
+      await expect(
+        codeOf(service.unlinkAuthProvider('u1', AuthType.GOOGLE)),
+      ).resolves.toMatchObject({ code: AuthLinkCode.UNLINK_BLOCKED });
+    }
+    await expect(
+      codeOf(service.unlinkAuthProvider('u1', AuthType.GOOGLE)),
+    ).resolves.toEqual({ status: 429, code: AuthLinkCode.LINK_RATE_LIMITED });
+    expect(redisService.checkRateLimit).toHaveBeenCalledWith(
+      'auth:link-changes:u1',
+      5,
+      3600,
+    );
   });
 });

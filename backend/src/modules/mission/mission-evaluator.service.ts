@@ -80,11 +80,11 @@ export class MissionEvaluatorService {
         input.dnfReason === DoNotFinishReason.NONE &&
         input.position === 1 &&
         !input.isDraw;
-      const playMinutes = Math.max(
+      // SR1 counts whole seconds, summed across matches (Mission Machine #1).
+      const playSeconds = Math.max(
         0,
         Math.floor(
-          ((input.serverSettle ? input.playSeconds : input.finishTimeSec) ??
-            0) / 60,
+          (input.serverSettle ? input.playSeconds : input.finishTimeSec) ?? 0,
         ),
       );
 
@@ -123,7 +123,7 @@ export class MissionEvaluatorService {
           ...(input.serverSettle
             ? { mode, isTop2: input.isTop2, isDraw: input.isDraw }
             : {}),
-          playMinutes,
+          playSeconds,
           driftScore: input.driftScore ?? 0,
           topSpeed: input.topSpeed ?? 0,
           highestSingleDriftScore: input.highestSingleDriftScore ?? 0,
@@ -211,7 +211,8 @@ export class MissionEvaluatorService {
     mode?: MissionMode;
     /** Finished in the top 2 (Elimination SR5, R5). */
     isTop2?: boolean;
-    playMinutes: number;
+    /** Match play time in seconds (SR1). */
+    playSeconds: number;
     driftScore: number;
     topSpeed: number;
     highestSingleDriftScore: number;
@@ -222,8 +223,9 @@ export class MissionEvaluatorService {
 
     switch (mission.taskType) {
       case MissionTaskType.SR1: {
-        // Cumulative play time in minutes.
-        count = count + args.playMinutes;
+        // Cumulative play time in seconds; the target is in seconds too
+        // (toProgressUnits on the catalog).
+        count = count + args.playSeconds;
         break;
       }
       case MissionTaskType.SR2: {

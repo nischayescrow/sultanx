@@ -540,4 +540,73 @@ describe('AchievementProgressService', () => {
       expect(newly.map((t: { tier: number }) => t.tier)).toEqual([1, 2]);
     });
   });
+
+  describe('ACH-002 Win in a row on server settlement (Achievements #7, MF10)', () => {
+    const streakOf = (value: number) =>
+      progressDoc('u1', {
+        [AchievementTaskKey.WIN_IN_ROW]: {
+          ...createEmptyAchievementTasks()[AchievementTaskKey.WIN_IN_ROW],
+          value,
+        },
+      });
+    const duel = (won: boolean, draw: boolean) =>
+      service.recordServerMatchDetailed('u1', {
+        mode: 'drift_duel',
+        won,
+        draw,
+        position: won || draw ? 1 : 2,
+      });
+    const streakSet = () =>
+      mockRepo.findOneAndUpdateByUserId.mock.calls
+        .map(
+          ([, update]) =>
+            update?.$set?.[`tasks.${AchievementTaskKey.WIN_IN_ROW}.value`],
+        )
+        .filter((v) => v !== undefined);
+
+    beforeEach(() => {
+      mockRepo.findByUserId.mockResolvedValue(streakOf(3));
+      mockRepo.findOneAndUpdateByUserId.mockResolvedValue(streakOf(3));
+    });
+
+    it('a win extends the run (3 → 4)', async () => {
+      const d = await duel(true, false);
+      expect(d[AchievementTaskKey.WIN_IN_ROW]).toEqual({ before: 3, after: 4 });
+    });
+
+    it('a draw keeps the run: the counter is not written', async () => {
+      const d = await duel(false, true);
+      expect(d[AchievementTaskKey.WIN_IN_ROW]).toBeUndefined();
+      expect(streakSet()).toEqual([]);
+    });
+
+    it('a loss resets the run to 0', async () => {
+      const d = await duel(false, false);
+      expect(d[AchievementTaskKey.WIN_IN_ROW]).toEqual({ before: 3, after: 0 });
+    });
+
+    it('a quit (settled as a loss, not a draw) resets the run to 0', async () => {
+      // planMatch: a Duel quitter → outcome loss, draw false (settle-plan.spec).
+      const d = await duel(false, false);
+      expect(streakSet()).toEqual([0]);
+      expect(d[AchievementTaskKey.WIN_IN_ROW]?.after).toBe(0);
+    });
+  });
+
+  describe('legacy DriftDual client settle (MF10)', () => {
+    it('never writes ACH-002 Win in a row (it cannot tell a draw)', async () => {
+      mockRepo.findByUserId.mockResolvedValue(progressDoc('u1', {}));
+      const apply = jest
+        .spyOn(service as any, 'applyProgressUpdates')
+        .mockResolvedValue([]);
+      await service.updateAchievement(
+        { userId: 'u1', matchId: 'm1', position: 2, dnfReason: 0 } as never,
+        { gameModeId: 'g1', gameModeIdentity: 'DriftDual' },
+      );
+      const updates = apply.mock.calls[0][1] as { taskKey: string }[];
+      expect(
+        updates.some((u) => u.taskKey === AchievementTaskKey.WIN_IN_ROW),
+      ).toBe(false);
+    });
+  });
 });
