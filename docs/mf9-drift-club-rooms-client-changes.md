@@ -89,6 +89,13 @@ Slot views (`slots[]` and the result view) gain:
 }
 ```
 
+## 4a. Room list: All tab (Room System #12/#13, ROOM-01a)
+
+- **`GET /custom-rooms?mode=all`**: every live mode (Drift Duel, Elimination, Drift Club) in one list. Each mode keeps its own rule: timed rooms while waiting with a free slot; Drift Club rooms also after Start, until the last 5 min. One sort for the whole list (most open slots first, then newest) and one limit (50).
+- `data.mode` = `"all"`; each row keeps its own `mode` (MODE column). Rows are the same shape as the mode tabs.
+- TIME LEFT shows on the All and the Drift Club tab: clock + time left from `ends_at` on a started Drift Club row; a dim "—" when `ends_at` is null.
+- The list opens on All. `mode=drift_duel|elimination|drift_club` answer as before (old builds); Royal Chase / DHC tabs stay Locked (no call, their codes → 400). A server without this change answers `mode=all` with 400.
+
 ## 4b. Missions: no credit from Custom Rooms (Room System R2)
 
 The legacy settle (`PATCH /match-player-data/update`) no longer moves missions for a Custom Room: a row with `room_type` 1 (created) or 2 (joined), or `isPrivateRoom: true`, gets no mission progress, no auto-claimed mission reward and an empty `missionPopUp`. Online rooms and Training are unchanged. The server settle (G06) already paid nothing for `room_kind: custom`. XP / coins / achievements on that legacy route are not changed here (open item for Nischay).
@@ -107,5 +114,6 @@ The legacy settle (`PATCH /match-player-data/update`) no longer moves missions f
 - [ ] Custom room: patch `club.challenge` from the `club_challenge` nudge, then re-read; card in `[invite_at, started_at)`; not-joined chip NEXT and NEXT CHALLENGE from `next_at`.
 - [ ] Invite card timer offset from `invite.server_time`; room / club clock offset from `server_time` (stamped at answer time).
 - [ ] HUD-15b ROOM ENDS SOON in the last 3 min (`ROOM_ENDS_SOON`).
+- [ ] ROOM-01a opens on All (`mode=all`): MODE column from each row's `mode`; TIME LEFT on All and Drift Club ("—" without `ends_at`).
 - [ ] ROOM-01b TIME LEFT, ROOM-02c note, ROOM-05c, ROOM-06i ROOM TIME, friend Join time left; HUD-13zf INVITE greyed in the last 5 min.
 - [ ] SOC-09f / ROOM-07a / HUD-13z: last mode only, no time.

@@ -73,15 +73,22 @@ export class CustomRoomRepository {
    * ROOM-01 rows (R13/R14): rooms a Captain can join now (players in, a free
    * slot; timed modes before Start, Drift Club any time), most open slots
    * first, then newest. Filtered and sorted before the limit, so full or
-   * started rooms never push an open one off the list.
+   * started rooms never push an open one off the list. Several modes (the
+   * `all` tab) make one list under one limit, each mode with its own rule.
    */
-  listOpen(mode: RoomMode, timed: boolean, limit: number): Promise<RoomRow[]> {
+  listOpen(
+    modes: readonly { mode: RoomMode; timed: boolean }[],
+    limit: number,
+  ): Promise<RoomRow[]> {
+    const byMode = modes.map(({ mode, timed }) => ({
+      mode,
+      state: timed ? 'waiting' : ACTIVE,
+    }));
     return this.model
       .aggregate<RoomRow>([
         {
           $match: {
-            mode,
-            state: timed ? 'waiting' : ACTIVE,
+            ...(byMode.length === 1 ? byMode[0] : { $or: byMode }),
             'members.0': { $exists: true },
             $expr: { $lt: [{ $size: '$members' }, '$capacity'] },
           },
