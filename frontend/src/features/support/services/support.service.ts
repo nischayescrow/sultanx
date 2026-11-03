@@ -1,4 +1,15 @@
 import api from "../../../lib/api";
+import type {
+  AppealDecision,
+  AppealDetail,
+  AppealRow,
+  SuspensionView,
+  TicketDetail,
+  TicketKpis,
+  TicketRow,
+  TicketStatus,
+} from "../support.type";
+import type { ReportPlayerRef } from "../../report/report.type";
 
 export type Section<T> = { data: T | null; error: string | null };
 
@@ -74,3 +85,34 @@ export const searchAntiCheatFlags = (
 
 export const fetchAntiCheatOpenCounts = () =>
   api.get<{ data: Record<string, number> }>(`/admin/anti-cheat/open-counts`);
+
+// ------------------------------------------------------------------ M13 Customer Support (ADM-17b, ADM-20, ADM-21)
+
+export const fetchTickets = (params: { status?: string; category?: string; page: number; limit: number }) =>
+  api.get<{ data: TicketRow[]; total: number; kpis: TicketKpis }>("/admin/support/tickets", { params });
+
+export const fetchTicket = (ticketNo: string) =>
+  api.get<{ data: TicketDetail }>(`/admin/support/tickets/${encodeURIComponent(ticketNo)}`);
+
+/** The stored screenshot or client log, as a blob (the API needs the Bearer token). */
+export const fetchTicketAttachment = (ticketNo: string, kind: "screenshot" | "log") =>
+  api.get<Blob>(`/admin/support/tickets/${encodeURIComponent(ticketNo)}/attachments/${kind}`, {
+    responseType: "blob",
+  });
+
+export const replyToTicket = (ticketNo: string, body: { text: string; status: Exclude<TicketStatus, "open"> }) =>
+  api.post<{ data: TicketDetail }>(`/admin/support/tickets/${encodeURIComponent(ticketNo)}/reply`, body);
+
+export const fetchAppeals = (params: { status?: string; page: number; limit: number }) =>
+  api.get<{ data: AppealRow[]; total: number }>("/admin/support/appeals", { params });
+
+export const fetchAppeal = (ticketNo: string) =>
+  api.get<{ data: AppealDetail }>(`/admin/support/appeals/${encodeURIComponent(ticketNo)}`);
+
+export const decideAppeal = (ticketNo: string, body: { decision: AppealDecision; text: string }) =>
+  api.post<{ data: AppealDetail }>(`/admin/support/appeals/${encodeURIComponent(ticketNo)}/decision`, body);
+
+export const fetchSuspensions = (playerId: string) =>
+  api.get<{ data: { player: ReportPlayerRef; suspensions: SuspensionView[] } }>(
+    `/admin/support/players/${encodeURIComponent(playerId)}/suspensions`,
+  );

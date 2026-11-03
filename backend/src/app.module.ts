@@ -63,6 +63,7 @@ import { PlateLeaseModule } from './modules/plate-lease/plate-lease.module';
 import { PlateAuctionModule } from './modules/plate-auction/plate-auction.module';
 import { NotifModule } from './modules/notif/notif.module';
 import { PlayerReportModule } from './modules/player-report/player-report.module';
+import { SupportModule } from './modules/support/support.module';
 
 @Module({
   imports: [
@@ -129,6 +130,7 @@ import { PlayerReportModule } from './modules/player-report/player-report.module
     GameConfigModule,
     NotifModule,
     PlayerReportModule,
+    SupportModule,
     StaffModule,
     InboxModule,
     AntiCheatModule,

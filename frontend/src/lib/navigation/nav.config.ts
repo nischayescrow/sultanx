@@ -15,6 +15,8 @@ import {
   MdOutlineAdminPanelSettings,
   MdOutlineAssignment,
   MdOutlineGppMaybe,
+  MdOutlineGavel,
+  MdOutlineSupportAgent,
   MdOutlinePersonSearch,
   MdOutlineBuild,
   MdOutlineTrendingUp,
@@ -138,6 +140,9 @@ export const NAV_GROUPS: NavGroup[] = [
       { to: "/reports", label: "Reports", icon: MdOutlineFlag, area: "players", roles: [StaffRole.SUPPORT] },
       { to: "/users", label: "Users", icon: HiUsers, area: "players" },
       { to: "/anti-cheat", label: "Anti-cheat Review", icon: MdOutlineGppMaybe, area: "players" },
+      // ADM-20 / ADM-21: the game allows Support and Admin only (M13).
+      { to: "/ban-appeals", label: "Ban Appeals", icon: MdOutlineGavel, area: "players", roles: [StaffRole.SUPPORT] },
+      { to: "/support-tickets", label: "Support Tickets", icon: MdOutlineSupportAgent, area: "players", roles: [StaffRole.SUPPORT] },
       { to: "/custom-room", label: "Custom Rooms", icon: MdOutlineMeetingRoom, area: "players" },
       { to: "/user-feedback", label: "User Feedbacks", icon: MdFeedback, area: "players" },
     ],

@@ -16,9 +16,12 @@ import {
 } from "../features/push-notification/push-notification.type";
 import {
   fetchPlayerLookup,
+  fetchSuspensions,
   type PlayerLookup as Lookup,
   type Section,
 } from "../features/support/services/support.service";
+import { lengthOf, SUSPENSION_LABELS, type SuspensionView } from "../features/support/support.type";
+import { REASON_LABELS } from "../features/report/report.type";
 import InboxNoticeDialog from "../features/support/components/InboxNoticeDialog";
 
 const AUTH_TYPES = ["Google", "Facebook", "Apple", "Guest", "Email"];
@@ -60,6 +63,8 @@ const PlayerLookup = () => {
   const [lookup, setLookup] = useState<Lookup | null>(null);
   const [loading, setLoading] = useState(false);
   const [noticeOpen, setNoticeOpen] = useState(false);
+  // ADM-17b Moderation (M13): the game's suspension history; Support and Admin only.
+  const [suspensions, setSuspensions] = useState<Section<SuspensionView[]>>({ data: null, error: null });
 
   const search = async () => {
     if (!text.trim()) return;
@@ -79,6 +84,10 @@ const PlayerLookup = () => {
     try {
       const res = await fetchPlayerLookup(userId);
       setLookup(res.data.data);
+      setSuspensions({ data: null, error: null });
+      fetchSuspensions(res.data.data.profile.playerId)
+        .then((s) => setSuspensions({ data: s.data.data.suspensions, error: null }))
+        .catch((error) => setSuspensions({ data: null, error: apiError(error) }));
     } catch (error) {
       toast.error(apiError(error));
     } finally {
@@ -157,6 +166,19 @@ const PlayerLookup = () => {
             <Card title="Mission progress" section={lookup.missions}>{(data) => <Json value={data} />}</Card>
             <Card title="Deletion requests" section={lookup.deletionRequests}>
               {(data) => <Json value={data} />}
+            </Card>
+            <Card title="Suspensions" section={suspensions}>
+              {(rows) => (
+                <ul className="text-sm">
+                  {rows.map((s) => (
+                    <li key={s.suspension_id}>
+                      {s.case_no} · {REASON_LABELS[s.reason]} · {lengthOf(s)} · {SUSPENSION_LABELS[s.status]} · since{" "}
+                      {formatPushDate(s.starts_at)}
+                      {s.appeal ? ` · appeal ${s.appeal.status}` : ""}
+                    </li>
+                  ))}
+                </ul>
+              )}
             </Card>
           </div>
 

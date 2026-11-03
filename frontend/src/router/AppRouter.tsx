@@ -32,6 +32,8 @@ import DailyRewardCalendar from "../pages/DailyRewardCalendar";
 import PlayerLookup from "../pages/PlayerLookup";
 import Reports from "../pages/Reports";
 import AntiCheatQueue from "../pages/AntiCheatQueue";
+import BanAppeals from "../pages/BanAppeals";
+import SupportTickets from "../pages/SupportTickets";
 import Economy from "../pages/Economy";
 import Achievements from "../pages/Achievements";
 import MissionBoards from "../pages/MissionBoards";
@@ -228,6 +230,8 @@ const AppRouter = createBrowserRouter([
       dashboardRoute("/player-lookup", <PlayerLookup />),
       dashboardRoute("/reports", <Reports />),
       dashboardRoute("/anti-cheat", <AntiCheatQueue />),
+      dashboardRoute("/ban-appeals", <BanAppeals />),
+      dashboardRoute("/support-tickets", <SupportTickets />),
       dashboardRoute("/economy", <Economy />),
       dashboardRoute("/achievements", <Achievements />),
       dashboardRoute("/mission-boards", <MissionBoards />),
