@@ -5,6 +5,7 @@ import {
   TrainingBest,
   TrainingBestDocument,
 } from '../schemas/training-best.schema';
+import { EXPORT_SECTION_LIMIT } from '@/common/mongo/account-export';
 
 @Injectable()
 export class TrainingBestRepository {
@@ -42,5 +43,23 @@ export class TrainingBestRepository {
       );
     }
     return prev;
+  }
+
+  /** Account purge hook. */
+  async deleteByUserId(userId: string): Promise<number> {
+    const res = await this.model.deleteMany({
+      userId: new Types.ObjectId(userId),
+    });
+    return res.deletedCount;
+  }
+
+  /** SET-14 export hook: newest first, one past the cap so a cut shows. */
+  findForExport(userId: string): Promise<unknown[]> {
+    return this.model
+      .find({ userId: new Types.ObjectId(userId) })
+      .sort({ _id: -1 })
+      .limit(EXPORT_SECTION_LIMIT + 1)
+      .lean<unknown[]>()
+      .exec();
   }
 }

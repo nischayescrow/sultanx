@@ -12,4 +12,9 @@ export class AchievementProgressTrxnService {
   async createMany(rows: CreateAchievementProgressTrxn[]): Promise<void> {
     await this.repo.createMany(rows);
   }
+
+  /** Account purge (`achievement-trxn` step). */
+  deleteByUserId(userId: string): Promise<number> {
+    return this.repo.deleteByUserId(userId);
+  }
 }

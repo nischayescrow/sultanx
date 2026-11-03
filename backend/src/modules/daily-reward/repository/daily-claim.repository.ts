@@ -8,6 +8,7 @@ import {
   DailyClaimItemStatus,
   DailyClaimStatus,
 } from '../schemas/daily-claim.schema';
+import { EXPORT_SECTION_LIMIT } from '@/common/mongo/account-export';
 
 type ClaimRow = MongoEntity<DailyClaim>;
 
@@ -129,5 +130,15 @@ export class DailyClaimRepository {
       userId: new Types.ObjectId(userId),
     });
     return res.deletedCount ?? 0;
+  }
+
+  /** SET-14 export hook: newest first, one past the cap so a cut shows. */
+  findForExport(userId: string): Promise<unknown[]> {
+    return this.model
+      .find({ userId: new Types.ObjectId(userId) })
+      .sort({ _id: -1 })
+      .limit(EXPORT_SECTION_LIMIT + 1)
+      .lean<unknown[]>()
+      .exec();
   }
 }

@@ -4,7 +4,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
+import { Model, Types } from 'mongoose';
 import {
   GameSetting,
   GameSettingDocument,
@@ -14,6 +14,7 @@ import { CreateGameSettingDto } from '../dto/create-game-setting.dto';
 import { UpdateGameSettingDto } from '../dto/update-game-setting.dto';
 import { toDotNotation } from '@/utils/helperFunctions';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
+import { EXPORT_SECTION_LIMIT } from '@/common/mongo/account-export';
 
 function isMongoDuplicateKeyError(error: unknown): boolean {
   return (
@@ -199,5 +200,15 @@ export class GameSettingRepository {
     return await this.gameSettingModel.deleteMany({
       userId,
     });
+  }
+
+  /** SET-14 export hook: newest first, one past the cap so a cut shows. */
+  findForExport(userId: string): Promise<unknown[]> {
+    return this.gameSettingModel
+      .find({ userId: new Types.ObjectId(userId) })
+      .sort({ _id: -1 })
+      .limit(EXPORT_SECTION_LIMIT + 1)
+      .lean<unknown[]>()
+      .exec();
   }
 }

@@ -28,6 +28,7 @@ import { removeUndefined } from '@/utils/helperFunctions';
 import { FrontEndUpdateMatchDto } from './dto/front-end-update-match-history.dto';
 import { LocalizationService } from '../localization/localization.service';
 import { GameSettingService } from '../game-setting/game-setting.service';
+import { ANONYMISED_CAPTAIN_NAME } from '../config/keys/account-privacy.schema';
 
 @Injectable()
 export class MatchHistoryService {
@@ -337,5 +338,28 @@ export class MatchHistoryService {
       this.redisService.del(`matchHistoryData:${updated._id}`),
       this.redisService.del(`matchHistoryData:room:${updated.roomId}`),
     ]);
+  }
+
+  /**
+   * Account purge (`match-history` step, Legal Rule 3): the Captain's rows
+   * stay as "Deleted Captain" with `deleted: true`. `ids` = the user id and
+   * the public Player ID.
+   */
+  async anonymiseCaptain(ids: string[]): Promise<number> {
+    const touched = await this.matchHistoryRepo.findCaptainMatches(ids);
+    if (touched.length === 0) return 0;
+    // Cached payloads are keyed by match, not by Captain. Dropped before the
+    // rewrite too: once the ids are gone, a retry cannot find these rows.
+    const dropCached = () =>
+      Promise.all(
+        touched.flatMap((m) => [
+          this.redisService.del(`matchHistoryData:${m.id}`),
+          this.redisService.del(`matchHistoryData:room:${m.roomId}`),
+        ]),
+      );
+    await dropCached();
+    await this.matchHistoryRepo.anonymiseCaptain(ids, ANONYMISED_CAPTAIN_NAME);
+    await dropCached();
+    return touched.length;
   }
 }

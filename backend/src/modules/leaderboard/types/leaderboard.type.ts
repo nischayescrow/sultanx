@@ -23,6 +23,8 @@ export interface LeaderBaordResDoc {
   dailyRankXp?: number;
   weeklyRankXp?: number;
   seasonRankXp?: number;
+  /** The Captain deleted their account (Legal Rule 3). */
+  deleted?: boolean;
 }
 
 export interface LeaderboardTableRowDoc {
@@ -34,6 +36,8 @@ export interface LeaderboardTableRowDoc {
   equipped_nameFrame: number;
   rating: number;
   status: number;
+  /** Legal Rule 3: show the keyed "Deleted Captain" string; no profile to open. */
+  deleted: boolean;
 }
 
 export interface LeaderboardTableUserDoc {

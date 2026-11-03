@@ -443,6 +443,16 @@ export class WalletService {
     return this.counterRepo.read(capKey, userId, this.clock.dayKey());
   }
 
+  /**
+   * Account purge (`daily-counters` step): cap counters only. The ledger
+   * stays (Legal #3: deletion anonymises history, it does not purge it).
+   */
+  deleteDailyCountersByUserId(
+    userId: string,
+  ): Promise<{ deletedCount: number }> {
+    return this.counterRepo.deleteByUserId(userId);
+  }
+
   /** Refreshes caches and applies level-ups after grants made in the caller's transaction. */
   async afterGrantCommit(userId: string, assets: LedgerAsset[]): Promise<void> {
     if (assets.some((a) => PROJECTED.has(a))) {
@@ -825,6 +835,11 @@ export class WalletService {
       prosperityIndex: outcome.prosperityIndex,
       idempotentReplay: outcome.replay,
     };
+  }
+
+  /** SET-14 data export hook (Legal Rule 2): this Captain's ledger rows. */
+  exportLedger(userId: string): Promise<unknown[]> {
+    return this.walletTrxnRepo.findForExport(userId);
   }
 }
 

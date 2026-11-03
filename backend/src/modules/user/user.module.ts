@@ -38,9 +38,17 @@ import { AdminGuard } from '@/common/guards/admin.guard';
 import { MissionModule } from '../mission/mission.module';
 import { MissionProgressModule } from '../mission-progress/mission-progress.module';
 import { InboxModule } from '../inbox/inbox.module';
-import { AccountDataModule } from '../settings/account-data/account-data.module';
 import { NotifModule } from '../notif/notif.module';
 import { PlayerBlockModule } from '../player-block/player-block.module';
+import { PlaySessionModule } from '../play-session/play-session.module';
+import { WalletModule } from '../wallet/wallet.module';
+import { LobbyPopupModule } from '../lobby-popup/lobby-popup.module';
+import { MatchSettleModule } from '../match-settle/match-settle.module';
+import { MatchmakingModule } from '../matchmaking/matchmaking.module';
+import { AchievementProgressTrxnModule } from '../achievement-progress-trxn/achievement-progress-trxn.module';
+import { MissionProgressTransactionModule } from '../mission-progress-transactions/mission-progress-transaction.module';
+import { SettingsModule } from '../settings/settings.module';
+import { MatchHistoryModule } from '../match-history/match-history.module';
 
 @Module({
   imports: [
@@ -72,8 +80,16 @@ import { PlayerBlockModule } from '../player-block/player-block.module';
     forwardRef(() => AuthModule),
     forwardRef(() => MissionModule),
     forwardRef(() => InboxModule),
-    AccountDataModule,
     forwardRef(() => NotifModule),
+    forwardRef(() => PlaySessionModule),
+    forwardRef(() => WalletModule),
+    forwardRef(() => LobbyPopupModule),
+    forwardRef(() => MatchSettleModule),
+    forwardRef(() => MatchmakingModule),
+    forwardRef(() => AchievementProgressTrxnModule),
+    forwardRef(() => MissionProgressTransactionModule),
+    forwardRef(() => SettingsModule),
+    forwardRef(() => MatchHistoryModule),
     MissionProgressModule,
     PlayerBlockModule,
     RedisModule,

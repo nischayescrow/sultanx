@@ -4,7 +4,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model, UpdateQuery } from 'mongoose';
+import { Model, Types, UpdateQuery } from 'mongoose';
 import {
   AchievementProgress,
   AchmtProgressDoc,
@@ -15,6 +15,7 @@ import {
   UpdateAchmtProgressDto,
 } from '../dto/achievement-progress.dto';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
+import { EXPORT_SECTION_LIMIT } from '@/common/mongo/account-export';
 
 @Injectable()
 export class AchmtProgressRepository {
@@ -132,5 +133,15 @@ export class AchmtProgressRepository {
       .find({}, { userId: 1 })
       .lean();
     return docs.map((d) => String(d.userId));
+  }
+
+  /** SET-14 export hook: newest first, one past the cap so a cut shows. */
+  findForExport(userId: string): Promise<unknown[]> {
+    return this.achievementProgressModel
+      .find({ userId: new Types.ObjectId(userId) })
+      .sort({ _id: -1 })
+      .limit(EXPORT_SECTION_LIMIT + 1)
+      .lean<unknown[]>()
+      .exec();
   }
 }

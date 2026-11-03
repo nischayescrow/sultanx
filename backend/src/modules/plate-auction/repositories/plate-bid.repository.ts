@@ -1,9 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
+import { Model, Types } from 'mongoose';
 import { PlateBid, PlateBidDocument } from '../schemas/plate-bid.schema';
 import { PlateBidStatus } from '../types/plate-auction.type';
 import { MongoEntity } from '@/types/common.type';
+import { EXPORT_SECTION_LIMIT } from '@/common/mongo/account-export';
 
 export type CreatePendingPlateBidInput = {
   auctionId: string;
@@ -155,5 +156,15 @@ export class PlateBidRepository {
         { returnDocument: 'after' },
       )
       .lean();
+  }
+
+  /** SET-14 export hook: newest first, one past the cap so a cut shows. */
+  findForExport(userId: string): Promise<unknown[]> {
+    return this.bidModel
+      .find({ userId: new Types.ObjectId(userId) })
+      .sort({ _id: -1 })
+      .limit(EXPORT_SECTION_LIMIT + 1)
+      .lean<unknown[]>()
+      .exec();
   }
 }

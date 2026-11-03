@@ -16,6 +16,8 @@ describe('MatchHistoryService', () => {
 
   const matchHistoryRepo = {
     update: jest.fn(),
+    findCaptainMatches: jest.fn(),
+    anonymiseCaptain: jest.fn(),
   };
 
   const matchPlayerDataService = {
@@ -108,6 +110,43 @@ describe('MatchHistoryService', () => {
           status: MatchStatus.COMPLETED,
         }),
       ).rejects.toBeInstanceOf(NotFoundException);
+    });
+  });
+
+  describe('anonymiseCaptain (account purge, Legal Rule 3)', () => {
+    it("rewrites the Captain's rows as 'Deleted Captain' and drops the cached payloads", async () => {
+      matchHistoryRepo.findCaptainMatches.mockResolvedValue([
+        { id: 'm1', roomId: 'r1' },
+      ]);
+      await expect(service.anonymiseCaptain(['u1', 'SX42'])).resolves.toBe(1);
+      expect(matchHistoryRepo.anonymiseCaptain).toHaveBeenCalledWith(
+        ['u1', 'SX42'],
+        'Deleted Captain',
+      );
+      expect(redisService.del).toHaveBeenCalledWith('matchHistoryData:m1');
+      expect(redisService.del).toHaveBeenCalledWith('matchHistoryData:room:r1');
+    });
+
+    it('drops the cache before the rewrite too, so a failed retry leaves no stale name', async () => {
+      matchHistoryRepo.findCaptainMatches.mockResolvedValue([
+        { id: 'm1', roomId: 'r1' },
+      ]);
+      redisService.del
+        .mockResolvedValueOnce(1)
+        .mockResolvedValueOnce(1)
+        .mockRejectedValueOnce(new Error('redis down'));
+      await expect(service.anonymiseCaptain(['u1'])).rejects.toThrow(
+        'redis down',
+      );
+      expect(matchHistoryRepo.anonymiseCaptain).toHaveBeenCalled();
+      expect(redisService.del).toHaveBeenCalledWith('matchHistoryData:m1');
+    });
+
+    it('a Captain with no matches touches nothing', async () => {
+      matchHistoryRepo.findCaptainMatches.mockResolvedValue([]);
+      await expect(service.anonymiseCaptain(['u1'])).resolves.toBe(0);
+      expect(matchHistoryRepo.anonymiseCaptain).not.toHaveBeenCalled();
+      expect(redisService.del).not.toHaveBeenCalled();
     });
   });
 });

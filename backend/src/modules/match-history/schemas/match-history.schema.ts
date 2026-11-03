@@ -36,6 +36,13 @@ export class MatchLobbyScoreboardPlayer {
 
   @Prop({ type: Number, required: true, default: 0 })
   equipped_avatarFrame: number;
+
+  /**
+   * Set when the Captain deleted their account (Legal Rule 3): name and id
+   * are stripped and clients show their keyed "Deleted Captain" string.
+   */
+  @Prop({ type: Boolean })
+  deleted?: boolean;
 }
 
 export const MatchLobbyScoreboardPlayerSchema = SchemaFactory.createForClass(

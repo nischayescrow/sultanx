@@ -65,6 +65,7 @@ import {
 import {
   ACCOUNT_PRIVACY_DEFAULTS,
   accountPrivacySchema,
+  upgradeStoredAccountPrivacy,
 } from './account-privacy.schema';
 
 export interface ConfigKeyDef<S extends z.ZodType = z.ZodType> {
@@ -295,8 +296,9 @@ export const CONFIG_REGISTRY = {
     defaults: ACCOUNT_PRIVACY_DEFAULTS,
     editors: [],
     reasonRequired: true,
+    upgradeStored: upgradeStoredAccountPrivacy,
     description:
-      'Legal open items: deletion anonymise/purge (OI-019) and profile-viewer default (OI-020); null = undecided (M12)',
+      'Profile-viewer list default override (OI-020, Legal Rule 7); null = GDD default On (M12)',
   }),
 } as const;
 

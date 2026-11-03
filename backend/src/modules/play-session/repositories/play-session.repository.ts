@@ -10,6 +10,7 @@ import {
   PlaySessionCloseReason,
   PlaySessionOpenReason,
 } from '../types/play-session.types';
+import { EXPORT_SECTION_LIMIT } from '@/common/mongo/account-export';
 
 export type PlaySessionRow = MongoEntity<PlaySession> & { _id: string };
 
@@ -80,5 +81,23 @@ export class PlaySessionRepository {
       { _id: id, open: true },
       { $set: { open: false, closedAt: at, closeReason: reason } },
     );
+  }
+
+  /** Account purge: every session of the player, open or closed. */
+  async deleteByUserId(userId: string): Promise<{ deletedCount: number }> {
+    const res = await this.model.deleteMany({
+      userId: new Types.ObjectId(userId),
+    });
+    return { deletedCount: res.deletedCount };
+  }
+
+  /** SET-14 export hook: newest first, one past the cap so a cut shows. */
+  findForExport(userId: string): Promise<unknown[]> {
+    return this.model
+      .find({ userId: new Types.ObjectId(userId) })
+      .sort({ _id: -1 })
+      .limit(EXPORT_SECTION_LIMIT + 1)
+      .lean<unknown[]>()
+      .exec();
   }
 }

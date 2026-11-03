@@ -8,7 +8,8 @@
  * - SET-14: data export request -> job -> DATA_EXPORT_READY Inbox row ->
  *   owner-only download;
  * - G03 carry-in: account deletion clears the new per-account state and every
- *   Redis key with the user id; OI-019 records follow `account_privacy`.
+ *   Redis key with the user id; Match History is anonymised and the ledger
+ *   kept (Legal Rule 3).
  * Guests are `pc2_m12-*`; their rows (and this run's raw rows) are removed
  * afterwards.
  *
@@ -25,6 +26,7 @@ import {
 import { AuthService } from '../src/modules/auth/auth.service';
 import { DataExportService } from '../src/modules/settings/data-export.service';
 import { RemoteConfigService } from '../src/modules/config/config.service';
+import { ANONYMISED_CAPTAIN_NAME } from '../src/modules/config/keys/account-privacy.schema';
 import { UserService } from '../src/modules/user/user.service';
 import { AuthType } from '../src/modules/user-auth-provider/schemas/user-auth-provider.schema';
 import { InboxMessageType } from '../src/modules/inbox/types/inbox.types';
@@ -69,7 +71,7 @@ describe('M12 Settings / link codes / data export / purge (e2e)', () => {
       s = await h.auth('pc2_m12-settings');
     });
 
-    it('new account reads the Settings Defaults; SET-05 picks start empty', async () => {
+    it('new account reads the Settings Defaults (drift button right, sensitivity 5, viewer lists On)', async () => {
       const res = await request(h.server).get('/settings').set(as(s));
       expect(res.status).toBe(200);
       expect(res.body.data.audio).toEqual({
@@ -80,19 +82,23 @@ describe('M12 Settings / link codes / data export / purge (e2e)', () => {
       });
       expect(res.body.data.controls).toEqual({
         steering: 'tap_buttons',
-        drift_button: null,
-        sensitivity: null,
+        drift_button: 'right',
+        sensitivity: 5,
       });
       expect(res.body.data.account).toEqual({ sign_in_methods: ['guest'] });
+      const doc = await h.connection
+        .collection('gameSetting')
+        .findOne({ userId: new Types.ObjectId(s.mongoId) });
+      expect(doc?.controls).toMatchObject({
+        driftButtonSide: 'right',
+        steeringSensitivity: 5,
+      });
+      // Legal Rule 7: On unless the account_privacy override says otherwise.
       const cfg = await h.app.get(RemoteConfigService).get('account_privacy');
-      expect(res.body.data.privacy).toEqual(
-        cfg.viewer_list_default === null
-          ? { appear_in_viewer_lists: null, source: 'undecided' }
-          : {
-              appear_in_viewer_lists: cfg.viewer_list_default,
-              source: 'config_default',
-            },
-      );
+      expect(res.body.data.privacy).toEqual({
+        appear_in_viewer_lists: cfg.viewer_list_default ?? true,
+        source: 'config_default',
+      });
     });
 
     it('PATCH stores on the game-setting doc and returns the full view', async () => {
@@ -232,6 +238,39 @@ describe('M12 Settings / link codes / data export / purge (e2e)', () => {
       expect(res.status).toBe(400);
       expect(res.body.code).toBe('PROVIDER_NOT_LINKED');
     });
+
+    it('6th link/unlink try in the hour → 429 LINK_RATE_LIMITED (Authentication Rule 15)', async () => {
+      // Account a has used 4 of its 5 (refused tries count too).
+      const unlinkApple = () =>
+        request(h.server)
+          .post('/auth/unlink/provider')
+          .set(as(a))
+          .send({ authType: AuthType.APPLE });
+      expect((await unlinkApple()).status).toBe(400);
+
+      const limited = await unlinkApple();
+      expect(limited.status).toBe(429);
+      expect(limited.body.code).toBe('LINK_RATE_LIMITED');
+      expect(limited.body.retry_after_s).toBeGreaterThan(3500);
+      expect(limited.body.retry_after_s).toBeLessThanOrEqual(3600);
+
+      const link = await request(h.server)
+        .post('/auth/link/provider')
+        .set(as(a))
+        .send({ authType: AuthType.APPLE, auth_code: 'apple-one' });
+      expect(link.status).toBe(429);
+      expect(link.body.code).toBe('LINK_RATE_LIMITED');
+
+      // Account b has its own budget.
+      const other = await request(h.server)
+        .post('/auth/unlink/provider')
+        .set(as(b))
+        .send({ authType: AuthType.APPLE });
+      expect(other.status).toBe(400);
+
+      await h.redis.del(`auth:link-rl:${a.mongoId}`);
+      await h.redis.del(`auth:link-rl:${b.mongoId}`);
+    });
   });
 
   describe('SET-14 data export', () => {
@@ -272,8 +311,10 @@ describe('M12 Settings / link codes / data export / purge (e2e)', () => {
       const row = (inbox.body.data as { type: string; vars: unknown }[]).find(
         (m) => m.type === InboxMessageType.DATA_EXPORT_READY,
       );
+      // Notifications Copy row DATA_EXPORT_READY (Inbox only; CTA "Download").
       expect(row).toMatchObject({
-        title: 'Your data export is ready',
+        title: 'Your data is ready',
+        body: 'Your Sultan X data export is ready. Open this message to download it.',
         vars: { export_id: exportId },
       });
     });
@@ -335,12 +376,25 @@ describe('M12 Settings / link codes / data export / purge (e2e)', () => {
         collection: 'wallet_transactions',
         id: ledger.insertedId,
       });
+      const match = await h.connection.collection('match-history').insertOne({
+        roomId: `pc2_m12-${h.cleanup.runId}`,
+        scoreboard: [
+          { playerId: s.playerId, player_name: 'pc2_m12', score: 10 },
+          { playerId: 'pc2_m12-other', player_name: 'Other', score: 5 },
+        ],
+      });
+      rawRows.push({ collection: 'match-history', id: match.insertedId });
       await h.redis.set(`pc2_m12:${s.mongoId}:probe`, { x: 1 });
 
       const result = await h.app.get(UserService).deleteUserAllData(s.mongoId);
       expect(result.done).toBe(true);
       expect(result.completedSteps).toEqual(
-        expect.arrayContaining(['account-state', 'account-records']),
+        expect.arrayContaining([
+          'data-exports',
+          'name-history',
+          'match-history',
+          'redis-cache',
+        ]),
       );
 
       expect(
@@ -355,14 +409,25 @@ describe('M12 Settings / link codes / data export / purge (e2e)', () => {
       ).toBe(0);
       expect(await h.redis.get(`pc2_m12:${s.mongoId}:probe`)).toBeNull();
 
-      const { deletion_mode } = await h.app
-        .get(RemoteConfigService)
-        .get('account_privacy');
+      // Legal Rule 3: the match stays for the other Captains, without identity.
+      const row = await h.connection
+        .collection('match-history')
+        .findOne({ _id: match.insertedId });
+      expect(row!.scoreboard).toEqual([
+        expect.objectContaining({
+          playerId: '',
+          player_name: ANONYMISED_CAPTAIN_NAME,
+          deleted: true,
+          score: 10,
+        }),
+        expect.objectContaining({ playerId: 'pc2_m12-other', score: 5 }),
+      ]);
+      // The RC/RG ledger is a kept record.
       expect(
         await h.connection
           .collection('wallet_transactions')
           .countDocuments({ userId: uid }),
-      ).toBe(deletion_mode === 'purge' ? 0 : 1);
+      ).toBe(1);
     });
   });
 });

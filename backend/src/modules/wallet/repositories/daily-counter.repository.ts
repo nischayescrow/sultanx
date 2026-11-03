@@ -104,4 +104,12 @@ export class DailyCounterRepository {
       $inc: { count: -units },
     });
   }
+
+  /** Account purge: every counter of the player, all keys and days. */
+  async deleteByUserId(userId: string): Promise<{ deletedCount: number }> {
+    const res = await this.model.deleteMany({
+      userId: new Types.ObjectId(userId),
+    });
+    return { deletedCount: res.deletedCount };
+  }
 }

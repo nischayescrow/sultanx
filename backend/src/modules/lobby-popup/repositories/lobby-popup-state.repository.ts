@@ -82,4 +82,12 @@ export class LobbyPopupStateRepository {
     if (!row) throw new Error('lobby popup state upsert returned no row');
     return row as unknown as PopupStateRow;
   }
+
+  /** Account purge hook. */
+  async deleteByUserId(userId: string): Promise<number> {
+    const res = await this.model.deleteMany({
+      userId: new Types.ObjectId(userId),
+    });
+    return res.deletedCount;
+  }
 }

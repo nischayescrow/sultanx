@@ -159,4 +159,35 @@ export class MatchHistoryRepository {
 
     return this.matchHistoryModel.findByIdAndDelete(id);
   }
+
+  /** Matches whose scoreboard holds one of `ids` (user id or public Player ID). */
+  async findCaptainMatches(
+    ids: string[],
+  ): Promise<{ id: string; roomId: string }[]> {
+    const rows = await this.matchHistoryModel
+      .find({ 'scoreboard.playerId': { $in: ids } }, { _id: 1, roomId: 1 })
+      .lean<{ _id: Types.ObjectId; roomId: string }[]>();
+    return rows.map((m) => ({ id: String(m._id), roomId: m.roomId }));
+  }
+
+  /**
+   * Legal Rule 3: strips the Captain's name, id and profile look from Match
+   * History scoreboards (a scoreboard stores either the user id or the public
+   * Player ID) and flags the row.
+   */
+  async anonymiseCaptain(ids: string[], name: string): Promise<void> {
+    await this.matchHistoryModel.updateMany(
+      { 'scoreboard.playerId': { $in: ids } },
+      {
+        $set: {
+          'scoreboard.$[p].player_name': name,
+          'scoreboard.$[p].playerId': '',
+          'scoreboard.$[p].equipped_avatar': 0,
+          'scoreboard.$[p].equipped_avatarFrame': 0,
+          'scoreboard.$[p].deleted': true,
+        },
+      },
+      { arrayFilters: [{ 'p.playerId': { $in: ids } }] },
+    );
+  }
 }

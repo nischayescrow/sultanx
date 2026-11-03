@@ -1,6 +1,8 @@
 import {
   BadRequestException,
   ConflictException,
+  forwardRef,
+  Inject,
   Injectable,
   NotFoundException,
   OnModuleInit,
@@ -97,6 +99,7 @@ export class LobbyPopupService implements OnModuleInit {
   constructor(
     private readonly config: RemoteConfigService,
     private readonly clock: ClockService,
+    @Inject(forwardRef(() => UserService))
     private readonly users: UserService,
     private readonly states: LobbyPopupStateRepository,
   ) {}
@@ -205,6 +208,11 @@ export class LobbyPopupService implements OnModuleInit {
     });
     if (!user) throw new NotFoundException('User do not found!');
     return user.completedMatches ?? 0;
+  }
+
+  /** Account purge (`lobby-popups` step). */
+  deleteByUserId(userId: string): Promise<number> {
+    return this.states.deleteByUserId(userId);
   }
 }
 

@@ -23,5 +23,6 @@ import {
   ],
   controllers: [LobbyPopupController],
   providers: [LobbyPopupService, LobbyPopupStateRepository],
+  exports: [LobbyPopupService],
 })
 export class LobbyPopupModule {}

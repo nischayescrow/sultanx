@@ -5,7 +5,10 @@ import { ValidationPipe } from '@nestjs/common';
 import { ClockService } from '@/modules/clock/clock.service';
 import { ULID_PATTERN, ulid, ulidTime } from '@/common/ids/ulid';
 import { PlaySessionService } from './play-session.service';
-import type { PlaySessionRow } from './repositories/play-session.repository';
+import {
+  PlaySessionRepository,
+  type PlaySessionRow,
+} from './repositories/play-session.repository';
 import { OpenPlaySessionDto } from './dto/open-play-session.dto';
 import {
   PlaySessionCloseReason,
@@ -214,5 +217,21 @@ describe('OpenPlaySessionDto', () => {
     await expect(
       pipe.transform({ reason: 'resume', client_time: 1792249200000 }, meta),
     ).rejects.toThrow();
+  });
+});
+
+describe('PlaySessionRepository.deleteByUserId (account purge)', () => {
+  it('deletes every session of the player by its ObjectId', async () => {
+    const model = {
+      deleteMany: jest.fn().mockResolvedValue({ deletedCount: 3 }),
+    };
+    const repo = new PlaySessionRepository(model as never);
+
+    await expect(repo.deleteByUserId(USER)).resolves.toEqual({
+      deletedCount: 3,
+    });
+    expect(model.deleteMany).toHaveBeenCalledWith({
+      userId: new Types.ObjectId(USER),
+    });
   });
 });

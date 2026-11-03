@@ -13,11 +13,13 @@ import {
 } from '../game-setting/schemas/game-setting.schema';
 import { GameSettDocType } from '../game-setting/types/gameSetting.type';
 import { RemoteConfigService } from '../config/config.service';
+import { effectiveViewerListDefault } from '../config/keys/account-privacy.schema';
 import { UpdateSettingsDto } from './dto/settings.dto';
-import { AccountDataRepository } from './account-data/account-data.repository';
+import { UserAuthProviderService } from '../user-auth-provider/user-auth-provider.service';
 import {
   activeSignInMethods,
   AUDIO_DEFAULTS,
+  CONTROL_DEFAULTS,
   effectiveViewerListFlag,
   SettingsView,
 } from './types/settings.types';
@@ -33,7 +35,8 @@ export class SettingsService {
     @Inject(forwardRef(() => GameSettingService))
     private readonly gameSettings: GameSettingService,
     private readonly config: RemoteConfigService,
-    private readonly accountData: AccountDataRepository,
+    @Inject(forwardRef(() => UserAuthProviderService))
+    private readonly providers: UserAuthProviderService,
   ) {}
 
   async get(userId: string): Promise<{ data: SettingsView }> {
@@ -70,13 +73,13 @@ export class SettingsService {
     doc: Partial<GameSettDocType>,
     userId: string,
   ): Promise<SettingsView> {
-    const [{ viewer_list_default }, providers] = await Promise.all([
+    const [privacy, providers] = await Promise.all([
       this.config.get('account_privacy'),
-      this.accountData.providerTypes(userId),
+      this.providers.findByUserId(userId, { _id: 0, authType: 1, status: 1 }),
     ]);
     const viewer = effectiveViewerListFlag(
       doc.privacy?.appearInViewerLists,
-      viewer_list_default,
+      effectiveViewerListDefault(privacy),
     );
     const sound = doc.sound;
     const controls = doc.controls;
@@ -92,8 +95,10 @@ export class SettingsService {
           controls?.gameControlType === GameControlType.STEERING_WHEEL
             ? 'steering_wheel'
             : 'tap_buttons',
-        drift_button: controls?.driftButtonSide ?? null,
-        sensitivity: controls?.steeringSensitivity ?? null,
+        drift_button:
+          controls?.driftButtonSide ?? CONTROL_DEFAULTS.drift_button,
+        sensitivity:
+          controls?.steeringSensitivity ?? CONTROL_DEFAULTS.sensitivity,
       },
       privacy: {
         appear_in_viewer_lists: viewer.value,

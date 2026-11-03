@@ -138,4 +138,12 @@ export class DataExportRepository {
   async markNotified(id: Types.ObjectId, at: Date): Promise<void> {
     await this.model.updateOne({ _id: id }, { $set: { notifiedAt: at } });
   }
+
+  /** Account purge hook. */
+  async deleteByUserId(userId: string): Promise<number> {
+    const res = await this.model.deleteMany({
+      userId: new Types.ObjectId(userId),
+    });
+    return res.deletedCount;
+  }
 }

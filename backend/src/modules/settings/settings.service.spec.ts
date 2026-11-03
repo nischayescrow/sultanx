@@ -1,9 +1,11 @@
 import { NotFoundException } from '@nestjs/common';
+import { model, Types } from 'mongoose';
 import { SettingsService } from './settings.service';
 import {
   DefaultGameSetting,
   DriftButtonSide,
   GameControlType,
+  GameSettingSchema,
 } from '../game-setting/schemas/game-setting.schema';
 import {
   activeSignInMethods,
@@ -35,11 +37,11 @@ function setup(
       viewer_list_default: viewerDefault,
     })),
   };
-  const accountData = { providerTypes: jest.fn(async () => providers) };
+  const authProviders = { findByUserId: jest.fn(async () => providers) };
   const service = new SettingsService(
     gameSettings as never,
     config as never,
-    accountData as never,
+    authProviders as never,
   );
   return { service, gameSettings };
 }
@@ -55,13 +57,23 @@ describe('SettingsService (SET-04, SET-05, SET-12)', () => {
     expect(data.audio).toEqual({ master: 50, music: 50, sfx: 50, voice: 85 });
     expect(data.controls).toEqual({
       steering: 'steering_wheel',
-      drift_button: null,
-      sensitivity: null,
+      drift_button: 'right',
+      sensitivity: 5,
     });
     expect(data.privacy).toEqual({
-      appear_in_viewer_lists: null,
-      source: 'undecided',
+      appear_in_viewer_lists: true,
+      source: 'config_default',
     });
+  });
+
+  it('new accounts store the SET-05 defaults: drift button right, sensitivity 5', () => {
+    const Model = model('GameSettingDefaultsSpec', GameSettingSchema);
+    const doc = new Model({
+      ...DefaultGameSetting,
+      userId: new Types.ObjectId(),
+    });
+    expect(doc.controls.driftButtonSide).toBe(DriftButtonSide.RIGHT);
+    expect(doc.controls.steeringSensitivity).toBe(5);
   });
 
   it('no settings doc yet → creates the default doc first', async () => {
@@ -100,8 +112,17 @@ describe('SettingsService (SET-04, SET-05, SET-12)', () => {
     expect(gameSettings.updateById).not.toHaveBeenCalled();
   });
 
-  it('config default applies until the Captain picks (OI-020)', async () => {
-    const { service } = setup({ id: 'gs1' }, true);
+  it('a market override applies until the Captain picks (OI-020)', async () => {
+    const { service } = setup({ id: 'gs1' }, false);
+    const { data } = await service.get('u1');
+    expect(data.privacy).toEqual({
+      appear_in_viewer_lists: false,
+      source: 'config_default',
+    });
+  });
+
+  it('no override: Captains appear by default (Legal Rule 7)', async () => {
+    const { service } = setup({ id: 'gs1' }, null);
     const { data } = await service.get('u1');
     expect(data.privacy).toEqual({
       appear_in_viewer_lists: true,
@@ -142,9 +163,9 @@ describe('activeSignInMethods (SET-08)', () => {
 describe('effectiveViewerListFlag (Profile Rule 17)', () => {
   it.each([
     [false, true, { value: false, source: 'captain' }],
-    [true, null, { value: true, source: 'captain' }],
+    [true, false, { value: true, source: 'captain' }],
     [null, false, { value: false, source: 'config_default' }],
-    [undefined, null, { value: null, source: 'undecided' }],
+    [undefined, true, { value: true, source: 'config_default' }],
   ])('stored %p, default %p', (stored, def, expected) => {
     expect(effectiveViewerListFlag(stored, def)).toEqual(expected);
   });

@@ -12,6 +12,7 @@ import {
   PlayerInventoryDocument,
 } from '../schema/player-inventory.schema';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
+import { EXPORT_SECTION_LIMIT } from '@/common/mongo/account-export';
 
 function isMongoDuplicateKeyError(error: unknown): boolean {
   return (
@@ -156,5 +157,15 @@ export class PlayerInventoryRepository {
     return await this.playerInventoryModel.deleteMany({
       userId,
     });
+  }
+
+  /** SET-14 export hook: newest first, one past the cap so a cut shows. */
+  findForExport(userId: string): Promise<unknown[]> {
+    return this.playerInventoryModel
+      .find({ userId: new Types.ObjectId(userId) })
+      .sort({ _id: -1 })
+      .limit(EXPORT_SECTION_LIMIT + 1)
+      .lean<unknown[]>()
+      .exec();
   }
 }

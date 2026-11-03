@@ -511,4 +511,9 @@ export class MissionProgressTransactionService {
       throw error;
     }
   }
+
+  /** Account purge (`mission-trxn` step). */
+  deleteByUserId(userId: string): Promise<number> {
+    return this.trxnRepo.deleteByUserId(userId);
+  }
 }

@@ -80,6 +80,11 @@ export class PlaySessionService {
     return idleFor < PLAY_SESSION_IDLE_MS ? session._id : null;
   }
 
+  /** Account purge (`play-sessions` step). */
+  deleteByUserId(userId: string): Promise<{ deletedCount: number }> {
+    return this.repo.deleteByUserId(userId);
+  }
+
   private activeSince(at: Date): Date {
     return new Date(at.getTime() - PLAY_SESSION_IDLE_MS);
   }
@@ -113,5 +118,10 @@ export class PlaySessionService {
       server_time: at.getTime(),
       idle_timeout_s: PLAY_SESSION_IDLE_MS / 1000,
     };
+  }
+
+  /** SET-14 data export hook (Legal Rule 2): this Captain's rows. */
+  exportRows(userId: string): Promise<unknown[]> {
+    return this.repo.findForExport(userId);
   }
 }

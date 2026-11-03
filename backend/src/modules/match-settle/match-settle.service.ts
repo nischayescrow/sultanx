@@ -1342,6 +1342,16 @@ export class MatchSettleService implements OnModuleInit, OnModuleDestroy {
       all_time_best: best,
     };
   }
+
+  /** Account purge (`training-bests` step). */
+  deleteTrainingBestsByUserId(userId: string): Promise<number> {
+    return this.trainingBests.deleteByUserId(userId);
+  }
+
+  /** SET-14 data export hook (Legal Rule 2): this Captain's Training bests. */
+  exportTrainingBests(userId: string): Promise<unknown[]> {
+    return this.trainingBests.findForExport(userId);
+  }
 }
 
 function roomTypeOf(match: MatchRow): RoomType {

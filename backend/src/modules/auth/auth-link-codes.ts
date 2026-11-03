@@ -12,6 +12,16 @@ export const AuthLinkCode = {
   UNLINK_BLOCKED: 'UNLINK_BLOCKED',
   /** The provider type is not linked (or not active) on this account. */
   PROVIDER_NOT_LINKED: 'PROVIDER_NOT_LINKED',
+  /** Rule 15: more than 5 link or unlink actions in an hour (HTTP 429). */
+  LINK_RATE_LIMITED: 'LINK_RATE_LIMITED',
 } as const;
 
 export type AuthLinkCode = (typeof AuthLinkCode)[keyof typeof AuthLinkCode];
+
+/**
+ * Authentication Rule 15: max 5 link or unlink actions per hour per account.
+ * Link and unlink share one budget and refused tries count; after the 5th the
+ * account waits a full hour.
+ */
+export const LINK_RATE_LIMIT = 5;
+export const LINK_RATE_WINDOW_MS = 60 * 60 * 1000;
