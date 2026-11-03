@@ -4,7 +4,7 @@ export enum MissionType {
 }
 
 export enum MissionTaskType {
-  SR1 = 'SR1', // Play Time (minutes)
+  SR1 = 'SR1', // Play Time (target in minutes, progress in seconds)
   SR2 = 'SR2', // Drift Point
   SR3 = 'SR3', // Highest DP in One Drift
   SR4 = 'SR4', // Top Speed when Drifting
@@ -72,6 +72,26 @@ export function catalogModeMatches(
 }
 
 export const MISSION_FTUE_MATCH_UNLOCK = 10;
+
+/**
+ * SR1 Play Time (Mission Machine #1): the catalog / admin target is in
+ * minutes, progress (`count`) is in seconds summed across matches; the client
+ * shows mm:ss (12:45 / 20:00).
+ */
+export const SR1_SECONDS_PER_TARGET = 60;
+
+/**
+ * The one point where a catalog row's target turns into progress units: an
+ * SR1 row gets its target in seconds, every other row is returned as is.
+ * Applied to the catalog the board and the evaluator compare against.
+ */
+export function toProgressUnits<
+  T extends { taskType: MissionTaskType | string; target: number },
+>(mission: T): T {
+  return mission.taskType === MissionTaskType.SR1
+    ? { ...mission, target: mission.target * SR1_SECONDS_PER_TARGET }
+    : mission;
+}
 
 /**
  * Resolve catalog mode from settle identity + roomType (Training = roomType 3).

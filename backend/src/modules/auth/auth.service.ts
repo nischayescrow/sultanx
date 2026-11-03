@@ -50,8 +50,10 @@ import {
 import { LinkAuthProviderDto } from './dto/linkAuthProvider.dto';
 import {
   AuthLinkCode,
-  LINK_RATE_LIMIT,
-  LINK_RATE_WINDOW_MS,
+  LINK_CHANGES_PER_HOUR,
+  LINK_CHANGES_WINDOW_S,
+  LINK_RATE_LIMITED_MESSAGE,
+  linkChangesKey,
 } from './auth-link-codes';
 import { DeleteAccReqService } from '../delete-acc-req/delete-acc-req.service';
 import { DeleteAccReqStatus } from '../delete-acc-req/schema/delete-acc-req.schema';
@@ -154,35 +156,25 @@ export class AuthService {
   }
 
   /**
-   * Rule 15: counts one link or unlink action and refuses past the hourly
-   * limit with 429 LINK_RATE_LIMITED. A Redis outage lets the action through.
+   * Counts one link / unlink attempt (Authentication Rule 15: 5 per hour per
+   * account, one shared limit, failed attempts count); over the limit → 429
+   * LINK_RATE_LIMITED.
    */
-  private async takeLinkAction(userId: string): Promise<void> {
-    let used: { count: number; ttlMs: number };
-    try {
-      used = await this.redisService.countAttempt(
-        `auth:link-rl:${userId}`,
-        LINK_RATE_WINDOW_MS,
-        LINK_RATE_LIMIT,
-        LINK_RATE_WINDOW_MS,
-      );
-    } catch (error) {
-      this.logger.warn(
-        `link rate limit skipped userId=${userId}: ${String(error)}`,
-      );
-      return;
-    }
-    if (used.count <= LINK_RATE_LIMIT) return;
-    const ms = used.ttlMs > 0 ? used.ttlMs : LINK_RATE_WINDOW_MS;
-    throw new HttpException(
-      {
-        statusCode: HttpStatus.TOO_MANY_REQUESTS,
-        code: AuthLinkCode.LINK_RATE_LIMITED,
-        message: 'Too many sign-in changes. Try again in an hour.',
-        retry_after_s: Math.ceil(ms / 1000),
-      },
-      HttpStatus.TOO_MANY_REQUESTS,
+  private async countLinkChange(userId: string): Promise<void> {
+    const allowed = await this.redisService.checkRateLimit(
+      linkChangesKey(userId),
+      LINK_CHANGES_PER_HOUR,
+      LINK_CHANGES_WINDOW_S,
     );
+    if (!allowed) {
+      throw new HttpException(
+        {
+          code: AuthLinkCode.LINK_RATE_LIMITED,
+          message: LINK_RATE_LIMITED_MESSAGE,
+        },
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
   }
 
   private rethrowHttpError(context: string, error: unknown): never {
@@ -307,7 +299,9 @@ export class AuthService {
 
       const payload = ticket.getPayload();
 
-      if (!payload || !payload.email) {
+      // Authentication #16 / Legal #1: name and provider user id only; the
+      // email claim is not needed and never kept.
+      if (!payload || !payload.sub) {
         throw new InternalServerErrorException('Failed to login with google!');
       }
 
@@ -341,15 +335,8 @@ export class AuthService {
         throw new UnauthorizedException('Failed to login with apple!');
       }
 
-      return {
-        sub: payload.sub,
-        email: payload.email,
-        email_verified:
-          payload.email_verified === 'true' || payload.email_verified === true,
-        is_private_email:
-          payload.is_private_email === 'true' ||
-          payload.is_private_email === true,
-      };
+      // The email claims are dropped here (Authentication #16 / Legal #1).
+      return { sub: payload.sub };
     } catch (error: any) {
       this.logger.warn(`Invalid apple identity token: ${error}`);
       throw new UnauthorizedException('Invalid apple identity token!');
@@ -1216,6 +1203,7 @@ export class AuthService {
     linkAuthProviderDto: LinkAuthProviderDto,
   ) {
     try {
+      await this.countLinkChange(userId);
       const { authType, access_token, auth_code } = linkAuthProviderDto;
 
       if (authType === AuthType.GUEST) {
@@ -1228,9 +1216,6 @@ export class AuthService {
       if (findUser.accStatus !== UserAccStatus.ACTIVE) {
         throw new BadRequestException('User account is not active');
       }
-
-      // Before the provider token check, so a limited account costs no Google/Apple call.
-      await this.takeLinkAction(userId);
 
       const existingUserProviders =
         await this.userAuthProviderService.findByUserIdAndAuthType(
@@ -1336,6 +1321,7 @@ export class AuthService {
   /** Removes a linked provider when at least one other active method remains. */
   async unlinkAuthProvider(userId: string, authType: AuthType) {
     try {
+      await this.countLinkChange(userId);
       if (authType === AuthType.GUEST) {
         throw new BadRequestException('Guest account cannot be unlinked');
       }
@@ -1345,8 +1331,6 @@ export class AuthService {
       if (findUser.accStatus !== UserAccStatus.ACTIVE) {
         throw new BadRequestException('User account is not active');
       }
-
-      await this.takeLinkAction(userId);
 
       // Disabled/unlinked rows must not satisfy the “keep one method” rule.
       const activeProviders =

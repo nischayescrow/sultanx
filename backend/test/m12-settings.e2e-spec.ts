@@ -24,6 +24,7 @@ import {
   type GuestSession,
 } from './utils/e2e-harness';
 import { AuthService } from '../src/modules/auth/auth.service';
+import { linkChangesKey } from '../src/modules/auth/auth-link-codes';
 import { DataExportService } from '../src/modules/settings/data-export.service';
 import { RemoteConfigService } from '../src/modules/config/config.service';
 import { ANONYMISED_CAPTAIN_NAME } from '../src/modules/config/keys/account-privacy.schema';
@@ -251,8 +252,6 @@ describe('M12 Settings / link codes / data export / purge (e2e)', () => {
       const limited = await unlinkApple();
       expect(limited.status).toBe(429);
       expect(limited.body.code).toBe('LINK_RATE_LIMITED');
-      expect(limited.body.retry_after_s).toBeGreaterThan(3500);
-      expect(limited.body.retry_after_s).toBeLessThanOrEqual(3600);
 
       const link = await request(h.server)
         .post('/auth/link/provider')
@@ -268,8 +267,8 @@ describe('M12 Settings / link codes / data export / purge (e2e)', () => {
         .send({ authType: AuthType.APPLE });
       expect(other.status).toBe(400);
 
-      await h.redis.del(`auth:link-rl:${a.mongoId}`);
-      await h.redis.del(`auth:link-rl:${b.mongoId}`);
+      await h.redis.del(linkChangesKey(a.mongoId));
+      await h.redis.del(linkChangesKey(b.mongoId));
     });
   });
 

@@ -893,9 +893,6 @@ export class AchievementProgressService {
       await this.createUserAchievements(userId);
     }
 
-    const progress =
-      progressResult.data ?? (await this.findByUserId(userId)).data;
-
     const identity =
       opts?.gameModeIdentity ??
       (await this.gamemodeService.getIdentityById(modeId));
@@ -908,10 +905,9 @@ export class AchievementProgressService {
         const duel = await this.updateWinDuels();
         if (duel) updates.push(duel);
       }
-
-      const prevStreak =
-        progress?.tasks?.[AchievementTaskKey.WIN_IN_ROW]?.value ?? 0;
-      updates.push(await this.updateWinInRow(won, prevStreak));
+      // ACH-002 Win in a row is retired on this legacy client-settle path
+      // (MF10): it cannot tell a draw (which keeps the run) from a loss.
+      // Server settlement (`recordServerMatchDetailed`) owns the streak.
     }
 
     // Elimination

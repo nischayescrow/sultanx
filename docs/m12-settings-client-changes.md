@@ -35,7 +35,7 @@ All routes need the Bearer token. Every refusal is `{ "statusCode": number, "cod
 
 - A sign-in already linked to another account is **blocked, never merged** (GDD rule 9): 409 `LINK_CONFLICT` → SET-10a. The `message` text is unchanged ("…already linked…"), so `AccountManager.BuildLinkFailedMessage` keeps working; switch it to `code`.
 - Unlinking the last sign-in method → 409 `UNLINK_BLOCKED` → SET-10b (rule 10). Guest does not count as a sign-in method once Google/Apple is linked.
-- At most 5 link or unlink tries per account per hour (Authentication Rule 15). Link and unlink share the budget and refused tries count. The 6th → 429 `LINK_RATE_LIMITED` with `retry_after_s` (seconds until the hour is over); nothing is called or changed.
+- At most 5 link or unlink tries per account per hour (Authentication Rule 15). Link and unlink share the budget and refused tries count. The 6th → 429 `LINK_RATE_LIMITED` ("Too many sign-in changes. Try again in an hour."); nothing is called or changed.
 
 ## 3. Data export (SET-14)
 
