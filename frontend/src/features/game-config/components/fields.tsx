@@ -14,6 +14,7 @@ export const NumberField = ({
   nullable,
   helper,
   width = 170,
+  onBlur,
 }: {
   label: string;
   value: number | null;
@@ -25,6 +26,8 @@ export const NumberField = ({
   nullable?: boolean;
   helper?: string;
   width?: number;
+  /** Runs when the box loses focus (e.g. to settle an empty or too-small value). */
+  onBlur?: () => void;
 }) => (
   <TextField
     type="number"
@@ -36,6 +39,7 @@ export const NumberField = ({
     helperText={helper ?? (min !== undefined && max !== undefined ? `${min}–${max}` : " ")}
     sx={{ width }}
     slotProps={{ htmlInput: { min, max, step: step ?? 1 }, inputLabel: { shrink: true } }}
+    onBlur={onBlur}
     onChange={(event) => {
       const raw = event.target.value;
       if (raw === "") {

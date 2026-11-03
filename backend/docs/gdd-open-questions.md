@@ -22,3 +22,4 @@ These are cases where the GDD, DriftGame and the admin disagree. The admin follo
 | 16 | Mission rewards | BPXP + RC per mission, owned by a pass | GameData item reward, owned by a season |
 | 17 | Season length | 2 calendar months, 2 monthly passes | `totalWeeks` (default 8) |
 | 18 | NT-018 cap exemption | Only "won" and "refund" are transactional (Guardrails) | The admin now exempts only those variants; the "ending" alert counts against the cap |
+| 19 | Drift Club room length minimum | Default 60 min (Drift Club #59), no minimum given | DriftGame allows 1–240; the admin form uses 6 (shortest room with a join window and one challenge at default timings). A room also needs more than `roam_s` + 170 s for one challenge, so long free roam needs a longer room |
