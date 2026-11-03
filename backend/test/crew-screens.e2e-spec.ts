@@ -231,14 +231,6 @@ describe('Crew screens (local e2e)', () => {
     const unauth = await http.get('/crew/emblems');
     expect(unauth.status).toBe(401);
 
-    const emblems = await http
-      .get('/crew/emblems')
-      .set(auth(leader.accessToken));
-    expect(emblems.status).toBe(200);
-    expect(emblems.body.data.emblemIds).toEqual(
-      expect.arrayContaining([1]),
-    );
-
     const created = await http
       .post('/crew')
       .set(auth(leader.accessToken))
@@ -249,6 +241,15 @@ describe('Crew screens (local e2e)', () => {
     expect(crewCode).toMatch(/^CR-\d{5}$/);
     expect(created.body.data.myRole).toBe(0);
     expect(created.body.data.members).toHaveLength(1);
+    expect(created.body.data.emblemId).toBe(1);
+
+    // M11: the caller's Crew emblems; every Crew starts with Rukn (R13).
+    const emblems = await http
+      .get('/crew/emblems')
+      .set(auth(leader.accessToken));
+    expect(emblems.status).toBe(200);
+    expect(emblems.body.data.equippedId).toBe(1);
+    expect(emblems.body.data.canChange).toBe(true);
 
     const duplicate = await http
       .post('/crew')
@@ -279,18 +280,12 @@ describe('Crew screens (local e2e)', () => {
     expect(typeof board.body.data.season.seasonId).toBe('number');
     expect(typeof board.body.data.season.endDate).toBe('string');
     expect(board.body.data.maxMembers).toBe(30);
+    expect(typeof board.body.data.rankedCrews).toBe('number');
+    // M11: below 3 qualified members a crew is not listed (R11).
     const mine = board.body.data.rows.find(
       (row: { id: string }) => row.id === crewId,
     );
-    expect(mine).toEqual(
-      expect.objectContaining({
-        isMine: true,
-        name: crewName,
-        tag,
-        rank: expect.any(Number),
-        score: expect.any(Number),
-      }),
-    );
+    expect(mine).toBeUndefined();
 
     const found = await http
       .get('/crew/search')
@@ -513,7 +508,6 @@ describe('Crew screens (local e2e)', () => {
       .send({
         name: `Priv ${privateTag}`,
         tag: privateTag,
-        emblemId: 2,
         visibility: 1,
       });
     expect(privateCrew.status).toBe(201);
@@ -541,6 +535,20 @@ describe('Crew screens (local e2e)', () => {
       .set(auth(rejector.accessToken));
     expect(privateDelete.status).toBe(200);
     expect(privateDelete.body.message).toEqual(expect.any(String));
+
+    const notAlone = await http
+      .delete(`/crew/${crewId}`)
+      .set(auth(leader.accessToken))
+      .set('Content-Type', 'application/json');
+    expect(notAlone.status).toBe(400);
+
+    for (const member of [joiner, invitee]) {
+      const removed = await http
+        .patch(`/crew/${crewId}`)
+        .set(auth(leader.accessToken))
+        .send({ playerId: member.playerId, memberAction: 2 });
+      expect(removed.status).toBe(200);
+    }
 
     const deleted = await http
       .delete(`/crew/${crewId}`)

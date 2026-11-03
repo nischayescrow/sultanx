@@ -5,6 +5,7 @@ import { CrewMemberAction } from './dto/crew.dto';
 import { CrewRole } from '../crew-member/schemas/crew-member.schema';
 import { CrewJoinState } from './types/crew.type';
 import { Language } from '../game-setting/schemas/game-setting.schema';
+import { CHAT_FILTER_DEFAULTS } from '../config/keys/chat-filter.schema';
 
 describe('CrewService', () => {
   const crewRepo = {
@@ -19,6 +20,9 @@ describe('CrewService', () => {
     updateById: jest.fn(),
     setLeaderId: jest.fn(),
     decrementMemberCount: jest.fn(),
+    addEmblems: jest.fn().mockResolvedValue(true),
+    addStamp: jest.fn(),
+    incCrewExp: jest.fn(),
   };
   const crewMemberService = {
     findCrewIdByUserId: jest.fn(),
@@ -28,17 +32,18 @@ describe('CrewService', () => {
     setRole: jest.fn(),
     removeMember: jest.fn(),
     countOfficers: jest.fn(),
-    listRoleSlots: jest.fn().mockResolvedValue([
-      { userId: 'user-1', role: 0 },
-    ]),
+    listRoleSlots: jest.fn().mockResolvedValue([{ userId: 'user-1', role: 0 }]),
   };
   const crewJoinRequestService = {
     deleteByCrewId: jest.fn(),
+    deleteByUserId: jest.fn(),
     pendingRequestCrewIds: jest.fn().mockResolvedValue(new Set()),
   };
   const crewSeasonScoreService = {
     ensure: jest.fn(),
     deleteByCrewId: jest.fn(),
+    refreshQuietly: jest.fn(),
+    getActiveRow: jest.fn().mockResolvedValue(null),
     getSeasonRank: jest.fn().mockResolvedValue(7),
     getSeasonRanks: jest.fn().mockResolvedValue(new Map()),
     getCrewSeasonSummary: jest.fn().mockResolvedValue({
@@ -52,6 +57,10 @@ describe('CrewService', () => {
         score: 49550,
       },
       contributors: [],
+      standing: null,
+      memberSeason: new Map([
+        ['user-1', { rxp: 1700, matches: 6, qualified: true }],
+      ]),
     }),
   };
   const seasonService = { findActive: jest.fn() };
@@ -107,6 +116,27 @@ describe('CrewService', () => {
     emitCrewMemberOnline: jest.fn(),
     emitCrewMemberRemoved: jest.fn(),
   };
+  const remoteConfig: Record<string, unknown> = {
+    crew: {
+      score: { min_member_matches: 5 },
+      tier_thresholds: [500, 1500, 3000, 5000, 7500],
+      seasons: [
+        {
+          season_id: 3,
+          theme: 'Dunes',
+          tier_emblems: ['CEM-011', 'CEM-012', 'CEM-013', 'CEM-014', 'CEM-015'],
+        },
+      ],
+    },
+    chat_filter: CHAT_FILTER_DEFAULTS,
+  };
+  const config = {
+    get: jest.fn((key: string) => Promise.resolve(remoteConfig[key])),
+  };
+  const crewChatService = {
+    deleteByCrewId: jest.fn(),
+    purgeUser: jest.fn(),
+  };
 
   const service = new CrewService(
     crewRepo as never,
@@ -120,6 +150,8 @@ describe('CrewService', () => {
     redisService as never,
     userService as never,
     socketService as never,
+    config as never,
+    crewChatService as never,
   );
 
   beforeEach(() => {
@@ -478,9 +510,11 @@ describe('CrewService', () => {
     key: string,
   ) {
     localService.translateByI18.mockImplementation((i18Key: string) => i18Key);
-    await expect(service.update(callerId, 'crew-1', dto)).rejects.toMatchObject({
-      message: key,
-    });
+    await expect(service.update(callerId, 'crew-1', dto)).rejects.toMatchObject(
+      {
+        message: key,
+      },
+    );
     expect(crewMemberService.setRole).not.toHaveBeenCalled();
     expect(crewMemberService.removeMember).not.toHaveBeenCalled();
   }
@@ -488,7 +522,10 @@ describe('CrewService', () => {
   it('still updates the crew card and returns only a message', async () => {
     asRoles({ 'user-1': CrewRole.LEADER });
     crewRepo.nameTaken.mockResolvedValue(false);
-    crewRepo.updateById.mockResolvedValue({ ...crewCard, name: 'Oasis Riders' });
+    crewRepo.updateById.mockResolvedValue({
+      ...crewCard,
+      name: 'Oasis Riders',
+    });
 
     const result = await service.update('user-1', 'crew-1', {
       name: 'Oasis Riders',
@@ -496,7 +533,10 @@ describe('CrewService', () => {
 
     expect(crewRepo.updateById).toHaveBeenCalledWith(
       'crew-1',
-      expect.objectContaining({ name: 'Oasis Riders', nameLower: 'oasis riders' }),
+      expect.objectContaining({
+        name: 'Oasis Riders',
+        nameLower: 'oasis riders',
+      }),
     );
     expect(result).toEqual({ message: 'Crew created successfully' });
     expect(result).not.toHaveProperty('data');
@@ -504,7 +544,11 @@ describe('CrewService', () => {
 
   it('rejects a card update from an officer', async () => {
     asRoles({ 'officer-1': CrewRole.OFFICER });
-    await expectRejected('officer-1', { name: 'Oasis Riders' }, 'common.CrewLeaderOnly');
+    await expectRejected(
+      'officer-1',
+      { name: 'Oasis Riders' },
+      'common.CrewLeaderOnly',
+    );
     expect(crewRepo.updateById).not.toHaveBeenCalled();
   });
 
@@ -565,7 +609,9 @@ describe('CrewService', () => {
       'officer-2',
       CrewRole.MEMBER,
     );
-    expect(socketService.emitCrewMemberOnline).toHaveBeenCalledWith('officer-2');
+    expect(socketService.emitCrewMemberOnline).toHaveBeenCalledWith(
+      'officer-2',
+    );
     expect(result).toEqual({ message: 'Crew created successfully' });
   });
 
@@ -653,9 +699,27 @@ describe('CrewService', () => {
   });
 
   it.each([
-    ['leader removes a member', 'user-1', CrewRole.LEADER, 'user-2', CrewRole.MEMBER],
-    ['leader removes an officer', 'user-1', CrewRole.LEADER, 'officer-2', CrewRole.OFFICER],
-    ['officer removes a member', 'officer-1', CrewRole.OFFICER, 'user-2', CrewRole.MEMBER],
+    [
+      'leader removes a member',
+      'user-1',
+      CrewRole.LEADER,
+      'user-2',
+      CrewRole.MEMBER,
+    ],
+    [
+      'leader removes an officer',
+      'user-1',
+      CrewRole.LEADER,
+      'officer-2',
+      CrewRole.OFFICER,
+    ],
+    [
+      'officer removes a member',
+      'officer-1',
+      CrewRole.OFFICER,
+      'user-2',
+      CrewRole.MEMBER,
+    ],
   ])('%s', async (_label, callerId, callerRole, targetId, targetRole) => {
     asRoles({ [callerId]: callerRole, [targetId]: targetRole });
     target(targetId);
@@ -769,5 +833,257 @@ describe('CrewService', () => {
     ).rejects.toBeInstanceOf(BadRequestException);
 
     expect(redisService.get).not.toHaveBeenCalled();
+  });
+
+  describe('M11 crew rules', () => {
+    beforeEach(() => {
+      localService.translateByI18.mockImplementation((key: string) => key);
+      crewMemberService.findCrewIdByUserId.mockResolvedValue(null);
+    });
+
+    it('rejects create with an emblem other than Rukn (R13)', async () => {
+      await expect(
+        service.create('user-1', {
+          name: 'Desert Kings',
+          tag: 'DKNG',
+          emblemId: 11,
+          visibility: CrewVisibility.PUBLIC,
+        }),
+      ).rejects.toMatchObject({ message: 'common.CrewEmblemNotOwned' });
+      expect(crewRepo.create).not.toHaveBeenCalled();
+    });
+
+    it('rejects a crew name or tag with a blocked word', async () => {
+      await expect(
+        service.create('user-1', {
+          name: 'Sh1t Kings',
+          tag: 'DKNG',
+          visibility: CrewVisibility.PUBLIC,
+        }),
+      ).rejects.toMatchObject({ message: 'common.CrewNameNotAllowed' });
+      expect(crewRepo.create).not.toHaveBeenCalled();
+    });
+
+    it('disbands only when the Leader is the last member (R17)', async () => {
+      asRoles({ 'user-1': CrewRole.LEADER });
+      await expect(service.remove('user-1', 'crew-1')).rejects.toMatchObject({
+        message: 'common.CrewDisbandOnlyWhenAlone',
+      });
+      expect(crewRepo.deleteById).not.toHaveBeenCalled();
+
+      crewRepo.findById.mockResolvedValue({ ...crewCard, memberCount: 1 });
+      const result = await service.remove('user-1', 'crew-1');
+      expect(crewMemberService.deleteByCrewId).toHaveBeenCalledWith('crew-1');
+      expect(crewJoinRequestService.deleteByCrewId).toHaveBeenCalledWith(
+        'crew-1',
+      );
+      expect(crewSeasonScoreService.deleteByCrewId).toHaveBeenCalledWith(
+        'crew-1',
+      );
+      expect(crewChatService.deleteByCrewId).toHaveBeenCalledWith('crew-1');
+      expect(crewRepo.deleteById).toHaveBeenCalledWith('crew-1');
+      expect(result).toEqual({ message: 'common.CrewDisbanded' });
+    });
+
+    it('disbands when the last member, the Leader, leaves', async () => {
+      asRoles({ 'user-1': CrewRole.LEADER });
+      crewRepo.findById.mockResolvedValue({ ...crewCard, memberCount: 1 });
+      target('user-1');
+
+      await service.update('user-1', 'crew-1', {
+        playerId: '1000000001',
+        memberAction: CrewMemberAction.REMOVE,
+      });
+
+      expect(crewRepo.deleteById).toHaveBeenCalledWith('crew-1');
+      expect(crewMemberService.removeMember).not.toHaveBeenCalled();
+    });
+
+    it('grants missing season tiers and equips the newest (R13)', async () => {
+      crewRepo.findById.mockResolvedValue({
+        ...crewCard,
+        emblems: [{ seasonId: 3, tier: 1, earnedAt: new Date() }],
+      });
+
+      await service.grantSeasonTiers('crew-1', 3, 3);
+
+      expect(crewRepo.addEmblems).toHaveBeenCalledWith(
+        'crew-1',
+        [
+          expect.objectContaining({ seasonId: 3, tier: 2 }),
+          expect.objectContaining({ seasonId: 3, tier: 3 }),
+        ],
+        13,
+      );
+    });
+
+    it('records a tier with no art ID set without equipping it', async () => {
+      crewRepo.findById.mockResolvedValue({ ...crewCard, emblems: [] });
+
+      await service.grantSeasonTiers('crew-1', 4, 1);
+
+      expect(crewRepo.addEmblems).toHaveBeenCalledWith(
+        'crew-1',
+        [expect.objectContaining({ seasonId: 4, tier: 1 })],
+        null,
+      );
+    });
+
+    it('does nothing when every reached tier is already owned', async () => {
+      crewRepo.findById.mockResolvedValue({
+        ...crewCard,
+        emblems: [{ seasonId: 3, tier: 1, earnedAt: new Date() }],
+      });
+
+      await service.grantSeasonTiers('crew-1', 3, 1);
+
+      expect(crewRepo.addEmblems).not.toHaveBeenCalled();
+    });
+
+    it('lists earned emblems newest first, then Rukn; the Leader can change', async () => {
+      crewMemberService.findByUserId.mockResolvedValue({
+        crewId: 'crew-1',
+        userId: 'user-1',
+        role: CrewRole.LEADER,
+      });
+      crewRepo.findById.mockResolvedValue({
+        ...crewCard,
+        emblemId: 12,
+        emblems: [
+          { seasonId: 3, tier: 1, earnedAt: new Date('2026-10-01') },
+          { seasonId: 3, tier: 2, earnedAt: new Date('2026-10-05') },
+        ],
+        stamps: [{ seasonId: 3, place: 4 }],
+      });
+
+      const { data } = await service.getEmblems('user-1');
+
+      expect(data.equippedId).toBe(12);
+      expect(data.canChange).toBe(true);
+      expect(data.emblems.map((e) => e.code)).toEqual([
+        'CEM-012',
+        'CEM-011',
+        'CEM-001',
+      ]);
+      expect(data.emblems[0]).toMatchObject({
+        name: 'Dunes · Tier II',
+        equipped: true,
+        topStampPlace: 4,
+      });
+    });
+
+    it('rejects an emblem change to one the crew has not earned', async () => {
+      asRoles({ 'user-1': CrewRole.LEADER });
+
+      await expectRejected(
+        'user-1',
+        { emblemId: 14 } as never,
+        'common.CrewEmblemNotOwned',
+      );
+      expect(crewRepo.updateById).not.toHaveBeenCalled();
+    });
+
+    it("answers the caller's crew, or null without one", async () => {
+      crewMemberService.findCrewIdByUserId.mockResolvedValue(null);
+      await expect(service.findMine('user-9')).resolves.toEqual({ data: null });
+
+      crewMemberService.findCrewIdByUserId.mockResolvedValue('crew-1');
+      const byId = jest
+        .spyOn(service, 'findById')
+        .mockResolvedValue({ data: { id: 'crew-1' } } as never);
+      await expect(service.findMine('user-1')).resolves.toEqual({
+        data: { id: 'crew-1' },
+      });
+      expect(byId).toHaveBeenCalledWith('user-1', 'crew-1');
+      byId.mockRestore();
+    });
+
+    it('adds Crew EXP for a member and ignores players without a crew', async () => {
+      crewMemberService.findCrewIdByUserId.mockResolvedValue('crew-1');
+      await service.addMatchExp('user-1', 152.6);
+      expect(crewRepo.incCrewExp).toHaveBeenCalledWith('crew-1', 152);
+
+      crewRepo.incCrewExp.mockClear();
+      crewMemberService.findCrewIdByUserId.mockResolvedValue(null);
+      await service.addMatchExp('user-2', 80);
+      await service.addMatchExp('user-1', 0);
+      expect(crewRepo.incCrewExp).not.toHaveBeenCalled();
+    });
+
+    describe('account deletion purge', () => {
+      it('clears requests and chat for a player with no crew', async () => {
+        crewMemberService.findByUserId.mockResolvedValue(null);
+
+        await service.purgeMember('user-9');
+
+        expect(crewJoinRequestService.deleteByUserId).toHaveBeenCalledWith(
+          'user-9',
+        );
+        expect(crewChatService.purgeUser).toHaveBeenCalledWith('user-9');
+        expect(crewMemberService.removeMember).not.toHaveBeenCalled();
+      });
+
+      it('removes a member and refreshes the crew score', async () => {
+        crewMemberService.findByUserId.mockResolvedValue({
+          crewId: 'crew-1',
+          userId: 'member-1',
+          role: CrewRole.MEMBER,
+        });
+
+        await service.purgeMember('member-1');
+
+        expect(crewMemberService.removeMember).toHaveBeenCalledWith('member-1');
+        expect(crewRepo.decrementMemberCount).toHaveBeenCalledWith('crew-1');
+        expect(socketService.emitCrewMemberRemoved).toHaveBeenCalledWith(
+          'crew-1',
+          'member-1',
+        );
+        expect(crewSeasonScoreService.refreshQuietly).toHaveBeenCalledWith(
+          'crew-1',
+        );
+      });
+
+      it('disbands the crew of a Leader who is alone', async () => {
+        crewMemberService.findByUserId.mockResolvedValue({
+          crewId: 'crew-1',
+          userId: 'user-1',
+          role: CrewRole.LEADER,
+        });
+        crewMemberService.listRoleSlots.mockResolvedValueOnce([
+          { userId: 'user-1', role: CrewRole.LEADER },
+        ]);
+
+        await service.purgeMember('user-1');
+
+        expect(crewRepo.deleteById).toHaveBeenCalledWith('crew-1');
+        expect(crewMemberService.removeMember).not.toHaveBeenCalled();
+      });
+
+      it('hands a Leader crew to the first other slot before removing', async () => {
+        crewMemberService.findByUserId.mockResolvedValue({
+          crewId: 'crew-1',
+          userId: 'user-1',
+          role: CrewRole.LEADER,
+        });
+        crewMemberService.listRoleSlots.mockResolvedValueOnce([
+          { userId: 'user-1', role: CrewRole.LEADER },
+          { userId: 'officer-1', role: CrewRole.OFFICER },
+          { userId: 'member-1', role: CrewRole.MEMBER },
+        ]);
+
+        await service.purgeMember('user-1');
+
+        expect(crewMemberService.setRole).toHaveBeenCalledWith(
+          'officer-1',
+          CrewRole.LEADER,
+        );
+        expect(crewRepo.setLeaderId).toHaveBeenCalledWith(
+          'crew-1',
+          'officer-1',
+        );
+        expect(crewMemberService.removeMember).toHaveBeenCalledWith('user-1');
+        expect(crewRepo.deleteById).not.toHaveBeenCalled();
+      });
+    });
   });
 });

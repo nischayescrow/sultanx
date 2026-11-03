@@ -83,6 +83,7 @@ import { AchievementProgressTrxnService } from '../achievement-progress-trxn/ach
 import { MissionProgressTransactionService } from '../mission-progress-transactions/mission-progress-transaction.service';
 import { DataExportService } from '../settings/data-export.service';
 import { MatchHistoryService } from '../match-history/match-history.service';
+import { CrewService } from '../crew/crew.service';
 
 /** Named purge steps for resume-on-retry account deletion. */
 export const USER_PURGE_STEPS = [
@@ -115,6 +116,7 @@ export const USER_PURGE_STEPS = [
   'data-exports',
   'name-history',
   'match-history',
+  'crew',
   'user-auth-provider',
   'leaderboard-unhide',
   'user',
@@ -209,6 +211,8 @@ export class UserService {
     private readonly dataExportService: DataExportService,
     @Inject(forwardRef(() => MatchHistoryService))
     private readonly matchHistoryService: MatchHistoryService,
+    @Inject(forwardRef(() => CrewService))
+    private readonly crewService: CrewService,
   ) {}
 
   /** Normalizes mongoose docs to plain objects for Redis JSON storage. */
@@ -1632,6 +1636,11 @@ export class UserService {
           if (user?.playerId) ids.push(String(user.playerId));
           return this.matchHistoryService.anonymiseCaptain(ids);
         },
+      },
+      {
+        // M11: membership, join requests, invites, Crew Chat messages.
+        id: 'crew',
+        run: () => this.crewService.purgeMember(user_id),
       },
     ];
 

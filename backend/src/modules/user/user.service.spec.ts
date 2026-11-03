@@ -42,6 +42,7 @@ import { AchievementProgressTrxnService } from '../achievement-progress-trxn/ach
 import { MissionProgressTransactionService } from '../mission-progress-transactions/mission-progress-transaction.service';
 import { DataExportService } from '../settings/data-export.service';
 import { MatchHistoryService } from '../match-history/match-history.service';
+import { CrewService } from '../crew/crew.service';
 
 describe('UserService', () => {
   let service: UserService;
@@ -92,6 +93,7 @@ describe('UserService', () => {
         { provide: MissionProgressTransactionService, useValue: stub },
         { provide: DataExportService, useValue: stub },
         { provide: MatchHistoryService, useValue: stub },
+        { provide: CrewService, useValue: stub },
       ],
     }).compile();
 
@@ -218,6 +220,7 @@ describe('UserService', () => {
         matchHistoryService: {
           anonymiseCaptain: jest.fn().mockResolvedValue(1),
         },
+        crewService: { purgeMember: ok() },
         userAuthProviderService: { deleteByUserId: ok() },
         userRepo: {
           delete: ok(),

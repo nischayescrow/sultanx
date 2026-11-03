@@ -2,7 +2,12 @@ import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import { MongoEntity } from '@/types/common.type';
-import { Crew, CrewDocument, CrewVisibility } from '../schemas/crew.schema';
+import {
+  Crew,
+  CrewDocument,
+  CrewEarnedEmblem,
+  CrewVisibility,
+} from '../schemas/crew.schema';
 
 export type CreateCrewRecord = {
   name: string;
@@ -139,6 +144,47 @@ export class CrewRepository {
         { new: true },
       )
       .lean();
+  }
+
+  /**
+   * Adds season Tier emblems the Crew does not own yet. `equip` (the newest
+   * one) becomes the equipped emblem when set. Returns false when nothing
+   * was new.
+   */
+  async addEmblems(
+    id: string,
+    earned: CrewEarnedEmblem[],
+    equip: number | null,
+  ): Promise<boolean> {
+    if (earned.length === 0) return false;
+    const seasonId = earned[0].seasonId;
+    const tiers = earned.map((e) => e.tier);
+    const result = await this.crewModel.updateOne(
+      {
+        _id: new Types.ObjectId(id),
+        emblems: { $not: { $elemMatch: { seasonId, tier: { $in: tiers } } } },
+      },
+      {
+        $push: { emblems: { $each: earned } },
+        ...(equip !== null ? { $set: { emblemId: equip } } : {}),
+      },
+    );
+    return result.modifiedCount > 0;
+  }
+
+  /** Top 10 stamp, once per season. */
+  async addStamp(id: string, seasonId: number, place: number): Promise<void> {
+    await this.crewModel.updateOne(
+      { _id: new Types.ObjectId(id), 'stamps.seasonId': { $ne: seasonId } },
+      { $push: { stamps: { seasonId, place } } },
+    );
+  }
+
+  async incCrewExp(id: string, exp: number): Promise<void> {
+    await this.crewModel.updateOne(
+      { _id: new Types.ObjectId(id) },
+      { $inc: { crewExp: exp } },
+    );
   }
 
   async deleteById(id: string): Promise<void> {

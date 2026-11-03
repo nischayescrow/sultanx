@@ -6,6 +6,10 @@ import {
   CrewSeasonScore,
   CrewSeasonScoreDocument,
 } from '../schemas/crew-season-score.schema';
+import { CrewScoreResult } from '../crew-score';
+
+/** Leaderboard order: score high to low, then who reached it first. */
+const BOARD_SORT = { score: -1, scoredAt: 1, crewId: 1 } as const;
 
 @Injectable()
 export class CrewSeasonScoreRepository {
@@ -25,11 +29,77 @@ export class CrewSeasonScoreRepository {
           crewId: new Types.ObjectId(crewId),
           seasonId,
           score: 0,
+          qualifiedCount: 0,
+          listed: false,
+          tiersEarned: 0,
           contributors: [],
         },
       },
       { upsert: true },
     );
+  }
+
+  async findRow(
+    seasonId: number,
+    crewId: string,
+  ): Promise<MongoEntity<CrewSeasonScore> | null> {
+    return await this.scoreModel
+      .findOne({ seasonId, crewId: new Types.ObjectId(crewId) })
+      .lean();
+  }
+
+  /**
+   * Stores the roster standing. `scoredAt` moves only when the score changes;
+   * `tiersEarned` only goes up. Returns the stored row.
+   */
+  async writeStanding(
+    crewId: string,
+    seasonId: number,
+    result: CrewScoreResult,
+    tierReached: number,
+    now: Date,
+  ): Promise<MongoEntity<CrewSeasonScore> | null> {
+    const crewObjectId = new Types.ObjectId(crewId);
+    const contributors = result.members.map((m) => ({
+      userId: new Types.ObjectId(m.userId),
+      score: m.rxp,
+      matches: m.matches,
+      qualified: m.qualified,
+    }));
+    // Pipeline update so `scoredAt` can compare against the stored score.
+    return (await this.scoreModel.collection.findOneAndUpdate(
+      { crewId: crewObjectId, seasonId },
+      [
+        {
+          $set: {
+            scoredAt: {
+              $cond: [
+                { $eq: ['$score', result.score] },
+                { $ifNull: ['$scoredAt', now] },
+                now,
+              ],
+            },
+            tiersEarned: {
+              $max: [{ $ifNull: ['$tiersEarned', 0] }, tierReached],
+            },
+            createdAt: { $ifNull: ['$createdAt', now] },
+          },
+        },
+        {
+          $set: {
+            score: result.score,
+            qualifiedCount: result.qualifiedCount,
+            listed: result.listed,
+            contributors: { $literal: contributors },
+            computedAt: now,
+            updatedAt: now,
+            finalPlace: { $ifNull: ['$finalPlace', null] },
+            finalizedAt: { $ifNull: ['$finalizedAt', null] },
+          },
+        },
+      ],
+      { upsert: true, returnDocument: 'after' },
+    )) as MongoEntity<CrewSeasonScore> | null;
   }
 
   async findPage(
@@ -38,13 +108,18 @@ export class CrewSeasonScoreRepository {
     limit: number,
   ): Promise<MongoEntity<CrewSeasonScore>[]> {
     return await this.scoreModel
-      .find({ seasonId })
-      .sort({ score: -1, createdAt: 1 })
+      .find({ seasonId, listed: true })
+      .sort(BOARD_SORT)
       .skip(skip)
       .limit(limit)
       .lean();
   }
 
+  async countListed(seasonId: number): Promise<number> {
+    return await this.scoreModel.countDocuments({ seasonId, listed: true });
+  }
+
+  /** Place on the season board. Null when the crew is not listed. */
   async rankOf(
     seasonId: number,
     crewId: string,
@@ -54,34 +129,26 @@ export class CrewSeasonScoreRepository {
     aboveScore: number | null;
     aboveCrewId: string | null;
   } | null> {
-    const mine = await this.scoreModel
-      .findOne({ seasonId, crewId: new Types.ObjectId(crewId) })
-      .lean();
+    const mine = await this.findRow(seasonId, crewId);
+    if (!mine?.listed) return null;
 
-    if (!mine) return null;
-
-    const ahead = await this.scoreModel.countDocuments({
+    const scoredAt = mine.scoredAt ?? new Date(0);
+    const aheadFilter = {
       seasonId,
+      listed: true,
       $or: [
         { score: { $gt: mine.score } },
-        { score: mine.score, createdAt: { $lt: mine.createdAt } },
+        { score: mine.score, scoredAt: { $lt: scoredAt } },
       ],
-    });
-
-    const above = await this.scoreModel
-      .findOne({
-        seasonId,
-        $or: [
-          { score: { $gt: mine.score } },
-          {
-            score: mine.score,
-            createdAt: { $lt: mine.createdAt ?? new Date(0) },
-          },
-        ],
-      })
-      .sort({ score: 1, createdAt: -1 })
-      .select({ score: 1, crewId: 1 })
-      .lean();
+    };
+    const [ahead, above] = await Promise.all([
+      this.scoreModel.countDocuments(aheadFilter),
+      this.scoreModel
+        .findOne(aheadFilter)
+        .sort({ score: 1, scoredAt: -1 })
+        .select({ score: 1, crewId: 1 })
+        .lean(),
+    ]);
 
     return {
       score: mine.score,
@@ -91,116 +158,44 @@ export class CrewSeasonScoreRepository {
     };
   }
 
-  async topContributors(
+  /** Crew ids with a row in a season, by `_id` page (season-end run). */
+  async listSeasonCrewIds(
     seasonId: number,
-    crewId: string,
+    afterId: string | undefined,
     limit: number,
-  ): Promise<{ userId: Types.ObjectId; score: number }[]> {
-    const doc = await this.scoreModel
-      .findOne({ seasonId, crewId: new Types.ObjectId(crewId) })
-      .select({ contributors: 1 })
+  ): Promise<{ id: string; crewId: string }[]> {
+    const rows = await this.scoreModel
+      .find({
+        seasonId,
+        ...(afterId ? { _id: { $gt: new Types.ObjectId(afterId) } } : {}),
+      })
+      .sort({ _id: 1 })
+      .limit(limit)
+      .select({ crewId: 1 })
       .lean();
-
-    if (!doc) return [];
-
-    return [...doc.contributors]
-      .sort((a, b) => b.score - a.score)
-      .slice(0, limit);
+    return rows.map((r) => ({ id: String(r._id), crewId: String(r.crewId) }));
   }
 
-  /**
-   * Apply a RankXP delta to one member and recompute the crew total.
-   * Losses stop at 0. Joining or leaving does not call this.
-   */
-  async addContributorRankXp(
-    crewId: string,
+  /** Seasons with a row whose season-end run has not finished. */
+  async unfinishedSeasonIds(): Promise<number[]> {
+    return await this.scoreModel.distinct('seasonId', { finalizedAt: null });
+  }
+
+  async setFinalPlace(
     seasonId: number,
-    userId: string,
-    delta: number,
-    cap: number,
+    crewId: string,
+    place: number,
   ): Promise<void> {
-    if (!Number.isFinite(delta) || delta === 0) return;
-    if (!Types.ObjectId.isValid(crewId) || !Types.ObjectId.isValid(userId)) {
-      return;
-    }
+    await this.scoreModel.updateOne(
+      { seasonId, crewId: new Types.ObjectId(crewId) },
+      { $set: { finalPlace: place } },
+    );
+  }
 
-    const crewObjectId = new Types.ObjectId(crewId);
-    const userObjectId = new Types.ObjectId(userId);
-    await this.ensure(crewId, seasonId);
-
-    const grant = grantExpression(delta, cap);
-
-    const nextContributors = {
-      $cond: [
-        {
-          $in: [userObjectId, { $ifNull: ['$contributors.userId', []] }],
-        },
-        {
-          $map: {
-            input: '$contributors',
-            as: 'c',
-            in: {
-              $cond: [
-                { $eq: ['$$c.userId', userObjectId] },
-                {
-                  userId: '$$c.userId',
-                  score: { $max: [0, { $add: ['$$c.score', grant] }] },
-                },
-                '$$c',
-              ],
-            },
-          },
-        },
-        delta < 0
-          ? { $ifNull: ['$contributors', []] }
-          : {
-              $concatArrays: [
-                { $ifNull: ['$contributors', []] },
-                [
-                  {
-                    userId: userObjectId,
-                    score: cap > 0 ? { $min: [cap, delta] } : delta,
-                  },
-                ],
-              ],
-            },
-      ],
-    };
-
-    // One stage so the crew total is the sum of the rows just written.
-    await this.scoreModel.collection.updateOne(
-      { crewId: crewObjectId, seasonId },
-      [
-        {
-          $replaceWith: {
-            $let: {
-              vars: { nextContributors },
-              in: {
-                $mergeObjects: [
-                  '$$ROOT',
-                  {
-                    contributors: '$$nextContributors',
-                    score: {
-                      $max: [
-                        0,
-                        {
-                          $sum: {
-                            $map: {
-                              input: '$$nextContributors',
-                              as: 'row',
-                              in: '$$row.score',
-                            },
-                          },
-                        },
-                      ],
-                    },
-                  },
-                ],
-              },
-            },
-          },
-        },
-      ],
+  async finishSeason(seasonId: number, at: Date): Promise<void> {
+    await this.scoreModel.updateMany(
+      { seasonId, finalizedAt: null },
+      { $set: { finalizedAt: at } },
     );
   }
 
@@ -209,20 +204,4 @@ export class CrewSeasonScoreRepository {
       crewId: new Types.ObjectId(crewId),
     });
   }
-}
-
-/** Mongo expression for `crewRankXpGrant($$c.score, delta, cap)`. */
-function grantExpression(
-  delta: number,
-  cap: number,
-): number | Record<string, unknown> {
-  if (delta < 0) {
-    return {
-      $max: [delta, { $subtract: [0, { $max: [0, '$$c.score'] }] }],
-    };
-  }
-  if (cap <= 0) return delta;
-  return {
-    $max: [0, { $min: [delta, { $subtract: [cap, '$$c.score'] }] }],
-  };
 }

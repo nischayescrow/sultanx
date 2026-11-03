@@ -13,6 +13,8 @@ import { GameSettingModule } from '../game-setting/game-setting.module';
 import { CrewConfigModule } from '../crew-config/crew-config.module';
 import { UserModule } from '../user/user.module';
 import { SocketModule } from '../socket/socket.module';
+import { RemoteConfigModule } from '../config/config.module';
+import { CrewChatModule } from '../crew-chat/crew-chat.module';
 
 @Module({
   imports: [
@@ -26,6 +28,8 @@ import { SocketModule } from '../socket/socket.module';
     CrewConfigModule,
     forwardRef(() => UserModule),
     forwardRef(() => SocketModule),
+    RemoteConfigModule,
+    forwardRef(() => CrewChatModule),
   ],
   controllers: [CrewController],
   providers: [CrewService, CrewRepository],

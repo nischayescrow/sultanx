@@ -14,6 +14,8 @@ import { PlateLeaseModule } from '../plate-lease/plate-lease.module';
 import { AppStatusModule } from '../app-status/app-status.module';
 import { AppStatusTaskService } from './jobs/app-status-task.service';
 import { SeasonTrailTaskService } from './jobs/season-trail-task.service';
+import { CrewSeasonTaskService } from './jobs/crew-season-task.service';
+import { CrewSeasonScoreModule } from '../crew-season-score/crew-season-score.module';
 @Module({
   imports: [
     ScheduleModule.forRoot(),
@@ -24,6 +26,7 @@ import { SeasonTrailTaskService } from './jobs/season-trail-task.service';
     forwardRef(() => PlayerRankStateModule),
     PlateLeaseModule,
     AppStatusModule,
+    forwardRef(() => CrewSeasonScoreModule),
   ],
   providers: [
     TasksService,
@@ -33,6 +36,7 @@ import { SeasonTrailTaskService } from './jobs/season-trail-task.service';
     RankDecayTaskService,
     AppStatusTaskService,
     SeasonTrailTaskService,
+    CrewSeasonTaskService,
   ],
   exports: [TasksService],
 })

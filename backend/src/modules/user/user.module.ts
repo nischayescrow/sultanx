@@ -49,6 +49,7 @@ import { AchievementProgressTrxnModule } from '../achievement-progress-trxn/achi
 import { MissionProgressTransactionModule } from '../mission-progress-transactions/mission-progress-transaction.module';
 import { SettingsModule } from '../settings/settings.module';
 import { MatchHistoryModule } from '../match-history/match-history.module';
+import { CrewModule } from '../crew/crew.module';
 
 @Module({
   imports: [
@@ -90,6 +91,7 @@ import { MatchHistoryModule } from '../match-history/match-history.module';
     forwardRef(() => MissionProgressTransactionModule),
     forwardRef(() => SettingsModule),
     forwardRef(() => MatchHistoryModule),
+    forwardRef(() => CrewModule),
     MissionProgressModule,
     PlayerBlockModule,
     RedisModule,

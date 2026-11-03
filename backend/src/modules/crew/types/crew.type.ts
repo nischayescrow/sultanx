@@ -15,6 +15,10 @@ export type CrewDetailMember = {
   role: CrewRole;
   isMe: boolean;
   live_status: UserLiveStatus;
+  /** Season ladder RXP, ranked matches this season, counts toward the score. */
+  season_rxp: number;
+  ranked_matches: number;
+  qualified: boolean;
 };
 
 export type CrewDetail = {
@@ -33,8 +37,28 @@ export type CrewDetail = {
   gapToAbove: number;
   above: CrewSeasonAbove | null;
   contributors: CrewSeasonContributor[];
+  standing: CrewStanding;
+  /** Lifetime Crew EXP (display only). */
+  crewExp: number;
   myRole: CrewRole | null;
   members: CrewDetailMember[];
+};
+
+/** Season score rules and progress for the Members and Progress tabs. */
+export type CrewStanding = {
+  season: CrewLeaderboardSeason | null;
+  /** On the Crew Leaderboard (3+ qualified members). */
+  listed: boolean;
+  qualifiedCount: number;
+  minQualifiedMembers: number;
+  minMemberMatches: number;
+  /** Listed crews this season (the "of N ranked crews" line). */
+  rankedCrews: number;
+  /** Season Tier reached, 0–5. */
+  tierReached: number;
+  tierThresholds: number[];
+  /** Score of the next Tier; null after Tier V. */
+  nextTierScore: number | null;
 };
 
 /** Redis roster slot. Profile fields are read from the user cache per request. */
@@ -52,6 +76,8 @@ export type CachedCrewDetail = {
   visibility: CrewVisibility;
   crewCode: string;
   memberCount: number;
+  /** Lifetime Crew EXP; older cache entries may not have it. */
+  crewExp?: number;
   maxMembers: number;
   officerCount: number;
   maxOfficers: number;
@@ -102,6 +128,8 @@ export type CrewLeaderboardSeason = {
 export type CrewLeaderboard = {
   season: CrewLeaderboardSeason;
   maxMembers: number;
+  /** Listed crews this season. */
+  rankedCrews: number;
   rows: CrewLeaderboardRow[];
 };
 
@@ -131,6 +159,46 @@ export type CrewSeasonSummary = {
   gapToAbove: number;
   above: CrewSeasonAbove | null;
   contributors: CrewSeasonContributor[];
+  standing: CrewStanding;
+  /** Per member, keyed by user id (merged into the roster rows). */
+  memberSeason: Map<string, CrewMemberSeasonView>;
+};
+
+export type CrewMemberSeasonView = {
+  rxp: number;
+  matches: number;
+  qualified: boolean;
+};
+
+/** One emblem the Crew owns (SOC-13 and the Leader's picker). */
+export type CrewEmblemView = {
+  emblemId: number | null;
+  /** 'CEM-###'; null while the season's art ID is not set. */
+  code: string | null;
+  name: string;
+  /** Null for the default Rukn emblem. */
+  seasonId: number | null;
+  /** 0 = Rukn, 1–5 = Tier I–V. */
+  tier: number;
+  earnedAt: string | null;
+  /** Final place when the Crew finished that season in the Top 10. */
+  topStampPlace: number | null;
+  equipped: boolean;
+};
+
+export type CrewEmblems = {
+  equippedId: number;
+  canChange: boolean;
+  emblems: CrewEmblemView[];
+  /** This season's track: theme, thresholds and the Tier reached. */
+  season: {
+    seasonId: number;
+    theme: string | null;
+    score: number;
+    listed: boolean;
+    tierReached: number;
+    tierThresholds: number[];
+  } | null;
 };
 
 export type CrewCard = {

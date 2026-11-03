@@ -127,4 +127,14 @@ export class CrewJoinRequestRepository {
       crewId: new Types.ObjectId(crewId),
     });
   }
+
+  /** Account deletion: the player's requests and invites; unlinks invites they sent. */
+  async deleteByUserId(userId: string): Promise<void> {
+    const id = new Types.ObjectId(userId);
+    await this.requestModel.deleteMany({ userId: id });
+    await this.requestModel.updateMany(
+      { invitedBy: id },
+      { $set: { invitedBy: null } },
+    );
+  }
 }

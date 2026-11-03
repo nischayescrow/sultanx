@@ -10,6 +10,31 @@ export enum CrewVisibility {
 export const CREW_NAME_SAFETY_MAX = 64;
 export const CREW_TAG_SAFETY_MAX = 8;
 
+/** One season Tier emblem the Crew earned (Crew System R13, R16: kept for good). */
+@Schema({ _id: false })
+export class CrewEarnedEmblem {
+  @Prop({ type: Number, required: true })
+  seasonId: number;
+
+  /** 1–5 = Tier I–V. */
+  @Prop({ type: Number, required: true, min: 1, max: 5 })
+  tier: number;
+
+  @Prop({ type: Date, required: true })
+  earnedAt: Date;
+}
+
+/** Top 10 finisher stamp on that season's emblem (Crew System R15). */
+@Schema({ _id: false })
+export class CrewSeasonStamp {
+  @Prop({ type: Number, required: true })
+  seasonId: number;
+
+  /** Final place on the season's Crew Leaderboard (1–10). */
+  @Prop({ type: Number, required: true, min: 1 })
+  place: number;
+}
+
 @Schema({
   collection: 'crews',
   timestamps: true,
@@ -60,6 +85,23 @@ export class Crew {
 
   @Prop({ type: Number, required: true, default: 1, min: 1 })
   memberCount: number;
+
+  /** Season Tier emblems earned. The default Rukn emblem is implied. */
+  @Prop({
+    type: [SchemaFactory.createForClass(CrewEarnedEmblem)],
+    default: [],
+  })
+  emblems: CrewEarnedEmblem[];
+
+  @Prop({
+    type: [SchemaFactory.createForClass(CrewSeasonStamp)],
+    default: [],
+  })
+  stamps: CrewSeasonStamp[];
+
+  /** Lifetime final match EXP of members in Auto matches (R14). Display only. */
+  @Prop({ type: Number, default: 0, min: 0 })
+  crewExp: number;
 
   createdAt?: Date;
   updatedAt?: Date;

@@ -110,5 +110,13 @@
   "DailyRewardLocked": "لا توجد مكافأة للمطالبة بها اليوم.",
   "DailyRewardAlreadyClaimed": "لقد حصلت على مكافأة اليوم بالفعل. عُد غدًا.",
   "BumperRemoved": "المكافأة الإضافية لم تعد متاحة.",
-  "MaintenanceActive": "اللعبة قيد الصيانة. يرجى المحاولة لاحقًا."
+  "MaintenanceActive": "اللعبة قيد الصيانة. يرجى المحاولة لاحقًا.",
+  "CrewNameNotAllowed": "اسم الطاقم أو رمزه غير مسموح",
+  "CrewEmblemNotOwned": "لم يحصل طاقمك على هذا الشعار بعد",
+  "CrewDisbandOnlyWhenAlone": "لا يمكن حل الطاقم إلا من قبل آخر عضو فيه",
+  "CrewDisbanded": "تم حل الطاقم",
+  "CrewChatEmpty": "اكتب رسالة أو اختر ملصقًا",
+  "CrewChatTooLong": "هذه الرسالة طويلة جدًا",
+  "CrewChatTooFast": "انتظر ثانيتين بين الرسائل",
+  "CrewChatStickerNotEquipped": "هذا الملصق ليس على عجلة ملصقاتك"
 }
