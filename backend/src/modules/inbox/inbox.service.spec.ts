@@ -164,7 +164,7 @@ describe('InboxService.write (P7.18.2 idempotent writer)', () => {
       'type without copy yet',
       {
         ...receipt(),
-        type: InboxMessageType.DATA_EXPORT_READY,
+        type: InboxMessageType.REDROP_VOTE,
         template: undefined,
       },
       /no "default" template/,

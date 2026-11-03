@@ -55,6 +55,12 @@
       "body": "Rewards you earned stay with you."
     }
   },
+  "data_export_ready": {
+    "default": {
+      "title": "Your data export is ready",
+      "body": "The copy of your account data you asked for is ready to download."
+    }
+  },
   "admin_notice": {
     "default": {
       "title": "A note from the Sultan X team",

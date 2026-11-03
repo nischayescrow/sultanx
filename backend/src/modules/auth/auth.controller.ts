@@ -17,7 +17,10 @@ import {
   GoogleLoginDto,
   GuestLoginDto,
 } from './dto/guestLogin.dto';
-import { LinkAuthProviderDto } from './dto/linkAuthProvider.dto';
+import {
+  LinkAuthProviderDto,
+  UnlinkAuthProviderDto,
+} from './dto/linkAuthProvider.dto';
 import { Public } from '@/common/decorators/public.decorator';
 
 /** Tighter limits for auth endpoints (override global short/default).
@@ -95,18 +98,19 @@ export class AuthController {
     return this.authService.linkAuthProvider(userId, linkAuthProviderDto);
   }
 
-  // @Post('unlink/provider')
-  // @HttpCode(HttpStatus.OK)
-  // async unlinkAuthProvider(
-  //   @Body() unlinkAuthProviderDto: UnlinkAuthProviderDto,
-  //   @Req() req: FastifyRequest,
-  // ) {
-  //   const userId = req.user;
-  //   return this.authService.unlinkAuthProvider(
-  //     userId,
-  //     unlinkAuthProviderDto.authType,
-  //   );
-  // }
+  @Post('unlink/provider')
+  @HttpCode(HttpStatus.OK)
+  /** Removes Google/Apple; 409 UNLINK_BLOCKED when it is the only sign-in. */
+  async unlinkAuthProvider(
+    @Body() unlinkAuthProviderDto: UnlinkAuthProviderDto,
+    @Req() req: FastifyRequest,
+  ) {
+    const userId = req.user;
+    return this.authService.unlinkAuthProvider(
+      userId,
+      unlinkAuthProviderDto.authType,
+    );
+  }
 
   @Public()
   @Throttle(AUTH_THROTTLE)

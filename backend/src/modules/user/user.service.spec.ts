@@ -34,6 +34,7 @@ import { InboxService } from '../inbox/inbox.service';
 import { NotifService } from '../notif/notif.service';
 import { PlaySessionService } from '../play-session/play-session.service';
 import { WalletService } from '../wallet/wallet.service';
+import { AccountPurgeService } from '../settings/account-data/account-purge.service';
 
 describe('UserService', () => {
   let service: UserService;
@@ -77,6 +78,7 @@ describe('UserService', () => {
         { provide: NotifService, useValue: stub },
         { provide: PlaySessionService, useValue: stub },
         { provide: WalletService, useValue: stub },
+        { provide: AccountPurgeService, useValue: stub },
       ],
     }).compile();
 
@@ -190,6 +192,11 @@ describe('UserService', () => {
         notifService: { deleteByUserId: ok() },
         playSessionService: { deleteByUserId: ok() },
         walletService: { deleteDailyCountersByUserId: ok() },
+        accountPurge: {
+          purgeState: jest.fn().mockResolvedValue(undefined),
+          purgeRecords: jest.fn().mockResolvedValue('kept'),
+          sweepRedis: jest.fn().mockResolvedValue(undefined),
+        },
         userAuthProviderService: { deleteByUserId: ok() },
         userRepo: { delete: ok() },
         redisService: {

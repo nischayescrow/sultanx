@@ -6,7 +6,9 @@ import {
   SoundSettingDto,
 } from '@/modules/game-setting/dto/create-game-setting.dto';
 import {
+  IsBoolean,
   IsEnum,
+  IsInt,
   IsNotEmpty,
   IsNumber,
   IsOptional,
@@ -17,6 +19,7 @@ import {
 import { Type } from 'class-transformer';
 import {
   AccelerationPaddle,
+  DriftButtonSide,
   GameControlType,
   Transmission,
 } from '../schemas/game-setting.schema';
@@ -69,6 +72,22 @@ export class UpdateControlSettingDto {
   @ValidateNested()
   @Type(() => UpdateDriftTunningSettingDto)
   driftTunning?: UpdateDriftTunningSettingDto;
+
+  @IsOptional()
+  @IsEnum(DriftButtonSide)
+  driftButtonSide?: DriftButtonSide;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(10)
+  steeringSensitivity?: number;
+}
+
+export class UpdatePrivacySettingDto {
+  @IsOptional()
+  @IsBoolean()
+  appearInViewerLists?: boolean;
 }
 
 export class UpdateGameSettingDto {
@@ -91,6 +110,11 @@ export class UpdateGameSettingDto {
   @ValidateNested()
   @Type(() => UpdateSoundSettingDto)
   sound?: UpdateSoundSettingDto;
+
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => UpdatePrivacySettingDto)
+  privacy?: UpdatePrivacySettingDto;
 }
 
 const data = {

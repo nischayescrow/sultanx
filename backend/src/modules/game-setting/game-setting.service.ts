@@ -120,7 +120,7 @@ export class GameSettingService {
     }
   }
 
-  /** Client settings payload keyed by user id (gameplay/controls/graphics/sound). */
+  /** Client settings payload keyed by user id (gameplay/controls/graphics/sound/privacy). */
   async findByUserId(
     user_id: string,
     projection?: MongoProjection,
@@ -133,7 +133,9 @@ export class GameSettingService {
         );
 
         if (getDataFromRedis) {
-          const cached = JSON.parse(getDataFromRedis);
+          const cached = JSON.parse(getDataFromRedis) as GameSettDocType & {
+            _id: string;
+          };
 
           return {
             data: {
@@ -142,6 +144,7 @@ export class GameSettingService {
               controls: cached.controls,
               graphics: cached.graphics,
               sound: cached.sound,
+              privacy: cached.privacy,
             },
           };
         }
@@ -169,6 +172,7 @@ export class GameSettingService {
         controls: findSetting.controls,
         graphics: findSetting.graphics,
         sound: findSetting.sound,
+        privacy: findSetting.privacy,
       };
 
       data = removeUndefined<Partial<GameSettDocType>>(data);

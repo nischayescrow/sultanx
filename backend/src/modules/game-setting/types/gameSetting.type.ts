@@ -3,6 +3,7 @@ import {
   Controls,
   GamePlay,
   Graphics,
+  Privacy,
   Sound,
 } from '../schemas/game-setting.schema';
 
@@ -13,4 +14,5 @@ export interface GameSettDocType {
   controls: Controls;
   graphics: Graphics;
   sound: Sound;
+  privacy?: Privacy;
 }

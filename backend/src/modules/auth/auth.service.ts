@@ -48,6 +48,7 @@ import {
   GuestLoginDto,
 } from './dto/guestLogin.dto';
 import { LinkAuthProviderDto } from './dto/linkAuthProvider.dto';
+import { AuthLinkCode } from './auth-link-codes';
 import { DeleteAccReqService } from '../delete-acc-req/delete-acc-req.service';
 import { DeleteAccReqStatus } from '../delete-acc-req/schema/delete-acc-req.schema';
 import { PlayerRankService } from '../player-rank/player-rank.service';
@@ -138,6 +139,13 @@ export class AuthService {
   }
 
   /** Log unexpected errors; rethrow Nest HTTP exceptions unchanged. */
+  private linkConflict() {
+    return new ConflictException({
+      code: AuthLinkCode.LINK_CONFLICT,
+      message: 'This auth provider is already linked to another account',
+    });
+  }
+
   private rethrowHttpError(context: string, error: unknown): never {
     if (error instanceof HttpException) {
       throw error;
@@ -1154,9 +1162,10 @@ export class AuthService {
         : false;
 
       if (hasAuthType) {
-        throw new BadRequestException(
-          'Auth provider of this type already linked to user account',
-        );
+        throw new ConflictException({
+          code: AuthLinkCode.PROVIDER_ALREADY_LINKED,
+          message: 'Auth provider of this type already linked to user account',
+        });
       }
 
       let authId: string;
@@ -1188,10 +1197,9 @@ export class AuthService {
           authId,
         );
 
+      // Rule 9: blocked, never merged. The client shows SET-10a.
       if (existingAuthProvider) {
-        throw new BadRequestException(
-          'This auth provider is already linked to another account',
-        );
+        throw this.linkConflict();
       }
 
       try {
@@ -1202,9 +1210,7 @@ export class AuthService {
         });
       } catch (error) {
         if (error instanceof ConflictException) {
-          throw new BadRequestException(
-            'This auth provider is already linked to another account',
-          );
+          throw this.linkConflict();
         }
         throw error;
       }
@@ -1263,16 +1269,23 @@ export class AuthService {
       const activeProviders =
         await this.userAuthProviderService.findActiveByUserId(userId);
 
-      if (activeProviders.length < 2) {
-        throw new BadRequestException('At least one auth provider is required');
-      }
-
       const existingAuthProvider =
         activeProviders.find((provider) => provider.authType === authType) ??
         undefined;
 
       if (!existingAuthProvider) {
-        throw new BadRequestException('Auth provider not found or not active');
+        throw new BadRequestException({
+          code: AuthLinkCode.PROVIDER_NOT_LINKED,
+          message: 'Auth provider not found or not active',
+        });
+      }
+
+      // Rule 10: the last sign-in method stays; the client shows SET-10b.
+      if (activeProviders.length < 2) {
+        throw new ConflictException({
+          code: AuthLinkCode.UNLINK_BLOCKED,
+          message: 'At least one auth provider is required',
+        });
       }
 
       //disable guest auth provider if it is active
