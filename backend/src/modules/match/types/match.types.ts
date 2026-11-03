@@ -224,6 +224,8 @@ export interface MatchClubView {
   cap: number;
   time_s: number;
   photos: number;
+  /** The visit ended because the room time ran out (#63: PST-12b ROOM TIME ENDED). */
+  room_ended: boolean;
 }
 
 /** One Captain Level snapshot (Level Rewards R1: level N → N+1 costs 100 × N). */
@@ -382,6 +384,12 @@ export interface ClubRoomInfo {
   epoch: Date;
   challenge_s: number;
   roam_s: number;
+  /**
+   * Room Timer (Drift Club #59): when the room closes for everyone, pinned at
+   * creation (Auto) or the Host's Start (Custom) from `lobby.club.room_min`.
+   * Absent on rooms created before MF9 (no timer).
+   */
+  ends_at?: Date | null;
 }
 
 /** One live Elimination cut decision (T19). */

@@ -65,6 +65,8 @@ export interface MissionMatchEvalInput {
   userId: string;
   gameModeIdentity?: string | null;
   roomType?: number | null;
+  /** Legacy settle row flag; true = a Custom Room (no mission credit, Room System R2). */
+  isPrivateRoom?: boolean | null;
   position: number;
   dnfReason: number;
   finishTimeSec: number;

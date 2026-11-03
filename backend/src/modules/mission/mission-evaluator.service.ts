@@ -45,6 +45,7 @@ export class MissionEvaluatorService {
     const mode = resolveMissionModeFromMatch(
       input.gameModeIdentity,
       input.roomType,
+      input.isPrivateRoom,
     );
     if (!mode) {
       return { missionPopUp: [], changes: [] };

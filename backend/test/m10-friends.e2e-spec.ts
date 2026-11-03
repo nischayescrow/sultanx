@@ -385,7 +385,8 @@ describe('M10 Friends / Recent / Block / Report (e2e)', () => {
     );
     if (mode) expect(cRow.mode.name).toBeTruthy();
     expect(cRow.relation).toBe('none');
-    expect(Date.parse(cRow.met_at)).toBeGreaterThan(Date.now() - 60000);
+    // Friend R18 (GDD 2026-10-31): no time on the row; newest first.
+    expect(cRow.met_at).toBeUndefined();
 
     await svc.recordEncounter(C.mongoId, A.mongoId, null);
     aRecent = (await get(A, '/friends/recent')).body;

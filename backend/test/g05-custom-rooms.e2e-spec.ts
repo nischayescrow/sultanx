@@ -29,10 +29,15 @@ import { FriendCardService } from '../src/modules/friend-req/friend-card.service
 import { FriendReqService } from '../src/modules/friend-req/friend-req.service';
 import { GamemodeService } from '../src/modules/gamemode/gamemode.service';
 import { GameModeCode } from '../src/modules/gamemode/types/game-mode-code';
+import {
+  CLUB_INVITE_LEAD_MS,
+  CLUB_INVITE_MS,
+} from '../src/modules/match/club-room-time';
 import { MatchStatus } from '../src/modules/match/types/match.types';
 import { PlayerBlockService } from '../src/modules/player-block/player-block.service';
 import { RecentPlayerService } from '../src/modules/recent-player/recent-player.service';
 import Redis from 'ioredis';
+import { Types } from 'mongoose';
 import { RedisService } from '../src/modules/redis/redis.service';
 import { SocketService } from '../src/modules/socket/socket.service';
 import {
@@ -409,21 +414,40 @@ describe('G05 custom rooms (e2e)', () => {
     expect(t.claims).toMatchObject({ room_kind: 'custom', progression: false });
 
     expect((await req('POST', late, `/custom-rooms/${id}/club/challenge`, { challenge_id: 'CH-01' })).body.code).toBe('NOT_HOST');
+    pushes.length = 0;
     const ch = await req('POST', host, `/custom-rooms/${id}/club/challenge`, { challenge_id: 'CH-02' });
     expect(ch.status).toBe(200);
-    const end = T0.getTime() + lobby.club.challenge_s * SEC;
-    expect(ch.body.data.club.challenge).toEqual({
-      challenge_id: 'CH-02', started_at: T0.getTime(), ends_at: end, next_at: end + 60 * SEC,
-    });
-    await advance(lobby.club.challenge_s * SEC + 30 * SEC, id, host, late);
+    // DC #16 (MF9): Start sends the 10 s invite first, then the 60 s run. The
+    // invite opens 2 s after the press (D6 delivery lead): every member gets the full ring.
+    expect(CLUB_INVITE_LEAD_MS).toBe(2 * SEC);
+    const inviteAt = T0.getTime() + CLUB_INVITE_LEAD_MS;
+    const go = inviteAt + CLUB_INVITE_MS;
+    const end = go + lobby.club.challenge_s * SEC;
+    const challenge = {
+      challenge_id: 'CH-02', invite_at: inviteAt, started_at: go, ends_at: end, next_at: end + 60 * SEC,
+    };
+    expect(go - T0.getTime()).toBe(12 * SEC);
+    expect(ch.body.data.club.challenge).toEqual(challenge);
+    expect(ch.body.data.server_time).toBe(T0.getTime());
+    // The club_challenge nudge carries the same challenge to every member (no re-read needed for the card).
+    for (const u of [host, late]) {
+      const nudge = pushes.find((p) => p.userId === u && p.event === 'custom-room:update' && p.payload.event === 'club_challenge');
+      expect(nudge?.payload).toEqual({
+        room_id: id, rev: ch.body.data.rev, event: 'club_challenge', actor: host, challenge,
+      });
+    }
+    await advance(go - T0.getTime() + lobby.club.challenge_s * SEC + 30 * SEC, id, host, late);
     const cool = await req('POST', host, `/custom-rooms/${id}/club/challenge`, { challenge_id: 'CH-01' });
     expect(cool.body).toMatchObject({ code: 'CHALLENGE_COOLDOWN', next_at: end + 60 * SEC });
-    await advance(lobby.club.challenge_s * SEC + 61 * SEC, id, host, late);
+    await advance(go - T0.getTime() + lobby.club.challenge_s * SEC + 61 * SEC, id, host, late);
     expect((await req('POST', host, `/custom-rooms/${id}/club/challenge`, { challenge_id: 'CH-01' })).status).toBe(200);
     expect((await req('POST', host, `/custom-rooms/${id}/club/challenge`, { challenge_id: 'CH-99' })).status).toBe(400);
 
     // R25: a Drift Club room closes as soon as the last player leaves.
     expect((await leave(host, id)).body.data.left).toBe(true);
+    // other nudges keep their shape (no challenge key)
+    const hostNudge = pushes.find((p) => p.userId === late && p.event === 'custom-room:update' && p.payload.event === 'host');
+    expect(hostNudge?.payload).toEqual({ room_id: id, rev: expect.any(Number), event: 'host', actor: host });
     expect((await read(late, id)).body.data.host_player_id).toBe(pid.get(late));
     await leave(late, id);
     expect((await read(late, id)).status).toBe(404);
@@ -470,6 +494,90 @@ describe('G05 custom rooms (e2e)', () => {
     expect(invite.body.code).toBe('HOST_LEFT');
   });
 
+  it('MF9 room timer: from Start, listed with ends_at (late join) until the last 5 min; then no join / invite / friend Join, open invites expire; no Host start in the last 3 min; closes at 0:00 (DC #59–63, R13/R21/R26)', async () => {
+    lobby.club.room_min = 10;
+    const host = user();
+    const id = await room(host, 'drift_club');
+    // ROOM-06i / ROOM-02c: room length shown in the lobby; no end before Start.
+    const waiting = (await read(host, id)).body.data;
+    expect(waiting.club).toMatchObject({ room_s: 600, ends_at: null });
+    at(25 * SEC);
+    await read(host, id); // lobby heartbeat
+    at(30 * SEC); // lobby time is not counted (#59)
+    const s = (await start(host, id)).body.data;
+    const endsAt = T0.getTime() + 30 * SEC + 600 * SEC;
+    expect(s.club).toMatchObject({ room_s: 600, ends_at: endsAt });
+
+    // The room's match records end with the room (#63).
+    const c = matchClient(h);
+    const t = await c.ticket(host, {
+      mode: 'drift_club', room_kind: 'custom', room_code: id, fusion_session: s.fusion_session,
+    });
+    const m = await h.conn.collection('matches').findOne({ _id: new Types.ObjectId(t.claims.match_id) });
+    expect(m?.club?.ends_at?.getTime()).toBe(endsAt);
+    expect(m?.deadlineAt?.getTime()).toBe(endsAt);
+
+    // ROOM-01b: started Drift Club room listed with its end (TIME LEFT).
+    const list = async () =>
+      (await req('GET', user(), '/custom-rooms?mode=drift_club')).body.data.rooms.find((r: any) => r.room_id === id);
+    expect(await list()).toMatchObject({ state: 'live', ends_at: endsAt });
+
+    // An invite sent before the last 5 min carries the room end (ROOM-05c).
+    const f = user(), g = user(), late = user(), member = user();
+    befriend(host, f); befriend(host, g); befriend(host, late);
+    const inv = (u: string) => req('POST', host, `/custom-rooms/${id}/invites`, { player_id: pid.get(u) });
+    await advance(4 * 60 * SEC, id, host);
+    expect((await join(member, id)).status).toBe(200);
+    expect((await inv(f)).status).toBe(200);
+    const ev = pushes.find((p) => p.userId === f && p.event === 'custom-room:invite:received')!;
+    expect(ev.payload.invite.room_ends_at).toBe(endsAt);
+    // friend rooms list carries it too (friend Join shows time left)
+    const svc = h.app.get(CustomRoomService);
+    expect((await svc.friendRooms(late)).find((r) => r.room_id === id)).toMatchObject({ ends_at: endsAt });
+
+    // Last 3 min + a bit before: Host start is still allowed at 7:00 left …
+    expect((await req('POST', host, `/custom-rooms/${id}/club/challenge`, { challenge_id: 'CH-01' })).status).toBe(200);
+
+    // … last 5 min (#61): hidden, join / invite / friend Join refused, open invite expired.
+    pushes.length = 0;
+    await advance(30 * SEC + 5 * 60 * SEC + 1 * SEC, id, host, member);
+    expect(await list()).toBeUndefined();
+    expect((await join(late, id)).body.code).toBe('ROOM_ENDING');
+    expect((await req('POST', late, '/custom-rooms/friends/join', { player_id: pid.get(host) })).body.code).toBe('ROOM_ENDING');
+    expect((await inv(g)).body.code).toBe('ROOM_ENDING');
+    expect((await svc.friendRooms(late)).find((r) => r.room_id === id)).toBeUndefined();
+    const hv = (await read(host, id)).body.data;
+    expect(hv.invites.find((i: any) => i.player_id === pid.get(f)).state).toBe('expired');
+    expect(pushes.some((p) => p.userId === f && p.event === 'custom-room:invite:ended' && p.payload.reason === 'ending')).toBe(true);
+    const acc = await req('POST', f, `/custom-rooms/invites/${ev.payload.invite.id}/accept`);
+    expect(acc.body.code).toBe('INVITE_EXPIRED');
+
+    // A member's first (or reconnect) ticket is refused in the last 5 min (#65).
+    const t2 = await c.call('POST', '/matches/tickets', member, c.ticketBody({
+      mode: 'drift_club', room_kind: 'custom', room_code: id, fusion_session: s.fusion_session,
+    }));
+    expect(t2.body).toMatchObject({ statusCode: 409, code: 'CLUB_ROOM_ENDING' });
+
+    // #62 is judged where the invite opens: a Start at 3:01 left would ring
+    // from 2:59 left (2 s lead), so HUD-15b ROOM ENDS SOON already.
+    await advance(30 * SEC + 7 * 60 * SEC - 1 * SEC, id, host, member);
+    const edge = await req('POST', host, `/custom-rooms/${id}/club/challenge`, { challenge_id: 'CH-02' });
+    expect(edge.body).toMatchObject({ code: 'ROOM_ENDS_SOON', ends_at: endsAt });
+
+    // Last 3 min (#62): HUD-15b ROOM ENDS SOON.
+    await advance(30 * SEC + 7 * 60 * SEC + 1 * SEC, id, host, member);
+    const soon = await req('POST', host, `/custom-rooms/${id}/club/challenge`, { challenge_id: 'CH-02' });
+    expect(soon.body).toMatchObject({ code: 'ROOM_ENDS_SOON', ends_at: endsAt });
+
+    // 0:00 (#63): closed for everyone with reason time_ended (ROOM-01c).
+    pushes.length = 0;
+    await advance(30 * SEC + 600 * SEC, id, host, member);
+    expect((await read(host, id)).status).toBe(404);
+    expect(pushes.find((p) => p.userId === host && p.event === 'custom-room:closed')?.payload).toMatchObject({
+      room_id: id, reason: 'time_ended',
+    });
+  });
+
   it('invites: friends / Recent only, 2 min, accept skips the password, decline, ends when the room fills (R19–R21, Friend R30)', async () => {
     const host = user();
     const id = await room(host, 'drift_duel', 'private', 'SAQR77');
@@ -498,6 +606,8 @@ describe('G05 custom rooms (e2e)', () => {
     expect(ev.payload.invite).toMatchObject({
       room_id: id, room_code: id, mode: 'drift_duel', mode_type: 0, max_players: 2,
       players: 1, has_password: true, sender: { player_id: pid.get(host) },
+      // ROOM-05a timer: the invitee's clock skew without a room read
+      server_time: T0.getTime(),
     });
     expect((await inv(f1)).body.code).toBe('INVITE_PENDING');
 
@@ -535,7 +645,7 @@ describe('G05 custom rooms (e2e)', () => {
     befriend(host, me);
     const list = await req('GET', me, '/custom-rooms/friends');
     expect(list.body.data).toContainEqual({
-      player_id: pid.get(host), room_id: pub, mode: 'elimination', players: 1, capacity: 5, state: 'waiting',
+      player_id: pid.get(host), room_id: pub, mode: 'elimination', players: 1, capacity: 5, state: 'waiting', ends_at: null,
     });
     const j = await req('POST', me, '/custom-rooms/friends/join', { player_id: pid.get(host) });
     expect(j.status).toBe(200);

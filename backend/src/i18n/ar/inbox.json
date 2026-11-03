@@ -55,10 +55,56 @@
       "body": "المكافآت التي ربحتها تبقى معك."
     }
   },
+  "data_export_ready": {
+    "default": {
+      "title": "نسخة بياناتك جاهزة",
+      "body": "نسخة بيانات حسابك التي طلبتها جاهزة للتنزيل."
+    }
+  },
   "admin_notice": {
     "default": {
       "title": "رسالة من فريق Sultan X",
       "body": "{text}"
+    }
+  },
+  "season_ending": {
+    "default": {
+      "title": "ينتهي الموسم خلال {days_left} أيام",
+      "body": "يُعاد ضبط الرتب جزئيًا عند نهاية الموسم. تقدّم لأعلى رتبة ممكنة قبل ذلك."
+    }
+  },
+  "rental_expiring": {
+    "default": {
+      "title": "احتفظ بتعديلاتك",
+      "body": "ينتهي استئجار {car_name} خلال {hours_left} ساعة. اشترِها الآن وتبقى كل تعديلاتك."
+    }
+  },
+  "member_car": {
+    "default": {
+      "title": "وصلت سيارة العضوية الخاصة بك",
+      "body": "{car_name} مع طقمها الكامل المكوّن من {kit_count} عنصرًا في المرآب الخاص بك."
+    }
+  },
+  "earned_edition": {
+    "default": {
+      "title": "{ee_name}: تُكتسب ولا تُشترى",
+      "body": "إصدار مُكتسب جديد. {price_rc} RC. لا يوجد طريق مختصر."
+    }
+  },
+  "tournament": {
+    "registration": {
+      "title": "{cup_name}: التسجيل مفتوح",
+      "body": "الدخول مجاني. سجّل قبل {reg_close}. تبقى كل جولة في الشجرة مفتوحة 48 ساعة."
+    },
+    "round_open": {
+      "title": "{round_name} مفتوحة",
+      "body": "العب مباراتك ضد {rival_name} في أي وقت قبل {round_close}."
+    }
+  },
+  "bp_grace": {
+    "default": {
+      "title": "أسبوع السماح مفتوح",
+      "body": "يبقى باتل باس الموسم {season_no} متاحًا للشراء لمدة 7 أيام. الأسعار نفسها ولا BPXP جديد - للّحاق فقط، كما وعدنا."
     }
   }
 }

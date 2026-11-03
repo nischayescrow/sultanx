@@ -53,7 +53,7 @@ All routes need the Bearer token. Every refusal is `{ "statusCode": number, "cod
 
 ## 4. Inbox row `data_export_ready`
 
-`GET /v1/notif/inbox` row: `type: "data_export_ready"`, title "Your data is ready", body "Your Sultan X data export is ready. Open this message to download it.", `vars: { "export_id": "string" }`, `deeplink: null`. Inbox only, no push (Notifications Copy row DATA_EXPORT_READY). The Inbox-Master `export` view's CTA **Download** calls `GET /settings/data-export/<vars.export_id>`. EN copy only (Phase 1).
+`GET /v1/notif/inbox` row: `type: "data_export_ready"`, title "Your data is ready", body "Your Sultan X data export is ready. Open this message to download it.", `vars: { "export_id": "string" }`, `deeplink: null`. Inbox only, no push (Notifications Copy row DATA_EXPORT_READY). The Inbox-Master `export` view's CTA **Download** calls `GET /settings/data-export/<vars.export_id>`. Arabic (`ar/inbox.json`, from `main`): title "نسخة بياناتك جاهزة", body "نسخة بيانات حسابك التي طلبتها جاهزة للتنزيل." It was written for the earlier English copy, so it needs a check against the Copy sheet.
 
 ## 5. Codes → UI
 

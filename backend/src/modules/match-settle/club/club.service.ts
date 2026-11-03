@@ -17,6 +17,14 @@ import { ClockService } from '@/modules/clock/clock.service';
 import { RemoteConfigService } from '@/modules/config/config.service';
 import { GameModeCode } from '@/modules/gamemode/types/game-mode-code';
 import {
+  CLUB_ACCEPT_GRACE_MS,
+  CLUB_INVITE_MS,
+  CLUB_LAST_CHALLENGE_MS,
+  CLUB_LAST_JOIN_MS,
+  clubChallengeAllowed,
+  clubGrabAllowed,
+} from '@/modules/match/club-room-time';
+import {
   MATCH_ERRORS,
   matchTick,
   MatchService,
@@ -55,6 +63,7 @@ import {
   CLUB_ERRORS,
   CLUB_RC_CAP_KEY,
   CLUB_SETTLE_TIMEOUT_MS,
+  type ClubAcceptView,
   type ClubCarView,
   type ClubLiveView,
   type ClubSessionView,
@@ -153,8 +162,9 @@ export class ClubService {
     const current = slotAt(clock, now);
     const slots: ClubSlotView[] = [];
     for (const k of [current, current + 1]) {
-      slots.push(await this.slotView(match, k, now));
+      slots.push(await this.slotView(match, k, now, claims.user_id));
     }
+    const endsAt = clock.ends_at ?? null;
     const present = await this.present(clubRoomKey(match), now);
     const humans = present.length;
     const players: ClubView['players'] = [];
@@ -172,7 +182,16 @@ export class ClubService {
     return {
       room,
       public: match.roomKind === 'auto',
-      server_time: now.getTime(),
+      // Stamped after the slot / player reads: the client's clock offset
+      // must not include the server's own work.
+      server_time: this.clock.now().getTime(),
+      room_ends_at: endsAt?.getTime() ?? null,
+      room_s: endsAt
+        ? Math.round((endsAt.getTime() - clock.epoch.getTime()) / 1000)
+        : lobby.club.room_min * 60,
+      last_join_s: CLUB_LAST_JOIN_MS / 1000,
+      last_challenge_s: CLUB_LAST_CHALLENGE_MS / 1000,
+      invite_s: CLUB_INVITE_MS / 1000,
       epoch: clock.epoch.getTime(),
       started_at: match.startedAt?.getTime() ?? clock.epoch.getTime(),
       join_tick:
@@ -209,12 +228,15 @@ export class ClubService {
     match: MatchRow,
     k: number,
     now: Date,
+    userId: string,
   ): Promise<ClubSlotView> {
     const row = await this.decided(match, k, now);
     const t = slotTimes(match.club!, k);
     const grab = await this.config.get('club_car_grab');
     const candidate =
       match.roomKind === 'auto' && isGrabSlot(k, grab.grab_slot_frequency);
+    const inviteAt = new Date(t.startsAt.getTime() - CLUB_INVITE_MS);
+    const accepted = row ? taking(row) : [];
     return {
       slot: k,
       kind: row?.kind ?? null,
@@ -230,6 +252,13 @@ export class ClubService {
       starts_at: t.startsAt.getTime(),
       ends_at: t.endsAt.getTime(),
       state: row?.state ?? null,
+      invite_at: inviteAt.getTime(),
+      invitable:
+        match.roomKind === 'auto' &&
+        row?.kind !== 'grab' &&
+        clubChallengeAllowed(match.club!.ends_at, inviteAt),
+      accepted: accepted.includes(userId),
+      accepted_count: accepted.length,
     };
   }
 
@@ -261,7 +290,9 @@ export class ClubService {
       candidate &&
       grab.car_stack.length > 0 &&
       windowOk &&
-      humans >= grab.min_room_players;
+      humans >= grab.min_room_players &&
+      // Room Timer #61: no Car Grab starts in the room's last 5 min.
+      clubGrabAllowed(match.club!.ends_at, t.startsAt);
     const ordinal = isGrab ? grabOrdinal(k, grab.grab_slot_frequency) : null;
     return this.slots.decide({
       room,
@@ -330,9 +361,14 @@ export class ClubService {
     row: ClubSlotRow,
     now: Date,
   ): Promise<ClubSlotRow> {
-    const entrants = await this.entrants(row, row.startsAt, row.endsAt);
+    // #15–17 (MF9): only Captains who accepted the invite, stayed in the car
+    // (#32) and were in the room at the end take part.
+    const taken = new Set(taking(row));
+    const entrants = (
+      await this.entrants(row, row.startsAt, row.endsAt)
+    ).filter((e) => taken.has(e.userId));
     if (entrants.length === 0) {
-      // DC-R12: the room closed mid-challenge; nothing is paid.
+      // DC-R12: the room closed mid-challenge (or nobody accepted); nothing is paid.
       return (
         (await this.slots.close(row, row.slot, {
           state: 'cancelled',
@@ -367,6 +403,7 @@ export class ClubService {
     }
 
     const rule = await this.rule();
+    // #17: ≥ 2 humans who accepted and took part.
     const humans = entrants.length;
     // DC-R14: private (custom) rooms never pay, whatever the rule says.
     const paid = row.roomKind === 'auto' && humans >= rule.min_humans;
@@ -538,7 +575,10 @@ export class ClubService {
       rows = JSON.parse(cached) as ClubLiveRow[];
     } else {
       const until = now < t.endsAt ? now : t.endsAt;
-      const entrants = await this.entrants(key, until, until);
+      const taken = new Set(taking(row));
+      const entrants = (await this.entrants(key, until, until)).filter((e) =>
+        taken.has(e.userId),
+      );
       const { values } = await this.measure(
         entrants,
         t.startsAt,
@@ -630,6 +670,10 @@ export class ClubService {
       starts_at: row.startsAt.getTime(),
       ends_at: row.endsAt.getTime(),
       state: row.state,
+      invite_at: row.startsAt.getTime() - CLUB_INVITE_MS,
+      invitable: row.kind === 'challenge' && row.roomKind === 'auto',
+      accepted: taking(row).includes(userId),
+      accepted_count: taking(row).length,
       result: {
         paid: row.paid,
         humans: row.humans,
@@ -659,6 +703,95 @@ export class ClubService {
         },
       },
     };
+  }
+
+  // ── Challenge invite (Drift Club #15–17, #50–53) ──────────────────────
+
+  /**
+   * `POST /matches/:id/club/slots/:slot/accept`: ACCEPT on the 10 s LIVE
+   * CHALLENGE invite (HUD-13v). Public (Auto) rooms only; a driver in the
+   * room on this ticket, inside the invite window (+ a 2 s network grace);
+   * never in the room's last 3 min (#62). Passengers get no invite (#15).
+   * X or no answer needs no call: not accepted = not in that challenge.
+   */
+  async accept(claims: TicketClaims, k: number): Promise<ClubAcceptView> {
+    const match = await this.requireClub(claims);
+    if (!Number.isInteger(k) || k < 0) {
+      throw new BadRequestException({
+        statusCode: 400,
+        code: CLUB_ERRORS.BAD_SLOT,
+        message: 'Unknown slot',
+      });
+    }
+    const now = this.clock.now();
+    const t = slotTimes(match.club!, k);
+    const inviteAt = t.startsAt.getTime() - CLUB_INVITE_MS;
+    const closed = (message: string): never => {
+      throw new ConflictException({
+        statusCode: 409,
+        code: CLUB_ERRORS.INVITE_CLOSED,
+        message,
+      });
+    };
+    if (match.roomKind !== 'auto') closed('Private rooms start on the Host');
+    if (
+      now.getTime() < inviteAt ||
+      now.getTime() >= t.startsAt.getTime() + CLUB_ACCEPT_GRACE_MS
+    ) {
+      closed('The invite is not open');
+    }
+    if (!clubChallengeAllowed(match.club!.ends_at, new Date(inviteAt))) {
+      closed('ROOM ENDS SOON');
+    }
+    const roomKey = clubRoomKey(match);
+    const { visits, players } = await this.carVisits(roomKey);
+    const me = players.get(claims.user_id);
+    if (me === undefined || visits.get(me) !== claims.ticket_id) {
+      throw new GoneException({
+        statusCode: 410,
+        code: MATCH_ERRORS.LEFT,
+        message: 'You already left this room',
+      });
+    }
+    const cars =
+      (await this.redis.hgetall(
+        `club:cars:${roomKey.room}:${roomKey.epoch.getTime()}`,
+      )) ?? {};
+    const seats = pruneCars(cars, visits);
+    if (
+      Object.entries(seats).some(([f, v]) => f.startsWith('p:') && v === me)
+    ) {
+      throw new ConflictException({
+        statusCode: 409,
+        code: CLUB_ERRORS.INVITE_DRIVERS_ONLY,
+        message: 'Passengers are not in the challenge',
+      });
+    }
+    const row = await this.decided(match, k, now);
+    if (!row || row.kind !== 'challenge') closed('No challenge in this slot');
+    const after = await this.slots.accept(roomKey, k, claims.user_id);
+    if (!after) closed('The challenge has ended');
+    return {
+      slot: k,
+      accepted: true,
+      accepted_count: taking(after!).length,
+      starts_at: t.startsAt.getTime(),
+    };
+  }
+
+  /** #32: getting out of the car during the invite or the challenge leaves it (no prize). */
+  private async leaveChallenge(match: MatchRow, userId: string): Promise<void> {
+    if (match.roomKind !== 'auto') return;
+    const now = this.clock.now();
+    const k = slotAt(match.club!, now);
+    const t = slotTimes(match.club!, k);
+    if (
+      now.getTime() < t.startsAt.getTime() - CLUB_INVITE_MS ||
+      now >= t.endsAt
+    ) {
+      return;
+    }
+    await this.slots.withdraw(clubRoomKey(match), k, userId);
   }
 
   // ── Photo mode ────────────────────────────────────────────────────────
@@ -836,6 +969,9 @@ export class ClubService {
       if (Object.keys(set).length) await this.redis.hset(key, set);
       if (del.length) await this.redis.hdel(key, ...del);
       await this.redis.pexpire(key, CARS_TTL_MS);
+      if (dto.action === 'exit' || (dto.action === 'enter' && dto.passenger)) {
+        await this.leaveChallenge(match, claims.user_id);
+      }
       const after = carHolder(cur, dto.car);
       return {
         car: dto.car,
@@ -965,6 +1101,10 @@ export class ClubService {
         Math.floor((until.getTime() - p.issuedAt.getTime()) / 1000),
       ),
       photos,
+      // #63: the visit ran to the room's end (PST-12b ROOM TIME ENDED).
+      room_ended:
+        !!match.club?.ends_at &&
+        until.getTime() >= match.club.ends_at.getTime(),
     };
     return { view, paidWins };
   }
@@ -1066,6 +1206,12 @@ export class ClubService {
       .catch(() => null);
     return user?.firstName ?? '';
   }
+}
+
+/** #15/#32: Captains who accepted a challenge and have not left the car since. */
+function taking(row: ClubSlotRow): string[] {
+  const out = new Set(row.withdrawn ?? []);
+  return (row.accepted ?? []).filter((u) => !out.has(u));
 }
 
 /** The room a Drift Club record belongs to: Fusion session + room clock epoch. */

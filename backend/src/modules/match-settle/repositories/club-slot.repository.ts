@@ -51,6 +51,8 @@ export class ClubSlotRepository {
               state: 'decided',
               paid: false,
               entrants: [],
+              accepted: [],
+              withdrawn: [],
               results: [],
               settledAt: null,
             },
@@ -83,6 +85,48 @@ export class ClubSlotRepository {
       .findOneAndUpdate(
         { room: key.room, epoch: key.epoch, slot, state: 'decided' },
         { $set: fields },
+        { returnDocument: 'after' },
+      )
+      .lean<ClubSlotRow>();
+  }
+
+  /** Drift Club #15: an ACCEPT on an undecided-result challenge (idempotent). */
+  accept(
+    key: ClubRoomKey,
+    slot: number,
+    userId: string,
+  ): Promise<ClubSlotRow | null> {
+    return this.model
+      .findOneAndUpdate(
+        {
+          room: key.room,
+          epoch: key.epoch,
+          slot,
+          kind: 'challenge',
+          state: 'decided',
+        },
+        { $addToSet: { accepted: userId } },
+        { returnDocument: 'after' },
+      )
+      .lean<ClubSlotRow>();
+  }
+
+  /** Drift Club #32: an accepted Captain left the car, so left the challenge. */
+  withdraw(
+    key: ClubRoomKey,
+    slot: number,
+    userId: string,
+  ): Promise<ClubSlotRow | null> {
+    return this.model
+      .findOneAndUpdate(
+        {
+          room: key.room,
+          epoch: key.epoch,
+          slot,
+          state: 'decided',
+          accepted: userId,
+        },
+        { $addToSet: { withdrawn: userId } },
         { returnDocument: 'after' },
       )
       .lean<ClubSlotRow>();

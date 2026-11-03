@@ -940,6 +940,10 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
         isPrivateRoom: true,
       }),
     );
+    // Room System R2: the mission evaluator sees the private room too
+    expect(missionEvaluatorService.applyForSettledMatch).toHaveBeenCalledWith(
+      expect.objectContaining({ roomType: 0, isPrivateRoom: true }),
+    );
     expect(matchPlayerDataRepo.update).not.toHaveBeenCalled();
     expect(leaderboardService.applyRankXpDelta).not.toHaveBeenCalled();
     expect(crewSeasonScoreService.addMatchRankXp).not.toHaveBeenCalled();

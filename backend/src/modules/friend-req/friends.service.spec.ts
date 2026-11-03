@@ -370,8 +370,8 @@ describe('FriendsService (M10 Friend System rules)', () => {
       expect(res.data[0]).toMatchObject({
         mode: { code: 'drift_duel', name: 'Drift Duel' },
         relation: 'friends',
-        met_at: NOW.toISOString(),
       });
+      expect(res.data[0]).not.toHaveProperty('met_at');
     });
   });
 });
