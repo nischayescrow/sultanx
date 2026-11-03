@@ -175,7 +175,7 @@ export class AuthService {
       {
         statusCode: HttpStatus.TOO_MANY_REQUESTS,
         code: AuthLinkCode.LINK_RATE_LIMITED,
-        message: 'Too many link or unlink actions. Try again later.',
+        message: 'Too many sign-in changes. Try again in an hour.',
         retry_after_s: Math.ceil(ms / 1000),
       },
       HttpStatus.TOO_MANY_REQUESTS,
