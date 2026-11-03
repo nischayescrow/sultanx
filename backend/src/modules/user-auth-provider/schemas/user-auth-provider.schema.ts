@@ -7,6 +7,11 @@ export enum AuthType {
   FACEBOOK = 1,
   APPLE = 2,
   GUEST = 3,
+  /**
+   * Retired (no email sign-in; email is never stored, Authentication #16).
+   * Kept so the enum value stays reserved; never issue new ones. Old rows are
+   * removed by migration 20261103091000-mf10NoStoredEmail.
+   */
   EMAIL = 4,
 }
 

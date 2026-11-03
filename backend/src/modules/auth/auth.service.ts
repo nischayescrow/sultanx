@@ -48,7 +48,13 @@ import {
   GuestLoginDto,
 } from './dto/guestLogin.dto';
 import { LinkAuthProviderDto } from './dto/linkAuthProvider.dto';
-import { AuthLinkCode } from './auth-link-codes';
+import {
+  AuthLinkCode,
+  LINK_CHANGES_PER_HOUR,
+  LINK_CHANGES_WINDOW_S,
+  LINK_RATE_LIMITED_MESSAGE,
+  linkChangesKey,
+} from './auth-link-codes';
 import { DeleteAccReqService } from '../delete-acc-req/delete-acc-req.service';
 import { DeleteAccReqStatus } from '../delete-acc-req/schema/delete-acc-req.schema';
 import { PlayerRankService } from '../player-rank/player-rank.service';
@@ -144,6 +150,28 @@ export class AuthService {
       code: AuthLinkCode.LINK_CONFLICT,
       message: 'This auth provider is already linked to another account',
     });
+  }
+
+  /**
+   * Counts one link / unlink attempt (Authentication Rule 15: 5 per hour per
+   * account, one shared limit, failed attempts count); over the limit → 429
+   * LINK_RATE_LIMITED.
+   */
+  private async countLinkChange(userId: string): Promise<void> {
+    const allowed = await this.redisService.checkRateLimit(
+      linkChangesKey(userId),
+      LINK_CHANGES_PER_HOUR,
+      LINK_CHANGES_WINDOW_S,
+    );
+    if (!allowed) {
+      throw new HttpException(
+        {
+          code: AuthLinkCode.LINK_RATE_LIMITED,
+          message: LINK_RATE_LIMITED_MESSAGE,
+        },
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
   }
 
   private rethrowHttpError(context: string, error: unknown): never {
@@ -268,7 +296,9 @@ export class AuthService {
 
       const payload = ticket.getPayload();
 
-      if (!payload || !payload.email) {
+      // Authentication #16 / Legal #1: name and provider user id only; the
+      // email claim is not needed and never kept.
+      if (!payload || !payload.sub) {
         throw new InternalServerErrorException('Failed to login with google!');
       }
 
@@ -302,15 +332,8 @@ export class AuthService {
         throw new UnauthorizedException('Failed to login with apple!');
       }
 
-      return {
-        sub: payload.sub,
-        email: payload.email,
-        email_verified:
-          payload.email_verified === 'true' || payload.email_verified === true,
-        is_private_email:
-          payload.is_private_email === 'true' ||
-          payload.is_private_email === true,
-      };
+      // The email claims are dropped here (Authentication #16 / Legal #1).
+      return { sub: payload.sub };
     } catch (error: any) {
       this.logger.warn(`Invalid apple identity token: ${error}`);
       throw new UnauthorizedException('Invalid apple identity token!');
@@ -1138,6 +1161,7 @@ export class AuthService {
     linkAuthProviderDto: LinkAuthProviderDto,
   ) {
     try {
+      await this.countLinkChange(userId);
       const { authType, access_token, auth_code } = linkAuthProviderDto;
 
       if (authType === AuthType.GUEST) {
@@ -1255,6 +1279,7 @@ export class AuthService {
   /** Removes a linked provider when at least one other active method remains. */
   async unlinkAuthProvider(userId: string, authType: AuthType) {
     try {
+      await this.countLinkChange(userId);
       if (authType === AuthType.GUEST) {
         throw new BadRequestException('Guest account cannot be unlinked');
       }

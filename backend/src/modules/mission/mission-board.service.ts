@@ -14,7 +14,11 @@ import { MissionProgressTransactionService } from '../mission-progress-transacti
 import { UserService } from '../user/user.service';
 import { Mission } from './schemas/mission.schema';
 import { MongoEntity } from '@/types/common.type';
-import { MissionProgressStatus, MissionType } from './types/mission.type';
+import {
+  MissionProgressStatus,
+  MissionType,
+  toProgressUnits,
+} from './types/mission.type';
 import {
   MissionBoardItem,
   MissionBoardResponse,
@@ -122,6 +126,7 @@ export class MissionBoardService {
       items.push({
         missionId: mission.missionId,
         type: mission.type,
+        taskType: mission.taskType,
         target: mission.target,
         count: item?.count ?? 0,
         missionText: this.localizationService.translate(
@@ -375,8 +380,9 @@ export class MissionBoardService {
     }>;
     catalog: MongoEntity<Mission>[];
   }> {
-    const { data: catalog } =
-      await this.missionService.findBySeasonId(seasonId);
+    const { data: rows } = await this.missionService.findBySeasonId(seasonId);
+    // Targets in progress units (SR1 in seconds) for every comparison below.
+    const catalog = rows.map(toProgressUnits);
 
     let progressDoc = await this.progressService.findByUserAndSeasonOrNull(
       userId,

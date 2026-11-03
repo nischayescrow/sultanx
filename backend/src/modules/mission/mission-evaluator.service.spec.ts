@@ -12,6 +12,7 @@ import {
   MissionTaskType,
   MissionType,
   resolveMissionModeFromMatch,
+  toProgressUnits,
 } from './types/mission.type';
 
 describe('MissionEvaluatorService', () => {
@@ -73,22 +74,52 @@ describe('MissionEvaluatorService', () => {
   });
 
   describe('applyTaskProgress', () => {
-    it('SR1 adds play minutes', () => {
+    it('SR1 sums play seconds: two 1:30 matches = 3:00 (Mission Machine #1)', () => {
+      const sr1 = toProgressUnits({
+        taskType: MissionTaskType.SR1,
+        matchType: MissionMatchType.CUMULATIVE,
+        target: 20,
+      });
+      expect(sr1.target).toBe(1_200);
+      const play = (count: number) =>
+        service.applyTaskProgress({
+          mission: sr1,
+          count,
+          stateCount: 0,
+          isWin: false,
+          playSeconds: 90,
+          driftScore: 0,
+          topSpeed: 0,
+          highestSingleDriftScore: 0,
+        }).count;
+      expect(play(play(0))).toBe(180);
+    });
+
+    it('SR1 keeps the seconds a whole-minute count would drop (3:40 = 220 s)', () => {
       const next = service.applyTaskProgress({
-        mission: {
+        mission: toProgressUnits({
           taskType: MissionTaskType.SR1,
           matchType: MissionMatchType.CUMULATIVE,
-          target: 30,
-        },
-        count: 5,
+          target: 20,
+        }),
+        count: 0,
         stateCount: 0,
         isWin: false,
-        playMinutes: 10,
+        playSeconds: 220,
         driftScore: 0,
         topSpeed: 0,
         highestSingleDriftScore: 0,
       });
-      expect(next.count).toBe(15);
+      expect(next.count).toBe(220);
+    });
+
+    it('toProgressUnits converts only SR1 targets (minutes → seconds)', () => {
+      expect(
+        toProgressUnits({ taskType: MissionTaskType.SR1, target: 45 }).target,
+      ).toBe(2_700);
+      expect(
+        toProgressUnits({ taskType: MissionTaskType.SR2, target: 45 }).target,
+      ).toBe(45);
     });
 
     it('SR2 single match takes max DP', () => {
@@ -101,7 +132,7 @@ describe('MissionEvaluatorService', () => {
         count: 1000,
         stateCount: 0,
         isWin: false,
-        playMinutes: 0,
+        playSeconds: 0,
         driftScore: 5000,
         topSpeed: 0,
         highestSingleDriftScore: 0,
@@ -120,7 +151,7 @@ describe('MissionEvaluatorService', () => {
         stateCount: 2,
         isWin: false,
         isDraw: true,
-        playMinutes: 0,
+        playSeconds: 0,
         driftScore: 0,
         topSpeed: 0,
         highestSingleDriftScore: 0,
@@ -138,7 +169,7 @@ describe('MissionEvaluatorService', () => {
         count: 2,
         stateCount: 2,
         isWin: false,
-        playMinutes: 0,
+        playSeconds: 0,
         driftScore: 0,
         topSpeed: 0,
         highestSingleDriftScore: 0,
@@ -147,7 +178,7 @@ describe('MissionEvaluatorService', () => {
     });
 
     const base = {
-      playMinutes: 0,
+      playSeconds: 0,
       driftScore: 0,
       topSpeed: 0,
       highestSingleDriftScore: 0,
@@ -237,7 +268,7 @@ describe('MissionEvaluatorService', () => {
         count: 0,
         stateCount: 0,
         isWin: false,
-        playMinutes: 0,
+        playSeconds: 0,
         driftScore: 0,
         topSpeed: 130,
         highestSingleDriftScore: 0,
@@ -300,6 +331,71 @@ describe('MissionEvaluatorService', () => {
     expect(trxnService.claimReward).toHaveBeenCalled();
     expect(res.missionPopUp).toHaveLength(1);
     expect(res.missionPopUp[0].missionId).toBe(101);
+  });
+
+  it('server settle: SR1 adds the match seconds; 20:00 completes at 1,200 s', async () => {
+    const catalog = [
+      toProgressUnits({
+        missionId: 102,
+        type: MissionType.DAILY,
+        taskType: MissionTaskType.SR1,
+        mode: MissionMode.DRIFT_DUEL,
+        matchType: MissionMatchType.CUMULATIVE,
+        target: 20,
+        missionText: { en: 'Play 20' },
+        rewardId: 'r1',
+        day: 1,
+        week: null,
+      }),
+    ];
+    const settle = (count: number, playSeconds: number) => {
+      boardService.syncActiveWindow.mockResolvedValueOnce({
+        progress: {
+          _id: 'p1',
+          progress: [
+            {
+              missionId: 102,
+              type: MissionType.DAILY,
+              count,
+              stateCount: 0,
+              status: 'ACTIVE',
+            },
+          ],
+        },
+        catalog,
+      });
+      return service.applyForSettledMatch({
+        userId: 'u1',
+        gameModeIdentity: 'DriftDual',
+        roomType: 0,
+        position: 2,
+        dnfReason: 0,
+        finishTimeSec: playSeconds,
+        driftScore: 0,
+        topSpeed: 0,
+        highestSingleDriftScore: 0,
+        serverSettle: true,
+        isDraw: false,
+        isTop2: true,
+        playSeconds,
+      });
+    };
+
+    const first = await settle(0, 90);
+    expect(first.changes[0]).toMatchObject({
+      task: 'SR1',
+      before: 0,
+      after: 90,
+      target: 1_200,
+      completed: false,
+    });
+    const second = await settle(90, 90);
+    expect(second.changes[0]).toMatchObject({ before: 90, after: 180 });
+    expect(trxnService.completeMission).not.toHaveBeenCalled();
+
+    const last = await settle(1_140, 75);
+    expect(last.changes[0]).toMatchObject({ after: 1_200, completed: true });
+    expect(trxnService.completeMission).toHaveBeenCalled();
   });
 
   it('repairs an ACTIVE row already at the target without new progress', async () => {

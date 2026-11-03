@@ -59,9 +59,9 @@ export interface NewSessionResType {
   refresh_token: string;
 }
 
+/** Provider data the server keeps: name and provider user id, never email (Authentication #16). */
 export interface GoogleUserData {
   sub: string;
-  email?: string;
   picture?: string;
   name?: string;
   given_name?: string;
@@ -70,7 +70,4 @@ export interface GoogleUserData {
 
 export interface AppleUserData {
   sub: string;
-  email?: string;
-  email_verified?: boolean;
-  is_private_email?: boolean;
 }
