@@ -1,16 +1,18 @@
 import { IsIn, IsOptional, IsString, Length, Matches } from 'class-validator';
 import { CLUB_CHALLENGES } from '@/modules/match-settle/club/club-schedule';
 import {
+  ROOM_LIST_MODES,
   ROOM_MODES,
   ROOM_VISIBILITIES,
+  type RoomListMode,
   type RoomMode,
   type RoomVisibility,
 } from '../types/custom-room.types';
 
-/** ROOM-01 list filter (R13: by mode). */
+/** ROOM-01 list filter (R13: a mode tab, or `all`). */
 export class ListRoomsDto {
-  @IsIn(ROOM_MODES)
-  mode: RoomMode;
+  @IsIn(ROOM_LIST_MODES)
+  mode: RoomListMode;
 }
 
 /** ROOM-02 (R4–R8): no room name; password for private rooms only. */

@@ -740,6 +740,53 @@ describe('G05 custom rooms (e2e)', () => {
     expect(c.find((r: any) => r.room_id === club)).toMatchObject({ state: 'live' });
   });
 
+  it('list all: every live mode in one list; full / started timed rooms hidden, a started Drift Club room listed until its last 5 min; most open slots first (Room #12/#13, ROOM-01a)', async () => {
+    // Started with a 5 min room: under 5 min left 10 s later (#61), so hidden.
+    lobby.club.room_min = 5;
+    const endingHost = user();
+    const ending = await room(endingHost, 'drift_club');
+    expect((await start(endingHost, ending)).body.data.state).toBe('live');
+    lobby.club.room_min = 10;
+    at(10 * SEC);
+    const duel = await room(user(), 'drift_duel');
+    const duelFull = await filled('drift_duel', 2);
+    const duelStarted = await filled('drift_duel', 2);
+    await start(duelStarted.users[0], duelStarted.id);
+    const elim = await filled('elimination', 2);
+    const elimPriv = await room(user(), 'elimination', 'private', 'SAQR77');
+    const club = await filled('drift_club', 2);
+    expect((await start(club.users[0], club.id)).body.data.state).toBe('live');
+    const endsAt = T0.getTime() + 10 * SEC + 600 * SEC;
+    const clubLobby = await room(user(), 'drift_club');
+
+    const l = await req('GET', user(), '/custom-rooms?mode=all');
+    expect(l.status).toBe(200);
+    expect(l.body.data).toMatchObject({ mode: 'all', refresh_s: 5, my_room_id: null });
+    const rows = l.body.data.rooms;
+    const ids: string[] = rows.map((r: any) => r.room_id);
+    for (const hidden of [duelFull.id, duelStarted.id, ending]) expect(ids).not.toContain(hidden);
+    // 7 · 6 · 4 · 3 · 1 open slots, across modes.
+    const mine = [clubLobby, club.id, elimPriv, elim.id, duel];
+    expect(ids.filter((id) => mine.includes(id))).toEqual(mine);
+    const slots = rows.map((r: any) => r.capacity - r.players);
+    expect(slots).toEqual([...slots].sort((a, b) => b - a));
+    expect(rows.length).toBeLessThanOrEqual(50);
+    const byId = (id: string) => rows.find((r: any) => r.room_id === id);
+    expect(byId(club.id)).toMatchObject({ mode: 'drift_club', state: 'live', players: 2, ends_at: endsAt });
+    expect(byId(clubLobby)).toMatchObject({ mode: 'drift_club', state: 'waiting', ends_at: null });
+    expect(byId(elimPriv)).toMatchObject({ mode: 'elimination', visibility: 'private', players: 1, capacity: 5 });
+    expect(byId(duel)).toMatchObject({ mode: 'drift_duel', players: 1, capacity: 2, ends_at: null });
+
+    // The mode tabs answer as before (old app builds).
+    const tab = (await req('GET', user(), '/custom-rooms?mode=drift_club')).body.data;
+    expect(tab.mode).toBe('drift_club');
+    expect(tab.rooms.every((r: any) => r.mode === 'drift_club')).toBe(true);
+    const tabIds = tab.rooms.map((r: any) => r.room_id);
+    expect(tabIds).toEqual(expect.arrayContaining([club.id, clubLobby]));
+    expect(tabIds).not.toContain(ending);
+    expect((await req('GET', user(), '/custom-rooms?mode=royal_chase')).status).toBe(400);
+  });
+
   it('countAttempt on the local Redis: parallel callers each get their own count; the limit-th starts the cooldown', async () => {
     const client = new Redis({
       host: process.env.REDIS_HOST!,

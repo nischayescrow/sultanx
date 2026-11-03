@@ -81,10 +81,13 @@ import type {
 } from './schemas/custom-room.schema';
 import {
   ROOM_ERRORS,
+  ROOM_LIST_ALL,
+  ROOM_MODES,
   type ClubChallengeView,
   type FriendRoomRow,
   type RoomCloseReason,
   type RoomInviteEvent,
+  type RoomListMode,
   type RoomListRow,
   type RoomListView,
   type RoomMode,
@@ -179,12 +182,18 @@ export class CustomRoomService implements OnModuleInit {
 
   // ── List (ROOM-01 / ROOM-04) ──────────────────────────────────────────
 
-  async list(userId: string, mode: RoomMode): Promise<RoomListView> {
+  /** `mode` = one tab, or `all`: every live mode in one list (Room #13). */
+  async list(userId: string, mode: RoomListMode): Promise<RoomListView> {
     const now = this.clock.now();
     const open: RoomRow[] = [];
+    const modes: readonly RoomMode[] =
+      mode === ROOM_LIST_ALL ? ROOM_MODES : [mode];
     // Only joinable rows come back; a time rule (silent player, mode off)
     // may still change one, so each is brought up to date and re-checked.
-    const rows = await this.repo.listOpen(mode, isTimed(mode), LIST_LIMIT);
+    const rows = await this.repo.listOpen(
+      modes.map((m) => ({ mode: m, timed: isTimed(m) })),
+      LIST_LIMIT,
+    );
     for (const raw of rows) {
       const room = await this.reconcile(raw, now);
       if (room && listed(room, now)) open.push(room);
