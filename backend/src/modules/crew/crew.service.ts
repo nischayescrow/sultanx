@@ -4,6 +4,7 @@ import {
   ForbiddenException,
   Inject,
   Injectable,
+  Logger,
   NotFoundException,
   forwardRef,
 } from '@nestjs/common';
@@ -16,8 +17,11 @@ import {
   CrewCard,
   CrewDetail,
   CrewDetailMember,
+  CrewEmblemView,
+  CrewEmblems,
   CrewJoinState,
   CrewSearchResult,
+  CrewSeasonSummary,
 } from './types/crew.type';
 import {
   parseCrewFieldQuery,
@@ -39,11 +43,24 @@ import { CrewConfigView } from '../crew-config/types/crew-config.type';
 import { UserService } from '../user/user.service';
 import { UserWithEqpInvDocType } from '../user/types/user.type';
 import { SocketService } from '../socket/socket.service';
+import { RemoteConfigService } from '../config/config.service';
+import {
+  CREW_DEFAULT_EMBLEM,
+  CrewConfigKey,
+  crewEmblemNumber,
+} from '../config/keys/crew.schema';
+import { chatWordFilter } from '../crew-chat/filter/chat-filter';
+import { CrewChatService } from '../crew-chat/crew-chat.service';
 
 const SEARCH_LIMIT = 100;
+const TIER_NAMES = ['I', 'II', 'III', 'IV', 'V'];
+/** Default emblem Rukn (Crew System R13). */
+const RUKN_EMBLEM = crewEmblemNumber(CREW_DEFAULT_EMBLEM);
 
 @Injectable()
 export class CrewService {
+  private readonly logger = new Logger(CrewService.name);
+
   constructor(
     private readonly crewRepo: CrewRepository,
     @Inject(forwardRef(() => CrewMemberService))
@@ -63,6 +80,9 @@ export class CrewService {
     private readonly userService: UserService,
     @Inject(forwardRef(() => SocketService))
     private readonly socketService: SocketService,
+    private readonly config: RemoteConfigService,
+    @Inject(forwardRef(() => CrewChatService))
+    private readonly crewChatService: CrewChatService,
   ) {}
 
   async create(userId: string, dto: CreateCrewDto) {
@@ -77,7 +97,11 @@ export class CrewService {
     const tag = dto.tag.toUpperCase();
     this.assertName(name, rules);
     this.assertTag(tag, rules);
-    this.assertEmblem(dto.emblemId, rules);
+    await this.assertCleanWords(userId, name, tag);
+    // Every Crew starts with Rukn; season emblems are earned (R13).
+    if (dto.emblemId !== undefined && dto.emblemId !== RUKN_EMBLEM) {
+      throw await this.localizedBadRequest(userId, 'common.CrewEmblemNotOwned');
+    }
 
     if (await this.crewRepo.nameTaken(nameLower)) {
       const lang = await this.gameSettingService.getUserLang(userId);
@@ -94,7 +118,7 @@ export class CrewService {
       name,
       nameLower,
       tag,
-      emblemId: dto.emblemId,
+      emblemId: RUKN_EMBLEM,
       visibility: dto.visibility,
       crewCode,
       leaderId: userId,
@@ -141,9 +165,7 @@ export class CrewService {
       return { data: { maxMembers, rows: [] } };
     }
 
-    const crewIds = crews.map((crew) =>
-      String((crew as MongoEntity<Crew>)._id),
-    );
+    const crewIds = crews.map((crew) => String(crew._id));
     const leaderIds = [...new Set(crews.map((crew) => String(crew.leaderId)))];
 
     const [leaderNames, seasonRanks, requestedCrewIds] = await Promise.all([
@@ -156,7 +178,7 @@ export class CrewService {
       data: {
         maxMembers,
         rows: crews.map((crew) => {
-          const doc = crew as MongoEntity<Crew>;
+          const doc = crew;
           const id = String(doc._id);
           return {
             id,
@@ -178,6 +200,18 @@ export class CrewService {
     };
   }
 
+  /** Current-season place per crew (null when not listed). */
+  seasonRanks(crewIds: string[]): Promise<Map<string, number | null>> {
+    return this.crewSeasonScoreService.getSeasonRanks(crewIds);
+  }
+
+  /** The caller's crew snapshot (as `findById`), or `data: null` without a crew. */
+  async findMine(userId: string) {
+    const crewId = await this.crewMemberService.findCrewIdByUserId(userId);
+    if (!crewId) return { data: null };
+    return this.findById(userId, crewId);
+  }
+
   /** Client crew snapshot. Redis holds the card and roles; profiles are filled per request. */
   async findById(viewerUserId: string, id: string, fields?: string) {
     let requested: Set<string> | null;
@@ -195,10 +229,11 @@ export class CrewService {
       !requested || requested.has('members')
         ? await this.memberProfiles(cached.members, viewerUserId)
         : new Map<string, UserWithEqpInvDocType>();
-    const full = await this.withSeasonSummary(
-      this.toViewerDetail(cached, viewerUserId, profiles),
+    const summary = await this.crewSeasonScoreService.getCrewSeasonSummary(
       viewerUserId,
+      cached.id,
     );
+    const full = this.toViewerDetail(cached, viewerUserId, profiles, summary);
 
     return {
       data: requested ? pickCrewFields(full, requested) : full,
@@ -231,6 +266,7 @@ export class CrewService {
     if (dto.name !== undefined) {
       const name = dto.name.trim().replace(/\s+/g, ' ');
       this.assertName(name, rules);
+      await this.assertCleanWords(userId, name);
       const nameLower = name.toLowerCase();
       if (await this.crewRepo.nameTaken(nameLower, crewId)) {
         throw new ConflictException('Crew name is already taken');
@@ -242,6 +278,7 @@ export class CrewService {
     if (dto.tag !== undefined) {
       const tag = dto.tag.toUpperCase();
       this.assertTag(tag, rules);
+      await this.assertCleanWords(userId, tag);
       if (await this.crewRepo.tagTaken(tag, crewId)) {
         throw new ConflictException('Crew tag is already taken');
       }
@@ -249,7 +286,13 @@ export class CrewService {
     }
 
     if (dto.emblemId !== undefined) {
-      this.assertEmblem(dto.emblemId, rules);
+      const owned = await this.ownedEmblemIds(crew);
+      if (!owned.has(dto.emblemId)) {
+        throw await this.localizedBadRequest(
+          userId,
+          'common.CrewEmblemNotOwned',
+        );
+      }
       patch.emblemId = dto.emblemId;
     }
     if (dto.visibility !== undefined) patch.visibility = dto.visibility;
@@ -270,20 +313,192 @@ export class CrewService {
     };
   }
 
+  /** Disband (SOC-14d): only the Leader as the last member (R17). */
   async remove(userId: string, crewId: string) {
-    await this.requireLeader(userId, crewId);
-    await this.crewMemberService.deleteByCrewId(crewId);
-    await this.crewJoinRequestService.deleteByCrewId(crewId);
-    await this.crewSeasonScoreService.deleteByCrewId(crewId);
-    await this.crewRepo.deleteById(crewId);
-    await this.deleteCrewCache(crewId);
+    const crew = await this.requireLeader(userId, crewId);
+    if (crew.memberCount > 1) {
+      throw await this.localizedBadRequest(
+        userId,
+        'common.CrewDisbandOnlyWhenAlone',
+      );
+    }
+    await this.disband(crewId);
 
     const lang = await this.gameSettingService.getUserLang(userId);
     return {
-      message: this.localService.translateByI18(
-        'common.CrewDeletedSuccessfully',
-        lang,
-      ),
+      message: this.localService.translateByI18('common.CrewDisbanded', lang),
+    };
+  }
+
+  /** Removes the Crew and everything it owns (last member left). */
+  async disband(crewId: string): Promise<void> {
+    await this.crewMemberService.deleteByCrewId(crewId);
+    await this.crewJoinRequestService.deleteByCrewId(crewId);
+    await this.crewSeasonScoreService.deleteByCrewId(crewId);
+    await this.crewChatService.deleteByCrewId(crewId);
+    await this.crewRepo.deleteById(crewId);
+    await this.deleteCrewCache(crewId);
+  }
+
+  /**
+   * Grants the season Tier I..`tierReached` emblems the Crew does not own
+   * yet; the newest becomes the equipped emblem (R13). A Tier whose art ID
+   * is not in the `crew` config yet is still recorded.
+   */
+  async grantSeasonTiers(
+    crewId: string,
+    seasonId: number,
+    tierReached: number,
+  ): Promise<void> {
+    const crew = await this.crewRepo.findById(crewId);
+    if (!crew) return;
+    const owned = new Set(
+      (crew.emblems ?? [])
+        .filter((e) => e.seasonId === seasonId)
+        .map((e) => e.tier),
+    );
+    const now = new Date();
+    const earned: { seasonId: number; tier: number; earnedAt: Date }[] = [];
+    for (let tier = 1; tier <= Math.min(5, tierReached); tier += 1) {
+      if (!owned.has(tier)) earned.push({ seasonId, tier, earnedAt: now });
+    }
+    if (earned.length === 0) return;
+
+    const rules = await this.config.get('crew');
+    const newest = earned[earned.length - 1].tier;
+    const equip = seasonTierEmblem(rules, seasonId, newest);
+    if (equip === null) {
+      this.logger.warn(
+        `CREW_TIER_EMBLEM_MISSING season=${seasonId} tier=${newest}: set the season's tier emblems in the crew config`,
+      );
+    }
+    if (await this.crewRepo.addEmblems(crewId, earned, equip)) {
+      await this.deleteCrewCache(crewId);
+    }
+  }
+
+  /**
+   * Account deletion (M12 carry-in): the player's requests, invites, chat
+   * messages and membership. A Leader alone disbands the Crew; a Leader with
+   * members hands the Crew to the longest-serving Officer, else the
+   * longest-serving Member (pending Ashish: GDD has no rule for this case).
+   */
+  async purgeMember(userId: string): Promise<void> {
+    await this.crewJoinRequestService.deleteByUserId(userId);
+    await this.crewChatService.purgeUser(userId);
+
+    const membership = await this.crewMemberService.findByUserId(userId);
+    if (!membership) return;
+    const crewId = String(membership.crewId);
+
+    if (membership.role === CrewRole.LEADER) {
+      const successor = (
+        await this.crewMemberService.listRoleSlots(crewId)
+      ).find((slot) => slot.userId !== userId);
+      if (!successor) {
+        await this.disband(crewId);
+        return;
+      }
+      await this.crewMemberService.setRole(successor.userId, CrewRole.LEADER);
+      await this.crewRepo.setLeaderId(crewId, successor.userId);
+      this.logger.warn(
+        `CREW_LEADER_DELETED crew=${crewId} new_leader=${successor.userId}`,
+      );
+    }
+
+    await this.crewMemberService.removeMember(userId);
+    await this.crewRepo.decrementMemberCount(crewId);
+    await this.deleteCrewCache(crewId);
+    await this.socketService.emitCrewMemberRemoved(crewId, userId);
+    await this.crewSeasonScoreService.refreshQuietly(crewId);
+  }
+
+  /** Top 10 finisher stamp on that season's emblem (R15). */
+  async addTopStamp(
+    crewId: string,
+    seasonId: number,
+    place: number,
+  ): Promise<void> {
+    await this.crewRepo.addStamp(crewId, seasonId, place);
+    await this.deleteCrewCache(crewId);
+  }
+
+  /**
+   * Crew EXP (R14): final match EXP a member earned in an Auto match while
+   * in the Crew. Called by match settlement; lifetime and display only.
+   */
+  async addMatchExp(userId: string, exp: number): Promise<void> {
+    if (!Number.isFinite(exp) || exp <= 0) return;
+    const crewId = await this.crewMemberService.findCrewIdByUserId(userId);
+    if (!crewId) return;
+    await this.crewRepo.incCrewExp(crewId, Math.floor(exp));
+    await this.deleteCrewCache(crewId);
+  }
+
+  /** Emblems the caller's Crew owns and this season's Tier track (SOC-13, SOC-15). */
+  async getEmblems(userId: string): Promise<{ data: CrewEmblems }> {
+    const membership = await this.crewMemberService.findByUserId(userId);
+    if (!membership) {
+      throw await this.localizedBadRequest(userId, 'common.NotInCrew');
+    }
+    const crewId = String(membership.crewId);
+    const [crew, rules, active] = await Promise.all([
+      this.findCrewOrThrow(crewId),
+      this.config.get('crew'),
+      this.crewSeasonScoreService.getActiveRow(crewId),
+    ]);
+    const equippedId = this.equippedEmblem(crew, rules);
+    const stampBySeason = new Map(
+      (crew.stamps ?? []).map((st) => [st.seasonId, st.place]),
+    );
+
+    const earned: CrewEmblemView[] = [...(crew.emblems ?? [])]
+      .sort((a, b) => b.seasonId - a.seasonId || b.tier - a.tier)
+      .map((e) => {
+        const id = seasonTierEmblem(rules, e.seasonId, e.tier);
+        const theme = seasonTheme(rules, e.seasonId) ?? `Season ${e.seasonId}`;
+        return {
+          emblemId: id,
+          code: id === null ? null : emblemCode(id),
+          name: `${theme} · Tier ${TIER_NAMES[e.tier - 1]}`,
+          seasonId: e.seasonId,
+          tier: e.tier,
+          earnedAt: toIso(e.earnedAt),
+          topStampPlace: stampBySeason.get(e.seasonId) ?? null,
+          equipped: id !== null && id === equippedId,
+        };
+      });
+    const emblems: CrewEmblemView[] = [
+      ...earned,
+      {
+        emblemId: RUKN_EMBLEM,
+        code: CREW_DEFAULT_EMBLEM,
+        name: 'Rukn',
+        seasonId: null,
+        tier: 0,
+        earnedAt: toIso(crew.createdAt),
+        topStampPlace: null,
+        equipped: equippedId === RUKN_EMBLEM,
+      },
+    ];
+
+    const row = active?.row ?? null;
+    return {
+      data: {
+        equippedId,
+        canChange: membership.role === CrewRole.LEADER,
+        emblems,
+        season: active
+          ? {
+              seasonId: active.season,
+              theme: seasonTheme(rules, active.season),
+              score: row?.score ?? 0,
+              listed: row?.listed ?? false,
+              tierReached: row?.tiersEarned ?? 0,
+              tierThresholds: [...rules.tier_thresholds],
+            }
+          : null,
+      },
     };
   }
 
@@ -294,6 +509,7 @@ export class CrewService {
   async incrementMemberCount(crewId: string) {
     const updated = await this.crewRepo.incrementMemberCount(crewId);
     await this.deleteCrewCache(crewId);
+    await this.crewSeasonScoreService.refreshQuietly(crewId);
     return updated;
   }
 
@@ -509,6 +725,12 @@ export class CrewService {
   ) {
     if (targetUserId === callerUserId) {
       if (role === CrewRole.LEADER) {
+        const crew = await this.crewRepo.findById(crewId);
+        // The last member leaving disbands the Crew (R17).
+        if (crew && crew.memberCount <= 1) {
+          await this.disband(crewId);
+          return;
+        }
         throw await this.localizedBadRequest(
           callerUserId,
           'common.CrewLeaderMustTransferBeforeLeave',
@@ -532,6 +754,7 @@ export class CrewService {
     await this.crewMemberService.removeMember(targetUserId);
     await this.crewRepo.decrementMemberCount(crewId);
     await this.socketService.emitCrewMemberRemoved(crewId, targetUserId);
+    await this.crewSeasonScoreService.refreshQuietly(crewId);
   }
 
   private async localizedBadRequest(userId: string, key: string) {
@@ -596,10 +819,35 @@ export class CrewService {
     }
   }
 
-  private assertEmblem(emblemId: number, rules: CrewConfigView) {
-    if (!rules.emblemIds.includes(emblemId)) {
-      throw new BadRequestException('Emblem is not available');
+  /** Crew Name and Tag are filtered (R3). */
+  private async assertCleanWords(userId: string, ...texts: string[]) {
+    const filter = chatWordFilter(await this.config.get('chat_filter'));
+    if (texts.some((text) => filter.hasBlockedWord(text))) {
+      throw await this.localizedBadRequest(userId, 'common.CrewNameNotAllowed');
     }
+  }
+
+  /** Rukn plus every earned Tier emblem whose art ID is set. */
+  private async ownedEmblemIds(crew: MongoEntity<Crew>): Promise<Set<number>> {
+    const rules = await this.config.get('crew');
+    const ids = new Set<number>([RUKN_EMBLEM]);
+    for (const e of crew.emblems ?? []) {
+      const id = seasonTierEmblem(rules, e.seasonId, e.tier);
+      if (id !== null) ids.add(id);
+    }
+    return ids;
+  }
+
+  /** Stored emblem when the Crew owns it; otherwise Rukn (pre-M11 crews). */
+  private equippedEmblem(
+    crew: MongoEntity<Crew>,
+    rules: CrewConfigKey,
+  ): number {
+    if (crew.emblemId === RUKN_EMBLEM) return RUKN_EMBLEM;
+    const owned = (crew.emblems ?? []).some(
+      (e) => seasonTierEmblem(rules, e.seasonId, e.tier) === crew.emblemId,
+    );
+    return owned ? crew.emblemId : RUKN_EMBLEM;
   }
 
   private async activeSeasonId(): Promise<number | null> {
@@ -650,29 +898,11 @@ export class CrewService {
   ): Promise<CrewDetail> {
     const cached = await this.toCachedDetail(crew, rules);
     const profiles = await this.memberProfiles(cached.members, viewerUserId);
-    return this.withSeasonSummary(
-      this.toViewerDetail(cached, viewerUserId, profiles),
-      viewerUserId,
-    );
-  }
-
-  /** Season panel is viewer-specific, so it is applied after the Redis snapshot. */
-  private async withSeasonSummary(
-    detail: CrewDetail,
-    viewerUserId: string,
-  ): Promise<CrewDetail> {
     const summary = await this.crewSeasonScoreService.getCrewSeasonSummary(
       viewerUserId,
-      detail.id,
+      cached.id,
     );
-    return {
-      ...detail,
-      seasonRank: summary.rank,
-      score: summary.score,
-      gapToAbove: summary.gapToAbove,
-      above: summary.above,
-      contributors: summary.contributors,
-    };
+    return this.toViewerDetail(cached, viewerUserId, profiles, summary);
   }
 
   private async toCachedDetail(
@@ -687,10 +917,11 @@ export class CrewService {
       id: crewId,
       name: doc.name,
       tag: doc.tag,
-      emblemId: doc.emblemId,
+      emblemId: this.equippedEmblem(doc, await this.config.get('crew')),
       visibility: doc.visibility,
       crewCode: doc.crewCode,
       memberCount: doc.memberCount,
+      crewExp: doc.crewExp ?? 0,
       maxMembers: rules?.maxMembers ?? doc.memberCount,
       officerCount: slots.filter((slot) => slot.role === CrewRole.OFFICER)
         .length,
@@ -711,11 +942,15 @@ export class CrewService {
     );
   }
 
-  /** `myRole` and `isMe` depend on the caller, so they are applied after the cache read. */
+  /**
+   * `myRole`, `isMe` and the season panel depend on the caller or change with
+   * every match, so they are applied after the cache read.
+   */
   private toViewerDetail(
     cached: CachedCrewDetail,
     viewerUserId: string,
     profiles: Map<string, UserWithEqpInvDocType>,
+    summary: CrewSeasonSummary,
   ): CrewDetail {
     let myRole: CrewRole | null = null;
     const members: CrewDetailMember[] = [];
@@ -740,6 +975,9 @@ export class CrewService {
         role: slot.role,
         isMe,
         live_status: profile.live_status,
+        season_rxp: summary.memberSeason.get(slot.userId)?.rxp ?? 0,
+        ranked_matches: summary.memberSeason.get(slot.userId)?.matches ?? 0,
+        qualified: summary.memberSeason.get(slot.userId)?.qualified ?? false,
       });
     }
 
@@ -754,11 +992,13 @@ export class CrewService {
       maxMembers: cached.maxMembers,
       officerCount: cached.officerCount,
       maxOfficers: cached.maxOfficers,
-      seasonRank: 0,
-      score: 0,
-      gapToAbove: 0,
-      above: null,
-      contributors: [],
+      seasonRank: summary.rank,
+      score: summary.score,
+      gapToAbove: summary.gapToAbove,
+      above: summary.above,
+      contributors: summary.contributors,
+      standing: summary.standing,
+      crewExp: cached.crewExp ?? 0,
       myRole,
       members,
     };
@@ -801,4 +1041,29 @@ export class CrewService {
       createdAt: doc.createdAt,
     };
   }
+}
+
+/** Art ID of a season Tier from the `crew` config; null until set. */
+function seasonTierEmblem(
+  rules: CrewConfigKey,
+  seasonId: number,
+  tier: number,
+): number | null {
+  const season = rules.seasons.find((x) => x.season_id === seasonId);
+  const code = season?.tier_emblems[tier - 1];
+  return code ? crewEmblemNumber(code) : null;
+}
+
+function seasonTheme(rules: CrewConfigKey, seasonId: number): string | null {
+  return rules.seasons.find((x) => x.season_id === seasonId)?.theme ?? null;
+}
+
+function emblemCode(id: number): string {
+  return `CEM-${String(id).padStart(3, '0')}`;
+}
+
+function toIso(value: Date | string | null | undefined): string | null {
+  if (!value) return null;
+  const date = value instanceof Date ? value : new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date.toISOString();
 }

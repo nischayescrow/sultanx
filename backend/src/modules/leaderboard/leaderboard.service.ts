@@ -28,6 +28,7 @@ import { RankedMode } from '../rank-config/types/rank-xp.types';
 import { GameSettingService } from '../game-setting/game-setting.service';
 import { LocalizationService } from '../localization/localization.service';
 import { LocalizedText } from '../localization/schema/localizedText.schema';
+import { ANONYMISED_CAPTAIN_NAME } from '../config/keys/account-privacy.schema';
 
 const RANKED_LEADERBOARD_IDENTITIES = [
   RankedMode.DRIFT_DUEL,
@@ -320,12 +321,15 @@ export class LeaderboardService {
         data: leaderBoard.data.map((row) => ({
           playerId: row.user_id ?? '',
           position: row.rank ?? 0,
-          first_name: row.first_name ?? '',
+          first_name: row.deleted
+            ? ANONYMISED_CAPTAIN_NAME
+            : (row.first_name ?? ''),
           avatar_id: row.avatar_id ?? 0,
           equipped_avatarFrame: row.equipped_avatarFrame ?? 0,
           equipped_nameFrame: row.equipped_nameFrame ?? 0,
           rating: row.rating ?? 0,
           status: row.status ?? 0,
+          deleted: row.deleted === true,
         })),
       };
     } catch (error) {

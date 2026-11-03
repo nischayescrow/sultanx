@@ -1248,6 +1248,7 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
           peak_drift_speed: 120,
           drift_score: 4588,
           status: '',
+          deleted: false,
         },
         {
           position: 2,
@@ -1259,7 +1260,43 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
           peak_drift_speed: 84,
           drift_score: 1856,
           status: 'ELIMINATED',
+          deleted: false,
         },
+      ]);
+    });
+
+    it('an anonymised row carries deleted: true (Legal Rule 3)', async () => {
+      matchHistoryService.findById.mockResolvedValueOnce({
+        _id: MATCH_ID,
+        gameMode: GAME_MODE_ID,
+        scoreboard: [
+          {
+            player_name: 'Deleted Captain',
+            playerId: '',
+            drift_score: 900,
+            deleted: true,
+          },
+          {
+            player_name: 'RealCallerName',
+            playerId: CALLER_PLAYER_ID,
+            drift_score: 100,
+          },
+        ],
+      });
+      gameModeService.findById.mockResolvedValueOnce({
+        data: { identity: 'Eliminate' },
+      });
+      matchPlayerDataRepo.findLatestByUserAndMatch.mockResolvedValueOnce({
+        dnfReason: 0,
+      });
+
+      const res = await service.getMatchScoreboard(USER_ID, MATCH_ID);
+
+      expect(
+        res.data.map((r) => [r.first_name, r.playerId, r.deleted]),
+      ).toEqual([
+        ['Deleted Captain', '', true],
+        ['RealCallerName', CALLER_PLAYER_ID, false],
       ]);
     });
 

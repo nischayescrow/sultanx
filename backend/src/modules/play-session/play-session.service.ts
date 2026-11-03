@@ -119,4 +119,9 @@ export class PlaySessionService {
       idle_timeout_s: PLAY_SESSION_IDLE_MS / 1000,
     };
   }
+
+  /** SET-14 data export hook (Legal Rule 2): this Captain's rows. */
+  exportRows(userId: string): Promise<unknown[]> {
+    return this.repo.findForExport(userId);
+  }
 }

@@ -11,11 +11,8 @@ import { ClockService } from '../clock/clock.service';
 import { InboxService } from '../inbox/inbox.service';
 import { InboxMessageType } from '../inbox/types/inbox.types';
 import { AuthType } from '../user-auth-provider/schemas/user-auth-provider.schema';
-import {
-  AccountDataRepository,
-  EXPORT_SECTION_LIMIT,
-} from './account-data/account-data.repository';
-import { EXPORT_SECTIONS } from './account-data/account-data.tables';
+import { EXPORT_SECTION_LIMIT } from '@/common/mongo/account-export';
+import { AccountExportSources } from './account-export.sources';
 import {
   DataExportRepository,
   DataExportRow,
@@ -52,7 +49,7 @@ export class DataExportService {
 
   constructor(
     private readonly repo: DataExportRepository,
-    private readonly accountData: AccountDataRepository,
+    private readonly sources: AccountExportSources,
     @Inject(forwardRef(() => InboxService))
     private readonly inbox: InboxService,
     private readonly clock: ClockService,
@@ -182,22 +179,22 @@ export class DataExportService {
   private async collect(
     userId: string,
   ): Promise<Record<string, unknown> | null> {
-    const user = await this.accountData.findUser(userId);
+    const user = await this.sources.account(userId);
     if (!user) return null;
     const account = sanitize(
       Object.fromEntries(
         Object.entries(user).filter(([k]) => !USER_INTERNAL.has(k)),
       ),
     );
-    const signIn = (await this.accountData.providerTypes(userId)).map((p) => ({
+    const signIn = (await this.sources.signInMethods(userId)).map((p) => ({
       method: AuthType[p.authType]?.toLowerCase() ?? String(p.authType),
       status: p.status,
     }));
 
     const sections: Record<string, unknown> = {};
     const truncated: string[] = [];
-    for (const s of EXPORT_SECTIONS) {
-      const rows = await this.accountData.findOwned(s, userId);
+    for (const s of this.sources.sections()) {
+      const rows = await s.read(userId);
       if (rows.length > EXPORT_SECTION_LIMIT) {
         rows.length = EXPORT_SECTION_LIMIT;
         truncated.push(s.section);
@@ -210,6 +207,11 @@ export class DataExportService {
       ...sections,
       truncated_sections: truncated,
     };
+  }
+
+  /** Account purge (`data-exports` step): requests and their files. */
+  async deleteByUserId(userId: string): Promise<number> {
+    return this.repo.deleteByUserId(userId);
   }
 
   private toView(row: DataExportRow): DataExportView {

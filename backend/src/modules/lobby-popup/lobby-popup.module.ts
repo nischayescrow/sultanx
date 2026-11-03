@@ -1,5 +1,7 @@
-import { forwardRef, Module } from '@nestjs/common';
+import { forwardRef, Module, OnModuleInit } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
+import { AccountPurgeModule } from '../account-purge/account-purge.module';
+import { AccountPurgeRegistry } from '../account-purge/account-purge.registry';
 import { ClockModule } from '../clock/clock.module';
 import { RemoteConfigModule } from '../config/config.module';
 import { UserModule } from '../user/user.module';
@@ -20,8 +22,21 @@ import {
     ClockModule,
     RemoteConfigModule,
     forwardRef(() => UserModule),
+    AccountPurgeModule,
   ],
   controllers: [LobbyPopupController],
   providers: [LobbyPopupService, LobbyPopupStateRepository],
+  exports: [LobbyPopupService],
 })
-export class LobbyPopupModule {}
+export class LobbyPopupModule implements OnModuleInit {
+  constructor(
+    private readonly purge: AccountPurgeRegistry,
+    private readonly lobbyPopupService: LobbyPopupService,
+  ) {}
+
+  onModuleInit() {
+    this.purge.register('lobby-popups', ({ userId }) =>
+      this.lobbyPopupService.deleteByUserId(userId),
+    );
+  }
+}

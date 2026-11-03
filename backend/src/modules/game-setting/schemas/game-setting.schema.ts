@@ -179,12 +179,12 @@ export class Controls {
   @Prop({ type: DriftTunning })
   driftTunning: DriftTunning;
 
-  /** SET-05; the GDD gives no default, so null until the Captain picks. */
-  @Prop({ type: String, enum: DriftButtonSide, default: null })
+  /** SET-05 drift button side; Settings Defaults: right-handed. Docs from before this default may hold null. */
+  @Prop({ type: String, enum: DriftButtonSide, default: DriftButtonSide.RIGHT })
   driftButtonSide: DriftButtonSide | null;
 
-  /** SET-05 steering sensitivity 1-10 (input feel only, never scoring). */
-  @Prop({ type: Number, min: 1, max: 10, default: null })
+  /** SET-05 steering sensitivity 1-10 (input feel only, never scoring); Settings Defaults: 5. */
+  @Prop({ type: Number, min: 1, max: 10, default: 5 })
   steeringSensitivity: number | null;
 }
 

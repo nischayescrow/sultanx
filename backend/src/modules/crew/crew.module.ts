@@ -1,4 +1,4 @@
-import { forwardRef, Module } from '@nestjs/common';
+import { forwardRef, Module, OnModuleInit } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { Crew, CrewSchema } from './schemas/crew.schema';
 import { CrewRepository } from './repositories/crew.repository';
@@ -13,6 +13,10 @@ import { GameSettingModule } from '../game-setting/game-setting.module';
 import { CrewConfigModule } from '../crew-config/crew-config.module';
 import { UserModule } from '../user/user.module';
 import { SocketModule } from '../socket/socket.module';
+import { RemoteConfigModule } from '../config/config.module';
+import { CrewChatModule } from '../crew-chat/crew-chat.module';
+import { AccountPurgeModule } from '../account-purge/account-purge.module';
+import { AccountPurgeRegistry } from '../account-purge/account-purge.registry';
 
 @Module({
   imports: [
@@ -26,9 +30,24 @@ import { SocketModule } from '../socket/socket.module';
     CrewConfigModule,
     forwardRef(() => UserModule),
     forwardRef(() => SocketModule),
+    RemoteConfigModule,
+    forwardRef(() => CrewChatModule),
+    AccountPurgeModule,
   ],
   controllers: [CrewController],
   providers: [CrewService, CrewRepository],
   exports: [CrewService],
 })
-export class CrewModule {}
+export class CrewModule implements OnModuleInit {
+  constructor(
+    private readonly purge: AccountPurgeRegistry,
+    private readonly crewService: CrewService,
+  ) {}
+
+  onModuleInit() {
+    // M11: membership, join requests, invites, Crew Chat messages.
+    this.purge.register('crew', ({ userId }) =>
+      this.crewService.purgeMember(userId),
+    );
+  }
+}

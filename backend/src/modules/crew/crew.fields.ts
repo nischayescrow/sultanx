@@ -17,11 +17,19 @@ export const CREW_CLIENT_RES_KEYS = [
   'gapToAbove',
   'above',
   'contributors',
+  'standing',
+  'crewExp',
   'myRole',
   'members',
-] as const;
+] as const satisfies readonly (keyof CrewDetail)[];
 
 export type CrewClientResKey = (typeof CREW_CLIENT_RES_KEYS)[number];
+
+/** Build error when a `CrewDetail` key is missing above (`?fields=` → 400). */
+type MissingCrewKey = Exclude<keyof CrewDetail, CrewClientResKey>;
+export const CREW_FIELDS_COVER_DETAIL: [MissingCrewKey] extends [never]
+  ? true
+  : MissingCrewKey = true;
 
 const CREW_CLIENT_RES_KEY_SET = new Set<string>(CREW_CLIENT_RES_KEYS);
 

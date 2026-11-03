@@ -36,10 +36,19 @@ export class UserTaskService {
       const userId = String(req.userId);
 
       try {
+        // Decided once, before the purge blocks the account, so a banned
+        // Captain's board rows are not shown again (Legal Rule 3).
+        const boardUnhide =
+          req.boardUnhide ??
+          (req.attempts
+            ? undefined
+            : await this.userService.boardUnhideAtPurgeStart(userId));
+
         await this.delAccService.updateById(reqId, {
           status: DeleteAccReqStatus.DELETING,
           attempts: (req.attempts ?? 0) + 1,
           lastAttemptAt: new Date(),
+          boardUnhide,
         });
 
         // Logout / kill session, then soft-block, then data wipe.
@@ -48,6 +57,7 @@ export class UserTaskService {
         const result = await this.userService.deleteUserAllData(
           userId,
           req.completedSteps ?? [],
+          { boardUnhide },
         );
 
         if (result.done) {
@@ -57,14 +67,16 @@ export class UserTaskService {
             deletedAt: new Date(),
             lastError: null,
           });
-          this.logger.log(`Account purge completed user=${userId} req=${reqId}`);
+          this.logger.log(
+            `Account purge completed user=${userId} req=${reqId}`,
+          );
         } else {
           await this.delAccService.updateById(reqId, {
             status: DeleteAccReqStatus.DELETING,
             completedSteps: result.completedSteps,
             lastError: result.error
               ? `${result.failedStep}: ${result.error}`
-              : result.failedStep ?? 'unknown',
+              : (result.failedStep ?? 'unknown'),
           });
           this.logger.warn(
             `Account purge incomplete user=${userId} step=${result.failedStep} — will retry`,

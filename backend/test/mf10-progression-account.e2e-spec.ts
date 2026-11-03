@@ -37,10 +37,7 @@ import { ParticipantExit } from '../src/modules/match/types/match.types';
 import type { MatchRow } from '../src/modules/match/repositories/match.repository';
 import type { ScoreResult } from '../src/modules/scoring/scoring.types';
 import { AuthType } from '../src/modules/user-auth-provider/schemas/user-auth-provider.schema';
-import {
-  AuthLinkCode,
-  linkChangesKey,
-} from '../src/modules/auth/auth-link-codes';
+import { AuthLinkCode } from '../src/modules/auth/auth-link-codes';
 
 /** Settle-call identity for a mission mode (Training is roomType 3). */
 const SETTLE_AS: Record<
@@ -112,7 +109,7 @@ describe('MF10 progression + account rules (e2e)', () => {
         .deleteMany({ userId: { $in: ids } })
         .catch(() => undefined);
       for (const g of guests) {
-        await h.redis.del(linkChangesKey(g.mongoId)).catch(() => undefined);
+        await h.redis.del(`auth:link-rl:${g.mongoId}`).catch(() => undefined);
         await h.redis
           .delPattern(`missionProgress:*${g.mongoId}*`)
           .catch(() => undefined);
@@ -264,8 +261,9 @@ describe('MF10 progression + account rules (e2e)', () => {
     expect(sixth.status).toBe(429);
     expect(sixth.body).toMatchObject({
       code: AuthLinkCode.LINK_RATE_LIMITED,
-      message: 'Too many sign-in changes. Try again in an hour.',
+      message: 'Too many link or unlink actions. Try again later.',
     });
+    expect(sixth.body.retry_after_s).toBeGreaterThan(0);
     // Unlink shares the limit.
     const unlink = await request(h.server)
       .post('/auth/unlink/provider')

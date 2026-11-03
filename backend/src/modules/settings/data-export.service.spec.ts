@@ -2,7 +2,9 @@ import { Types } from 'mongoose';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { DataExportService, sanitize } from './data-export.service';
 import { InboxMessageType } from '../inbox/types/inbox.types';
-import { EXPORT_SECTIONS } from './account-data/account-data.tables';
+import { EXPORT_SECTION_LIMIT } from '@/common/mongo/account-export';
+
+const SECTIONS = ['settings', 'inventory', 'matches'];
 
 const NOW = new Date('2026-11-02T06:00:00Z');
 const USER = new Types.ObjectId().toHexString();
@@ -29,26 +31,27 @@ function setup(over: Partial<Record<string, jest.Mock>> = {}) {
     markNotified: jest.fn(async () => undefined),
     ...over,
   };
-  const accountData = {
-    findUser: jest.fn(async () => ({
+  const read = jest.fn(async (): Promise<unknown[]> => []);
+  const sources = {
+    account: jest.fn(async () => ({
       _id: new Types.ObjectId(USER),
       playerId: 'SX1',
       firstName: 'Ali',
       role: 0,
       __v: 0,
     })),
-    providerTypes: jest.fn(async () => [{ authType: 0, status: 1 }]),
-    findOwned: jest.fn(async () => [] as unknown[]),
+    signInMethods: jest.fn(async () => [{ authType: 0, status: 1 }]),
+    sections: () => SECTIONS.map((section) => ({ section, read })),
   };
   const inbox = { write: jest.fn(async () => ({ id: 'm1', created: true })) };
   const clock = { now: () => NOW };
   const service = new DataExportService(
     repo as never,
-    accountData as never,
+    sources as never,
     inbox as never,
     clock as never,
   );
-  return { service, repo, accountData, inbox, id };
+  return { service, repo, sources, read, inbox, id };
 }
 
 describe('DataExportService (SET-14, Legal Rule 2)', () => {
@@ -77,7 +80,8 @@ describe('DataExportService (SET-14, Legal Rule 2)', () => {
       firstName: 'Ali',
     });
     expect(json.sign_in_methods).toEqual([{ method: 'google', status: 1 }]);
-    for (const s of EXPORT_SECTIONS) expect(json[s.section]).toEqual([]);
+    for (const s of SECTIONS) expect(json[s]).toEqual([]);
+    expect(json.truncated_sections).toEqual([]);
 
     expect(inbox.write).toHaveBeenCalledWith({
       userId: USER,
@@ -98,9 +102,29 @@ describe('DataExportService (SET-14, Legal Rule 2)', () => {
     expect(repo.markNotified).not.toHaveBeenCalled();
   });
 
+  it('a section over the cap is cut to the cap and listed as truncated', async () => {
+    const { service, repo, read } = setup();
+    read.mockImplementation(async () =>
+      Array.from({ length: EXPORT_SECTION_LIMIT + 1 }, (_, i) => ({ i })),
+    );
+    await service.processDue();
+    const json = JSON.parse(
+      gunzipSync(repo.markReady.mock.calls[0][2]).toString('utf8'),
+    );
+    expect(json.inventory).toHaveLength(EXPORT_SECTION_LIMIT);
+    expect(json.truncated_sections).toEqual(SECTIONS);
+  });
+
+  it('every section is read through its owner hook with the Captain id', async () => {
+    const { service, read } = setup();
+    await service.processDue();
+    expect(read).toHaveBeenCalledTimes(SECTIONS.length);
+    expect(read).toHaveBeenCalledWith(USER);
+  });
+
   it('a build error releases the claim, the 3rd failure marks it failed', async () => {
-    const { service, repo, accountData } = setup();
-    accountData.findUser.mockRejectedValue(new Error('db'));
+    const { service, repo, sources } = setup();
+    sources.account.mockRejectedValue(new Error('db'));
     await service.processDue();
     expect(repo.release).toHaveBeenCalled();
 

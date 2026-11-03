@@ -256,4 +256,12 @@ export class MissionProgressTransactionRepository {
 
     return deleted;
   }
+
+  /** Account purge hook. */
+  async deleteByUserId(userId: string): Promise<number> {
+    const res = await this.trxnModel.deleteMany({
+      userId: new Types.ObjectId(userId),
+    });
+    return res.deletedCount;
+  }
 }

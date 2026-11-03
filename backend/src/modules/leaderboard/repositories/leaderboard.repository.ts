@@ -241,7 +241,8 @@ export class LeaderboardRepository {
           as: 'user',
         },
       },
-      { $unwind: '$user' },
+      // Legal Rule 3: a deleted Captain's row stays on the board, unnamed.
+      { $unwind: { path: '$user', preserveNullAndEmptyArrays: true } },
       {
         $lookup: {
           from: 'player-inventory',
@@ -273,6 +274,7 @@ export class LeaderboardRepository {
             $ifNull: ['$inventory.eqpNameFrame', 0],
           },
           status: { $ifNull: ['$user.liveStatus', 0] },
+          deleted: { $eq: [{ $type: '$user' }, 'missing'] },
         },
       },
     ]);

@@ -266,4 +266,9 @@ export class LevelProgressService {
       levelPopUp: removeUndefined<Partial<LevelProgressPopUp>>(levelPopUp),
     };
   }
+
+  /** SET-14 data export hook (Legal Rule 2): this Captain's rows. */
+  exportRows(userId: string): Promise<unknown[]> {
+    return this.levelProgressRepo.findForExport(userId);
+  }
 }

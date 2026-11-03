@@ -57,8 +57,8 @@
   },
   "data_export_ready": {
     "default": {
-      "title": "Your data export is ready",
-      "body": "The copy of your account data you asked for is ready to download."
+      "title": "Your data is ready",
+      "body": "Your Sultan X data export is ready. Open this message to download it."
     }
   },
   "admin_notice": {

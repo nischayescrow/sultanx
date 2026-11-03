@@ -36,6 +36,8 @@ export type MatchScoreboardPlayerDoc = {
   drift_score: number;
   /** Subject only: localized WIN / LOSS / ELIMINATED (or ""); others always "". */
   status: string;
+  /** Legal Rule 3: the Captain deleted their account; show the keyed name, no profile. */
+  deleted: boolean;
 };
 
 export type MatchScoreboardAggDoc = {

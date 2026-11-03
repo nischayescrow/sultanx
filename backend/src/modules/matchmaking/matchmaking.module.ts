@@ -1,5 +1,7 @@
-import { forwardRef, Module } from '@nestjs/common';
+import { forwardRef, Module, OnModuleInit } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
+import { AccountPurgeModule } from '@/modules/account-purge/account-purge.module';
+import { AccountPurgeRegistry } from '@/modules/account-purge/account-purge.registry';
 import { ClockModule } from '@/modules/clock/clock.module';
 import { RemoteConfigModule } from '@/modules/config/config.module';
 import { MatchModule } from '@/modules/match/match.module';
@@ -28,9 +30,21 @@ import {
     forwardRef(() => PlayerRankStateModule),
     forwardRef(() => UserModule),
     forwardRef(() => SocketModule),
+    AccountPurgeModule,
   ],
   controllers: [MatchmakingController],
   providers: [MatchmakingService, MatchmakingEntryRepository],
   exports: [MatchmakingService],
 })
-export class MatchmakingModule {}
+export class MatchmakingModule implements OnModuleInit {
+  constructor(
+    private readonly purge: AccountPurgeRegistry,
+    private readonly matchmakingService: MatchmakingService,
+  ) {}
+
+  onModuleInit() {
+    this.purge.register('matchmaking', ({ userId }) =>
+      this.matchmakingService.deleteByUserId(userId),
+    );
+  }
+}

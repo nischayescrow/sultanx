@@ -836,6 +836,11 @@ export class WalletService {
       idempotentReplay: outcome.replay,
     };
   }
+
+  /** SET-14 data export hook (Legal Rule 2): this Captain's ledger rows. */
+  exportLedger(userId: string): Promise<unknown[]> {
+    return this.walletTrxnRepo.findForExport(userId);
+  }
 }
 
 /** Convenience re-exports for callers (auction, store, admin). */

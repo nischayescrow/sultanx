@@ -7,9 +7,9 @@ export type DriftButton = (typeof DRIFT_BUTTON_SIDES)[number];
 
 /**
  * Where the effective viewer-list flag comes from: the Captain's own choice,
- * the `account_privacy.viewer_list_default` config, or nothing yet (OI-020).
+ * or the default (On per Legal Rule 7 unless `account_privacy` overrides it).
  */
-export type ViewerListSource = 'captain' | 'config_default' | 'undecided';
+export type ViewerListSource = 'captain' | 'config_default';
 
 /** SET-08 rows: the Captain's active sign-in methods (Authentication Rules 4, 7, 10). */
 export const SIGN_IN_METHODS = ['google', 'apple', 'guest'] as const;
@@ -20,14 +20,12 @@ export type SettingsView = {
   audio: { master: number; music: number; sfx: number; voice: number };
   controls: {
     steering: SteeringScheme;
-    /** null = the Captain has not picked (the GDD gives no default). */
-    drift_button: DriftButton | null;
-    /** 1-10; null = not picked (the GDD gives no default). */
-    sensitivity: number | null;
+    drift_button: DriftButton;
+    /** 1-10. */
+    sensitivity: number;
   };
   privacy: {
-    /** null only while `source` is 'undecided'. */
-    appear_in_viewer_lists: boolean | null;
+    appear_in_viewer_lists: boolean;
     source: ViewerListSource;
   };
   account: {
@@ -59,16 +57,19 @@ export const AUDIO_DEFAULTS = {
   voice: 85,
 } as const;
 
-/** Profile Rule 17: the Captain's choice wins, else the config default. */
+/** Settings Defaults (SET-05): new accounts store these; docs from before hold null or nothing. Steering has none (onboarding choice). */
+export const CONTROL_DEFAULTS = {
+  drift_button: 'right',
+  sensitivity: 5,
+} as const satisfies { drift_button: DriftButton; sensitivity: number };
+
+/** Profile Rule 17: the Captain's choice wins, else the default. */
 export function effectiveViewerListFlag(
   stored: boolean | null | undefined,
-  configDefault: boolean | null,
-): { value: boolean | null; source: ViewerListSource } {
+  defaultValue: boolean,
+): { value: boolean; source: ViewerListSource } {
   if (typeof stored === 'boolean') return { value: stored, source: 'captain' };
-  if (configDefault !== null) {
-    return { value: configDefault, source: 'config_default' };
-  }
-  return { value: null, source: 'undecided' };
+  return { value: defaultValue, source: 'config_default' };
 }
 
 export const DataExportCode = {

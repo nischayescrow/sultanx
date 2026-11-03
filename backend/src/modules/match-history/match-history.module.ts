@@ -1,4 +1,4 @@
-import { forwardRef, Module } from '@nestjs/common';
+import { forwardRef, Module, OnModuleInit } from '@nestjs/common';
 import { MatchHistoryService } from './match-history.service';
 import { MatchHistoryController } from './match-history.controller';
 import { MongooseModule } from '@nestjs/mongoose';
@@ -13,6 +13,8 @@ import { MatchPlayerDataModule } from '../match-player-data/match-player-data.mo
 import { RedisModule } from '../redis/redis.module';
 import { LocalizationModule } from '../localization/localization.module';
 import { GameSettingModule } from '../game-setting/game-setting.module';
+import { AccountPurgeModule } from '../account-purge/account-purge.module';
+import { AccountPurgeRegistry } from '../account-purge/account-purge.registry';
 
 @Module({
   imports: [
@@ -25,9 +27,25 @@ import { GameSettingModule } from '../game-setting/game-setting.module';
     RedisModule,
     LocalizationModule,
     GameSettingModule,
+    AccountPurgeModule,
   ],
   controllers: [MatchHistoryController],
   providers: [MatchHistoryService, MatchHistoryRepository],
   exports: [MatchHistoryService],
 })
-export class MatchHistoryModule {}
+export class MatchHistoryModule implements OnModuleInit {
+  constructor(
+    private readonly purge: AccountPurgeRegistry,
+    private readonly matchHistoryService: MatchHistoryService,
+  ) {}
+
+  onModuleInit() {
+    // Legal Rule 3: Match History rows stay as "Deleted Captain".
+    this.purge.register('match-history', async ({ userId, playerId }) => {
+      const pid = await playerId();
+      return this.matchHistoryService.anonymiseCaptain(
+        pid ? [userId, pid] : [userId],
+      );
+    });
+  }
+}

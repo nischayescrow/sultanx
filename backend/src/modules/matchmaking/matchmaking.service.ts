@@ -480,4 +480,9 @@ export class MatchmakingService implements OnModuleInit, OnModuleDestroy {
   entry(userId: string): Promise<QueueEntryRow | null> {
     return this.repo.findByUser(userId);
   }
+
+  /** Account purge (`matchmaking` step): drops the Captain's queue row. */
+  async deleteByUserId(userId: string): Promise<void> {
+    await this.repo.removeMany([new Types.ObjectId(userId)]);
+  }
 }

@@ -25,7 +25,6 @@ import {
 } from './dto/crew.dto';
 import { CrewSeasonScoreService } from '../crew-season-score/crew-season-score.service';
 import { CrewJoinRequestService } from '../crew-join-request/crew-join-request.service';
-import { CrewConfigService } from '../crew-config/crew-config.service';
 
 @Controller('crew')
 export class CrewController {
@@ -33,7 +32,6 @@ export class CrewController {
     private readonly crewService: CrewService,
     private readonly crewSeasonScoreService: CrewSeasonScoreService,
     private readonly crewJoinRequestService: CrewJoinRequestService,
-    private readonly crewConfigService: CrewConfigService,
   ) {}
 
   /** Create a crew. Caller becomes Leader and its only member. */
@@ -44,12 +42,20 @@ export class CrewController {
     return this.crewService.create(req.user, dto);
   }
 
-  /** Emblem ids the create screen can offer. */
+  /** The caller's Crew, or `data: null` without one (SOC-12 entry: Find a crew vs the Crew tabs). */
+  @Get('me')
+  @HttpCode(HttpStatus.OK)
+  mine(@Req() req: FastifyRequest) {
+    this.assertUser(req);
+    return this.crewService.findMine(req.user);
+  }
+
+  /** Emblems the caller's Crew owns and this season's Tier track (SOC-13, SOC-15). */
   @Get('emblems')
   @HttpCode(HttpStatus.OK)
   emblems(@Req() req: FastifyRequest) {
     this.assertUser(req);
-    return this.crewConfigService.getActiveEmblemIds();
+    return this.crewService.getEmblems(req.user);
   }
 
   /** Public crew directory. `q` matches name or tag. At most 100 rows. */

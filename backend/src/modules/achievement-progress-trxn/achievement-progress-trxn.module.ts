@@ -1,5 +1,7 @@
-import { Module } from '@nestjs/common';
+import { Module, OnModuleInit } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
+import { AccountPurgeModule } from '../account-purge/account-purge.module';
+import { AccountPurgeRegistry } from '../account-purge/account-purge.registry';
 import {
   AchievementProgressTrxn,
   AchievementProgressTrxnSchema,
@@ -15,8 +17,23 @@ import { AchievementProgressTrxnService } from './achievement-progress-trxn.serv
         schema: AchievementProgressTrxnSchema,
       },
     ]),
+    AccountPurgeModule,
   ],
-  providers: [AchievementProgressTrxnService, AchievementProgressTrxnRepository],
+  providers: [
+    AchievementProgressTrxnService,
+    AchievementProgressTrxnRepository,
+  ],
   exports: [AchievementProgressTrxnService],
 })
-export class AchievementProgressTrxnModule {}
+export class AchievementProgressTrxnModule implements OnModuleInit {
+  constructor(
+    private readonly purge: AccountPurgeRegistry,
+    private readonly achmtTrxnService: AchievementProgressTrxnService,
+  ) {}
+
+  onModuleInit() {
+    this.purge.register('achievement-trxn', ({ userId }) =>
+      this.achmtTrxnService.deleteByUserId(userId),
+    );
+  }
+}

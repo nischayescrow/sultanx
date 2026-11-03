@@ -110,5 +110,13 @@
   "DailyRewardLocked": "There is no reward to claim today.",
   "DailyRewardAlreadyClaimed": "Today's reward is already claimed. Come back tomorrow.",
   "BumperRemoved": "The bonus reward is no longer available.",
-  "MaintenanceActive": "The game is under maintenance. Please try again later."
+  "MaintenanceActive": "The game is under maintenance. Please try again later.",
+  "CrewNameNotAllowed": "This crew name or tag is not allowed",
+  "CrewEmblemNotOwned": "Your crew has not earned this emblem",
+  "CrewDisbandOnlyWhenAlone": "A crew can only be disbanded by its last member",
+  "CrewDisbanded": "Crew disbanded",
+  "CrewChatEmpty": "Type a message or pick a sticker",
+  "CrewChatTooLong": "This message is too long",
+  "CrewChatTooFast": "Wait 2 seconds between messages",
+  "CrewChatStickerNotEquipped": "That sticker is not on your sticker wheel"
 }

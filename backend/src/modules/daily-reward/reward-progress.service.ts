@@ -366,4 +366,9 @@ export class RewardProgressService {
       throw error;
     }
   }
+
+  /** SET-14 data export hook (Legal Rule 2): this Captain's calendar claims. */
+  exportDailyClaims(userId: string): Promise<unknown[]> {
+    return this.dailyClaims.findForExport(userId);
+  }
 }

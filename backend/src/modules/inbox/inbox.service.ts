@@ -259,4 +259,9 @@ export class InboxService {
       );
     }
   }
+
+  /** SET-14 data export hook (Legal Rule 2): this Captain's rows. */
+  exportRows(userId: string): Promise<unknown[]> {
+    return this.repo.findForExport(userId);
+  }
 }

@@ -1,5 +1,7 @@
-import { Module, forwardRef } from '@nestjs/common';
+import { Module, OnModuleInit, forwardRef } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
+import { AccountPurgeModule } from '../account-purge/account-purge.module';
+import { AccountPurgeRegistry } from '../account-purge/account-purge.registry';
 import {
   MissionProgressTransaction,
   MissionProgressTransactionSchema,
@@ -27,6 +29,7 @@ import { GameSettingModule } from '../game-setting/game-setting.module';
     GameDataTrxnModule,
     LocalizationModule,
     GameSettingModule,
+    AccountPurgeModule,
   ],
   providers: [
     MissionProgressTransactionService,
@@ -34,4 +37,15 @@ import { GameSettingModule } from '../game-setting/game-setting.module';
   ],
   exports: [MissionProgressTransactionService],
 })
-export class MissionProgressTransactionModule {}
+export class MissionProgressTransactionModule implements OnModuleInit {
+  constructor(
+    private readonly purge: AccountPurgeRegistry,
+    private readonly missionTrxnService: MissionProgressTransactionService,
+  ) {}
+
+  onModuleInit() {
+    this.purge.register('mission-trxn', ({ userId }) =>
+      this.missionTrxnService.deleteByUserId(userId),
+    );
+  }
+}

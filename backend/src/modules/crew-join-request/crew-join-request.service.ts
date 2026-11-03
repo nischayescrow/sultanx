@@ -140,8 +140,14 @@ export class CrewJoinRequestService {
       this.crewConfigService.getActive(),
     ]);
     const cardById = new Map(cards.map((card) => [card.id, card]));
-    const leaderNames = await this.userService.findFullNamesByIds([
-      ...new Set(cards.map((card) => card.leaderId)),
+    const inviterIds = invites.flatMap((invite) =>
+      invite.invitedBy ? [String(invite.invitedBy)] : [],
+    );
+    const [names, seasonRanks] = await Promise.all([
+      this.userService.findFullNamesByIds([
+        ...new Set([...cards.map((card) => card.leaderId), ...inviterIds]),
+      ]),
+      this.crewService.seasonRanks(cards.map((card) => card.id)),
     ]);
     const maxMembers = rules?.maxMembers ?? 0;
 
@@ -151,7 +157,9 @@ export class CrewJoinRequestService {
         if (!crew) return [];
         const { status: _status, ...fields } = this.receivedInviteFields(
           crew,
-          leaderNames.get(crew.leaderId) ?? '',
+          names.get(crew.leaderId) ?? '',
+          invite.invitedBy ? (names.get(String(invite.invitedBy)) ?? '') : '',
+          seasonRanks.get(crew.id) ?? null,
           maxMembers,
           invite.createdAt,
         );
@@ -404,6 +412,7 @@ export class CrewJoinRequestService {
       String(created._id),
       created.createdAt,
       crew.name,
+      userId,
     );
     await this.toast(client, 200, 'common.CrewInviteSent');
     return { ok: true, status: 200 };
@@ -460,6 +469,10 @@ export class CrewJoinRequestService {
 
   async deleteByCrewId(crewId: string): Promise<void> {
     await this.requestRepo.deleteByCrewId(crewId);
+  }
+
+  async deleteByUserId(userId: string): Promise<void> {
+    await this.requestRepo.deleteByUserId(userId);
   }
 
   private async acceptIntoCrew(
@@ -546,18 +559,20 @@ export class CrewJoinRequestService {
     requestId: string,
     createdAt: Date | undefined,
     crewName: string,
+    invitedBy: string,
   ) {
     const connected = await this.redisService.getConnectedUserIds([targetId]);
     if (!connected.includes(targetId)) return;
 
-    const [[crew], rules] = await Promise.all([
+    const [[crew], rules, seasonRanks] = await Promise.all([
       this.crewService.findCardsByIds([crewId]),
       this.crewConfigService.getActive(),
+      this.crewService.seasonRanks([crewId]),
     ]);
     if (!crew) return;
 
-    const leaderNames = await this.userService.findFullNamesByIds([
-      crew.leaderId,
+    const names = await this.userService.findFullNamesByIds([
+      ...new Set([crew.leaderId, invitedBy]),
     ]);
     const lang = await this.gameSettingService.getUserLang(targetId);
     const message = this.localService.translateByI18(
@@ -569,7 +584,9 @@ export class CrewJoinRequestService {
       invitationId: requestId,
       ...this.receivedInviteFields(
         crew,
-        leaderNames.get(crew.leaderId) ?? '',
+        names.get(crew.leaderId) ?? '',
+        names.get(invitedBy) ?? '',
+        seasonRanks.get(crewId) ?? null,
         rules?.maxMembers ?? 0,
         createdAt,
       ),
@@ -580,9 +597,12 @@ export class CrewJoinRequestService {
     });
   }
 
+  /** SOC-12o / 14a / 14e: "{invitedByName} invited you · Season rank #n". */
   private receivedInviteFields(
     crew: CrewCard,
     leaderName: string,
+    invitedByName: string,
+    seasonRank: number | null,
     maxMembers: number,
     createdAt?: Date,
   ) {
@@ -595,6 +615,8 @@ export class CrewJoinRequestService {
       emblemId: crew.emblemId,
       tag: crew.tag,
       leaderName,
+      invitedByName,
+      seasonRank,
       visibility: crew.visibility,
       memberCount: crew.memberCount,
       maxMembers,

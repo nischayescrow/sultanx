@@ -66,6 +66,15 @@ export class DeleteAccReq {
 
   @Prop({ type: Date, default: null })
   lastAttemptAt?: Date | null;
+
+  /**
+   * Show the board rows again as "Deleted Captain" once the account row is
+   * gone (Legal Rule 3). Decided on the first attempt, before the purge blocks
+   * the account: false for staff and for an account that was already blocked
+   * (banned). Null on requests started before this field existed.
+   */
+  @Prop({ type: Boolean, default: null })
+  boardUnhide?: boolean | null;
 }
 
 export type DeleteAccReqDocument = HydratedDocument<DeleteAccReq>;

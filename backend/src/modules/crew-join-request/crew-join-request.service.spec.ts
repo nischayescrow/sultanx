@@ -1,6 +1,9 @@
 import { ForbiddenException } from '@nestjs/common';
 import { CrewJoinRequestService } from './crew-join-request.service';
-import { CrewJoinKind, CrewJoinStatus } from './schemas/crew-join-request.schema';
+import {
+  CrewJoinKind,
+  CrewJoinStatus,
+} from './schemas/crew-join-request.schema';
 import { CrewRole } from '../crew-member/schemas/crew-member.schema';
 import { CrewVisibility } from '../crew/schemas/crew.schema';
 import { Language } from '../game-setting/schemas/game-setting.schema';
@@ -27,6 +30,7 @@ describe('CrewJoinRequestService', () => {
   const crewService = {
     findRecord: jest.fn(),
     findCardsByIds: jest.fn().mockResolvedValue([]),
+    seasonRanks: jest.fn().mockResolvedValue(new Map()),
     incrementMemberCount: jest.fn(),
     clearDetailCache: jest.fn(),
   };
@@ -294,7 +298,10 @@ describe('CrewJoinRequestService', () => {
     const result = await service.respondJoinRequest(client(), 'req-1', true);
 
     expect(result).toEqual({ ok: true, status: 200 });
-    expect(crewMemberService.addMember).toHaveBeenCalledWith('crew-1', 'user-2');
+    expect(crewMemberService.addMember).toHaveBeenCalledWith(
+      'crew-1',
+      'user-2',
+    );
     expect(crewService.incrementMemberCount).toHaveBeenCalledWith('crew-1');
     expect(requestRepo.setStatus).toHaveBeenCalledWith(
       'req-1',
@@ -357,8 +364,12 @@ describe('CrewJoinRequestService', () => {
       },
     ]);
     userService.findFullNamesByIds.mockResolvedValue(
-      new Map([['leader-1', 'Aisha Al Ketbi']]),
+      new Map([
+        ['leader-1', 'Aisha Al Ketbi'],
+        ['user-1', 'Zain Drift'],
+      ]),
     );
+    crewService.seasonRanks.mockResolvedValue(new Map([['crew-1', 6]]));
 
     const result = await service.sendInvite(client(), '1000000009');
 
@@ -376,6 +387,8 @@ describe('CrewJoinRequestService', () => {
         emblemId: 3,
         tag: 'OASR',
         leaderName: 'Aisha Al Ketbi',
+        invitedByName: 'Zain Drift',
+        seasonRank: 6,
         visibility: CrewVisibility.PUBLIC,
         memberCount: 12,
         maxMembers: 30,
@@ -471,9 +484,21 @@ describe('CrewJoinRequestService', () => {
       { userId: 'friend-crew', playerId: '1000000003' },
     ]);
     userService.getUsersWithEqpInventory.mockResolvedValue([
-      { id: '1000000001', first_name: 'Sara', live_status: UserLiveStatus.ONLINE },
-      { id: '1000000002', first_name: 'Hamad', live_status: UserLiveStatus.ONLINE },
-      { id: '1000000003', first_name: 'Tariq', live_status: UserLiveStatus.OFFLINE },
+      {
+        id: '1000000001',
+        first_name: 'Sara',
+        live_status: UserLiveStatus.ONLINE,
+      },
+      {
+        id: '1000000002',
+        first_name: 'Hamad',
+        live_status: UserLiveStatus.ONLINE,
+      },
+      {
+        id: '1000000003',
+        first_name: 'Tariq',
+        live_status: UserLiveStatus.OFFLINE,
+      },
     ]);
     crewMemberService.findByUserIds.mockResolvedValue([
       { userId: 'friend-crew', crewId: 'crew-2' },
@@ -511,14 +536,16 @@ describe('CrewJoinRequestService', () => {
     expect(result.data[0]).not.toHaveProperty('id');
   });
 
-  it('returns pending received invites with the leader full name', async () => {
+  it('returns pending received invites with the leader and inviter names', async () => {
     requestRepo.findPendingForUser.mockResolvedValue([
       {
         _id: 'invite-1',
         crewId: 'crew-1',
+        invitedBy: 'officer-1',
         createdAt: new Date('2026-09-30T09:10:00.000Z'),
       },
     ]);
+    crewService.seasonRanks.mockResolvedValue(new Map([['crew-1', 214]]));
     crewService.findCardsByIds.mockResolvedValue([
       {
         id: 'crew-1',
@@ -532,7 +559,10 @@ describe('CrewJoinRequestService', () => {
       },
     ]);
     userService.findFullNamesByIds.mockResolvedValue(
-      new Map([['leader-1', 'Aisha Al Ketbi']]),
+      new Map([
+        ['leader-1', 'Aisha Al Ketbi'],
+        ['officer-1', 'Zain Drift'],
+      ]),
     );
 
     const result = await service.listInvitesReceived('user-1');
@@ -547,6 +577,8 @@ describe('CrewJoinRequestService', () => {
         emblemId: 3,
         tag: 'OASR',
         leaderName: 'Aisha Al Ketbi',
+        invitedByName: 'Zain Drift',
+        seasonRank: 214,
         visibility: CrewVisibility.PUBLIC,
         memberCount: 12,
         maxMembers: 30,

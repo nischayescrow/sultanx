@@ -42,7 +42,8 @@ export const INBOX_TEMPLATES: Readonly<
   [InboxMessageType.SEASON_RESULTS]: {
     default: { vars: ['season_no'] },
   },
-  // UI 2 Inbox-Master 'export' view copy (UIX-315); no Copy sheet row yet.
+  // Notifications Copy row 'DATA_EXPORT_READY (Inbox)': Inbox only, no push;
+  // the client labels the CTA 'Download'.
   [InboxMessageType.DATA_EXPORT_READY]: {
     default: { vars: ['export_id'] },
   },

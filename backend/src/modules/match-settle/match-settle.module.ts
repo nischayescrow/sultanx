@@ -1,11 +1,14 @@
-import { forwardRef, Module } from '@nestjs/common';
+import { forwardRef, Module, OnModuleInit } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
+import { AccountPurgeModule } from '@/modules/account-purge/account-purge.module';
+import { AccountPurgeRegistry } from '@/modules/account-purge/account-purge.registry';
 import { AchievementProgressModule } from '@/modules/achievement-progress/achievement-progress.module';
 import { AnalyticsModule } from '@/modules/analytics/analytics.module';
 import { AntiCheatModule } from '@/modules/anti-cheat/anti-cheat.module';
 import { BotModule } from '@/modules/bot/bot.module';
 import { ClockModule } from '@/modules/clock/clock.module';
 import { RemoteConfigModule } from '@/modules/config/config.module';
+import { CrewModule } from '@/modules/crew/crew.module';
 import { CrewSeasonScoreModule } from '@/modules/crew-season-score/crew-season-score.module';
 import { GamemodeModule } from '@/modules/gamemode/gamemode.module';
 import { LeaderboardModule } from '@/modules/leaderboard/leaderboard.module';
@@ -68,10 +71,12 @@ import {
     forwardRef(() => RecentPlayerModule),
     forwardRef(() => LeaderboardModule),
     forwardRef(() => CrewSeasonScoreModule),
+    forwardRef(() => CrewModule),
     forwardRef(() => UserModule),
     forwardRef(() => MatchHistoryModule),
     forwardRef(() => MatchPlayerDataModule),
     forwardRef(() => SocketModule),
+    AccountPurgeModule,
   ],
   controllers: [MatchSettleController],
   providers: [
@@ -84,4 +89,15 @@ import {
   ],
   exports: [MatchSettleService],
 })
-export class MatchSettleModule {}
+export class MatchSettleModule implements OnModuleInit {
+  constructor(
+    private readonly purge: AccountPurgeRegistry,
+    private readonly matchSettleService: MatchSettleService,
+  ) {}
+
+  onModuleInit() {
+    this.purge.register('training-bests', ({ userId }) =>
+      this.matchSettleService.deleteTrainingBestsByUserId(userId),
+    );
+  }
+}

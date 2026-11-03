@@ -53,7 +53,17 @@ describe('crew field query helpers', () => {
   it('lists every client crew response key', () => {
     expect(CREW_CLIENT_RES_KEYS).toContain('crewCode');
     expect(CREW_CLIENT_RES_KEYS).toContain('members');
-    expect(CREW_CLIENT_RES_KEYS).toHaveLength(17);
+    expect(CREW_CLIENT_RES_KEYS).toHaveLength(19);
+  });
+
+  it('accepts the M11 keys standing and crewExp (no 400)', () => {
+    expect(parseCrewFieldQuery('standing,crewExp')).toEqual(
+      new Set(['standing', 'crewExp']),
+    );
+    const full = { ...sampleCrew(), crewExp: 1200 } as CrewDetail;
+    expect(pickCrewFields(full, new Set(['crewExp']))).toEqual({
+      crewExp: 1200,
+    });
   });
 
   it('parseCrewFieldQuery returns null when fields omitted or blank', () => {
@@ -75,11 +85,11 @@ describe('crew field query helpers', () => {
   });
 
   it('pickCrewFields returns only requested keys', () => {
-    expect(
-      pickCrewFields(sampleCrew(), new Set(['name', 'crewCode'])),
-    ).toEqual({
-      name: 'Desert Kings',
-      crewCode: 'CR-48213',
-    });
+    expect(pickCrewFields(sampleCrew(), new Set(['name', 'crewCode']))).toEqual(
+      {
+        name: 'Desert Kings',
+        crewCode: 'CR-48213',
+      },
+    );
   });
 });

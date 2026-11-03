@@ -33,10 +33,12 @@ export class CreateCrewDto {
   })
   tag: string;
 
+  /** Optional: a new Crew always starts with Rukn (CEM-001 = 1). */
+  @IsOptional()
   @Type(() => Number)
   @IsInt()
   @Min(1)
-  emblemId: number;
+  emblemId?: number;
 
   @Type(() => Number)
   @IsEnum(CrewVisibility)

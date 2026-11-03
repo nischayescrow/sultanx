@@ -8,6 +8,7 @@ import {
 import { MongoEntity } from '@/types/common.type';
 import { runInMongoTransaction } from '@/common/mongo/transaction.util';
 import { LedgerAsset } from '../types/wallet.type';
+import { EXPORT_SECTION_LIMIT } from '@/common/mongo/account-export';
 
 export type CreateWalletTransactionInput = {
   userId: string;
@@ -125,5 +126,15 @@ export class WalletTransactionRepository {
       { $group: { _id: null, total: { $sum: '$amount' } } },
     ]);
     return row?.total ?? 0;
+  }
+
+  /** SET-14 export hook: newest first, one past the cap so a cut shows. */
+  findForExport(userId: string): Promise<unknown[]> {
+    return this.walletTrxnModel
+      .find({ userId: new Types.ObjectId(userId) })
+      .sort({ _id: -1 })
+      .limit(EXPORT_SECTION_LIMIT + 1)
+      .lean<unknown[]>()
+      .exec();
   }
 }

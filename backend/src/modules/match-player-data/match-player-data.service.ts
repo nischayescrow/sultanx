@@ -277,6 +277,7 @@ export class MatchPlayerDataService {
                 userLang,
               )
             : '',
+          deleted: row.deleted === true,
         };
       });
 
@@ -1252,5 +1253,10 @@ export class MatchPlayerDataService {
       this.logger.error(error);
       throw error;
     }
+  }
+
+  /** SET-14 data export hook (Legal Rule 2): this Captain's rows. */
+  exportRows(userId: string): Promise<unknown[]> {
+    return this.matchPlayerDataRepo.findForExport(userId);
   }
 }

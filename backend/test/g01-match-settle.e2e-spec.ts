@@ -364,6 +364,12 @@ describe('G01 match core (e2e)', () => {
 
   let A: GuestSession;
   let B: GuestSession;
+  /** Crew EXP R14: A leads a Crew, so A's Auto match EXP lands on it. */
+  let crewId: string;
+  const crewExp = async () =>
+    (await h.connection
+      .collection('crews')
+      .findOne({ _id: new Types.ObjectId(crewId) }))!.crewExp ?? 0;
 
   beforeAll(async () => {
     // Hundreds of virtual-time requests per minute: lift the global HTTP throttler.
@@ -382,6 +388,13 @@ describe('G01 match core (e2e)', () => {
     at(0);
     await openSession(A);
     await openSession(B);
+    const tag = String(Date.now()).slice(-3);
+    const crew = await request(h.server)
+      .post('/crew')
+      .set(auth(A))
+      .send({ name: `G01 Crew ${tag}`, tag: `G${tag}`, visibility: 0 });
+    expect(crew.status).toBe(201);
+    crewId = String(crew.body.data.id);
   }, 180_000);
 
   afterAll(async () => {
@@ -434,6 +447,19 @@ describe('G01 match core (e2e)', () => {
       h.connection
         .collection('crew-season-scores')
         .deleteMany({ userId: { $in: users } }),
+      ...(crewId
+        ? [
+            h.connection
+              .collection('crews')
+              .deleteMany({ _id: new Types.ObjectId(crewId) }),
+            h.connection
+              .collection('crew-members')
+              .deleteMany({ crewId: new Types.ObjectId(crewId) }),
+            h.connection
+              .collection('crew-season-scores')
+              .deleteMany({ crewId: new Types.ObjectId(crewId) }),
+          ]
+        : []),
       h.connection
         .collection('bot_accounts')
         .deleteMany({ _id: { $in: bots.map((b) => b._id) } }),
@@ -559,12 +585,17 @@ describe('G01 match core (e2e)', () => {
       xp: a3.lxp.granted,
       rankXP: a3.rxp.total,
     });
+
+    // Crew EXP R14: the Crew holds A's final EXP of the three Auto Duels.
+    const a2 = await result(A, m2);
+    expect(await crewExp()).toBe(r1.exp.final + a2.exp.final + a3.exp.final);
   }, 300_000);
 
   it('re-settling (job retry, stale claim) pays nothing twice', async () => {
     const id = matchIds[0];
     const before = await ledger(A, id);
     const shown = await result(A, id);
+    const crewBefore = await crewExp();
     await settle.settleMatch(id);
     // Simulate a crashed worker: back to `scoring`, participant stuck in `settling`.
     await h.connection.collection('matches').updateOne(
@@ -580,6 +611,8 @@ describe('G01 match core (e2e)', () => {
     );
     await settle.settleMatch(id);
     const after = await ledger(A, id);
+    // Crew EXP is a claimed step too: the retry adds nothing.
+    expect(await crewExp()).toBe(crewBefore);
     expect(after.map((r) => String(r._id)).sort()).toEqual(
       before.map((r) => String(r._id)).sort(),
     );

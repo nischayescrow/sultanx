@@ -65,7 +65,10 @@ import {
 import {
   ACCOUNT_PRIVACY_DEFAULTS,
   accountPrivacySchema,
+  upgradeStoredAccountPrivacy,
 } from './account-privacy.schema';
+import { CREW_DEFAULTS, crewSchema } from './crew.schema';
+import { CHAT_FILTER_DEFAULTS, chatFilterSchema } from './chat-filter.schema';
 
 export interface ConfigKeyDef<S extends z.ZodType = z.ZodType> {
   schema: S;
@@ -295,8 +298,24 @@ export const CONFIG_REGISTRY = {
     defaults: ACCOUNT_PRIVACY_DEFAULTS,
     editors: [],
     reasonRequired: true,
+    upgradeStored: upgradeStoredAccountPrivacy,
     description:
-      'Legal open items: deletion anonymise/purge (OI-019) and profile-viewer default (OI-020); null = undecided (M12)',
+      'Profile-viewer list default override (OI-020, Legal Rule 7); null = GDD default On (M12)',
+  }),
+  crew: defineKey({
+    schema: crewSchema,
+    defaults: CREW_DEFAULTS,
+    // Design sets the rule and thresholds; live ops adds each season's emblems.
+    editors: [UserRole.DESIGN, UserRole.LIVE_OPS],
+    description:
+      'Crew score qualified-member matches, season Tier I–V thresholds, season theme + tier emblem IDs (Crew System R11, R13; M11)',
+  }),
+  chat_filter: defineKey({
+    schema: chatFilterSchema,
+    defaults: CHAT_FILTER_DEFAULTS,
+    editors: [UserRole.DESIGN],
+    description:
+      'Chat filter word lists, Arabic + English, on Crew Chat, Crew Name and Tag (Chat System R9; M11). Dev list until the production list (Ashish)',
   }),
 } as const;
 

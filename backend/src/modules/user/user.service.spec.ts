@@ -1,6 +1,7 @@
 import { AuthType } from '../user-auth-provider/schemas/user-auth-provider.schema';
 import { Test, TestingModule } from '@nestjs/testing';
 import { USER_PURGE_STEPS, UserService } from './user.service';
+import { UserAccStatus, UserRole } from './schemas/user.schema';
 import { UserRepository } from './repositories/user.repository';
 import { UserNameHistoryRepository } from './repositories/user-name-history.repository';
 import { GameSettingService } from '../game-setting/game-setting.service';
@@ -34,7 +35,15 @@ import { InboxService } from '../inbox/inbox.service';
 import { NotifService } from '../notif/notif.service';
 import { PlaySessionService } from '../play-session/play-session.service';
 import { WalletService } from '../wallet/wallet.service';
-import { AccountPurgeService } from '../settings/account-data/account-purge.service';
+import { AccountPurgeRegistry } from '../account-purge/account-purge.registry';
+import { LobbyPopupModule } from '../lobby-popup/lobby-popup.module';
+import { MatchSettleModule } from '../match-settle/match-settle.module';
+import { MatchmakingModule } from '../matchmaking/matchmaking.module';
+import { AchievementProgressTrxnModule } from '../achievement-progress-trxn/achievement-progress-trxn.module';
+import { MissionProgressTransactionModule } from '../mission-progress-transactions/mission-progress-transaction.module';
+import { SettingsModule } from '../settings/settings.module';
+import { MatchHistoryModule } from '../match-history/match-history.module';
+import { CrewModule } from '../crew/crew.module';
 
 describe('UserService', () => {
   let service: UserService;
@@ -78,7 +87,7 @@ describe('UserService', () => {
         { provide: NotifService, useValue: stub },
         { provide: PlaySessionService, useValue: stub },
         { provide: WalletService, useValue: stub },
-        { provide: AccountPurgeService, useValue: stub },
+        { provide: AccountPurgeRegistry, useValue: stub },
       ],
     }).compile();
 
@@ -175,7 +184,10 @@ describe('UserService', () => {
         feedbackService: { deleteByUserId: ok() },
         friendReqService: { deleteByUserId: ok() },
         gameOpenService: { deleteByUserId: ok() },
-        leaderBoardService: { deleteByUserId: ok() },
+        leaderBoardService: {
+          deleteByUserId: ok(),
+          setEligibleForUser: jest.fn().mockResolvedValue(undefined),
+        },
         levelProgressService: { deleteByUserId: ok() },
         matchPlayerDataService: { deleteByUserId: ok() },
         rankProgressService: { deleteByUserId: ok() },
@@ -192,18 +204,46 @@ describe('UserService', () => {
         notifService: { deleteByUserId: ok() },
         playSessionService: { deleteByUserId: ok() },
         walletService: { deleteDailyCountersByUserId: ok() },
-        accountPurge: {
-          purgeState: jest.fn().mockResolvedValue(undefined),
-          purgeRecords: jest.fn().mockResolvedValue('kept'),
-          sweepRedis: jest.fn().mockResolvedValue(undefined),
+        lobbyPopupService: { deleteByUserId: ok() },
+        matchSettleService: { deleteTrainingBestsByUserId: ok() },
+        matchmakingService: { deleteByUserId: ok() },
+        achmtTrxnService: { deleteByUserId: ok() },
+        missionTrxnService: { deleteByUserId: ok() },
+        dataExportService: { deleteByUserId: ok() },
+        nameHistoryRepo: { deleteByUserId: ok() },
+        matchHistoryService: {
+          anonymiseCaptain: jest.fn().mockResolvedValue(1),
         },
+        crewService: { purgeMember: ok() },
         userAuthProviderService: { deleteByUserId: ok() },
-        userRepo: { delete: ok() },
+        userRepo: {
+          delete: ok(),
+          findById: jest.fn().mockResolvedValue({ playerId: 'SX42' }),
+        },
         redisService: {
           del: jest.fn().mockResolvedValue(1),
           delLangKeys: jest.fn().mockResolvedValue(undefined),
+          delPattern: jest.fn().mockResolvedValue(undefined),
         },
       };
+      // M12 steps come from their own modules, registered as at app start.
+      const registry = new AccountPurgeRegistry();
+      const d = (key: string) => deps[key] as never;
+      for (const mod of [
+        new LobbyPopupModule(registry, d('lobbyPopupService')),
+        new MatchSettleModule(registry, d('matchSettleService')),
+        new MatchmakingModule(registry, d('matchmakingService')),
+        new AchievementProgressTrxnModule(registry, d('achmtTrxnService')),
+        new MissionProgressTransactionModule(registry, d('missionTrxnService')),
+        new SettingsModule(registry, d('dataExportService')),
+        new MatchHistoryModule(registry, d('matchHistoryService')),
+        new CrewModule(registry, d('crewService')),
+      ]) {
+        mod.onModuleInit();
+      }
+      Object.assign(service as unknown as Record<string, unknown>, {
+        purgeRegistry: registry,
+      });
       Object.assign(service as unknown as Record<string, unknown>, deps);
     });
 
@@ -279,6 +319,164 @@ describe('UserService', () => {
       ).toHaveBeenCalledTimes(1);
       expect(deps.playSessionService.deleteByUserId).not.toHaveBeenCalled();
       expect(deps.userRepo.delete).toHaveBeenCalledWith(USER_ID);
+    });
+
+    it('M12 hooks: each module purges its own rows for this Captain', async () => {
+      await service.deleteUserAllData(USER_ID);
+
+      for (const [dep, fn] of [
+        ['lobbyPopupService', 'deleteByUserId'],
+        ['matchSettleService', 'deleteTrainingBestsByUserId'],
+        ['matchmakingService', 'deleteByUserId'],
+        ['achmtTrxnService', 'deleteByUserId'],
+        ['missionTrxnService', 'deleteByUserId'],
+        ['dataExportService', 'deleteByUserId'],
+        ['nameHistoryRepo', 'deleteByUserId'],
+      ]) {
+        expect(deps[dep][fn]).toHaveBeenCalledWith(USER_ID);
+      }
+    });
+
+    it('a module step that was never registered fails (retried later), the user row stays', async () => {
+      Object.assign(service as unknown as Record<string, unknown>, {
+        purgeRegistry: new AccountPurgeRegistry(),
+      });
+
+      const res = await service.deleteUserAllData(USER_ID);
+
+      expect(res.done).toBe(false);
+      expect(res.error).toMatch(/is not registered/);
+      expect(res.completedSteps).not.toContain('crew');
+      expect(deps.userRepo.delete).not.toHaveBeenCalled();
+    });
+
+    it('match-history: anonymised by user id and public Player ID, never deleted (Legal Rule 3)', async () => {
+      await service.deleteUserAllData(USER_ID);
+
+      expect(deps.matchHistoryService.anonymiseCaptain).toHaveBeenCalledWith([
+        USER_ID,
+        'SX42',
+      ]);
+    });
+
+    it('records kept on deletion are untouched without a wipe', async () => {
+      await service.deleteUserAllData(USER_ID);
+
+      expect(deps.leaderBoardService.deleteByUserId).not.toHaveBeenCalled();
+      expect(deps.matchPlayerDataService.deleteByUserId).not.toHaveBeenCalled();
+      expect(deps.gameDataTrxnService.deleteByUserId).not.toHaveBeenCalled();
+    });
+
+    it('leaderboard-unhide: rows return as "Deleted Captain" only after every child step, staff stay hidden', async () => {
+      deps.matchHistoryService.anonymiseCaptain.mockRejectedValueOnce(
+        new Error('match history down'),
+      );
+      const first = await service.deleteUserAllData(USER_ID);
+      expect(first.failedStep).toBe('match-history');
+      expect(deps.leaderBoardService.setEligibleForUser).not.toHaveBeenCalled();
+
+      const retry = await service.deleteUserAllData(
+        USER_ID,
+        first.completedSteps,
+      );
+      expect(retry.done).toBe(true);
+      expect(deps.leaderBoardService.setEligibleForUser).toHaveBeenCalledWith(
+        USER_ID,
+        true,
+      );
+
+      jest.clearAllMocks();
+      deps.userRepo.findById.mockResolvedValue({ role: UserRole.ADMIN });
+      await service.deleteUserAllData(USER_ID);
+      expect(deps.leaderBoardService.setEligibleForUser).not.toHaveBeenCalled();
+    });
+
+    it('leaderboard-unhide runs only after the account row is deleted (no real name on the board)', async () => {
+      await service.deleteUserAllData(USER_ID);
+
+      const unhide =
+        deps.leaderBoardService.setEligibleForUser.mock.invocationCallOrder[0];
+      expect(unhide).toBeGreaterThan(
+        deps.userRepo.delete.mock.invocationCallOrder[0],
+      );
+    });
+
+    it('user step fails → rows stay hidden; the retry deletes the row, then unhides', async () => {
+      deps.userRepo.delete.mockRejectedValueOnce(new Error('users down'));
+
+      const first = await service.deleteUserAllData(USER_ID);
+
+      expect(first).toMatchObject({ done: false, failedStep: 'user' });
+      expect(first.completedSteps).not.toContain('leaderboard-unhide');
+      expect(deps.leaderBoardService.setEligibleForUser).not.toHaveBeenCalled();
+
+      const retry = await service.deleteUserAllData(
+        USER_ID,
+        first.completedSteps,
+        { boardUnhide: true },
+      );
+      expect(retry.done).toBe(true);
+      expect(deps.leaderBoardService.setEligibleForUser).toHaveBeenCalledWith(
+        USER_ID,
+        true,
+      );
+    });
+
+    it('the request decision wins: false keeps a banned Captain hidden, true needs no role read', async () => {
+      await service.deleteUserAllData(USER_ID, [], { boardUnhide: false });
+      expect(deps.leaderBoardService.setEligibleForUser).not.toHaveBeenCalled();
+
+      jest.clearAllMocks();
+      deps.userRepo.findById.mockResolvedValue({ role: UserRole.ADMIN });
+      await service.deleteUserAllData(USER_ID, [], { boardUnhide: true });
+      expect(deps.leaderBoardService.setEligibleForUser).toHaveBeenCalledWith(
+        USER_ID,
+        true,
+      );
+    });
+
+    it('name-history: old names are released only after Match History is anonymised', async () => {
+      deps.matchHistoryService.anonymiseCaptain.mockRejectedValueOnce(
+        new Error('match history down'),
+      );
+
+      const first = await service.deleteUserAllData(USER_ID);
+
+      expect(first.failedStep).toBe('match-history');
+      expect(deps.nameHistoryRepo.deleteByUserId).not.toHaveBeenCalled();
+
+      const retry = await service.deleteUserAllData(
+        USER_ID,
+        first.completedSteps,
+      );
+      expect(retry.done).toBe(true);
+      expect(deps.nameHistoryRepo.deleteByUserId).toHaveBeenCalledWith(USER_ID);
+      expect(
+        deps.nameHistoryRepo.deleteByUserId.mock.invocationCallOrder[0],
+      ).toBeGreaterThan(
+        deps.matchHistoryService.anonymiseCaptain.mock.invocationCallOrder[1],
+      );
+    });
+
+    it('boardUnhideAtPurgeStart: active player yes; banned, staff or gone no', async () => {
+      const cases: [unknown, boolean | undefined][] = [
+        [{ role: null, accStatus: UserAccStatus.ACTIVE }, true],
+        [{ role: null, accStatus: UserAccStatus.BLOCKED }, false],
+        [{ role: UserRole.ADMIN, accStatus: UserAccStatus.ACTIVE }, false],
+        [null, undefined],
+      ];
+      for (const [user, expected] of cases) {
+        deps.userRepo.findById.mockResolvedValueOnce(user);
+        await expect(service.boardUnhideAtPurgeStart(USER_ID)).resolves.toBe(
+          expected,
+        );
+      }
+    });
+
+    it('redis-cache: sweeps every key holding the user id', async () => {
+      await service.deleteUserAllData(USER_ID);
+
+      expect(deps.redisService.delPattern).toHaveBeenCalledWith(`*${USER_ID}*`);
     });
   });
 });

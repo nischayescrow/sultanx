@@ -1,6 +1,7 @@
 import { PartialType } from '@nestjs/mapped-types';
 import {
   IsArray,
+  IsBoolean,
   IsDate,
   IsEnum,
   IsMongoId,
@@ -58,6 +59,10 @@ export class CreateDeleteAccReqDto {
   @Type(() => Date)
   @IsDate()
   lastAttemptAt?: Date | null;
+
+  @IsOptional()
+  @IsBoolean()
+  boardUnhide?: boolean | null;
 }
 
 export class UpdateDeleteAccReqDto extends PartialType(CreateDeleteAccReqDto) {}

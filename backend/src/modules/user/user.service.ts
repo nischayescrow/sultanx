@@ -76,7 +76,11 @@ import { InboxService } from '../inbox/inbox.service';
 import { NotifService } from '../notif/notif.service';
 import { PlaySessionService } from '../play-session/play-session.service';
 import { WalletService } from '../wallet/wallet.service';
-import { AccountPurgeService } from '../settings/account-data/account-purge.service';
+import {
+  AccountPurgeContext,
+  AccountPurgeHookId,
+  AccountPurgeRegistry,
+} from '../account-purge/account-purge.registry';
 
 /** Named purge steps for resume-on-retry account deletion. */
 export const USER_PURGE_STEPS = [
@@ -101,9 +105,17 @@ export const USER_PURGE_STEPS = [
   'notif',
   'play-sessions',
   'daily-counters',
-  'account-state',
-  'account-records',
+  'lobby-popups',
+  'training-bests',
+  'matchmaking',
+  'achievement-trxn',
+  'mission-trxn',
+  'data-exports',
+  'name-history',
+  'match-history',
+  'crew',
   'user-auth-provider',
+  'leaderboard-unhide',
   'user',
   'redis-cache',
 ] as const;
@@ -182,7 +194,8 @@ export class UserService {
     private readonly playSessionService: PlaySessionService,
     @Inject(forwardRef(() => WalletService))
     private readonly walletService: WalletService,
-    private readonly accountPurge: AccountPurgeService,
+    // Steps owned by modules that must not be imported here (import loop).
+    private readonly purgeRegistry: AccountPurgeRegistry,
   ) {}
 
   /** Normalizes mongoose docs to plain objects for Redis JSON storage. */
@@ -921,7 +934,9 @@ export class UserService {
           seedError instanceof Error ? seedError.stack : seedError,
         );
         try {
-          const purge = await this.deleteUserAllData(String(created.id));
+          const purge = await this.deleteUserAllData(String(created.id), [], {
+            wipe: true,
+          });
           if (!purge.done) {
             this.logger.warn(
               `Compensate purge incomplete for ${created.id} step=${purge.failedStep}: ${purge.error}`,
@@ -1432,6 +1447,8 @@ export class UserService {
       if (existing.accStatus === UserAccStatus.BLOCKED) {
         return;
       }
+      // Blocking hides the board rows until the purge's `leaderboard-unhide`,
+      // which runs after the account row is deleted.
       await this.updateById(userId, {
         accStatus: UserAccStatus.BLOCKED,
         liveStatus: UserLiveStatus.OFFLINE,
@@ -1444,12 +1461,33 @@ export class UserService {
   }
 
   /**
+   * Account deletion, first attempt only (before `prepareUserForPurge` blocks
+   * the account): should the board rows return as "Deleted Captain"? Not for
+   * staff, and not for an account that is already blocked (banned).
+   * Undefined when the account row is already gone.
+   */
+  async boardUnhideAtPurgeStart(userId: string): Promise<boolean | undefined> {
+    const user = await this.userRepo.findById(userId, true, {
+      role: 1,
+      accStatus: 1,
+    });
+    if (!user) return undefined;
+    return !isStaffRole(user.role) && user.accStatus === UserAccStatus.ACTIVE;
+  }
+
+  /**
    * Irreversible purge of related module data + user row + Redis caches.
    * Skips steps in `completedSteps`; returns progress for cron resume.
+   * Account deletion anonymises (Legal Rule 3): leaderboard, match rows and
+   * the RC/RG ledger stay. `wipe` also deletes them, for accounts that never
+   * finished sign-up (seed failure, sign-up race). `boardUnhide` is the
+   * request's decision (`boardUnhideAtPurgeStart`); without it, non-staff
+   * rows are shown again.
    */
   async deleteUserAllData(
     user_id: string,
     completedSteps: string[] = [],
+    opts: { wipe?: boolean; boardUnhide?: boolean } = {},
   ): Promise<UserPurgeResult> {
     const done = new Set(completedSteps);
     const newlyCompleted = [...completedSteps];
@@ -1460,6 +1498,26 @@ export class UserService {
       }
       done.add(id);
     };
+
+    // Legal Rule 3: leaderboard, match rows and the RC/RG ledger are kept on
+    // account deletion (the step completes as a no-op); a wipe deletes them.
+    const wipeOnly =
+      (run: () => Promise<unknown>): (() => Promise<unknown>) =>
+      () =>
+        opts.wipe ? run() : Promise.resolve();
+
+    let playerId: Promise<string | null> | undefined;
+    const purgeCtx: AccountPurgeContext = {
+      userId: user_id,
+      playerId: () =>
+        (playerId ??= this.userRepo
+          .findById(user_id, true, { playerId: 1 })
+          .then((u) => (u?.playerId ? String(u.playerId) : null))),
+    };
+    const hook = (id: AccountPurgeHookId) => ({
+      id,
+      run: () => this.purgeRegistry.run(id, purgeCtx),
+    });
 
     const childSteps: { id: UserPurgeStepId; run: () => Promise<unknown> }[] = [
       {
@@ -1480,7 +1538,7 @@ export class UserService {
       },
       {
         id: 'leaderboard',
-        run: () => this.leaderBoardService.deleteByUserId(user_id),
+        run: wipeOnly(() => this.leaderBoardService.deleteByUserId(user_id)),
       },
       {
         id: 'level-progress',
@@ -1488,7 +1546,9 @@ export class UserService {
       },
       {
         id: 'match-player-data',
-        run: () => this.matchPlayerDataService.deleteByUserId(user_id),
+        run: wipeOnly(() =>
+          this.matchPlayerDataService.deleteByUserId(user_id),
+        ),
       },
       {
         id: 'rank-progress',
@@ -1516,7 +1576,7 @@ export class UserService {
       },
       {
         id: 'game-data-trxn',
-        run: () => this.gameDataTrxnService.deleteByUserId(user_id),
+        run: wipeOnly(() => this.gameDataTrxnService.deleteByUserId(user_id)),
       },
       {
         id: 'player-inventory',
@@ -1549,16 +1609,15 @@ export class UserService {
         id: 'daily-counters',
         run: () => this.walletService.deleteDailyCountersByUserId(user_id),
       },
-      {
-        // M12 / G03: popups, boosts, bests, queue, claims, progress logs, exports.
-        id: 'account-state',
-        run: () => this.accountPurge.purgeState(user_id),
-      },
-      {
-        // Ledgers, telemetry, reports, name history: per OI-019 config.
-        id: 'account-records',
-        run: () => this.accountPurge.purgeRecords(user_id),
-      },
+      // Registered by their own modules (AccountPurgeRegistry).
+      hook('lobby-popups'),
+      hook('training-bests'),
+      hook('matchmaking'),
+      hook('achievement-trxn'),
+      hook('mission-trxn'),
+      hook('data-exports'),
+      hook('match-history'),
+      hook('crew'),
     ];
 
     const remainingChildren = childSteps.filter((s) => !done.has(s.id));
@@ -1596,10 +1655,36 @@ export class UserService {
       }
     }
 
+    // Without the request's decision, read the role now: the `user` step
+    // deletes the row before `leaderboard-unhide` runs. A row already gone
+    // (deleted on an earlier attempt) keeps the board rows hidden.
+    let boardUnhide = opts.boardUnhide;
+    if (boardUnhide === undefined && !done.has('leaderboard-unhide')) {
+      try {
+        const user = await this.userRepo.findById(user_id, true, { role: 1 });
+        boardUnhide = !!user && !isStaffRole(user.role);
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        return {
+          completedSteps: newlyCompleted,
+          done: false,
+          failedStep: 'leaderboard-unhide',
+          error: message,
+        };
+      }
+    }
+
     const finalSteps: { id: UserPurgeStepId; run: () => Promise<unknown> }[] = [
       {
         id: 'user-auth-provider',
         run: () => this.userAuthProviderService.deleteByUserId(user_id),
+      },
+      {
+        // Authentication Rule 18: the Username is released with its history.
+        // Only after every child step, so old names are never claimable
+        // while Match History still shows them.
+        id: 'name-history',
+        run: () => this.nameHistoryRepo.deleteByUserId(user_id),
       },
       {
         id: 'user',
@@ -1608,10 +1693,22 @@ export class UserService {
         },
       },
       {
+        // Legal Rule 3: the rows stay on the board as "Deleted Captain". Shown
+        // only once the account row is gone, so the real name never returns;
+        // staff and banned accounts stay hidden.
+        id: 'leaderboard-unhide',
+        run: async () => {
+          if (boardUnhide) {
+            await this.leaderBoardService.setEligibleForUser(user_id, true);
+          }
+        },
+      },
+      {
         id: 'redis-cache',
         run: async () => {
           await this.deleteUserCaches(user_id);
-          await this.accountPurge.sweepRedis(user_id);
+          // Every other key holding the id (sessions, caches, locks, presence).
+          await this.redisService.delPattern(`*${user_id}*`);
         },
       },
     ];
@@ -1639,5 +1736,15 @@ export class UserService {
 
     this.logger.log(`User all data deleted successfully: ${user_id}`);
     return { completedSteps: newlyCompleted, done: true };
+  }
+
+  /** SET-14 data export hook (Legal Rule 2): the account row, any status. */
+  exportAccount(userId: string): Promise<MongoEntity<User> | null> {
+    return this.userRepo.findById(userId, true);
+  }
+
+  /** SET-14 data export hook (Legal Rule 2): this Captain's Username history. */
+  exportNameHistory(userId: string): Promise<unknown[]> {
+    return this.nameHistoryRepo.findForExport(userId);
   }
 }

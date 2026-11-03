@@ -18,6 +18,7 @@ import { BotService } from '@/modules/bot/bot.service';
 import { ClockService } from '@/modules/clock/clock.service';
 import { RemoteConfigService } from '@/modules/config/config.service';
 import type { RankName } from '@/modules/config/keys/rank.schema';
+import { CrewService } from '@/modules/crew/crew.service';
 import { CrewSeasonScoreService } from '@/modules/crew-season-score/crew-season-score.service';
 import { GamemodeService } from '@/modules/gamemode/gamemode.service';
 import {
@@ -136,6 +137,7 @@ const STEP = {
   HISTORY: 'history',
   RECENT: 'recent_players',
   COMPLETED: 'completed_count',
+  CREW_EXP: 'crew_exp',
   ANALYTICS: 'analytics',
   NOTIFY: 'notify',
 } as const;
@@ -200,6 +202,8 @@ export class MatchSettleService implements OnModuleInit, OnModuleDestroy {
     private readonly recentPlayers: RecentPlayerService,
     private readonly leaderboards: LeaderboardService,
     private readonly crewScores: CrewSeasonScoreService,
+    @Inject(forwardRef(() => CrewService))
+    private readonly crew: CrewService,
     @Inject(forwardRef(() => UserService))
     private readonly users: UserService,
     private readonly history: MatchHistoryService,
@@ -556,6 +560,15 @@ export class MatchSettleService implements OnModuleInit, OnModuleDestroy {
       eliminatedAt: plan.placement?.reason === 'cut' ? outAt : null,
       result,
     });
+
+    // Crew season score (W1), also at 0 RXP: only after `paid` is stored, so
+    // this match counts toward the member's qualification. Queued and
+    // coalesced per crew; a retried settle only queues it again.
+    if (paid && match.ranked) {
+      await this.crewScores
+        .addMatchRankXp(userId)
+        .catch((err) => this.logger.error(`addMatchRankXp: ${String(err)}`));
+    }
 
     if (paid) {
       await this.fanOut(ctx, p, plan, result, done, {
@@ -997,11 +1010,6 @@ export class MatchSettleService implements OnModuleInit, OnModuleDestroy {
         .applyRankXpDelta(userId, ctx.gameModeId, effective)
         .catch((err) => this.logger.error(`applyRankXpDelta: ${String(err)}`));
     }
-    if (calc.total_rank_xp !== 0) {
-      await this.crewScores
-        .addMatchRankXp(userId, calc.total_rank_xp)
-        .catch((err) => this.logger.error(`addMatchRankXp: ${String(err)}`));
-    }
 
     const lines = rxpLines(calc);
     if (effective !== calc.total_rank_xp) {
@@ -1175,6 +1183,17 @@ export class MatchSettleService implements OnModuleInit, OnModuleDestroy {
       });
     }
 
+    // Crew EXP R14: final match EXP of an Auto Room match (lifetime, display only).
+    if (
+      !done.has(STEP.CREW_EXP) &&
+      match.roomKind === 'auto' &&
+      result.exp.final > 0
+    ) {
+      await this.step(match, p, STEP.CREW_EXP, () =>
+        this.crew.addMatchExp(userId, result.exp.final),
+      );
+    }
+
     if (!done.has(STEP.COMPLETED) && plan.rewardExit === 'completed') {
       await this.step(match, p, STEP.COMPLETED, async () => {
         await this.users.recordCompletedMatch(userId, String(match._id));
@@ -1341,6 +1360,16 @@ export class MatchSettleService implements OnModuleInit, OnModuleDestroy {
       capped: today >= cap,
       all_time_best: best,
     };
+  }
+
+  /** Account purge (`training-bests` step). */
+  deleteTrainingBestsByUserId(userId: string): Promise<number> {
+    return this.trainingBests.deleteByUserId(userId);
+  }
+
+  /** SET-14 data export hook (Legal Rule 2): this Captain's Training bests. */
+  exportTrainingBests(userId: string): Promise<unknown[]> {
+    return this.trainingBests.findForExport(userId);
   }
 }
 
