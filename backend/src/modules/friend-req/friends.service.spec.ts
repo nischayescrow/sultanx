@@ -75,6 +75,7 @@ describe('FriendsService (M10 Friend System rules)', () => {
     isBlockedBy: jest.fn(),
     hasBlocked: jest.fn(),
     listBlocked: jest.fn(),
+    listBlockers: jest.fn(),
     add: jest.fn(),
     remove: jest.fn(),
   };
@@ -115,6 +116,7 @@ describe('FriendsService (M10 Friend System rules)', () => {
     blocks.isBlockedBy.mockResolvedValue(false);
     blocks.hasBlocked.mockResolvedValue(false);
     blocks.listBlocked.mockResolvedValue([]);
+    blocks.listBlockers.mockResolvedValue([]);
     blocks.add.mockResolvedValue(true);
     repo.findBetween.mockResolvedValue([]);
     repo.findRelations.mockResolvedValue([]);
@@ -333,6 +335,25 @@ describe('FriendsService (M10 Friend System rules)', () => {
     it('cannot block yourself', async () => {
       users.findStatusByPlayerId.mockResolvedValue({ id: ME, accStatus: 1 });
       await expectCode(svc.block(ME, '1111111111'), 'BLOCK_SELF');
+    });
+  });
+
+  describe('hiddenAmong (G07, Chat #16 / #26: Emoji and voice hidden both ways)', () => {
+    const X = 'aaaaaaaaaaaaaaaaaaaaaaaa';
+    const Y = 'bbbbbbbbbbbbbbbbbbbbbbbb';
+    const Z = 'cccccccccccccccccccccccc';
+
+    it('returns roster ids blocked either way, no direction, in asked order', async () => {
+      blocks.listBlocked.mockResolvedValue([Y]);
+      blocks.listBlockers.mockResolvedValue([X, 'dddddddddddddddddddddddd']);
+      const r = await svc.hiddenAmong(ME, [Z, Y.toUpperCase(), X, X]);
+      expect(r.data.ids).toEqual([Y, X]);
+      expect(blocks.listBlocked).toHaveBeenCalledWith(ME);
+      expect(blocks.listBlockers).toHaveBeenCalledWith(ME);
+    });
+
+    it('nothing blocked: empty list; never lists the caller', async () => {
+      expect((await svc.hiddenAmong(ME, [X, ME])).data.ids).toEqual([]);
     });
   });
 

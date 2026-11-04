@@ -361,6 +361,14 @@ describe('M10 Friends / Recent / Block / Report (e2e)', () => {
     const list = (await get(B, '/friends/blocks')).body.data;
     expect(list.map((p: { player_id: string }) => p.player_id)).toEqual([A.playerId]);
 
+    // G07 (Chat #16 / #26): in-match Emoji / voice hidden both ways, one list with no direction.
+    const hidA = await get(A, `/friends/blocks/hidden?ids=${B.mongoId},${C.mongoId}`);
+    expect(hidA.status).toBe(200);
+    expect(hidA.body.data.ids).toEqual([B.mongoId]);
+    expect((await get(B, `/friends/blocks/hidden?ids=${A.mongoId}`)).body.data.ids).toEqual([A.mongoId]);
+    expect((await get(C, `/friends/blocks/hidden?ids=${A.mongoId},${B.mongoId}`)).body.data.ids).toEqual([]);
+    expect((await get(A, '/friends/blocks/hidden?ids=nope')).status).toBe(400);
+
     // Recent: the blocker no longer sees them; the other side still does.
     await app.get(RecentPlayerService).recordEncounter(B.mongoId, A.mongoId, null);
     const bRecent = (await get(B, '/friends/recent')).body.data;
@@ -370,6 +378,7 @@ describe('M10 Friends / Recent / Block / Report (e2e)', () => {
 
     expect((await del(B, `/friends/blocks/${A.playerId}`)).body.data.unblocked).toBe(true);
     expect((await get(A, `/friends/search?q=${B.playerId}`)).body.data.relation).toBe('none');
+    expect((await get(A, `/friends/blocks/hidden?ids=${B.mongoId}`)).body.data.ids).toEqual([]);
   });
 
   it('Recent Players: both sides, mode and time, a repeat moves to the top', async () => {

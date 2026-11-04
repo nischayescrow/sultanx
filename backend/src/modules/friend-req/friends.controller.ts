@@ -16,6 +16,7 @@ import { ParseMongoIdPipe } from '@/common/pipes/parse-mongo-id.pipe';
 import { FriendsService } from './friends.service';
 import {
   FriendBlockDto,
+  FriendHiddenQueryDto,
   FriendSearchQueryDto,
   FriendSendDto,
 } from './dto/friends.dto';
@@ -96,6 +97,16 @@ export class FriendsController {
   @Get('blocks')
   blocked(@Req() req: FastifyRequest) {
     return this.friends.blockedList(this.uid(req));
+  }
+
+  /**
+   * G07 in-match comms (Chat #16 / #26): which of these Captains are blocked
+   * either way with the caller. One list, no direction, so the HUD can hide
+   * their Emoji and voice both ways without learning who blocked whom.
+   */
+  @Get('blocks/hidden')
+  hidden(@Req() req: FastifyRequest, @Query() q: FriendHiddenQueryDto) {
+    return this.friends.hiddenAmong(this.uid(req), q.ids.split(','));
   }
 
   @Post('blocks')
