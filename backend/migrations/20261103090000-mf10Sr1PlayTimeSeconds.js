@@ -24,11 +24,14 @@ async function sr1BySeason(db) {
     .collection(MISSIONS)
     .find({ taskType: 'SR1' }, { projection: { seasonId: 1, missionId: 1 } })
     .toArray();
+
   const map = new Map();
+
   for (const r of rows) {
     if (!map.has(r.seasonId)) map.set(r.seasonId, []);
     map.get(r.seasonId).push(r.missionId);
   }
+
   return map;
 }
 
