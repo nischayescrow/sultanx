@@ -6,6 +6,7 @@ import {
 } from '../schemas/user.schema';
 import { MongoEntity } from '@/types/common.type';
 import { AuthType } from '@/modules/user-auth-provider/schemas/user-auth-provider.schema';
+import type { GameModeCode } from '@/modules/gamemode/types/game-mode-code';
 
 export interface UserDocType {
   id: string;
@@ -36,6 +37,8 @@ export interface UserDocType {
   accountLinked?: boolean;
   /** Show APP-11 now: guest, ≥ 10 completed matches, not yet dismissed. */
   showLinkPrompt?: boolean;
+  /** Lobby mode card (LC-R25–R28); Drift Duel when unset or switched off. */
+  selected_mode?: GameModeCode;
   createdAt?: Date;
   updatedAt?: Date;
 }

@@ -162,6 +162,14 @@ export class User {
   @Prop({ type: Date, default: null })
   linkPromptDismissedAt: Date | null;
 
+  /**
+   * Lobby mode card (LC-R25–R28): the last mode the Captain picked with
+   * SELECT; null = never picked. Read through `resolveSelectedMode`, which
+   * answers Drift Duel when unset or switched off by Admin.
+   */
+  @Prop({ type: String, default: null })
+  selectedMode: string | null;
+
   createdAt?: Date;
   updatedAt?: Date;
 }

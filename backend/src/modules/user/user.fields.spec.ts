@@ -33,7 +33,8 @@ describe('user field query helpers', () => {
     expect(USER_CLIENT_RES_KEYS).toContain('id');
     expect(USER_CLIENT_RES_KEYS).toContain('currentBase_XP');
     expect(USER_CLIENT_RES_KEYS).toContain('showLinkPrompt');
-    expect(USER_CLIENT_RES_KEYS).toHaveLength(21);
+    expect(USER_CLIENT_RES_KEYS).toContain('selected_mode');
+    expect(USER_CLIENT_RES_KEYS).toHaveLength(22);
   });
 
   it('parseUserFieldQuery returns null when fields omitted or blank', () => {

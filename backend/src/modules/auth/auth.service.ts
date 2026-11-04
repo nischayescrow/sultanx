@@ -590,6 +590,10 @@ export class AuthService {
           : newUser.tutorialProgress,
         live_status: UserLiveStatus.ONLINE,
         providers,
+        // LC-R28: Lobby mode card; Drift Duel for a new Captain or when off.
+        selected_mode: await this.userService.resolveSelectedMode(
+          findUser?.selectedMode,
+        ),
       };
 
       return {
@@ -716,6 +720,10 @@ export class AuthService {
           : newUser.tutorialProgress,
         live_status: UserLiveStatus.ONLINE,
         providers,
+        // LC-R28: Lobby mode card; Drift Duel for a new Captain or when off.
+        selected_mode: await this.userService.resolveSelectedMode(
+          findUser?.selectedMode,
+        ),
       };
 
       return {
@@ -1064,6 +1072,10 @@ export class AuthService {
           : newUser.tutorialProgress,
         live_status: UserLiveStatus.ONLINE,
         providers,
+        // LC-R28: Lobby mode card; Drift Duel for a new Captain or when off.
+        selected_mode: await this.userService.resolveSelectedMode(
+          findUser?.selectedMode,
+        ),
       };
 
       return {

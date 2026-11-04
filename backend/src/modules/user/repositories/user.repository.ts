@@ -382,6 +382,18 @@ export class UserRepository {
     });
   }
 
+  /** Lobby mode card (LC-R26): stores the Captain's SELECT choice. */
+  async setSelectedMode(
+    id: string,
+    mode: string,
+  ): Promise<UserDocument | null> {
+    return await this.userModel.findByIdAndUpdate(
+      id,
+      { $set: { selectedMode: mode } },
+      { returnDocument: 'after' },
+    );
+  }
+
   /**
    * Promotes OFFLINE (or a missing status) to ONLINE.
    * Leaves IN_GAME, IN_ROOM, and IN_PRIVATE_ROOM unchanged so a reconnect
