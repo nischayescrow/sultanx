@@ -168,6 +168,25 @@ describe('CrewChatService', () => {
       expect(repo.insert).not.toHaveBeenCalled();
     });
 
+    it('stores and delivers an emoji sticker (id 0-11) without the wheel', async () => {
+      const ack = await service.send('me', { sticker: '11', clientId: 'c-3' });
+
+      expect(repo.insert).toHaveBeenCalledWith({
+        crewId: 'crew-1',
+        userId: 'me',
+        kind: CrewChatKind.STICKER,
+        text: null,
+        sticker: '11',
+        masked: false,
+      });
+      expect(sockets.emitToUser).toHaveBeenCalledWith(
+        'friend',
+        'crew:chat:message',
+        expect.objectContaining({ kind: CrewChatKind.STICKER, sticker: '11' }),
+      );
+      expect(ack).toMatchObject({ ok: true, clientId: 'c-3' });
+    });
+
     it.each([
       ['NOT_IN_CREW', null, { text: 'hi' }],
       ['EMPTY', undefined, { text: '   ' }],
