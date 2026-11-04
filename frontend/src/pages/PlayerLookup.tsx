@@ -1,5 +1,6 @@
-import { useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useSelector } from "react-redux";
+import { useSearchParams } from "react-router-dom";
 import Alert from "@mui/material/Alert";
 import Button from "@mui/material/Button";
 import Chip from "@mui/material/Chip";
@@ -7,7 +8,7 @@ import Paper from "@mui/material/Paper";
 import TextField from "@mui/material/TextField";
 import toast from "react-hot-toast";
 import type { RootState } from "../store/store";
-import { canAccess } from "../lib/access/permissions";
+import { canAccess, StaffRole } from "../lib/access/permissions";
 import { searchUsers } from "../features/user/services/user.service";
 import type { UserDoc } from "../features/user/user.type";
 import {
@@ -16,9 +17,12 @@ import {
 } from "../features/push-notification/push-notification.type";
 import {
   fetchPlayerLookup,
+  fetchSuspensions,
   type PlayerLookup as Lookup,
   type Section,
 } from "../features/support/services/support.service";
+import { lengthOf, SUSPENSION_LABELS, type SuspensionView } from "../features/support/support.type";
+import { REASON_LABELS } from "../features/report/report.type";
 import InboxNoticeDialog from "../features/support/components/InboxNoticeDialog";
 
 const AUTH_TYPES = ["Google", "Facebook", "Apple", "Guest", "Email"];
@@ -51,40 +55,74 @@ const Json = ({ value }: { value: unknown }) => (
   </pre>
 );
 
-/** Read-only support view of one player (Customer Support, Player Profile). */
+/**
+ * Read-only support view of one player (Customer Support, Player Profile).
+ * `?player=<Player ID>` (from a support ticket) searches and opens that player.
+ */
 const PlayerLookup = () => {
   const role = useSelector((state: RootState) => state.user.data?.role);
   const canWrite = canAccess(role, "players", "write");
-  const [text, setText] = useState("");
+  // ADM-17b Moderation (M13): the game serves suspensions to Support and Admin only.
+  const canModerate = role === StaffRole.ADMIN || role === StaffRole.SUPPORT;
+  const [params] = useSearchParams();
+  const playerParam = params.get("player") ?? "";
+  const [text, setText] = useState(playerParam);
   const [results, setResults] = useState<UserDoc[]>([]);
   const [lookup, setLookup] = useState<Lookup | null>(null);
   const [loading, setLoading] = useState(false);
   const [noticeOpen, setNoticeOpen] = useState(false);
+  const [suspensions, setSuspensions] = useState<Section<SuspensionView[]>>({ data: null, error: null });
+  // The player last opened, so a slow answer for an earlier one is dropped.
+  const openedRef = useRef("");
 
-  const search = async () => {
-    if (!text.trim()) return;
-    setLoading(true);
-    try {
-      const res = await searchUsers(encodeURIComponent(text.trim()), 10, 0);
-      setResults(res.data.data ?? []);
-    } catch (error) {
-      toast.error(apiError(error));
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const open = async (userId: string) => {
+  const open = useCallback(async (userId: string) => {
+    openedRef.current = userId;
     setLoading(true);
     try {
       const res = await fetchPlayerLookup(userId);
+      if (openedRef.current !== userId) return;
       setLookup(res.data.data);
+      setSuspensions({ data: null, error: null });
+      if (!canModerate) return;
+      fetchSuspensions(res.data.data.profile.playerId)
+        .then((s) => openedRef.current === userId && setSuspensions({ data: s.data.data.suspensions, error: null }))
+        .catch((error) => openedRef.current === userId && setSuspensions({ data: null, error: apiError(error) }));
     } catch (error) {
       toast.error(apiError(error));
     } finally {
       setLoading(false);
     }
+  }, [canModerate]);
+
+  const runSearch = useCallback(async (value: string): Promise<UserDoc[]> => {
+    if (!value.trim()) return [];
+    setLoading(true);
+    try {
+      const res = await searchUsers(encodeURIComponent(value.trim()), 10, 0);
+      const rows = res.data.data ?? [];
+      setResults(rows);
+      return rows;
+    } catch (error) {
+      toast.error(apiError(error));
+      return [];
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  const search = () => {
+    openedRef.current = "";
+    setLookup(null);
+    void runSearch(text);
   };
+
+  useEffect(() => {
+    if (!playerParam) return;
+    void runSearch(playerParam).then((rows) => {
+      const match = rows.filter((u) => u.playerId === playerParam);
+      if (match.length === 1) void open(match[0].id);
+    });
+  }, [playerParam, runSearch, open]);
 
   const p = lookup?.profile;
 
@@ -98,8 +136,8 @@ const PlayerLookup = () => {
       <div className="flex gap-2">
         <TextField size="small" label="Name, player ID or user id" value={text}
           onChange={(e) => setText(e.target.value)} sx={{ minWidth: 320 }}
-          onKeyDown={(e) => { if (e.key === "Enter") void search(); }} />
-        <Button variant="contained" disabled={loading} onClick={() => void search()}>Search</Button>
+          onKeyDown={(e) => { if (e.key === "Enter") search(); }} />
+        <Button variant="contained" disabled={loading} onClick={search}>Search</Button>
       </div>
 
       {results.length > 0 && !lookup && (
@@ -158,6 +196,21 @@ const PlayerLookup = () => {
             <Card title="Deletion requests" section={lookup.deletionRequests}>
               {(data) => <Json value={data} />}
             </Card>
+            {canModerate && (
+            <Card title="Suspensions" section={suspensions}>
+              {(rows) => (
+                <ul className="text-sm">
+                  {rows.map((s) => (
+                    <li key={s.suspension_id}>
+                      {s.case_no} · {REASON_LABELS[s.reason]} · {lengthOf(s)} · {SUSPENSION_LABELS[s.status]} · since{" "}
+                      {formatPushDate(s.starts_at)}
+                      {s.appeal ? ` · appeal ${s.appeal.status}` : ""}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Card>
+            )}
           </div>
 
           <Card title="Inbox (latest 100)" section={lookup.inbox}>

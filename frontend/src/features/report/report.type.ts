@@ -1,6 +1,7 @@
 /** ADM-18 Reports (M10): shapes of DriftGame's `/reports/admin` API. */
 export type ReportReason = "harassment" | "offensive_profile" | "cheating";
-export type ReportCaseStatus = "open" | "dismissed";
+/** `suspended`: closed by ADM-18b Suspend (M13). */
+export type ReportCaseStatus = "open" | "dismissed" | "suspended";
 
 export type ReportPlayerRef = { player_id: string | null; username: string | null };
 

@@ -57,12 +57,36 @@ export class GameApiService {
     ).replace(/\/+$/, '');
   }
 
+  /** A stored file (M13 ticket screenshot or log), passed through as bytes. */
+  async file(
+    path: string,
+    authorization: string | undefined,
+  ): Promise<{ mime: string; data: Buffer }> {
+    const res = await this.fetchOk('GET', path, authorization);
+    return {
+      mime: res.headers.get('content-type') ?? 'application/octet-stream',
+      data: Buffer.from(await res.arrayBuffer()),
+    };
+  }
+
   private async send<T>(
     method: 'GET' | 'POST' | 'PATCH' | 'DELETE',
     path: string,
     authorization: string | undefined,
     body?: unknown,
   ): Promise<T> {
+    const text = await (
+      await this.fetchOk(method, path, authorization, body)
+    ).text();
+    return (text ? safeJson(text) : null) as T;
+  }
+
+  private async fetchOk(
+    method: 'GET' | 'POST' | 'PATCH' | 'DELETE',
+    path: string,
+    authorization: string | undefined,
+    body?: unknown,
+  ): Promise<Response> {
     let res: Response;
     try {
       res = await fetch(`${this.baseUrl}${path}`, {
@@ -78,9 +102,9 @@ export class GameApiService {
       this.logger.error(`Game API ${method} ${path} failed: ${String(err)}`);
       throw new BadGatewayException('The game server did not answer');
     }
-    const text = await res.text();
-    const parsed: unknown = text ? safeJson(text) : null;
     if (!res.ok) {
+      const text = await res.text();
+      const parsed: unknown = text ? safeJson(text) : null;
       throw new HttpException(
         parsed && typeof parsed === 'object'
           ? (parsed as Record<string, unknown>)
@@ -88,7 +112,7 @@ export class GameApiService {
         res.status,
       );
     }
-    return parsed as T;
+    return res;
   }
 }
 

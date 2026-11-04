@@ -19,6 +19,7 @@ import {
   dismissReportCase,
   fetchReportCase,
   fetchReportCases,
+  suspendReportCase,
 } from "../features/report/services/report.service";
 import {
   ageOf,
@@ -37,7 +38,7 @@ const REASON_FILTERS: { value: "" | ReportReason; label: string }[] = [
   { value: "cheating", label: REASON_LABELS.cheating },
 ];
 
-const STATUS_FILTERS = ["", "open", "dismissed"];
+const STATUS_FILTERS = ["", "open", "dismissed", "suspended"];
 
 const playerName = (p: { username: string | null; player_id: string | null }) =>
   p.username ?? p.player_id ?? "Deleted account";
@@ -62,8 +63,9 @@ const queueOf = (params: URLSearchParams) => {
  * Moderation): the three fixed reasons from profiles, chat and Crews, human
  * review only, no auto-ban (Friend System R26–R29). The case opens on the
  * same page (`?case=<id>`); the queue's filters and page stay in the URL too,
- * so going back returns to the same view. Decisions: Dismiss now; Remove
- * Username (M21) and Suspend (M13) wait for their modules (user, 2026-10-26).
+ * so going back returns to the same view. Decisions: Dismiss and Suspend
+ * (M13: the account is blocked, APP-12 at launch, one appeal); Remove
+ * Username waits for M21 (user, 2026-10-26).
  */
 const Reports = () => {
   const [params, setParams] = useSearchParams();
@@ -169,6 +171,7 @@ const ReportQueue = ({ params, setParams, onOpen }: {
           <MenuItem value="">All</MenuItem>
           <MenuItem value="open">open</MenuItem>
           <MenuItem value="dismissed">dismissed</MenuItem>
+          <MenuItem value="suspended">suspended</MenuItem>
         </TextField>
       </div>
       <Paper sx={{ height: 560 }}>
@@ -187,7 +190,9 @@ const ReportQueue = ({ params, setParams, onOpen }: {
   );
 };
 
-const OUTCOMES = [
+type Outcome = "dismiss" | "rename" | "suspend";
+
+const OUTCOMES: { key: Outcome; title: string; sub: string; ready: boolean }[] = [
   { key: "dismiss", title: "Dismiss", sub: "No action.", ready: true },
   {
     key: "rename",
@@ -198,16 +203,22 @@ const OUTCOMES = [
   {
     key: "suspend",
     title: "Suspend",
-    sub: "Suspension Screen at launch with reason and duration; one appeal. (With M13)",
-    ready: false,
+    sub: "Suspension Screen at launch with reason and duration; one appeal.",
+    ready: true,
   },
 ];
+
+/** The GDD names no lengths (Customer Support R11: a duration only when temporary): days 1–3650, or permanent. */
+const daysOk = (days: string) => /^\d+$/.test(days) && Number(days) >= 1 && Number(days) <= 3650;
 
 const ReportCase = ({ caseId, onBack }: { caseId: string; onBack: () => void }) => {
   const [kase, setKase] = useState<ReportCaseDetail | null>(null);
   const [loadedId, setLoadedId] = useState("");
   const loading = loadedId !== caseId;
   const [note, setNote] = useState("");
+  const [outcome, setOutcome] = useState<Outcome>("dismiss");
+  const [permanent, setPermanent] = useState(false);
+  const [days, setDays] = useState("");
   const [saving, setSaving] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [reload, setReload] = useState(0);
@@ -230,14 +241,24 @@ const ReportCase = ({ caseId, onBack }: { caseId: string; onBack: () => void }) 
   const apply = async () => {
     setSaving(true);
     try {
-      const res = await dismissReportCase(caseId, note);
-      setKase(res.data.data);
-      toast.success("Case dismissed");
+      if (outcome === "suspend") {
+        await suspendReportCase(caseId, {
+          permanent,
+          ...(permanent ? {} : { duration_days: Number(days) }),
+          ...(note.trim() ? { note: note.trim() } : {}),
+        });
+        setReload((n) => n + 1);
+        toast.success("Account suspended");
+      } else {
+        const res = await dismissReportCase(caseId, note);
+        setKase(res.data.data);
+        toast.success("Case dismissed");
+      }
     } catch (error) {
       toast.error(apiError(error));
-      // Closed or removed meanwhile (e.g. another reviewer): show where it stands now.
+      // Closed, removed or already suspended meanwhile (e.g. another reviewer): show where it stands now.
       const status = httpStatus(error);
-      if (status === 400 || status === 404) setReload((n) => n + 1);
+      if (status === 400 || status === 404 || status === 409) setReload((n) => n + 1);
     } finally {
       setSaving(false);
       setConfirming(false);
@@ -255,6 +276,8 @@ const ReportCase = ({ caseId, onBack }: { caseId: string; onBack: () => void }) 
   }
 
   const open = kase.status === "open";
+  const suspend = outcome === "suspend";
+  const ready = !suspend || permanent || daysOk(days);
   return (
     <div className="flex-1 flex flex-col p-6 gap-4">
       <div className="p-4 rounded-sm" style={{ boxShadow: "1px 1px 1px 2px rgba(0,0,0,0.1)" }}>
@@ -312,29 +335,41 @@ const ReportCase = ({ caseId, onBack }: { caseId: string; onBack: () => void }) 
                 key={o.key}
                 type="button"
                 disabled={!o.ready || !open}
-                aria-pressed={o.key === "dismiss" && open}
+                aria-pressed={o.key === outcome && open}
+                onClick={() => setOutcome(o.key)}
                 className={`text-left rounded-md border p-3 flex flex-col gap-1 ${
-                  o.key === "dismiss" && open ? "border-blue-600 bg-blue-50" : "border-slate-200"
+                  o.key === outcome && open ? "border-blue-600 bg-blue-50" : "border-slate-200"
                 } ${!o.ready ? "opacity-50 cursor-not-allowed" : ""}`}
               >
                 <span className="font-semibold">{o.title}</span>
                 <span className="text-sm text-slate-500">{o.sub}</span>
               </button>
             ))}
-            <TextField select size="small" label="Suspension length" value="" disabled>
-              <MenuItem value="">[DURATION]</MenuItem>
-            </TextField>
+            <div className="flex gap-2">
+              <TextField select size="small" label="Suspension length" sx={{ flex: 1 }}
+                value={permanent ? "permanent" : "temporary"} disabled={!open || !suspend}
+                onChange={(e) => setPermanent(e.target.value === "permanent")}>
+                <MenuItem value="temporary">Temporary</MenuItem>
+                <MenuItem value="permanent">Permanent</MenuItem>
+              </TextField>
+              {!permanent && (
+                <TextField size="small" label="Days" type="number" sx={{ width: 110 }} value={days}
+                  disabled={!open || !suspend} error={suspend && open && days !== "" && !daysOk(days)}
+                  slotProps={{ htmlInput: { min: 1, max: 3650, step: 1 } }}
+                  onChange={(e) => setDays(e.target.value)} />
+              )}
+            </div>
             <TextField label="Note" multiline rows={3} value={open ? note : kase.note ?? ""}
               disabled={!open} inputProps={{ maxLength: 1000 }}
               onChange={(e) => setNote(e.target.value)} />
             {open ? (
-              <Button variant="contained" sx={{ alignSelf: "flex-start" }} disabled={saving}
+              <Button variant="contained" sx={{ alignSelf: "flex-start" }} disabled={saving || !ready}
                 onClick={() => setConfirming(true)}>
                 Apply decision
               </Button>
             ) : (
               <Alert severity="success">
-                Dismissed {formatPushDate(kase.reviewed_at)}.
+                {kase.status === "suspended" ? "Suspended" : "Dismissed"} {formatPushDate(kase.reviewed_at)}.
               </Alert>
             )}
           </Paper>
@@ -347,11 +382,21 @@ const ReportCase = ({ caseId, onBack }: { caseId: string; onBack: () => void }) 
           </Paper>
         </div>
       </div>
-      <ConfirmDialog open={confirming} busy={saving} confirmLabel="Dismiss"
-        title={`Dismiss ${caseLabel(kase.case_id)}`}
+      <ConfirmDialog open={confirming} busy={saving} confirmLabel={suspend ? "Suspend" : "Dismiss"}
+        title={`${suspend ? "Suspend" : "Dismiss"} ${caseLabel(kase.case_id)}`}
         onClose={() => setConfirming(false)} onConfirm={() => void apply()}>
-        The case closes with no action against {playerName(kase.reported)}. A dismissed case can't be
-        reopened here.
+        {suspend ? (
+          <>
+            {playerName(kase.reported)} is signed out and sees the Suspension Screen at launch
+            ({permanent ? "permanent" : `${days} day${days === "1" ? "" : "s"}`}), with one appeal. The case
+            closes as suspended.
+          </>
+        ) : (
+          <>
+            The case closes with no action against {playerName(kase.reported)}. A dismissed case can't be
+            reopened here.
+          </>
+        )}
       </ConfirmDialog>
     </div>
   );

@@ -14,6 +14,13 @@ export const fetchReportCases = (params: {
 export const fetchReportCase = (caseId: string) =>
   api.get<{ data: ReportCaseDetail }>(`/admin/reports/${encodeURIComponent(caseId)}`);
 
+/** ADM-18b Suspend (M13): `permanent`, or `duration_days` 1–3650. */
+export const suspendReportCase = (
+  caseId: string,
+  body: { permanent: boolean; duration_days?: number; note?: string },
+) =>
+  api.post<{ data: unknown }>(`/admin/reports/${encodeURIComponent(caseId)}/suspend`, body);
+
 export const dismissReportCase = (caseId: string, note: string) =>
   api.post<{ data: ReportCaseDetail }>(
     `/admin/reports/${encodeURIComponent(caseId)}/dismiss`,
