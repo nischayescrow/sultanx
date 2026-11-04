@@ -23,6 +23,7 @@ export const USER_CLIENT_RES_KEYS = [
   'completedMatches',
   'accountLinked',
   'showLinkPrompt',
+  'selected_mode',
 ] as const;
 
 export type UserClientResKey = (typeof USER_CLIENT_RES_KEYS)[number];

@@ -81,6 +81,11 @@ import {
   AccountPurgeHookId,
   AccountPurgeRegistry,
 } from '../account-purge/account-purge.registry';
+import { RemoteConfigService } from '../config/config.service';
+import { isSelectableMode, resolveSelectedMode } from '../config/selected-mode';
+import { availabilityOf, MODE_UNAVAILABLE } from '../config/mode-gate.service';
+import { pickText } from '../config/keys/localized-text';
+import { GameModeCode } from '../gamemode/types/game-mode-code';
 
 /** Named purge steps for resume-on-retry account deletion. */
 export const USER_PURGE_STEPS = [
@@ -196,6 +201,7 @@ export class UserService {
     private readonly walletService: WalletService,
     // Steps owned by modules that must not be imported here (import loop).
     private readonly purgeRegistry: AccountPurgeRegistry,
+    private readonly remoteConfig: RemoteConfigService,
   ) {}
 
   /** Normalizes mongoose docs to plain objects for Redis JSON storage. */
@@ -392,7 +398,9 @@ export class UserService {
         const getDataFromRedis = await this.redisService.get(cacheKey);
 
         if (getDataFromRedis) {
-          const full: UserDocType = JSON.parse(getDataFromRedis);
+          const full = await this.withSelectedMode(
+            JSON.parse(getDataFromRedis) as UserDocType,
+          );
 
           return {
             data: requested ? pickUserFields(full, requested) : full,
@@ -439,6 +447,9 @@ export class UserService {
           findUser.completedMatches,
           findUser.linkPromptDismissedAt,
         ),
+        // Cached as stored; resolved against Lobby Config on every read.
+        selected_mode: (findUser.selectedMode ?? undefined) as
+          GameModeCode | undefined,
       };
 
       data = removeUndefined(data) as UserDocType;
@@ -446,6 +457,8 @@ export class UserService {
       if (!projection) {
         await this.redisService.set(cacheKey, data);
       }
+
+      data = await this.withSelectedMode(data);
 
       return {
         data: requested ? pickUserFields(data, requested) : data,
@@ -1249,6 +1262,55 @@ export class UserService {
     return {
       data: linkPromptState(providers, user.completedMatches, new Date()),
     };
+  }
+
+  /**
+   * LC-R28: the Lobby card mode for a stored choice. Drift Duel when the
+   * Captain never picked one or the admin has locked / hidden it (LC-R3).
+   */
+  async resolveSelectedMode(
+    stored: string | null | undefined,
+  ): Promise<GameModeCode> {
+    return resolveSelectedMode(stored, await this.remoteConfig.get('lobby'));
+  }
+
+  /** Replaces the stored `selected_mode` of a client view with the resolved one. */
+  private async withSelectedMode(view: UserDocType): Promise<UserDocType> {
+    return {
+      ...view,
+      selected_mode: await this.resolveSelectedMode(view.selected_mode),
+    };
+  }
+
+  /**
+   * PLY-01 SELECT (LC-R26): saves the mode for the Lobby card. Only a live,
+   * selectable mode is accepted; a locked / hidden one gets 409
+   * MODE_UNAVAILABLE with the admin message (no change stored).
+   */
+  async setSelectedMode(
+    id: string,
+    mode: GameModeCode,
+  ): Promise<{ data: { selected_mode: GameModeCode } }> {
+    const lobby = await this.remoteConfig.get('lobby');
+    if (!isSelectableMode(mode, lobby)) {
+      const lang = await this.gameSettingService.getUserLang(id);
+      throw new ConflictException({
+        statusCode: 409,
+        code: MODE_UNAVAILABLE,
+        mode,
+        message:
+          pickText(availabilityOf(mode, lobby).message, lang) ??
+          this.localService.translateByI18('common.ModeUnavailable', lang),
+      });
+    }
+
+    const updated = await this.userRepo.setSelectedMode(id, mode);
+    if (!updated) {
+      throw new NotFoundException('User do not found!');
+    }
+    await this.writeThroughCanonicalUser(id, updated);
+
+    return { data: { selected_mode: mode } };
   }
 
   /** Drops cached profile payloads after a provider link/unlink changes `accountLinked`. */

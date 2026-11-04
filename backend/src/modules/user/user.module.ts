@@ -43,6 +43,7 @@ import { PlayerBlockModule } from '../player-block/player-block.module';
 import { PlaySessionModule } from '../play-session/play-session.module';
 import { WalletModule } from '../wallet/wallet.module';
 import { AccountPurgeModule } from '../account-purge/account-purge.module';
+import { RemoteConfigModule } from '../config/config.module';
 
 @Module({
   imports: [
@@ -78,6 +79,7 @@ import { AccountPurgeModule } from '../account-purge/account-purge.module';
     forwardRef(() => PlaySessionModule),
     forwardRef(() => WalletModule),
     AccountPurgeModule,
+    RemoteConfigModule,
     MissionProgressModule,
     PlayerBlockModule,
     RedisModule,

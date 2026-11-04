@@ -36,6 +36,9 @@ import { NotifService } from '../notif/notif.service';
 import { PlaySessionService } from '../play-session/play-session.service';
 import { WalletService } from '../wallet/wallet.service';
 import { AccountPurgeRegistry } from '../account-purge/account-purge.registry';
+import { RemoteConfigService } from '../config/config.service';
+import { LOBBY_DEFAULTS, type LobbyConfig } from '../config/keys/lobby.schema';
+import { GameModeCode } from '../gamemode/types/game-mode-code';
 import { LobbyPopupModule } from '../lobby-popup/lobby-popup.module';
 import { MatchSettleModule } from '../match-settle/match-settle.module';
 import { MatchmakingModule } from '../matchmaking/matchmaking.module';
@@ -88,6 +91,7 @@ describe('UserService', () => {
         { provide: PlaySessionService, useValue: stub },
         { provide: WalletService, useValue: stub },
         { provide: AccountPurgeRegistry, useValue: stub },
+        { provide: RemoteConfigService, useValue: stub },
       ],
     }).compile();
 
@@ -96,6 +100,94 @@ describe('UserService', () => {
 
   it('should be defined', () => {
     expect(service).toBeDefined();
+  });
+
+  describe('selected mode (MF12, Lobby Config #25–28)', () => {
+    const USER_ID = '65f000000000000000000002';
+    let lobby: LobbyConfig;
+    const userRepo = { setSelectedMode: jest.fn() };
+    const redis = {
+      get: jest.fn(),
+      set: jest.fn(),
+      del: jest.fn(),
+      delLangKeys: jest.fn(),
+    };
+    const remoteConfig = { get: jest.fn(async () => lobby) };
+    const gameSettings = { getUserLang: jest.fn(async () => 'en') };
+    const local = { translateByI18: jest.fn(() => 'Mode unavailable') };
+
+    beforeEach(() => {
+      jest.clearAllMocks();
+      lobby = structuredClone(LOBBY_DEFAULTS);
+      Object.assign(service as unknown as Record<string, unknown>, {
+        userRepo,
+        redisService: redis,
+        remoteConfig,
+        gameSettingService: gameSettings,
+        localService: local,
+      });
+    });
+
+    it('SELECT saves a live mode and writes through the cache', async () => {
+      userRepo.setSelectedMode.mockResolvedValueOnce({
+        selectedMode: 'elimination',
+      });
+
+      await expect(
+        service.setSelectedMode(USER_ID, GameModeCode.ELIMINATION),
+      ).resolves.toEqual({ data: { selected_mode: 'elimination' } });
+      expect(userRepo.setSelectedMode).toHaveBeenCalledWith(
+        USER_ID,
+        'elimination',
+      );
+      expect(redis.set).toHaveBeenCalledWith(
+        `userData:${USER_ID}:canonical`,
+        expect.objectContaining({ selectedMode: 'elimination' }),
+      );
+    });
+
+    it('a locked mode gets 409 MODE_UNAVAILABLE with the admin message', async () => {
+      lobby.modes.drift_club.auto_enabled = false;
+      lobby.modes.drift_club.custom_enabled = false;
+      lobby.modes.drift_club.message = { en: 'Back soon' } as never;
+
+      await expect(
+        service.setSelectedMode(USER_ID, GameModeCode.DRIFT_CLUB),
+      ).rejects.toMatchObject({
+        response: { code: 'MODE_UNAVAILABLE', message: 'Back soon' },
+      });
+      expect(userRepo.setSelectedMode).not.toHaveBeenCalled();
+    });
+
+    it('a post-launch mode still off cannot be selected', async () => {
+      await expect(
+        service.setSelectedMode(USER_ID, GameModeCode.ROYAL_CHASE),
+      ).rejects.toMatchObject({ response: { code: 'MODE_UNAVAILABLE' } });
+    });
+
+    it('profile load resolves the cached choice against Lobby Config', async () => {
+      redis.get.mockResolvedValue(
+        JSON.stringify({ id: '1234567890', selected_mode: 'drift_club' }),
+      );
+      await expect(
+        service.findById(USER_ID, false, 'en' as never),
+      ).resolves.toEqual({
+        data: { id: '1234567890', selected_mode: 'drift_club' },
+      });
+
+      lobby.modes.drift_club.auto_enabled = false;
+      lobby.modes.drift_club.custom_enabled = false;
+      await expect(
+        service.findById(USER_ID, false, 'en' as never, 'selected_mode'),
+      ).resolves.toEqual({ data: { selected_mode: 'drift_duel' } });
+    });
+
+    it('a Captain who never picked gets Drift Duel', async () => {
+      redis.get.mockResolvedValue(JSON.stringify({ id: '1234567890' }));
+      await expect(
+        service.findById(USER_ID, false, 'en' as never, 'selected_mode'),
+      ).resolves.toEqual({ data: { selected_mode: 'drift_duel' } });
+    });
   });
 
   describe('guest link prompt (M02)', () => {

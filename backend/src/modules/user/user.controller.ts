@@ -4,6 +4,7 @@ import {
   Body,
   Patch,
   Post,
+  Put,
   Delete,
   Query,
   Req,
@@ -15,6 +16,7 @@ import { UserService } from './user.service';
 import type { FastifyRequest } from 'fastify';
 import { UpdateUserByClientDto } from './dto/updateUserByClient.dto';
 import { UserFieldsQueryDto } from './dto/user-fields.query.dto';
+import { SelectedModeDto } from './dto/selected-mode.dto';
 
 @Controller('user')
 export class UserController {
@@ -58,6 +60,13 @@ export class UserController {
   /** Marks the guest link prompt (APP-11) as shown so it shows once. Idempotent. */
   dismissLinkPrompt(@Req() req: FastifyRequest) {
     return this.userService.dismissLinkPrompt(req.user);
+  }
+
+  @Put('selected-mode')
+  @HttpCode(HttpStatus.OK)
+  /** PLY-01 SELECT (LC-R26): saves the Lobby card mode; 409 MODE_UNAVAILABLE when off. */
+  setSelectedMode(@Req() req: FastifyRequest, @Body() dto: SelectedModeDto) {
+    return this.userService.setSelectedMode(req.user, dto.mode);
   }
 
   @Patch('update')
