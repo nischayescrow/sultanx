@@ -32,6 +32,8 @@ function setup(taken: Iterable<string> = []) {
     findByAuthTypeAndAuthId: jest.fn(async () => null as unknown),
   };
   const none = {} as never;
+  // M13: no suspension on file, so a blocked account gets the plain refusal.
+  const suspensions = { signInRefusal: jest.fn(async () => null) };
   const service = new AuthService(
     userService as never,
     none,
@@ -45,6 +47,7 @@ function setup(taken: Iterable<string> = []) {
     none,
     none,
     none,
+    suspensions as never,
   );
   return { service, userService, userAuthProviderService, takenNames, checked };
 }
@@ -192,6 +195,7 @@ describe('verifySession expiry (P0.2.7.1)', () => {
       none,
       none,
       none,
+      none,
     );
     const revoke = jest
       .spyOn(service, 'revokeSession')
@@ -269,6 +273,7 @@ describe('refreshToken account status (APP-12)', () => {
       none,
       none,
       redisService as never,
+      none,
       none,
       none,
       none,

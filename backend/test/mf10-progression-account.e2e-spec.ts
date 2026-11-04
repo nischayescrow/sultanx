@@ -261,7 +261,7 @@ describe('MF10 progression + account rules (e2e)', () => {
     expect(sixth.status).toBe(429);
     expect(sixth.body).toMatchObject({
       code: AuthLinkCode.LINK_RATE_LIMITED,
-      message: 'Too many link or unlink actions. Try again later.',
+      message: 'Too many sign-in changes. Try again in an hour.',
     });
     expect(sixth.body.retry_after_s).toBeGreaterThan(0);
     // Unlink shares the limit.

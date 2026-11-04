@@ -152,6 +152,17 @@ export class UserRepository {
     return findDoc;
   }
 
+  /** Player by public id in any status, blocked included (staff stay hidden). */
+  async findPlayerByPlayerId(
+    playerId: string,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<User> | null> {
+    if (!playerId) return null;
+    const query = this.userModel.findOne({ playerId, ...NOT_ADMIN_FILTER });
+    if (projection) query.select(projection);
+    return await query.lean();
+  }
+
   /** Batch load by _id with optional active-only and projection. */
   async findByIds(
     ids: string[],
@@ -373,6 +384,32 @@ export class UserRepository {
       .lean();
 
     return doc?.role ?? null;
+  }
+
+  /** What blocks an account (staff included): status, admin ban, role. */
+  async findBlockState(
+    userId: string,
+  ): Promise<Pick<
+    MongoEntity<User>,
+    '_id' | 'accStatus' | 'bannedAt' | 'role'
+  > | null> {
+    if (!isValidObjectId(userId)) return null;
+    return await this.userModel
+      .findOne({ _id: userId }, { accStatus: 1, bannedAt: 1, role: 1 })
+      .lean();
+  }
+
+  /** First names of staff accounts by _id (support thread authors). */
+  async findStaffNames(ids: string[]): Promise<Map<string, string>> {
+    const valid = ids.filter((id) => isValidObjectId(id));
+    if (valid.length === 0) return new Map();
+    const rows = await this.userModel
+      .find(
+        { _id: { $in: valid }, role: { $in: [...STAFF_ROLES] } },
+        { firstName: 1 },
+      )
+      .lean();
+    return new Map(rows.map((r) => [String(r._id), r.firstName ?? '']));
   }
 
   /** Full-document update by _id; returns updated mongoose doc. */

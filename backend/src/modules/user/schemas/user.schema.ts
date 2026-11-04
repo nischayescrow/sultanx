@@ -103,6 +103,15 @@ export class User {
   })
   accStatus: UserAccStatus;
 
+  /**
+   * Set while the account is banned or deactivated from DriftGameAdmin
+   * (Users block, staff deactivate) and cleared on unblock. Separate from
+   * `accStatus`, which suspensions and deletion also set: ending a
+   * suspension never reactivates a banned account (M13).
+   */
+  @Prop({ type: Date, default: null })
+  bannedAt?: Date | null;
+
   @Prop({
     type: Number,
     enum: DevicePlatform,

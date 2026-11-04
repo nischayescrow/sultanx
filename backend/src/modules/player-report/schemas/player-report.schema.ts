@@ -26,12 +26,13 @@ export enum ReportSurface {
 }
 
 /**
- * Case states. Only Open and Dismissed for now: ADM-18b lists case states,
- * Suspend and Remove Username as GDD gaps (M13 / M21, user 2026-10-26).
+ * Case states: Open, Dismissed and Suspended (M13 ADM-18b Suspend). Other
+ * case states and Remove Username stay GDD gaps (M21, user 2026-10-26).
  */
 export enum ReportCaseStatus {
   OPEN = 'open',
   DISMISSED = 'dismissed',
+  SUSPENDED = 'suspended',
 }
 
 /**

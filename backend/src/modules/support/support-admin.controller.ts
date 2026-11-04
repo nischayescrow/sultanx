@@ -1,0 +1,130 @@
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  ParseEnumPipe,
+  Post,
+  Query,
+  Req,
+  Res,
+  UnauthorizedException,
+} from '@nestjs/common';
+import type { FastifyReply, FastifyRequest } from 'fastify';
+import { AdminOnly, AdminRead } from '@/common/decorators/admin-only.decorator';
+import { UserRole } from '../user/schemas/user.schema';
+import { SupportService } from './support.service';
+import { SuspensionService } from './suspension.service';
+import {
+  AdminReplyDto,
+  AdminTicketQueryDto,
+  AppealDecisionDto,
+  SuspendCaseDto,
+} from './dto/support.dto';
+import { AttachmentKind } from './types/support.types';
+
+/**
+ * M13 admin (Admin canvas 8): ADM-18b Suspend, ADM-17b Moderation, ADM-20
+ * Ban appeals, ADM-21 Support tickets. Support + Admin.
+ */
+@Controller('support/admin')
+export class SupportAdminController {
+  constructor(
+    private readonly support: SupportService,
+    private readonly suspensions: SuspensionService,
+  ) {}
+
+  private uid(req: FastifyRequest): string {
+    if (!req.user) throw new UnauthorizedException();
+    return req.user;
+  }
+
+  /** ADM-21a ticket queue + KPIs. */
+  @AdminRead(UserRole.SUPPORT)
+  @Get('tickets')
+  tickets(@Query() q: AdminTicketQueryDto) {
+    return this.support.adminList(q);
+  }
+
+  /** ADM-21b ticket. */
+  @AdminRead(UserRole.SUPPORT)
+  @Get('tickets/:ticketNo')
+  ticket(@Param('ticketNo') ticketNo: string) {
+    return this.support.adminGet(ticketNo);
+  }
+
+  /** ADM-21b [SCREENSHOT] / client log. */
+  @AdminRead(UserRole.SUPPORT)
+  @Get('tickets/:ticketNo/attachments/:kind')
+  async attachment(
+    @Param('ticketNo') ticketNo: string,
+    @Param('kind', new ParseEnumPipe(AttachmentKind)) kind: AttachmentKind,
+    @Res() reply: FastifyReply,
+  ): Promise<void> {
+    const file = await this.support.adminAttachment(ticketNo, kind);
+    await reply
+      .header('Content-Type', file.mime)
+      .header('Cache-Control', 'private, no-store')
+      .header('X-Content-Type-Options', 'nosniff')
+      .send(file.data);
+  }
+
+  /** ADM-21b Send reply (thread, state, Inbox, NT-029). */
+  @AdminOnly(UserRole.SUPPORT)
+  @Post('tickets/:ticketNo/reply')
+  @HttpCode(HttpStatus.OK)
+  reply(
+    @Req() req: FastifyRequest,
+    @Param('ticketNo') ticketNo: string,
+    @Body() body: AdminReplyDto,
+  ) {
+    return this.support.reply(ticketNo, this.uid(req), body);
+  }
+
+  /** ADM-20 appeal queue. */
+  @AdminRead(UserRole.SUPPORT)
+  @Get('appeals')
+  appeals(@Query() q: AdminTicketQueryDto) {
+    return this.support.adminAppeals(q);
+  }
+
+  /** ADM-20 appeal detail. */
+  @AdminRead(UserRole.SUPPORT)
+  @Get('appeals/:ticketNo')
+  appealDetail(@Param('ticketNo') ticketNo: string) {
+    return this.support.adminAppeal(ticketNo);
+  }
+
+  /** ADM-20 Uphold / Reverse. */
+  @AdminOnly(UserRole.SUPPORT)
+  @Post('appeals/:ticketNo/decision')
+  @HttpCode(HttpStatus.OK)
+  decide(
+    @Req() req: FastifyRequest,
+    @Param('ticketNo') ticketNo: string,
+    @Body() body: AppealDecisionDto,
+  ) {
+    return this.support.decideAppeal(ticketNo, this.uid(req), body);
+  }
+
+  /** ADM-18b Suspend: closes the report case and suspends the account. */
+  @AdminOnly(UserRole.SUPPORT)
+  @Post('report-cases/:caseId/suspend')
+  @HttpCode(HttpStatus.OK)
+  suspend(
+    @Req() req: FastifyRequest,
+    @Param('caseId') caseId: string,
+    @Body() body: SuspendCaseDto,
+  ) {
+    return this.suspensions.suspendFromCase(caseId, this.uid(req), body);
+  }
+
+  /** ADM-17b Moderation: a Captain's suspensions. */
+  @AdminRead(UserRole.SUPPORT)
+  @Get('players/:playerId/suspensions')
+  playerSuspensions(@Param('playerId') playerId: string) {
+    return this.suspensions.historyOfPlayer(playerId);
+  }
+}

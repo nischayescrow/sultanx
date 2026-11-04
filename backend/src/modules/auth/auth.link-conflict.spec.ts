@@ -54,6 +54,7 @@ function setup(opts: {
     none,
     none,
     localService as never,
+    none,
   );
   const getUserDataGoogle = jest
     .spyOn(

@@ -482,6 +482,24 @@ export class UserService {
     }
   }
 
+  /** Player by public id in any status, so suspended Captains are found too. */
+  findPlayerByPlayerId(
+    playerId: string,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<User> | null> {
+    return this.userRepo.findPlayerByPlayerId(playerId, projection);
+  }
+
+  /** Account status, admin ban marker and staff role (any account). */
+  findBlockState(userId: string) {
+    return this.userRepo.findBlockState(userId);
+  }
+
+  /** First names of staff accounts by _id. */
+  findStaffNames(ids: string[]): Promise<Map<string, string>> {
+    return this.userRepo.findStaffNames(ids);
+  }
+
   /** Exact, case-insensitive Username lookup for friend search (M10). */
   async findActiveByUsername(
     name: string,

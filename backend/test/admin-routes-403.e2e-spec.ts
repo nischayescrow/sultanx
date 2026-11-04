@@ -11,6 +11,7 @@
  * role matrix (NOTIF_ROUTE_ROLES).
  * M10: SUPPORT 7 passes only the ADM-18 report queue (SUPPORT_ROUTES;
  * Customer Support #13 human review) and gets 403 everywhere else.
+ * M13: plus the support ticket, appeal and suspension routes.
  *
  * Run: npm run test:e2e -- --runInBand --testPathPatterns=admin-routes-403
  */
@@ -71,11 +72,23 @@ const LEAD_ROUTES = [
   'GET /reward-grant/admin/achievement-stats',
 ];
 
-/** The only routes SUPPORT may pass: the ADM-18 moderation queue (M10). */
+/**
+ * The only routes SUPPORT may pass: the ADM-18 moderation queue (M10), and
+ * M13 ADM-18b Suspend, ADM-17b Moderation, ADM-20 appeals, ADM-21 tickets.
+ */
 const SUPPORT_ROUTES = [
   'GET /reports/admin',
   'GET /reports/admin/:caseId',
   'POST /reports/admin/:caseId/dismiss',
+  'GET /support/admin/tickets',
+  'GET /support/admin/tickets/:ticketNo',
+  'GET /support/admin/tickets/:ticketNo/attachments/:kind',
+  'POST /support/admin/tickets/:ticketNo/reply',
+  'GET /support/admin/appeals',
+  'GET /support/admin/appeals/:ticketNo',
+  'POST /support/admin/appeals/:ticketNo/decision',
+  'POST /support/admin/report-cases/:caseId/suspend',
+  'GET /support/admin/players/:playerId/suspensions',
 ];
 
 /** MARKETING 4, VIEWER 5, LEAD 6 (the notif read roles). */

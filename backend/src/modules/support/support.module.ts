@@ -1,0 +1,62 @@
+import { forwardRef, Module } from '@nestjs/common';
+import { MongooseModule } from '@nestjs/mongoose';
+import { AuthModule } from '../auth/auth.module';
+import { ClockModule } from '../clock/clock.module';
+import { RemoteConfigModule } from '../config/config.module';
+import { DeleteAccReqModule } from '../delete-acc-req/delete-acc-req.module';
+import { NotifModule } from '../notif/notif.module';
+import { PlayerReportModule } from '../player-report/player-report.module';
+import { RedisModule } from '../redis/redis.module';
+import { UserModule } from '../user/user.module';
+import {
+  SupportTicket,
+  SupportTicketSchema,
+} from './schemas/support-ticket.schema';
+import {
+  SupportAttachment,
+  SupportAttachmentSchema,
+} from './schemas/support-attachment.schema';
+import {
+  SupportCounter,
+  SupportCounterSchema,
+} from './schemas/support-counter.schema';
+import { Suspension, SuspensionSchema } from './schemas/suspension.schema';
+import { SupportRepository } from './repositories/support.repository';
+import { SuspensionRepository } from './repositories/suspension.repository';
+import { SupportService } from './support.service';
+import { SuspensionService } from './suspension.service';
+import { SupportContentService } from './support-content.service';
+import { SuspensionExpiryService } from './jobs/suspension-expiry.service';
+import { SupportController } from './support.controller';
+import { SupportAdminController } from './support-admin.controller';
+
+/** M13 Support, Help Centre, legal pages, suspensions and appeals (canvas 7). */
+@Module({
+  imports: [
+    MongooseModule.forFeature([
+      { name: SupportTicket.name, schema: SupportTicketSchema },
+      { name: SupportAttachment.name, schema: SupportAttachmentSchema },
+      { name: SupportCounter.name, schema: SupportCounterSchema },
+      { name: Suspension.name, schema: SuspensionSchema },
+    ]),
+    forwardRef(() => AuthModule),
+    forwardRef(() => UserModule),
+    forwardRef(() => PlayerReportModule),
+    forwardRef(() => NotifModule),
+    DeleteAccReqModule,
+    RedisModule,
+    RemoteConfigModule,
+    ClockModule,
+  ],
+  controllers: [SupportController, SupportAdminController],
+  providers: [
+    SupportRepository,
+    SuspensionRepository,
+    SupportService,
+    SuspensionService,
+    SupportContentService,
+    SuspensionExpiryService,
+  ],
+  exports: [SuspensionService, SupportService],
+})
+export class SupportModule {}

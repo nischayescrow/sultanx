@@ -69,6 +69,8 @@ import {
 } from './account-privacy.schema';
 import { CREW_DEFAULTS, crewSchema } from './crew.schema';
 import { CHAT_FILTER_DEFAULTS, chatFilterSchema } from './chat-filter.schema';
+import { HELP_CENTRE_DEFAULTS, helpCentreSchema } from './help-centre.schema';
+import { LEGAL_DEFAULTS, legalSchema } from './legal.schema';
 
 export interface ConfigKeyDef<S extends z.ZodType = z.ZodType> {
   schema: S;
@@ -316,6 +318,21 @@ export const CONFIG_REGISTRY = {
     editors: [UserRole.DESIGN],
     description:
       'Chat filter word lists, Arabic + English, on Crew Chat, Crew Name and Tag (Chat System R9; M11). Dev list until the production list (Ashish)',
+  }),
+  help_centre: defineKey({
+    schema: helpCentreSchema,
+    defaults: HELP_CENTRE_DEFAULTS,
+    editors: [],
+    description:
+      'Help Centre topics, article titles, steps and store support links (Customer Support rules 3, 4, 8; SET-16; M13). Article texts from Ashish',
+  }),
+  legal: defineKey({
+    schema: legalSchema,
+    defaults: LEGAL_DEFAULTS,
+    editors: [],
+    reasonRequired: true,
+    description:
+      'Legal documents: titles, URLs, updated dates and reader sections (SET-15; M13). Texts, URLs and dates from counsel',
   }),
 } as const;
 
