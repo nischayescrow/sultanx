@@ -159,6 +159,63 @@ export class PlayerReportService {
     return this.getCase(caseId);
   }
 
+  /**
+   * M13 ADM-18b Suspend, case side: Open → Suspended. Returns the reported
+   * account and reason; the suspension itself lives in the support module.
+   */
+  async closeAsSuspended(
+    caseId: string,
+    reviewerId: string,
+    note: string | null,
+  ): Promise<{ reportedId: string; reason: ReportReason }> {
+    const done = await this.repo.close(
+      caseId,
+      ReportCaseStatus.SUSPENDED,
+      reviewerId,
+      note,
+      this.clock.now(),
+    );
+    if (!done) {
+      const exists = await this.repo.findCase(caseId);
+      if (!exists) throw this.caseNotFound();
+      throw new BadRequestException({
+        code: CASE_NOT_OPEN,
+        message: 'This case is already closed.',
+      });
+    }
+    return { reportedId: String(done.reportedId), reason: done.reason };
+  }
+
+  /** Reported account + reason + report count of an open case (ADM-18b). */
+  async openCase(
+    caseId: string,
+  ): Promise<{ reportedId: string; reason: ReportReason }> {
+    const kase = await this.repo.findCase(caseId);
+    if (!kase) throw this.caseNotFound();
+    if (kase.status !== ReportCaseStatus.OPEN) {
+      throw new BadRequestException({
+        code: CASE_NOT_OPEN,
+        message: 'This case is already closed.',
+      });
+    }
+    return { reportedId: String(kase.reportedId), reason: kase.reason };
+  }
+
+  /** ADM-20 linked flags: the case behind a suspension. */
+  async caseSummary(caseId: string): Promise<{
+    case_id: string;
+    reports: number;
+    status: ReportCaseStatus;
+  } | null> {
+    const kase = await this.repo.findCase(caseId);
+    if (!kase) return null;
+    return {
+      case_id: String(kase._id),
+      reports: kase.reportCount,
+      status: kase.status,
+    };
+  }
+
   /** Player ID and Username per Mongo id, including suspended accounts. */
   private async playerRefs(
     userIds: string[],

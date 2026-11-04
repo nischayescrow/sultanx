@@ -13,6 +13,7 @@ import { GameSettingModule } from '../game-setting/game-setting.module';
 import { PlayerInventoryModule } from '../player-inventory/player-inventory.module';
 import { DailyRewardModule } from '../daily-reward/daily-reward.module';
 import { LocalizationModule } from '../localization/localization.module';
+import { SupportModule } from '../support/support.module';
 
 @Module({
   imports: [
@@ -27,6 +28,8 @@ import { LocalizationModule } from '../localization/localization.module';
     forwardRef(() => DailyRewardModule),
     forwardRef(() => PlayerInventoryModule),
     LocalizationModule,
+    // M13: a refused sign-in carries the APP-12 suspension data.
+    forwardRef(() => SupportModule),
   ],
   controllers: [AuthController],
   providers: [AuthService, TokenService],

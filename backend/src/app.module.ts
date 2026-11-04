@@ -86,6 +86,7 @@ import { CustomRoomModule } from './modules/custom-room/custom-room.module';
 import { InboxModule } from './modules/inbox/inbox.module';
 import { NotifModule } from './modules/notif/notif.module';
 import { SettingsModule } from './modules/settings/settings.module';
+import { SupportModule } from './modules/support/support.module';
 
 @Module({
   imports: [
@@ -226,6 +227,7 @@ import { SettingsModule } from './modules/settings/settings.module';
     InboxModule,
     NotifModule,
     SettingsModule,
+    SupportModule,
   ],
   controllers: [AppController],
   providers: [

@@ -24,7 +24,7 @@ Server settlement only: a win +1, a draw keeps the run, a loss or a quit (leavin
 `POST /auth/link/provider` and `POST /auth/unlink/provider` share one limit: **5 actions an hour per account**, failed attempts included. The limiter is the M12 one (see `m12-settings-client-changes.md`): after the 5th action the account waits a full hour. Over the limit:
 
 ```json
-{ "statusCode": 429, "code": "LINK_RATE_LIMITED", "message": "Too many link or unlink actions. Try again later.", "retry_after_s": 3600 }
+{ "statusCode": 429, "code": "LINK_RATE_LIMITED", "message": "Too many sign-in changes. Try again in an hour.", "retry_after_s": 3600 }
 ```
 
 `retry_after_s` is the seconds left until the account can link or unlink again.
