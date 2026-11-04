@@ -5,3 +5,25 @@
   --color-primary: #405189;
   --font-noto-naskh: "Noto Naskh Arabic", sans-serif;
 }
+
+/* ===== UI polish (decision 2026-11-02, every canvas + Admin; canvas 8 adm.css) ===== */
+/* Scrollbars: slim gold thumb on a dark track, no arrow buttons. Hidden scrollbars (.hideScrollBar) stay hidden. */
+*::-webkit-scrollbar{width:14px;height:14px}
+*::-webkit-scrollbar-track{border-radius:7px;background:rgba(7,9,11,.55);box-shadow:inset 0 0 0 1px var(--line-soft,rgba(255,255,255,.14))}
+*::-webkit-scrollbar-thumb{min-height:48px;border-radius:7px;border:4px solid transparent;background:linear-gradient(180deg,var(--accent-hi,#fcd85c),var(--accent-deep,#d0961c)) padding-box}
+*::-webkit-scrollbar-thumb:hover{background:var(--accent-hi,#fcd85c) padding-box}
+*::-webkit-scrollbar-button{display:none;width:0;height:0}
+*::-webkit-scrollbar-corner{background:transparent}
+@supports not selector(::-webkit-scrollbar){*{scrollbar-width:thin;scrollbar-color:var(--accent-mid,#deaa46) rgba(7,9,11,.55)}}
+
+/* Search / input hint text: the hint at 50% opacity, typed text at full opacity. The hint takes the field's text
+   colour (adm.css: var(--text,#fff) on its dark kit; this panel is light, so the fallback is the input's own colour).
+   MUI's own "hide the hint under a resting label" rule is more specific and still wins.
+   Typed text is already at full opacity, so no `input{opacity:1}` here: as an unlayered rule it would beat
+   Tailwind's opacity-* utilities on inputs. */
+input::placeholder,textarea::placeholder{color:var(--text,currentColor) !important;opacity:.5 !important}
+/* search icon inside every search / text field: 50% opacity (here the icon sits in a button beside the input).
+   MUI Select's hidden native input has no type, so it is excluded to keep dropdown arrows at full opacity. */
+:has(> input:is([type=text],[type=search],:not([type])):not(.MuiSelect-nativeInput)) > svg,
+:has(> input:is([type=text],[type=search],:not([type])):not(.MuiSelect-nativeInput)) > button > svg,
+.adm-search > svg{opacity:.5}
