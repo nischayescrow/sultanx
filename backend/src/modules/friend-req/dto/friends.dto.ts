@@ -19,3 +19,14 @@ export class FriendBlockDto {
   @Matches(/^\d{10}$/, { message: 'player_id must be a 10-digit Player ID' })
   player_id: string;
 }
+
+/**
+ * `GET /friends/blocks/hidden?ids=` (G07, Chat #16 / #26): up to 16 backend
+ * user ids of the Captains in the same match or room, comma-separated.
+ */
+export class FriendHiddenQueryDto {
+  @Matches(/^[0-9a-f]{24}(,[0-9a-f]{24}){0,15}$/i, {
+    message: 'ids must be 1-16 comma-separated user ids',
+  })
+  ids: string;
+}

@@ -260,6 +260,28 @@ export class FriendsService {
     };
   }
 
+  /**
+   * G07 (Chat #16 / #26): the given Captains blocked either way with `userId`
+   * (they blocked you or you blocked them), in the order asked. In-match Emoji
+   * and voice between them are hidden both ways. No direction is returned.
+   */
+  async hiddenAmong(
+    userId: string,
+    ids: string[],
+  ): Promise<{ data: { ids: string[] } }> {
+    const [mine, theirs] = await Promise.all([
+      this.blocks.listBlocked(userId),
+      this.blocks.listBlockers(userId),
+    ]);
+    const hidden = new Set(
+      [...mine, ...theirs].map((id) => String(id).toLowerCase()),
+    );
+    const out = [...new Set(ids.map((id) => id.toLowerCase()))].filter(
+      (id) => id !== String(userId).toLowerCase() && hidden.has(id),
+    );
+    return { data: { ids: out } };
+  }
+
   // ── Requests ───────────────────────────────────────────────────────────
 
   /**
