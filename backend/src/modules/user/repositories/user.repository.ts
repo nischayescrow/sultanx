@@ -146,7 +146,11 @@ export class UserRepository {
     return users.map((user) => user._id);
   }
 
-  async update(id: string, data: UpdateUserDto): Promise<MongoEntity<User>> {
+  /** `bannedAt` is server-set only, never part of `UpdateUserDto`. */
+  async update(
+    id: string,
+    data: UpdateUserDto & Pick<UserPayload, 'bannedAt'>,
+  ): Promise<MongoEntity<User>> {
     if (!isValidObjectId(id)) {
       throw new BadRequestException('Invalid user id!');
     }

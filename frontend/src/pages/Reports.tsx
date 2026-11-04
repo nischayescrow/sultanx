@@ -255,7 +255,13 @@ const ReportCase = ({ caseId, onBack }: { caseId: string; onBack: () => void }) 
         toast.success("Case dismissed");
       }
     } catch (error) {
-      toast.error(apiError(error));
+      // The game refuses Suspend on an account that is already blocked: banned, deleted or staff.
+      const code = (error as { response?: { data?: { code?: string } } })?.response?.data?.code;
+      toast.error(
+        code === "ACCOUNT_NOT_ACTIVE"
+          ? "This account is already blocked (banned, being deleted or staff), so a suspension isn't needed."
+          : apiError(error),
+      );
       // Closed, removed or already suspended meanwhile (e.g. another reviewer): show where it stands now.
       const status = httpStatus(error);
       if (status === 400 || status === 404 || status === 409) setReload((n) => n + 1);

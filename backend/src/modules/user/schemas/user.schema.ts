@@ -100,6 +100,15 @@ export class User {
   })
   accStatus: UserAccStatus;
 
+  /**
+   * When an admin blocked the account (Users block, staff deactivate);
+   * cleared on unblock. Mirrors DriftGame (M13): `accStatus` is also set by
+   * suspensions and deletion, and ending a suspension never reactivates an
+   * account with `bannedAt`.
+   */
+  @Prop({ type: Date, default: null })
+  bannedAt?: Date | null;
+
   @Prop({
     type: Number,
     enum: DevicePlatform,

@@ -73,6 +73,7 @@ export type UserPayload = Partial<
     | 'picture'
     | 'liveStatus'
     | 'accStatus'
+    | 'bannedAt'
     | 'role'
     | 'primaryPlatform'
     | 'totalCoins'

@@ -43,11 +43,13 @@ import {
   UserDoc,
   UserFindAllResType,
   UserFullDoc,
+  UserPayload,
 } from './types/user.type';
 import { randomInt } from 'node:crypto';
 import { InboxService } from '../inbox/inbox.service';
 import { MissionProgressService } from '../mission-progress/mission-progress.service';
 import { PlayerRankStateService } from '../player-rank-state/player-rank-state.service';
+import { SupportService } from '../support/support.service';
 
 @Injectable()
 export class UserService {
@@ -86,6 +88,7 @@ export class UserService {
     private readonly inboxService: InboxService,
     private readonly missionProgressService: MissionProgressService,
     private readonly playerRankStateService: PlayerRankStateService,
+    private readonly supportService: SupportService,
   ) {}
 
   private assertNotSelf(targetUserId: string, currentAdminId?: string) {
@@ -219,6 +222,9 @@ export class UserService {
           ...dto,
           playerId,
           accStatus: dto.accStatus ?? UserAccStatus.ACTIVE,
+          ...(dto.accStatus === UserAccStatus.BLOCKED
+            ? { bannedAt: new Date() }
+            : {}),
         });
         break;
       } catch (error: any) {
@@ -282,9 +288,23 @@ export class UserService {
     await this.userRepo.findById(userId);
     await this.assertCanManage(userId, actorRole);
 
-    const payload: UpdateUserDto = { ...dto };
+    const payload: UpdateUserDto & Pick<UserPayload, 'bannedAt'> = { ...dto };
+    let notice: string | null = null;
+    // An admin block is a ban (`bannedAt`), which DriftGame never lifts when a
+    // suspension ends. Unblock removes the ban, not an active M13 suspension:
+    // that one ends on its own date or by Reverse on the player's appeal.
+    if (dto.accStatus === UserAccStatus.BLOCKED) payload.bannedAt = new Date();
+    if (dto.accStatus === UserAccStatus.ACTIVE) {
+      payload.bannedAt = null;
+      const suspension = await this.supportService.activeSuspension(userId);
+      if (suspension) {
+        payload.accStatus = UserAccStatus.BLOCKED;
+        notice = suspendedNotice(suspension);
+      }
+    }
     const isBlocking =
-      dto.accStatus !== undefined && dto.accStatus !== UserAccStatus.ACTIVE;
+      payload.accStatus !== undefined &&
+      payload.accStatus !== UserAccStatus.ACTIVE;
 
     if (isBlocking) {
       payload.liveStatus = UserLiveStatus.OFFLINE;
@@ -309,7 +329,7 @@ export class UserService {
     }
 
     return {
-      message: 'User updated successfully',
+      message: notice ?? 'User updated successfully',
       data: await this.toFullDocument(updated),
     };
   }
@@ -540,4 +560,15 @@ export class UserService {
       totalTickets: user.totalTickets ?? 0,
     };
   }
+}
+
+/** Users unblock on a player who is still suspended (M13): the ban is gone, the suspension stays. */
+function suspendedNotice(s: { caseNo: string; endsAt: Date | null }): string {
+  const until = s.endsAt
+    ? `until ${s.endsAt.toISOString().slice(0, 16).replace('T', ' ')} UTC`
+    : 'permanently';
+  return (
+    `Ban removed. The player stays suspended ${until} (${s.caseNo}). ` +
+    "It ends early only by Reverse on the player's appeal (Ban Appeals)."
+  );
 }

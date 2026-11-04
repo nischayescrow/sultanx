@@ -26,6 +26,7 @@ import { UserService } from './user.service';
 import { InboxModule } from '../inbox/inbox.module';
 import { MissionProgressModule } from '../mission-progress/mission-progress.module';
 import { PlayerRankStateModule } from '../player-rank-state/player-rank-state.module';
+import { SupportModule } from '../support/support.module';
 
 @Module({
   imports: [
@@ -52,6 +53,7 @@ import { PlayerRankStateModule } from '../player-rank-state/player-rank-state.mo
     InboxModule,
     MissionProgressModule,
     PlayerRankStateModule,
+    SupportModule,
   ],
   controllers: [UserController],
   providers: [UserService, UserRepository],

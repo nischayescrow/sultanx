@@ -379,7 +379,12 @@ const Users = () => {
     try {
       const editUserRes = await editUser(editDialog.id, data);
       if (editUserRes.status === 200) {
-        toast.success(editUserRes.data.message);
+        // Unblocking a player who is still suspended (M13) removes the ban but keeps the account blocked.
+        if (data.accStatus === 1 && editUserRes.data.data?.accStatus === 0) {
+          toast(editUserRes.data.message, { icon: "⚠️", duration: 10000 });
+        } else {
+          toast.success(editUserRes.data.message);
+        }
         handleUserSearch(searchText);
         closeEditDialog();
       }
