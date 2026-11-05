@@ -27,6 +27,23 @@ export class RoomMember {
   seenAt: Date;
 }
 
+/**
+ * Replay #6–10 (G08): a friend of a player watching the room's match as a
+ * non-playing member of the same Fusion session; own slots (≤ 5), no ticket.
+ */
+@Schema({ _id: false, versionKey: false })
+export class RoomSpectator {
+  @Prop({ type: SchemaTypes.ObjectId, ref: 'User', required: true })
+  userId: Types.ObjectId;
+
+  @Prop({ type: Date, required: true })
+  joinedAt: Date;
+
+  /** Last room read while watching; a silent spectator is dropped. */
+  @Prop({ type: Date, required: true })
+  seenAt: Date;
+}
+
 /** R19–R21: an invite from the Host; state shown on ROOM-07, card on ROOM-05. */
 @Schema({ _id: false, versionKey: false })
 export class RoomInvite {
@@ -114,6 +131,13 @@ export class CustomRoom {
   @Prop({ type: [SchemaTypes.ObjectId], default: [] })
   activeMembers: Types.ObjectId[];
 
+  /**
+   * Replay #6–10: spectators of the running match (G08). Cleared when the
+   * room goes back to its lobby or closes. Absent on rooms made before G08.
+   */
+  @Prop({ type: [RoomSpectator], default: [] })
+  spectators?: RoomSpectator[];
+
   /** R23: former Hosts who stepped out cannot come back. */
   @Prop({ type: [SchemaTypes.ObjectId], default: [] })
   leftHosts: Types.ObjectId[];
@@ -192,6 +216,13 @@ CustomRoomSchema.index(
 CustomRoomSchema.index(
   { mode: 1, state: 1, createdAt: -1 },
   { name: 'mode_1_state_1_createdAt_-1' },
+);
+CustomRoomSchema.index(
+  { 'spectators.userId': 1 },
+  {
+    name: 'spectators_userId_1',
+    partialFilterExpression: { 'spectators.0': { $exists: true } },
+  },
 );
 CustomRoomSchema.index(
   { 'invites.id': 1 },

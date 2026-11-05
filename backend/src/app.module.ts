@@ -83,6 +83,7 @@ import { BotModule } from './modules/bot/bot.module';
 import { MatchSettleModule } from './modules/match-settle/match-settle.module';
 import { MatchmakingModule } from './modules/matchmaking/matchmaking.module';
 import { CustomRoomModule } from './modules/custom-room/custom-room.module';
+import { ReplayModule } from './modules/replay/replay.module';
 import { InboxModule } from './modules/inbox/inbox.module';
 import { NotifModule } from './modules/notif/notif.module';
 import { SettingsModule } from './modules/settings/settings.module';
@@ -224,6 +225,7 @@ import { SupportModule } from './modules/support/support.module';
     MatchSettleModule,
     MatchmakingModule,
     CustomRoomModule,
+    ReplayModule,
     InboxModule,
     NotifModule,
     SettingsModule,

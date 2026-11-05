@@ -96,6 +96,23 @@ export class CustomRoomController {
     };
   }
 
+  /** SOC-09 Spectate row (G08, Replay #6–10): watch a friend's running match. */
+  @Post('friends/spectate')
+  @HttpCode(HttpStatus.OK)
+  async spectateFriend(
+    @Req() req: FastifyRequest,
+    @Body() body: PlayerRefDto,
+  ): Promise<{ data: RoomView }> {
+    const u = this.uid(req);
+    return {
+      data: await this.rooms.spectateFriend(
+        u,
+        body.player_id,
+        getContextLang(u),
+      ),
+    };
+  }
+
   @Post('invites/:inviteId/accept')
   @HttpCode(HttpStatus.OK)
   async accept(
@@ -127,6 +144,29 @@ export class CustomRoomController {
     return {
       data: await this.rooms.read(u, this.code(id), getContextLang(u)),
     };
+  }
+
+  /** SOC-19 (G08): watch this room's running match; friends of a player, ≤ 5. */
+  @Post(':id/spectate')
+  @HttpCode(HttpStatus.OK)
+  async spectate(
+    @Req() req: FastifyRequest,
+    @Param('id') id: string,
+  ): Promise<{ data: RoomView }> {
+    const u = this.uid(req);
+    return {
+      data: await this.rooms.spectate(u, this.code(id), getContextLang(u)),
+    };
+  }
+
+  /** HUD-24 leave: frees the spectator slot. */
+  @Post(':id/spectate/leave')
+  @HttpCode(HttpStatus.OK)
+  async unwatch(
+    @Req() req: FastifyRequest,
+    @Param('id') id: string,
+  ): Promise<{ data: { left: boolean } }> {
+    return { data: await this.rooms.unwatch(this.uid(req), this.code(id)) };
   }
 
   @Post(':id/join')
