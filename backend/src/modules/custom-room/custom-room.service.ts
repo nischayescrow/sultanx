@@ -59,6 +59,8 @@ import {
   randomRoomCode,
   ROOM_ID_ATTEMPTS,
   SPECTATOR_CAP,
+  SPECTATOR_SILENT_MS,
+  spectatable,
   START_LINK_MS,
   startNeeds,
   triesLeft,
@@ -78,6 +80,7 @@ import type {
   RoomClubChallenge,
   RoomInvite,
   RoomMember,
+  RoomSpectator,
 } from './schemas/custom-room.schema';
 import {
   ROOM_ERRORS,
@@ -130,6 +133,11 @@ export const ROOM_UPDATE_EVENT = 'custom-room:update';
 export const ROOM_REMOVED_EVENT = 'custom-room:removed';
 /** To everyone in a room Lobby Config closed (ROOM-06 'closed'). */
 export const ROOM_CLOSED_EVENT = 'custom-room:closed';
+/**
+ * To spectators whose watch ended (G08), `reason`: match_over (the room went
+ * back to its lobby), closed, silent (slot lapsed) or left.
+ */
+export const SPECTATE_ENDED_EVENT = 'custom-room:spectate:ended';
 /** Invitee card (ROOM-05a). Not the legacy `room:invite:received`: the old invite card must not open for it. */
 export const INVITE_RECEIVED_EVENT = 'custom-room:invite:received';
 /** Invitee card ends early: room filled, started or closed (ROOM-05b). */
@@ -300,6 +308,8 @@ export class CustomRoomService implements OnModuleInit {
     let room = await this.repo.findActiveByCode(code);
     if (room?.members.some((m) => same(m.userId, userId))) {
       await this.repo.touchMember(room._id, userId, now);
+    } else if (room && watchers(room).some((w) => same(w.userId, userId))) {
+      await this.repo.touchSpectator(room._id, userId, now);
     }
     // A closed room frees its Room ID at once (R7): 404; the close reason
     // reached its players with `custom-room:closed`.
@@ -354,7 +364,11 @@ export class CustomRoomService implements OnModuleInit {
     return this.enter(userId, room.code, { friend: true }, lang);
   }
 
-  /** Rooms of friends that a Join can enter now (SOC-09 rows, Mini-Card). */
+  /**
+   * Friends' rooms for SOC-09 rows and the Mini-Card: `join` while a friend
+   * is in a public room a Join can enter now (Friend R31 / Room R33);
+   * `spectate` while a friend plays a running Custom Room match (Replay #6–7).
+   */
   async friendRooms(userId: string): Promise<FriendRoomRow[]> {
     const friendIds = await this.friendReqs.getAllFriendIds(userId);
     const rooms = await this.repo.findActiveByMembers(friendIds.map(String));
@@ -363,8 +377,9 @@ export class CustomRoomService implements OnModuleInit {
     const want = new Set(friendIds.map(String));
     for (const raw of rooms) {
       const room = await this.reconcile(raw, now);
-      if (!room || room.visibility !== 'public' || !joinable(room, now))
-        continue;
+      if (!room || room.members.some((m) => same(m.userId, userId))) continue;
+      const join = room.visibility === 'public' && joinable(room, now);
+      if (!join && !watchable(room, now)) continue;
       const ids = room.members
         .map((m) => String(m.userId))
         .filter((id) => want.has(id));
@@ -374,6 +389,8 @@ export class CustomRoomService implements OnModuleInit {
         if (!card) continue;
         out.push({
           player_id: card.player_id,
+          action: join ? 'join' : 'spectate',
+          spectators: { count: watchers(room).length, cap: SPECTATOR_CAP },
           room_id: room.code,
           mode: room.mode,
           players: room.members.length,
@@ -384,6 +401,149 @@ export class CustomRoomService implements OnModuleInit {
       }
     }
     return out;
+  }
+
+  // ── Spectate (Replay #6–10, SOC-19, HUD-24) ──────────────────────────
+
+  /** SOC-09 Spectate row: the room a friend is playing in. */
+  async spectateFriend(
+    userId: string,
+    playerId: string,
+    lang: Language = Language.ENGLISH,
+  ): Promise<RoomView> {
+    const friend = await this.users.findStatusByPlayerId(playerId);
+    if (!friend) fail(404, ROOM_ERRORS.PLAYER_NOT_FOUND, 'Player not found');
+    const room = await this.repo.findActiveByMember(friend.id);
+    if (!room) fail(404, ROOM_ERRORS.ROOM_NOT_FOUND, 'Room not found');
+    return this.spectate(userId, room.code, lang);
+  }
+
+  /**
+   * Replay #6–10: watch a running Custom Room match as a non-playing member
+   * of its Fusion session. Friends of any player only (#7), up to 5 apart
+   * from the player slots (#10); no ticket (only players get one), voice
+   * muted and no text / Emoji sending on the client (#9). One room at a
+   * time: a new watch ends the old one; a player of a room cannot watch.
+   */
+  async spectate(
+    userId: string,
+    code: string,
+    lang: Language = Language.ENGLISH,
+  ): Promise<RoomView> {
+    for (let attempt = 0; attempt < CAS_ATTEMPTS; attempt++) {
+      const now = this.clock.now();
+      const room = await this.requireActive(code);
+      if (room.members.some((m) => same(m.userId, userId))) {
+        fail(409, ROOM_ERRORS.ALREADY_PLAYER, 'You are playing in this room', {
+          room_id: room.code,
+        });
+      }
+      const list = watchers(room);
+      if (list.some((w) => same(w.userId, userId))) {
+        await this.repo.touchSpectator(room._id, userId, now);
+        return this.view(userId, room, lang);
+      }
+      if (endingSoon(room, now)) {
+        fail(409, ROOM_ERRORS.ROOM_ENDING, 'This room ends soon', {
+          room_id: room.code,
+        });
+      }
+      if (!watchable(room, now)) {
+        fail(
+          409,
+          ROOM_ERRORS.ROOM_NOT_LIVE,
+          'No match is running in this room',
+          { room_id: room.code },
+        );
+      }
+      const friendIds = new Set(
+        (await this.friendReqs.getAllFriendIds(userId)).map(String),
+      );
+      if (!room.members.some((m) => friendIds.has(String(m.userId)))) {
+        fail(
+          403,
+          ROOM_ERRORS.NOT_FRIEND,
+          'Only friends of a player can watch this room',
+        );
+      }
+      if ((room.kicked ?? []).some((id) => same(id, userId))) {
+        fail(409, ROOM_ERRORS.KICKED, 'The host removed you from this room', {
+          room_id: room.code,
+        });
+      }
+      if (list.length >= SPECTATOR_CAP) {
+        fail(409, ROOM_ERRORS.SPECTATORS_FULL, 'Spectator slots are full', {
+          room_id: room.code,
+          cap: SPECTATOR_CAP,
+        });
+      }
+      await this.refuseIfInRoom(userId, room.code);
+
+      const spectator: RoomSpectator = {
+        userId: oid(userId),
+        joinedAt: now,
+        seenAt: now,
+      };
+      const updated = await this.repo.casUpdate(room._id, room.rev, {
+        $push: { spectators: spectator },
+      });
+      if (!updated) continue;
+      this.nudge(updated, 'spectator', userId);
+      return this.view(userId, updated, lang);
+    }
+    fail(409, ROOM_ERRORS.ROOM_BUSY, 'Room is busy, try again');
+  }
+
+  /** HUD-24 leave: frees the spectator slot. */
+  async unwatch(userId: string, code: string): Promise<{ left: boolean }> {
+    for (let attempt = 0; attempt < CAS_ATTEMPTS; attempt++) {
+      const room = await this.repo.findActiveByCode(code);
+      if (!room || !watchers(room).some((w) => same(w.userId, userId))) {
+        return { left: false };
+      }
+      const updated = await this.dropWatchers(room, [userId], 'left');
+      if (updated) return { left: true };
+    }
+    fail(409, ROOM_ERRORS.ROOM_BUSY, 'Room is busy, try again');
+  }
+
+  /** Ends the Captain's watch of any other room (one room at a time). */
+  private async stopWatching(userId: string, exceptCode?: string) {
+    const other = await this.repo.findActiveBySpectator(userId);
+    if (other && other.code !== exceptCode) {
+      await this.unwatch(userId, other.code);
+    }
+  }
+
+  /** Removes spectators and tells them why (`SPECTATE_ENDED_EVENT`). */
+  private async dropWatchers(
+    room: RoomRow,
+    userIds: string[],
+    reason: 'left' | 'silent',
+  ): Promise<RoomRow | null> {
+    const gone = new Set(userIds.map(String));
+    const updated = await this.repo.casUpdate(room._id, room.rev, {
+      $set: {
+        spectators: watchers(room).filter((w) => !gone.has(String(w.userId))),
+      },
+    });
+    if (!updated) return null;
+    this.endWatch(room.code, [...gone], reason);
+    this.nudge(updated, 'spectator', [...gone][0]);
+    return updated;
+  }
+
+  private endWatch(
+    code: string,
+    userIds: string[],
+    reason: 'left' | 'silent' | 'match_over' | 'closed',
+  ): void {
+    for (const id of userIds) {
+      this.sockets.emitToUser(id, SPECTATE_ENDED_EVENT, {
+        room_id: code,
+        reason,
+      });
+    }
   }
 
   private async enter(
@@ -979,6 +1139,7 @@ export class CustomRoomService implements OnModuleInit {
     | { kind: 'close'; reason: RoomCloseReason; message: string | null }
     | { kind: 'update'; update: RoomUpdate; event: string }
     | { kind: 'drop'; userIds: string[] }
+    | { kind: 'unwatch'; userIds: string[] }
     | null
   > {
     if (room.state === 'closed') return null;
@@ -1022,6 +1183,8 @@ export class CustomRoomService implements OnModuleInit {
               startsAt: null,
               fusionSession: null,
               matchId: null,
+              // Replay #6: the watched match is over (spectate:ended)
+              spectators: [],
               // post-match screens: the silent rule waits for the grace
               'members.$[].seenAt': new Date(
                 now.getTime() + AFTER_MATCH_GRACE_MS,
@@ -1038,6 +1201,13 @@ export class CustomRoomService implements OnModuleInit {
         .filter((m) => now.getTime() - m.seenAt.getTime() > MEMBER_SILENT_MS)
         .map((m) => String(m.userId));
       if (silent.length > 0) return { kind: 'drop', userIds: silent };
+    }
+    // Spectators read the room every 10 s while watching (placeholder).
+    const lapsedWatchers = watchers(room)
+      .filter((w) => now.getTime() - w.seenAt.getTime() > SPECTATOR_SILENT_MS)
+      .map((w) => String(w.userId));
+    if (lapsedWatchers.length > 0) {
+      return { kind: 'unwatch', userIds: lapsedWatchers };
     }
     // Drift Club #61: open invites expire in the last 5 min.
     const ending = endingSoon(room, now);
@@ -1085,6 +1255,9 @@ export class CustomRoomService implements OnModuleInit {
       }
       return updated;
     }
+    if (plan.kind === 'unwatch') {
+      return this.dropWatchers(room, plan.userIds, 'silent');
+    }
     if (plan.kind === 'close') {
       const updated = await this.repo.casUpdate(room._id, room.rev, {
         $set: {
@@ -1092,11 +1265,13 @@ export class CustomRoomService implements OnModuleInit {
           closedReason: plan.reason,
           closedAt: now,
           activeMembers: [],
+          spectators: [],
         },
         $unset: { activeCode: 1 },
       });
       if (updated) {
         this.endInvites(room, 'closed');
+        this.endWatch(room.code, watcherIds(room), 'closed');
         for (const m of room.members) {
           const id = String(m.userId);
           await this.setLiveStatus(id, UserLiveStatus.ONLINE);
@@ -1112,6 +1287,7 @@ export class CustomRoomService implements OnModuleInit {
     const updated = await this.repo.casUpdate(room._id, room.rev, plan.update);
     if (updated) {
       if (plan.event === 'lobby') {
+        this.endWatch(room.code, watcherIds(room), 'match_over');
         for (const m of updated.members) {
           await this.setLive(String(m.userId), updated);
         }
@@ -1158,6 +1334,7 @@ export class CustomRoomService implements OnModuleInit {
         state: 'closed',
         closedReason: 'last_left',
         closedAt: now,
+        spectators: [],
       });
     }
     const update: RoomUpdate = { $set: set };
@@ -1170,7 +1347,10 @@ export class CustomRoomService implements OnModuleInit {
     if (set.state === 'closed') update.$unset = { activeCode: 1 };
     const updated = await this.repo.casUpdate(room._id, room.rev, update);
     if (!updated) return null;
-    if (updated.state === 'closed') this.endInvites(room, 'closed');
+    if (updated.state === 'closed') {
+      this.endInvites(room, 'closed');
+      this.endWatch(room.code, watcherIds(room), 'closed');
+    }
     this.nudge(updated, hostLeft ? 'host' : why, [...gone][0]);
     return updated;
   }
@@ -1239,7 +1419,11 @@ export class CustomRoomService implements OnModuleInit {
               expires_at: i.expiresAt.toISOString(),
             }))
         : [],
-      spectators: { count: 0, cap: SPECTATOR_CAP },
+      spectators: {
+        count: watchers(room).length,
+        cap: SPECTATOR_CAP,
+        me: watchers(room).some((w) => same(w.userId, userId)),
+      },
       club,
       closed_reason: room.closedReason,
       message,
@@ -1268,16 +1452,20 @@ export class CustomRoomService implements OnModuleInit {
     }
   }
 
-  /** R11: one room at a time (the client offers 'Return to my room'). */
-  private async refuseIfInRoom(userId: string): Promise<void> {
+  /**
+   * R11: one room at a time (the client offers 'Return to my room'). Past
+   * this check the Captain joins, creates or watches a room, so any other
+   * watch ends here (G08: one room at a time for spectators too).
+   */
+  private async refuseIfInRoom(userId: string, watching?: string) {
     const mine = await this.repo.findActiveByMember(userId);
-    if (!mine) return;
-    const live = await this.reconcile(mine, this.clock.now());
+    const live = mine ? await this.reconcile(mine, this.clock.now()) : null;
     if (live?.members.some((m) => same(m.userId, userId))) {
       fail(409, ROOM_ERRORS.ALREADY_IN_ROOM, 'You are already in a room', {
         room_id: live.code,
       });
     }
+    await this.stopWatching(userId, watching);
   }
 
   private endInvites(
@@ -1314,6 +1502,9 @@ export class CustomRoomService implements OnModuleInit {
     for (const m of room.members) {
       this.sockets.emitToUser(String(m.userId), ROOM_UPDATE_EVENT, payload);
     }
+    for (const id of watcherIds(room)) {
+      this.sockets.emitToUser(id, ROOM_UPDATE_EVENT, payload);
+    }
   }
 
   /** Friends list presence: 4 room / 3 private room / 2 in a match. */
@@ -1344,6 +1535,24 @@ export class CustomRoomService implements OnModuleInit {
       return null;
     }
   }
+}
+
+/** Replay #10: the room's spectators (rooms made before G08 have none). */
+function watchers(room: RoomRow): RoomSpectator[] {
+  return room.spectators ?? [];
+}
+
+function watcherIds(room: RoomRow): string[] {
+  return watchers(room).map((w) => String(w.userId));
+}
+
+/**
+ * Replay #6: a running match can be watched. A Drift Club room in its last
+ * 5 min closes its Fusion session to newcomers (Drift Club #61), so no new
+ * spectators then either.
+ */
+function watchable(room: RoomRow, now: Date): boolean {
+  return spectatable(room.state) && !endingSoon(room, now);
 }
 
 /**

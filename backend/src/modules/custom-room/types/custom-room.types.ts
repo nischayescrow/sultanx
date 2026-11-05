@@ -90,6 +90,12 @@ export const ROOM_ERRORS = {
   NO_ROOM_ID: 'NO_ROOM_ID',
   ROOM_BUSY: 'ROOM_BUSY',
   PLAYER_NOT_FOUND: 'PLAYER_NOT_FOUND',
+  /** Replay #10: 5 spectators per room (SOC-19b). */
+  SPECTATORS_FULL: 'SPECTATORS_FULL',
+  /** Replay #6: only a running match can be watched. */
+  ROOM_NOT_LIVE: 'ROOM_NOT_LIVE',
+  /** Replay #8: a player of the room is not also its spectator. */
+  ALREADY_PLAYER: 'ALREADY_PLAYER',
 } as const;
 
 /** ROOM-01 row (R12): Room ID · Mode · players · Host; private rooms lock Join. */
@@ -170,8 +176,11 @@ export interface RoomView {
   password: string | null;
   /** Host only: invite states for the ROOM-07 panel. */
   invites: RoomInviteRow[];
-  /** ROOM-10: spectator slots (filled by G08). */
-  spectators: { count: number; cap: number };
+  /**
+   * Replay #10 / ROOM-06 row: spectator slots (separate from players);
+   * `me` = the viewer is a spectator (HUD-24: no ticket, voice muted).
+   */
+  spectators: { count: number; cap: number; me: boolean };
   club: {
     challenge: ClubChallengeView | null;
     /** Room length, s (ROOM-06i ROOM TIME chip, ROOM-02c note; Drift Club #59). */
@@ -202,9 +211,16 @@ export interface RoomUpdateEvent {
   challenge?: ClubChallengeView;
 }
 
-/** A friend waiting in a public room (Friend R31; SOC-09 Join, Mini-Card). */
+/**
+ * A friend's room row (SOC-09, Mini-Card): `join` = waiting in a public room
+ * (Friend R31 / Room R33; Drift Club: open public room); `spectate` = in a
+ * running Custom Room match (Replay #6–7, SOC-19).
+ */
 export interface FriendRoomRow {
   player_id: string;
+  action: 'join' | 'spectate';
+  /** Replay #10: watchers now / cap (SOC-19b full when count = cap). */
+  spectators: { count: number; cap: number };
   room_id: string;
   mode: RoomMode;
   players: number;

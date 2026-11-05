@@ -65,6 +65,21 @@ export class CustomRoomRepository {
       .lean<RoomRow[]>();
   }
 
+  /** The active room a Captain is spectating (Replay #8, G08). */
+  findActiveBySpectator(userId: string): Promise<RoomRow | null> {
+    return this.model
+      .findOne({ 'spectators.userId': oid(userId), state: ACTIVE })
+      .lean<RoomRow>();
+  }
+
+  /** Spectator heartbeat; no CAS (only `seenAt`). */
+  async touchSpectator(id: Types.ObjectId, userId: string, at: Date) {
+    await this.model.updateOne(
+      { _id: id, 'spectators.userId': oid(userId) },
+      { $set: { 'spectators.$.seenAt': at } },
+    );
+  }
+
   findByInvite(inviteId: string): Promise<RoomRow | null> {
     return this.model.findOne({ 'invites.id': inviteId }).lean<RoomRow>();
   }
