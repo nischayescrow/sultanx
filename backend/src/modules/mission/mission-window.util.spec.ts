@@ -1,6 +1,7 @@
 import { MissionProgressStatus } from './types/mission.type';
 import {
   computeSeasonMissionWindow,
+  nextMissionResets,
   nextMissionWindowStatus,
 } from './mission-window.util';
 
@@ -113,5 +114,30 @@ describe('nextMissionWindowStatus', () => {
         inWindow: false,
       }),
     ).toBeNull();
+  });
+});
+
+describe('nextMissionResets (M14 PRG-12 countdown, Asia/Riyadh)', () => {
+  const season = {
+    // Season day 1 = 2026-11-01 in Riyadh (2026-10-31 21:00Z).
+    startDate: new Date('2026-10-31T22:00:00.000Z'),
+    totalWeeks: 8,
+  };
+
+  it('daily reset is the next Riyadh midnight (21:00Z)', () => {
+    const r = nextMissionResets(season, new Date('2026-11-04T10:00:00.000Z'));
+    expect(r.daily.toISOString()).toBe('2026-11-04T21:00:00.000Z');
+  });
+
+  it('just after Riyadh midnight the next reset is a day later', () => {
+    const r = nextMissionResets(season, new Date('2026-11-04T21:30:00.000Z'));
+    expect(r.daily.toISOString()).toBe('2026-11-05T21:00:00.000Z');
+  });
+
+  it('weekly reset ends the current mission week (day 1 + 7)', () => {
+    const r = nextMissionResets(season, new Date('2026-11-04T10:00:00.000Z'));
+    expect(r.weekly.toISOString()).toBe('2026-11-07T21:00:00.000Z');
+    const wk2 = nextMissionResets(season, new Date('2026-11-09T10:00:00.000Z'));
+    expect(wk2.weekly.toISOString()).toBe('2026-11-14T21:00:00.000Z');
   });
 });

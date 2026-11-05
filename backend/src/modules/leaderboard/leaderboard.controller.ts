@@ -12,10 +12,14 @@ import { LeaderboardPeriod } from './schemas/leaderboard.schema';
 import { GetLeaderboardTableQueryDto } from './dto/get-leaderboard-table.query.dto';
 import type { FastifyRequest } from 'fastify';
 import { AdminOnly } from '@/common/decorators/admin-only.decorator';
+import { LadderBoardService } from './ladder-board.service';
 
 @Controller('leaderboard')
 export class LeaderboardController {
-  constructor(private readonly leaderboardService: LeaderboardService) {}
+  constructor(
+    private readonly leaderboardService: LeaderboardService,
+    private readonly ladderBoards: LadderBoardService,
+  ) {}
 
   /** Ranked table for a game mode and period (global or friends-only scope). */
   @Get('table')
@@ -28,8 +32,18 @@ export class LeaderboardController {
       throw new UnauthorizedException();
     }
 
+    // M14: GDD boards (Seasonal / Friends / stat boards) when `board` is set.
+    if (query.board) {
+      return this.ladderBoards.getBoard(req.user, {
+        board: query.board,
+        stat: query.stat,
+        scope: query.scope,
+        search: query.search,
+      });
+    }
+
     return this.leaderboardService.getLeaderboard(
-      query.gameMode,
+      query.gameMode ?? '',
       query.period,
       req.user,
       query.global !== false,
