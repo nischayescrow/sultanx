@@ -90,7 +90,8 @@ Errors (`code`): `NOT_FRIEND` 403, `ROOM_NOT_LIVE` 409, `SPECTATORS_FULL` 409 (+
               "observed": null } ] }
 ```
 - `track`: one value per tick from `t0`. Units: `px` / `py` / `pz` in cm, `yaw` in 0.01°, `spd` in 0.1 km/h, `slip` in 0.1°. In `fl`, bit 32 = inactive (hide the car).
-- **Bots** have no telemetry of their own. `observed` holds the other clients' views (px / pz / yaw) when they sent any, otherwise it is `null` and the bot is hidden.
+- **Bots** have no telemetry of their own. `observed` holds the other clients' views (px / pz / yaw) when they sent any, otherwise it is `null` and the bot is hidden. The client sends each AI car's view about 4 times a second in the telemetry batch's `observed[]` (bot slots only; the anti-cheat cross-check skips slots without telemetry).
+- `drift_pts` and `position` come from the caller's settled standings (`settlement.result.standings`), so bots carry the same server points and place as on the result screen; `null` only when the match has no standings yet.
 
 ## Unity checklist
 

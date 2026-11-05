@@ -155,6 +155,53 @@ describe('ReplayService (owner only, last 50, gone)', () => {
     });
   });
 
+  it("a bot's points and place come from the caller's settled standings", async () => {
+    const m = match({
+      roster: [
+        { slot: 0, player_id: '1111111111', display_name: 'Habeeb' },
+        { slot: 1, player_id: '9999999999', display_name: 'Player#81' },
+      ],
+    });
+    m.participants = [
+      {
+        ...m.participants[0],
+        settlement: {
+          state: 'settled',
+          position: 2,
+          result: {
+            standings: [
+              { slot: 0, drift_points: 167, position: 2 },
+              { slot: 1, drift_points: 2693, position: 1 },
+            ],
+          },
+        } as any,
+      },
+    ];
+    const svc = setup(m, [matchId], {
+      0: [
+        {
+          tickStart: 0,
+          tickCount: 2,
+          samples: samples(2, 0),
+          observed: [{ tick: 0, slot: 1, px: 10, pz: 20, yaw: 300 }],
+        },
+      ],
+    });
+    const v = await svc.replay(me, matchId);
+    expect(v.cars.map((c) => [c.slot, c.bot, c.drift_pts, c.position])).toEqual(
+      [
+        [0, false, 167, 2],
+        [1, true, 2693, 1],
+      ],
+    );
+    expect(v.cars[1].observed).toEqual({
+      tick: [0],
+      px: [10],
+      pz: [20],
+      yaw: [300],
+    });
+  });
+
   it('a non-participant gets 404; a left match 409; not in the last 50 or expired telemetry → gone', async () => {
     const svc = setup(match(), [matchId], {});
     await expect(
