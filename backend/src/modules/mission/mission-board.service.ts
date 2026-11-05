@@ -15,6 +15,7 @@ import { UserService } from '../user/user.service';
 import { Mission } from './schemas/mission.schema';
 import { MongoEntity } from '@/types/common.type';
 import {
+  MissionDifficulty,
   MissionProgressStatus,
   MissionType,
   toProgressUnits,
@@ -32,6 +33,9 @@ import {
 import { MissionProgressItemDto } from '../mission-progress/dto/mission-progress.dto';
 import { Types } from 'mongoose';
 import { Language } from '../game-setting/schemas/game-setting.schema';
+import { RemoteConfigService } from '../config/config.service';
+import { missionRc } from './mission-board.rules';
+import { nextMissionResets } from './mission-window.util';
 import { LocalizedText } from '../localization/schema/localizedText.schema';
 
 type WindowProgressChange =
@@ -54,6 +58,14 @@ function normalizeMongoId(id: unknown): string {
   return String(id);
 }
 
+type DifficultyName = MissionBoardItem['difficulty'];
+
+const DIFFICULTY_NAME: Record<MissionDifficulty, DifficultyName> = {
+  [MissionDifficulty.EASY]: 'easy',
+  [MissionDifficulty.MEDIUM]: 'medium',
+  [MissionDifficulty.HARD]: 'hard',
+};
+
 @Injectable()
 export class MissionBoardService {
   constructor(
@@ -67,6 +79,7 @@ export class MissionBoardService {
     private readonly trxnService: MissionProgressTransactionService,
     @Inject(forwardRef(() => UserService))
     private readonly userService: UserService,
+    private readonly config: RemoteConfigService,
   ) {}
 
   /**
@@ -103,6 +116,7 @@ export class MissionBoardService {
     );
 
     const rewardCache = new Map<string, MissionBoardReward>();
+    const economy = await this.config.get('economy');
 
     const items: Array<MissionBoardItem & { type: MissionType }> = [];
     for (const mission of windowMissions) {
@@ -140,10 +154,23 @@ export class MissionBoardService {
             : reward.assetName,
         assetId: reward.assetId,
         assetType: reward.assetType,
+        difficulty: DIFFICULTY_NAME[mission.difficulty] ?? 'easy',
+        rc: missionRc(
+          mission.type,
+          mission.difficulty,
+          economy.mission_rc_table,
+        ),
+        bpxp: null,
       });
     }
 
+    const resets = nextMissionResets(season);
     return {
+      resets: {
+        daily: resets.daily.toISOString(),
+        weekly: resets.weekly.toISOString(),
+      },
+      server_now: new Date().toISOString(),
       daily: items
         .filter((i) => i.type === MissionType.DAILY)
         .map(({ type: _type, ...row }) => row),

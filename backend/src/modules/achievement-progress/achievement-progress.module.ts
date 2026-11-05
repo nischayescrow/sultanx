@@ -1,4 +1,5 @@
 import { forwardRef, Module } from '@nestjs/common';
+import { RemoteConfigModule } from '../config/config.module';
 import { AchievementProgressService } from './achievement-progress.service';
 import { AchievementProgressController } from './achievement-progress.controller';
 import { MongooseModule } from '@nestjs/mongoose';
@@ -39,6 +40,7 @@ import { AchievementProgressTrxnModule } from '../achievement-progress-trxn/achi
     LocalizationModule,
     RedisModule,
     AchievementProgressTrxnModule,
+    RemoteConfigModule,
   ],
   controllers: [AchievementProgressController],
   providers: [AchievementProgressService, AchmtProgressRepository],

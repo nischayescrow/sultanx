@@ -40,6 +40,40 @@ export function computeSeasonMissionWindow(
   return { currentDay, currentWeek };
 }
 
+/** Riyadh is UTC+3 all year (no DST). */
+const RIYADH_OFFSET_MS = 3 * 3_600_000;
+
+/** Calendar date (y, m, d) of `date` in Asia/Riyadh. */
+function riyadhDate(date: Date): { y: number; m: number; d: number } {
+  const local = new Date(date.getTime() + RIYADH_OFFSET_MS);
+  return {
+    y: local.getUTCFullYear(),
+    m: local.getUTCMonth(),
+    d: local.getUTCDate(),
+  };
+}
+
+/**
+ * M14 (PRG-12 'NEW MISSIONS IN …'): next daily reset (Riyadh midnight) and
+ * the end of the current mission week (season day 1 + 7 × week, Riyadh).
+ */
+export function nextMissionResets(
+  season: Pick<Season, 'startDate' | 'totalWeeks'>,
+  now: Date = new Date(),
+): { daily: Date; weekly: Date } {
+  const today = riyadhDate(now);
+  const daily = new Date(
+    Date.UTC(today.y, today.m, today.d + 1) - RIYADH_OFFSET_MS,
+  );
+  const { currentWeek } = computeSeasonMissionWindow(season, now);
+  const start = riyadhDate(new Date(season.startDate));
+  const weekly = new Date(
+    Date.UTC(start.y, start.m, start.d + currentWeek * WEEK_DURATION_DAYS) -
+      RIYADH_OFFSET_MS,
+  );
+  return { daily, weekly: weekly < daily ? daily : weekly };
+}
+
 /**
  * Status to store for one mission after a day/week sync.
  * Null means this row must be left untouched.

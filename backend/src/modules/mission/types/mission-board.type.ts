@@ -19,11 +19,21 @@ export interface MissionBoardItem {
   assetName: string;
   assetId: number;
   assetType: string;
+  /** M14 (PRG-12): Mission Machine difficulty, `easy` / `medium` / `hard`. */
+  difficulty: 'easy' | 'medium' | 'hard';
+  /** M14: RC from `economy.mission_rc_table` (before the Prosperity Index). */
+  rc: number;
+  /** M14: BPXP for the mission; null until the pass boards carry it (A25 / M23). */
+  bpxp: number | null;
 }
 
 export interface MissionBoardResponse {
   daily: MissionBoardItem[];
   weekly: MissionBoardItem[];
+  /** M14: next daily / weekly reset on the server clock (Asia/Riyadh), ISO. */
+  resets?: { daily: string; weekly: string };
+  /** M14: server time the board was read (countdown base), ISO. */
+  server_now?: string;
 }
 
 export interface MissionBoardReward {

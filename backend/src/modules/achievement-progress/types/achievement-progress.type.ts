@@ -10,12 +10,20 @@ export interface UserAchievementTierType {
   requireAmount: number;
   isCompleted: boolean;
   isNextReward: boolean;
+  /** M14 (PRG-13): `bronze` … `royal`. */
+  tierName?: string;
+  /** M14: the tier's Player Title id (`TTL-###`, `ach_defs`). */
+  titleId?: string | null;
+  /** M14: RC with the tier (`economy.ach_tier_rc`, Achievements R2). */
+  rc?: number;
 }
 
 export interface UserAchievementTaskType {
   taskKey: AchievementTaskKey | string;
   name: string;
   achievements: UserAchievementTierType[];
+  /** M14 (PRG-13): `ACH-###` from `ach_defs`; null when the key has no def. */
+  achId?: string | null;
 }
 
 export interface UserAchievementsModeType {
