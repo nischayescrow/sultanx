@@ -89,6 +89,11 @@ export class ReplayService {
       bySlot.set(p.slot, await this.telemetry.findForSlot(oidMatch, p.slot));
     }
     const all = [...bySlot.values()].flat();
+    // The caller's settled standings hold every slot's server points and
+    // place, bots included (the same numbers as their result screen).
+    const standing = new Map(
+      (me.settlement?.result?.standings ?? []).map((s) => [s.slot, s]),
+    );
     const cars: ReplayCar[] = [];
     let ticks = 0;
     for (const r of [...match.roster].sort((a, b) => a.slot - b.slot)) {
@@ -104,8 +109,12 @@ export class ReplayService {
         me: !!p && String(p.userId) === userId,
         bot: !p,
         car_id: p?.carInstanceId ?? null,
-        position: p?.settlement?.position ?? null,
-        drift_pts: p?.validation?.drift_points ?? null,
+        position:
+          standing.get(r.slot)?.position ?? p?.settlement?.position ?? null,
+        drift_pts:
+          standing.get(r.slot)?.drift_points ??
+          p?.validation?.drift_points ??
+          null,
         t0: own?.t0 ?? null,
         track: own?.track ?? null,
         observed: seen,
