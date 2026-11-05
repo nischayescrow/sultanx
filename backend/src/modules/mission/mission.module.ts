@@ -5,6 +5,7 @@ import { MissionRepository } from './repositories/mission.repository';
 import { MissionService } from './mission.service';
 import { MissionController } from './mission.controller';
 import { MissionBoardService } from './mission-board.service';
+import { RemoteConfigModule } from '../config/config.module';
 import { MissionEvaluatorService } from './mission-evaluator.service';
 import { GameDataModule } from '../gameData/gameData.module';
 import { SeasonModule } from '../season/season.module';
@@ -24,6 +25,7 @@ import { UserModule } from '../user/user.module';
     GameSettingModule,
     forwardRef(() => MissionProgressTransactionModule),
     forwardRef(() => UserModule),
+    RemoteConfigModule,
   ],
   controllers: [MissionController],
   providers: [

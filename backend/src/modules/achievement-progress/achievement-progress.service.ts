@@ -3,6 +3,7 @@ import {
   Inject,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { AchmtProgressRepository } from './repositories/achievement-progress.repository';
 import {
@@ -28,6 +29,8 @@ import { MatchHistoryService } from '../match-history/match-history.service';
 import { GameSettingService } from '../game-setting/game-setting.service';
 import { LocalizationService } from '../localization/localization.service';
 import { RedisService } from '../redis/redis.service';
+import { RemoteConfigService } from '../config/config.service';
+import { ACH_TIER_NAMES } from '../config/keys/ach-defs.schema';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
 import {
   ACHIEVEMENT_MODE_ORDER,
@@ -87,11 +90,14 @@ export class AchievementProgressService {
     private readonly gameDataTrxnService: GameDataTrxnService,
     private readonly queueService: QueueService,
     private readonly achievementProgressTrxnService: AchievementProgressTrxnService,
+    @Optional()
+    private readonly config?: RemoteConfigService,
   ) {}
 
   /** Internal: user cache key. */
   private userCacheKey(userId: string, lang: string) {
-    return `achievement-progress:user:${userId}:lang:${lang}`;
+    // v2: M14 added achId / titleId / tierName / rc to the cached view.
+    return `achievement-progress:v2:user:${userId}:lang:${lang}`;
   }
 
   /**
@@ -256,11 +262,18 @@ export class AchievementProgressService {
         return { data: JSON.parse(getDataFromRedis) };
       }
 
-      const [catalog, progressResult, modeIdToIdentity] = await Promise.all([
-        this.achmtService.findAll(),
-        this.findByUserId(userId),
-        this.getModeIdToIdentity(),
-      ]);
+      const [catalog, progressResult, modeIdToIdentity, achDefs, economy] =
+        await Promise.all([
+          this.achmtService.findAll(),
+          this.findByUserId(userId),
+          this.getModeIdToIdentity(),
+          this.config?.get('ach_defs').catch(() => null) ?? null,
+          this.config?.get('economy').catch(() => null) ?? null,
+        ]);
+      const defByTask = new Map(
+        (achDefs?.achievements ?? []).map((d) => [String(d.task_key), d]),
+      );
+      const tierRc = economy?.ach_tier_rc ?? 0;
 
       let progress = progressResult.data;
       if (!progress) {
@@ -329,6 +342,10 @@ export class AchievementProgressService {
                 requireAmount: tier.requiredAmount,
                 isCompleted,
                 isNextReward: false,
+                tierName: ACH_TIER_NAMES[tier.tier - 1] ?? '',
+                titleId:
+                  defByTask.get(String(taskKey))?.titles[tier.tier - 1] ?? null,
+                rc: tierRc,
               };
             });
 
@@ -339,6 +356,7 @@ export class AchievementProgressService {
             taskKey,
             name: this.localService.translate(family.name, userLang),
             achievements,
+            achId: defByTask.get(String(taskKey))?.id ?? null,
           });
         }
 
