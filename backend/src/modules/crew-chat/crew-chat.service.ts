@@ -20,7 +20,11 @@ import {
   CrewChatKind,
   CrewChatMessage,
 } from './schemas/crew-chat-message.schema';
-import { CREW_CHAT_MAX_LENGTH, CrewChatSendDto } from './dto/crew-chat.dto';
+import {
+  CREW_CHAT_EMOJI_ID,
+  CREW_CHAT_MAX_LENGTH,
+  CrewChatSendDto,
+} from './dto/crew-chat.dto';
 import {
   CrewChatHistory,
   CrewChatMessageView,
@@ -88,7 +92,11 @@ export class CrewChatService {
     const sticker = dto.sticker ?? null;
     if ((text === '') === (sticker === null)) return fail('EMPTY');
     if ([...text].length > CREW_CHAT_MAX_LENGTH) return fail('TOO_LONG');
-    if (sticker && !(await this.equippedStickers(userId)).includes(sticker)) {
+    if (
+      sticker &&
+      !CREW_CHAT_EMOJI_ID.test(sticker) &&
+      !(await this.equippedStickers(userId)).includes(sticker)
+    ) {
       return fail('STICKER_NOT_EQUIPPED');
     }
 

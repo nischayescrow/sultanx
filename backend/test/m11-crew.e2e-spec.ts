@@ -4,7 +4,8 @@
  *   disband blocked with members → transfer → old Leader leaves;
  * - a 2-member Crew is not listed on the season board (Crew System R11);
  * - Crew Chat: send → masked for everyone → 2 s rate limit → history;
- *   Block hides both ways (Chat System R16); stickers wait for the wheel;
+ *   Block hides both ways (Chat System R16); emoji stickers 0-11 send, STK
+ *   stickers wait for the wheel;
  * - M12 carry-in: account deletion clears join requests and membership;
  *   a Leader alone is disbanded; the last member leaving disbands.
  * Guests are `pc2_m11-*`; their crews, chat rows and users are removed after.
@@ -423,6 +424,15 @@ describe('M11 Crew + Crew Chat (e2e)', () => {
         .collection('crew-chat-originals')
         .countDocuments({ messageId: oid(got.id) }),
     ).toBe(1);
+
+    // Emoji stickers 0-11 need no Garage wheel (Kanak, 2026-11-04).
+    const emojiP = waitFor<ChatView>(jSock, 'crew:chat:message');
+    const emoji = await emitAck(iSock, 'crew:chat:send', { sticker: '7' });
+    expect(emoji).toMatchObject({
+      ok: true,
+      message: { kind: 'sticker', sticker: '7', text: null, isMe: true },
+    });
+    expect(await emojiP).toMatchObject({ kind: 'sticker', sticker: '7' });
 
     // I blocks J: neither history nor live delivery shows J to I.
     const block = await post(I, '/friends/blocks', { player_id: J.playerId });
