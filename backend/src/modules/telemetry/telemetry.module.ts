@@ -22,6 +22,6 @@ import {
   ],
   controllers: [TelemetryController],
   providers: [TelemetryService, TelemetryGzipHook, MatchTelemetryRepository],
-  exports: [TelemetryService],
+  exports: [TelemetryService, MatchTelemetryRepository],
 })
 export class TelemetryModule {}

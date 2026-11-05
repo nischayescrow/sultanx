@@ -271,7 +271,7 @@ describe('G05 custom rooms (e2e)', () => {
     expect(v).toMatchObject({
       mode: 'elimination', visibility: 'public', capacity: 5, state: 'waiting',
       is_host: true, start_needs: 5, can_start: false, password: null,
-      spectators: { count: 0, cap: 5 }, club: null,
+      spectators: { count: 0, cap: 5, me: false }, club: null,
     });
     expect(v.players).toHaveLength(1);
     expect(v.players[0]).toMatchObject({ host: true, me: true });
@@ -645,7 +645,8 @@ describe('G05 custom rooms (e2e)', () => {
     befriend(host, me);
     const list = await req('GET', me, '/custom-rooms/friends');
     expect(list.body.data).toContainEqual({
-      player_id: pid.get(host), room_id: pub, mode: 'elimination', players: 1, capacity: 5, state: 'waiting', ends_at: null,
+      player_id: pid.get(host), action: 'join', spectators: { count: 0, cap: 5 },
+      room_id: pub, mode: 'elimination', players: 1, capacity: 5, state: 'waiting', ends_at: null,
     });
     const j = await req('POST', me, '/custom-rooms/friends/join', { player_id: pid.get(host) });
     expect(j.status).toBe(200);

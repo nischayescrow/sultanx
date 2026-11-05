@@ -32,6 +32,11 @@ export const EMPTY_CLOSE_MS = 5 * 60_000;
 export const LIST_REFRESH_S = 5;
 /** Replay R10: up to 5 spectators, apart from player slots (G08). */
 export const SPECTATOR_CAP = 5;
+/**
+ * Placeholder: a spectator who has not read the room (GET every 10 s while
+ * watching) for this long is treated as gone and frees the slot.
+ */
+export const SPECTATOR_SILENT_MS = 60_000;
 /** Drift Club R16: 60 s cooldown between host-started challenges. */
 export const CHALLENGE_COOLDOWN_MS = 60_000;
 /** ROOM-01 rows (placeholder). */
@@ -122,4 +127,12 @@ export function nextHost<T extends { userId: unknown; joinedAt: Date }>(
 /** R18: tries left after `count` wrong passwords. */
 export function triesLeft(count: number): number {
   return Math.max(0, PASSWORD_TRIES - count);
+}
+
+/**
+ * Replay #6 / #8: a room can be watched while its match runs (after Start:
+ * the countdown and the race; Drift Club: the started room).
+ */
+export function spectatable(state: string): boolean {
+  return state === 'starting' || state === 'live';
 }
