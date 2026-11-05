@@ -94,10 +94,42 @@ export class AchievementProgressService {
     private readonly config?: RemoteConfigService,
   ) {}
 
-  /** Internal: user cache key. */
-  private userCacheKey(userId: string, lang: string) {
-    // v2: M14 added achId / titleId / tierName / rc to the cached view.
-    return `achievement-progress:v2:user:${userId}:lang:${lang}`;
+  /**
+   * Internal: user cache key, `achievement-progress:user:{id}:lang:{lang}:…`,
+   * so the admin's per-user clear (`achievement-progress:user:{id}:lang:*`)
+   * still finds it. The suffix carries the view version (v2: M14 added achId /
+   * titleId / tierName / rc) and the active `ach_defs` / `economy` config
+   * versions: a config change (title ids, tier RC) gives a new key, so the old
+   * view is never read again and expires on its TTL.
+   */
+  private userCacheKey(
+    userId: string,
+    lang: string,
+    cfg: { achDefs: string; economy: string },
+  ) {
+    return `achievement-progress:user:${userId}:lang:${lang}:v2:a${cfg.achDefs}:e${cfg.economy}`;
+  }
+
+  /** Active `ach_defs` / `economy` (payload + version for the cache key). */
+  private async viewConfig() {
+    const read = async <K extends 'ach_defs' | 'economy'>(key: K) => {
+      if (!this.config) return { version: '0', payload: null };
+      try {
+        const active = await this.config.getActive(key);
+        return { version: String(active.version), payload: active.payload };
+      } catch {
+        return { version: 'x', payload: null };
+      }
+    };
+    const [achDefs, economy] = await Promise.all([
+      read('ach_defs'),
+      read('economy'),
+    ]);
+    return {
+      achDefs: achDefs.payload,
+      economy: economy.payload,
+      versions: { achDefs: achDefs.version, economy: economy.version },
+    };
   }
 
   /**
@@ -174,10 +206,13 @@ export class AchievementProgressService {
 
   /** Clears Redis cache keys after catalog or config changes. */
   private async invalidateUserCache(userId: string) {
-    const userLang = await this.gameSettService.getUserLang(userId);
+    const [userLang, cfg] = await Promise.all([
+      this.gameSettService.getUserLang(userId),
+      this.viewConfig(),
+    ]);
     await Promise.all([
       this.redisService.del(`achievement-progress:userId:${userId}`),
-      this.redisService.del(this.userCacheKey(userId, userLang)),
+      this.redisService.del(this.userCacheKey(userId, userLang, cfg.versions)),
     ]);
   }
 
@@ -254,22 +289,23 @@ export class AchievementProgressService {
     userId: string,
   ): Promise<{ data: UserAchievementsModeType[] }> {
     try {
-      const userLang = await this.gameSettService.getUserLang(userId);
-      const cacheKey = this.userCacheKey(userId, userLang);
+      const [userLang, cfg] = await Promise.all([
+        this.gameSettService.getUserLang(userId),
+        this.viewConfig(),
+      ]);
+      const cacheKey = this.userCacheKey(userId, userLang, cfg.versions);
 
       const getDataFromRedis = await this.redisService.get(cacheKey);
       if (getDataFromRedis) {
         return { data: JSON.parse(getDataFromRedis) };
       }
 
-      const [catalog, progressResult, modeIdToIdentity, achDefs, economy] =
-        await Promise.all([
-          this.achmtService.findAll(),
-          this.findByUserId(userId),
-          this.getModeIdToIdentity(),
-          this.config?.get('ach_defs').catch(() => null) ?? null,
-          this.config?.get('economy').catch(() => null) ?? null,
-        ]);
+      const { achDefs, economy } = cfg;
+      const [catalog, progressResult, modeIdToIdentity] = await Promise.all([
+        this.achmtService.findAll(),
+        this.findByUserId(userId),
+        this.getModeIdToIdentity(),
+      ]);
       const defByTask = new Map(
         (achDefs?.achievements ?? []).map((d) => [String(d.task_key), d]),
       );

@@ -10,6 +10,7 @@ import { GameDataService } from '../gameData/gameData.service';
 import { GameSettingService } from '../game-setting/game-setting.service';
 import { LocalizationService } from '../localization/localization.service';
 import { RedisService } from '../redis/redis.service';
+import { RemoteConfigService } from '../config/config.service';
 import { GameDataTrxnService } from '../game-data-transaction/game-data-transaction.service';
 import { QueueService } from '../queue/queue.service';
 import { AchievementProgressTrxnService } from '../achievement-progress-trxn/achievement-progress-trxn.service';
@@ -607,6 +608,87 @@ describe('AchievementProgressService', () => {
       expect(
         updates.some((u) => u.taskKey === AchievementTaskKey.WIN_IN_ROW),
       ).toBe(false);
+    });
+  });
+
+  describe('per-user view cache key (M14)', () => {
+    // the admin app's per-user clear (DriftGameAdmin achievement-progress.service.ts)
+    const adminPattern = (userId: string) =>
+      new RegExp(`^achievement-progress:user:${userId}:lang:.+$`);
+    let versions: Record<string, number>;
+    let withConfig: AchievementProgressService;
+
+    beforeEach(async () => {
+      versions = { ach_defs: 3, economy: 7 };
+      const config = {
+        getActive: jest.fn((key: string) =>
+          Promise.resolve({
+            key,
+            version: versions[key],
+            payload:
+              key === 'economy'
+                ? { ach_tier_rc: 100 }
+                : { achievements: [] },
+          }),
+        ),
+      };
+      const module: TestingModule = await Test.createTestingModule({
+        providers: [
+          AchievementProgressService,
+          { provide: AchmtProgressRepository, useValue: mockRepo },
+          { provide: AchievementService, useValue: mockAchmt },
+          { provide: UserService, useValue: mockUser },
+          { provide: GamemodeService, useValue: mockGamemode },
+          { provide: MatchHistoryService, useValue: mockMatchHistory },
+          { provide: AssetDataService, useValue: mockAssetData },
+          { provide: GameDataService, useValue: mockGameData },
+          { provide: GameSettingService, useValue: mockGameSett },
+          { provide: LocalizationService, useValue: mockLocal },
+          { provide: RedisService, useValue: mockRedis },
+          { provide: GameDataTrxnService, useValue: mockGameDataTrxn },
+          { provide: QueueService, useValue: mockQueue },
+          {
+            provide: AchievementProgressTrxnService,
+            useValue: mockAchievementTrxn,
+          },
+          { provide: RemoteConfigService, useValue: config },
+        ],
+      }).compile();
+      withConfig = module.get(AchievementProgressService);
+      jest
+        .spyOn(withConfig as any, 'resolveRewardsByRewardIds')
+        .mockResolvedValue(new Map());
+      mockRepo.findByUserId.mockResolvedValue(progressDoc('u1', {}));
+    });
+
+    const viewKeys = () =>
+      mockRedis.set.mock.calls
+        .map((c) => String(c[0]))
+        .filter((k) => k.startsWith('achievement-progress:user:'));
+
+    it('sits under the admin per-user clear pattern', async () => {
+      await withConfig.getUserAchmts('u1');
+      expect(viewKeys()).toHaveLength(1);
+      expect(viewKeys()[0]).toMatch(adminPattern('u1'));
+      expect(viewKeys()[0]).not.toMatch(adminPattern('u12'));
+    });
+
+    it('changes with the ach_defs / economy config version (no stale titles or RC)', async () => {
+      await withConfig.getUserAchmts('u1');
+      versions.economy = 8;
+      await withConfig.getUserAchmts('u1');
+      versions.ach_defs = 4;
+      await withConfig.getUserAchmts('u1');
+      const keys = viewKeys();
+      expect(new Set(keys).size).toBe(3);
+      keys.forEach((k) => expect(k).toMatch(adminPattern('u1')));
+    });
+
+    it('is the key a progress change clears', async () => {
+      await withConfig.getUserAchmts('u1');
+      const [key] = viewKeys();
+      await (withConfig as any).invalidateUserCache('u1');
+      expect(mockRedis.del.mock.calls.map((c) => c[0])).toContain(key);
     });
   });
 });
