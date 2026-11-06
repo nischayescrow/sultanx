@@ -315,13 +315,16 @@ export class FriendsService {
 
     const rows = await this.repo.findBetween(senderId, receiverId, now);
     if (rows.some((r) => statusOf(r) === FriendReqStatus.ACCEPTED)) {
-      throw this.error(409, FriendCode.ALREADY_FRIENDS, 'Already friends.');
+      throw this.error(409, FriendCode.ALREADY_FRIENDS, 'Already friends.', {
+        relation: 'friends',
+      });
     }
     if (rows.some((r) => String(r.senderId) === senderId)) {
       throw this.error(
         409,
         FriendCode.REQUEST_PENDING,
         'Friend request already sent.',
+        { relation: 'pending_out' },
       );
     }
 
@@ -379,6 +382,7 @@ export class FriendsService {
           409,
           FriendCode.REQUEST_PENDING,
           'Friend request already sent.',
+          { relation: 'pending_out' },
         );
       }
       throw error;
@@ -733,10 +737,16 @@ export class FriendsService {
     return new Date(from.getTime() + FRIEND_REQUEST_TTL_DAYS * DAY_MS);
   }
 
-  private error(status: 400 | 409, code: FriendCode, message: string) {
+  /** `extra`: e.g. the current `relation` on a refused repeat request (R10). */
+  private error(
+    status: 400 | 409,
+    code: FriendCode,
+    message: string,
+    extra?: { relation: FriendRelation },
+  ) {
     return status === 400
-      ? new BadRequestException({ code, message })
-      : new ConflictException({ code, message });
+      ? new BadRequestException({ code, message, ...extra })
+      : new ConflictException({ code, message, ...extra });
   }
 
   private notFound() {

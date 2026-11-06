@@ -1,3 +1,5 @@
+import type { FriendRelation } from '../../friend-req/types/friends.types';
+
 /** Modes with Statistics (Stats & History rule #1). */
 export type ProfileStatsMode = 'duel' | 'elimination';
 
@@ -47,6 +49,8 @@ export type ProfileView = {
   rename_cards: number | null;
   car: { car_id: number | null; skin_id: number | null };
   live_status: number;
+  /** Your relation to this Captain (Friend R10); null on your own profile. */
+  relation: FriendRelation | null;
 };
 
 export type ProfileStatsView = {

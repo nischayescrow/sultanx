@@ -14,6 +14,7 @@ import { RemoteConfigService } from '../config/config.service';
 import { CrewService } from '../crew/crew.service';
 import { CrewMemberService } from '../crew-member/crew-member.service';
 import { GameSettingService } from '../game-setting/game-setting.service';
+import { FriendsService } from '../friend-req/friends.service';
 import { GamemodeService } from '../gamemode/gamemode.service';
 import { MatchPlayerDataService } from '../match-player-data/match-player-data.service';
 import type { ProfileMatchRow } from '../match-player-data/types/match-player-data.types';
@@ -103,6 +104,8 @@ export class ProfileService {
     @Inject(forwardRef(() => RewardGrantService))
     private readonly grants: RewardGrantService,
     private readonly blocks: PlayerBlockService,
+    @Inject(forwardRef(() => FriendsService))
+    private readonly friends: FriendsService,
   ) {}
 
   /** Mongo id of an active, visible Captain with this 10-digit Player ID, else SOC-04. */
@@ -135,18 +138,23 @@ export class ProfileService {
     if (!user?.playerId) throw this.unavailable();
 
     const titleId = inv?.eqpTitle ?? null;
-    const [titles, crew, rankView, fortune, renameCards] = await Promise.all([
-      titleId != null
-        ? this.assets.fetchAssets(
-            [{ assetType: AssetType.PLAYER_TITLE, assetId: titleId }],
-            lang,
-          )
-        : Promise.resolve(null),
-      this.crewOf(userId),
-      this.rankState.getClientViewForUser(userId, viewerId),
-      this.wallet.getFortune(userId),
-      isSelf ? this.renameCards(userId) : Promise.resolve(null),
-    ]);
+    const [titles, crew, rankView, fortune, renameCards, relation] =
+      await Promise.all([
+        titleId != null
+          ? this.assets.fetchAssets(
+              [{ assetType: AssetType.PLAYER_TITLE, assetId: titleId }],
+              lang,
+            )
+          : Promise.resolve(null),
+        this.crewOf(userId),
+        this.rankState.getClientViewForUser(userId, viewerId),
+        this.wallet.getFortune(userId),
+        isSelf ? this.renameCards(userId) : Promise.resolve(null),
+        // SOC-01 Add friend button (Friend R10): the viewer's relation to this Captain
+        isSelf
+          ? Promise.resolve(null)
+          : this.friends.relationTo(viewerId, userId),
+      ]);
 
     const titleName = titles ? [...titles.values()][0]?.assetName : undefined;
     const rankNo = rankView.player.rank;
@@ -200,6 +208,7 @@ export class ProfileService {
           skin_id: inv?.eqpGlobalSkin ?? null,
         },
         live_status: user.liveStatus,
+        relation,
       },
     };
   }

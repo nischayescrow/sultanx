@@ -26,6 +26,7 @@ describe('ProfileService (M09 read model)', () => {
   const clock = { seasonBounds: jest.fn(), seasonIndex: jest.fn() };
   const grants = { countItems: jest.fn() };
   const blocks = { isBlockedBy: jest.fn() };
+  const friends = { relationTo: jest.fn() };
 
   let service: ProfileService;
 
@@ -46,6 +47,7 @@ describe('ProfileService (M09 read model)', () => {
       clock as never,
       grants as never,
       blocks as never,
+      friends as never,
     );
     blocks.isBlockedBy.mockResolvedValue(false);
     users.findStatusByPlayerId.mockImplementation((pid: string) =>
@@ -240,6 +242,22 @@ describe('ProfileService (M09 read model)', () => {
     expect(data.balances).toBeNull();
     expect(data.rename_cards).toBeNull();
     expect(grants.countItems).not.toHaveBeenCalled();
+  });
+
+  it.each(['none', 'pending_out', 'pending_in', 'friends'])(
+    "another profile carries the viewer's friend relation: %s (SOC-01, Friend R10)",
+    async (rel) => {
+      friends.relationTo.mockResolvedValue(rel);
+      const { data } = await service.getProfile(SELF, '3170582941');
+      expect(data.relation).toBe(rel);
+      expect(friends.relationTo).toHaveBeenCalledWith(SELF, OTHER);
+    },
+  );
+
+  it('own profile has no friend relation', async () => {
+    const { data } = await service.getProfile(SELF, '4829105736');
+    expect(data.relation).toBeNull();
+    expect(friends.relationTo).not.toHaveBeenCalled();
   });
 
   it('no crew and no title → null, never invented', async () => {
