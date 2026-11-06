@@ -12,6 +12,20 @@ import type { Samples } from '@/modules/scoring/scoring.types';
 /** Replay #2 / Stats & History #6: only matches still in the last 50. */
 export const REPLAY_HISTORY_LIMIT = 50;
 
+/** Replay #2: a replay is kept for 30 days (or until the match leaves the last 50, whichever ends first). */
+export const REPLAY_WINDOW_DAYS = 30;
+export const REPLAY_WINDOW_MS = REPLAY_WINDOW_DAYS * 24 * 60 * 60 * 1000;
+
+/** Replay #2: the match's replay window has passed (`endedAt`, else `startedAt`; a match with neither is kept). */
+export function expired(
+  endedAt: Date | null | undefined,
+  startedAt: Date | null | undefined,
+  now: Date,
+): boolean {
+  const at = endedAt ?? startedAt;
+  return at != null && now.getTime() - at.getTime() > REPLAY_WINDOW_MS;
+}
+
 /** Replay #3: modes with a replay at launch (Royal Chase / DHC are post-launch). */
 export const REPLAY_MODES: readonly string[] = [
   GameModeCode.DRIFT_DUEL,
@@ -19,6 +33,12 @@ export const REPLAY_MODES: readonly string[] = [
 ];
 
 /** Sample channels a replay needs (position cm, yaw 0.01°, speed, slip, flags). */
+/**
+ * Sample channels a replay needs: position cm, yaw 0.01°, speed, slip,
+ * flags, and (G08 fidelity, 2026-11-06) velocity cm/s and the driver's
+ * inputs, so the viewer can steer and spin the wheels, light the brakes and
+ * lean the body like the race did. All are already stored per batch.
+ */
 export const REPLAY_CHANNELS = [
   'px',
   'py',
@@ -27,32 +47,36 @@ export const REPLAY_CHANNELS = [
   'spd',
   'slip',
   'fl',
+  'vx',
+  'vy',
+  'vz',
+  'thr',
+  'brk',
+  'str',
+  'hb',
 ] as const;
 export type ReplayChannel = (typeof REPLAY_CHANNELS)[number];
 export type ReplayTrack = Record<ReplayChannel, number[]>;
 
 export const REPLAY_ERRORS = {
   REPLAY_NOT_FOUND: 'REPLAY_NOT_FOUND',
-  /** Replay #3: Training, held / not-counted, left or quit, or a mode without replay. */
+  /** Replay #3: Training, held / not-counted, or a mode without replay. */
   REPLAY_NOT_AVAILABLE: 'REPLAY_NOT_AVAILABLE',
 } as const;
 
-export type ReplayRefusal =
-  'mode' | 'left' | 'held' | 'not_counted' | 'not_ready';
+export type ReplayRefusal = 'mode' | 'held' | 'not_counted' | 'not_ready';
 
 /**
- * Replay #3: why a participant's match has no replay, or null when it has.
- * `exit`: quit / disconnected = left the match (an eliminated Captain who
- * watched or exited still completed it). Held and voided results are the
- * held / not-counted matches.
+ * Replay #3 (GDD 2026-11-05): why a participant's match has no replay, or
+ * null when it has. Held and voided results are the held / not-counted
+ * matches. A match the player quit or lost the connection to keeps its
+ * replay (up to where they left).
  */
 export function refusal(
   mode: string,
-  exit: string | null,
   settlement: string | null,
 ): ReplayRefusal | null {
   if (!REPLAY_MODES.includes(mode)) return 'mode';
-  if (exit === 'quit' || exit === 'disconnected') return 'left';
   if (settlement === 'held') return 'held';
   if (settlement === 'voided') return 'not_counted';
   if (settlement !== 'settled') return 'not_ready';

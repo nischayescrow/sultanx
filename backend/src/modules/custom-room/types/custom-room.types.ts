@@ -92,6 +92,8 @@ export const ROOM_ERRORS = {
   PLAYER_NOT_FOUND: 'PLAYER_NOT_FOUND',
   /** Replay #10: 5 spectators per room (SOC-19b). */
   SPECTATORS_FULL: 'SPECTATORS_FULL',
+  /** Replay #6: Drift Club rooms cannot be spectated. */
+  ROOM_NOT_SPECTATABLE: 'ROOM_NOT_SPECTATABLE',
   /** Replay #6: only a running match can be watched. */
   ROOM_NOT_LIVE: 'ROOM_NOT_LIVE',
   /** Replay #8: a player of the room is not also its spectator. */

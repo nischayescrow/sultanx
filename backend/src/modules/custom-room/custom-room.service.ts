@@ -443,6 +443,15 @@ export class CustomRoomService implements OnModuleInit {
         await this.repo.touchSpectator(room._id, userId, now);
         return this.view(userId, room, lang);
       }
+      // Replay #6 (GDD 2026-11-05): Drift Club rooms are never watched
+      if (!isTimed(room.mode)) {
+        fail(
+          409,
+          ROOM_ERRORS.ROOM_NOT_SPECTATABLE,
+          'Drift Club rooms cannot be spectated',
+          { room_id: room.code },
+        );
+      }
       if (endingSoon(room, now)) {
         fail(409, ROOM_ERRORS.ROOM_ENDING, 'This room ends soon', {
           room_id: room.code,
@@ -1552,7 +1561,7 @@ function watcherIds(room: RoomRow): string[] {
  * spectators then either.
  */
 function watchable(room: RoomRow, now: Date): boolean {
-  return spectatable(room.state) && !endingSoon(room, now);
+  return spectatable(room.mode, room.state) && !endingSoon(room, now);
 }
 
 /**
