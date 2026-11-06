@@ -222,6 +222,26 @@ describe('FriendsService (M10 Friend System rules)', () => {
       expect(repo.createPending).not.toHaveBeenCalled();
     });
 
+    it.each([
+      [FriendReqStatus.ACCEPTED, THEM, 'ALREADY_FRIENDS', 'friends'],
+      [FriendReqStatus.PENDING, ME, 'REQUEST_PENDING', 'pending_out'],
+      [FriendReqStatus.REJECTED, ME, 'REQUEST_PENDING', 'pending_out'],
+    ])('a repeat request (%s) answers its code with the current relation (R10)', async (status, sender, code, relation) => {
+      repo.findBetween.mockResolvedValue([
+        { _id: REQ, senderId: sender, receiverId: sender === ME ? THEM : ME, status },
+      ]);
+      const err = await svc.send(ME, THEM_PID).catch((e) => e);
+      expect(err.getStatus()).toBe(409);
+      expect(err.getResponse()).toMatchObject({ code, relation });
+      expect(repo.createPending).not.toHaveBeenCalled();
+    });
+
+    it('a double tap that races past the check is refused by the unique index (REQUEST_PENDING)', async () => {
+      repo.createPending.mockRejectedValue({ code: 11000 });
+      const err = await svc.send(ME, THEM_PID).catch((e) => e);
+      expect(err.getResponse()).toMatchObject({ code: 'REQUEST_PENDING', relation: 'pending_out' });
+    });
+
     it('49 outgoing still sends (the 51st is the one refused)', async () => {
       repo.countOutgoing.mockResolvedValue(MAX_PENDING_OUT - 1);
       await expect(svc.send(ME, THEM_PID)).resolves.toBeDefined();
