@@ -49,7 +49,7 @@ Mini-Card (SOC-01), own profile (SOC-02), other profile (SOC-03) and Fortune (EC
 - `car` = the car selected in the Garage (Player Profile #7, 2026-10-24: the car the Captain races with).
 - No Creator badge, no stats, no BP tier on the profile.
 
-**Profile unavailable (SOC-04):** an unknown, malformed (not 10 digits), suspended or deleted id → **404** `{ "code": "PROFILE_UNAVAILABLE", "message": "Profile unavailable · This profile can't be shown to you." }`. Player blocking arrives with M10 and will use the same response.
+**Profile unavailable (SOC-04):** an unknown, malformed (not 10 digits), suspended or deleted id → **404** `{ "code": "PROFILE_UNAVAILABLE", "message": "Profile unavailable · This profile can't be shown to you." }`. A Captain who blocked you (M10) gets the same response, on the profile and on their Match History (§3).
 
 ## 2. `GET /profile/:playerId/stats?mode=duel|elimination&season=<id>|all`
 
@@ -75,9 +75,16 @@ Public, read-only Statistics (any Captain may open another Captain's stats). Ran
 - `high_score` = best match drift points (wins and losses); `longest_drift_s` = longest single drift, one decimal.
 - Any other query field → 400 (the client never sends stats).
 
-## 3. `GET /profile/history?mode=duel|elimination|club&source=matchmaking|custom`
+## 3. Match History
 
-**Owner only**: always the caller's own history; there is no player id parameter (sending one → 400). Last **50** matches (Drift Club: 50 sessions), newest first. Default `source` = `matchmaking`.
+Two routes return the same response:
+
+- `GET /profile/history?mode=duel|elimination|club&source=matchmaking|custom` returns the caller's own history, opened from the own profile. There is no player id query parameter (sending `playerId` returns 400).
+- **`GET /profile/:playerId/history?mode=…&source=…`** (PC2, Stats & History #7, GDD 2026-11-06) returns any Captain's history, read-only, opened from that Captain's profile (menu: Profile · Statistics · Match History). It has the same tabs, source filter and 7 columns, **including RXP and RC**. Your own Player ID also works and returns your own rows.
+  - **404 `PROFILE_UNAVAILABLE`** (same body as §1, SOC-04) when the id is unknown, malformed, suspended or deleted, or **that Captain blocked you**.
+  - An unknown `mode` or any other query field returns 400.
+
+Both return the last **50** matches (Drift Club: 50 sessions), newest first. Default `source` = `matchmaking`.
 
 ```json
 { "data": { "mode": "elimination", "source": "matchmaking", "rows": [
@@ -92,12 +99,13 @@ Public, read-only Statistics (any Captain may open another Captain's stats). Ran
 - `last_place` → dark-red row. `rxp` / `rc` `null` → "—". `started_at` is UTC; show it in device time.
 - `source=custom`: every row is `friendly: true` with `rxp`/`rc` null → one muted FRIENDLY tag.
 - Drift Club: one row per club match = session; points and RC add up, longest drift / peak speed are the session best, no RXP.
+- **Replays stay owner-only:** `GET /replays/:matchId` returns 404 `REPLAY_NOT_FOUND` for a match you didn't play. Don't show the Replay button on another Captain's rows.
 
 ## 4. Legacy routes (deprecated, still served)
 
 - `GET /inventory/profile/:playerId` — unchanged; replaced by `GET /profile/:playerId`.
 - `GET /match-player-data/user-stats` — now the same calculator and the same ranked-only rows as §2 (it used to count Custom Rooms too). `season` is ignored (All-Time).
-- `GET /match-player-data/user` — **another player's `playerId` now returns 403 `HISTORY_OWNER_ONLY`** (Match History is owner-only, rule #7). Your own id or none works as before.
+- `GET /match-player-data/user` — **another player's `playerId` returns 403 `HISTORY_OWNER_ONLY`**. Your own id or none works as before. For another Captain's history, use `GET /profile/:playerId/history` (§3).
 - `user.service` single profile card (friend sockets) now uses the same builder as the batch cards (same fields).
 
 ## 5. Username change with a Rename Card (STO-27)
@@ -125,11 +133,11 @@ On success the old name goes to `user_name_history` (reserved to this player; th
 
 ## Unity checklist
 
-- [ ] Profile service on `SxBackend`: `GET /profile/:playerId`, `/profile/:playerId/stats`, `/profile/history`; 404 `PROFILE_UNAVAILABLE` → SOC-04.
+- [ ] Profile service on `SxBackend`: `GET /profile/:playerId`, `/profile/:playerId/stats`, `/profile/history`, `/profile/:playerId/history`; 404 `PROFILE_UNAVAILABLE` → SOC-04.
 - [ ] Mini-Card, own/other profile, Fortune chip and ECO-03c read only this model; RC/RG chips only when `is_self`.
 - [ ] Own profile: **Aa** badge = `rename_cards`; no Aa, pencil or copy on another Captain's profile.
 - [ ] Statistics season dropdown from `/config/client` `seasons.list` (ids ≤ `current_season_id`) + All-Time.
-- [ ] Match History only from the own profile; no Match History entry on another profile.
+- [ ] Match History on another Captain's profile (PC2): add the Match History entry and read `GET /profile/:playerId/history` with the same tabs, source filter and columns as your own. Read-only: no Replay button on those rows. 404 `PROFILE_UNAVAILABLE` → SOC-04.
 - [ ] Stop calling `/match-player-data/user` with another player's id.
 - [ ] Aa opens STO-27; Use 1 Rename Card calls `POST /profile/rename`; map the codes above to the rule line; on success apply `data` like the profile update (lobby name, session, Vivox) and reload the profile.
 - [ ] Stop sending `firstName` on `PATCH /user/update`.

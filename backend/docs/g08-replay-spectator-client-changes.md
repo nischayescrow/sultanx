@@ -66,12 +66,12 @@ Errors (`code`): `NOT_FRIEND` 403, `ROOM_NOT_LIVE` 409, `SPECTATORS_FULL` 409 (+
 - **Modes at launch:** Drift Duel and Elimination, Auto and Custom Room.
 - **Refused** with 409 `REPLAY_NOT_AVAILABLE` and `reason`:
   - `mode`: Training or Drift Club;
-  - `left`: quit or disconnected;
   - `held`;
   - `not_counted`: voided;
   - `not_ready`: not settled yet.
 - A match that is not yours: 404 `REPLAY_NOT_FOUND`.
-- `state: "gone"` (SOC-08c): the match left your last 50 of that mode and source, or its telemetry expired (30-day TTL).
+- A match you quit or disconnected from **has** a replay, up to where you left (GDD 2026-11-05).
+- `state: "gone"` (SOC-08c): the match ended more than 30 days ago, or it left your last 50 of that mode and source, whichever comes first.
 
 ```json
 { "match_id": "string", "mode": "string", "friendly": "boolean", "started_at": "number|null", "tick_hz": "number",
@@ -93,10 +93,26 @@ Errors (`code`): `NOT_FRIEND` 403, `ROOM_NOT_LIVE` 409, `SPECTATORS_FULL` 409 (+
 - **Bots** have no telemetry of their own. `observed` holds the other clients' views (px / pz / yaw) when they sent any, otherwise it is `null` and the bot is hidden. The client sends each AI car's view about 4 times a second in the telemetry batch's `observed[]` (bot slots only; the anti-cheat cross-check skips slots without telemetry).
 - `drift_pts` and `position` come from the caller's settled standings (`settlement.result.standings`), so bots carry the same server points and place as on the result screen; `null` only when the match has no standings yet.
 
+### Replay fidelity channels (2026-11-06)
+- `track` also carries `vx`, `vy`, `vz` (cm/s), `thr`, `brk` (0–100), `str` (−100…100) and `hb` (0/1) per tick — the values the race already uploads. The viewer uses them to steer / spin the wheels, light the brakes and lean the body. A gap between batches holds the last sample (like the other channels).
+- Payload: 14 int arrays per car (about 150–200 KB of JSON for a 2-minute Duel, fetched once per WATCH REPLAY).
+
+### GDD sync 2026-11-05 (Replay #2, #3, #6)
+- **Left / quit matches have a replay** (up to where the player left): `REPLAY_NOT_AVAILABLE` no longer has `reason: left`; reasons are `mode`, `held`, `not_counted`, `not_ready`.
+- **30-day window** (Replay #2): `state: gone` also when the match ended (or started, when the end is unknown) more than 30 days ago, whichever of 30 days / last 50 ends first. SOC-08c copy: "Replays are kept for 30 days."
+- **Custom Room results included** (Replay #3): nothing changes on the server (custom matches were already in the last-50 source `custom`); PST-13 shows WATCH REPLAY.
+- **Drift Club rooms cannot be spectated** (Replay #6): `POST /custom-rooms/:id/spectate` → **409 `ROOM_NOT_SPECTATABLE`** for a Drift Club room; `GET /custom-rooms/friends` never returns `action: spectate` for one (a public club room still gives `join` until its last 5 min).
+
 ## Unity checklist
 
 - [ ] SOC-09 friend rows: JOIN for `action: join`, SPECTATE for `action: spectate`; SOC-19b when full.
 - [ ] Spectate join: `POST …/spectate`, then join `fusion_session` without spawning a car and without a ticket. Poll the room every 10 s. On `custom-room:spectate:ended` or `custom-room:closed`, leave the session.
 - [ ] HUD-24 / 24b: picker / follow / ◀ ▶ / WATCHING / auto-switch; voice muted; Emoji button hidden; "N of 5 spectators".
 - [ ] ROOM-06 spectator row from `spectators.count / cap`.
-- [ ] PST-21 WATCH REPLAY on Duel / Elimination results (not Training, left, held, not-counted) → SOC-08 from `GET /replays/:matchId`; SOC-08c on `state: gone`.
+- [ ] PST-21 / PST-13 WATCH REPLAY on Duel / Elimination results, Auto and Custom Room. Show it on quit or disconnected matches too; hide it for Training, Drift Club, held and not-counted. It opens SOC-08 from `GET /replays/:matchId`.
+- [ ] SOC-08c on `state: gone` with the copy "Replays are kept for 30 days."
+- [ ] Handle `REPLAY_NOT_AVAILABLE` reasons `mode`, `held`, `not_counted` and `not_ready`; `left` no longer comes.
+- [ ] Replay car rig: drive the wheels, brake lights and body lean from `vx/vy/vz`, `thr`, `brk`, `str` and `hb` (one value per tick, like `px`). Show a loader, since the response can be several hundred KB.
+- [ ] A quitter's track ends early: hide their car after its last tick, while the others keep driving.
+- [ ] Drift Club rooms: never show SPECTATE. On 409 `ROOM_NOT_SPECTATABLE` from `POST …/spectate`, show a refusal message (copy to be confirmed with design).
+- [ ] Match History rows of another Captain (PC2, `GET /profile/:playerId/history`): no Replay button, because replays are owner-only.
