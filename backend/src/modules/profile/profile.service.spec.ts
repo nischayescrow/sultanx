@@ -342,6 +342,47 @@ describe('ProfileService (M09 read model)', () => {
     });
   });
 
+  it("another Captain's history: read-only by Player ID, same rows (Stats & History #7)", async () => {
+    matches.findProfileRows.mockResolvedValue([]);
+    const { data } = await service.getPlayerHistory(
+      SELF,
+      '3170582941',
+      'duel',
+      'matchmaking',
+    );
+    expect(data).toEqual({ mode: 'duel', source: 'matchmaking', rows: [] });
+    expect(matches.findProfileRows).toHaveBeenCalledWith(OTHER, 'mode1', {
+      rooms: 'matchmaking',
+      limit: 50,
+    });
+    expect(blocks.isBlockedBy).toHaveBeenCalledWith(SELF, OTHER);
+  });
+
+  it("another Captain's history: unknown, suspended or blocking Captain is unavailable", async () => {
+    for (const pid of ['9999999999', '1111111111']) {
+      await expect(
+        service.getPlayerHistory(SELF, pid, 'duel'),
+      ).rejects.toBeInstanceOf(NotFoundException);
+    }
+    blocks.isBlockedBy.mockResolvedValue(true);
+    await expect(
+      service.getPlayerHistory(SELF, '3170582941', 'club'),
+    ).rejects.toMatchObject({
+      response: expect.objectContaining({ code: PROFILE_UNAVAILABLE }),
+    });
+    expect(matches.findProfileRows).not.toHaveBeenCalled();
+  });
+
+  it('own history by Player ID skips the block check', async () => {
+    matches.findProfileRows.mockResolvedValue([]);
+    await service.getPlayerHistory(SELF, '4829105736', 'elimination');
+    expect(blocks.isBlockedBy).not.toHaveBeenCalled();
+    expect(matches.findProfileRows).toHaveBeenCalledWith(SELF, 'mode1', {
+      rooms: 'matchmaking',
+      limit: 50,
+    });
+  });
+
   it('assertOwnHistory refuses another player', () => {
     expect(() => service.assertOwnHistory(SELF, OTHER)).toThrow(
       ForbiddenException,
