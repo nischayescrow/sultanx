@@ -20,7 +20,8 @@ Mini-Card (SOC-01), own profile (SOC-02), other profile (SOC-03) and Fortune (EC
   "balances": { "rc": "number", "rg": "number" },
   "rename_cards": "number|null",
   "car": { "car_id": "number|null", "skin_id": "number|null" },
-  "live_status": "number"
+  "live_status": "number",
+  "relation": "string|null"
 } }
 ```
 
@@ -36,7 +37,8 @@ Mini-Card (SOC-01), own profile (SOC-02), other profile (SOC-03) and Fortune (EC
   "balances": { "rc": 2450, "rg": 160 },
   "rename_cards": 1,
   "car": { "car_id": 5, "skin_id": 9 },
-  "live_status": 1
+  "live_status": 1,
+  "relation": null
 } }
 ```
 
@@ -47,6 +49,7 @@ Mini-Card (SOC-01), own profile (SOC-02), other profile (SOC-03) and Fortune (EC
 - **`balances` is `null` on another Captain's profile** (owner-only RC/RG).
 - **`rename_cards`** (Handoff_Profile_Card_Shell_2026-10-26, the gold badge on the SOC-02a **Aa** icon) = Rename Cards held: the free card every account starts with (Authentication #17) + every Rename Card (`RNC-*`) granted or owed (Player Level 12, prizes, support) − renames made (old Usernames in the name history), never below 0. **`null` on another Captain's profile.** The rename itself and the inventory item are M21; until then the count is read from those records.
 - `car` = the car selected in the Garage (Player Profile #7, 2026-10-24: the car the Captain races with).
+- **`relation`** (PC2, Friend R10, 2026-11-06) = your relation to this Captain, for the SOC-01 Mini-Card Add friend button: `none` → Add friend · `pending_out` → Pending · `pending_in` → Accept / Reject · `friends` → Friends · `blocked` → you blocked them. **`null` on your own profile** (no button). These are the same values as `relation` in M10 search and Recent Players. A Captain who blocked you never gets here (404, below).
 - No Creator badge, no stats, no BP tier on the profile.
 
 **Profile unavailable (SOC-04):** an unknown, malformed (not 10 digits), suspended or deleted id → **404** `{ "code": "PROFILE_UNAVAILABLE", "message": "Profile unavailable · This profile can't be shown to you." }`. A Captain who blocked you (M10) gets the same response, on the profile and on their Match History (§3).
@@ -136,6 +139,7 @@ On success the old name goes to `user_name_history` (reserved to this player; th
 - [ ] Profile service on `SxBackend`: `GET /profile/:playerId`, `/profile/:playerId/stats`, `/profile/history`, `/profile/:playerId/history`; 404 `PROFILE_UNAVAILABLE` → SOC-04.
 - [ ] Mini-Card, own/other profile, Fortune chip and ECO-03c read only this model; RC/RG chips only when `is_self`.
 - [ ] Own profile: **Aa** badge = `rename_cards`; no Aa, pencil or copy on another Captain's profile.
+- [ ] Mini-Card / other profile: Add friend button state from `relation` (hide it when `null`). After a send, accept, remove or block, refetch the profile or use the 409 body's `relation` (M10 §6).
 - [ ] Statistics season dropdown from `/config/client` `seasons.list` (ids ≤ `current_season_id`) + All-Time.
 - [ ] Match History on another Captain's profile (PC2): add the Match History entry and read `GET /profile/:playerId/history` with the same tabs, source filter and columns as your own. Read-only: no Replay button on those rows. 404 `PROFILE_UNAVAILABLE` → SOC-04.
 - [ ] Stop calling `/match-player-data/user` with another player's id.
