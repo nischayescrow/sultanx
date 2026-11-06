@@ -487,6 +487,20 @@ describe('M09 Profile read model (e2e)', () => {
       other,
       `/profile/history?mode=elimination&playerId=${me.playerId}`,
     ).expect(400);
+
+    // Stats & History #7 (2026-11-06): any Captain reads another Captain's history, read-only, same rows
+    const mine = await get(
+      other,
+      `/profile/${me.playerId}/history?mode=elimination`,
+    ).expect(200);
+    expect(mine.body.data.rows).toEqual(mm.body.data.rows);
+    const mineCr = await get(
+      other,
+      `/profile/${me.playerId}/history?mode=elimination&source=custom`,
+    ).expect(200);
+    expect(mineCr.body.data.rows).toEqual(cr.body.data.rows);
+    await get(other, '/profile/9999999999/history?mode=duel').expect(404);
+    await get(other, `/profile/${me.playerId}/history?mode=race`).expect(400);
   });
 
   it('Match History keeps the last 50', async () => {

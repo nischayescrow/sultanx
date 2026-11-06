@@ -43,7 +43,7 @@ import { PlayerBlockService } from '../player-block/player-block.service';
 /** SOC-04: unknown, malformed, suspended or deleted ids all read 'Profile unavailable'. */
 export const PROFILE_UNAVAILABLE = 'PROFILE_UNAVAILABLE';
 
-/** Match History is owner-only (Stats & History rule #7). */
+/** The deprecated legacy history route stays owner-only; others read `/profile/:playerId/history`. */
 export const HISTORY_OWNER_ONLY = 'HISTORY_OWNER_ONLY';
 
 /** Rename Card item ids (Categories #20, Utility `RNC`). */
@@ -344,7 +344,29 @@ export class ProfileService {
     };
   }
 
-  /** Legacy routes that took another player's id for history now refuse it (rule #7). */
+  /**
+   * `GET /profile/:playerId/history`: any Captain's last 50 matches, read-only
+   * (Stats & History #7: owner from the own profile, any other Captain from
+   * that Captain's profile). Same rows as the owner's; a Captain who blocked
+   * the viewer reads 'Profile unavailable' (Profile #13).
+   */
+  async getPlayerHistory(
+    viewerId: string,
+    playerId: string,
+    mode: ProfileHistoryMode,
+    source: 'matchmaking' | 'custom' = 'matchmaking',
+  ): Promise<{ data: ProfileHistoryView }> {
+    const userId = await this.resolvePlayer(playerId);
+    if (
+      userId !== viewerId &&
+      (await this.blocks.isBlockedBy(viewerId, userId))
+    ) {
+      throw this.unavailable();
+    }
+    return this.getHistory(userId, mode, source);
+  }
+
+  /** Legacy routes that took another player's id for history refuse it (deprecated; use `/profile/:playerId/history`). */
   assertOwnHistory(viewerId: string, targetUserId: string): void {
     if (viewerId !== targetUserId) {
       throw new ForbiddenException({

@@ -47,6 +47,23 @@ export class ProfileController {
     return this.profiles.getProfile(req.user, playerId);
   }
 
+  /** Another Captain's Match History, read-only (Stats & History #7, SOC-03g–i): last 50 of one mode and source. */
+  @Get(':playerId/history')
+  @HttpCode(HttpStatus.OK)
+  playerHistory(
+    @Req() req: FastifyRequest,
+    @Param('playerId') playerId: string,
+    @Query() query: ProfileHistoryQueryDto,
+  ) {
+    if (!req.user) throw new UnauthorizedException();
+    return this.profiles.getPlayerHistory(
+      req.user,
+      playerId,
+      query.mode,
+      query.source,
+    );
+  }
+
   /** Public, read-only Statistics of one ranked mode, a season or All-Time. */
   @Get(':playerId/stats')
   @HttpCode(HttpStatus.OK)

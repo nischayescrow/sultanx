@@ -16,7 +16,7 @@ export class ProfileStatsQueryDto {
   season?: string;
 }
 
-/** `GET /profile/history` query (own history only). */
+/** `GET /profile/history` (own) and `GET /profile/:playerId/history` (any Captain, read-only) query. */
 export class ProfileHistoryQueryDto {
   @IsIn(['duel', 'elimination', 'club'])
   mode: 'duel' | 'elimination' | 'club';
