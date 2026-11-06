@@ -10,6 +10,7 @@ import {
   decodeScreenshot,
   NOT_AN_APPEAL,
   SupportService,
+  TICKET_OPEN,
   TICKET_RESOLVED,
 } from './support.service';
 import {
@@ -100,6 +101,7 @@ describe('SupportService', () => {
     saveAttachment: jest.fn(),
     findByNo: jest.fn(),
     findOwned: jest.fn(),
+    latestSuspendedReport: jest.fn(),
     listOwned: jest.fn(),
     list: jest.fn(),
     kpis: jest.fn(),
@@ -110,6 +112,7 @@ describe('SupportService', () => {
   const suspensions = {
     fromToken: jest.fn(),
     view: jest.fn(),
+    supportStatus: jest.fn(),
     claimAppeal: jest.fn(),
     byId: jest.fn(),
     lift: jest.fn(),
@@ -158,6 +161,7 @@ describe('SupportService', () => {
     });
     suspensions.view.mockResolvedValue({ case_no: 'SX-BAN-30001' });
     suspensions.byId.mockResolvedValue({ ...suspension });
+    repo.latestSuspendedReport.mockResolvedValue(null);
   });
 
   describe('create (SET-16c, SET-18)', () => {
@@ -291,6 +295,38 @@ describe('SupportService', () => {
         sla: TicketSla.STANDARD,
         suspensionId: suspension._id,
       });
+    });
+
+    it('one open APP-12 ticket at a time; a new one once it is resolved (rule 18)', async () => {
+      repo.latestSuspendedReport.mockResolvedValueOnce({
+        ticketNo: 'SX-10000',
+        status: TicketStatus.IN_REVIEW,
+      });
+      expect(
+        await codeOf(
+          svc.reportSuspended('token', { description: 'again', device: DEVICE }),
+        ),
+      ).toBe(TICKET_OPEN);
+      expect(repo.createTicket).not.toHaveBeenCalled();
+      expect(repo.latestSuspendedReport).toHaveBeenCalledWith(suspension._id);
+
+      repo.latestSuspendedReport.mockResolvedValueOnce({
+        ticketNo: 'SX-10000',
+        status: TicketStatus.RESOLVED,
+      });
+      await svc.reportSuspended('token', { description: 'new evidence', device: DEVICE });
+      expect(repo.createTicket).toHaveBeenCalledTimes(1);
+    });
+
+    it('GET /support/suspension carries the status feed (rule 19)', async () => {
+      const status = { appeal: null, ticket: null, can_report: true };
+      suspensions.supportStatus.mockResolvedValue(status);
+      repo.listOwned.mockResolvedValue([]);
+      const res = await svc.suspendedState('token');
+      expect(res.data.support_status).toBe(status);
+      expect(suspensions.supportStatus).toHaveBeenCalledWith(
+        expect.objectContaining({ caseNo: 'SX-BAN-30001' }),
+      );
     });
   });
 

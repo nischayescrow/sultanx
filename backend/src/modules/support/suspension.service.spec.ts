@@ -10,8 +10,15 @@ import {
   SUPPORT_TOKEN_INVALID,
   SUPPORT_TOKEN_TTL_S,
   SuspensionService,
+  statusLine,
 } from './suspension.service';
-import { SuspensionStatus } from './types/support.types';
+import {
+  AppealDecision,
+  SupportLineState,
+  SuspensionStatus,
+  TicketAuthor,
+  TicketStatus,
+} from './types/support.types';
 
 /** ADM-18b Suspend and the APP-12 sign-in gate (Customer Support rules 11–15). */
 const STAFF = '507f1f77bcf86cd799439001';
@@ -54,12 +61,17 @@ describe('SuspensionService', () => {
     due: jest.fn(),
     deleteById: jest.fn(),
   };
-  const tickets = { nextNumber: jest.fn(), findAppealOf: jest.fn() };
+  const tickets = {
+    nextNumber: jest.fn(),
+    findAppealOf: jest.fn(),
+    latestSuspendedReport: jest.fn(),
+  };
   const users = {
     updateById: jest.fn(),
     findUserByPlayerId: jest.fn(),
     findPlayerByPlayerId: jest.fn(),
     findBlockState: jest.fn(),
+    blockForSuspension: jest.fn(),
   };
   const auth = { revokeSession: jest.fn() };
   const reports = { openCase: jest.fn(), closeAsSuspended: jest.fn() };
@@ -214,9 +226,195 @@ describe('SuspensionService', () => {
     });
   });
 
+  describe('banPlayer (Users → Block, rule 17)', () => {
+    const PLAYER_ID = '8355720697';
+    beforeEach(() => {
+      users.findPlayerByPlayerId.mockResolvedValue({
+        _id: new Types.ObjectId(CAPTAIN),
+      });
+      users.blockForSuspension.mockResolvedValue(true);
+    });
+
+    it('a ban is a case with no end date and its reason; the account is blocked, the session ended', async () => {
+      const res = await svc.banPlayer(PLAYER_ID, STAFF, {
+        reason: ReportReason.HARASSMENT,
+        note: ' block from Users ',
+      });
+      expect(repo.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          caseNo: 'SX-BAN-30001',
+          userId: CAPTAIN,
+          reason: ReportReason.HARASSMENT,
+          caseId: null,
+          endsAt: null,
+          durationDays: null,
+          createdBy: STAFF,
+          note: 'block from Users',
+        }),
+      );
+      expect(users.blockForSuspension).toHaveBeenCalledWith(CAPTAIN);
+      expect(auth.revokeSession).toHaveBeenCalledWith(CAPTAIN);
+      expect(res.data).toMatchObject({
+        ends_at: null,
+        duration_days: null,
+        can_appeal: true,
+      });
+    });
+
+    it('gives an older block without a case its case', async () => {
+      users.findBlockState.mockResolvedValue({
+        accStatus: UserAccStatus.BLOCKED,
+        bannedAt: new Date('2026-10-01T00:00:00Z'),
+      });
+      await svc.banPlayer(PLAYER_ID, STAFF, { reason: ReportReason.CHEATING });
+      expect(repo.create).toHaveBeenCalledTimes(1);
+      expect(users.blockForSuspension).toHaveBeenCalledWith(CAPTAIN);
+    });
+
+    it('refuses a Captain who is already suspended, an account being deleted, and a staff / unknown id', async () => {
+      repo.active.mockResolvedValueOnce(suspension());
+      expect(
+        await codeOf(
+          svc.banPlayer(PLAYER_ID, STAFF, { reason: ReportReason.CHEATING }),
+        ),
+      ).toBe(ALREADY_SUSPENDED);
+      deletes.findOpenByUserId.mockResolvedValueOnce({
+        status: DeleteAccReqStatus.DELETING,
+      });
+      expect(
+        await codeOf(
+          svc.banPlayer(PLAYER_ID, STAFF, { reason: ReportReason.CHEATING }),
+        ),
+      ).toBe(ACCOUNT_NOT_ACTIVE);
+      users.findPlayerByPlayerId.mockResolvedValueOnce(null);
+      expect(
+        await codeOf(
+          svc.banPlayer(PLAYER_ID, STAFF, { reason: ReportReason.CHEATING }),
+        ),
+      ).toBe('PLAYER_NOT_FOUND');
+      expect(
+        await codeOf(
+          svc.banPlayer('abc', STAFF, { reason: ReportReason.CHEATING }),
+        ),
+      ).toBe('PLAYER_NOT_FOUND');
+      expect(repo.create).not.toHaveBeenCalled();
+      expect(users.blockForSuspension).not.toHaveBeenCalled();
+    });
+
+    it('account write fails → the case is removed again', async () => {
+      users.blockForSuspension.mockRejectedValueOnce(new Error('users down'));
+      await expect(
+        svc.banPlayer(PLAYER_ID, STAFF, { reason: ReportReason.CHEATING }),
+      ).rejects.toThrow('users down');
+      expect(repo.deleteById).toHaveBeenCalledTimes(1);
+      expect(users.updateById).not.toHaveBeenCalled();
+      expect(auth.revokeSession).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('supportStatus (APP-12 status line, rules 18–19)', () => {
+    const at = (min: number) => new Date(NOW.getTime() + min * 60000);
+    const ticket = (over: Record<string, unknown> = {}) => ({
+      _id: new Types.ObjectId(),
+      ticketNo: 'SX-10001',
+      status: TicketStatus.OPEN,
+      decision: null,
+      createdAt: at(1),
+      messages: [{ from: TicketAuthor.PLAYER, text: 'please check', at: at(1) }],
+      ...over,
+    });
+    const reply = (text: string, min: number) => ({
+      from: TicketAuthor.SUPPORT,
+      text,
+      at: at(min),
+    });
+
+    it('nothing sent yet: no lines, Report a problem open', async () => {
+      tickets.latestSuspendedReport.mockResolvedValue(null);
+      expect(await svc.supportStatus(suspension() as never)).toEqual({
+        appeal: null,
+        ticket: null,
+        can_report: true,
+      });
+    });
+
+    it('Sent, then In review: one open ticket blocks a second (rule 18)', async () => {
+      tickets.latestSuspendedReport.mockResolvedValueOnce(ticket());
+      expect(await svc.supportStatus(suspension() as never)).toMatchObject({
+        ticket: { ticket_no: 'SX-10001', state: SupportLineState.SENT, reply: null },
+        can_report: false,
+      });
+      tickets.latestSuspendedReport.mockResolvedValueOnce(
+        ticket({ status: TicketStatus.IN_REVIEW }),
+      );
+      expect(
+        (await svc.supportStatus(suspension() as never)).ticket?.state,
+      ).toBe(SupportLineState.IN_REVIEW);
+    });
+
+    it('Reply + text from the latest Support message; resolved lets a new ticket in', async () => {
+      tickets.latestSuspendedReport.mockResolvedValue(
+        ticket({
+          status: TicketStatus.RESOLVED,
+          messages: [
+            { from: TicketAuthor.PLAYER, text: 'please check', at: at(1) },
+            reply('Looking into it.', 5),
+            reply('We checked: the suspension stays.', 9),
+          ],
+        }),
+      );
+      const res = await svc.supportStatus(suspension() as never);
+      expect(res.ticket).toEqual({
+        ticket_no: 'SX-10001',
+        state: SupportLineState.REPLY,
+        reply: 'We checked: the suspension stays.',
+        at: at(9).toISOString(),
+      });
+      expect(res.can_report).toBe(true);
+    });
+
+    it('the appeal line: Sent, Upheld, Reversed', async () => {
+      const used = suspension({ appealTicketId: new Types.ObjectId() });
+      tickets.latestSuspendedReport.mockResolvedValue(null);
+      tickets.findAppealOf.mockResolvedValueOnce(
+        ticket({ ticketNo: 'SX-BAN-30001' }),
+      );
+      expect((await svc.supportStatus(used as never)).appeal?.state).toBe(
+        SupportLineState.SENT,
+      );
+      tickets.findAppealOf.mockResolvedValueOnce(
+        ticket({
+          ticketNo: 'SX-BAN-30001',
+          status: TicketStatus.RESOLVED,
+          decision: AppealDecision.UPHOLD,
+          messages: [reply('The decision stands.', 20)],
+        }),
+      );
+      expect((await svc.supportStatus(used as never)).appeal).toMatchObject({
+        state: SupportLineState.UPHELD,
+        reply: 'The decision stands.',
+      });
+      expect(
+        statusLine(
+          ticket({ decision: AppealDecision.REVERSE, messages: [] }) as never,
+        ).state,
+      ).toBe(SupportLineState.REVERSED);
+    });
+  });
+
   describe('signInRefusal (APP-12)', () => {
     it('is null for an account blocked for another reason (deletion)', async () => {
       expect(await svc.signInRefusal(CAPTAIN)).toBeNull();
+    });
+
+    it('carries the status feed with the APP-12 data', async () => {
+      repo.active.mockResolvedValue(suspension({ endsAt: null, durationDays: null }));
+      tickets.latestSuspendedReport.mockResolvedValue(null);
+      const res = await svc.signInRefusal(CAPTAIN);
+      expect(res).toMatchObject({
+        suspension: { ends_at: null, duration_days: null },
+        support_status: { appeal: null, ticket: null, can_report: true },
+      });
     });
 
     it('returns reason, length, case and a support token while suspended', async () => {

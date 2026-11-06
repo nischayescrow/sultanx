@@ -399,6 +399,26 @@ export class UserRepository {
       .lean();
   }
 
+  /**
+   * Customer Support rule 17: a ban is a suspension case. Blocks the account
+   * and clears the legacy admin ban marker (`bannedAt`), so a Reverse on the
+   * case's appeal reinstates it (rule 20). True when the account exists.
+   */
+  async blockForSuspension(userId: string): Promise<boolean> {
+    if (!isValidObjectId(userId)) return false;
+    const res = await this.userModel.updateOne(
+      { _id: userId },
+      {
+        $set: {
+          accStatus: UserAccStatus.BLOCKED,
+          liveStatus: UserLiveStatus.OFFLINE,
+          bannedAt: null,
+        },
+      },
+    );
+    return res.matchedCount === 1;
+  }
+
   /** First names of staff accounts by _id (support thread authors). */
   async findStaffNames(ids: string[]): Promise<Map<string, string>> {
     const valid = ids.filter((id) => isValidObjectId(id));

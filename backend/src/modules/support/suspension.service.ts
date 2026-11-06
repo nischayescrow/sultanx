@@ -24,16 +24,23 @@ import { PlayerReportService } from '../player-report/player-report.service';
 import { DeleteAccReqService } from '../delete-acc-req/delete-acc-req.service';
 import { DeleteAccReqStatus } from '../delete-acc-req/schema/delete-acc-req.schema';
 import { Suspension } from './schemas/suspension.schema';
+import { SupportTicket } from './schemas/support-ticket.schema';
 import { SuspensionRepository } from './repositories/suspension.repository';
 import {
   SupportRepository,
   isDuplicateKey,
 } from './repositories/support.repository';
-import { SuspendCaseDto } from './dto/support.dto';
+import { BanPlayerDto, SuspendCaseDto } from './dto/support.dto';
 import {
+  AppealDecision,
   StaffPlayerRef,
+  SupportLineState,
+  SupportStatusLine,
+  SuspendedSupportStatus,
   SuspensionStatus,
   SuspensionView,
+  TicketAuthor,
+  TicketStatus,
 } from './types/support.types';
 
 export const ACCOUNT_SUSPENDED = 'ACCOUNT_SUSPENDED';
@@ -52,10 +59,40 @@ export type SuspendedSignIn = {
   code: typeof ACCOUNT_SUSPENDED;
   suspension: SuspensionView;
   support_token: string;
+  /** Rules 18–19: the APP-12 status lines and whether Report a problem is open. */
+  support_status: SuspendedSupportStatus;
 };
 
 function tokenKey(token: string): string {
   return `support_token:${createHash('sha256').update(token).digest('hex')}`;
+}
+
+/**
+ * Rule 19: one APP-12 status line. A decision wins (Upheld / Reversed), then
+ * the latest Support reply (Reply + text), then the ticket state (Sent / In
+ * review).
+ */
+export function statusLine(t: MongoEntity<SupportTicket>): SupportStatusLine {
+  const reply =
+    [...(t.messages ?? [])]
+      .reverse()
+      .find((m) => m.from === TicketAuthor.SUPPORT) ?? null;
+  const state =
+    t.decision === AppealDecision.UPHOLD
+      ? SupportLineState.UPHELD
+      : t.decision === AppealDecision.REVERSE
+        ? SupportLineState.REVERSED
+        : reply
+          ? SupportLineState.REPLY
+          : t.status === TicketStatus.IN_REVIEW
+            ? SupportLineState.IN_REVIEW
+            : SupportLineState.SENT;
+  return {
+    ticket_no: t.ticketNo,
+    state,
+    reply: reply?.text ?? null,
+    at: (reply?.at ?? t.createdAt ?? new Date(0)).toISOString(),
+  };
 }
 
 /**
@@ -153,6 +190,87 @@ export class SuspensionService {
   }
 
   /**
+   * Users → Block (Customer Support rule 17): a ban is a suspension case with
+   * no end date and a reason category, so a banned Captain always gets APP-12
+   * with Appeal and Report a problem. It also gives an older block without a
+   * case its case. Refused while another suspension is active (one at a time)
+   * or the account is being deleted.
+   */
+  async banPlayer(
+    playerId: string,
+    staffId: string,
+    dto: BanPlayerDto,
+  ): Promise<{ data: SuspensionView }> {
+    const player = await this.playerOrThrow(playerId);
+    const userId = String(player._id);
+    if (await this.repo.active(userId)) throw this.alreadySuspended();
+    const del = await this.deletes.findOpenByUserId(userId);
+    if (del?.status === DeleteAccReqStatus.DELETING) {
+      throw new BadRequestException({
+        code: ACCOUNT_NOT_ACTIVE,
+        message: 'This account is being deleted.',
+      });
+    }
+
+    let row: MongoEntity<Suspension>;
+    try {
+      row = await this.repo.create({
+        caseNo: `SX-BAN-${await this.tickets.nextNumber('appeal')}`,
+        userId,
+        reason: dto.reason,
+        caseId: null,
+        startsAt: this.clock.now(),
+        endsAt: null,
+        durationDays: null,
+        createdBy: staffId,
+        note: dto.note?.trim() || null,
+      });
+    } catch (error) {
+      if (isDuplicateKey(error)) throw this.alreadySuspended();
+      throw error;
+    }
+
+    // The case first (its unique index settles two staff at once), then the
+    // account; a failed account write removes the case again.
+    try {
+      if (!(await this.users.blockForSuspension(userId))) {
+        throw new NotFoundException({
+          code: 'PLAYER_NOT_FOUND',
+          message: 'No player found.',
+        });
+      }
+    } catch (error) {
+      await this.undoSuspend(row, false);
+      throw error;
+    }
+    try {
+      await this.auth.revokeSession(userId);
+    } catch (error) {
+      this.logger.warn(`ban revokeSession ${userId}: ${String(error)}`);
+    }
+    return { data: await this.view(row) };
+  }
+
+  /**
+   * Rules 18–19: the APP-12 status lines (the appeal, the latest SET-18c
+   * ticket on this suspension) and whether a new ticket may be sent (none
+   * open).
+   */
+  async supportStatus(
+    row: MongoEntity<Suspension>,
+  ): Promise<SuspendedSupportStatus> {
+    const [appeal, ticket] = await Promise.all([
+      row.appealTicketId ? this.tickets.findAppealOf(row._id) : null,
+      this.tickets.latestSuspendedReport(row._id),
+    ]);
+    return {
+      appeal: appeal ? statusLine(appeal) : null,
+      ticket: ticket ? statusLine(ticket) : null,
+      can_report: !ticket || ticket.status === TicketStatus.RESOLVED,
+    };
+  }
+
+  /**
    * Sign-in on a non-active account: 'lifted' when a temporary suspension
    * just ran out (sign-in goes on), the APP-12 payload while suspended, or
    * null when the account is blocked for another reason (deletion).
@@ -165,10 +283,16 @@ export class SuspensionService {
     if (row.endsAt && row.endsAt.getTime() <= this.clock.now().getTime()) {
       return (await this.lift(row, SuspensionStatus.ENDED)) ? 'lifted' : null;
     }
+    const [suspension, supportStatus, token] = await Promise.all([
+      this.view(row),
+      this.supportStatus(row),
+      this.issueToken(userId),
+    ]);
     return {
       code: ACCOUNT_SUSPENDED,
-      suspension: await this.view(row),
-      support_token: await this.issueToken(userId),
+      suspension,
+      support_token: token,
+      support_status: supportStatus,
     };
   }
 
@@ -272,18 +396,7 @@ export class SuspensionService {
   async historyOfPlayer(playerId: string): Promise<{
     data: { player: StaffPlayerRef; suspensions: SuspensionView[] };
   }> {
-    const user = !/^\d{10}$/.test(playerId)
-      ? null
-      : await this.users.findPlayerByPlayerId(playerId, {
-          _id: 1,
-          firstName: 1,
-        });
-    if (!user?._id) {
-      throw new NotFoundException({
-        code: 'PLAYER_NOT_FOUND',
-        message: 'No player found.',
-      });
-    }
+    const user = await this.playerOrThrow(playerId);
     const rows = await this.repo.history(String(user._id), 50);
     return {
       data: {
@@ -313,6 +426,23 @@ export class SuspensionService {
         ? { ticket_no: appeal.ticketNo, status: appeal.status }
         : null,
     };
+  }
+
+  /** A player (any status, staff never) by their 10-digit public id. */
+  private async playerOrThrow(playerId: string) {
+    const user = !/^\d{10}$/.test(playerId)
+      ? null
+      : await this.users.findPlayerByPlayerId(playerId, {
+          _id: 1,
+          firstName: 1,
+        });
+    if (!user?._id) {
+      throw new NotFoundException({
+        code: 'PLAYER_NOT_FOUND',
+        message: 'No player found.',
+      });
+    }
+    return user;
   }
 
   private async issueToken(userId: string): Promise<string> {

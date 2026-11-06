@@ -21,6 +21,7 @@ import {
   AdminReplyDto,
   AdminTicketQueryDto,
   AppealDecisionDto,
+  BanPlayerDto,
   SuspendCaseDto,
 } from './dto/support.dto';
 import { AttachmentKind } from './types/support.types';
@@ -119,6 +120,21 @@ export class SupportAdminController {
     @Body() body: SuspendCaseDto,
   ) {
     return this.suspensions.suspendFromCase(caseId, this.uid(req), body);
+  }
+
+  /**
+   * Users → Block (Customer Support rule 17): a ban is a suspension case with
+   * no end date and a reason category; the Captain gets APP-12.
+   */
+  @AdminOnly(UserRole.SUPPORT)
+  @Post('players/:playerId/ban')
+  @HttpCode(HttpStatus.OK)
+  ban(
+    @Req() req: FastifyRequest,
+    @Param('playerId') playerId: string,
+    @Body() body: BanPlayerDto,
+  ) {
+    return this.suspensions.banPlayer(playerId, this.uid(req), body);
   }
 
   /** ADM-17b Moderation: a Captain's suspensions. */

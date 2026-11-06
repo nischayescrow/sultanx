@@ -17,6 +17,7 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { Language } from '@/modules/game-setting/schemas/game-setting.schema';
+import { ReportReason } from '@/modules/player-report/schemas/player-report.schema';
 import {
   AppealDecision,
   TicketCategory,
@@ -170,6 +171,20 @@ export class SuspendCaseDto {
   @Min(1)
   @Max(3650)
   duration_days?: number;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  note?: string;
+}
+
+/**
+ * Users → Block (Customer Support rule 17): a ban is a suspension case with no
+ * end date, and it needs a reason category (shown on APP-12).
+ */
+export class BanPlayerDto {
+  @IsEnum(ReportReason)
+  reason: ReportReason;
 
   @IsOptional()
   @IsString()

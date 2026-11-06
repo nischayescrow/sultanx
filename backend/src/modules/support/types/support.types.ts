@@ -112,6 +112,34 @@ export type SuspensionView = {
   appeal: { ticket_no: string; status: TicketStatus } | null;
 };
 
+/** Rule 19: the APP-12 status line states (Sent / In review / Reply + text / Upheld / Reversed). */
+export enum SupportLineState {
+  SENT = 'sent',
+  IN_REVIEW = 'in_review',
+  REPLY = 'reply',
+  UPHELD = 'upheld',
+  REVERSED = 'reversed',
+}
+
+/** One APP-12 status line: the appeal, or the latest Report a problem ticket. */
+export type SupportStatusLine = {
+  ticket_no: string;
+  state: SupportLineState;
+  /** The latest Support reply (Reply, Upheld, Reversed); null before one. */
+  reply: string | null;
+  /** ISO-8601 UTC of that reply, or of the ticket when there is none. */
+  at: string;
+};
+
+/** APP-12 status feed for a suspended Captain (rules 18–19). */
+export type SuspendedSupportStatus = {
+  appeal: SupportStatusLine | null;
+  /** The latest SET-18c ticket on this suspension. */
+  ticket: SupportStatusLine | null;
+  /** Rule 18: false while a SET-18c ticket on this suspension is still open. */
+  can_report: boolean;
+};
+
 export type StaffPlayerRef = {
   player_id: string | null;
   username: string | null;

@@ -8,7 +8,10 @@
  * - ADM-18b Suspend -> sign-in refused with the APP-12 data and a support
  *   token -> SET-18c report and SET-17 appeal (one per suspension) -> ADM-20
  *   Reverse reinstates the account;
- * - a temporary suspension that ran out is lifted at sign-in.
+ * - a temporary suspension that ran out is lifted at sign-in;
+ * - Customer Support rules 17–19: Users → Block is a suspension case with no
+ *   end date and a reason; one open APP-12 ticket at a time; the APP-12
+ *   status feed (Sent / Reply + text / Upheld).
  * Guests are `pc2_m13-*`; their tickets, attachments, suspensions and report
  * cases are removed afterwards.
  *
@@ -375,6 +378,12 @@ describe('M13 Support / suspensions / appeals (e2e)', () => {
         can_appeal: true,
         appeal: null,
       });
+      // Rule 19: the APP-12 status feed (nothing sent yet).
+      expect(res.body.support_status).toEqual({
+        appeal: null,
+        ticket: null,
+        can_report: true,
+      });
       token = res.body.support_token as string;
       expect(typeof token).toBe('string');
     });
@@ -399,6 +408,59 @@ describe('M13 Support / suspensions / appeals (e2e)', () => {
         category: 'bans_reports',
         source: 'report_suspended',
       });
+      const ticketNo = res.body.data.ticket_no as string;
+
+      // Rule 18: one open ticket at a time.
+      const second = await request(h.server)
+        .post('/support/suspension/tickets')
+        .set('x-support-token', token)
+        .send({ description: 'still waiting', device: DEVICE });
+      expect(second.status).toBe(409);
+      expect(second.body.code).toBe('TICKET_OPEN');
+
+      const sent = await request(h.server)
+        .get('/support/suspension')
+        .set('x-support-token', token);
+      expect(sent.body.data.support_status).toMatchObject({
+        appeal: null,
+        ticket: { ticket_no: ticketNo, state: 'sent', reply: null },
+        can_report: false,
+      });
+
+      // Rule 19: an in-review reply shows its text; still one open ticket.
+      const reply = await request(h.server)
+        .post(`/support/admin/tickets/${ticketNo}/reply`)
+        .set(as(support))
+        .send({ text: 'We are checking your case.', status: 'in_review' });
+      expect(reply.status).toBe(200);
+      const replied = await request(h.server)
+        .get('/support/suspension')
+        .set('x-support-token', token);
+      expect(replied.body.data.support_status).toMatchObject({
+        ticket: {
+          ticket_no: ticketNo,
+          state: 'reply',
+          reply: 'We are checking your case.',
+        },
+        can_report: false,
+      });
+
+      // Resolved: a new ticket is allowed again.
+      const done = await request(h.server)
+        .post(`/support/admin/tickets/${ticketNo}/reply`)
+        .set(as(support))
+        .send({ text: 'Please use the appeal.', status: 'resolved' });
+      expect(done.status).toBe(200);
+      const free = await request(h.server)
+        .get('/support/suspension')
+        .set('x-support-token', token);
+      expect(free.body.data.support_status.can_report).toBe(true);
+      const next = await request(h.server)
+        .post('/support/suspension/tickets')
+        .set('x-support-token', token)
+        .send({ description: 'one more detail', device: DEVICE });
+      expect(next.status).toBe(200);
+      expect(next.body.data.ticket_no).not.toBe(ticketNo);
     });
 
     it('SET-17 appeal once; the second is refused', async () => {
@@ -419,6 +481,14 @@ describe('M13 Support / suspensions / appeals (e2e)', () => {
       expect(res.body.data.suspension).toMatchObject({
         can_appeal: false,
         appeal: { ticket_no: caseNo, status: 'open' },
+      });
+      const feed = await request(h.server)
+        .get('/support/suspension')
+        .set('x-support-token', token);
+      expect(feed.body.data.support_status.appeal).toMatchObject({
+        ticket_no: caseNo,
+        state: 'sent',
+        reply: null,
       });
 
       const again = await request(h.server)
@@ -523,6 +593,103 @@ describe('M13 Support / suspensions / appeals (e2e)', () => {
           (s) => s.status,
         ),
       ).toEqual(['ended', 'reversed']);
+    });
+  });
+
+  describe('Users → Block is a permanent suspension case (rules 17, 19)', () => {
+    let caseNo: string;
+    let token: string;
+
+    it('needs Support, a reason category and a known Captain', async () => {
+      const notStaff = await request(h.server)
+        .post(`/support/admin/players/${player.playerId}/ban`)
+        .set(as(reporter))
+        .send({ reason: 'harassment' });
+      expect(notStaff.status).toBe(403);
+      const noReason = await request(h.server)
+        .post(`/support/admin/players/${player.playerId}/ban`)
+        .set(as(support))
+        .send({ note: 'no reason' });
+      expect(noReason.status).toBe(400);
+      const unknown = await request(h.server)
+        .post('/support/admin/players/0000000001/ban')
+        .set(as(support))
+        .send({ reason: 'harassment' });
+      expect(unknown.status).toBe(404);
+      expect(unknown.body.code).toBe('PLAYER_NOT_FOUND');
+    });
+
+    it('Block creates a case with no end date and blocks sign-in', async () => {
+      const res = await request(h.server)
+        .post(`/support/admin/players/${player.playerId}/ban`)
+        .set(as(support))
+        .send({ reason: 'harassment', note: 'm13 e2e ban' });
+      expect(res.status).toBe(200);
+      caseNo = res.body.data.case_no as string;
+      expect(caseNo).toMatch(/^SX-BAN-\d+$/);
+      expect(res.body.data).toMatchObject({
+        reason: 'harassment',
+        ends_at: null,
+        duration_days: null,
+        can_appeal: true,
+      });
+      const user = await h.connection
+        .collection('users')
+        .findOne({ _id: oid(player) });
+      expect(user?.accStatus).toBe(0); // BLOCKED
+      expect(user?.bannedAt ?? null).toBeNull();
+
+      const old = await request(h.server)
+        .get('/support/tickets')
+        .set(as(player));
+      expect(old.status).toBe(401);
+
+      const twice = await request(h.server)
+        .post(`/support/admin/players/${player.playerId}/ban`)
+        .set(as(support))
+        .send({ reason: 'cheating' });
+      expect(twice.status).toBe(409);
+      expect(twice.body.code).toBe('ALREADY_SUSPENDED');
+
+      const login = await guestLogin(player);
+      expect(login.status).toBe(400);
+      expect(login.body.code).toBe('ACCOUNT_SUSPENDED');
+      expect(login.body.suspension).toMatchObject({
+        case_no: caseNo,
+        reason: 'harassment',
+        ends_at: null,
+        can_appeal: true,
+      });
+      expect(login.body.support_status).toEqual({
+        appeal: null,
+        ticket: null,
+        can_report: true,
+      });
+      token = login.body.support_token as string;
+    });
+
+    it('Uphold keeps the ban and shows the decision with its reply on APP-12', async () => {
+      const appeal = await request(h.server)
+        .post('/support/suspension/appeal')
+        .set('x-support-token', token)
+        .send({ description: 'Please review my chat.', device: DEVICE });
+      expect(appeal.status).toBe(200);
+
+      const res = await request(h.server)
+        .post(`/support/admin/appeals/${caseNo}/decision`)
+        .set(as(support))
+        .send({ decision: 'uphold', text: 'The ban stays.' });
+      expect(res.status).toBe(200);
+
+      const login = await guestLogin(player);
+      expect(login.status).toBe(400);
+      expect(login.body.code).toBe('ACCOUNT_SUSPENDED');
+      expect(login.body.support_status.appeal).toMatchObject({
+        ticket_no: caseNo,
+        state: 'upheld',
+        reply: 'The ban stays.',
+      });
+      expect(login.body.suspension.can_appeal).toBe(false);
     });
   });
 });

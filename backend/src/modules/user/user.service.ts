@@ -495,6 +495,16 @@ export class UserService {
     return this.userRepo.findBlockState(userId);
   }
 
+  /**
+   * Rule 17 ban: BLOCKED + OFFLINE, legacy `bannedAt` cleared. The cached
+   * profile goes too, so the next sign-in reads BLOCKED and gets APP-12.
+   */
+  async blockForSuspension(userId: string): Promise<boolean> {
+    const blocked = await this.userRepo.blockForSuspension(userId);
+    if (blocked) await this.deleteUserCaches(userId);
+    return blocked;
+  }
+
   /** First names of staff accounts by _id. */
   findStaffNames(ids: string[]): Promise<Map<string, string>> {
     return this.userRepo.findStaffNames(ids);
