@@ -10,10 +10,7 @@
  * match ticket (zero progression). Random user ids; their rooms and matches
  * are deleted afterwards.
  */
-import {
-  ConflictException,
-  ServiceUnavailableException,
-} from '@nestjs/common';
+import { ConflictException, ServiceUnavailableException } from '@nestjs/common';
 import { LOBBY_DEFAULTS } from '../src/modules/config/keys/lobby.schema';
 import type { LobbyConfig } from '../src/modules/config/keys/lobby.schema';
 import { RemoteConfigService } from '../src/modules/config/config.service';
@@ -49,10 +46,7 @@ import {
 } from '../src/modules/user/schemas/user.schema';
 import { UserService } from '../src/modules/user/user.service';
 import type { MatchE2eApp } from './utils/match-e2e-app';
-import {
-  createMatchE2eApp,
-  matchClient,
-} from './utils/match-e2e-app';
+import { createMatchE2eApp, matchClient } from './utils/match-e2e-app';
 
 const T0 = new Date('2026-10-29T10:00:00.000Z');
 const SEC = 1000;
@@ -82,7 +76,12 @@ describe('G08 custom room spectators (e2e)', () => {
     get: async (k: string) => (alive(k) ? String(alive(k)!.n) : null),
     pttl: async (k: string) => (alive(k) ? alive(k)!.until - nowMs() : -2),
     del: async (k: string) => Number(keys.delete(k)),
-    countAttempt: async (k: string, windowMs: number, limit: number, cooldownMs: number) => {
+    countAttempt: async (
+      k: string,
+      windowMs: number,
+      limit: number,
+      cooldownMs: number,
+    ) => {
       const e = alive(k) ?? { n: 0, until: nowMs() + windowMs };
       e.n += 1;
       if (e.n === limit) e.until = nowMs() + cooldownMs;
@@ -111,7 +110,9 @@ describe('G08 custom room spectators (e2e)', () => {
         CustomRoomRepository,
         {
           provide: RemoteConfigService,
-          useValue: { get: async (key: string) => (key === 'lobby' ? lobby : null) },
+          useValue: {
+            get: async (key: string) => (key === 'lobby' ? lobby : null),
+          },
         },
         {
           provide: FriendCardService,
@@ -181,19 +182,26 @@ describe('G08 custom room spectators (e2e)', () => {
     const gate = h.app.get(ModeGateService) as any;
     gate.assertCanStart = async () => {
       if (!blocked) return;
-      const body = { statusCode: blocked.status, code: blocked.code, message: 'off' };
+      const body = {
+        statusCode: blocked.status,
+        code: blocked.code,
+        message: 'off',
+      };
       throw blocked.status === 503
         ? new ServiceUnavailableException(body)
         : new ConflictException(body);
     };
-    gate.availability = async (code: GameModeCode) => availabilityOf(code, lobby);
+    gate.availability = async (code: GameModeCode) =>
+      availabilityOf(code, lobby);
   });
 
   afterAll(async () => {
     await h.conn.model(CustomRoom.name).deleteMany({
       'members.userId': { $in: h.users },
     });
-    await h.conn.model(CustomRoom.name).deleteMany({ hostId: { $in: h.users } });
+    await h.conn
+      .model(CustomRoom.name)
+      .deleteMany({ hostId: { $in: h.users } });
     await h?.close();
   });
 
@@ -219,20 +227,30 @@ describe('G08 custom room spectators (e2e)', () => {
   }
   const user = () => {
     const id = h.newUser();
-    const p = String(7_000_000_000 + Date.now() % 1_000_000 * 100 + ++seq).slice(0, 10);
+    const p = String(
+      7_000_000_000 + (Date.now() % 1_000_000) * 100 + ++seq,
+    ).slice(0, 10);
     pid.set(id, p);
     byPid.set(p, id);
     live.set(id, UserLiveStatus.ONLINE);
     return id;
   };
   const befriend = (a: string, b: string) => {
-    for (const [x, y] of [[a, b], [b, a]]) {
+    for (const [x, y] of [
+      [a, b],
+      [b, a],
+    ]) {
       if (!friends.has(x)) friends.set(x, new Set());
       friends.get(x)!.add(y);
     }
   };
 
-  async function req(method: 'GET' | 'POST', u: string, url: string, payload?: object) {
+  async function req(
+    method: 'GET' | 'POST',
+    u: string,
+    url: string,
+    payload?: object,
+  ) {
     const res = await h.app.inject({
       method,
       url,
@@ -241,34 +259,66 @@ describe('G08 custom room spectators (e2e)', () => {
     });
     return { status: res.statusCode, body: res.json() };
   }
-  const create = (u: string, mode = 'elimination', visibility = 'public', password?: string) =>
-    req('POST', u, '/custom-rooms', { mode, visibility, ...(password ? { password } : {}) });
+  const create = (
+    u: string,
+    mode = 'elimination',
+    visibility = 'public',
+    password?: string,
+  ) =>
+    req('POST', u, '/custom-rooms', {
+      mode,
+      visibility,
+      ...(password ? { password } : {}),
+    });
   const join = (u: string, id: string, password?: string) =>
     req('POST', u, `/custom-rooms/${id}/join`, password ? { password } : {});
   const read = (u: string, id: string) => req('GET', u, `/custom-rooms/${id}`);
-  const start = (u: string, id: string) => req('POST', u, `/custom-rooms/${id}/start`);
-  const leave = (u: string, id: string) => req('POST', u, `/custom-rooms/${id}/leave`);
+  const start = (u: string, id: string) =>
+    req('POST', u, `/custom-rooms/${id}/start`);
+  const leave = (u: string, id: string) =>
+    req('POST', u, `/custom-rooms/${id}/leave`);
 
-  async function room(host: string, mode = 'elimination', visibility = 'public', password?: string) {
+  async function room(
+    host: string,
+    mode = 'elimination',
+    visibility = 'public',
+    password?: string,
+  ) {
     const r = await create(host, mode, visibility, password);
     expect(r.status).toBe(201);
     return r.body.data.room_id as string;
   }
   async function filled(mode: string, n: number, visibility = 'public') {
     const users = Array.from({ length: n }, user);
-    const id = await room(users[0], mode, visibility, visibility === 'private' ? 'SAQR77' : undefined);
+    const id = await room(
+      users[0],
+      mode,
+      visibility,
+      visibility === 'private' ? 'SAQR77' : undefined,
+    );
     for (const u of users.slice(1)) {
-      const j = await join(u, id, visibility === 'private' ? 'SAQR77' : undefined);
+      const j = await join(
+        u,
+        id,
+        visibility === 'private' ? 'SAQR77' : undefined,
+      );
       expect(j.status).toBe(200);
     }
     return { id, users };
   }
 
-  const spectate = (u: string, id: string) => req('POST', u, `/custom-rooms/${id}/spectate`);
-  const unwatch = (u: string, id: string) => req('POST', u, `/custom-rooms/${id}/spectate/leave`);
+  const spectate = (u: string, id: string) =>
+    req('POST', u, `/custom-rooms/${id}/spectate`);
+  const unwatch = (u: string, id: string) =>
+    req('POST', u, `/custom-rooms/${id}/spectate/leave`);
   const ended = (u: string, reason: string, roomId?: string) =>
-    pushes.some((p) => p.userId === u && p.event === 'custom-room:spectate:ended'
-      && p.payload.reason === reason && (!roomId || p.payload.room_id === roomId));
+    pushes.some(
+      (p) =>
+        p.userId === u &&
+        p.event === 'custom-room:spectate:ended' &&
+        p.payload.reason === reason &&
+        (!roomId || p.payload.room_id === roomId),
+    );
 
   /** A full Elimination room, started and live (countdown over). */
   async function liveRoom() {
@@ -292,19 +342,38 @@ describe('G08 custom room spectators (e2e)', () => {
     const s1 = await spectate(fan, id);
     expect(s1.status).toBe(200);
     expect(s1.body.data).toMatchObject({
-      state: 'live', fusion_session: session, is_host: false,
+      state: 'live',
+      fusion_session: session,
+      is_host: false,
       spectators: { count: 1, cap: 5, me: true },
     });
     expect(s1.body.data.players).toHaveLength(5); // separate from player slots (#10)
     expect(s1.body.data.players.some((p: any) => p.me)).toBe(false);
-    expect((await read(users[0], id)).body.data.spectators).toEqual({ count: 1, cap: 5, me: false });
-    expect(pushes.some((p) => p.userId === users[0] && p.payload?.event === 'spectator')).toBe(true);
+    expect((await read(users[0], id)).body.data.spectators).toEqual({
+      count: 1,
+      cap: 5,
+      me: false,
+    });
+    expect(
+      pushes.some(
+        (p) => p.userId === users[0] && p.payload?.event === 'spectator',
+      ),
+    ).toBe(true);
     expect((await spectate(fan, id)).body.data.spectators.count).toBe(1); // idempotent
 
     // #8 non-playing member: no match ticket for a spectator.
     const c = matchClient(h);
-    const t = await c.call('POST', '/matches/tickets', fan,
-      c.ticketBody({ mode: 'elimination', room_kind: 'custom', room_code: id, fusion_session: session }));
+    const t = await c.call(
+      'POST',
+      '/matches/tickets',
+      fan,
+      c.ticketBody({
+        mode: 'elimination',
+        room_kind: 'custom',
+        room_code: id,
+        fusion_session: session,
+      }),
+    );
     expect(t.status).toBe(403);
     expect(t.body.code).toBe('NOT_MEMBER');
 
@@ -329,14 +398,37 @@ describe('G08 custom room spectators (e2e)', () => {
     expect(s.body.data).toMatchObject({ state: 'starting', password: null });
   });
 
+  it('spectate: a Drift Club room cannot be watched; its friend row is Join, never Spectate (Replay #6, GDD 2026-11-05)', async () => {
+    const host = user();
+    const id = await room(host, 'drift_club');
+    expect((await start(host, id)).body.data.state).toBe('live');
+    const fan = user();
+    befriend(host, fan);
+    const w = await spectate(fan, id);
+    expect(w.status).toBe(409);
+    expect(w.body.code).toBe('ROOM_NOT_SPECTATABLE');
+    const rows = (await req('GET', fan, '/custom-rooms/friends')).body.data;
+    expect(rows).toContainEqual(
+      expect.objectContaining({ room_id: id, action: 'join' }),
+    );
+    expect(
+      rows.some((r: any) => r.room_id === id && r.action === 'spectate'),
+    ).toBe(false);
+  });
+
   it('spectate: cap 5 per room (Replay #10, SOC-19b full); leave frees a slot', async () => {
     const { id, users } = await liveRoom();
     const fans = Array.from({ length: 6 }, user);
     for (const f of fans) befriend(users[0], f);
-    for (const f of fans.slice(0, 5)) expect((await spectate(f, id)).status).toBe(200);
+    for (const f of fans.slice(0, 5))
+      expect((await spectate(f, id)).status).toBe(200);
     const sixth = await spectate(fans[5], id);
     expect(sixth.status).toBe(409);
-    expect(sixth.body).toMatchObject({ code: 'SPECTATORS_FULL', cap: 5, room_id: id });
+    expect(sixth.body).toMatchObject({
+      code: 'SPECTATORS_FULL',
+      cap: 5,
+      room_id: id,
+    });
     expect((await read(users[0], id)).body.data.spectators.count).toBe(5);
 
     expect((await unwatch(fans[0], id)).body.data).toEqual({ left: true });
@@ -349,11 +441,15 @@ describe('G08 custom room spectators (e2e)', () => {
     const { id, users } = await liveRoom();
     const fans = Array.from({ length: 9 }, user);
     for (const f of fans) befriend(users[2], f);
-    for (const f of fans.slice(0, 4)) expect((await spectate(f, id)).status).toBe(200);
+    for (const f of fans.slice(0, 4))
+      expect((await spectate(f, id)).status).toBe(200);
     const race = await Promise.all(fans.slice(4).map((f) => spectate(f, id)));
     expect(race.filter((r) => r.status === 200)).toHaveLength(1);
-    expect(race.filter((r) => r.status !== 200)
-      .every((r) => ['SPECTATORS_FULL', 'ROOM_BUSY'].includes(r.body.code))).toBe(true);
+    expect(
+      race
+        .filter((r) => r.status !== 200)
+        .every((r) => ['SPECTATORS_FULL', 'ROOM_BUSY'].includes(r.body.code)),
+    ).toBe(true);
     expect((await read(users[0], id)).body.data.spectators.count).toBe(5);
   });
 
@@ -389,16 +485,29 @@ describe('G08 custom room spectators (e2e)', () => {
     // the fan reads the room every 10 s; the quiet one never does → dropped after 60 s
     const from = h.clock.value.getTime() - T0.getTime();
     await advance(from + 80 * SEC, id, fan);
-    expect((await read(fan, id)).body.data.spectators).toEqual({ count: 1, cap: 5, me: true });
+    expect((await read(fan, id)).body.data.spectators).toEqual({
+      count: 1,
+      cap: 5,
+      me: true,
+    });
     expect(ended(quiet, 'silent', id)).toBe(true);
 
     const c = matchClient(h);
     const t = await c.ticket(users[0], {
-      mode: 'elimination', room_kind: 'custom', room_code: id, fusion_session: session,
+      mode: 'elimination',
+      room_kind: 'custom',
+      room_code: id,
+      fusion_session: session,
     });
-    await h.matches.updateOne({ _id: t.claims.match_id }, { $set: { status: MatchStatus.SETTLED } });
+    await h.matches.updateOne(
+      { _id: t.claims.match_id },
+      { $set: { status: MatchStatus.SETTLED } },
+    );
     const back = (await read(users[0], id)).body.data;
-    expect(back).toMatchObject({ state: 'waiting', spectators: { count: 0, cap: 5, me: false } });
+    expect(back).toMatchObject({
+      state: 'waiting',
+      spectators: { count: 0, cap: 5, me: false },
+    });
     expect(ended(fan, 'match_over', id)).toBe(true);
     expect((await spectate(fan, id)).body.code).toBe('ROOM_NOT_LIVE');
   });
@@ -415,19 +524,35 @@ describe('G08 custom room spectators (e2e)', () => {
     befriend(privHost, me);
 
     const rows = (await req('GET', me, '/custom-rooms/friends')).body.data;
-    expect(rows).toContainEqual(expect.objectContaining({
-      player_id: pid.get(waitHost), room_id: pub, action: 'join',
-    }));
-    expect(rows).toContainEqual(expect.objectContaining({
-      player_id: pid.get(users[1]), room_id: id, action: 'spectate', state: 'live',
-      spectators: { count: 0, cap: 5 },
-    }));
+    expect(rows).toContainEqual(
+      expect.objectContaining({
+        player_id: pid.get(waitHost),
+        room_id: pub,
+        action: 'join',
+      }),
+    );
+    expect(rows).toContainEqual(
+      expect.objectContaining({
+        player_id: pid.get(users[1]),
+        room_id: id,
+        action: 'spectate',
+        state: 'live',
+        spectators: { count: 0, cap: 5 },
+      }),
+    );
     expect(rows.map((r: any) => r.room_id)).not.toContain(priv); // private lobby: password / invite only
 
-    const s = await req('POST', me, '/custom-rooms/friends/spectate', { player_id: pid.get(users[1]) });
+    const s = await req('POST', me, '/custom-rooms/friends/spectate', {
+      player_id: pid.get(users[1]),
+    });
     expect(s.status).toBe(200);
-    expect(s.body.data).toMatchObject({ room_id: id, spectators: { count: 1, me: true } });
-    const none = await req('POST', me, '/custom-rooms/friends/spectate', { player_id: '7999999999' });
+    expect(s.body.data).toMatchObject({
+      room_id: id,
+      spectators: { count: 1, me: true },
+    });
+    const none = await req('POST', me, '/custom-rooms/friends/spectate', {
+      player_id: '7999999999',
+    });
     expect(none.body.code).toBe('PLAYER_NOT_FOUND');
   });
 
@@ -436,7 +561,13 @@ describe('G08 custom room spectators (e2e)', () => {
     const id = await room(host, 'drift_duel');
     const out = user();
     expect((await join(out, id)).status).toBe(200);
-    expect((await req('POST', host, `/custom-rooms/${id}/kick`, { player_id: pid.get(out) })).status).toBe(200);
+    expect(
+      (
+        await req('POST', host, `/custom-rooms/${id}/kick`, {
+          player_id: pid.get(out),
+        })
+      ).status,
+    ).toBe(200);
     expect((await join(user(), id)).status).toBe(200);
     befriend(host, out);
     expect((await start(host, id)).status).toBe(200);

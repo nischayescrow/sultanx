@@ -19,7 +19,8 @@ export interface ReplayCar {
   t0: number | null;
   /**
    * One value per tick from `t0`: px/py/pz cm, yaw 0.01° (0–35999), spd
-   * 0.1 km/h, slip 0.1°, fl sample flags (32 = inactive: hide the car).
+   * 0.1 km/h, slip 0.1°, fl sample flags (32 = inactive: hide the car),
+   * vx/vy/vz cm/s, thr/brk 0–100, str −100…100, hb 0/1.
    */
   track: ReplayTrack | null;
   /** Bot slots: other clients' views (px / pz cm, yaw) at the listed ticks. */

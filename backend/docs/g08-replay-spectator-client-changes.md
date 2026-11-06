@@ -93,6 +93,16 @@ Errors (`code`): `NOT_FRIEND` 403, `ROOM_NOT_LIVE` 409, `SPECTATORS_FULL` 409 (+
 - **Bots** have no telemetry of their own. `observed` holds the other clients' views (px / pz / yaw) when they sent any, otherwise it is `null` and the bot is hidden. The client sends each AI car's view about 4 times a second in the telemetry batch's `observed[]` (bot slots only; the anti-cheat cross-check skips slots without telemetry).
 - `drift_pts` and `position` come from the caller's settled standings (`settlement.result.standings`), so bots carry the same server points and place as on the result screen; `null` only when the match has no standings yet.
 
+### Replay fidelity channels (2026-11-06)
+- `track` also carries `vx`, `vy`, `vz` (cm/s), `thr`, `brk` (0–100), `str` (−100…100) and `hb` (0/1) per tick — the values the race already uploads. The viewer uses them to steer / spin the wheels, light the brakes and lean the body. A gap between batches holds the last sample (like the other channels).
+- Payload: 14 int arrays per car (about 150–200 KB of JSON for a 2-minute Duel, fetched once per WATCH REPLAY).
+
+### GDD sync 2026-11-05 (Replay #2, #3, #6)
+- **Left / quit matches have a replay** (up to where the player left): `REPLAY_NOT_AVAILABLE` no longer has `reason: left`; reasons are `mode`, `held`, `not_counted`, `not_ready`.
+- **30-day window** (Replay #2): `state: gone` also when the match ended (or started, when the end is unknown) more than 30 days ago, whichever of 30 days / last 50 ends first. SOC-08c copy: "Replays are kept for 30 days."
+- **Custom Room results included** (Replay #3): nothing changes on the server (custom matches were already in the last-50 source `custom`); PST-13 shows WATCH REPLAY.
+- **Drift Club rooms cannot be spectated** (Replay #6): `POST /custom-rooms/:id/spectate` → **409 `ROOM_NOT_SPECTATABLE`** for a Drift Club room; `GET /custom-rooms/friends` never returns `action: spectate` for one (a public club room still gives `join` until its last 5 min).
+
 ## Unity checklist
 
 - [ ] SOC-09 friend rows: JOIN for `action: join`, SPECTATE for `action: spectate`; SOC-19b when full.

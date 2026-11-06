@@ -6,6 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { Types } from 'mongoose';
+import { ClockService } from '@/modules/clock/clock.service';
 import { GamemodeService } from '@/modules/gamemode/gamemode.service';
 import type { GameModeCode } from '@/modules/gamemode/types/game-mode-code';
 import { MatchRepository } from '@/modules/match/repositories/match.repository';
@@ -13,6 +14,7 @@ import { MatchPlayerDataService } from '@/modules/match-player-data/match-player
 import { MatchTelemetryRepository } from '@/modules/telemetry/repositories/match-telemetry.repository';
 import {
   buildTrack,
+  expired,
   observedTrack,
   refusal,
   REPLAY_ERRORS,
@@ -25,9 +27,9 @@ import type { ReplayCar, ReplayView } from './types/replay.types';
 /**
  * Replay viewer data (G08, Replay & Spectator #1–5, SOC-08, PST-21). Owner
  * only: the caller played the match and it is still in their last 50 of
- * that mode and source (Stats & History #2 / #6). Data = the match's stored
- * telemetry; once its batches are gone (30-day TTL) the replay is `gone`
- * (SOC-08c), like a match that left the last 50.
+ * that mode and source (Stats & History #2 / #6) and within 30 days of its
+ * end (Replay #2). Data = the match's stored telemetry; once its batches
+ * are gone the replay is `gone` (SOC-08c), like a match out of the window.
  */
 @Injectable()
 export class ReplayService {
@@ -39,6 +41,7 @@ export class ReplayService {
     private readonly playerData: MatchPlayerDataService,
     @Inject(forwardRef(() => GamemodeService))
     private readonly gamemodes: GamemodeService,
+    private readonly clock: ClockService,
   ) {}
 
   async replay(userId: string, matchId: string): Promise<ReplayView> {
@@ -53,11 +56,7 @@ export class ReplayService {
         message: 'Replay not found',
       });
     }
-    const why = refusal(
-      match.mode,
-      me.exit ?? null,
-      me.settlement?.state ?? null,
-    );
+    const why = refusal(match.mode, me.settlement?.state ?? null);
     if (why) {
       throw new HttpException(
         {
@@ -77,7 +76,9 @@ export class ReplayService {
       started_at: match.startedAt?.getTime() ?? null,
       tick_hz: REPLAY_TICK_HZ,
     };
+    // Replay #2: 30 days, or the last 50 of the mode and source — whichever ends first
     if (
+      expired(match.endedAt, match.startedAt, this.clock.now()) ||
       !(await this.inLastFifty(userId, match.mode, match.roomKind, matchId))
     ) {
       return { ...base, state: 'gone', ticks: 0, cars: [] };

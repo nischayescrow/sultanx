@@ -1,6 +1,6 @@
 import { Types } from 'mongoose';
 import { SampleFlag } from '@/modules/scoring/scoring.types';
-import { buildTrack, observedTrack, refusal } from './replay.rules';
+import { buildTrack, expired, observedTrack, refusal } from './replay.rules';
 import { ReplayService } from './replay.service';
 
 const samples = (n: number, x0: number) => ({
@@ -21,17 +21,25 @@ const samples = (n: number, x0: number) => ({
 });
 
 describe('replay rules (Replay #1–5)', () => {
-  it('refusal: Duel / Elimination settled only; left, held, voided, Training, Club refused (#3)', () => {
-    expect(refusal('drift_duel', 'finished', 'settled')).toBeNull();
-    expect(refusal('elimination', 'eliminated', 'settled')).toBeNull();
-    expect(refusal('training', 'finished', 'settled')).toBe('mode');
-    expect(refusal('drift_club', 'finished', 'settled')).toBe('mode');
-    expect(refusal('drift_duel', 'quit', 'settled')).toBe('left');
-    expect(refusal('drift_duel', 'disconnected', 'settled')).toBe('left');
-    expect(refusal('drift_duel', 'finished', 'held')).toBe('held');
-    expect(refusal('drift_duel', 'finished', 'voided')).toBe('not_counted');
-    expect(refusal('drift_duel', null, 'settling')).toBe('not_ready');
-    expect(refusal('drift_duel', null, null)).toBe('not_ready');
+  it('refusal: Duel / Elimination settled only; held, voided, Training, Club refused; a left match keeps its replay (#3, GDD 2026-11-05)', () => {
+    expect(refusal('drift_duel', 'settled')).toBeNull();
+    expect(refusal('elimination', 'settled')).toBeNull();
+    expect(refusal('training', 'settled')).toBe('mode');
+    expect(refusal('drift_club', 'settled')).toBe('mode');
+    expect(refusal('drift_duel', 'held')).toBe('held');
+    expect(refusal('drift_duel', 'voided')).toBe('not_counted');
+    expect(refusal('drift_duel', 'settling')).toBe('not_ready');
+    expect(refusal('drift_duel', null)).toBe('not_ready');
+  });
+
+  it('expired: 30 days after the end (or the start when the end is unknown); a match with neither is kept (#2)', () => {
+    const day = 24 * 60 * 60 * 1000;
+    const end = new Date(100 * day);
+    expect(expired(end, null, new Date(130 * day))).toBe(false);
+    expect(expired(end, null, new Date(130 * day + 1))).toBe(true);
+    expect(expired(null, new Date(90 * day), new Date(121 * day))).toBe(true);
+    expect(expired(end, new Date(90 * day), new Date(121 * day))).toBe(false); // the end wins
+    expect(expired(null, null, new Date(999 * day))).toBe(false);
   });
 
   it('buildTrack: batches in tick order, one value per tick; a gap holds the last sample, flagged inactive (#5)', () => {
@@ -46,7 +54,22 @@ describe('replay rules (Replay #1–5)', () => {
     expect(out.track.fl[5] & SampleFlag.INACTIVE).toBe(SampleFlag.INACTIVE);
     expect(out.track.fl[10]).toBe(0);
     expect(Object.keys(out.track).sort()).toEqual(
-      ['fl', 'pz', 'px', 'py', 'slip', 'spd', 'yaw'].sort(),
+      [
+        'fl',
+        'pz',
+        'px',
+        'py',
+        'slip',
+        'spd',
+        'yaw',
+        'vx',
+        'vy',
+        'vz',
+        'thr',
+        'brk',
+        'str',
+        'hb',
+      ].sort(),
     );
     expect(buildTrack([])).toBeNull();
   });
@@ -113,6 +136,7 @@ describe('ReplayService (owner only, last 50, gone)', () => {
     m: unknown,
     rows: string[],
     batches: Record<number, unknown[]>,
+    now = new Date(2_000),
   ) => {
     const svc = new ReplayService(
       { findById: jest.fn(async () => m) } as any,
@@ -127,6 +151,7 @@ describe('ReplayService (owner only, last 50, gone)', () => {
         ),
       } as any,
       { findByCode: jest.fn(async () => ({ _id: 'gm' })) } as any,
+      { now: () => now } as any,
     );
     return svc;
   };
@@ -202,7 +227,39 @@ describe('ReplayService (owner only, last 50, gone)', () => {
     });
   });
 
-  it('a non-participant gets 404; a left match 409; not in the last 50 or expired telemetry → gone', async () => {
+  it('a left match keeps its replay; 30 days after the end it is gone (#2, #3)', async () => {
+    const left = match();
+    (left.participants[0] as any).exit = 'quit';
+    const svc = setup(left, [matchId], {
+      0: [{ tickStart: 0, tickCount: 3, samples: samples(3, 0) }],
+    });
+    expect((await svc.replay(me, matchId)).state).toBe('ok');
+
+    const day = 24 * 60 * 60 * 1000;
+    const ended = match({
+      startedAt: new Date(day),
+      endedAt: new Date(2 * day),
+    });
+    const batches = {
+      0: [{ tickStart: 0, tickCount: 3, samples: samples(3, 0) }],
+    };
+    expect(
+      (
+        await setup(ended, [matchId], batches, new Date(32 * day)).replay(
+          me,
+          matchId,
+        )
+      ).state,
+    ).toBe('ok');
+    expect(
+      await setup(ended, [matchId], batches, new Date(32 * day + 1)).replay(
+        me,
+        matchId,
+      ),
+    ).toMatchObject({ state: 'gone', cars: [], ticks: 0 });
+  });
+
+  it('a non-participant gets 404; a held match 409; not in the last 50 or expired telemetry → gone', async () => {
     const svc = setup(match(), [matchId], {});
     await expect(
       svc.replay(new Types.ObjectId().toHexString(), matchId),
@@ -219,15 +276,15 @@ describe('ReplayService (owner only, last 50, gone)', () => {
       ticks: 0,
     });
 
-    const left = match();
-    (left.participants[0] as any).exit = 'quit';
+    const held = match();
+    (held.participants[0] as any).settlement = { state: 'held', position: 1 };
     await expect(
-      setup(left, [matchId], {}).replay(me, matchId),
+      setup(held, [matchId], {}).replay(me, matchId),
     ).rejects.toMatchObject({
       status: 409,
       response: expect.objectContaining({
         code: 'REPLAY_NOT_AVAILABLE',
-        reason: 'left',
+        reason: 'held',
       }),
     });
   });

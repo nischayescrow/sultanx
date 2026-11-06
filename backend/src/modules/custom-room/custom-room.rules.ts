@@ -129,10 +129,15 @@ export function triesLeft(count: number): number {
   return Math.max(0, PASSWORD_TRIES - count);
 }
 
+/** Replay #6 (GDD 2026-11-05): Custom Room Drift Duel and Elimination matches only; Drift Club rooms never. */
+export function spectatableMode(mode: RoomMode): boolean {
+  return mode === GameModeCode.DRIFT_DUEL || mode === GameModeCode.ELIMINATION;
+}
+
 /**
- * Replay #6 / #8: a room can be watched while its match runs (after Start:
- * the countdown and the race; Drift Club: the started room).
+ * Replay #6 / #8 / #21: a Duel or Elimination room can be watched from the
+ * host's Start (the countdown) through the race; never a Drift Club room.
  */
-export function spectatable(state: string): boolean {
-  return state === 'starting' || state === 'live';
+export function spectatable(mode: RoomMode, state: string): boolean {
+  return spectatableMode(mode) && (state === 'starting' || state === 'live');
 }
