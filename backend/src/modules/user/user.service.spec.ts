@@ -1,12 +1,15 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { LeaderboardService } from '../leaderboard/leaderboard.service';
 import { RedisService } from '../redis/redis.service';
+import { GameApiService } from '../game-api/game-api.service';
 import { SupportService } from '../support/support.service';
 import { UserRepository } from './repositories/user.repository';
 import { UserAccStatus, UserRole } from './schemas/user.schema';
 import { UserService } from './user.service';
 
 const USER_ID = '6aeac08808d5b341716a6528';
+const PLAYER_ID = '4829105736';
+const AUTH = 'Bearer staff-token';
 
 /** Any other dependency: every method resolves to undefined. */
 const autoMock = () =>
@@ -24,12 +27,20 @@ describe('UserService', () => {
   let redis: { del: jest.Mock; delLangKeys: jest.Mock };
   let leaderboard: { setEligibleForUser: jest.Mock };
   let support: { activeSuspension: jest.Mock };
+  let gameApi: { post: jest.Mock };
   let role: UserRole | undefined;
+  let accStatus: UserAccStatus;
 
   beforeEach(async () => {
     role = undefined;
+    accStatus = UserAccStatus.ACTIVE;
     userRepo = {
-      findById: jest.fn(async () => ({ _id: USER_ID, role })),
+      findById: jest.fn(async () => ({
+        _id: USER_ID,
+        role,
+        playerId: PLAYER_ID,
+        accStatus,
+      })),
       update: jest.fn(async (_id: string, data: { accStatus?: number }) => ({
         _id: USER_ID,
         role,
@@ -39,6 +50,9 @@ describe('UserService', () => {
     redis = { del: jest.fn(), delLangKeys: jest.fn() };
     leaderboard = { setEligibleForUser: jest.fn() };
     support = { activeSuspension: jest.fn().mockResolvedValue(null) };
+    gameApi = {
+      post: jest.fn().mockResolvedValue({ data: { case_no: 'SX-BAN-30010' } }),
+    };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -47,6 +61,7 @@ describe('UserService', () => {
         { provide: RedisService, useValue: redis },
         { provide: LeaderboardService, useValue: leaderboard },
         { provide: SupportService, useValue: support },
+        { provide: GameApiService, useValue: gameApi },
       ],
     })
       .useMocker(autoMock)
@@ -68,16 +83,86 @@ describe('UserService', () => {
     };
 
   describe('updateById: bannedAt (M13)', () => {
-    it('block sets bannedAt and ends the session', async () => {
-      await service.updateById(USER_ID, { accStatus: UserAccStatus.BLOCKED });
+    it('block on a Captain needs a reason category (Customer Support rule 17)', async () => {
+      await expect(
+        service.updateById(USER_ID, { accStatus: UserAccStatus.BLOCKED }),
+      ).rejects.toThrow('Pick a reason category to block a Captain.');
 
+      expect(gameApi.post).not.toHaveBeenCalled();
+      expect(userRepo.update).not.toHaveBeenCalled();
+    });
+
+    it('block with a reason opens a permanent case through DriftGame and ends the session', async () => {
+      const res = await service.updateById(
+        USER_ID,
+        {
+          accStatus: UserAccStatus.BLOCKED,
+          ban_reason: 'cheating',
+          ban_note: '  wall hack  ',
+        },
+        'another-admin',
+        UserRole.SUPPORT,
+        AUTH,
+      );
+
+      expect(gameApi.post).toHaveBeenCalledWith(
+        `/support/admin/players/${PLAYER_ID}/ban`,
+        AUTH,
+        { reason: 'cheating', note: 'wall hack' },
+      );
       expect(written().accStatus).toBe(UserAccStatus.BLOCKED);
-      expect(written().bannedAt).toBeInstanceOf(Date);
+      expect(written()).not.toHaveProperty('bannedAt');
+      expect(written()).not.toHaveProperty('ban_reason');
+      expect(written()).not.toHaveProperty('ban_note');
+      expect(res.message).toContain('SX-BAN-30010');
       expect(redis.del).toHaveBeenCalledWith(`sessions:${USER_ID}`);
       expect(leaderboard.setEligibleForUser).toHaveBeenCalledWith(
         USER_ID,
         false,
       );
+    });
+
+    it('saving a Captain who is already suspended opens no second case', async () => {
+      accStatus = UserAccStatus.BLOCKED;
+      support.activeSuspension.mockResolvedValue({
+        caseNo: 'SX-BAN-30010',
+        endsAt: null,
+      });
+
+      await service.updateById(USER_ID, {
+        firstName: 'Captain',
+        accStatus: UserAccStatus.BLOCKED,
+      });
+
+      expect(gameApi.post).not.toHaveBeenCalled();
+      expect(written().accStatus).toBe(UserAccStatus.BLOCKED);
+      expect(written()).not.toHaveProperty('bannedAt');
+    });
+
+    it('a legacy block saved without a reason is left as it is', async () => {
+      accStatus = UserAccStatus.BLOCKED;
+
+      await service.updateById(USER_ID, {
+        firstName: 'Captain',
+        accStatus: UserAccStatus.BLOCKED,
+      });
+
+      expect(gameApi.post).not.toHaveBeenCalled();
+      expect(written()).not.toHaveProperty('bannedAt');
+    });
+
+    it('a game error stops the block', async () => {
+      gameApi.post.mockRejectedValue(
+        new Error('The game server did not answer'),
+      );
+
+      await expect(
+        service.updateById(USER_ID, {
+          accStatus: UserAccStatus.BLOCKED,
+          ban_reason: 'harassment',
+        }),
+      ).rejects.toThrow('The game server did not answer');
+      expect(userRepo.update).not.toHaveBeenCalled();
     });
 
     it('unblock clears bannedAt and reactivates when there is no suspension', async () => {
@@ -143,6 +228,7 @@ describe('UserService', () => {
 
       expect(written().bannedAt).toBeInstanceOf(Date);
       expect(support.activeSuspension).not.toHaveBeenCalled();
+      expect(gameApi.post).not.toHaveBeenCalled();
     });
 
     it('an edit without accStatus leaves bannedAt alone', async () => {

@@ -14,6 +14,13 @@ export const EditUserSchema = z.object({
     .number()
     .refine((val) => [0, 1].includes(val))
     .optional(),
+  // Users → Block on an active Captain needs a reason category (Customer Support rule 17).
+  ban_reason: z.enum(["harassment", "offensive_profile", "cheating"]).optional(),
+  ban_note: z
+    .string()
+    .trim()
+    .max(1000, "Note must have maximum 1000 characters")
+    .optional(),
 });
 
 export type EditUserSchemaType = z.infer<typeof EditUserSchema>;

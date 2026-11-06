@@ -70,6 +70,7 @@ export class UserController {
       updateUserDto,
       req.user,
       req.staffRole,
+      req.headers.authorization,
     );
   }
 

@@ -40,6 +40,7 @@ import {
 } from "../features/user/schemas/user.schema";
 import { FaCircle } from "react-icons/fa";
 import { PaginationOption } from "../components/common/Constants";
+import { REASON_LABELS } from "../features/report/report.type";
 
 const Users = () => {
   let debounceTimerRef = useRef<number | null>(null);
@@ -66,6 +67,11 @@ const Users = () => {
     id: null,
   });
   const [passEye, setPassEye] = useState(true);
+  // The account as loaded: blocking an active Captain needs a reason (rule 17).
+  const [editTarget, setEditTarget] = useState<{
+    accStatus: number;
+    staff: boolean;
+  } | null>(null);
 
   const columns: GridColDef[] = useMemo(
     () => [
@@ -314,6 +320,8 @@ const Users = () => {
     handleSubmit: editUserSubmit,
     reset: editUserReset,
     setValue: editUserSetVal,
+    setError: editUserSetError,
+    watch: editUserWatch,
     formState: { errors: editUserError },
   } = useForm<EditUserSchemaType>({
     resolver: zodResolver(EditUserSchema),
@@ -321,8 +329,17 @@ const Users = () => {
       firstName: "",
       lastName: "",
       accStatus: 1,
+      ban_reason: undefined,
+      ban_note: "",
     },
   });
+
+  const editAccStatus = editUserWatch("accStatus");
+  const banningCaptain =
+    editTarget !== null &&
+    !editTarget.staff &&
+    editTarget.accStatus === 1 &&
+    editAccStatus === 0;
 
   const openEditDialog = async (userId: string) => {
     if (currentAdminId && userId === currentAdminId) {
@@ -340,6 +357,10 @@ const Users = () => {
           editUserSetVal("firstName", doc.firstName ?? "");
           editUserSetVal("lastName", doc.lastName ?? "");
           editUserSetVal("accStatus", doc.accStatus);
+          setEditTarget({
+            accStatus: doc.accStatus,
+            staff: doc.role != null,
+          });
         }
       }
     } catch (error: any) {
@@ -361,6 +382,7 @@ const Users = () => {
         id: null,
       });
       editUserReset();
+      setEditTarget(null);
     }
   };
 
@@ -375,9 +397,21 @@ const Users = () => {
       return;
     }
 
+    // Only a new block on a Captain carries the reason and note.
+    const { ban_reason, ban_note, ...fields } = data;
+    if (banningCaptain && !ban_reason) {
+      editUserSetError("ban_reason", {
+        message: "Pick a reason category to block a Captain.",
+      });
+      return;
+    }
+    const body: EditUserSchemaType = banningCaptain
+      ? { ...fields, ban_reason, ...(ban_note ? { ban_note } : {}) }
+      : fields;
+
     setAdding(true);
     try {
-      const editUserRes = await editUser(editDialog.id, data);
+      const editUserRes = await editUser(editDialog.id, body);
       if (editUserRes.status === 200) {
         // Unblocking a player who is still suspended (M13) removes the ban but keeps the account blocked.
         if (data.accStatus === 1 && editUserRes.data.data?.accStatus === 0) {
@@ -801,6 +835,82 @@ const Users = () => {
                 )}
               />
             </div>
+
+            {banningCaptain && (
+              <>
+                <div className="mb-3">
+                  <Controller
+                    name="ban_reason"
+                    control={editUserControl}
+                    render={({ field: { onChange, value, name } }) => (
+                      <FormControl fullWidth size="small">
+                        <InputLabel id="ban-reason-select-label">
+                          Reason category
+                        </InputLabel>
+                        <Select
+                          name={name}
+                          labelId="ban-reason-select-label"
+                          id="ban-reason-select"
+                          value={value ?? ""}
+                          label="Reason category"
+                          onChange={onChange}
+                          disabled={adding}
+                        >
+                          {(
+                            Object.keys(REASON_LABELS) as Array<
+                              keyof typeof REASON_LABELS
+                            >
+                          ).map((reason) => (
+                            <MenuItem key={reason} value={reason}>
+                              {REASON_LABELS[reason]}
+                            </MenuItem>
+                          ))}
+                        </Select>
+                        <p className="min-h-5 text-sm text-red-600">
+                          {editUserError.ban_reason
+                            ? editUserError.ban_reason.message
+                            : ""}
+                        </p>
+                      </FormControl>
+                    )}
+                  />
+                </div>
+
+                <div className="mb-3">
+                  <Controller
+                    name="ban_note"
+                    control={editUserControl}
+                    render={({ field: { onChange, value, name } }) => (
+                      <>
+                        <TextField
+                          type="text"
+                          fullWidth
+                          size="small"
+                          multiline
+                          minRows={2}
+                          label="Note (optional)"
+                          variant="outlined"
+                          name={name}
+                          value={value ?? ""}
+                          onChange={onChange}
+                          disabled={adding}
+                        />
+                        <p className="min-h-5 text-sm text-red-600">
+                          {editUserError.ban_note
+                            ? editUserError.ban_note.message
+                            : ""}
+                        </p>
+                      </>
+                    )}
+                  />
+                </div>
+
+                <p className="mb-3 text-sm text-gray-600">
+                  Blocking opens a permanent suspension case. The Captain sees
+                  the suspension screen and can appeal once (Ban Appeals).
+                </p>
+              </>
+            )}
 
             <div className="mb-7 flex gap-7">
               <Button
