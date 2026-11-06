@@ -38,6 +38,7 @@ import {
   AttachmentKind,
   PlayerTicketView,
   StaffPlayerRef,
+  SuspendedSupportStatus,
   SuspensionStatus,
   SuspensionView,
   TicketAuthor,
@@ -53,6 +54,8 @@ export const NOT_AN_APPEAL = 'NOT_AN_APPEAL';
 /** Appeals close only through Uphold / Reverse (ADM-20), never a plain reply. */
 export const APPEAL_USE_DECISION = 'APPEAL_USE_DECISION';
 export const APPEAL_USED = 'APPEAL_USED';
+/** Rule 18: one open SET-18c ticket at a time on the suspension screen. */
+export const TICKET_OPEN = 'TICKET_OPEN';
 export const BAD_ATTACHMENT = 'BAD_ATTACHMENT';
 
 /** Rule 7 reply targets. */
@@ -163,18 +166,24 @@ export class SupportService {
     return { data: this.playerView(row) };
   }
 
-  /** APP-12 / SET-17 state for a suspended Captain (support token). */
+  /** APP-12 / SET-17 state for a suspended Captain (support token), with the rule 19 status lines. */
   async suspendedState(token: string | undefined): Promise<{
-    data: { suspension: SuspensionView; tickets: PlayerTicketView[] };
+    data: {
+      suspension: SuspensionView;
+      support_status: SuspendedSupportStatus;
+      tickets: PlayerTicketView[];
+    };
   }> {
     const { userId, suspension } = await this.suspensions.fromToken(token);
-    const [view, tickets] = await Promise.all([
+    const [view, status, tickets] = await Promise.all([
       this.suspensions.view(suspension),
+      this.suspensions.supportStatus(suspension),
       this.repo.listOwned(userId, 20),
     ]);
     return {
       data: {
         suspension: view,
+        support_status: status,
         tickets: tickets.map((r) => this.playerView(r)),
       },
     };
@@ -215,12 +224,23 @@ export class SupportService {
     };
   }
 
-  /** SET-18c Report a Problem from the suspension screen (rule 2). */
+  /**
+   * SET-18c Report a Problem from the suspension screen (rule 2). Not
+   * one-time, but one open ticket at a time: a new one once the last is
+   * resolved (rule 18).
+   */
   async reportSuspended(
     token: string | undefined,
     dto: TicketBodyDto,
   ): Promise<{ data: PlayerTicketView }> {
     const { userId, suspension } = await this.suspensions.fromToken(token);
+    const last = await this.repo.latestSuspendedReport(suspension._id);
+    if (last && last.status !== TicketStatus.RESOLVED) {
+      throw new ConflictException({
+        code: TICKET_OPEN,
+        message: 'You have an open ticket.',
+      });
+    }
     const row = await this.open({
       userId,
       body: dto,

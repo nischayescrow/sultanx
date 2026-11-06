@@ -101,6 +101,16 @@ export class SupportRepository {
       .lean();
   }
 
+  /** The latest SET-18c Report a problem ticket on a suspension (rules 18–19). */
+  async latestSuspendedReport(
+    suspensionId: Types.ObjectId,
+  ): Promise<MongoEntity<SupportTicket> | null> {
+    return this.tickets
+      .findOne({ suspensionId, source: TicketSource.REPORT_SUSPENDED })
+      .sort({ createdAt: -1, _id: -1 })
+      .lean();
+  }
+
   async listOwned(
     userId: string,
     limit: number,

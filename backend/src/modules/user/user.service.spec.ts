@@ -265,6 +265,40 @@ describe('UserService', () => {
     });
   });
 
+  describe('blockForSuspension (Customer Support rule 17)', () => {
+    const USER_ID = '65f000000000000000000003';
+    const userRepo = { blockForSuspension: jest.fn() };
+    const redis = { del: jest.fn(), delLangKeys: jest.fn() };
+
+    beforeEach(() => {
+      jest.clearAllMocks();
+      Object.assign(service as unknown as Record<string, unknown>, {
+        userRepo,
+        redisService: redis,
+      });
+    });
+
+    it('drops the cached profile, so the next sign-in reads BLOCKED and gets APP-12', async () => {
+      userRepo.blockForSuspension.mockResolvedValueOnce(true);
+
+      expect(await service.blockForSuspension(USER_ID)).toBe(true);
+      expect(redis.del).toHaveBeenCalledWith(`userData:${USER_ID}:canonical`);
+      expect(redis.delLangKeys).toHaveBeenCalledWith(
+        `userData:${USER_ID}:full`,
+      );
+      expect(redis.delLangKeys).toHaveBeenCalledWith(
+        `userData:${USER_ID}:user`,
+      );
+    });
+
+    it('no account: nothing to drop', async () => {
+      userRepo.blockForSuspension.mockResolvedValueOnce(false);
+
+      expect(await service.blockForSuspension(USER_ID)).toBe(false);
+      expect(redis.del).not.toHaveBeenCalled();
+    });
+  });
+
   describe('account purge (deleteUserAllData)', () => {
     const USER_ID = '65f000000000000000000002';
     const ok = () => jest.fn().mockResolvedValue({ deletedCount: 1 });
