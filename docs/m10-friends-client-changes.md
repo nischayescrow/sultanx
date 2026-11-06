@@ -76,8 +76,8 @@ The legacy socket actions `friend:request:send` / `:accept` / `:reject` run the 
 |---|---|---|
 | `PLAYER_NOT_FOUND` | 404 | 09i "No player found" |
 | `FRIEND_SELF` | 400 | — (button hidden on your own card) |
-| `ALREADY_FRIENDS` | 409 | button "Friends" |
-| `REQUEST_PENDING` | 409 | button "Pending" |
+| `ALREADY_FRIENDS` | 409 | button "Friends" (body has `relation: "friends"`) |
+| `REQUEST_PENDING` | 409 | button "Pending" (body has `relation: "pending_out"`) |
 | `FRIEND_CAP` | 409 | 09m "Friend list is full (200). Remove a friend to add more." · on Accept 09o "…Remove a friend to accept this request." |
 | `FRIEND_CAP_OTHER` | 409 | R32 "This Captain's friend list is full." |
 | `PENDING_OUT_FULL` | 409 | 09n "You have 50 pending requests. Cancel one to send more." |
@@ -87,6 +87,18 @@ The legacy socket actions `friend:request:send` / `:accept` / `:reject` run the 
 | `FRIEND_REQUEST_FORBIDDEN` | 403 | — |
 | `NOT_FRIENDS` | 404 | refetch |
 | `BLOCK_SELF` / `REPORT_SELF` | 400 | — |
+
+**Repeat Add friend (PC2, Friend R10, 2026-11-06):** a refused repeat `POST /friends/requests` (a double tap, or a stale button) returns the current relation, so the client can fix the button without a refetch:
+
+```json
+{ "code": "string", "message": "string", "relation": "string" }
+```
+
+```json
+{ "code": "REQUEST_PENDING", "message": "Friend request already sent.", "relation": "pending_out" }
+```
+
+Only `ALREADY_FRIENDS` (`friends`) and `REQUEST_PENDING` (`pending_out`) carry `relation`; other codes don't. The Mini-Card's starting state comes from `relation` on `GET /profile/:playerId` (M09 §1).
 
 ## 7. Admin (ADM-18, Support + Admin roles)
 
@@ -104,6 +116,7 @@ Migration `20261026050054-m10Friends`: request expiry (+ TTL index; pending requ
 - [ ] Friends service on `SxBackend`: the routes above + `SocketManager.Subscribe` for `friend:request:received`, `friend:request:updated`, `friend:presence:changed`, `friend:list:update`.
 - [ ] Tabs Friends · Requests · Recent · Add friend (SOC-09); cap chip from `count`/`cap`, `outgoing.length`/`outgoing_cap`; Requests badge from `incoming_count`.
 - [ ] Button states from `relation`; toasts from `code` (§6).
+- [ ] On 409 `ALREADY_FRIENDS` / `REQUEST_PENDING`, set the Add friend button from the body's `relation` (no error toast needed for a double tap).
 - [ ] Report sheet (SOC-10a) on every Mini-Card, then SOC-10b "Block too?" and the SOC-10c toast.
 - [ ] Block on friend / HUD / room / post cards only, not on board / Recent / search cards.
 - [ ] SET-13 list + Unblock with Undo.
