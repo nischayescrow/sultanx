@@ -27,7 +27,7 @@ import { RecentPlayerService } from '../recent-player/recent-player.service';
 import { PlateLeaseService } from '../plate-lease/plate-lease.service';
 import { RedisService } from '../redis/redis.service';
 import { UserAuthProviderService } from '../user-auth-provider/user-auth-provider.service';
-import { CreateUserDto, UpdateUserDto } from './dto/create-user.dto';
+import { BanReason, CreateUserDto, UpdateUserDto } from './dto/create-user.dto';
 import { UserRepository } from './repositories/user.repository';
 import {
   isStaffRole,
@@ -50,6 +50,7 @@ import { InboxService } from '../inbox/inbox.service';
 import { MissionProgressService } from '../mission-progress/mission-progress.service';
 import { PlayerRankStateService } from '../player-rank-state/player-rank-state.service';
 import { SupportService } from '../support/support.service';
+import { GameApiService } from '../game-api/game-api.service';
 
 @Injectable()
 export class UserService {
@@ -89,6 +90,7 @@ export class UserService {
     private readonly missionProgressService: MissionProgressService,
     private readonly playerRankStateService: PlayerRankStateService,
     private readonly supportService: SupportService,
+    private readonly gameApi: GameApiService,
   ) {}
 
   private assertNotSelf(targetUserId: string, currentAdminId?: string) {
@@ -282,18 +284,34 @@ export class UserService {
     dto: UpdateUserDto,
     currentAdminId?: string,
     actorRole?: UserRole,
+    authorization?: string,
   ) {
     const userId = id.trim();
     this.assertNotSelf(userId, currentAdminId);
-    await this.userRepo.findById(userId);
+    const target = await this.userRepo.findById(userId);
     await this.assertCanManage(userId, actorRole);
 
-    const payload: UpdateUserDto & Pick<UserPayload, 'bannedAt'> = { ...dto };
+    const { ban_reason: banReason, ban_note: banNote, ...fields } = dto;
+    const payload: UpdateUserDto & Pick<UserPayload, 'bannedAt'> = {
+      ...fields,
+    };
     let notice: string | null = null;
-    // An admin block is a ban (`bannedAt`), which DriftGame never lifts when a
-    // suspension ends. Unblock removes the ban, not an active M13 suspension:
+    if (dto.accStatus === UserAccStatus.BLOCKED) {
+      if (isStaffRole(target?.role)) {
+        // Staff deactivate (StaffService.setActive): a plain ban.
+        payload.bannedAt = new Date();
+      } else {
+        notice = await this.banCaptain(
+          userId,
+          target,
+          banReason,
+          banNote,
+          authorization,
+        );
+      }
+    }
+    // Unblock removes a legacy ban (`bannedAt`), not an active M13 suspension:
     // that one ends on its own date or by Reverse on the player's appeal.
-    if (dto.accStatus === UserAccStatus.BLOCKED) payload.bannedAt = new Date();
     if (dto.accStatus === UserAccStatus.ACTIVE) {
       payload.bannedAt = null;
       const suspension = await this.supportService.activeSuspension(userId);
@@ -332,6 +350,43 @@ export class UserService {
       message: notice ?? 'User updated successfully',
       data: await this.toFullDocument(updated),
     };
+  }
+
+  /**
+   * Users → Block on a Captain (Customer Support rule 17): DriftGame opens a
+   * suspension case with no end date and the reason category, blocks the
+   * account and ends the session, so the Captain gets APP-12 (appeal once,
+   * Report a problem). Saving an already-suspended Captain changes nothing; a
+   * legacy block (`bannedAt`, no case) stays as it is unless a reason is sent.
+   */
+  private async banCaptain(
+    userId: string,
+    target: MongoEntity<User> | null,
+    reason: BanReason | undefined,
+    note: string | undefined,
+    authorization: string | undefined,
+  ): Promise<string | null> {
+    if (await this.supportService.activeSuspension(userId)) return null;
+    if (target?.accStatus === UserAccStatus.BLOCKED && !reason) return null;
+    if (!reason) {
+      throw new BadRequestException(
+        'Pick a reason category to block a Captain.',
+      );
+    }
+    if (!target?.playerId) {
+      throw new BadRequestException('This account has no player ID.');
+    }
+    const trimmed = note?.trim();
+    const res = await this.gameApi.post<{ data?: { case_no?: string } }>(
+      `/support/admin/players/${encodeURIComponent(target.playerId)}/ban`,
+      authorization,
+      { reason, ...(trimmed ? { note: trimmed } : {}) },
+    );
+    const caseNo = res?.data?.case_no;
+    return (
+      `Captain blocked permanently${caseNo ? ` (${caseNo})` : ''}. ` +
+      'They see the suspension screen and can appeal once (Ban Appeals).'
+    );
   }
 
   /**

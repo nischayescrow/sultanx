@@ -1,9 +1,11 @@
 import {
   IsEnum,
+  IsIn,
   IsNumber,
   IsOptional,
   IsString,
   Max,
+  MaxLength,
 } from 'class-validator';
 import { OmitType, PartialType } from '@nestjs/mapped-types';
 import {
@@ -85,7 +87,29 @@ export class CreateUserDto {
   tutorialProgress?: number;
 }
 
+/**
+ * Reason categories for Users → Block on a Captain (Customer Support rule 17):
+ * DriftGame's report reasons (Friend System R27).
+ */
+export const BAN_REASONS = [
+  'harassment',
+  'offensive_profile',
+  'cheating',
+] as const;
+export type BanReason = (typeof BAN_REASONS)[number];
+
 /** Role and playerId cannot be changed via user update APIs. */
 export class UpdateUserDto extends PartialType(
   OmitType(CreateUserDto, ['role', 'playerId'] as const),
-) {}
+) {
+  /** Required to block an active Captain: the ban case's reason category. */
+  @IsOptional()
+  @IsIn(BAN_REASONS)
+  ban_reason?: BanReason;
+
+  /** Optional staff note on the ban case. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  ban_note?: string;
+}
