@@ -18,7 +18,6 @@ const SETS = ["Starter identity", "Personalisation", "Show-off", "Prestige", "El
 
 /** GDD category names and item ID prefixes (Asset Catalog › Categories). */
 const CATEGORY: Record<LevelRewardCategory, { label: string; prefix: string }> = {
-  post_match_stamp: { label: "Post-Match Stamp", prefix: "STP" },
   drift_trail: { label: "Drift Trail", prefix: "TRL" },
   decals: { label: "Decals", prefix: "DEC" },
   name_frame: { label: "Name Frame", prefix: "NFR" },
@@ -26,14 +25,12 @@ const CATEGORY: Record<LevelRewardCategory, { label: string; prefix: string }> =
   player_title: { label: "Player Title", prefix: "TTL" },
   number_plate_decoration: { label: "Number Plate Decoration", prefix: "PDC" },
   photo_frame: { label: "Photo Frame", prefix: "PFR" },
-  character_emote: { label: "Character Emote (3D)", prefix: "EMO" },
   exhaust_fx: { label: "Exhaust FX", prefix: "EXH" },
   rename_card: { label: "Rename Card ×1", prefix: "RNC" },
   photo: { label: "Photo (one preset)", prefix: "PHO" },
   engine_sound_pack: { label: "Engine Sound Pack", prefix: "ENG" },
   horn_sound: { label: "Horn Sound", prefix: "HRN" },
   sticker_animated: { label: "Sticker Animated", prefix: "STK" },
-  companion: { label: "Companion", prefix: "CMP" },
 };
 
 const RARITY_COLOR: Record<LevelRewardRow["rarity"], string> = {
