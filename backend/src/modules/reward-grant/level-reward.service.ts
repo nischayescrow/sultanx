@@ -41,6 +41,33 @@ export class LevelRewardService {
     return (await this.config.get('level_rewards')).levels;
   }
 
+  /**
+   * L1 (the start level) has no level-up RC; its item (a Decal since GDD
+   * 2026-11-16) is granted once with the starter loadout at account creation
+   * (M15). Same key scheme as level-ups, so it is paid once per player.
+   */
+  async grantStartLevel(userId: string): Promise<RewardGrantResult | null> {
+    const reward = (await this.table()).find((row) => row.level === 1);
+    if (!reward?.item_id) return null;
+    return this.grants.grant({
+      userId,
+      kind: RewardGrantKind.LEVEL_UP,
+      grantKey: levelUpKey(userId, 1),
+      rc: null,
+      item: {
+        itemCode: reward.item_id,
+        consumable: LEVEL_CONSUMABLE_CATEGORIES.has(reward.category),
+      },
+      meta: {
+        level: 1,
+        category: reward.category,
+        rarity: reward.rarity,
+        placeholder: reward.placeholder,
+        starter: true,
+      },
+    });
+  }
+
   /** Pays reaching `level`. A repeat returns the first grant. */
   async grantLevel(
     userId: string,

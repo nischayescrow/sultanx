@@ -1,6 +1,8 @@
 import { PartialType } from '@nestjs/mapped-types';
 import {
   IsBoolean,
+  IsIn,
+  IsString,
   IsDate,
   IsMongoId,
   IsNotEmpty,
@@ -28,6 +30,18 @@ export class PlayerAssetDto {
   @IsOptional()
   @IsNumber()
   seasonId?: number | null;
+
+  @IsOptional()
+  @IsString()
+  source?: string;
+
+  @IsOptional()
+  @Type(() => Date)
+  acquiredAt?: Date;
+
+  @IsOptional()
+  @IsIn(['UAE', 'KSA', 'KWT', 'QAT', 'BHR', 'OMN', null])
+  country?: string | null;
 }
 
 /** Admin/create path: emote slots store assetIds. */
@@ -202,6 +216,11 @@ export class CreatePlayerInventoryDto {
   @ValidateNested({ each: true })
   @Type(() => PlayerAssetDto)
   ownHornSounds?: PlayerAssetDto[];
+
+  @IsOptional()
+  @ValidateNested({ each: true })
+  @Type(() => PlayerAssetDto)
+  ownPlateDecorations?: PlayerAssetDto[];
 }
 
 export class UpdatePlayerInventoryDto extends PartialType(

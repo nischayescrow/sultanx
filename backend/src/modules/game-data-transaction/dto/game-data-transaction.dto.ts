@@ -82,4 +82,11 @@ export class CreateGameDataTrxnDto {
   _id?: string;
 }
 
-export type GameDataTrxnCreatePayload = CreateGameDataTrxnDto & { _id?: string };
+export type GameDataTrxnCreatePayload = CreateGameDataTrxnDto & {
+  _id?: string;
+  /**
+   * Inventory ownership source (M15): level_up, rank_item, daily, mission …
+   * Defaults from `source` (store / reward / default). Not stored on the ledger.
+   */
+  grantSource?: string;
+};

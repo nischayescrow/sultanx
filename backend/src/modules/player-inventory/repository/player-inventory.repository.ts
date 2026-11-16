@@ -13,7 +13,11 @@ import {
 } from '../schema/player-inventory.schema';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
 import { EXPORT_SECTION_LIMIT } from '@/common/mongo/account-export';
-import { NO_STICKERS_FILTER, starterStickerFields } from '../starter-loadout';
+import {
+  NO_STICKERS_FILTER,
+  starterStickerFields,
+  starterStickerGrants,
+} from '../starter-loadout';
 
 function isMongoDuplicateKeyError(error: unknown): boolean {
   return (
@@ -161,9 +165,71 @@ export class PlayerInventoryRepository {
     if (!userId || !Types.ObjectId.isValid(userId)) return false;
     const res = await this.playerInventoryModel.updateOne(
       { userId: new Types.ObjectId(userId), ...NO_STICKERS_FILTER },
-      { $set: starterStickerFields() },
+      {
+        $set: {
+          ...starterStickerFields(),
+          stickerGrants: starterStickerGrants(new Date()),
+        },
+      },
     );
     return res.modifiedCount > 0;
+  }
+
+  /**
+   * Adds stickers by STK code (idempotent per code) with their source + date.
+   * Returns the updated document, or null when nothing was new.
+   */
+  async grantStickers(
+    userId: string,
+    stickers: { code: string; source: string }[],
+    at: Date,
+  ) {
+    if (!userId || !Types.ObjectId.isValid(userId) || !stickers.length) {
+      return null;
+    }
+    const filter = { userId: new Types.ObjectId(userId) };
+    const doc = await this.playerInventoryModel
+      .findOne(filter, { stickerCodes: 1 })
+      .lean();
+    if (!doc) return null;
+    const owned = new Set(doc.stickerCodes ?? []);
+    const fresh = stickers.filter(
+      (s, i, all) =>
+        !owned.has(s.code) && all.findIndex((x) => x.code === s.code) === i,
+    );
+    if (!fresh.length) return null;
+    return await this.playerInventoryModel
+      .findOneAndUpdate(
+        { ...filter, stickerCodes: { $nin: fresh.map((s) => s.code) } },
+        {
+          $addToSet: { stickerCodes: { $each: fresh.map((s) => s.code) } },
+          $push: {
+            stickerGrants: {
+              $each: fresh.map((s) => ({ ...s, acquiredAt: at })),
+            },
+          },
+        },
+        { new: true },
+      )
+      .lean();
+  }
+
+  /**
+   * Sets an owned plate's country (only the default plate may change;
+   * the service enforces it). Returns the updated document or null.
+   */
+  async setPlateCountry(userId: string, assetId: number, country: string) {
+    if (!userId || !Types.ObjectId.isValid(userId)) return null;
+    return await this.playerInventoryModel
+      .findOneAndUpdate(
+        {
+          userId: new Types.ObjectId(userId),
+          'ownPlateNumbers.assetId': assetId,
+        },
+        { $set: { 'ownPlateNumbers.$.country': country } },
+        { new: true },
+      )
+      .lean();
   }
 
   /** Deletes all inventory documents for a user. */

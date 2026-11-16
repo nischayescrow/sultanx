@@ -27,7 +27,22 @@ import { GameDataSource } from '../gameData/schemas/gameData.schema';
 import { UserService } from '../user/user.service';
 import { AssetDataService } from '../assetData/assetData.service';
 import { STARTER_LOADOUT_CODES } from '../player-inventory/starter-loadout';
+import { catalogItemByRef, defaultPlateRow } from '../catalog/catalog.data';
+
 import { Types } from 'mongoose';
+
+/** Inventory ownership source for a grant (M15 ownership record). */
+export function ownershipSource(payload: GameDataTrxnCreatePayload): string {
+  if (payload.grantSource) return payload.grantSource;
+  switch (payload.source) {
+    case GameDataSource.STORE_SYSTEM:
+      return 'store';
+    case GameDataSource.DEFAULT_SYSTEM:
+      return 'default';
+    default:
+      return 'reward';
+  }
+}
 
 @Injectable()
 export class GameDataTrxnService {
@@ -188,7 +203,9 @@ export class GameDataTrxnService {
       ];
 
     const carConfigJobs: Promise<unknown>[] = [];
+    const stickerCodes: { code: string; source: string }[] = [];
     let xp = 0;
+    const at = new Date();
 
     for (const payload of payloads) {
       const txType = payload.transactionType ?? GameDataTrxnType.CREDIT;
@@ -198,10 +215,27 @@ export class GameDataTrxnService {
           : Math.abs(payload.quantity);
       const grantField = FIELD_BY_TYPE.get(payload.assetType);
 
-      if (txType === GameDataTrxnType.CREDIT && grantField) {
+      if (
+        txType === GameDataTrxnType.CREDIT &&
+        payload.assetType === AssetType.STICKER
+      ) {
+        // Stickers are owned by STK code (MF13 sticker inventory; M15).
+        const code = catalogItemByRef(AssetType.STICKER, payload.assetId)?.code;
+        if (code) stickerCodes.push({ code, source: ownershipSource(payload) });
+        else
+          this.logger.error(
+            `STICKER_NOT_IN_CATALOG user=${userId} assetId=${payload.assetId}`,
+          );
+      } else if (txType === GameDataTrxnType.CREDIT && grantField) {
         const list = currentOwned(grantField.own);
         if (!list.some((asset) => asset.assetId === payload.assetId)) {
-          list.push({ assetId: payload.assetId, isNew: true });
+          // Ownership record: source + date acquired (Garage #5; M15).
+          list.push({
+            assetId: payload.assetId,
+            isNew: true,
+            source: ownershipSource(payload),
+            acquiredAt: at,
+          });
           patch[grantField.own] = list;
         }
 
@@ -243,6 +277,11 @@ export class GameDataTrxnService {
     }
 
     const writes: Promise<unknown>[] = [];
+    if (stickerCodes.length) {
+      writes.push(
+        this.playerInvService.grantStickers(userId, stickerCodes, at),
+      );
+    }
     if (Object.keys(patch).length) {
       writes.push(
         this.playerInvService.updateById(String(findInvetory._id), patch),
@@ -369,6 +408,11 @@ export class GameDataTrxnService {
             STARTER_LOADOUT_CODES,
           )
         ).filter((row) => !defaultKeys.has(`${row.assetType}:${row.assetId}`));
+        // The shared default plate 4235 (M15) has no catalog item id.
+        const plate = defaultPlateRow();
+        if (!defaultKeys.has(`${plate.assetType}:${plate.assetId}`)) {
+          starterRows.push(plate);
+        }
 
         await Promise.all(
           starterRows.map((row) =>

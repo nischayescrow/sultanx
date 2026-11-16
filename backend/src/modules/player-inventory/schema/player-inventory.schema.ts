@@ -22,6 +22,39 @@ export class PlayerAsset {
   /** Season that granted this leased plate (audit / reclaim). */
   @Prop({ type: Number, required: false, default: null })
   seasonId?: number | null;
+
+  /**
+   * Where the item came from (Garage #5 ownership record; M15): starter,
+   * default, store, level_up, rank_item, season_trail, daily, mission,
+   * achievement_tier, reward, kit, migration. Absent on pre-M15 rows.
+   */
+  @Prop({ type: String, required: false, default: undefined })
+  source?: string;
+
+  /** Date acquired (Garage #5; M15). Absent on pre-M15 rows. */
+  @Prop({ type: Date, required: false, default: undefined })
+  acquiredAt?: Date;
+
+  /**
+   * Number plates: the GCC country (UAE, KSA, KWT, QAT, BHR, OMN). Fixed at
+   * purchase; only the shared default plate 4235 may change it (Number
+   * Plate Economy #3, #5). Null on the default plate until the Captain picks.
+   */
+  @Prop({ type: String, required: false, default: undefined })
+  country?: string | null;
+}
+
+/** Owned sticker grant (source + date), keyed by its STK code (M15). */
+@Schema({ _id: false, timestamps: false })
+export class StickerGrant {
+  @Prop({ type: String, required: true })
+  code: string;
+
+  @Prop({ type: String, required: true })
+  source: string;
+
+  @Prop({ type: Date, required: true })
+  acquiredAt: Date;
 }
 
 /** Emote slots store owned assetIds (or null when empty). */
@@ -147,6 +180,10 @@ export class PlayerInventory {
   @Prop({ type: [PlayerAsset], required: false, default: [] })
   ownPlateNumbers: PlayerAsset[];
 
+  /** Number Plate Decorations (PDC-###; M15). Per-car equip comes with M16. */
+  @Prop({ type: [PlayerAsset], required: false, default: [] })
+  ownPlateDecorations: PlayerAsset[];
+
   @Prop({ type: [PlayerAsset], required: false, default: [] })
   ownDriftTails: PlayerAsset[];
 
@@ -166,6 +203,10 @@ export class PlayerInventory {
   /** The 5 in-match sticker slots in order: an owned code or null (Chat #11). */
   @Prop({ type: [String], required: false, default: undefined })
   stickerSlots?: (string | null)[];
+
+  /** Source + date per owned sticker code (M15). Starter codes may be absent. */
+  @Prop({ type: [StickerGrant], required: false, default: undefined })
+  stickerGrants?: StickerGrant[];
 
   createdAt: Date;
   updatedAt: Date;

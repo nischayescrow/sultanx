@@ -1,3 +1,5 @@
+import { catalogItemByRef } from '../catalog/catalog.data';
+import { isSellable } from '../catalog/catalog.rules';
 import { forwardRef, Inject, Injectable } from '@nestjs/common';
 import { StoreRepository } from './repositories/store.repository';
 import { RedisService } from '../redis/redis.service';
@@ -83,7 +85,14 @@ export class StoreService {
         return { data: JSON.parse(cached) };
       }
 
-      const docs = await this.storeRepo.findActive(assetType, lang);
+      // M15: a store row for a never-sold catalog item (rank, BP, Day 7, kit,
+      // starter, VIP …) is dropped even before its row carries the flags.
+      const docs = (await this.storeRepo.findActive(assetType, lang)).filter(
+        (doc) => {
+          const item = catalogItemByRef(assetType, doc.assetId);
+          return !item || isSellable(item);
+        },
+      );
 
       await this.redisService.set(`store:list:${assetType}:${lang}`, docs);
 

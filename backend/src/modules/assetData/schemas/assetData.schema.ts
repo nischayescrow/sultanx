@@ -16,6 +16,8 @@ export enum AssetType {
   EXHAUST_FX = 'exhaust_fx',
   NEON_UNDERGLOW = 'neon_underglow',
   NUMBER_PLATE_NUMBER = 'number_plate_number',
+  /** Number Plate Decoration (PDC-###; M15). */
+  PLATE_DECORATION = 'plate_decoration',
   CAR_MODEL = 'car_model',
   CAR_SKIN = 'car_skin',
   DECAL = 'decal',
@@ -24,7 +26,11 @@ export enum AssetType {
   ENGINE_SOUND = 'engine_sound',
   HORN_SOUND = 'horn_sound',
 
-  //other assets
+  //Stickers (STK-###, STK-S01…S12; M15)
+  STICKER = 'sticker',
+
+  //other assets (EMOTE / POST_MATCH_STAMP / COMPANION: removed from the GDD
+  // 2026-11-13; legacy rows only, never in the M15 catalog)
   EMOTE = 'emote',
   POST_MATCH_STAMP = 'post_match_stamp',
   COMPANION = 'companion',
@@ -46,6 +52,8 @@ export enum CurrencyType {
 
 export enum AssetRarity {
   COMMON = 'common',
+  /** Reward-only tier (Battle Pass, Level, Rank); never sold (Categories). */
+  UNCOMMON = 'uncommon',
   RARE = 'rare',
   EPIC = 'epic',
   LEGENDARY = 'legendary',
@@ -115,6 +123,52 @@ export class AssetMetaData {
   /** Hidden item: never sold or listed in the store; only the server grants it. */
   @Prop({ type: Boolean, required: false, default: undefined })
   hidden?: boolean;
+
+  // ---- M15 catalog (item master) fields, from catalog.items.json ----
+
+  /** Catalog price in RC (Common / Rare; Earned Editions). Store Catalog wins. */
+  @Prop({ type: Number, required: false, default: undefined, min: 0 })
+  priceRc?: number;
+
+  /** Catalog price in RG (Rare and up). */
+  @Prop({ type: Number, required: false, default: undefined, min: 0 })
+  priceRg?: number;
+
+  /** Never sold anywhere (rank, BP, Day 7, kit, VIP, starter …). */
+  @Prop({ type: Boolean, required: false, default: undefined })
+  neverSold?: boolean;
+
+  /** Earned Edition: RC-only prestige item, normal rarity + 'Earned' badge. */
+  @Prop({ type: Boolean, required: false, default: undefined })
+  earnedEdition?: boolean;
+
+  /** Limited (Royal) item. */
+  @Prop({ type: Boolean, required: false, default: undefined })
+  limited?: boolean;
+
+  /** Where the item comes from: store, starter, rank, bp, daily, kit … */
+  @Prop({ type: String, required: false, default: undefined })
+  catalogSource?: string;
+
+  /** Kit items: the themed car (CAR-###) this kit item ships with. */
+  @Prop({ type: String, required: false, default: undefined })
+  carCode?: string;
+
+  /** Kit items: the kit slot (rims, underglow, exhaust, engine, horn, decal, trail). */
+  @Prop({ type: String, required: false, default: undefined })
+  kitSlot?: string;
+
+  /** Themed cars: the car model (MDL-###). */
+  @Prop({ type: String, required: false, default: undefined })
+  modelCode?: string;
+
+  /** Name or item id still a placeholder (Ashish / art to author). */
+  @Prop({ type: Boolean, required: false, default: undefined })
+  placeholder?: boolean;
+
+  /** The shared default plate 4235 (Number Plate Economy #3). */
+  @Prop({ type: Boolean, required: false, default: undefined })
+  defaultPlate?: boolean;
 }
 
 @Schema({

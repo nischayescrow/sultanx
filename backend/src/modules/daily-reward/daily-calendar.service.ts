@@ -1,3 +1,4 @@
+import { catalogItem } from '../catalog/catalog.data';
 import {
   BadRequestException,
   Inject,
@@ -15,6 +16,7 @@ import { LedgerAsset, WalletSource } from '../wallet/types/wallet.type';
 import { LxpBoostService } from '../lxp-boost/lxp-boost.service';
 import { LxpBoostSource } from '../lxp-boost/types/lxp-boost.types';
 import { AssetDataService, assetRefKey } from '../assetData/assetData.service';
+import { AssetType } from '../assetData/schemas/assetData.schema';
 import { GameDataTrxnService } from '../game-data-transaction/game-data-transaction.service';
 import { GameDataTrxnType } from '../game-data-transaction/schemas/game-data-transaction.schema';
 import { GameDataSource } from '../gameData/schemas/gameData.schema';
@@ -406,20 +408,26 @@ export class DailyCalendarService implements OnModuleInit {
 
   /**
    * Grants the cosmetic through inventory when the rotation entry maps to a
-   * legacy catalog row; otherwise records it for the P6.1 backfill.
+   * catalog row (a legacy row, or the M15 item master by its GDD item id);
+   * otherwise records it for the catalog backfill.
    */
   private async grantItem(
     userId: string,
     row: ClaimRow,
-    item: NonNullable<DailyClaim['item']>,
+    claimItem: NonNullable<DailyClaim['item']>,
   ): Promise<DailyClaimItemStatus> {
+    let item = claimItem;
     if (item.assetType === null || item.assetId === null) {
-      return DailyClaimItemStatus.PENDING_CATALOG;
+      const master = catalogItem(String(item.itemId ?? ''));
+      if (!master?.type || master.assetId === null) {
+        return DailyClaimItemStatus.PENDING_CATALOG;
+      }
+      item = { ...item, assetType: master.type, assetId: master.assetId };
     }
-    const docs = await this.assetData.fetchFullDocs([
-      { assetType: item.assetType, assetId: item.assetId },
-    ]);
-    const asset = docs.get(assetRefKey(item.assetType, item.assetId));
+    const assetType = item.assetType as AssetType;
+    const assetId = item.assetId as number;
+    const docs = await this.assetData.fetchFullDocs([{ assetType, assetId }]);
+    const asset = docs.get(assetRefKey(assetType, assetId));
     if (!asset) {
       this.logger.warn(
         `Daily reward ${item.itemId}: asset ${item.assetType}:${item.assetId} not in catalog; left for backfill`,
@@ -441,6 +449,7 @@ export class DailyCalendarService implements OnModuleInit {
         transactionType: GameDataTrxnType.CREDIT,
         isConsumable: false,
         isTradable: false,
+        grantSource: 'daily',
       },
     ]);
     return DailyClaimItemStatus.GRANTED;

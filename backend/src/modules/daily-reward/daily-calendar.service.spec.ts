@@ -226,7 +226,7 @@ describe('DailyCalendarService (P5.7, T27)', () => {
       expect(claims.rows).toHaveLength(0);
     });
 
-    it('an unmapped item is recorded for the catalog backfill', async () => {
+    it('a GDD item id without a row is granted from the M15 item master', async () => {
       launchThisWeek();
       at(riyadhNoon(3));
       const res = await service.claim(userId, Language.ENGLISH);
@@ -234,11 +234,29 @@ describe('DailyCalendarService (P5.7, T27)', () => {
       expect(res.item).toMatchObject({
         item_id: 'TRL-020',
         exclusive: false,
-        status: 'pending_catalog',
+        status: 'granted',
       });
       expect(claims.rows[0]).toMatchObject({
         isoWeek: '2026-W43',
         launchWeek: 1,
+      });
+      expect(gameDataTrxn.grantInventoryCredits).toHaveBeenCalledWith([
+        expect.objectContaining({
+          assetType: AssetType.DRIFT_TRAIL,
+          assetId: 1020,
+          grantSource: 'daily',
+        }),
+      ]);
+    });
+
+    it('an item id the catalog does not know is recorded for the backfill', async () => {
+      launchThisWeek();
+      (weeks.launch_weeks[0].day3 as { item_id: string }).item_id = 'TRL-999';
+      at(riyadhNoon(3));
+      const res = await service.claim(userId, Language.ENGLISH);
+      expect(res.item).toMatchObject({
+        item_id: 'TRL-999',
+        status: 'pending_catalog',
       });
       expect(gameDataTrxn.grantInventoryCredits).not.toHaveBeenCalled();
     });

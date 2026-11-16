@@ -9,6 +9,7 @@ import { GameDataTrxnType } from '../game-data-transaction/schemas/game-data-tra
 import { GameDataSource } from '../gameData/schemas/gameData.schema';
 import { PlayerInventoryService } from '../player-inventory/player-inventory.service';
 import { FIELD_BY_TYPE } from '../player-inventory/inventory.fields';
+import { catalogItemByRef } from '../catalog/catalog.data';
 import type { PlayerAsset } from '../player-inventory/schema/player-inventory.schema';
 import {
   RewardGrantRepository,
@@ -242,6 +243,8 @@ export class RewardGrantService {
         transactionType: GameDataTrxnType.CREDIT,
         isConsumable: consumable,
         isTradable: false,
+        // Ownership record source (M15): level_up, rank_item, season_trail …
+        grantSource: row.kind,
       },
     ]);
     return { ...resolved, status: RewardGrantItemStatus.GRANTED };
@@ -252,12 +255,20 @@ export class RewardGrantService {
     asset: Pick<AssetData, 'assetType' | 'assetId'>,
   ): Promise<boolean> {
     const field = FIELD_BY_TYPE.get(asset.assetType);
-    if (!field) return false;
+    const sticker = asset.assetType === AssetType.STICKER;
+    if (!field && !sticker) return false;
     try {
       const doc = (await this.inventory.findByUserIdMongoDoc(
         userId,
-      )) as unknown as Record<string, PlayerAsset[] | undefined>;
-      return (doc?.[field.own] ?? []).some((a) => a.assetId === asset.assetId);
+      )) as unknown as Record<string, PlayerAsset[] | undefined> & {
+        stickerCodes?: string[];
+      };
+      if (sticker) {
+        // Stickers are owned by STK code (M15).
+        const code = catalogItemByRef(AssetType.STICKER, asset.assetId)?.code;
+        return Boolean(code && doc?.stickerCodes?.includes(code));
+      }
+      return (doc?.[field!.own] ?? []).some((a) => a.assetId === asset.assetId);
     } catch (error) {
       // No inventory yet: nothing owned.
       this.logger.debug(`Inventory lookup for ${userId}: ${String(error)}`);
