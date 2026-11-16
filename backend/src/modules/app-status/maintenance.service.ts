@@ -79,7 +79,9 @@ export class MaintenanceService {
     if (Date.parse(body.start_at) <= now.getTime()) {
       throw new BadRequestException('start_at must be in the future');
     }
+
     const current = await this.config.get('maintenance');
+
     if (
       current.scheduled &&
       Date.parse(current.scheduled.start_at) <= now.getTime()
@@ -88,6 +90,7 @@ export class MaintenanceService {
         'A scheduled window is running; end it first',
       );
     }
+    
     const next: MaintenanceConfig = {
       ...current,
       banner_lead_s:

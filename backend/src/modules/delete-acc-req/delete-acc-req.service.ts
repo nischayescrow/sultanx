@@ -154,8 +154,8 @@ export class DeleteAccReqService {
       );
 
       if (!updated) {
-        console.log('Error occured while updating request!', id);
-        throw new NotFoundException('Error occured while updating request!');
+        console.log('Error occurred while updating request!', id);
+        throw new NotFoundException('Error occurred while updating request!');
       }
 
       return updated;
@@ -173,8 +173,8 @@ export class DeleteAccReqService {
       const deleted = await this.delAccReqRepo.delete(id);
 
       if (!deleted) {
-        console.log('Error occured while deleting request!', id);
-        throw new NotFoundException('Error occured while deleting request!');
+        console.log('Error occurred while deleting request!', id);
+        throw new NotFoundException('Error occurred while deleting request!');
       }
 
       return deleted;
