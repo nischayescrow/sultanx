@@ -26,6 +26,7 @@ import { ACH_DEFS_DEFAULTS, achDefsSchema } from './ach-defs.schema';
 import {
   LEVEL_REWARDS_DEFAULTS,
   levelRewardsSchema,
+  upgradeStoredLevelRewards,
 } from './level-rewards.schema';
 import {
   liveMissionPassChange,
@@ -202,6 +203,7 @@ export const CONFIG_REGISTRY = {
   level_rewards: defineKey({
     schema: levelRewardsSchema,
     defaults: LEVEL_REWARDS_DEFAULTS,
+    upgradeStored: upgradeStoredLevelRewards,
     // ADM-49: Design or Admin sets the item per level, Ashish reviews; no LEAD approval.
     editors: [UserRole.DESIGN],
     description:

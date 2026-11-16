@@ -2,7 +2,6 @@ import * as z from 'zod';
 
 /** Reward categories of the Level table (GDD Level Rewards › Levels). */
 export const LEVEL_REWARD_CATEGORIES = [
-  'post_match_stamp',
   'drift_trail',
   'decals',
   'name_frame',
@@ -10,20 +9,29 @@ export const LEVEL_REWARD_CATEGORIES = [
   'player_title',
   'number_plate_decoration',
   'photo_frame',
-  'character_emote',
   'exhaust_fx',
   'rename_card',
   'photo',
   'engine_sound_pack',
   'horn_sound',
   'sticker_animated',
-  'companion',
 ] as const;
+
+/**
+ * Categories cut from the game by the GDD of 2026-11-16 (Categories:
+ * Post-Match Stamps, Character Emotes and Companions are removed). Stored
+ * config written before that still names them; `upgradeStoredLevelRewards`
+ * maps those rows to the current GDD row.
+ */
+export const REMOVED_LEVEL_CATEGORIES = {
+  post_match_stamp: 'STP',
+  character_emote: 'EMO',
+  companion: 'CMP',
+} as const;
 export type LevelRewardCategory = (typeof LEVEL_REWARD_CATEGORIES)[number];
 
 /** Item ID prefix per category (Asset Catalog › Categories › ID Prefixes). */
 export const LEVEL_CATEGORY_PREFIX: Record<LevelRewardCategory, string> = {
-  post_match_stamp: 'STP',
   drift_trail: 'TRL',
   decals: 'DEC',
   name_frame: 'NFR',
@@ -31,14 +39,12 @@ export const LEVEL_CATEGORY_PREFIX: Record<LevelRewardCategory, string> = {
   player_title: 'TTL',
   number_plate_decoration: 'PDC',
   photo_frame: 'PFR',
-  character_emote: 'EMO',
   exhaust_fx: 'EXH',
   rename_card: 'RNC',
   photo: 'PHO',
   engine_sound_pack: 'ENG',
   horn_sound: 'HRN',
   sticker_animated: 'STK',
-  companion: 'CMP',
 };
 
 /** Consumables stack in inventory instead of being owned once (Categories C42). */
@@ -64,12 +70,13 @@ type GddLevelRow = [
 ];
 
 /**
- * GDD Level Rewards › Levels, L1–L50 (FINAL, reviewed 2026-10-23). A
+ * GDD Level Rewards › Levels, L1–L50 (reviewed 2026-11-13: stamps, emotes and
+ * the companion became Decals, a Sticker and a Royal Drift Trail). A
  * milestone starting with ★ is a starred level. Category, rarity, set,
  * milestone and anchor are GDD values: config can only change the item.
  */
 const GDD_LEVELS: readonly GddLevelRow[] = [
-  ['common', 'post_match_stamp', 'First social reward'],
+  ['common', 'decals', 'First social reward'],
   ['common', 'drift_trail', null],
   ['common', 'decals', null],
   ['common', 'name_frame', null],
@@ -77,7 +84,7 @@ const GDD_LEVELS: readonly GddLevelRow[] = [
   ['uncommon', 'player_title', null],
   ['common', 'number_plate_decoration', null],
   ['uncommon', 'photo_frame', null],
-  ['uncommon', 'character_emote', null],
+  ['uncommon', 'sticker_animated', null],
   ['rare', 'exhaust_fx', '★ Set 1 flex'],
   ['rare', 'car', 'Set 2 car'],
   ['utility', 'rename_card', null],
@@ -91,14 +98,14 @@ const GDD_LEVELS: readonly GddLevelRow[] = [
   ['epic', 'engine_sound_pack', '★ Set 2 flex'],
   ['epic', 'car', 'Set 3 car'],
   ['rare', 'name_frame', null],
-  ['epic', 'post_match_stamp', null],
+  ['epic', 'decals', null],
   ['rare', 'decals', null],
   ['epic', 'drift_trail', '★ Milestone'],
   ['epic', 'horn_sound', null],
   ['rare', 'number_plate_decoration', null],
   ['rare', 'player_title', null],
   ['rare', 'sticker_animated', null],
-  ['epic', 'character_emote', '★ Set 3 flex'],
+  ['epic', 'decals', '★ Set 3 flex'],
   ['legendary', 'car', 'Set 4 car'],
   ['epic', 'photo_frame', null],
   ['epic', 'drift_trail', null],
@@ -107,14 +114,14 @@ const GDD_LEVELS: readonly GddLevelRow[] = [
   ['epic', 'number_plate_decoration', null],
   ['rare', 'photo', null],
   ['epic', 'sticker_animated', null],
-  ['epic', 'post_match_stamp', null],
-  ['legendary', 'character_emote', '★ Set 4 flex'],
+  ['epic', 'decals', null],
+  ['legendary', 'decals', '★ Set 4 flex'],
   ['epic', 'photo_frame', null],
   ['legendary', 'player_title', null],
   ['legendary', 'number_plate_decoration', null],
   ['epic', 'sticker_animated', null],
-  ['royal', 'companion', '★ Royal companion'],
-  ['legendary', 'post_match_stamp', null],
+  ['royal', 'drift_trail', '★ Royal Drift Trail (level-exclusive)'],
+  ['legendary', 'decals', null],
   ['epic', 'photo', null],
   ['legendary', 'decals', null],
   ['legendary', 'name_frame', null],
@@ -268,3 +275,35 @@ export type LevelRewardsConfig = z.infer<typeof levelRewardsSchema>;
 export const LEVEL_REWARDS_DEFAULTS: LevelRewardsConfig = {
   levels: LEVEL_GDD_ROWS.map((row) => ({ ...row })),
 };
+
+/**
+ * A stored `level_rewards` payload in the current shape. Rows saved before the
+ * GDD of 2026-11-16 can name a removed category (stamp, emote, companion):
+ * such a row takes the current GDD columns, and its item becomes the new
+ * category's placeholder (a STP / EMO / CMP item cannot be a Decal, Sticker or
+ * Trail). Every other row is left as stored, so admin-set items survive.
+ */
+export function upgradeStoredLevelRewards(stored: unknown): unknown {
+  if (!stored || typeof stored !== 'object') return stored;
+  const levels = (stored as { levels?: unknown }).levels;
+  if (!Array.isArray(levels)) return stored;
+  let changed = false;
+  const next = levels.map((row: unknown, i) => {
+    if (!row || typeof row !== 'object') return row;
+    const r = row as Record<string, unknown>;
+    const gdd = LEVEL_GDD_ROWS[i];
+    if (!gdd || !(String(r.category) in REMOVED_LEVEL_CATEGORIES)) return row;
+    changed = true;
+    return {
+      ...r,
+      category: gdd.category,
+      rarity: gdd.rarity,
+      milestone: gdd.milestone,
+      star: gdd.star,
+      anchor: gdd.anchor,
+      item_id: levelPlaceholderId(gdd.category, gdd.level),
+      placeholder: true,
+    };
+  });
+  return changed ? { ...stored, levels: next } : stored;
+}

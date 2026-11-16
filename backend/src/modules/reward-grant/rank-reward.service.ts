@@ -18,11 +18,13 @@ import { RewardGrantKind } from './schemas/reward-grant.schema';
  * Rank-up items (Rank Rewards › Rewards sheet), granted on the first
  * promotion ever to each full rank. Earned only: never sold, never in a
  * Battle Pass (R2). TTL-013 "Sultan X" has its own animated frame (R5).
+ * Ameer: DEC-041 "Ameer's Royal Seal", a Decal shown on the car (was the
+ * Post-Match Stamp STP-007; stamps cut by the GDD 2026-11-16, Ashish 11-16 #7).
  */
 export const RANK_UP_ITEMS: Readonly<Partial<Record<PlayerRankNo, string>>> = {
   [PlayerRankNo.SAQR]: 'NFR-013',
   [PlayerRankNo.FURSAN]: 'PDC-010',
-  [PlayerRankNo.AMEER]: 'STP-007',
+  [PlayerRankNo.AMEER]: 'DEC-041',
   [PlayerRankNo.MALIK]: 'PFR-017',
   [PlayerRankNo.SULTAN_X]: 'TTL-013',
 };

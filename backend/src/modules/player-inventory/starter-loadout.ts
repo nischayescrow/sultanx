@@ -13,17 +13,47 @@ import { PlayerAsset } from './schema/player-inventory.schema';
 export const STARTER_ITEM_CODES: readonly string[] = ['NFR-S01', 'TTL-S01'];
 
 /**
- * Starter sticker set: default Common stickers that fill the 6-slot sticker
- * wheel. Open: the STK-### roster is not authored yet (Store Catalog Open
- * Item 1, SX-084), so the list stays empty until Ashish/Smit publish it.
+ * Starter Stickers (Chat #13, GDD 2026-11-16; Ashish 11-16 §22 #8): the 12
+ * animated emojis of the game build are STK-S01…S12, free and owned by every
+ * Captain. IDs are permanent.
  */
-export const STARTER_STICKER_CODES: readonly string[] = [];
+export const STARTER_STICKER_CODES: readonly string[] = Array.from(
+  { length: 12 },
+  (_, i) => `STK-S${String(i + 1).padStart(2, '0')}`,
+);
 
-/** Every GDD item id the starter grant resolves from the catalog. */
-export const STARTER_LOADOUT_CODES: readonly string[] = [
-  ...STARTER_ITEM_CODES,
-  ...STARTER_STICKER_CODES,
-];
+/** Sticker slots on the in-match panel (Chat #11: 5 equipped, slot order). */
+export const STICKER_SLOTS = 5;
+
+/** S01–S05 are equipped in slots 1–5 at sign-up (Chat #13). */
+export const STARTER_EQUIPPED_STICKERS: readonly string[] =
+  STARTER_STICKER_CODES.slice(0, STICKER_SLOTS);
+
+/**
+ * Minimal sticker inventory until the M15 catalog has sticker rows: owned
+ * codes + the 5 equipped slots (code or null). Granted at sign-up; accounts
+ * that own no sticker get the same grant once (idempotent backfill).
+ */
+export function starterStickerFields(): {
+  stickerCodes: string[];
+  stickerSlots: (string | null)[];
+} {
+  return {
+    stickerCodes: [...STARTER_STICKER_CODES],
+    stickerSlots: [...STARTER_EQUIPPED_STICKERS],
+  };
+}
+
+/** Filter for accounts that own no sticker yet (backfill target). */
+export const NO_STICKERS_FILTER = {
+  $or: [{ stickerCodes: { $exists: false } }, { stickerCodes: { $size: 0 } }],
+};
+
+/**
+ * Every GDD item id the starter grant resolves from the catalog. Stickers are
+ * not catalog rows yet (M15): they live in `stickerCodes`.
+ */
+export const STARTER_LOADOUT_CODES: readonly string[] = [...STARTER_ITEM_CODES];
 
 type InventoryPayload = Record<string, unknown>;
 

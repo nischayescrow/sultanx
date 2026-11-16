@@ -7,6 +7,8 @@ import {
   STARTER_ITEM_CODES,
   STARTER_LOADOUT_CODES,
   STARTER_STICKER_CODES,
+  STICKER_SLOTS,
+  starterStickerFields,
 } from './starter-loadout';
 
 const row = (assetType: AssetType, assetId: number, itemCode: string) =>
@@ -17,10 +19,19 @@ const row = (assetType: AssetType, assetId: number, itemCode: string) =>
   }) as unknown as MongoEntity<AssetData>;
 
 describe('starter loadout (M06, Garage Starter Loadout)', () => {
-  it('lists NFR-S01 + TTL-S01; the sticker set stays empty until SX-084', () => {
+  it('lists NFR-S01 + TTL-S01 from the catalog; Starter Stickers STK-S01…S12, S01–S05 equipped (MF13)', () => {
     expect(STARTER_ITEM_CODES).toEqual(['NFR-S01', 'TTL-S01']);
-    expect(STARTER_STICKER_CODES).toEqual([]);
+    expect(STARTER_STICKER_CODES).toHaveLength(12);
+    expect(STARTER_STICKER_CODES[0]).toBe('STK-S01');
+    expect(STARTER_STICKER_CODES[11]).toBe('STK-S12');
     expect(STARTER_LOADOUT_CODES).toEqual(['NFR-S01', 'TTL-S01']);
+    expect(STICKER_SLOTS).toBe(5);
+    expect(starterStickerFields()).toEqual({
+      stickerCodes: STARTER_STICKER_CODES,
+      stickerSlots: ['STK-S01', 'STK-S02', 'STK-S03', 'STK-S04', 'STK-S05'],
+    });
+    // Fresh arrays each call (no shared mutable default).
+    expect(starterStickerFields().stickerCodes).not.toBe(starterStickerFields().stickerCodes);
   });
 
   it('adds and equips the starter rows', () => {

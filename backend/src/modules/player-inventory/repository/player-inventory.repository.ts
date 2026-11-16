@@ -13,6 +13,7 @@ import {
 } from '../schema/player-inventory.schema';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
 import { EXPORT_SECTION_LIMIT } from '@/common/mongo/account-export';
+import { NO_STICKERS_FILTER, starterStickerFields } from '../starter-loadout';
 
 function isMongoDuplicateKeyError(error: unknown): boolean {
   return (
@@ -150,6 +151,19 @@ export class PlayerInventoryRepository {
     }
 
     return updated;
+  }
+
+  /**
+   * Starter Stickers for one account that owns none yet (MF13). Idempotent:
+   * true only when this call wrote the grant.
+   */
+  async grantStarterStickers(userId: string): Promise<boolean> {
+    if (!userId || !Types.ObjectId.isValid(userId)) return false;
+    const res = await this.playerInventoryModel.updateOne(
+      { userId: new Types.ObjectId(userId), ...NO_STICKERS_FILTER },
+      { $set: starterStickerFields() },
+    );
+    return res.modifiedCount > 0;
   }
 
   /** Deletes all inventory documents for a user. */

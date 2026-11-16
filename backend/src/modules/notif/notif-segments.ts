@@ -82,7 +82,7 @@ export const NOTIF_SEGMENTS: readonly SegmentDef[] = [
   },
   {
     id: 'SG-07',
-    name: "Sultan's Circle",
+    name: "Sultan's VIP Circle",
     logic: 'sub_status contains circle',
     source: 'User property',
     refresh: 'Real-time',

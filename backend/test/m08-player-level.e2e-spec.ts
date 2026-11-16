@@ -223,7 +223,7 @@ describe('M08 Player Level (e2e)', () => {
     expect(res.status).toBe(200);
     const rows = res.body.data as Record<string, unknown>[];
     expect(rows).toHaveLength(50);
-    expect(rows[0]).toMatchObject({ level: 1, requiredXp: 0, level_up_rc: 0, category: 'post_match_stamp' });
+    expect(rows[0]).toMatchObject({ level: 1, requiredXp: 0, level_up_rc: 0, category: 'decals' });
     expect(rows[11]).toMatchObject({ level: 12, item_id: 'RNC-001', placeholder: false, requiredXp: 6600 });
     expect(rows[48]).toMatchObject({ level: 49, requiredXp: L49, lxp_from_previous: 4800 });
     expect(rows[49]).toMatchObject({
