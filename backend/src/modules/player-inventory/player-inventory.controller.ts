@@ -15,6 +15,7 @@ import type { FastifyRequest } from 'fastify';
 import { UpdatePlayerInvByUserDto } from './dto/update-player-inv-by-user.dto';
 import { InventoryFieldsQueryDto } from './dto/inventory-fields.query.dto';
 import { AdminOnly } from '@/common/decorators/admin-only.decorator';
+import { DefaultPlateCountryDto } from './dto/default-plate-country.dto';
 
 @Controller('inventory')
 export class PlayerInventoryController {
@@ -45,6 +46,33 @@ export class PlayerInventoryController {
   @HttpCode(HttpStatus.OK)
   findStickerLoadout(@Req() req: FastifyRequest) {
     return this.playerInventoryService.findStickerLoadout(req.user);
+  }
+
+  /**
+   * Every owned item with source + date, the stickers and the driven car
+   * (M15 ownership record; Garage #5). The client's inventory = this list.
+   */
+  @Get('user/items')
+  @HttpCode(HttpStatus.OK)
+  findOwnedItems(@Req() req: FastifyRequest) {
+    return this.playerInventoryService.findOwnedItems(req.user);
+  }
+
+  /**
+   * Country of the shared default plate 4235 (the only plate whose country
+   * changes; Number Plate Economy #3). `{ country: 'UAE' | 'KSA' | 'KWT' |
+   * 'QAT' | 'BHR' | 'OMN' }`.
+   */
+  @Patch('user/plate-country')
+  @HttpCode(HttpStatus.OK)
+  setDefaultPlateCountry(
+    @Req() req: FastifyRequest,
+    @Body() body: DefaultPlateCountryDto,
+  ) {
+    return this.playerInventoryService.setDefaultPlateCountry(
+      req.user,
+      body.country,
+    );
   }
 
   /**

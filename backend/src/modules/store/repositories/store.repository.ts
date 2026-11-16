@@ -73,7 +73,14 @@ export class StoreRepository {
         },
       },
       { $unwind: '$assetData' },
-      { $match: { 'assetData.assetType': assetType } },
+      {
+        $match: {
+          'assetData.assetType': assetType,
+          // M15: hidden / never-sold catalog items are never listed.
+          'assetData.metaData.hidden': { $ne: true },
+          'assetData.metaData.neverSold': { $ne: true },
+        },
+      },
       {
         $project: {
           _id: 0,

@@ -1,26 +1,47 @@
-import { AssetData } from '@/modules/assetData/schemas/assetData.schema';
+import {
+  AssetData,
+  AssetType,
+} from '@/modules/assetData/schemas/assetData.schema';
 import { MongoEntity } from '@/types/common.type';
+import {
+  CATALOG,
+  DEFAULT_PLATE_ASSET_ID,
+  STARTER_CATALOG_CODES,
+  catalogItem,
+} from '@/modules/catalog/catalog.data';
 import { UpdatePlayerInventoryDto } from './dto/create-player-inventory.dto';
 import { FIELD_BY_TYPE } from './inventory.fields';
 import { PlayerAsset } from './schema/player-inventory.schema';
 
 /**
- * Starter loadout for new accounts (Garage › Starter Loadout; decision A4:
- * new accounts only, no back-fill). Hidden Common items, not for sale,
- * granted and equipped at account creation. Catalog rows are matched by
- * `metaData.itemCode` (migration 20261023052211-m06StarterLoadout).
+ * Starter loadout for new accounts (Garage › Starter Loadout; M15 moves the
+ * M06 list into the catalog): every catalog item with source `starter` —
+ * CHR-001 Desert Rider, CAR-001 Stallion Standard (car + model), the hidden
+ * NFR-S01 / TTL-S01 (equipped), the Starter Stickers — plus the shared
+ * default plate 4235 and the L1 level reward (granted through the level
+ * reward ledger, PlayerInventoryService.create). Granted once at account
+ * creation; existing accounts get it from migration 20261116130000-m15Catalog.
  */
-export const STARTER_ITEM_CODES: readonly string[] = ['NFR-S01', 'TTL-S01'];
+export const OWNERSHIP_SOURCE = {
+  STARTER: 'starter',
+  DEFAULT: 'default',
+  MIGRATION: 'migration',
+} as const;
+
+/** Catalog starter items held in the typed inventory lists (not stickers). */
+export const STARTER_ITEM_CODES: readonly string[] =
+  STARTER_CATALOG_CODES.filter(
+    (code) => catalogItem(code)?.type !== AssetType.STICKER,
+  );
 
 /**
  * Starter Stickers (Chat #13, GDD 2026-11-16; Ashish 11-16 §22 #8): the 12
  * animated emojis of the game build are STK-S01…S12, free and owned by every
  * Captain. IDs are permanent.
  */
-export const STARTER_STICKER_CODES: readonly string[] = Array.from(
-  { length: 12 },
-  (_, i) => `STK-S${String(i + 1).padStart(2, '0')}`,
-);
+export const STARTER_STICKER_CODES: readonly string[] = CATALOG.items
+  .filter((item) => /^STK-S\d{2}$/.test(item.code))
+  .map((item) => item.code);
 
 /** Sticker slots on the in-match panel (Chat #11: 5 equipped, slot order). */
 export const STICKER_SLOTS = 5;
@@ -30,9 +51,9 @@ export const STARTER_EQUIPPED_STICKERS: readonly string[] =
   STARTER_STICKER_CODES.slice(0, STICKER_SLOTS);
 
 /**
- * Minimal sticker inventory until the M15 catalog has sticker rows: owned
- * codes + the 5 equipped slots (code or null). Granted at sign-up; accounts
- * that own no sticker get the same grant once (idempotent backfill).
+ * Sticker inventory: owned STK codes (catalog rows since M15) + the 5
+ * equipped slots (code or null). Granted at sign-up; accounts that own no
+ * sticker get the same grant once (idempotent backfill).
  */
 export function starterStickerFields(): {
   stickerCodes: string[];
@@ -49,18 +70,43 @@ export const NO_STICKERS_FILTER = {
   $or: [{ stickerCodes: { $exists: false } }, { stickerCodes: { $size: 0 } }],
 };
 
+/** Source + date of the Starter Stickers (M15 ownership record). */
+export function starterStickerGrants(at: Date) {
+  return STARTER_STICKER_CODES.map((code) => ({
+    code,
+    source: OWNERSHIP_SOURCE.STARTER,
+    acquiredAt: at,
+  }));
+}
+
 /**
- * Every GDD item id the starter grant resolves from the catalog. Stickers are
- * not catalog rows yet (M15): they live in `stickerCodes`.
+ * Every GDD item id the starter grant resolves from the catalog (rows or the
+ * item master). Stickers live in `stickerCodes`.
  */
 export const STARTER_LOADOUT_CODES: readonly string[] = [...STARTER_ITEM_CODES];
 
-type InventoryPayload = Record<string, unknown>;
+/** The shared default plate 4235: country null until the Captain picks one. */
+export function defaultPlateAsset(): PlayerAsset {
+  return {
+    assetId: DEFAULT_PLATE_ASSET_ID,
+    isNew: false,
+    source: OWNERSHIP_SOURCE.STARTER,
+    country: null,
+  };
+}
+
+type InventoryPayload = Record<string, unknown> & {
+  eqpGlobalSkin?: number | null;
+  eqpCar?: number | null;
+  ownPlateNumbers?: PlayerAsset[];
+};
 
 /**
- * Adds the starter rows to a default inventory payload and equips them.
- * Starter items win over the default-equip pick for their global slot.
- * Returns the item codes that were applied (unknown types are skipped).
+ * Adds the starter rows to a default inventory payload. Single global slots
+ * (character, name frame, title) are equipped: starter items win over the
+ * default-equip pick. The starter car is owned with its model and becomes the
+ * driven car when none is set. Adds the default plate. Returns the item
+ * codes applied (unknown / other types are skipped).
  */
 export function applyStarterLoadout(
   payload: UpdatePlayerInventoryDto,
@@ -69,21 +115,75 @@ export function applyStarterLoadout(
   const doc = payload as unknown as InventoryPayload;
   const applied: string[] = [];
 
-  for (const row of starterRows) {
-    const field = FIELD_BY_TYPE.get(row.assetType);
-    // Only single global slots (frame, title …); slot wheels come with M16.
-    if (!field?.eqp || field.slots || field.car) continue;
-
+  const own = (type: AssetType, assetId: number): boolean => {
+    const field = FIELD_BY_TYPE.get(type);
+    if (!field) return false;
     const owned = (doc[field.own] as PlayerAsset[] | undefined) ?? [];
-    if (!owned.some((asset) => asset.assetId === row.assetId)) {
-      owned.push({ assetId: row.assetId, isNew: false });
+    const hit = owned.find((asset) => asset.assetId === assetId);
+    if (hit) hit.source = OWNERSHIP_SOURCE.STARTER;
+    else {
+      owned.push({ assetId, isNew: false, source: OWNERSHIP_SOURCE.STARTER });
       owned.sort((a, b) => a.assetId - b.assetId);
     }
     doc[field.own] = owned;
-    doc[field.eqp] = row.assetId;
+    return true;
+  };
+
+  for (const row of starterRows) {
+    const field = FIELD_BY_TYPE.get(row.assetType);
+    if (!field) continue;
+
+    if (row.assetType === AssetType.CAR_SKIN) {
+      const model = row.metaData?.parentAssetId;
+      if (model === undefined || model === null) continue;
+      own(AssetType.CAR_SKIN, row.assetId);
+      own(AssetType.CAR_MODEL, model);
+      if (doc.eqpGlobalSkin === undefined || doc.eqpGlobalSkin === null) {
+        doc.eqpGlobalSkin = row.assetId;
+        doc.eqpCar = model;
+      }
+    } else {
+      // Only single global slots (frame, title, character); wheels / per car: M16.
+      if (!field.eqp || field.slots || field.car) continue;
+      own(row.assetType, row.assetId);
+      doc[field.eqp] = row.assetId;
+    }
 
     if (row.metaData?.itemCode) applied.push(row.metaData.itemCode);
   }
 
+  const plates = doc.ownPlateNumbers ?? [];
+  if (!plates.some((plate) => plate.assetId === DEFAULT_PLATE_ASSET_ID)) {
+    plates.push(defaultPlateAsset());
+  }
+  doc.ownPlateNumbers = plates;
+
   return applied;
+}
+
+/** Marks every owned row without a source as a default-catalog grant. */
+export function markDefaultSources(payload: UpdatePlayerInventoryDto): void {
+  const doc = payload as unknown as InventoryPayload;
+  for (const field of FIELD_BY_TYPE.values()) {
+    for (const asset of (doc[field.own] as PlayerAsset[] | undefined) ?? []) {
+      asset.source ??= OWNERSHIP_SOURCE.DEFAULT;
+    }
+  }
+}
+
+/** Stamps the acquisition date on every owned row that has none. */
+export function stampAcquired<T extends Record<string, unknown>>(
+  payload: T,
+  at: Date,
+): T {
+  const doc = payload as unknown as InventoryPayload;
+  for (const field of FIELD_BY_TYPE.values()) {
+    const owned = doc[field.own] as PlayerAsset[] | undefined;
+    if (!owned) continue;
+    doc[field.own] = owned.map((asset) => ({
+      ...asset,
+      acquiredAt: asset.acquiredAt ?? at,
+    }));
+  }
+  return payload;
 }

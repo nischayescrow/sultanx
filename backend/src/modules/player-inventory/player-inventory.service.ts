@@ -47,6 +47,10 @@ import {
 } from './inventory.fields';
 import {
   applyStarterLoadout,
+  markDefaultSources,
+  OWNERSHIP_SOURCE,
+  stampAcquired,
+  starterStickerGrants,
   STARTER_LOADOUT_CODES,
   STICKER_SLOTS,
   starterStickerFields,
@@ -86,6 +90,18 @@ import { JobName, QueueName } from '../queue/queue.constants';
 import { SocketService } from '../socket/socket.service';
 import { FriendProfileField } from '../user/types/user.type';
 import { LocalizationService } from '../localization/localization.service';
+import { ModuleRef } from '@nestjs/core';
+import { LevelRewardService } from '../reward-grant/level-reward.service';
+import {
+  DEFAULT_PLATE_ASSET_ID,
+  PLATE_COUNTRIES,
+  STARTER_CATALOG_CODES,
+  catalogItem,
+} from '../catalog/catalog.data';
+import type {
+  OwnedItemRes,
+  OwnedItemsRes,
+} from './types/player-inventory.type';
 
 /** DTO equip keys that affect the friend-list snapshot. */
 const FRIEND_SNAPSHOT_EQUIP_KEYS = [
@@ -140,6 +156,7 @@ export class PlayerInventoryService implements OnModuleInit {
     @Inject(forwardRef(() => SocketService))
     private readonly socketService: SocketService,
     private readonly localService: LocalizationService,
+    private readonly moduleRef: ModuleRef,
   ) {}
 
   /** Precomputes default inventory and car-theme templates at startup. */
@@ -383,6 +400,10 @@ export class PlayerInventoryService implements OnModuleInit {
       isNew: Boolean(asset.isNew),
       ...(asset.expiresAt != null ? { expiresAt: asset.expiresAt } : {}),
       ...(asset.seasonId != null ? { seasonId: asset.seasonId } : {}),
+      // M15 ownership record (absent on pre-M15 rows).
+      ...(asset.source ? { source: asset.source } : {}),
+      ...(asset.acquiredAt ? { acquiredAt: asset.acquiredAt } : {}),
+      ...(asset.country !== undefined ? { country: asset.country } : {}),
     };
   }
 
@@ -1344,6 +1365,7 @@ export class PlayerInventoryService implements OnModuleInit {
       STARTER_LOADOUT_CODES,
     );
     const applied = applyStarterLoadout(defaultInvPayload, starterRows);
+    markDefaultSources(defaultInvPayload);
     const missing = STARTER_LOADOUT_CODES.filter(
       (code) => !applied.includes(code),
     );
@@ -1517,18 +1539,25 @@ export class PlayerInventoryService implements OnModuleInit {
       ]);
 
       let createdInventory: PlayerInventoryDocument;
+      const now = new Date();
+      const carThemes = this.withStarterCarTheme(
+        defaultCarThemes,
+        defaultInvPayload,
+      );
 
       try {
         const [created, ,] = await Promise.all([
           this.playerInventoryRepo.create({
-            ...defaultInvPayload,
+            // Ownership record: source + date on every owned row (M15).
+            ...stampAcquired({ ...defaultInvPayload }, now),
             // Starter Stickers S01–S12 owned, S01–S05 equipped (MF13).
             ...starterStickerFields(),
+            stickerGrants: starterStickerGrants(now),
             userId,
-          }),
-          defaultCarThemes.length > 0
+          } as never),
+          carThemes.length > 0
             ? Promise.all(
-                defaultCarThemes.map((theme) =>
+                carThemes.map((theme) =>
                   this.carConfigService.create({
                     userId,
                     ...theme,
@@ -1572,12 +1601,203 @@ export class PlayerInventoryService implements OnModuleInit {
       }
 
       await this.writeThroughCanonicalInventory(createdInventory);
+      // L1 level reward (now a Decal): granted once with the starter loadout.
+      await this.grantStartLevelReward(userId);
 
       return createdInventory;
     } catch (error) {
       this.logger.error(`create failed userId=${userId}: ${error}`);
       throw error;
     }
+  }
+
+  /**
+   * The starter car (CAR-001) always gets its car-config theme row, even
+   * when live-ops' default set does not list it (Car Instance & Kit #5).
+   */
+  private withStarterCarTheme(
+    themes: DefaultCarThemeConfig[],
+    payload: UpdatePlayerInventoryDto,
+  ): DefaultCarThemeConfig[] {
+    const skin = payload.eqpGlobalSkin;
+    const car = payload.eqpCar;
+    if (
+      skin === undefined ||
+      skin === null ||
+      car === undefined ||
+      car === null
+    )
+      return themes;
+    if (themes.some((t) => t.skinAssetId === skin && t.carAssetId === car))
+      return themes;
+    const loadout = { ...this.emptyThemeLoadout(), eqpUnderglow: 0 };
+    return [
+      ...themes,
+      {
+        carAssetId: car,
+        skinAssetId: skin,
+        ...loadout,
+        defaultConfig: { ...loadout, eqpDecals: [] },
+      },
+    ];
+  }
+
+  /**
+   * L1 reward (Level Rewards: L1 Decals "First social reward"; MF13 / M15):
+   * granted once per account through the level reward ledger (grant key
+   * level_up:<user>:1). While L1 has a placeholder item id it is recorded
+   * pending_catalog and lands when Ashish names it. Never blocks sign-up.
+   */
+  async grantStartLevelReward(userId: string): Promise<void> {
+    try {
+      // Looked up at run time: RewardGrantModule already imports this module.
+      const levels = this.moduleRef.get(LevelRewardService, { strict: false });
+      await levels.grantStartLevel(userId);
+    } catch (error) {
+      this.logger.error(
+        `L1 reward grant failed userId=${userId}: ${String(error)}`,
+      );
+    }
+  }
+
+  /**
+   * Every owned item with its source and date (Garage #5 ownership record;
+   * M15 GET /inventory/user/items). Pre-M15 rows show source "legacy".
+   */
+  async findOwnedItems(userId: string): Promise<{ data: OwnedItemsRes }> {
+    const [doc, lang] = await Promise.all([
+      this.findByUserIdMongoDoc(userId),
+      this.gameSettingService.getUserLang(userId),
+    ]);
+    const stickerCodes = doc.stickerCodes ?? [];
+    const stickerRefs = stickerCodes
+      .map((code) => catalogItem(code))
+      .filter((item) => item?.assetId !== null && item?.assetId !== undefined)
+      .map((item) => ({
+        assetType: AssetType.STICKER,
+        assetId: item!.assetId!,
+      }));
+    const catalog = await this.assetDataService.fetchFullDocs([
+      ...this.collectCatalogRefs(doc),
+      ...stickerRefs,
+    ]);
+    const row = (type: AssetType, assetId: number) =>
+      catalog.get(assetRefKey(type, assetId));
+
+    const items: OwnedItemRes[] = [];
+    for (const field of INVENTORY_FIELDS) {
+      const equipped = this.equippedOf(doc, field);
+      for (const asset of this.ownedOf(doc, field)) {
+        const found = row(field.type, asset.assetId);
+        const isEquipped =
+          typeof equipped === 'number'
+            ? equipped === asset.assetId
+            : equipped !== null &&
+              Object.values(equipped).includes(asset.assetId);
+        items.push({
+          itemCode: found?.metaData?.itemCode ?? null,
+          assetType: field.type,
+          assetId: asset.assetId,
+          name: this.catalogName(catalog, field.type, asset.assetId, lang),
+          rarity: found?.rarity ?? null,
+          source: asset.source ?? 'legacy',
+          acquiredAt: asset.acquiredAt ?? null,
+          isNew: Boolean(asset.isNew),
+          equipped: Boolean(field.eqp) && isEquipped,
+          earnedEdition: Boolean(found?.metaData?.earnedEdition),
+          ...(field.type === AssetType.NUMBER_PLATE_NUMBER
+            ? {
+                country: asset.country ?? null,
+                defaultPlate: asset.assetId === DEFAULT_PLATE_ASSET_ID,
+              }
+            : {}),
+        });
+      }
+    }
+
+    const grants = new Map(
+      (doc.stickerGrants ?? []).map((grant) => [grant.code, grant]),
+    );
+    const slots = doc.stickerSlots ?? [];
+    for (const code of stickerCodes) {
+      const item = catalogItem(code);
+      const grant = grants.get(code);
+      const starter = STARTER_CATALOG_CODES.includes(code);
+      const assetId = item?.assetId ?? null;
+      items.push({
+        itemCode: code,
+        assetType: AssetType.STICKER,
+        assetId,
+        name:
+          assetId !== null
+            ? this.catalogName(catalog, AssetType.STICKER, assetId, lang)
+            : code,
+        rarity: item?.rarity ?? null,
+        source:
+          grant?.source ?? (starter ? OWNERSHIP_SOURCE.STARTER : 'legacy'),
+        acquiredAt:
+          grant?.acquiredAt ?? (starter ? (doc.createdAt ?? null) : null),
+        isNew: false,
+        equipped: slots.includes(code),
+        earnedEdition: false,
+      });
+    }
+
+    const skin = doc.eqpGlobalSkin ?? null;
+    return {
+      data: {
+        items,
+        total: items.length,
+        // The driven car is server state (Garage; Room R34): the race and
+        // the profile (M09) read it (also equipped_globalSkin on the garage).
+        selectedCar: {
+          carSkinAssetId: skin,
+          carModelAssetId: doc.eqpCar ?? null,
+          itemCode:
+            skin !== null
+              ? (row(AssetType.CAR_SKIN, skin)?.metaData?.itemCode ?? null)
+              : null,
+        },
+      },
+    };
+  }
+
+  /**
+   * Sets the country of the shared default plate 4235, the only plate whose
+   * country may change (Number Plate Economy #3, #5). Bought plates keep the
+   * country they were bought for.
+   */
+  async setDefaultPlateCountry(
+    userId: string,
+    country: string,
+  ): Promise<{ data: { assetId: number; country: string } }> {
+    if (!PLATE_COUNTRIES.includes(country)) {
+      throw new BadRequestException(`Unknown plate country: ${country}`);
+    }
+    const doc = await this.playerInventoryRepo.setPlateCountry(
+      userId,
+      DEFAULT_PLATE_ASSET_ID,
+      country,
+    );
+    if (!doc) {
+      throw new NotFoundException('DEFAULT_PLATE_NOT_OWNED');
+    }
+    await this.writeThroughCanonicalInventory(doc);
+    return { data: { assetId: DEFAULT_PLATE_ASSET_ID, country } };
+  }
+
+  /** Adds stickers by STK code with source + date (grant path; M15). */
+  async grantStickers(
+    userId: string,
+    stickers: { code: string; source: string }[],
+    at: Date,
+  ): Promise<void> {
+    const doc = await this.playerInventoryRepo.grantStickers(
+      userId,
+      stickers,
+      at,
+    );
+    if (doc) await this.writeThroughCanonicalInventory(doc);
   }
 
   /** Ensures every user has an inventory document. */

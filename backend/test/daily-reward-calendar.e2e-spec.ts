@@ -279,7 +279,8 @@ describe('Daily Reward calendar (e2e)', () => {
         item: {
           item_id: 'TRL-020',
           exclusive: false,
-          status: 'pending_catalog',
+          // M15: TRL-020 is in the item master, so the claim grants it.
+          status: 'granted',
         },
       });
       const again = await claim();

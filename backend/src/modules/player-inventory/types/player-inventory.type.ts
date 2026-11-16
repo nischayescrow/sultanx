@@ -30,6 +30,44 @@ export interface PlayerAssetRes {
   isNew?: boolean;
   expiresAt?: Date | null;
   seasonId?: number | null;
+  /** M15 ownership record: where the item came from (absent on old rows). */
+  source?: string;
+  /** M15 ownership record: date acquired (absent on old rows). */
+  acquiredAt?: Date;
+  /** Number plates: GCC country (null on the default plate until picked). */
+  country?: string | null;
+}
+
+/** One owned item (GET /inventory/user/items; M15 ownership record). */
+export interface OwnedItemRes {
+  /** Permanent GDD item id; null for legacy rows without one. */
+  itemCode: string | null;
+  assetType: string;
+  assetId: number | null;
+  name: string;
+  rarity: string | null;
+  /** starter, default, store, level_up, rank_item, daily, … or legacy. */
+  source: string;
+  acquiredAt: Date | null;
+  isNew: boolean;
+  /** Globally equipped (character, frames, title, car, sticker slot). */
+  equipped: boolean;
+  /** Earned Edition badge (keeps its rarity). */
+  earnedEdition: boolean;
+  /** Number plates only. */
+  country?: string | null;
+  defaultPlate?: boolean;
+}
+
+export interface OwnedItemsRes {
+  items: OwnedItemRes[];
+  total: number;
+  /** The driven car (server state; read by the race and the profile). */
+  selectedCar: {
+    carSkinAssetId: number | null;
+    carModelAssetId: number | null;
+    itemCode: string | null;
+  };
 }
 
 export interface PlayerCarThemeLoadout {

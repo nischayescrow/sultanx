@@ -145,7 +145,7 @@ describe('M08 Player Level (e2e)', () => {
 
     const grants = await h.connection
       .collection('reward_grants')
-      .find({ userId: oid(player), kind: 'level_up' })
+      .find({ userId: oid(player), kind: 'level_up', 'meta.level': { $gt: 1 } })
       .toArray();
     expect(grants).toHaveLength(1);
     expect(grants[0]).toMatchObject({
@@ -204,7 +204,11 @@ describe('M08 Player Level (e2e)', () => {
 
     const grant = await h.connection
       .collection('reward_grants')
-      .findOne({ userId: oid(renamer), kind: 'level_up' });
+      .findOne({
+        userId: oid(renamer),
+        kind: 'level_up',
+        'meta.level': { $gt: 1 }, // L1 is granted at sign-up (M15)
+      });
     expect(grant).toMatchObject({
       grantKey: `level_up:${renamer.mongoId}:12`,
       meta: { level: 12, category: 'rename_card', rarity: 'utility', placeholder: false },

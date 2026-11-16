@@ -7,6 +7,13 @@ import { AssetDataRepository } from './repositories/assetData.repository';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
 import { AssetData, AssetType } from './schemas/assetData.schema';
 import { Types } from 'mongoose';
+import {
+  catalogItem,
+  catalogItemByRef,
+  catalogMetaData,
+  virtualAssetRow,
+  virtualRowByRef,
+} from '../catalog/catalog.data';
 
 export type AssetRef = {
   assetType: AssetType;
@@ -107,7 +114,7 @@ export class AssetDataService {
       }
     });
 
-    if (!missingAfterRedis.length) return result;
+    if (!missingAfterRedis.length) return this.withCatalog(uniqueRefs, result);
 
     const byType = new Map<AssetType, number[]>();
     for (const ref of missingAfterRedis) {
@@ -134,6 +141,34 @@ export class AssetDataService {
       result.set(assetRefKey(doc.assetType, doc.assetId), doc);
     }
 
+    return this.withCatalog(uniqueRefs, result);
+  }
+
+  /**
+   * M15: rows the database does not have yet come from the item master
+   * (catalog.items.json), and legacy rows the M15 migration has not tagged
+   * yet get their catalog fields (item id, flags). Database values win.
+   */
+  private withCatalog(
+    refs: AssetRef[],
+    result: Map<string, MongoEntity<AssetData>>,
+  ): Map<string, MongoEntity<AssetData>> {
+    for (const ref of refs) {
+      const key = assetRefKey(ref.assetType, ref.assetId);
+      const doc = result.get(key);
+      if (!doc) {
+        const row = virtualRowByRef(ref.assetType, ref.assetId);
+        if (row) result.set(key, row);
+        continue;
+      }
+      if (doc.metaData?.itemCode) continue;
+      const item = catalogItemByRef(ref.assetType, ref.assetId);
+      if (!item?.legacy) continue;
+      result.set(key, {
+        ...doc,
+        metaData: { ...catalogMetaData(item), ...(doc.metaData ?? {}) },
+      });
+    }
     return result;
   }
 
@@ -311,10 +346,37 @@ export class AssetDataService {
     return await this.assetDataRepo.findByType(assetType, projection);
   }
 
-  /** Active catalog rows by GDD item id (`metaData.itemCode`); unknown ids are absent. */
+  /**
+   * Active catalog rows by GDD item id (`metaData.itemCode`). An id with no
+   * database row yet is served from the M15 item master (same fixed asset
+   * id); an id whose row is inactive stays absent. Unknown ids are absent.
+   */
   async findActiveByItemCodes(
     itemCodes: readonly string[],
   ): Promise<MongoEntity<AssetData>[]> {
-    return await this.assetDataRepo.findActiveByItemCodes(itemCodes);
+    const codes = [...new Set(itemCodes)];
+    if (!codes.length) return [];
+    const rows = await this.assetDataRepo.findByItemCodes(codes);
+    const inDb = new Set(rows.map((row) => row.metaData?.itemCode));
+    const out = rows.filter((row) => row.isActive);
+    const items = codes
+      .filter((code) => !inDb.has(code))
+      .map((code) => catalogItem(code))
+      .filter((item) => item?.type && item.assetId !== null);
+    if (!items.length) return out;
+
+    // A legacy row the migration has not tagged yet keeps its database data.
+    const refs = items.map((item) => ({
+      assetType: item!.type!,
+      assetId: item!.assetId!,
+    }));
+    const docs = await this.fetchFullDocs(refs);
+    for (const item of items) {
+      const doc = docs.get(assetRefKey(item!.type!, item!.assetId!));
+      if (doc?.isActive === false) continue;
+      const row = doc ?? virtualAssetRow(item!);
+      if (row) out.push(row);
+    }
+    return out;
   }
 }
