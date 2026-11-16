@@ -37,6 +37,17 @@ export class PlayerInventoryController {
   }
 
   /**
+   * In-match sticker loadout: `{ owned: STK codes, equipped: 5 slots }`
+   * (Chat #11–13, MF13). Grants the Starter Stickers to an account that owns
+   * none yet.
+   */
+  @Get('user/stickers')
+  @HttpCode(HttpStatus.OK)
+  findStickerLoadout(@Req() req: FastifyRequest) {
+    return this.playerInventoryService.findStickerLoadout(req.user);
+  }
+
+  /**
    * Public-style profile view (level, equipped car/theme) for another player.
    * Deprecated (M09): the profile read model is GET /profile/:playerId.
    */

@@ -46,8 +46,14 @@ describe('level_rewards (GDD Level Rewards › Levels; M08)', () => {
     ]);
   });
 
-  it('Royal companion at L45; Royal only at L45 and L50 (R6)', () => {
-    expect(row(45)).toMatchObject({ category: 'companion', rarity: 'royal', star: true });
+  it('Royal Drift Trail at L45; Royal only at L45 and L50 (R6)', () => {
+    expect(row(45)).toMatchObject({
+      category: 'drift_trail',
+      rarity: 'royal',
+      star: true,
+      milestone: 'Royal Drift Trail (level-exclusive)',
+      item_id: 'TRL-TBD-L45',
+    });
     expect(
       LEVEL_REWARDS_DEFAULTS.levels.filter((r) => r.rarity === 'royal').map((r) => r.level),
     ).toEqual([45, 50]);
@@ -77,13 +83,60 @@ describe('level_rewards (GDD Level Rewards › Levels; M08)', () => {
     expect(row(11).milestone).toBe('Set 2 car');
   });
 
-  it('the same category never repeats within 6 levels (R13)', () => {
+  it('GDD 2026-11-16: no stamps, emotes or companions; L1/23/30/39/40/46 Decals, L9 Sticker, L45 Trail', () => {
+    const cats = new Set<string>(LEVEL_GDD_ROWS.map((r) => r.category));
+    for (const gone of ['post_match_stamp', 'character_emote', 'companion']) {
+      expect(cats.has(gone)).toBe(false);
+    }
+    for (const level of [1, 23, 30, 39, 40, 46]) {
+      expect(row(level)).toMatchObject({
+        category: 'decals',
+        item_id: `DEC-TBD-L${String(level).padStart(2, '0')}`,
+      });
+    }
+    expect(row(9)).toMatchObject({ category: 'sticker_animated', rarity: 'uncommon', item_id: 'STK-TBD-L09' });
+    expect(LEVEL_GDD_ROWS.some((r) => /^(STP|EMO|CMP)-/.test(r.item_id))).toBe(false);
+    expect(issues(withRow(13, { category: 'companion' as never }))).not.toEqual([]);
+  });
+
+  it('the same category never repeats within 6 levels (R13), except the GDD 11-13 Decal rows (Ashish question)', () => {
+    // The 2026-11-13 Levels sheet turned stamps/emotes into Decals at L1, 23,
+    // 30, 39, 40, 46, so Decals now sit 1–2 levels apart (L1/3, L23/24,
+    // L39/40, L46/48). The Levels sheet is built as written; R13 is asked.
     const last = new Map<string, number>();
+    const decalGaps: number[][] = [];
     for (const r of LEVEL_GDD_ROWS) {
       const prev = last.get(r.category);
-      if (prev !== undefined) expect(r.level - prev).toBeGreaterThanOrEqual(6);
+      if (prev !== undefined && r.level - prev < 6) {
+        expect(r.category).toBe('decals');
+        decalGaps.push([prev, r.level]);
+      }
       last.set(r.category, r.level);
     }
+    expect(decalGaps).toEqual([
+      [1, 3],
+      [23, 24],
+      [39, 40],
+      [46, 48],
+    ]);
+  });
+
+  it('upgrades a stored pre-11-16 payload: removed-category rows take the GDD row + placeholder, others kept', () => {
+    const old = structuredClone(LEVEL_REWARDS_DEFAULTS) as { levels: Record<string, unknown>[] };
+    Object.assign(old.levels[0], { category: 'post_match_stamp', item_id: 'STP-TBD-L01' });
+    Object.assign(old.levels[8], { category: 'character_emote', item_id: 'EMO-004', placeholder: false });
+    Object.assign(old.levels[44], { category: 'companion', milestone: 'Royal companion', item_id: 'CMP-TBD-L45' });
+    Object.assign(old.levels[12], { item_id: 'NFR-021', placeholder: false });
+    const up = CONFIG_REGISTRY.level_rewards.upgradeStored!(old) as LevelRewardsConfig;
+    expect(issues(up)).toEqual([]);
+    expect(up.levels[0]).toEqual(row(1));
+    expect(up.levels[8]).toEqual(row(9));
+    expect(up.levels[44]).toEqual(row(45));
+    expect(up.levels[12]).toMatchObject({ item_id: 'NFR-021', placeholder: false });
+    // Current payloads pass through untouched.
+    expect(CONFIG_REGISTRY.level_rewards.upgradeStored!(LEVEL_REWARDS_DEFAULTS)).toBe(
+      LEVEL_REWARDS_DEFAULTS,
+    );
   });
 
   it('accepts a real item ID with the category prefix', () => {

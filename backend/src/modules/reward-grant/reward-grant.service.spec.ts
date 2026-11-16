@@ -445,7 +445,7 @@ describe('RankRewardService (Rank Rewards R1–R4)', () => {
     expect(t.wallet.ledger.size).toBe(2);
   });
 
-  it('rank-up items per GDD: Saqr NFR-013 · Fursan PDC-010 · Ameer STP-007 · Malik PFR-017 · Sultan X TTL-013', async () => {
+  it('rank-up items per GDD: Saqr NFR-013 · Fursan PDC-010 · Ameer DEC-041 (Decal on the car) · Malik PFR-017 · Sultan X TTL-013', async () => {
     const t = setup();
     const codes = [];
     for (const rank of [
@@ -460,7 +460,7 @@ describe('RankRewardService (Rank Rewards R1–R4)', () => {
     expect(codes).toEqual([
       'NFR-013',
       'PDC-010',
-      'STP-007',
+      'DEC-041',
       'PFR-017',
       'TTL-013',
     ]);

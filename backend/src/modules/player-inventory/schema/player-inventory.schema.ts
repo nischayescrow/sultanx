@@ -156,6 +156,17 @@ export class PlayerInventory {
   @Prop({ type: [PlayerAsset], required: false, default: [] })
   ownHornSounds: PlayerAsset[];
 
+  /**
+   * Stickers owned, by GDD item code (STK-S01…S12 for everyone; MF13). Codes,
+   * not catalog assetIds, until the M15 catalog has sticker rows.
+   */
+  @Prop({ type: [String], required: false, default: undefined })
+  stickerCodes?: string[];
+
+  /** The 5 in-match sticker slots in order: an owned code or null (Chat #11). */
+  @Prop({ type: [String], required: false, default: undefined })
+  stickerSlots?: (string | null)[];
+
   createdAt: Date;
   updatedAt: Date;
 }

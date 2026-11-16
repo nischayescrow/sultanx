@@ -45,7 +45,12 @@ import {
   pickGarageFields,
   UnknownGarageFieldError,
 } from './inventory.fields';
-import { applyStarterLoadout, STARTER_LOADOUT_CODES } from './starter-loadout';
+import {
+  applyStarterLoadout,
+  STARTER_LOADOUT_CODES,
+  STICKER_SLOTS,
+  starterStickerFields,
+} from './starter-loadout';
 import {
   UpdateCarConfigByUserItemDto,
   UpdatePlayerInvByUserDto,
@@ -590,6 +595,32 @@ export class PlayerInventoryService implements OnModuleInit {
       this.logger.error(error);
       throw error;
     }
+  }
+
+  /**
+   * In-match sticker loadout (Chat #11–13, MF13): owned sticker codes and the
+   * 5 equipped slots. An account that owns no sticker gets the Starter
+   * Stickers here first (idempotent backfill; new accounts get them at
+   * sign-up).
+   */
+  async findStickerLoadout(
+    userId: string,
+  ): Promise<{ data: { owned: string[]; equipped: (string | null)[] } }> {
+    const granted = await this.playerInventoryRepo.grantStarterStickers(userId);
+    if (granted) {
+      await this.redisService.del(`playerInventoryData:user:mongo:${userId}`);
+    }
+    const doc = await this.playerInventoryRepo.findByUserId(userId, {
+      stickerCodes: 1,
+      stickerSlots: 1,
+    });
+    const owned = doc.stickerCodes ?? [];
+    const slots = doc.stickerSlots ?? [];
+    const equipped = Array.from({ length: STICKER_SLOTS }, (_, i) => {
+      const code = slots[i] ?? null;
+      return code && owned.includes(code) ? code : null;
+    });
+    return { data: { owned, equipped } };
   }
 
   /** View another player's level and equipped character/car theme. */
@@ -1491,6 +1522,8 @@ export class PlayerInventoryService implements OnModuleInit {
         const [created, ,] = await Promise.all([
           this.playerInventoryRepo.create({
             ...defaultInvPayload,
+            // Starter Stickers S01–S12 owned, S01–S05 equipped (MF13).
+            ...starterStickerFields(),
             userId,
           }),
           defaultCarThemes.length > 0

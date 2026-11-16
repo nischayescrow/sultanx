@@ -27,7 +27,7 @@ export enum InboxMessageType {
   REDROP_VOTE = 'redrop_vote',
   /** Rental expiring: keep your build (NT-015). */
   RENTAL_EXPIRING = 'rental_expiring',
-  /** Circle member car delivered (NT-019; life of the account, R19). */
+  /** VIP member car delivered (NT-019; life of the account, R19). */
   MEMBER_CAR = 'member_car',
   /** Earned Edition release (NT-022). */
   EARNED_EDITION = 'earned_edition',

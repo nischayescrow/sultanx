@@ -571,7 +571,7 @@ export const NOTIF_CATALOG: readonly NotifCatalogItem[] = [
   },
   {
     id: 'NT-019',
-    name: 'Circle member car reveal',
+    name: 'VIP member car reveal',
     category: NotifCategory.MONETIZATION,
     channel: 'Push + Inbox',
     push: true,

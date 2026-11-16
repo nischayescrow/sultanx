@@ -1,4 +1,5 @@
 import { LEVEL_REWARDS_DEFAULTS } from '@/modules/config/keys/level-rewards.schema';
+import { CONFIG_REGISTRY } from '@/modules/config/keys/registry';
 import { UserRepository } from '@/modules/user/repositories/user.repository';
 
 type LevelState = {
@@ -21,8 +22,12 @@ const migration =
   require('../../../migrations/20261024070203-m08PlayerLevelCap.js') as Migration;
 
 describe('migration m08PlayerLevelCap (A5: cap silently)', () => {
-  it('seeds the same level_rewards payload as the registry default', () => {
-    expect(migration.LEVEL_REWARDS_V1).toEqual(LEVEL_REWARDS_DEFAULTS);
+  it('seeds the 2026-10-23 level_rewards payload; read-upgraded it equals the current default (MF13)', () => {
+    // v1 still names stamps / emotes / the companion (cut 2026-11-16); the
+    // registry upgrade (and the MF13 migration) map them to the GDD rows.
+    expect(CONFIG_REGISTRY.level_rewards.upgradeStored!(migration.LEVEL_REWARDS_V1)).toEqual(
+      LEVEL_REWARDS_DEFAULTS,
+    );
   });
 
   it('caps accounts above L50: level 50, totalXp 122,500, isMaxLevel (no clawback of anything else)', () => {
