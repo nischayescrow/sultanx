@@ -87,7 +87,7 @@ const RankLadder = () => {
 const RANK_UP_ITEMS = [
   ["Saqr", "NFR-013", "Saqr Wing Name Frame"],
   ["Fursan", "PDC-010", "Fursan Crest Plate Deco"],
-  ["Ameer", "STP-007", "Ameer's Royal Seal Stamp"],
+  ["Ameer", "DEC-041", "Ameer's Royal Seal Decal (on the car)"],
   ["Malik", "PFR-017", "Malik Crown Photo Frame"],
   ["Sultan X", "TTL-013", "“Sultan X” title (own animated frame)"],
 ] as const;

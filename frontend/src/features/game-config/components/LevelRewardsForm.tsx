@@ -18,7 +18,6 @@ const SETS = ["Starter identity", "Personalisation", "Show-off", "Prestige", "El
 
 /** GDD category names and item ID prefixes (Asset Catalog › Categories). */
 const CATEGORY: Record<LevelRewardCategory, { label: string; prefix: string }> = {
-  post_match_stamp: { label: "Post-Match Stamp", prefix: "STP" },
   drift_trail: { label: "Drift Trail", prefix: "TRL" },
   decals: { label: "Decals", prefix: "DEC" },
   name_frame: { label: "Name Frame", prefix: "NFR" },
@@ -26,14 +25,12 @@ const CATEGORY: Record<LevelRewardCategory, { label: string; prefix: string }> =
   player_title: { label: "Player Title", prefix: "TTL" },
   number_plate_decoration: { label: "Number Plate Decoration", prefix: "PDC" },
   photo_frame: { label: "Photo Frame", prefix: "PFR" },
-  character_emote: { label: "Character Emote (3D)", prefix: "EMO" },
   exhaust_fx: { label: "Exhaust FX", prefix: "EXH" },
   rename_card: { label: "Rename Card ×1", prefix: "RNC" },
   photo: { label: "Photo (one preset)", prefix: "PHO" },
   engine_sound_pack: { label: "Engine Sound Pack", prefix: "ENG" },
   horn_sound: { label: "Horn Sound", prefix: "HRN" },
   sticker_animated: { label: "Sticker Animated", prefix: "STK" },
-  companion: { label: "Companion", prefix: "CMP" },
 };
 
 const RARITY_COLOR: Record<LevelRewardRow["rarity"], string> = {
@@ -46,15 +43,31 @@ const RARITY_COLOR: Record<LevelRewardRow["rarity"], string> = {
   utility: "#475569",
 };
 
-const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+const cap = (s: unknown) => {
+  const text = String(s ?? "");
+  return text.charAt(0).toUpperCase() + text.slice(1);
+};
+/**
+ * The row's category, or undefined when the game no longer has it: a pasted
+ * older version can still name Post-Match Stamp, Character Emote or Companion
+ * (cut by the GDD of 2026-11-16). The game rejects those on save.
+ */
+const categoryOf = (row: LevelRewardRow) =>
+  Object.hasOwn(CATEGORY, row.category) ? CATEGORY[row.category] : undefined;
 /** LXP to reach a level: N → N+1 costs 100 × N (Level Rewards R1). */
 const cumulativeLxp = (level: number) => 50 * level * (level - 1);
-const placeholderId = (row: LevelRewardRow) =>
-  `${CATEGORY[row.category].prefix}-TBD-L${String(row.level).padStart(2, "0")}`;
+const placeholderId = (row: LevelRewardRow) => {
+  const category = categoryOf(row);
+  return category
+    ? `${category.prefix}-TBD-L${String(row.level).padStart(2, "0")}`
+    : row.item_id;
+};
 /** Error text for an item ID, or null when it fits the level's category. */
 const itemError = (row: LevelRewardRow) => {
+  const category = categoryOf(row);
+  if (!category) return "Fix the category under Edit as JSON";
   if (row.placeholder) return null;
-  const prefix = CATEGORY[row.category].prefix;
+  const prefix = category.prefix;
   return new RegExp(`^${prefix}-\\d{3}$`).test(row.item_id) ? null : `Use ${prefix}-###`;
 };
 
@@ -99,10 +112,20 @@ const LevelRewardsForm = ({ value, onChange, disabled }: ConfigFormProps<LevelRe
       (o) => o.level <= r.level || o.category !== r.category || o.level - r.level >= 6,
     ),
   );
+  const unknownCategories = value.levels.filter((r) => !categoryOf(r));
   const checks: Check[] = [
     {
       ok: value.levels.length === 50 && value.levels.every((r, i) => r.level === i + 1),
       text: "50 levels, one reward each",
+    },
+    {
+      ok: unknownCategories.length === 0,
+      text:
+        unknownCategories.length === 0
+          ? "Every level uses a category the game has"
+          : `Category not in the game: ${unknownCategories
+              .map((r) => `L${r.level} ${String(r.category)}`)
+              .join(", ")}`,
     },
     {
       ok: value.levels.every((r) => !itemError(r)) && dupes.size === 0,
@@ -148,6 +171,7 @@ const LevelRewardsForm = ({ value, onChange, disabled }: ConfigFormProps<LevelRe
             </thead>
             <tbody>
               {rows.map((row) => {
+                const category = categoryOf(row);
                 const error =
                   itemError(row) ?? (dupes.has(row.item_id) ? "Already used by another level" : null);
                 return (
@@ -156,7 +180,13 @@ const LevelRewardsForm = ({ value, onChange, disabled }: ConfigFormProps<LevelRe
                     <td className="py-2 pr-4 text-right text-slate-500 whitespace-nowrap">
                       {cumulativeLxp(row.level).toLocaleString("en-US")}
                     </td>
-                    <td className="py-2 pr-4">{CATEGORY[row.category].label}</td>
+                    <td className="py-2 pr-4">
+                      {category ? (
+                        category.label
+                      ) : (
+                        <span className="text-red-700">Not in the game: {String(row.category)}</span>
+                      )}
+                    </td>
                     <td className="py-2 pr-4 whitespace-nowrap" style={{ color: RARITY_COLOR[row.rarity] }}>
                       {cap(row.rarity)}
                     </td>
@@ -164,8 +194,8 @@ const LevelRewardsForm = ({ value, onChange, disabled }: ConfigFormProps<LevelRe
                       <div className="flex items-center gap-2">
                         <TextField size="small" label={`L${row.level} item`}
                           value={row.placeholder ? "" : row.item_id}
-                          placeholder={row.placeholder ? row.item_id : `${CATEGORY[row.category].prefix}-###`}
-                          disabled={disabled} error={!!error} helperText={error ?? " "}
+                          placeholder={row.placeholder || !category ? row.item_id : `${category.prefix}-###`}
+                          disabled={disabled || !category} error={!!error} helperText={error ?? " "}
                           sx={{ width: 160 }} slotProps={{ inputLabel: { shrink: true } }}
                           onChange={(e) => setItem(row.level, e.target.value)} />
                         {row.placeholder && <Chip size="small" label="TBD" color="warning" variant="outlined" />}
@@ -199,7 +229,7 @@ const LevelRewardsForm = ({ value, onChange, disabled }: ConfigFormProps<LevelRe
           <span>Cap: Level 50 · LXP stops · &apos;Max level&apos;</span>
           <span>LXP sources: Match EXP 1:1 · Training 200 pts = 1 LXP, max 150/day · Daily Day 2/6 boosts</span>
           <span>Set cars: L5 Common · L11 Rare · L21 Epic · L31 Legendary · L50 Royal</span>
-          <span>Other: Rename Card L12 · Royal companion L45</span>
+          <span>Other: Rename Card L12 · Royal Drift Trail L45</span>
           <span>Sale: Reward-only · never sold, never in a Battle Pass</span>
           <span>Delivery: Sets 1–3 in the launch build · Sets 4–5 in updates before Hardcore players reach L31</span>
         </div>

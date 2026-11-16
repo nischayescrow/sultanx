@@ -62,7 +62,7 @@ const queueOf = (params: URLSearchParams) => {
 /**
  * ADM-21a Support tickets and ADM-21b Ticket (Admin canvas, Players &
  * Moderation; Customer Support R2–R8): first reply within 48 h, 24 h for
- * Sultan's Circle and payment tickets; replies reach the player by Inbox and
+ * Sultan's VIP Circle and payment tickets; replies reach the player by Inbox and
  * NT-029. The ticket opens on the same page (`?ticket=<no>`); a ban appeal
  * opens in Ban appeals (ADM-20), and its ticket view here offers no reply.
  */
@@ -159,7 +159,7 @@ const TicketQueue = ({ params, setParams, onOpen }: {
         <p className="text-sm text-slate-500">Players · Customer Support</p>
         <p className="text-xl font-bold">Support tickets</p>
         <p>
-          First reply within 48 h; 24 h for Sultan's Circle and payment tickets. Replies reach the player by
+          First reply within 48 h; 24 h for Sultan's VIP Circle and payment tickets. Replies reach the player by
           notification and Inbox.
         </p>
       </div>

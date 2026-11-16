@@ -84,7 +84,7 @@ export const CATEGORY_LABELS: Record<TicketCategory, string> = {
 /** ADM-21a SLA column (rule 7). */
 export const SLA_LABELS: Record<TicketSla, string> = {
   payment: "Payment · 24 h",
-  circle: "Sultan's Circle · 24 h",
+  circle: "Sultan's VIP Circle · 24 h",
   standard: "Standard · 48 h",
   ban_appeal: "Ban appeal",
 };

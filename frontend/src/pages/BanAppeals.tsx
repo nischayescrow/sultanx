@@ -184,7 +184,7 @@ const Appeal = ({ ticketNo, onDecided }: { ticketNo: string; onDecided: () => vo
     <Paper className="p-4 flex flex-col gap-4" sx={{ border: "1px solid", borderColor: "primary.main" }}>
       <div className="flex flex-wrap items-center gap-2">
         <span className="font-semibold">{appeal.ticket_no} · {playerName(appeal.player)}</span>
-        <span className="ml-auto text-sm text-slate-500">First reply 48 h · 24 h for Sultan's Circle</span>
+        <span className="ml-auto text-sm text-slate-500">First reply 48 h · 24 h for Sultan's VIP Circle</span>
       </div>
       <div className="grid gap-4 md:grid-cols-2">
         <div className="flex flex-col gap-2 text-sm">

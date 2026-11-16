@@ -29,6 +29,7 @@ import type {
   ConfigVersionRow,
 } from "../game-config.type";
 import { diffPayloads, type PayloadChange } from "../config-diff";
+import FormErrorBoundary from "./FormErrorBoundary";
 import { httpStatus } from "../datetime";
 
 export type ConfigFormProps<T> = {
@@ -320,7 +321,9 @@ function ConfigKeyEditor<T>({
             slotProps={{ htmlInput: { style: { fontFamily: "monospace", fontSize: 13 } } }}
           />
         ) : (
-          renderForm({ value: working, onChange: setWorking, disabled: !canEdit })
+          <FormErrorBoundary resetKey={working}>
+            {renderForm({ value: working, onChange: setWorking, disabled: !canEdit })}
+          </FormErrorBoundary>
         )}
 
         {issues.length > 0 && (
