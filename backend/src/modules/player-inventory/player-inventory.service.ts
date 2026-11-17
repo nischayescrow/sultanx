@@ -7,6 +7,7 @@ import {
   InternalServerErrorException,
   Logger,
   NotFoundException,
+  ForbiddenException,
   OnModuleInit,
 } from '@nestjs/common';
 import {
@@ -98,6 +99,8 @@ import {
   STARTER_CATALOG_CODES,
   catalogItem,
 } from '../catalog/catalog.data';
+import { VipStatusService } from './vip-status.service';
+import { isVipOnlyItem } from './vip-items';
 import type {
   OwnedItemRes,
   OwnedItemsRes,
@@ -123,6 +126,7 @@ const CAR_CONFIG_LOADOUT_KEYS = [
   'eqpDriftTail',
   'eqpEngineSound',
   'eqpHornSound',
+  'eqpPlateDecoration',
 ] as const satisfies ReadonlyArray<keyof UpdateUserCarConfigDto>;
 
 type InventoryFields = Record<string, unknown>;
@@ -427,6 +431,7 @@ export class PlayerInventoryService implements OnModuleInit {
       eqpDriftTail: config?.eqpDriftTail ?? 0,
       eqpEngineSound: config?.eqpEngineSound ?? 0,
       eqpHornSound: config?.eqpHornSound ?? 0,
+      eqpPlateDecoration: config?.eqpPlateDecoration ?? 0,
     };
   }
 
@@ -781,6 +786,24 @@ export class PlayerInventoryService implements OnModuleInit {
     }
   }
 
+  /**
+   * Garage #8: the VIP Name Frame / Title equip only while VIP is active
+   * (M16; the membership comes with M19 via VipStatusService).
+   */
+  private async assertVipEquip(
+    userId: string,
+    type: AssetType,
+    assetId: number,
+  ): Promise<void> {
+    if (!isVipOnlyItem(type, assetId)) return;
+    const vip = this.moduleRef.get(VipStatusService, { strict: false });
+    if (vip && (await vip.isActive(userId))) return;
+    throw new ForbiddenException({
+      code: 'VIP_REQUIRED',
+      message: 'Equips only while VIP is active.',
+    });
+  }
+
   /** Ensures the user owns an asset before equipping; returns the asset id. */
   private requireOwned(
     inventory: Partial<PlayerInventory>,
@@ -1071,6 +1094,7 @@ export class PlayerInventoryService implements OnModuleInit {
             field,
             value as number,
           );
+          await this.assertVipEquip(user_id, field.type, assetId);
           target[field.eqp] = assetId;
           this.clearIsNewOnEquip(findInvetory, field, [assetId], target);
         }
@@ -1395,6 +1419,7 @@ export class PlayerInventoryService implements OnModuleInit {
       eqpDriftTail: 0,
       eqpEngineSound: 0,
       eqpHornSound: 0,
+      eqpPlateDecoration: 0,
     };
   }
 
@@ -1784,6 +1809,26 @@ export class PlayerInventoryService implements OnModuleInit {
     }
     await this.writeThroughCanonicalInventory(doc);
     return { data: { assetId: DEFAULT_PLATE_ASSET_ID, country } };
+  }
+
+  /** Saves the 5 sticker slots (validated by GarageEquipService; M16). */
+  async saveStickerSlots(
+    userId: string,
+    slots: (string | null)[],
+  ): Promise<void> {
+    const doc = await this.playerInventoryRepo.setStickerSlots(userId, slots);
+    if (!doc) throw new NotFoundException('Player inventory not found!');
+    await this.writeThroughCanonicalInventory(doc);
+  }
+
+  /** Writes identity slots / the VIP revert record (GarageEquipService; M16). */
+  async saveIdentity(
+    userId: string,
+    set: Record<string, unknown>,
+  ): Promise<void> {
+    const doc = await this.playerInventoryRepo.setIdentity(userId, set);
+    if (!doc) throw new NotFoundException('Player inventory not found!');
+    await this.writeThroughCanonicalInventory(doc);
   }
 
   /** Adds stickers by STK code with source + date (grant path; M15). */

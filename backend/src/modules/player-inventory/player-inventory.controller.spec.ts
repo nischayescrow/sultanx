@@ -3,6 +3,7 @@ import type { FastifyRequest } from 'fastify';
 import { PlayerInventoryController } from './player-inventory.controller';
 import { PlayerInventoryService } from './player-inventory.service';
 import { UserService } from '../user/user.service';
+import { GarageEquipService } from './garage-equip.service';
 
 const USER_ID = '507f1f77bcf86cd799439011';
 
@@ -26,7 +27,7 @@ describe('PlayerInventoryController', () => {
 
     const module: TestingModule = await Test.createTestingModule({
       controllers: [PlayerInventoryController],
-      providers: [{ provide: PlayerInventoryService, useValue: service }, { provide: UserService, useValue: { isAdmin: jest.fn() } }],
+      providers: [{ provide: PlayerInventoryService, useValue: service }, { provide: UserService, useValue: { isAdmin: jest.fn() } }, { provide: GarageEquipService, useValue: {} }],
     }).compile();
 
     controller = module.get<PlayerInventoryController>(

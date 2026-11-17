@@ -11,6 +11,7 @@ import type { FastifyRequest } from 'fastify';
 import { PlayerInventoryController } from '../src/modules/player-inventory/player-inventory.controller';
 import { PlayerInventoryService } from '../src/modules/player-inventory/player-inventory.service';
 import { UserService } from '../src/modules/user/user.service';
+import { GarageEquipService } from '../src/modules/player-inventory/garage-equip.service';
 
 const USER_ID = '507f1f77bcf86cd799439011';
 
@@ -129,6 +130,7 @@ describe('Garage inventory (e2e)', () => {
       providers: [
         { provide: PlayerInventoryService, useValue: inventoryService },
         { provide: UserService, useValue: userService },
+        { provide: GarageEquipService, useValue: {} },
         { provide: APP_GUARD, useClass: StubAuthGuard },
       ],
     }).compile();

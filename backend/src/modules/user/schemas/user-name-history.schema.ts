@@ -19,6 +19,13 @@ export class UserNameHistory {
 
   @Prop({ type: Date, required: true })
   changedAt: Date;
+
+  /**
+   * How the player left this name: `card` (a Rename Card, uses the card;
+   * also every pre-M16 row) or `switch` (a free My names switch, Auth #23).
+   */
+  @Prop({ type: String, required: false, default: undefined })
+  kind?: 'card' | 'switch';
 }
 
 export type UserNameHistoryDocument = HydratedDocument<UserNameHistory>;

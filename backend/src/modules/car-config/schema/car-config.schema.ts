@@ -22,6 +22,21 @@ export class EquippedDecal {
 
   @Prop({ type: Number, required: true })
   angle: number;
+
+  /**
+   * Decal System #4–6, #11 (M16): position inside the zone as 0.0–1.0 of the
+   * zone's bounds (0.5 / 0.5 = the zone's default centre) and the scale,
+   * 0.5×–1.5× of the design's default size. Absent on pre-M16 placements
+   * (= centre, 1×).
+   */
+  @Prop({ type: Number, required: false, min: 0, max: 1 })
+  x?: number;
+
+  @Prop({ type: Number, required: false, min: 0, max: 1 })
+  y?: number;
+
+  @Prop({ type: Number, required: false, min: 0.5, max: 1.5 })
+  scale?: number;
 }
 
 @Schema({ _id: false })
@@ -49,6 +64,10 @@ export class CarThemeLoadout {
 
   @Prop({ type: Number, required: false, default: 0 })
   eqpHornSound: number;
+
+  /** Number Plate Decoration (PDC-###), 1 per car + apply-all (M16). */
+  @Prop({ type: Number, required: false, default: 0 })
+  eqpPlateDecoration: number;
 }
 
 @Schema({
@@ -97,6 +116,10 @@ export class CarConfig {
 
   @Prop({ type: Number, required: false, default: 0 })
   eqpHornSound: number;
+
+  /** Number Plate Decoration (PDC-###), 1 per car + apply-all (M16). */
+  @Prop({ type: Number, required: false, default: 0 })
+  eqpPlateDecoration: number;
 
   /** Immutable reset target supplied by the theme/combo at grant time. */
   @Prop({ type: CarThemeLoadout, required: true, default: () => ({}) })

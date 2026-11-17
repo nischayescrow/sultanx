@@ -1,0 +1,151 @@
+import { GarageEquipService, ZONE_LOCATION } from './garage-equip.service';
+import { isVipOnlyItem } from './vip-items';
+import { AssetType } from '../assetData/schemas/assetData.schema';
+import { DecalLocation } from '../car-config/schema/car-config.schema';
+import { catalogItem } from '../catalog/catalog.data';
+
+const USER = '507f1f77bcf86cd799439011';
+const id = (code: string) => catalogItem(code)!.assetId!;
+
+function make(over: { vip?: boolean; doc?: Record<string, unknown> } = {}) {
+  const doc = {
+    userId: USER,
+    eqpGlobalSkin: 0,
+    eqpCar: 0,
+    eqpNameFrame: id('NFR-S01'),
+    eqpTitle: id('TTL-S01'),
+    ownCarSkins: [{ assetId: 0 }, { assetId: 1 }],
+    ownRims: [{ assetId: 3 }],
+    ownNameFrames: [{ assetId: id('NFR-S01') }, { assetId: id('NFR-023') }],
+    ownTitles: [{ assetId: id('TTL-S01') }],
+    ownPlateNumbers: [{ assetId: 4235 }],
+    ...over.doc,
+  };
+  const inventory = {
+    findByUserIdMongoDoc: jest.fn().mockResolvedValue(doc),
+    updateByUserId: jest.fn().mockResolvedValue({}),
+    saveIdentity: jest.fn().mockResolvedValue(undefined),
+    saveStickerSlots: jest.fn().mockResolvedValue(undefined),
+    findStickerLoadout: jest.fn().mockResolvedValue({
+      data: { owned: ['STK-S01', 'STK-S02', 'STK-S03'], equipped: [] },
+    }),
+  };
+  const carConfigs = {
+    findByUserId: jest.fn().mockResolvedValue({ data: [] }),
+    updateByCarAssetId: jest.fn().mockResolvedValue({ status: true }),
+  };
+  const assetData = {
+    getParentAssetId: jest.fn().mockResolvedValue(0),
+    fetchFullDocs: jest.fn().mockResolvedValue(new Map()),
+  };
+  const cars = { findByAssetId: jest.fn().mockResolvedValue({ data: {} }) };
+  const vip = { isActive: jest.fn().mockResolvedValue(Boolean(over.vip)) };
+  const svc = new GarageEquipService(
+    inventory as never,
+    carConfigs as never,
+    assetData as never,
+    cars as never,
+    vip as never,
+  );
+  return { svc, inventory, carConfigs, vip, doc };
+}
+
+describe('GarageEquipService (M16)', () => {
+  it('equips a per-car item on the selected car through the car-config path', async () => {
+    const { svc, carConfigs } = make();
+    await svc.equip(USER, { slot: 'rims', assetId: 3 });
+    expect(carConfigs.updateByCarAssetId).toHaveBeenCalledWith(USER, 0, {
+      eqpCarSkins: 0,
+      eqpRims: 3,
+    });
+  });
+
+  it('refuses an unowned item (no buying in the Garage)', async () => {
+    const { svc } = make();
+    await expect(
+      svc.equip(USER, { slot: 'rims', assetId: 6 }),
+    ).rejects.toMatchObject({ response: { code: 'GARAGE_NOT_OWNED' } });
+  });
+
+  it('equip-all applies to every owned car, refuses Decals and Plate', async () => {
+    const { svc, carConfigs } = make();
+    const res = await svc.equipAllCars(USER, { slot: 'rims', assetId: 3 });
+    expect(res.cars).toBe(2);
+    expect(carConfigs.updateByCarAssetId).toHaveBeenCalledTimes(2);
+    for (const slot of ['decal', 'plate'] as const) {
+      await expect(
+        svc.equipAllCars(USER, { slot, assetId: 1 }),
+      ).rejects.toMatchObject({ response: { code: 'EQUIP_ALL_NOT_ALLOWED' } });
+    }
+  });
+
+  it('the default plate equips as the empty slot (shows 4235)', async () => {
+    const { svc, carConfigs } = make();
+    await svc.equip(USER, { slot: 'plate', assetId: 4235 });
+    expect(carConfigs.updateByCarAssetId).toHaveBeenCalledWith(USER, 0, {
+      eqpCarSkins: 0,
+      eqpPlateNumber: 0,
+    });
+  });
+
+  it('stickers: a 6th is refused, duplicates and unowned codes too', async () => {
+    const { svc, inventory } = make();
+    await expect(
+      svc.setStickers(USER, ['a', 'b', 'c', 'd', 'e', 'f']),
+    ).rejects.toMatchObject({ response: { code: 'STICKER_SLOTS_FULL' } });
+    await expect(
+      svc.setStickers(USER, ['STK-S01', 'STK-S01']),
+    ).rejects.toMatchObject({ response: { code: 'STICKER_DUPLICATE' } });
+    await expect(svc.setStickers(USER, ['STK-S09'])).rejects.toMatchObject({
+      response: { code: 'STICKER_NOT_OWNED' },
+    });
+    await svc.setStickers(USER, ['STK-S03', 'STK-S01']);
+    expect(inventory.saveStickerSlots).toHaveBeenCalledWith(USER, [
+      'STK-S03',
+      'STK-S01',
+      null,
+      null,
+      null,
+    ]);
+  });
+
+  it('VIP Name Frame: refused without VIP; with VIP it remembers the item it replaced', async () => {
+    const vipFrame = id('NFR-023');
+    expect(isVipOnlyItem(AssetType.NAME_FRAME, vipFrame)).toBe(true);
+    expect(isVipOnlyItem(AssetType.NAME_FRAME, id('NFR-S01'))).toBe(false);
+
+    const off = make();
+    await expect(
+      off.svc.equip(USER, { slot: 'nameFrame', assetId: vipFrame }),
+    ).rejects.toMatchObject({ response: { code: 'VIP_REQUIRED' } });
+
+    const on = make({ vip: true });
+    await on.svc.equip(USER, { slot: 'nameFrame', assetId: vipFrame });
+    expect(on.inventory.saveIdentity).toHaveBeenCalledWith(USER, {
+      'vipRevert.nameFrame': id('NFR-S01'),
+    });
+    expect(on.inventory.updateByUserId).toHaveBeenCalledWith(USER, {
+      equipped_nameFrame: vipFrame,
+    });
+  });
+
+  it('lapse: a VIP item equipped without VIP reverts to the starter when nothing was saved', async () => {
+    const { svc, inventory, doc } = make({
+      doc: { eqpNameFrame: id('NFR-023') },
+    });
+    expect(await svc.revertVipLapse(USER, doc as never)).toBe(true);
+    expect(inventory.saveIdentity).toHaveBeenCalledWith(USER, {
+      eqpNameFrame: id('NFR-S01'),
+      'vipRevert.nameFrame': null,
+    });
+  });
+
+  it('decal zones map onto the stored sides (no Top zone)', () => {
+    expect(ZONE_LOCATION).toEqual({
+      front: DecalLocation.FRONT,
+      back: DecalLocation.REAR,
+      sideL: DecalLocation.LEFT,
+      sideR: DecalLocation.RIGHT,
+    });
+  });
+});

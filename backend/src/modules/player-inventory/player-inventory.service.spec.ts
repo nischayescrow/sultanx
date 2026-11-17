@@ -106,6 +106,7 @@ const carConfig = (
   eqpDriftTail: 0,
   eqpEngineSound: 0,
   eqpHornSound: 0,
+  eqpPlateDecoration: 0,
   defaultConfig: {
     eqpDecals: [],
     eqpRims: 0,
@@ -115,6 +116,7 @@ const carConfig = (
     eqpDriftTail: 0,
     eqpEngineSound: 0,
     eqpHornSound: 0,
+    eqpPlateDecoration: 0,
   },
   ...overrides,
 });
@@ -400,6 +402,7 @@ describe('PlayerInventoryService', () => {
           eqpDriftTail: 0,
           eqpEngineSound: 0,
           eqpHornSound: 0,
+          eqpPlateDecoration: 0,
           defaultConfig: {
             eqpRims: 0,
             eqpDecals: [],
@@ -409,6 +412,7 @@ describe('PlayerInventoryService', () => {
             eqpDriftTail: 0,
             eqpEngineSound: 0,
             eqpHornSound: 0,
+            eqpPlateDecoration: 0,
           },
         },
         {
@@ -426,6 +430,7 @@ describe('PlayerInventoryService', () => {
           eqpDriftTail: 0,
           eqpEngineSound: 0,
           eqpHornSound: 0,
+          eqpPlateDecoration: 0,
           defaultConfig: {
             eqpRims: 0,
             eqpDecals: [],
@@ -435,6 +440,7 @@ describe('PlayerInventoryService', () => {
             eqpDriftTail: 0,
             eqpEngineSound: 0,
             eqpHornSound: 0,
+            eqpPlateDecoration: 0,
           },
         },
       ]);
@@ -1362,6 +1368,7 @@ describe('PlayerInventoryService', () => {
         eqpDriftTail: 0,
         eqpEngineSound: 0,
         eqpHornSound: 0,
+        eqpPlateDecoration: 0,
         defaultConfig: {
           eqpDecals: [],
           eqpRims: 3,
@@ -1371,6 +1378,7 @@ describe('PlayerInventoryService', () => {
           eqpDriftTail: 0,
           eqpEngineSound: 0,
           eqpHornSound: 0,
+          eqpPlateDecoration: 0,
         },
       });
       expect(queueService.addJob).toHaveBeenCalled();
@@ -1459,6 +1467,7 @@ describe('PlayerInventoryService', () => {
         eqpDriftTail: 0,
         eqpEngineSound: 0,
         eqpHornSound: 0,
+        eqpPlateDecoration: 0,
         defaultConfig: {
           eqpDecals: expectedEqpDecals,
           eqpRims: 3,
@@ -1468,6 +1477,7 @@ describe('PlayerInventoryService', () => {
           eqpDriftTail: 0,
           eqpEngineSound: 0,
           eqpHornSound: 0,
+          eqpPlateDecoration: 0,
         },
       });
     });

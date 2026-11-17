@@ -59,6 +59,11 @@ export class UpdateCarConfigByUserItemDto {
   @IsNumber()
   @Min(0)
   eqpHornSound?: number;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  eqpPlateDecoration?: number;
 }
 
 export class UpdatePlayerInvByUserDto {

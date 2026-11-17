@@ -155,6 +155,7 @@ export const INVENTORY_FIELDS: readonly InventoryField[] = [
     // M15: owned only; the per-car Plate Decoration slot comes with M16.
     type: AssetType.PLATE_DECORATION,
     own: 'ownPlateDecorations',
+    car: 'eqpPlateDecoration',
     resOwn: 'owned_plateDecorations',
   },
   {
