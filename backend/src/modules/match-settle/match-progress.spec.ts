@@ -1,5 +1,6 @@
 import {
   achievementRows,
+  bpxpOfMissions,
   emptyProgress,
   levelSnap,
   levelsReached,
@@ -105,6 +106,15 @@ describe('match-progress (G06 post-match block)', () => {
     it('no grant rows → null', () => {
       expect(rankRewardOf('fursan', 'm1', null, null)).toBeNull();
     });
+  });
+
+  it('bpxpOfMissions (PST-10): the completed missions BPXP; null hides the Pass step', () => {
+    // Post-P5a / P6b: W2-M3 completes (+130 BPXP) → Tier 17 50 → Tier 18 80
+    expect(bpxpOfMissions([{ bpxp: 130 }, { bpxp: null }])).toBe(130);
+    expect(bpxpOfMissions([{ bpxp: 20 }, { bpxp: 15 }])).toBe(35);
+    expect(bpxpOfMissions([{ bpxp: null }, {}])).toBeNull();
+    expect(bpxpOfMissions([])).toBeNull();
+    expect(bpxpOfMissions([{ bpxp: 0 }])).toBeNull();
   });
 
   it('emptyProgress: nothing changed, no BPXP until the pass is live', () => {

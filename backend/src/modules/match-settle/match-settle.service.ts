@@ -85,6 +85,7 @@ import {
 import { MatchSettleScheduler } from './match-settle.scheduler';
 import {
   achievementRows,
+  bpxpOfMissions,
   emptyProgress,
   levelSnap,
   levelsReached,
@@ -1093,6 +1094,7 @@ export class MatchSettleService implements OnModuleInit, OnModuleDestroy {
         });
         if (result.progress) {
           result.progress.missions = changes;
+          result.progress.bpxp = bpxpOfMissions(changes);
           // saved with the step: a retry skips a claimed step (G06)
           await this.saveProgress(match, p, result);
         }

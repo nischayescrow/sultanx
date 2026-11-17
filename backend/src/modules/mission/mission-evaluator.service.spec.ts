@@ -307,6 +307,11 @@ describe('MissionEvaluatorService', () => {
       ],
     });
 
+    // M23: the auto-claim credits the mission's BPXP on the active pass
+    trxnService.claimReward.mockResolvedValueOnce({
+      gameDataTrnxId: 't1',
+      bpxp: { passId: 'S1', bpxp: 130 },
+    });
     const res = await service.applyForSettledMatch({
       userId: 'u1',
       gameModeIdentity: 'DriftDual',
@@ -331,6 +336,7 @@ describe('MissionEvaluatorService', () => {
     expect(trxnService.claimReward).toHaveBeenCalled();
     expect(res.missionPopUp).toHaveLength(1);
     expect(res.missionPopUp[0].missionId).toBe(101);
+    expect(res.changes[0].bpxp).toBe(130);   // → progress.bpxp (PST-10)
   });
 
   it('server settle: SR1 adds the match seconds; 20:00 completes at 1,200 s', async () => {
@@ -428,7 +434,7 @@ describe('MissionEvaluatorService', () => {
       ],
     });
 
-    await service.applyForSettledMatch({
+    const res = await service.applyForSettledMatch({
       userId: 'u1',
       gameModeIdentity: 'DriftDual',
       roomType: 0,
@@ -450,6 +456,8 @@ describe('MissionEvaluatorService', () => {
     );
     expect(trxnService.completeMission).toHaveBeenCalled();
     expect(trxnService.claimReward).toHaveBeenCalled();
+    // the claim answered no BPXP (no active pass) → no Pass step
+    expect(res.changes[0].bpxp).toBeNull();
   });
 
   it('FreeToPlay identity saves Drift Club mission progress', async () => {

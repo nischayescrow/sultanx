@@ -19,7 +19,8 @@ Backend branch `gdd-build`. Rules: GDD Level Rewards R1/R8/R9, Achievements R1�
                         "grants": [ { "tier": "number", "tier_name": "string", "title_id": "string", "rc": "number|null" } ] } ],
     "missions": [ { "mission_id": "number", "cadence": "string", "task": "string", "text": "string", "before": "number", "after": "number",
                     "target": "number", "completed": "boolean",
-                    "reward": { "name": "string", "quantity": "number", "asset_type": "string" } } ],
+                    "reward": { "name": "string", "quantity": "number", "asset_type": "string" },
+                    "bpxp": "number|null" } ],
     "rank_reward": { "rank": "string", "rc": "number|null", "item_code": "string|null" },
     "bpxp": "number|null"
   }
@@ -40,18 +41,19 @@ Backend branch `gdd-build`. Rules: GDD Level Rewards R1/R8/R9, Achievements R1�
                         "grants": [ { "tier": 2, "tier_name": "Silver", "title_id": "TTL-015", "rc": 100 } ] } ],
     "missions": [ { "mission_id": 12, "cadence": "weekly", "task": "SR3", "text": "1,000 drift points in one Drift Duel drift", "before": 840,
                     "after": 1000, "target": 1000, "completed": true,
-                    "reward": { "name": "Royal Coin", "quantity": 50, "asset_type": "coin" } } ],
+                    "reward": { "name": "Royal Coin", "quantity": 50, "asset_type": "coin" },
+                    "bpxp": 150 } ],
     "rank_reward": null,
-    "bpxp": null
+    "bpxp": 150
   }
 }
 ```
 
 - `level`: the Captain Level bar before the LXP grant and after it (`xp` / `need` inside the level, 100 × level; `need` 0 and `is_max` at L50). Null (rest of the block still filled) if the server could not read the bar; the client skips the Level step. `ups` = every level reached by this match with its payout (M08: +`economy.level_up_rc` RC × Prosperity, the level item; `item_code` may be a `<PREFIX>-TBD-L<NN>` placeholder until the catalog has it).
 - `achievements`: only counters this match moved (Auto Rooms, Drift Duel / Elimination; Drift Club with G04). `tier_*` = tiers reached (0 = none, 1 Bronze … 5 Royal). `grants` = tiers first reached now: title + RC (`economy.ach_tier_rc`).
-- `missions`: only missions whose progress changed. `completed` = target reached by this match; `reward` = what it paid (auto-claimed). The legacy season mission board is used until the Battle Pass boards go live (M23); it has no mission codes or BPXP.
+- `missions`: only missions whose progress changed. `completed` = target reached by this match; `reward` = what it paid (auto-claimed). `bpxp` = BPXP this mission put on the active Battle Pass when it was auto-claimed; null when the mission is not completed, no pass is active, or the pass board has no row for it (M23).
 - `rank_reward`: what this match's full-rank promotion paid (`economy.rank_promotion_rc`, once per player, season and rank; `item_code` only when this match paid the first-ever rank-up item). Each part is null when an earlier match already paid it, and the whole field is null when this match paid nothing (for example a re-climb to the same rank after a demotion in one season). Sub-tier changes are in `rxp.promoted` (no reward).
-- `bpxp`: always null until the pass is live (M23); the client skips the Pass step.
+- `bpxp`: total BPXP this match put on the active Battle Pass = the sum of `missions[].bpxp` (missions are the only BPXP source, M23). Null when it is 0 (no pass active, no mission completed); the client skips the Pass step (PST-10, UIX-353). No pass is active before Season 1 (Dec 2026), so it is null until then.
 - A settle retry keeps the block as first written.
 
 ## 2. `rxp.before` / `rxp.after`: `need`
@@ -68,9 +70,15 @@ New per row: `rank` (rank at the match start; a bot carries the Captain's rank),
 - [ ] Level step: bar from `progress.level.before` → `after`; level-up screen per `ups[]` (RC + item).
 - [ ] Achievements step: rows from `progress.achievements`; tier-up screen per `grants[]`.
 - [ ] Rank step: `rxp` (+ the reward screen only when `rank_reward` is not null).
-- [ ] Missions step: `progress.missions`.
+- [ ] Missions step: `progress.missions` (show the `bpxp` chip on a row when it is not null).
+- [ ] Pass step (PST-10): only when `progress.bpxp` is not null; add `progress.bpxp` to the pass bar, then refresh the pass from `GET /battle-pass/state` for the new tier.
+- [ ] Legacy settle: read `bpxp` (`number|null`) on each `missionPopUp[]` item.
 - [ ] Stop the legacy `PATCH /match-player-data/update` (GameModeExp) for server-settled matches.
 
 ### Change (2026-10-31): `missions[].cadence`
 
 `daily` | `weekly` (the mission's type). PST-09 shows it in the mission tag pill (DAILY / WEEKLY); the gold line carries the mission id and its task category.
+
+### Change (2026-11-17): Battle Pass BPXP (M23, PST-10)
+
+Additive. `progress.bpxp` is now filled (sum of the match's mission BPXP, null when 0), each `progress.missions[]` row has `bpxp` (`number|null`), and each legacy `missionPopUp[]` item from `PATCH /match-player-data/update` has `bpxp` (`number|null`). Show the Pass step only when `progress.bpxp` is not null; read the pass tier from `GET /battle-pass/state`, not from this block. A settle retry keeps the first-written values.
