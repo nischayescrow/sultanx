@@ -150,6 +150,7 @@ export class AchievementProgressService {
       const missing = await this.gamemodeService.getIdsByIdentities([
         ...needed,
       ]);
+
       for (const [identity, id] of missing) {
         modeIdToIdentity.set(id, identity);
       }
@@ -210,6 +211,7 @@ export class AchievementProgressService {
       this.gameSettService.getUserLang(userId),
       this.viewConfig(),
     ]);
+
     await Promise.all([
       this.redisService.del(`achievement-progress:userId:${userId}`),
       this.redisService.del(this.userCacheKey(userId, userLang, cfg.versions)),
@@ -293,6 +295,7 @@ export class AchievementProgressService {
         this.gameSettService.getUserLang(userId),
         this.viewConfig(),
       ]);
+
       const cacheKey = this.userCacheKey(userId, userLang, cfg.versions);
 
       const getDataFromRedis = await this.redisService.get(cacheKey);
@@ -301,14 +304,17 @@ export class AchievementProgressService {
       }
 
       const { achDefs, economy } = cfg;
+      
       const [catalog, progressResult, modeIdToIdentity] = await Promise.all([
         this.achmtService.findAll(),
         this.findByUserId(userId),
         this.getModeIdToIdentity(),
       ]);
+
       const defByTask = new Map(
         (achDefs?.achievements ?? []).map((d) => [String(d.task_key), d]),
       );
+
       const tierRc = economy?.ach_tier_rc ?? 0;
 
       let progress = progressResult.data;

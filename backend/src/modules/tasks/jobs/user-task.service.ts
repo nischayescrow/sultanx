@@ -67,6 +67,7 @@ export class UserTaskService {
             deletedAt: new Date(),
             lastError: null,
           });
+          
           this.logger.log(
             `Account purge completed user=${userId} req=${reqId}`,
           );
