@@ -232,6 +232,30 @@ export class PlayerInventoryRepository {
       .lean();
   }
 
+  /** The 5 in-match sticker slots in order (INV-04; M16). */
+  async setStickerSlots(userId: string, slots: (string | null)[]) {
+    if (!userId || !Types.ObjectId.isValid(userId)) return null;
+    return await this.playerInventoryModel
+      .findOneAndUpdate(
+        { userId: new Types.ObjectId(userId) },
+        { $set: { stickerSlots: slots } },
+        { new: true },
+      )
+      .lean();
+  }
+
+  /** Global identity slots + the VIP revert record in one write (M16). */
+  async setIdentity(userId: string, set: Record<string, unknown>) {
+    if (!userId || !Types.ObjectId.isValid(userId)) return null;
+    return await this.playerInventoryModel
+      .findOneAndUpdate(
+        { userId: new Types.ObjectId(userId) },
+        { $set: set },
+        { new: true },
+      )
+      .lean();
+  }
+
   /** Deletes all inventory documents for a user. */
   async deleteByUserId(userId: string) {
     return await this.playerInventoryModel.deleteMany({

@@ -7,6 +7,8 @@ import {
   PlayerInventorySchema,
 } from './schema/player-inventory.schema';
 import { PlayerInventoryRepository } from './repository/player-inventory.repository';
+import { GarageEquipService } from './garage-equip.service';
+import { VipStatusService } from './vip-status.service';
 import { UserModule } from '../user/user.module';
 import { GameDataModule } from '../gameData/gameData.module';
 import { RedisModule } from '../redis/redis.module';
@@ -35,7 +37,12 @@ import { LocalizationModule } from '../localization/localization.module';
     LocalizationModule,
   ],
   controllers: [PlayerInventoryController],
-  providers: [PlayerInventoryService, PlayerInventoryRepository],
-  exports: [PlayerInventoryService],
+  providers: [
+    PlayerInventoryService,
+    PlayerInventoryRepository,
+    GarageEquipService,
+    VipStatusService,
+  ],
+  exports: [PlayerInventoryService, GarageEquipService, VipStatusService],
 })
 export class PlayerInventoryModule {}

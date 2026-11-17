@@ -35,6 +35,7 @@ const THEME_LOADOUT_KEYS = [
   'eqpDriftTail',
   'eqpEngineSound',
   'eqpHornSound',
+  'eqpPlateDecoration',
 ] as const satisfies ReadonlyArray<keyof CarThemeLoadoutDto>;
 
 @Injectable()
@@ -90,6 +91,7 @@ export class CarConfigService {
       eqpDriftTail: loadout?.eqpDriftTail ?? 0,
       eqpEngineSound: loadout?.eqpEngineSound ?? 0,
       eqpHornSound: loadout?.eqpHornSound ?? 0,
+      eqpPlateDecoration: loadout?.eqpPlateDecoration ?? 0,
     };
   }
 

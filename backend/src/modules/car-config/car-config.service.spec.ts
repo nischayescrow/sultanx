@@ -87,6 +87,7 @@ describe('CarConfigService theme configs', () => {
       eqpDriftTail: 0,
       eqpEngineSound: 0,
       eqpHornSound: 0,
+      eqpPlateDecoration: 0,
       defaultConfig: {
         eqpRims: 3,
         eqpDecals: [
@@ -98,6 +99,7 @@ describe('CarConfigService theme configs', () => {
         eqpDriftTail: 0,
         eqpEngineSound: 0,
         eqpHornSound: 0,
+        eqpPlateDecoration: 0,
       },
     });
   });

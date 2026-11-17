@@ -904,6 +904,26 @@ export class UserService {
     return this.nameHistoryRepo.countByUser(userId);
   }
 
+  /**
+   * A free My names switch (Auth #23; ProfileService checks the rules): the
+   * name being left is kept (kind `switch`, no card used), then the saved
+   * name becomes active.
+   */
+  async switchUsername(id: string, oldName: string | null, newName: string) {
+    await this.nameHistoryRepo.record(id, oldName ?? '', new Date(), 'switch');
+    return this.updateUserProfile(id, { firstName: newName }, true);
+  }
+
+  /** Name history rows, newest first (My names; M16 INV-07). */
+  async nameHistory(userId: string) {
+    return this.nameHistoryRepo.recent(userId);
+  }
+
+  /** Last free My names switch, or null (Auth #23 cooldown). */
+  async lastNameSwitchAt(userId: string): Promise<Date | null> {
+    return this.nameHistoryRepo.lastSwitchAt(userId);
+  }
+
   /** Returns existing user's _id when playerId is already assigned. */
   async existsByPlayerId(playerId: string): Promise<{
     _id: Types.ObjectId;

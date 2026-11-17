@@ -185,33 +185,33 @@ describe('ProfileService (M09 read model)', () => {
       );
     });
 
-    it('letters (Arabic too), numbers, single spaces: 3-30 characters', async () => {
-      for (const ok of ['Falcon7', 'صقر الصحراء', 'Zain Khalil', 'abc'])
+    it('Garage #10 (M16): letters (Arabic too), numbers or _, 3-16 characters', async () => {
+      for (const ok of ['Falcon7', 'صقر_الصحراء', 'Zain_Khalil', 'a_b_c', 'abc'])
         await expect(service.rename(SELF, ok)).resolves.toBeDefined();
       for (const bad of [
         'ab',
         'Ahmed#4821',
-        'a_b_c',
-        'x'.repeat(31),
+        'Zain Khalil',
+        'x'.repeat(17),
         '   ',
         'semi;colon',
       ])
         expect(await fail(bad)).toBe('USERNAME_INVALID');
     });
 
-    it('trims and collapses spaces before saving', async () => {
-      await service.rename(SELF, '  Desert   Rider ');
+    it('trims spaces before saving', async () => {
+      await service.rename(SELF, '  Desert_Rider ');
       expect(users.renameUser).toHaveBeenCalledWith(
         SELF,
         'Habeeb01',
-        'Desert Rider',
+        'Desert_Rider',
       );
     });
 
     it('same name, taken name, no card → refused, nothing written', async () => {
       expect(await fail('Habeeb01')).toBe('USERNAME_UNCHANGED');
       users.isUsernameTakenBy.mockResolvedValue(true);
-      expect(await fail('Zain Khalil')).toBe('USERNAME_TAKEN');
+      expect(await fail('Zain_Khalil')).toBe('USERNAME_TAKEN');
       users.isUsernameTakenBy.mockResolvedValue(false);
       users.countRenames.mockResolvedValue(1); // the free card is used
       expect(await fail('Falcon7')).toBe('NO_RENAME_CARD');

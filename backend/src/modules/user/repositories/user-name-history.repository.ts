@@ -27,17 +27,61 @@ export class UserNameHistoryRepository {
     return (await this.model.exists(filter)) !== null;
   }
 
-  /** Renames a player made (one row per name left behind). */
+  /** Renames with a Rename Card (free My names switches don't use a card). */
   async countByUser(userId: string): Promise<number> {
     if (!Types.ObjectId.isValid(userId)) return 0;
-    return this.model.countDocuments({ userId: new Types.ObjectId(userId) });
+    return this.model.countDocuments({
+      userId: new Types.ObjectId(userId),
+      kind: { $ne: 'switch' },
+    });
   }
 
-  /** Keeps a name a player is leaving (rename). */
-  async record(userId: string, name: string, at: Date): Promise<void> {
+  /** Keeps a name a player is leaving (rename or a free switch). */
+  async record(
+    userId: string,
+    name: string,
+    at: Date,
+    kind?: 'card' | 'switch',
+  ): Promise<void> {
     await this.model.create([
-      { userId: new Types.ObjectId(userId), name, changedAt: at },
+      {
+        userId: new Types.ObjectId(userId),
+        name,
+        changedAt: at,
+        ...(kind ? { kind } : {}),
+      },
     ]);
+  }
+
+  /** The player's left-behind names, newest first (My names, Auth #22). */
+  async recent(
+    userId: string,
+    limit = 50,
+  ): Promise<{ name: string; changedAt: Date; kind?: string }[]> {
+    if (!Types.ObjectId.isValid(userId)) return [];
+    return this.model
+      .find(
+        { userId: new Types.ObjectId(userId) },
+        { _id: 0, name: 1, changedAt: 1, kind: 1 },
+      )
+      .sort({ changedAt: -1, _id: -1 })
+      .limit(limit)
+      .lean<{ name: string; changedAt: Date; kind?: string }[]>()
+      .exec();
+  }
+
+  /** When the player last used the free switch (Auth #23 cooldown). */
+  async lastSwitchAt(userId: string): Promise<Date | null> {
+    if (!Types.ObjectId.isValid(userId)) return null;
+    const row = await this.model
+      .findOne(
+        { userId: new Types.ObjectId(userId), kind: 'switch' },
+        { changedAt: 1 },
+      )
+      .sort({ changedAt: -1 })
+      .lean<{ changedAt: Date }>()
+      .exec();
+    return row?.changedAt ?? null;
   }
 
   /** Account purge hook. */

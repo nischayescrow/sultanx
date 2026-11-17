@@ -79,6 +79,7 @@ export interface PlayerCarThemeLoadout {
   eqpDriftTail: number;
   eqpEngineSound: number;
   eqpHornSound: number;
+  eqpPlateDecoration: number;
 }
 
 /** Car skins carry their independent current and reset loadouts. */
@@ -121,3 +122,61 @@ export type PlayerInventoryByUser = Record<string, PlayerInventoryResValue>;
 
 /** Slot container as stored: slot -> owned assetId (or null). */
 export type EquippedSlots = Record<string, number | null>;
+
+/** One decal zone on a car (Decal System; M16 `GET /inventory/user/loadout`). */
+export interface GarageDecalRes {
+  zone: 'front' | 'sideL' | 'sideR' | 'back';
+  decalAssetId: number;
+  /** 0.0–1.0 inside the zone (0.5 / 0.5 = its default centre). */
+  x: number;
+  y: number;
+  /** 0.5–1.5 of the design's default size. */
+  scale: number;
+  /** Legacy painter size / rotation (SideDecalManager). */
+  radius: number;
+  angle: number;
+}
+
+/** Per-car accessory slots; 0 = empty (stock look). */
+export interface GarageSlotsRes {
+  rims: number;
+  underglow: number;
+  exhaust: number;
+  trail: number;
+  plateDeco: number;
+  engine: number;
+  horn: number;
+  decals: GarageDecalRes[];
+}
+
+export interface GarageCarLoadoutRes extends GarageSlotsRes {
+  carSkinAssetId: number;
+  carModelAssetId: number | null;
+  itemCode: string | null;
+  /** The plate shown: an owned plate, else the shared default 4235. */
+  plate: {
+    assetId: number;
+    isDefault: boolean;
+    display: string;
+    country: string | null;
+  };
+  /** Factory kit (Restore factory kit target, Car Instance & Kit #8). */
+  kit: GarageSlotsRes;
+}
+
+export interface GarageLoadoutRes {
+  selectedCar: {
+    carSkinAssetId: number | null;
+    carModelAssetId: number | null;
+  };
+  identity: {
+    character: number | null;
+    photo: number | null;
+    photoFrame: number | null;
+    nameFrame: number | null;
+    title: number | null;
+  };
+  cars: GarageCarLoadoutRes[];
+  stickers: { owned: string[]; equipped: (string | null)[] };
+  vipActive: boolean;
+}

@@ -57,6 +57,19 @@ export class StickerGrant {
   acquiredAt: Date;
 }
 
+/**
+ * The identity item a VIP-only item replaced (Garage #8; M16): on a VIP lapse
+ * the slot reverts to it (the VIP item stays owned, greyed out).
+ */
+@Schema({ _id: false, timestamps: false })
+export class VipRevert {
+  @Prop({ type: Number, required: false, default: null })
+  nameFrame?: number | null;
+
+  @Prop({ type: Number, required: false, default: null })
+  title?: number | null;
+}
+
 /** Emote slots store owned assetIds (or null when empty). */
 @Schema({ _id: false, timestamps: false })
 export class EquippedPlayerEmotes {
@@ -207,6 +220,10 @@ export class PlayerInventory {
   /** Source + date per owned sticker code (M15). Starter codes may be absent. */
   @Prop({ type: [StickerGrant], required: false, default: undefined })
   stickerGrants?: StickerGrant[];
+
+  /** Items the VIP Name Frame / Title replaced (Garage #8; M16). */
+  @Prop({ type: VipRevert, required: false, default: undefined })
+  vipRevert?: VipRevert;
 
   createdAt: Date;
   updatedAt: Date;

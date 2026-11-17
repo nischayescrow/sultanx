@@ -52,16 +52,31 @@ export const RENAME_CARD_PREFIX = 'RNC-';
 /** Every account starts with one free Rename Card (Authentication #17). */
 export const FREE_RENAME_CARDS = 1;
 
-/** Username length: the client update rule (3–30). */
+/** Username length (Garage #10 / INV-07 live checks: 3–16 characters; M16). */
 export const USERNAME_MIN = 3;
-export const USERNAME_MAX = 30;
-/** STO-27: letters (Arabic script included), numbers, single spaces between words. */
-export const USERNAME_PATTERN = /^[\p{L}\p{M}\p{N}]+(?: [\p{L}\p{M}\p{N}]+)*$/u;
+export const USERNAME_MAX = 16;
+/** Garage #10: letters (Arabic script included), numbers or _ (no spaces; M16). */
+export const USERNAME_PATTERN = /^[\p{L}\p{M}\p{N}_]+$/u;
 
 export const USERNAME_INVALID = 'USERNAME_INVALID';
 export const USERNAME_UNCHANGED = 'USERNAME_UNCHANGED';
 export const USERNAME_TAKEN = 'USERNAME_TAKEN';
 export const NO_RENAME_CARD = 'NO_RENAME_CARD';
+export const NAME_NOT_SAVED = 'NAME_NOT_SAVED';
+export const NAME_SWITCH_COOLDOWN = 'NAME_SWITCH_COOLDOWN';
+/** My names: the active name + 4 saved (Authentication #22). */
+export const MY_NAMES_SAVED = 4;
+/** Free switch once every 7 days (Authentication #23). */
+export const NAME_SWITCH_COOLDOWN_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** `GET /profile/names` (INV-07 My names; M16). */
+export interface MyNamesView {
+  active: string;
+  saved: string[];
+  nextFreeSwitchAt: string | null;
+  canSwitch: boolean;
+  rename_cards: number;
+}
 
 /** The typed name as stored: trimmed, inner runs of spaces made one. */
 export function normaliseUsername(raw: string): string {
@@ -247,7 +262,7 @@ export class ProfileService {
     if (!isValidUsername(name)) {
       throw new BadRequestException({
         code: USERNAME_INVALID,
-        message: `Use ${USERNAME_MIN}–${USERNAME_MAX} letters, numbers or Arabic script.`,
+        message: `Use ${USERNAME_MIN}–${USERNAME_MAX} letters, numbers, _ or Arabic.`,
       });
     }
     if (await this.users.isUsernameTakenBy(name, userId)) {
@@ -265,6 +280,83 @@ export class ProfileService {
     const res = await this.users.renameUser(userId, user.firstName, name);
     const renameCards = await this.renameCards(userId);
     return { ...res, data: { ...res.data, rename_cards: renameCards } };
+  }
+
+  /**
+   * `GET /profile/names` (INV-07 My names, Auth #22-24): the active name +
+   * up to 4 saved names (newest first; a 6th pushes the oldest off the list,
+   * it stays reserved), and when the next free switch is allowed.
+   */
+  async myNames(userId: string): Promise<{ data: MyNamesView }> {
+    const user = await this.users.findLeanById(userId);
+    if (!user) throw this.unavailable();
+    const [rows, lastSwitch, renameCards] = await Promise.all([
+      this.users.nameHistory(userId),
+      this.users.lastNameSwitchAt(userId),
+      this.renameCards(userId),
+    ]);
+    const active = user.firstName ?? '';
+    const seen = new Set([active.toLowerCase()]);
+    const saved: string[] = [];
+    for (const row of rows) {
+      const key = (row.name ?? '').toLowerCase();
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+      saved.push(row.name);
+      if (saved.length >= MY_NAMES_SAVED) break;
+    }
+    const next = lastSwitch
+      ? new Date(new Date(lastSwitch).getTime() + NAME_SWITCH_COOLDOWN_MS)
+      : null;
+    const now = this.clock.now();
+    return {
+      data: {
+        active,
+        saved,
+        nextFreeSwitchAt: next && next > now ? next.toISOString() : null,
+        canSwitch: !next || next <= now,
+        rename_cards: renameCards,
+      },
+    };
+  }
+
+  /**
+   * `POST /profile/names/switch` (Auth #23): make a saved name active again,
+   * free, once every 7 days (server cooldown from the last switch). A Rename
+   * Card is not used and not limited by this.
+   */
+  async switchName(userId: string, raw: string) {
+    const name = normaliseUsername(raw);
+    const { data } = await this.myNames(userId);
+    if (data.active.toLowerCase() === name.toLowerCase()) {
+      throw new BadRequestException({
+        code: USERNAME_UNCHANGED,
+        message: 'That is already your username.',
+      });
+    }
+    const pick = data.saved.find((n) => n.toLowerCase() === name.toLowerCase());
+    if (!pick) {
+      throw new BadRequestException({
+        code: NAME_NOT_SAVED,
+        message: 'That name is not in My names.',
+      });
+    }
+    if (!data.canSwitch) {
+      throw new ConflictException({
+        code: NAME_SWITCH_COOLDOWN,
+        message: 'You can switch names once every 7 days.',
+        nextFreeSwitchAt: data.nextFreeSwitchAt,
+      });
+    }
+    if (await this.users.isUsernameTakenBy(pick, userId)) {
+      throw new ConflictException({
+        code: USERNAME_TAKEN,
+        message: 'This username is taken. Try another one.',
+      });
+    }
+    const res = await this.users.switchUsername(userId, data.active, pick);
+    const names = await this.myNames(userId);
+    return { ...res, data: { ...res.data, my_names: names.data } };
   }
 
   /** `GET /profile/:playerId/stats`: public, read-only, ranked (matchmaking) matches only. */
