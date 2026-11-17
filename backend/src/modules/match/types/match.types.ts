@@ -282,6 +282,8 @@ export interface MatchProgressView {
     target: number;
     completed: boolean;
     reward: { name: string; quantity: number; asset_type: string } | null;
+    /** BPXP this mission put on the active Battle Pass (M23). */
+    bpxp: number | null;
   }[];
   /** Full-rank promotion payout (Rank Rewards R1/R3). */
   rank_reward: {
@@ -289,7 +291,10 @@ export interface MatchProgressView {
     rc: number | null;
     item_code: string | null;
   } | null;
-  /** Battle Pass XP: none until the pass is live (M23). */
+  /**
+   * BPXP this match put on the active Battle Pass (M23: the auto-claimed
+   * missions' BPXP, PST-10 Pass step); null when none (no pass, nothing done).
+   */
   bpxp: number | null;
 }
 

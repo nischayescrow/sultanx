@@ -63,6 +63,8 @@ export interface MissionChange {
   target: number;
   completed: boolean;
   reward: { name: string; quantity: number; asset_type: string } | null;
+  /** BPXP the completed mission put on the active Battle Pass (M23); null when none. */
+  bpxp: number | null;
 }
 
 export interface MissionPopUpItem {
@@ -73,6 +75,8 @@ export interface MissionPopUpItem {
   assetName: string;
   assetId: number;
   assetType: string;
+  /** BPXP credited by the auto-claim (M23); null when no pass took it. */
+  bpxp?: number | null;
 }
 
 export interface MissionMatchEvalInput {
