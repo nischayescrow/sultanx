@@ -11,6 +11,8 @@ import { RankConfigService } from '../rank-config/rank-config.service';
 import { buildLegacyRankConfigPayload as buildDefaultRankConfigPayload } from './testing/legacy-rank-config.fixture';
 import { PlayerRankService } from '../player-rank/player-rank.service';
 import { GameDataService } from '../gameData/gameData.service';
+import { AssetDataService } from '../assetData/assetData.service';
+import { catalogItem, virtualAssetRow } from '../catalog/catalog.data';
 import { AssetType } from '../assetData/schemas/assetData.schema';
 import { GameSettingService } from '../game-setting/game-setting.service';
 import { LocalizationService } from '../localization/localization.service';
@@ -91,6 +93,19 @@ describe('PlayerRankStateService', () => {
     ),
   };
 
+  // The M15 item master's rows (as findActiveByItemCodes serves an id with no
+  // database row yet).
+  const mockAssetData = {
+    findActiveByItemCodes: jest.fn((codes: string[]) =>
+      Promise.resolve(
+        codes
+          .map((code) => catalogItem(code))
+          .map((item) => (item ? virtualAssetRow(item) : null))
+          .filter(Boolean),
+      ),
+    ),
+  };
+
   const mockGameSetting = {
     getUserLang: jest.fn().mockResolvedValue(Language.ENGLISH),
   };
@@ -115,6 +130,7 @@ describe('PlayerRankStateService', () => {
         { provide: RankConfigService, useValue: mockRankConfig },
         { provide: PlayerRankService, useValue: mockPlayerRank },
         { provide: GameDataService, useValue: mockGameData },
+        { provide: AssetDataService, useValue: mockAssetData },
         { provide: GameSettingService, useValue: mockGameSetting },
         { provide: LocalizationService, useValue: mockLocalization },
       ],
@@ -287,6 +303,98 @@ describe('PlayerRankStateService', () => {
         }),
       ]),
     });
+  });
+
+  it('rank rewards are the GDD rank-up items (Ameer: DEC-041 decal)', async () => {
+    mockRepo.findByUserAndSeason.mockResolvedValue({
+      seasonId: TEMP_SEASON_ID,
+      rank: PlayerRankNo.SALIK,
+      subTier: RankSubTier.NONE,
+      rankXp: 0,
+      demotionShieldActive: false,
+      duelWinStreak: 0,
+      peakRankThisSeason: PlayerRankNo.SALIK,
+      lastRankedMatchAt: null,
+      placementRemaining: 0,
+    });
+
+    const view = await service.getMyClientView('u1');
+    const reward = (rank: PlayerRankNo) => {
+      const row = view.ranks.find((r) => r.rank === rank)!;
+      return [row.assetName, row.assetType, row.assetId];
+    };
+    expect(reward(PlayerRankNo.SAQR)).toEqual([
+      'Saqr Wing Name Frame',
+      AssetType.NAME_FRAME,
+      1013,
+    ]);
+    expect(reward(PlayerRankNo.FURSAN)).toEqual([
+      'Fursan Crest Plate Deco',
+      AssetType.PLATE_DECORATION,
+      1010,
+    ]);
+    expect(reward(PlayerRankNo.AMEER)).toEqual([
+      "Ameer's Royal Seal Decal",
+      AssetType.DECAL,
+      1041,
+    ]);
+    expect(reward(PlayerRankNo.MALIK)).toEqual([
+      'Malik Crown Photo Frame',
+      AssetType.PHOTO_FRAME,
+      1017,
+    ]);
+    expect(reward(PlayerRankNo.SULTAN_X)).toEqual([
+      '"Sultan X"',
+      AssetType.PLAYER_TITLE,
+      1013,
+    ]);
+    expect(mockAssetData.findActiveByItemCodes).toHaveBeenCalledWith([
+      'NFR-013',
+      'PDC-010',
+      'DEC-041',
+      'PFR-017',
+      'TTL-013',
+    ]);
+    // Salik has no rank-up item: only its row reads player-rank.rewardId.
+    expect(mockGameData.getGameAndAssetFullDocs).toHaveBeenCalledWith([
+      `reward-${PlayerRankNo.SALIK}`,
+    ]);
+    expect(reward(PlayerRankNo.SALIK)[0]).toBe('Rank reward 1');
+  });
+
+  it('a rank whose GDD item has no active row keeps its player-rank reward', async () => {
+    mockRepo.findByUserAndSeason.mockResolvedValue({
+      seasonId: TEMP_SEASON_ID,
+      rank: PlayerRankNo.SALIK,
+      subTier: RankSubTier.NONE,
+      rankXp: 0,
+      demotionShieldActive: false,
+      duelWinStreak: 0,
+      peakRankThisSeason: PlayerRankNo.SALIK,
+      lastRankedMatchAt: null,
+      placementRemaining: 0,
+    });
+    mockAssetData.findActiveByItemCodes.mockImplementationOnce(
+      (codes: string[]) =>
+        Promise.resolve(
+          codes
+            .filter((code) => code !== 'DEC-041')
+            .map((code) => virtualAssetRow(catalogItem(code)!))
+            .filter(Boolean),
+        ),
+    );
+
+    const view = await service.getMyClientView('u1');
+    expect(mockGameData.getGameAndAssetFullDocs).toHaveBeenCalledWith([
+      `reward-${PlayerRankNo.SALIK}`,
+      `reward-${PlayerRankNo.AMEER}`,
+    ]);
+    expect(
+      view.ranks.find((r) => r.rank === PlayerRankNo.AMEER)?.assetName,
+    ).toBe('Rank reward 2');
+    expect(
+      view.ranks.find((r) => r.rank === PlayerRankNo.MALIK)?.assetName,
+    ).toBe('Malik Crown Photo Frame');
   });
 
   it('deleteByUserId invalidates per-season and all-user cache keys', async () => {

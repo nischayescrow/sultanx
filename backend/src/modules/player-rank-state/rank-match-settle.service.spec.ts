@@ -12,6 +12,8 @@ import { RoomType } from '../match-player-data/schemas/match-players-data.schema
 import { DoNotFinishReason } from '../match-player-data/schemas/match-players-data.schema';
 import { PlayerRankService } from '../player-rank/player-rank.service';
 import { GameDataService } from '../gameData/gameData.service';
+import { AssetDataService } from '../assetData/assetData.service';
+import { catalogItem, virtualAssetRow } from '../catalog/catalog.data';
 import { LocalizationService } from '../localization/localization.service';
 import { RankProgressionEventType } from './rank-progression.engine';
 import { AssetType } from '../assetData/schemas/assetData.schema';
@@ -46,12 +48,24 @@ describe('RankMatchSettleService', () => {
   const mockGameData = {
     getGameAndAssetFullDocs: jest.fn(),
   };
+  // The M15 item master's rows (an id with no database row yet).
+  const catalogRows = (codes: string[]) =>
+    Promise.resolve(
+      codes
+        .map((code) => catalogItem(code))
+        .map((item) => (item ? virtualAssetRow(item) : null))
+        .filter(Boolean),
+    );
+  const mockAssetData = {
+    findActiveByItemCodes: jest.fn(catalogRows),
+  };
   const mockLocal = {
     translate: jest.fn((field: { en?: string }) => field?.en ?? ''),
   };
 
   beforeEach(async () => {
     jest.clearAllMocks();
+    mockAssetData.findActiveByItemCodes.mockImplementation(catalogRows);
     mockState.ensureForUser.mockResolvedValue({
       seasonId: 1,
       rank: PlayerRankNo.SALIK,
@@ -92,6 +106,7 @@ describe('RankMatchSettleService', () => {
         { provide: UserService, useValue: mockUser },
         { provide: PlayerRankService, useValue: mockPlayerRank },
         { provide: GameDataService, useValue: mockGameData },
+        { provide: AssetDataService, useValue: mockAssetData },
         { provide: LocalizationService, useValue: mockLocal },
       ],
     }).compile();
@@ -233,23 +248,10 @@ describe('RankMatchSettleService', () => {
       ],
       grantedRewardRanks: [PlayerRankNo.SAQR],
     });
-    mockPlayerRank.findCatalogByRank.mockResolvedValueOnce({
-      rewardId: '507f1f77bcf86cd799439020',
-    });
     mockPlayerRank.findByRank.mockResolvedValueOnce({
       rank: PlayerRankNo.SAQR,
       displayName: 'Saqr',
     });
-    mockGameData.getGameAndAssetFullDocs.mockResolvedValueOnce([
-      {
-        gameData: { quantity: 1 },
-        assetData: {
-          assetType: AssetType.NAME_FRAME,
-          assetId: 12001,
-          assetName: { en: 'NAME FRAME', ar: 'إطار الاسم' },
-        },
-      },
-    ]);
 
     const result = await service.applyForSettledMatch({
       userId: USER_ID,
@@ -265,15 +267,103 @@ describe('RankMatchSettleService', () => {
       peers: [],
     });
 
+    // The GDD rank-up item (NFR-013), as the grant gives it.
     expect(result?.rankPopUp).toEqual({
       current_rank: PlayerRankNo.SAQR,
       rank_name: 'Saqr',
       assetType: AssetType.NAME_FRAME,
-      assetId: 12001,
-      assetName: 'NAME FRAME',
+      assetId: 1013,
+      assetName: 'Saqr Wing Name Frame',
     });
     expect(result?.rankPopUp).not.toHaveProperty('previous_rank');
     expect(result?.rankPopUp).not.toHaveProperty('amt_text');
+    expect(mockGameData.getGameAndAssetFullDocs).not.toHaveBeenCalled();
+  });
+
+  /** Settles a Drift Duel that promotes the Captain to `toRank` (a new peak). */
+  const promoteTo = async (toRank: PlayerRankNo, displayName: string) => {
+    mockProgression.applyToUser.mockResolvedValueOnce({
+      previous: {
+        rank: toRank + 1,
+        subTier: RankSubTier.III,
+        rankXp: 280,
+      },
+      state: {
+        rank: toRank,
+        subTier: RankSubTier.I,
+        rankXp: 20,
+        demotionShieldActive: false,
+        duelWinStreak: 3,
+        peakRankThisSeason: toRank,
+      },
+      events: [
+        {
+          type: RankProgressionEventType.FULL_RANK_PROMOTE,
+          fromRank: toRank + 1,
+          toRank,
+          toSubTier: RankSubTier.I,
+        },
+      ],
+      grantedRewardRanks: [toRank],
+    });
+    mockPlayerRank.findByRank.mockResolvedValueOnce({
+      rank: toRank,
+      displayName,
+    });
+    const result = await service.applyForSettledMatch({
+      userId: USER_ID,
+      matchId: MATCH_ID,
+      gameModeIdentity: RankedMode.DRIFT_DUEL,
+      roomType: RoomType.ONLINE_ROOM,
+      dto: {
+        match_id: MATCH_ID,
+        position: 1,
+        dnf_reason: DoNotFinishReason.NONE,
+        drift_score: 3000,
+      },
+      peers: [],
+    });
+    return result?.rankPopUp;
+  };
+
+  it('Ameer rankPopUp shows the DEC-041 decal (not the cut stamp)', async () => {
+    expect(await promoteTo(PlayerRankNo.AMEER, 'Ameer')).toEqual({
+      current_rank: PlayerRankNo.AMEER,
+      rank_name: 'Ameer',
+      assetType: AssetType.DECAL,
+      assetId: 1041,
+      assetName: "Ameer's Royal Seal Decal",
+    });
+    expect(mockAssetData.findActiveByItemCodes).toHaveBeenCalledWith([
+      'DEC-041',
+    ]);
+  });
+
+  it('rankPopUp falls back to the player-rank reward when the GDD item has no row', async () => {
+    mockAssetData.findActiveByItemCodes.mockResolvedValueOnce([]);
+    mockPlayerRank.findCatalogByRank.mockResolvedValueOnce({
+      rewardId: '507f1f77bcf86cd799439020',
+    });
+    mockGameData.getGameAndAssetFullDocs.mockResolvedValueOnce([
+      {
+        gameData: { quantity: 1 },
+        assetData: {
+          assetType: AssetType.NAME_FRAME,
+          assetId: 12001,
+          assetName: { en: 'NAME FRAME', ar: 'إطار الاسم' },
+        },
+      },
+    ]);
+    expect(await promoteTo(PlayerRankNo.MALIK, 'Malik')).toEqual({
+      current_rank: PlayerRankNo.MALIK,
+      rank_name: 'Malik',
+      assetType: AssetType.NAME_FRAME,
+      assetId: 12001,
+      assetName: 'NAME FRAME',
+    });
+    expect(mockGameData.getGameAndAssetFullDocs).toHaveBeenCalledWith([
+      '507f1f77bcf86cd799439020',
+    ]);
   });
 
   it('quit applies calculator total (penalty) and resets duel streak', async () => {

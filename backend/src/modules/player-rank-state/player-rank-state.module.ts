@@ -17,6 +17,7 @@ import { RankConfigModule } from '../rank-config/rank-config.module';
 import { PlayerRankModule } from '../player-rank/player-rank.module';
 import { RankProgressModule } from '../rank-progress/rank-progress.module';
 import { GameDataModule } from '../gameData/gameData.module';
+import { AssetDataModule } from '../assetData/assetData.module';
 import { GameDataTrxnModule } from '../game-data-transaction/game-data-transaction.module';
 import { QueueModule } from '../queue/queue.module';
 import { LocalizationModule } from '../localization/localization.module';
@@ -35,6 +36,7 @@ import { SeasonTrailService } from './season-trail.service';
     RankConfigModule,
     PlayerRankModule,
     GameDataModule,
+    AssetDataModule,
     GameDataTrxnModule,
     QueueModule,
     LocalizationModule,
