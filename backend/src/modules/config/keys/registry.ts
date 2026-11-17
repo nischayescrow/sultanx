@@ -39,6 +39,11 @@ import {
 } from './season-trails.schema';
 import { AB_DEFAULTS, AbConfig, abSchema } from './ab.schema';
 import {
+  BATTLE_PASSES_DEFAULTS,
+  battlePassesSchema,
+  liveBattlePassChange,
+} from './battle-passes.schema';
+import {
   DAILY_REWARD_DEFAULTS,
   dailyRewardSchema,
   upgradeStoredDailyReward,
@@ -217,6 +222,16 @@ export const CONFIG_REGISTRY = {
     approval: (next, current) => liveMissionPassChange(next, current),
     description:
       'Mission boards per pass: 56 daily + 24 weekly missions with BPXP per mission; RC from economy (Mission Machine; ADM-48; MF5)',
+  }),
+  battle_passes: defineKey({
+    schema: battlePassesSchema,
+    defaults: BATTLE_PASSES_DEFAULTS,
+    // Live Ops schedules passes; a live pass, prices or rules need LEAD approval
+    // (Premium never discounted, Battle Pass S1 Rules #5).
+    editors: [UserRole.LIVE_OPS],
+    approval: (next, current) => liveBattlePassChange(next, current),
+    description:
+      'Battle Passes: one per calendar month, 50 tiers x 100 BPXP, free + Premium rewards, Premium and catch-up RG prices, 7-day grace (Battle Pass S1; M23)',
   }),
   season_trails: defineKey({
     schema: seasonTrailsSchema,

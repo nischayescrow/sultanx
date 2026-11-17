@@ -1,0 +1,348 @@
+{
+  "tier_bpxp": 100,
+  "grace_days": 7,
+  "passes": [
+    {
+      "id": "S1",
+      "name": {
+        "en": "Desert Crown: The Sultan's Trial",
+        "ar": null
+      },
+      "theme": "desert_crown",
+      "month": "2026-12",
+      "mission_board": "BP1",
+      "chapters": [
+        {
+          "name": {
+            "en": "The Challenger",
+            "ar": null
+          },
+          "from": 1,
+          "to": 10
+        },
+        {
+          "name": {
+            "en": "The Royal Circuit",
+            "ar": null
+          },
+          "from": 11,
+          "to": 20
+        },
+        {
+          "name": {
+            "en": "The Sultan's Test",
+            "ar": null
+          },
+          "from": 21,
+          "to": 30
+        },
+        {
+          "name": {
+            "en": "Blood Of The Dunes",
+            "ar": null
+          },
+          "from": 31,
+          "to": 40
+        },
+        {
+          "name": {
+            "en": "The Crown",
+            "ar": null
+          },
+          "from": 41,
+          "to": 50
+        }
+      ],
+      "tiers": [
+        { "tier": 1, "free": null, "premium": "CAR-030" },
+        { "tier": 2, "free": null, "premium": "EXH-007" },
+        { "tier": 3, "free": "CAR-031", "premium": "DEC-011" },
+        { "tier": 4, "free": null, "premium": "UGL-007" },
+        { "tier": 5, "free": "NFR-005", "premium": "PDC-009" },
+        { "tier": 6, "free": "DEC-013", "premium": "DEC-051" },
+        { "tier": 7, "free": null, "premium": "PFR-009" },
+        { "tier": 8, "free": "PFR-008", "premium": "DEC-043" },
+        { "tier": 9, "free": "EXH-019", "premium": "DEC-014" },
+        { "tier": 10, "free": "PDC-005", "premium": "TTL-012" },
+        { "tier": 11, "free": null, "premium": "EXH-008" },
+        { "tier": 12, "free": "DEC-052", "premium": "UGL-023" },
+        { "tier": 13, "free": null, "premium": "PHO-007" },
+        { "tier": 14, "free": "PHO-006", "premium": "HRN-009" },
+        { "tier": 15, "free": "NFR-006", "premium": "TRL-015" },
+        { "tier": 16, "free": null, "premium": "PDC-006" },
+        { "tier": 17, "free": "STK-013", "premium": "NFR-008" },
+        { "tier": 18, "free": "DEC-016", "premium": "STK-001" },
+        { "tier": 19, "free": null, "premium": "DEC-015" },
+        { "tier": 20, "free": "CHR-010", "premium": "EXH-010" },
+        { "tier": 21, "free": null, "premium": "RIM-008" },
+        { "tier": 22, "free": null, "premium": "UGL-010" },
+        { "tier": 23, "free": "UGL-008", "premium": "DEC-044" },
+        { "tier": 24, "free": null, "premium": "PHO-010" },
+        { "tier": 25, "free": "DEC-040", "premium": "PDC-020" },
+        { "tier": 26, "free": "RNC-001", "premium": "NFR-007" },
+        { "tier": 27, "free": "TRL-012", "premium": "EXH-009" },
+        { "tier": 28, "free": "PFR-010", "premium": "DEC-012" },
+        { "tier": 29, "free": "PHO-008", "premium": "STK-002" },
+        { "tier": 30, "free": "DEC-018", "premium": "HRN-005" },
+        { "tier": 31, "free": null, "premium": "UGL-009" },
+        { "tier": 32, "free": "STK-003", "premium": "PFR-015" },
+        { "tier": 33, "free": null, "premium": "PHO-011" },
+        { "tier": 34, "free": "PHO-009", "premium": "DEC-045" },
+        { "tier": 35, "free": "NFR-009", "premium": "EXH-020" },
+        { "tier": 36, "free": null, "premium": "RIM-009" },
+        { "tier": 37, "free": "EXH-011", "premium": "NFR-010" },
+        { "tier": 38, "free": null, "premium": "PDC-008" },
+        { "tier": 39, "free": "PDC-007", "premium": "TRL-016" },
+        { "tier": 40, "free": "DEC-046", "premium": "ENG-004" },
+        { "tier": 41, "free": "UGL-012", "premium": "DEC-053" },
+        { "tier": 42, "free": "PFR-013", "premium": "STK-004" },
+        { "tier": 43, "free": "DEC-020", "premium": "HRN-010" },
+        { "tier": 44, "free": null, "premium": "PFR-014" },
+        { "tier": 45, "free": "NFR-011", "premium": "DEC-019" },
+        { "tier": 46, "free": "EXH-012", "premium": "UGL-011" },
+        { "tier": 47, "free": null, "premium": "NFR-012" },
+        { "tier": 48, "free": "STK-005", "premium": "PDC-021" },
+        { "tier": 49, "free": null, "premium": "CHR-007" },
+        { "tier": 50, "free": "UGL-024", "premium": "TRL-019" }
+      ],
+      "prices": {
+        "premium_rg": 1200,
+        "catch_up": {
+          "one_rg": 60,
+          "five_rg": 275,
+          "ten_rg": 500,
+          "per_tier_rg": 50,
+          "cap_rg": 2500
+        }
+      }
+    },
+    {
+      "id": "BP1",
+      "name": {
+        "en": "Desert Crown: The Sultan's Trial",
+        "ar": null
+      },
+      "theme": "desert_crown",
+      "month": "2027-01",
+      "mission_board": "BP1",
+      "chapters": [
+        {
+          "name": {
+            "en": "The Challenger",
+            "ar": null
+          },
+          "from": 1,
+          "to": 10
+        },
+        {
+          "name": {
+            "en": "The Royal Circuit",
+            "ar": null
+          },
+          "from": 11,
+          "to": 20
+        },
+        {
+          "name": {
+            "en": "The Sultan's Test",
+            "ar": null
+          },
+          "from": 21,
+          "to": 30
+        },
+        {
+          "name": {
+            "en": "Blood Of The Dunes",
+            "ar": null
+          },
+          "from": 31,
+          "to": 40
+        },
+        {
+          "name": {
+            "en": "The Crown",
+            "ar": null
+          },
+          "from": 41,
+          "to": 50
+        }
+      ],
+      "tiers": [
+        { "tier": 1, "free": null, "premium": "CAR-030" },
+        { "tier": 2, "free": null, "premium": "EXH-007" },
+        { "tier": 3, "free": "CAR-031", "premium": "DEC-011" },
+        { "tier": 4, "free": null, "premium": "UGL-007" },
+        { "tier": 5, "free": "NFR-005", "premium": "PDC-009" },
+        { "tier": 6, "free": "DEC-013", "premium": "DEC-051" },
+        { "tier": 7, "free": null, "premium": "PFR-009" },
+        { "tier": 8, "free": "PFR-008", "premium": "DEC-043" },
+        { "tier": 9, "free": "EXH-019", "premium": "DEC-014" },
+        { "tier": 10, "free": "PDC-005", "premium": "TTL-012" },
+        { "tier": 11, "free": null, "premium": "EXH-008" },
+        { "tier": 12, "free": "DEC-052", "premium": "UGL-023" },
+        { "tier": 13, "free": null, "premium": "PHO-007" },
+        { "tier": 14, "free": "PHO-006", "premium": "HRN-009" },
+        { "tier": 15, "free": "NFR-006", "premium": "TRL-015" },
+        { "tier": 16, "free": null, "premium": "PDC-006" },
+        { "tier": 17, "free": "STK-013", "premium": "NFR-008" },
+        { "tier": 18, "free": "DEC-016", "premium": "STK-001" },
+        { "tier": 19, "free": null, "premium": "DEC-015" },
+        { "tier": 20, "free": "CHR-010", "premium": "EXH-010" },
+        { "tier": 21, "free": null, "premium": "RIM-008" },
+        { "tier": 22, "free": null, "premium": "UGL-010" },
+        { "tier": 23, "free": "UGL-008", "premium": "DEC-044" },
+        { "tier": 24, "free": null, "premium": "PHO-010" },
+        { "tier": 25, "free": "DEC-040", "premium": "PDC-020" },
+        { "tier": 26, "free": "RNC-001", "premium": "NFR-007" },
+        { "tier": 27, "free": "TRL-012", "premium": "EXH-009" },
+        { "tier": 28, "free": "PFR-010", "premium": "DEC-012" },
+        { "tier": 29, "free": "PHO-008", "premium": "STK-002" },
+        { "tier": 30, "free": "DEC-018", "premium": "HRN-005" },
+        { "tier": 31, "free": null, "premium": "UGL-009" },
+        { "tier": 32, "free": "STK-003", "premium": "PFR-015" },
+        { "tier": 33, "free": null, "premium": "PHO-011" },
+        { "tier": 34, "free": "PHO-009", "premium": "DEC-045" },
+        { "tier": 35, "free": "NFR-009", "premium": "EXH-020" },
+        { "tier": 36, "free": null, "premium": "RIM-009" },
+        { "tier": 37, "free": "EXH-011", "premium": "NFR-010" },
+        { "tier": 38, "free": null, "premium": "PDC-008" },
+        { "tier": 39, "free": "PDC-007", "premium": "TRL-016" },
+        { "tier": 40, "free": "DEC-046", "premium": "ENG-004" },
+        { "tier": 41, "free": "UGL-012", "premium": "DEC-053" },
+        { "tier": 42, "free": "PFR-013", "premium": "STK-004" },
+        { "tier": 43, "free": "DEC-020", "premium": "HRN-010" },
+        { "tier": 44, "free": null, "premium": "PFR-014" },
+        { "tier": 45, "free": "NFR-011", "premium": "DEC-019" },
+        { "tier": 46, "free": "EXH-012", "premium": "UGL-011" },
+        { "tier": 47, "free": null, "premium": "NFR-012" },
+        { "tier": 48, "free": "STK-005", "premium": "PDC-021" },
+        { "tier": 49, "free": null, "premium": "CHR-007" },
+        { "tier": 50, "free": "UGL-024", "premium": "TRL-019" }
+      ],
+      "prices": {
+        "premium_rg": 1200,
+        "catch_up": {
+          "one_rg": 60,
+          "five_rg": 275,
+          "ten_rg": 500,
+          "per_tier_rg": 50,
+          "cap_rg": 2500
+        }
+      }
+    },
+    {
+      "id": "BP2",
+      "name": {
+        "en": "Night Falcon: The Hunt After Dark",
+        "ar": null
+      },
+      "theme": "night_falcon",
+      "month": "2027-02",
+      "mission_board": "BP2",
+      "chapters": [
+        {
+          "name": {
+            "en": "Dusk Patrol",
+            "ar": null
+          },
+          "from": 1,
+          "to": 10
+        },
+        {
+          "name": {
+            "en": "City Of Lights",
+            "ar": null
+          },
+          "from": 11,
+          "to": 20
+        },
+        {
+          "name": {
+            "en": "The Falcon's Hunt",
+            "ar": null
+          },
+          "from": 21,
+          "to": 30
+        },
+        {
+          "name": {
+            "en": "Midnight Storm",
+            "ar": null
+          },
+          "from": 31,
+          "to": 40
+        },
+        {
+          "name": {
+            "en": "The Dawn Crown",
+            "ar": null
+          },
+          "from": 41,
+          "to": 50
+        }
+      ],
+      "tiers": [
+        { "tier": 1, "free": null, "premium": "CAR-032" },
+        { "tier": 2, "free": null, "premium": "EXH-013" },
+        { "tier": 3, "free": "CAR-033", "premium": "DEC-023" },
+        { "tier": 4, "free": null, "premium": "UGL-015" },
+        { "tier": 5, "free": "NFR-015", "premium": "PDC-017" },
+        { "tier": 6, "free": "DEC-025", "premium": "DEC-054" },
+        { "tier": 7, "free": null, "premium": "PFR-019" },
+        { "tier": 8, "free": "PFR-018", "premium": "DEC-047" },
+        { "tier": 9, "free": "EXH-021", "premium": "DEC-026" },
+        { "tier": 10, "free": "PDC-013", "premium": "TTL-049" },
+        { "tier": 11, "free": null, "premium": "EXH-014" },
+        { "tier": 12, "free": "DEC-055", "premium": "UGL-025" },
+        { "tier": 13, "free": null, "premium": "PHO-016" },
+        { "tier": 14, "free": "PHO-015", "premium": "HRN-011" },
+        { "tier": 15, "free": "NFR-016", "premium": "TRL-031" },
+        { "tier": 16, "free": null, "premium": "PDC-014" },
+        { "tier": 17, "free": "STK-014", "premium": "NFR-018" },
+        { "tier": 18, "free": "DEC-028", "premium": "STK-007" },
+        { "tier": 19, "free": null, "premium": "DEC-027" },
+        { "tier": 20, "free": "CHR-011", "premium": "EXH-016" },
+        { "tier": 21, "free": null, "premium": "RIM-010" },
+        { "tier": 22, "free": null, "premium": "UGL-018" },
+        { "tier": 23, "free": "UGL-016", "premium": "DEC-048" },
+        { "tier": 24, "free": null, "premium": "PHO-019" },
+        { "tier": 25, "free": "DEC-042", "premium": "PDC-022" },
+        { "tier": 26, "free": "RNC-001", "premium": "NFR-017" },
+        { "tier": 27, "free": "TRL-028", "premium": "EXH-015" },
+        { "tier": 28, "free": "PFR-020", "premium": "DEC-024" },
+        { "tier": 29, "free": "PHO-017", "premium": "STK-008" },
+        { "tier": 30, "free": "DEC-030", "premium": "HRN-007" },
+        { "tier": 31, "free": null, "premium": "UGL-017" },
+        { "tier": 32, "free": "STK-009", "premium": "PFR-025" },
+        { "tier": 33, "free": null, "premium": "PHO-020" },
+        { "tier": 34, "free": "PHO-018", "premium": "DEC-049" },
+        { "tier": 35, "free": "NFR-019", "premium": "EXH-022" },
+        { "tier": 36, "free": null, "premium": "RIM-011" },
+        { "tier": 37, "free": "EXH-017", "premium": "NFR-020" },
+        { "tier": 38, "free": null, "premium": "PDC-016" },
+        { "tier": 39, "free": "PDC-015", "premium": "TRL-032" },
+        { "tier": 40, "free": "DEC-050", "premium": "ENG-005" },
+        { "tier": 41, "free": "UGL-020", "premium": "DEC-056" },
+        { "tier": 42, "free": "PFR-023", "premium": "STK-010" },
+        { "tier": 43, "free": "DEC-032", "premium": "HRN-012" },
+        { "tier": 44, "free": null, "premium": "PFR-024" },
+        { "tier": 45, "free": "NFR-021", "premium": "DEC-031" },
+        { "tier": 46, "free": "EXH-018", "premium": "UGL-019" },
+        { "tier": 47, "free": null, "premium": "NFR-022" },
+        { "tier": 48, "free": "STK-011", "premium": "PDC-023" },
+        { "tier": 49, "free": null, "premium": "CHR-009" },
+        { "tier": 50, "free": "UGL-026", "premium": "TRL-035" }
+      ],
+      "prices": {
+        "premium_rg": 1200,
+        "catch_up": {
+          "one_rg": 60,
+          "five_rg": 275,
+          "ten_rg": 500,
+          "per_tier_rg": 50,
+          "cap_rg": 2500
+        }
+      }
+    }
+  ]
+}

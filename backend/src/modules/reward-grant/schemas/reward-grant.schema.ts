@@ -16,6 +16,8 @@ export enum RewardGrantKind {
   MISSION = 'mission',
   /** Player Level up: `economy.level_up_rc` + the level's item (Level Rewards R9; M08). */
   LEVEL_UP = 'level_up',
+  /** Battle Pass tier reward, free or Premium track (Battle Pass S1; M23). */
+  BATTLE_PASS = 'battle_pass',
 }
 
 export enum RewardGrantStatus {

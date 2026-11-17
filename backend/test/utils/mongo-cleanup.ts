@@ -30,6 +30,7 @@ const USER_ID_COLLECTIONS = [
   'reward_grants',
   'play_sessions',
   'daily_counters',
+  'battle_pass_states',
 ] as const;
 
 /** Friend requests may store either party as sender/receiver. */

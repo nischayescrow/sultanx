@@ -2,6 +2,7 @@ import {
   Inject,
   Injectable,
   NotFoundException,
+  Optional,
   forwardRef,
 } from '@nestjs/common';
 import { MissionService } from './mission.service';
@@ -37,6 +38,7 @@ import { RemoteConfigService } from '../config/config.service';
 import { missionRc } from './mission-board.rules';
 import { nextMissionResets } from './mission-window.util';
 import { LocalizedText } from '../localization/schema/localizedText.schema';
+import { BattlePassService } from '../battle-pass/battle-pass.service';
 
 type WindowProgressChange =
   | { kind: 'insert'; item: MissionProgressItemDto }
@@ -80,6 +82,9 @@ export class MissionBoardService {
     @Inject(forwardRef(() => UserService))
     private readonly userService: UserService,
     private readonly config: RemoteConfigService,
+    @Optional()
+    @Inject(forwardRef(() => BattlePassService))
+    private readonly battlePass?: BattlePassService,
   ) {}
 
   /**
@@ -117,6 +122,8 @@ export class MissionBoardService {
 
     const rewardCache = new Map<string, MissionBoardReward>();
     const economy = await this.config.get('economy');
+    // M23: BPXP per mission from the active pass's board (null without a pass).
+    const bpxpOf = this.battlePass ? await this.battlePass.bpxpLookup() : null;
 
     const items: Array<MissionBoardItem & { type: MissionType }> = [];
     for (const mission of windowMissions) {
@@ -160,7 +167,19 @@ export class MissionBoardService {
           mission.difficulty,
           economy.mission_rc_table,
         ),
-        bpxp: null,
+        bpxp: bpxpOf
+          ? bpxpOf({
+              seasonId: mission.seasonId,
+              missionId: mission.missionId,
+              type: mission.type,
+              day: mission.day ?? null,
+              week: mission.week ?? null,
+              taskType: mission.taskType,
+              mode: mission.mode,
+              target: mission.target,
+              difficulty: mission.difficulty,
+            })
+          : null,
       });
     }
 

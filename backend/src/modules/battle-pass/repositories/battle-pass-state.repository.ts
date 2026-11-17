@@ -1,0 +1,132 @@
+import { Injectable } from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { Model, Types } from 'mongoose';
+import type { MongoEntity } from '@/types/common.type';
+import {
+  BattlePassPurchase,
+  BattlePassState,
+} from '../schemas/battle-pass-state.schema';
+import type { PassTrack } from '../battle-pass.rules';
+
+export type BattlePassStateRow = MongoEntity<BattlePassState>;
+
+@Injectable()
+export class BattlePassStateRepository {
+  constructor(
+    @InjectModel(BattlePassState.name)
+    private readonly model: Model<BattlePassState>,
+  ) {}
+
+  private key(userId: string, passId: string) {
+    return { userId: new Types.ObjectId(userId), passId };
+  }
+
+  async find(
+    userId: string,
+    passId: string,
+  ): Promise<BattlePassStateRow | null> {
+    return this.model.findOne(this.key(userId, passId)).lean();
+  }
+
+  /** The row, created empty on first read (upsert, so parallel reads make one). */
+  async ensure(userId: string, passId: string): Promise<BattlePassStateRow> {
+    try {
+      return await this.model
+        .findOneAndUpdate(
+          this.key(userId, passId),
+          { $setOnInsert: this.key(userId, passId) },
+          { upsert: true, new: true, setDefaultsOnInsert: true },
+        )
+        .lean<BattlePassStateRow>()
+        .orFail();
+    } catch (error) {
+      if ((error as { code?: number }).code === 11000) {
+        return this.model
+          .findOne(this.key(userId, passId))
+          .lean<BattlePassStateRow>()
+          .orFail();
+      }
+      throw error;
+    }
+  }
+
+  /** Adds ledger BPXP once per ledger key (a replayed grant changes nothing). */
+  async addBpxp(
+    userId: string,
+    passId: string,
+    ledgerKey: string,
+    amount: number,
+  ): Promise<boolean> {
+    await this.ensure(userId, passId);
+    const res = await this.model.updateOne(
+      { ...this.key(userId, passId), bpxpKeys: { $ne: ledgerKey } },
+      { $inc: { bpxp: amount }, $push: { bpxpKeys: ledgerKey } },
+    );
+    return res.modifiedCount === 1;
+  }
+
+  /** Marks a tier claimed; false when it already was (a parallel claim). */
+  async markClaimed(
+    userId: string,
+    passId: string,
+    track: PassTrack,
+    tier: number,
+  ): Promise<boolean> {
+    const field = track === 'premium' ? 'claimedPremium' : 'claimedFree';
+    const res = await this.model.updateOne(
+      { ...this.key(userId, passId), [field]: { $ne: tier } },
+      { $push: { [field]: tier } },
+    );
+    return res.modifiedCount === 1;
+  }
+
+  /** Records a paid Premium unlock or catch-up once per purchase key. */
+  async applyPurchase(
+    userId: string,
+    passId: string,
+    purchase: BattlePassPurchase,
+    maxTiersBought: number,
+  ): Promise<boolean> {
+    await this.ensure(userId, passId);
+    const filter: Record<string, unknown> = {
+      ...this.key(userId, passId),
+      'purchases.key': { $ne: purchase.key },
+    };
+    const update: Record<string, unknown> = { $push: { purchases: purchase } };
+    if (purchase.kind === 'premium') {
+      filter.premium = false;
+      update.$set = { premium: true, premiumAt: purchase.at };
+    } else {
+      filter.tiersBought = { $lte: maxTiersBought - purchase.tiers };
+      update.$inc = { tiersBought: purchase.tiers };
+    }
+    const res = await this.model.updateOne(filter, update);
+    return res.modifiedCount === 1;
+  }
+
+  findPurchase(
+    userId: string,
+    passId: string,
+    key: string,
+  ): Promise<BattlePassStateRow | null> {
+    return this.model
+      .findOne({ ...this.key(userId, passId), 'purchases.key': key })
+      .lean();
+  }
+
+  /** SET-14 export hook. */
+  findForExport(userId: string): Promise<unknown[]> {
+    return this.model
+      .find({ userId: new Types.ObjectId(userId) })
+      .select({ bpxpKeys: 0 })
+      .lean<unknown[]>()
+      .exec();
+  }
+
+  deleteByUserId(userId: string): Promise<{ deletedCount: number }> {
+    return this.model
+      .deleteMany({ userId: new Types.ObjectId(userId) })
+      .exec()
+      .then((r) => ({ deletedCount: r.deletedCount ?? 0 }));
+  }
+}

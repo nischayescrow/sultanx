@@ -14,6 +14,7 @@ import { MissionProgressTransactionModule } from '../mission-progress-transactio
 import { LocalizationModule } from '../localization/localization.module';
 import { GameSettingModule } from '../game-setting/game-setting.module';
 import { UserModule } from '../user/user.module';
+import { BattlePassModule } from '../battle-pass/battle-pass.module';
 
 @Module({
   imports: [
@@ -26,6 +27,7 @@ import { UserModule } from '../user/user.module';
     forwardRef(() => MissionProgressTransactionModule),
     forwardRef(() => UserModule),
     RemoteConfigModule,
+    forwardRef(() => BattlePassModule),
   ],
   controllers: [MissionController],
   providers: [
