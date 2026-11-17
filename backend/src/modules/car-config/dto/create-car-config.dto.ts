@@ -73,7 +73,7 @@ export class CarThemeLoadoutDto {
   @IsOptional()
   @IsNumber()
   @Min(0)
-  eqpPlateNumber?: number;
+  eqpPlateNumber?: number | null;
 
   @IsOptional()
   @IsNumber()
@@ -141,7 +141,7 @@ export class CreateCarConfigDto {
   @IsOptional()
   @IsNumber()
   @Min(0)
-  eqpPlateNumber?: number;
+  eqpPlateNumber?: number | null;
 
   @IsOptional()
   @IsNumber()

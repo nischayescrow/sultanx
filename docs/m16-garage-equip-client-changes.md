@@ -77,6 +77,12 @@ Body: `{ "carSkinAssetId": "number (optional)" }` → the loadout. The kit slots
 - `GET /inventory/user/items` `selectedCar` = the same selected car.
 - VIP: `VipStatusService.isActive` returns false until M19 (Subscriptions).
 
+## 9. Plate slot: "no plate" is `null` (2026-11-17)
+- `car-configs.eqpPlateNumber` (and `defaultConfig.eqpPlateNumber`) is `null` for "no plate" (the shared default 4235 shows), no longer `0`. A plate whose asset id is `0` is a real plate: it equips and reads back as itself. Before, it was saved as 0 and came back as the default (the Garage showed 4235, and the legacy client, which reads `int?` with `>= 0`, put plate 0 on every empty car).
+- Every response carrying `eqpPlateNumber` (`GET /inventory/user` car rows, `GET /car-config`, Drift Club car-grab stack items) sends `null` for no plate. `GET /inventory/user/loadout` `cars[].plate` is unchanged in shape (`assetId` 4235 + `isDefault: true` for no plate).
+- Writes: `PATCH /inventory/user/equip` `{ slot: "plate", assetId: null | 4235 }` clears the plate; `assetId: 0` equips plate 0. `PATCH /car-config` / `car_configs[]` accept `eqpPlateNumber: null` (clear) and `0` (plate 0); moving a plate still clears it from the other cars.
+- Migration `20261117090000-m16PlateNullEmpty` turns the stored 0s into null (`down` reverts). Restart the API (or wait 5 minutes) afterwards so `carConfigData:*` refreshes.
+
 ## Unity checklist
 - [ ] Garage screens (INV-01…04, INV-07) read `GET /inventory/user/loadout` and write through sections 2–7; preview locally, never wait for a confirm dialog.
 - [ ] Apply the selected car + its loadout in race, Lobby, Profile 3D, replay (legacy `ApplyServerEquippedCar` + `EquippedLoadoutStore`).
@@ -84,3 +90,4 @@ Body: `{ "carSkinAssetId": "number (optional)" }` → the loadout. The kit slots
 - [ ] Plate: one plate per car, camera to the car's front on select; default plate country picker only on 4235.
 - [ ] HUD-05 Sticker panel order = `stickers.equipped`.
 - [ ] INV-07: My names list + free switch countdown; "Get Rename Cards" → STO-27.
+- [ ] Plates (§9): treat `eqpPlateNumber: null` as no plate and `0` as plate 0 (the legacy `int?` + `>= 0` readers already do).
