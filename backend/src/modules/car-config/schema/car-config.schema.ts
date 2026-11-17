@@ -53,8 +53,9 @@ export class CarThemeLoadout {
   @Prop({ type: Number, required: false, default: 0 })
   eqpUnderglow: number;
 
-  @Prop({ type: Number, required: false, default: 0 })
-  eqpPlateNumber: number;
+  /** The plate's asset id; null = no plate (the shared default 4235 shows). */
+  @Prop({ type: Number, required: false, default: null })
+  eqpPlateNumber: number | null;
 
   @Prop({ type: Number, required: false, default: 0 })
   eqpDriftTail: number;
@@ -105,8 +106,9 @@ export class CarConfig {
   @Prop({ type: Number, required: false, default: 0 })
   eqpUnderglow: number;
 
-  @Prop({ type: Number, required: false, default: 0 })
-  eqpPlateNumber: number;
+  /** The plate's asset id; null = no plate (the shared default 4235 shows). */
+  @Prop({ type: Number, required: false, default: null })
+  eqpPlateNumber: number | null;
 
   @Prop({ type: Number, required: false, default: 0 })
   eqpDriftTail: number;

@@ -163,7 +163,7 @@ export class CarConfigRepository {
   async clearPlateEquip(userId: string, plateAssetId: number): Promise<number> {
     const result = await this.carConfigModel.updateMany(
       { userId, eqpPlateNumber: plateAssetId },
-      { $set: { eqpPlateNumber: 0 } },
+      { $set: { eqpPlateNumber: null } },
     );
     return result.modifiedCount;
   }
@@ -180,7 +180,7 @@ export class CarConfigRepository {
         _id: { $ne: keepConfigId },
         eqpPlateNumber: plateAssetId,
       },
-      { $set: { eqpPlateNumber: 0 } },
+      { $set: { eqpPlateNumber: null } },
     );
     return result.modifiedCount;
   }

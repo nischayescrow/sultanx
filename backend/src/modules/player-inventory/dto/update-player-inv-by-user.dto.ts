@@ -43,7 +43,7 @@ export class UpdateCarConfigByUserItemDto {
   @IsOptional()
   @IsNumber()
   @Min(0)
-  eqpPlateNumber?: number;
+  eqpPlateNumber?: number | null;
 
   @IsOptional()
   @IsNumber()

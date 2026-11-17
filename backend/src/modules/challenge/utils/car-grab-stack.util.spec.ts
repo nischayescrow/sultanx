@@ -53,7 +53,7 @@ describe('resolvePromoCarFromCombo', () => {
       eqpRims: 7,
       eqpExhaustFx: 0,
       eqpUnderglow: 0,
-      eqpPlateNumber: 0,
+      eqpPlateNumber: null,
       eqpDriftTail: 0,
       eqpEngineSound: 0,
       eqpHornSound: 0,

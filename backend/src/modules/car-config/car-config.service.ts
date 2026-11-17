@@ -87,7 +87,7 @@ export class CarConfigService {
       eqpRims: loadout?.eqpRims ?? 0,
       eqpExhaustFx: loadout?.eqpExhaustFx ?? 0,
       eqpUnderglow: loadout?.eqpUnderglow ?? 0,
-      eqpPlateNumber: loadout?.eqpPlateNumber ?? 0,
+      eqpPlateNumber: loadout?.eqpPlateNumber ?? null,
       eqpDriftTail: loadout?.eqpDriftTail ?? 0,
       eqpEngineSound: loadout?.eqpEngineSound ?? 0,
       eqpHornSound: loadout?.eqpHornSound ?? 0,
@@ -252,7 +252,12 @@ export class CarConfigService {
           : (field.multi
               ? (requested as number[])
               : [requested as number]
-            ).filter((assetId) => assetId > 0);
+            ).filter((assetId) =>
+              // a plate's asset id can be 0 (no plate is null)
+              field.type === AssetType.NUMBER_PLATE_NUMBER
+                ? assetId !== null && assetId >= 0
+                : assetId > 0,
+            );
 
       if (assetIds.length < 1) continue;
 
@@ -355,7 +360,11 @@ export class CarConfigService {
       }
 
       const plateToEquip = updateCarConfigDto.eqpPlateNumber;
-      if (plateToEquip !== undefined && plateToEquip > 0) {
+      if (
+        plateToEquip !== undefined &&
+        plateToEquip !== null &&
+        plateToEquip >= 0
+      ) {
         const cleared = await this.carConfigRepo.clearPlateFromOtherConfigs(
           userId,
           plateToEquip,

@@ -79,13 +79,55 @@ describe('GarageEquipService (M16)', () => {
     }
   });
 
-  it('the default plate equips as the empty slot (shows 4235)', async () => {
+  it('the default plate equips as the empty slot (null, shows 4235)', async () => {
     const { svc, carConfigs } = make();
     await svc.equip(USER, { slot: 'plate', assetId: 4235 });
     expect(carConfigs.updateByCarAssetId).toHaveBeenCalledWith(USER, 0, {
       eqpCarSkins: 0,
+      eqpPlateNumber: null,
+    });
+    await svc.equip(USER, { slot: 'plate', assetId: null });
+    expect(carConfigs.updateByCarAssetId).toHaveBeenLastCalledWith(USER, 0, {
+      eqpCarSkins: 0,
+      eqpPlateNumber: null,
+    });
+  });
+
+  it('a plate whose asset id is 0 equips and reads back as itself (not the default)', async () => {
+    const { svc, carConfigs } = make({
+      doc: {
+        ownPlateNumbers: [{ assetId: 4235 }, { assetId: 0, country: 'UAE' }],
+      },
+    });
+    await svc.equip(USER, { slot: 'plate', assetId: 0 });
+    expect(carConfigs.updateByCarAssetId).toHaveBeenCalledWith(USER, 0, {
+      eqpCarSkins: 0,
       eqpPlateNumber: 0,
     });
+    carConfigs.findByUserId.mockResolvedValue({
+      data: [{ carAssetId: 0, skinAssetId: 0, eqpPlateNumber: 0 }],
+    });
+    const { data } = await svc.loadout(USER);
+    const car0 = data.cars.find((c) => c.carSkinAssetId === 0)!;
+    expect(car0.plate).toMatchObject({ assetId: 0, isDefault: false });
+    // an empty slot (null) still shows the default plate
+    carConfigs.findByUserId.mockResolvedValue({
+      data: [{ carAssetId: 0, skinAssetId: 0, eqpPlateNumber: null }],
+    });
+    const again = await svc.loadout(USER);
+    expect(
+      again.data.cars.find((c) => c.carSkinAssetId === 0)!.plate,
+    ).toMatchObject({
+      assetId: 4235,
+      isDefault: true,
+    });
+  });
+
+  it('an unowned plate 0 is refused like any other', async () => {
+    const { svc } = make();
+    await expect(
+      svc.equip(USER, { slot: 'plate', assetId: 0 }),
+    ).rejects.toMatchObject({ response: { code: 'GARAGE_NOT_OWNED' } });
   });
 
   it('stickers: a 6th is refused, duplicates and unowned codes too', async () => {
