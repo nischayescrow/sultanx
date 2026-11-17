@@ -32,7 +32,7 @@ export type CarGrabStackClientItem = {
   eqpRims: number;
   eqpExhaustFx: number;
   eqpUnderglow: number;
-  eqpPlateNumber: number;
+  eqpPlateNumber: number | null;
   eqpDriftTail: number;
   eqpEngineSound: number;
   eqpHornSound: number;
@@ -74,7 +74,7 @@ export function emptyCarGrabLoadout(): Pick<
     eqpRims: 0,
     eqpExhaustFx: 0,
     eqpUnderglow: 0,
-    eqpPlateNumber: 0,
+    eqpPlateNumber: null,
     eqpDriftTail: 0,
     eqpEngineSound: 0,
     eqpHornSound: 0,

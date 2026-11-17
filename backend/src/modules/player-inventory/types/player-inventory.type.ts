@@ -75,7 +75,7 @@ export interface PlayerCarThemeLoadout {
   eqpRims: number;
   eqpExhaustFx: number;
   eqpUnderglow: number;
-  eqpPlateNumber: number;
+  eqpPlateNumber: number | null;
   eqpDriftTail: number;
   eqpEngineSound: number;
   eqpHornSound: number;

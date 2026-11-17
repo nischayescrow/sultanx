@@ -228,13 +228,7 @@ export class GarageEquipService {
     } else if ((GARAGE_CAR_SLOTS as readonly string[]).includes(slot)) {
       const doc = await this.inventory.findByUserIdMongoDoc(userId);
       const skin = this.carOf(doc, dto.carSkinAssetId);
-      await this.equipOnCar(
-        userId,
-        doc,
-        skin,
-        slot as GarageCarSlot,
-        assetId ?? 0,
-      );
+      await this.equipOnCar(userId, doc, skin, slot as GarageCarSlot, assetId);
     } else {
       throw new BadRequestException({
         code: 'GARAGE_SLOT_INVALID',
@@ -435,13 +429,23 @@ export class GarageEquipService {
     doc: MongoEntity<PlayerInventory>,
     skin: number,
     slot: GarageCarSlot,
-    assetId: number,
+    assetId: number | null,
   ) {
     const def = CAR_SLOT[slot];
-    let id = assetId;
-    // The shared default plate 4235 is what an empty plate slot shows.
-    if (slot === 'plate' && id === DEFAULT_PLATE_ASSET_ID) id = 0;
-    if (id > 0 && !this.owns(doc, def.own, id)) {
+    // Plates: no plate is null (the shared default 4235 shows), so a plate
+    // whose asset id is 0 is a plate like any other. The other slots keep
+    // 0 = empty (open item 9).
+    const plate = slot === 'plate';
+    const id: number | null = plate
+      ? assetId === null || assetId === DEFAULT_PLATE_ASSET_ID
+        ? null
+        : assetId
+      : (assetId ?? 0);
+    if (
+      id !== null &&
+      (plate ? id >= 0 : id > 0) &&
+      !this.owns(doc, def.own, id)
+    ) {
       throw this.notOwned(def.type, id);
     }
     const carAssetId = await this.carModelOf(skin);
@@ -607,8 +611,9 @@ export class GarageEquipService {
       const config = configs.find(
         (c) => c.carAssetId === carAssetId && c.skinAssetId === skin,
       );
-      const plateId = config?.eqpPlateNumber ?? 0;
-      const owned = plateId > 0 ? plates.get(plateId) : undefined;
+      const plateId = config?.eqpPlateNumber ?? null;
+      const owned =
+        plateId !== null && plateId >= 0 ? plates.get(plateId) : undefined;
       const plate = owned ?? defaultPlate;
       const plateDoc = owned
         ? plateNames.get(`${AssetType.NUMBER_PLATE_NUMBER}:${plateId}`)
@@ -620,7 +625,7 @@ export class GarageEquipService {
         itemCode: catalogItemByRef(AssetType.CAR_SKIN, skin)?.code ?? null,
         ...this.toSlots(config),
         plate: {
-          assetId: owned ? plateId : DEFAULT_PLATE_ASSET_ID,
+          assetId: owned && plateId !== null ? plateId : DEFAULT_PLATE_ASSET_ID,
           isDefault: !owned,
           display: owned
             ? (names.en ?? String(plateId))
