@@ -249,10 +249,10 @@ describe('M09 Profile read model (e2e)', () => {
     expect(code(await post(me, await nameOf(me)).expect(400))).toBe(
       'USERNAME_UNCHANGED',
     );
-    // names that follow the rules (Guest# names don't), as if chosen earlier
+    // names that follow the rules (3-16, letters / numbers / _; Guest# names don't), as if chosen earlier
     for (const [s, name] of [
-      [me, `Captain ${me.playerId}`],
-      [other, `Rival ${other.playerId}`],
+      [me, `Cap_${me.playerId}`],
+      [other, `Rival_${other.playerId}`],
     ] as const) {
       await h.connection
         .collection('users')
@@ -280,8 +280,8 @@ describe('M09 Profile read model (e2e)', () => {
       'USERNAME_TAKEN',
     );
 
-    const fresh = `Falcon ${me.playerId}`;
-    const ok = await post(me, `  Falcon   ${me.playerId} `).expect(200);
+    const fresh = `F_${me.playerId}`;
+    const ok = await post(me, `  F_${me.playerId} `).expect(200);
     expect(ok.body.data.first_name).toBe(fresh);
     expect(ok.body.data.rename_cards).toBe(0);
     expect(await nameOf(me)).toBe(fresh);

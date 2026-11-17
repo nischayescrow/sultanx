@@ -3,6 +3,8 @@ import {
   Get,
   Body,
   Patch,
+  Post,
+  Put,
   Param,
   HttpCode,
   HttpStatus,
@@ -16,12 +18,76 @@ import { UpdatePlayerInvByUserDto } from './dto/update-player-inv-by-user.dto';
 import { InventoryFieldsQueryDto } from './dto/inventory-fields.query.dto';
 import { AdminOnly } from '@/common/decorators/admin-only.decorator';
 import { DefaultPlateCountryDto } from './dto/default-plate-country.dto';
+import { GarageEquipService } from './garage-equip.service';
+import {
+  GarageDecalDto,
+  GarageEquipAllDto,
+  GarageEquipDto,
+  GarageRestoreKitDto,
+  GarageStickersDto,
+} from './dto/garage-equip.dto';
 
 @Controller('inventory')
 export class PlayerInventoryController {
   constructor(
     private readonly playerInventoryService: PlayerInventoryService,
+    private readonly garage: GarageEquipService,
   ) {}
+
+  /**
+   * M16 Garage loadout: selected car, identity slots, every owned car's
+   * accessories + decals + plate (+ factory kit), sticker slots, VIP state.
+   * The race, Lobby and Profile read the selected car + its loadout here.
+   */
+  @Get('user/loadout')
+  @HttpCode(HttpStatus.OK)
+  garageLoadout(@Req() req: FastifyRequest) {
+    return this.garage.loadout(req.user);
+  }
+
+  /** M16: equip one slot, instant, no confirmation (Garage #12). */
+  @Patch('user/equip')
+  @HttpCode(HttpStatus.OK)
+  garageEquip(@Req() req: FastifyRequest, @Body() body: GarageEquipDto) {
+    return this.garage.equip(req.user, body);
+  }
+
+  /** M16: 'Equip on all cars' (never Decals or the Plate; no dialog). */
+  @Patch('user/equip-all-cars')
+  @HttpCode(HttpStatus.OK)
+  garageEquipAll(
+    @Req() req: FastifyRequest,
+    @Body() body: GarageEquipAllDto,
+  ) {
+    return this.garage.equipAllCars(req.user, body);
+  }
+
+  /** M16: place / move / scale / clear one decal zone on one car. */
+  @Put('user/decal')
+  @HttpCode(HttpStatus.OK)
+  garageDecal(@Req() req: FastifyRequest, @Body() body: GarageDecalDto) {
+    return this.garage.setDecal(req.user, body);
+  }
+
+  /** M16 INV-04: the 5 sticker slots in order (a 6th is refused). */
+  @Put('user/stickers')
+  @HttpCode(HttpStatus.OK)
+  garageStickers(
+    @Req() req: FastifyRequest,
+    @Body() body: GarageStickersDto,
+  ) {
+    return this.garage.setStickers(req.user, body.slots);
+  }
+
+  /** M16 INV-02: Restore factory kit (one free tap). */
+  @Post('user/restore-kit')
+  @HttpCode(HttpStatus.OK)
+  garageRestoreKit(
+    @Req() req: FastifyRequest,
+    @Body() body: GarageRestoreKitDto,
+  ) {
+    return this.garage.restoreKit(req.user, body.carSkinAssetId);
+  }
 
   /** Full or partial garage payload for the authenticated user. */
   @Get('user')

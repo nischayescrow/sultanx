@@ -39,6 +39,22 @@ export class ProfileController {
     return this.profiles.rename(req.user, body.username);
   }
 
+  /** INV-07 My names: active + saved names, next free switch (Auth #22-24). */
+  @Get('names')
+  @HttpCode(HttpStatus.OK)
+  names(@Req() req: FastifyRequest) {
+    if (!req.user) throw new UnauthorizedException();
+    return this.profiles.myNames(req.user);
+  }
+
+  /** INV-07: make a saved name active again, free once every 7 days. */
+  @Post('names/switch')
+  @HttpCode(HttpStatus.OK)
+  switchName(@Req() req: FastifyRequest, @Body() body: ProfileRenameDto) {
+    if (!req.user) throw new UnauthorizedException();
+    return this.profiles.switchName(req.user, body.username);
+  }
+
   /** Mini-Card / profile read model by 10-digit Player ID; 404 PROFILE_UNAVAILABLE = SOC-04. */
   @Get(':playerId')
   @HttpCode(HttpStatus.OK)

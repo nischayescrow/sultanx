@@ -7,6 +7,7 @@ import {
   IsNotEmpty,
   IsNumber,
   IsOptional,
+  Max,
   Min,
   ValidateNested,
 } from 'class-validator';
@@ -25,6 +26,26 @@ export class EquippedDecalDto {
 
   @IsNumber()
   angle: number;
+
+  /** Position in the zone, 0.0–1.0 of its bounds (Decal System #11; M16). */
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  @Max(1)
+  x?: number;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  @Max(1)
+  y?: number;
+
+  /** 0.5×–1.5× of the design's default size (Decal System #5; M16). */
+  @IsOptional()
+  @IsNumber()
+  @Min(0.5)
+  @Max(1.5)
+  scale?: number;
 }
 
 export class CarThemeLoadoutDto {
@@ -68,6 +89,12 @@ export class CarThemeLoadoutDto {
   @IsNumber()
   @Min(0)
   eqpHornSound?: number;
+
+  /** Number Plate Decoration (PDC-###; M16). */
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  eqpPlateDecoration?: number;
 }
 
 export class CreateCarConfigDto {
@@ -131,6 +158,12 @@ export class CreateCarConfigDto {
   @Min(0)
   eqpHornSound?: number;
 
+  /** Number Plate Decoration (PDC-###; M16). */
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  eqpPlateDecoration?: number;
+
   @IsOptional()
   @ValidateNested()
   @Type(() => CarThemeLoadoutDto)
@@ -149,4 +182,5 @@ export class UpdateUserCarConfigDto extends PickType(CreateCarConfigDto, [
   'eqpDriftTail',
   'eqpEngineSound',
   'eqpHornSound',
+  'eqpPlateDecoration',
 ] as const) {}
