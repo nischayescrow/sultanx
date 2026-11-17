@@ -5,8 +5,12 @@ import { CrewChatKind } from './schemas/crew-chat-message.schema';
 export type CrewChatMessageView = {
   id: string;
   kind: CrewChatKind;
-  /** Filtered text; null for a sticker. */
+  /** Filtered text; null for an old sticker message. */
   text: string | null;
+  /**
+   * Old rows only: Stickers were removed from Crew Chat (Chat System #3, #14),
+   * but messages sent before stay readable until they expire (30 days).
+   */
   sticker: string | null;
   createdAt: string;
   isMe: boolean;
@@ -27,11 +31,7 @@ export type CrewChatHistory = {
 };
 
 export type CrewChatSendCode =
-  | 'NOT_IN_CREW'
-  | 'EMPTY'
-  | 'TOO_LONG'
-  | 'STICKER_NOT_EQUIPPED'
-  | 'RATE_LIMITED';
+  'NOT_IN_CREW' | 'EMPTY' | 'TOO_LONG' | 'NO_STICKERS' | 'RATE_LIMITED';
 
 export type CrewChatSendAck =
   | { ok: true; clientId: string | null; message: CrewChatMessageView }

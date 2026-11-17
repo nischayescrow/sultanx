@@ -168,31 +168,72 @@ describe('CrewChatService', () => {
       expect(repo.insert).not.toHaveBeenCalled();
     });
 
-    it('stores and delivers an emoji sticker (id 0-11) without the wheel', async () => {
-      const ack = await service.send('me', { sticker: '11', clientId: 'c-3' });
+    it('stores and delivers text with keyboard emoji unchanged', async () => {
+      const text = 'GG 🔥🏎️ nice drift 👍🏽 👨‍👩‍👧 🇦🇪 ❤️';
+
+      const ack = await service.send('me', { text, clientId: 'c-3' });
 
       expect(repo.insert).toHaveBeenCalledWith({
         crewId: 'crew-1',
         userId: 'me',
-        kind: CrewChatKind.STICKER,
-        text: null,
-        sticker: '11',
+        kind: CrewChatKind.TEXT,
+        text,
+        sticker: null,
         masked: false,
       });
       expect(sockets.emitToUser).toHaveBeenCalledWith(
         'friend',
         'crew:chat:message',
-        expect.objectContaining({ kind: CrewChatKind.STICKER, sticker: '11' }),
+        expect.objectContaining({
+          kind: CrewChatKind.TEXT,
+          text,
+          sticker: null,
+        }),
       );
-      expect(ack).toMatchObject({ ok: true, clientId: 'c-3' });
+      expect(ack).toMatchObject({
+        ok: true,
+        clientId: 'c-3',
+        message: { text },
+      });
+    });
+
+    it('masks a blocked word next to emoji and keeps the emoji', async () => {
+      await service.send('me', { text: '😡shit👍🏽' });
+
+      expect(repo.insert).toHaveBeenCalledWith(
+        expect.objectContaining({ text: '😡****👍🏽', masked: true }),
+      );
+    });
+
+    it('counts one keyboard emoji as one character (skin tone, ZWJ, flag)', async () => {
+      // 200 characters as shown, far more UTF-16 units: allowed
+      const atLimit = '👨‍👩‍👧'.repeat(100) + '👍🏽'.repeat(50) + '🇦🇪'.repeat(50);
+      await expect(
+        service.send('me', { text: atLimit }),
+      ).resolves.toMatchObject({ ok: true });
+
+      const over = await service.send('me', { text: atLimit + '🔥' });
+      expect(over).toMatchObject({ ok: false, code: 'TOO_LONG' });
+    });
+
+    it('keeps the rate limit for emoji messages', async () => {
+      redis.tryLock.mockResolvedValue(false);
+
+      const ack = await service.send('me', { text: '🔥' });
+
+      expect(ack).toMatchObject({ ok: false, code: 'RATE_LIMITED' });
+      expect(repo.insert).not.toHaveBeenCalled();
     });
 
     it.each([
       ['NOT_IN_CREW', null, { text: 'hi' }],
       ['EMPTY', undefined, { text: '   ' }],
-      ['EMPTY', undefined, { text: 'hi', sticker: 'STK-001' }],
+      ['EMPTY', undefined, {}],
       ['TOO_LONG', undefined, { text: 'a'.repeat(201) }],
-      ['STICKER_NOT_EQUIPPED', undefined, { sticker: 'STK-001' }],
+      // No Stickers in Crew Chat (Chat System #3, #10, #14), with or without text
+      ['NO_STICKERS', undefined, { sticker: '7' }],
+      ['NO_STICKERS', undefined, { sticker: 'STK-001' }],
+      ['NO_STICKERS', undefined, { text: 'hi', sticker: 'STK-S01' }],
     ])('rejects %s', async (code, membership, dto) => {
       if (membership === null) crewMembers.findByUserId.mockResolvedValue(null);
 
@@ -201,6 +242,7 @@ describe('CrewChatService', () => {
       expect(ack).toMatchObject({ ok: false, code });
       expect(repo.insert).not.toHaveBeenCalled();
       expect(sockets.emitToUser).not.toHaveBeenCalled();
+      expect(redis.tryLock).not.toHaveBeenCalled();
     });
   });
 
@@ -260,6 +302,38 @@ describe('CrewChatService', () => {
       expect(data.messages.map((m) => [m.id, m.isMe, m.sender?.role])).toEqual([
         ['m2', false, CrewRole.MEMBER],
         ['m1', true, CrewRole.OFFICER],
+      ]);
+    });
+
+    it('still returns an old sticker message as stored (the client shows it)', async () => {
+      crewMembers.findCrewIdByUserId.mockResolvedValue('crew-1');
+      repo.findPage.mockResolvedValue([
+        {
+          _id: 'old',
+          userId: 'friend',
+          kind: CrewChatKind.STICKER,
+          text: null,
+          sticker: '7',
+          createdAt: new Date('2026-11-10T10:00:00.000Z'),
+        },
+      ]);
+      users.getProfilesByMongoUserId.mockResolvedValue(
+        new Map([['friend', profile('PLR2', 'Aisha')]]),
+      );
+      crewMembers.findByUserIds.mockResolvedValue([
+        { crewId: 'crew-1', userId: 'friend', role: CrewRole.MEMBER },
+      ]);
+
+      const { data } = await service.history('me');
+
+      expect(data.messages).toEqual([
+        expect.objectContaining({
+          id: 'old',
+          kind: CrewChatKind.STICKER,
+          text: null,
+          sticker: '7',
+          isMe: false,
+        }),
       ]);
     });
 

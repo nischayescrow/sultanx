@@ -27,6 +27,8 @@ import {
 } from './rank-cache.keys';
 import { PlayerRankService } from '../player-rank/player-rank.service';
 import { GameDataService } from '../gameData/gameData.service';
+import { AssetDataService } from '../assetData/assetData.service';
+import { rankRewardItems } from './rank-reward-items';
 import { AssetType } from '../assetData/schemas/assetData.schema';
 import { GameSettingService } from '../game-setting/game-setting.service';
 import { LocalizationService } from '../localization/localization.service';
@@ -83,6 +85,7 @@ export class PlayerRankStateService {
     private readonly rankConfigService: RankConfigService,
     private readonly playerRankService: PlayerRankService,
     private readonly gameDataService: GameDataService,
+    private readonly assetDataService: AssetDataService,
     private readonly gameSettingService: GameSettingService,
     private readonly localizationService: LocalizationService,
   ) {}
@@ -366,20 +369,37 @@ export class PlayerRankStateService {
     ]);
     const ladder = [...config.ladder].sort((a, b) => b.rank - a.rank);
     const catalogByRank = new Map(rankCatalog.map((row) => [row.rank, row]));
-    const rewardIds = ladder.map((tier) => {
+    // Each rank's reward is its GDD rank-up item (DEC-041 for Ameer); only a
+    // rank with none (Salik) or an unresolved id reads player-rank.rewardId.
+    const items = await rankRewardItems(
+      this.assetDataService,
+      ladder.map((tier) => tier.rank),
+    );
+    const legacyTiers = ladder.filter((tier) => !items.has(tier.rank));
+    const legacyIds = legacyTiers.map((tier) => {
       const rewardId = catalogByRank.get(tier.rank)?.rewardId;
       if (!rewardId) {
         throw new NotFoundException(`Rank ${tier.rank} reward not found`);
       }
       return String(rewardId);
     });
-    const rewardDocs =
-      await this.gameDataService.getGameAndAssetFullDocs(rewardIds);
+    const legacyDocs = legacyIds.length
+      ? await this.gameDataService.getGameAndAssetFullDocs(legacyIds)
+      : [];
+    const legacyByRank = new Map(
+      legacyTiers.map((tier, index) => [
+        tier.rank,
+        legacyDocs[index].assetData,
+      ]),
+    );
 
     let cumulativeRequired = 0;
-    const ranks: RankClientView[] = ladder.map((tier, index) => {
-      const catalog = catalogByRank.get(tier.rank)!;
-      const reward = rewardDocs[index].assetData;
+    const ranks: RankClientView[] = ladder.map((tier) => {
+      const catalog = catalogByRank.get(tier.rank);
+      if (!catalog) {
+        throw new NotFoundException(`Rank ${tier.rank} not found`);
+      }
+      const reward = items.get(tier.rank) ?? legacyByRank.get(tier.rank)!;
       const view: RankClientView = {
         rank: tier.rank,
         displayName: this.localizeText(catalog.displayName, lang),

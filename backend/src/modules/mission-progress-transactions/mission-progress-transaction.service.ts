@@ -1,4 +1,12 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Inject,
+  Injectable,
+  Logger,
+  NotFoundException,
+  Optional,
+  forwardRef,
+} from '@nestjs/common';
 import { MissionProgressTransactionRepository } from './repositories/mission-progress-transaction.repository';
 import { MissionProgressService } from '../mission-progress/mission-progress.service';
 import { MissionService } from '../mission/mission.service';
@@ -19,6 +27,10 @@ import { GameDataTrxnType } from '../game-data-transaction/schemas/game-data-tra
 import { removeUndefined } from '@/utils/helperFunctions';
 import { LocalizationService } from '../localization/localization.service';
 import { GameSettingService } from '../game-setting/game-setting.service';
+import {
+  BattlePassService,
+  type ClaimedMission,
+} from '../battle-pass/battle-pass.service';
 
 @Injectable()
 export class MissionProgressTransactionService {
@@ -30,7 +42,12 @@ export class MissionProgressTransactionService {
     private readonly gameDataTrxnService: GameDataTrxnService,
     private readonly localService: LocalizationService,
     private readonly gameSettingService: GameSettingService,
+    @Optional()
+    @Inject(forwardRef(() => BattlePassService))
+    private readonly battlePass?: BattlePassService,
   ) {}
+
+  private readonly logger = new Logger(MissionProgressTransactionService.name);
 
   /** Loads a document by Mongo _id (throws or returns per repo). */
   async findById(
@@ -358,7 +375,7 @@ export class MissionProgressTransactionService {
   async claimReward(dto: ClaimMissionRewardDto) {
     try {
       // Deleted missions must fail before progress/ledger work so Unity gets a clear 404.
-      let mission: { rewardId: unknown; isActive?: boolean };
+      let mission: { rewardId: unknown; isActive?: boolean } & Partial<ClaimedMission>;
       try {
         const resolved = await this.missionService.findBySeasonAndMissionId(
           dto.seasonId,
@@ -495,6 +512,10 @@ export class MissionProgressTransactionService {
           },
         );
 
+      // M23: BPXP for the claimed mission on the current Battle Pass (missions
+      // are the only BPXP source). Never blocks the claim; replays are no-ops.
+      const bpxp = await this.grantBattlePassXp(dto, mission);
+
       const userLang = await this.gameSettingService.getUserLang(dto.userId);
 
       return {
@@ -505,10 +526,37 @@ export class MissionProgressTransactionService {
         transaction,
         progress: updatedProgress ?? progress,
         gameDataTrnxId,
+        bpxp,
       };
     } catch (error) {
       console.log(error);
       throw error;
+    }
+  }
+
+  private async grantBattlePassXp(
+    dto: ClaimMissionRewardDto,
+    mission: Partial<ClaimedMission>,
+  ): Promise<{ passId: string; bpxp: number } | null> {
+    if (!this.battlePass || !mission.type || !mission.taskType) return null;
+    try {
+      return await this.battlePass.grantForMissionClaim(dto.userId, {
+        seasonId: dto.seasonId,
+        missionId: dto.missionId,
+        type: mission.type,
+        day: mission.day ?? null,
+        week: mission.week ?? null,
+        taskType: mission.taskType,
+        mode: String(mission.mode),
+        target: Number(mission.target),
+        difficulty: String(mission.difficulty),
+      });
+    } catch (error) {
+      this.logger.error(
+        `BPXP grant failed user=${dto.userId} mission=${dto.seasonId}:${dto.missionId}`,
+        error as Error,
+      );
+      return null;
     }
   }
 

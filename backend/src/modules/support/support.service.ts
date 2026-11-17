@@ -128,7 +128,7 @@ export class SupportService {
     const sla =
       dto.category === TicketCategory.PURCHASES
         ? TicketSla.PAYMENT
-        : // Sultan's Circle membership arrives with M19 subscriptions.
+        : // Sultan's VIP Circle membership arrives with M19 subscriptions.
           TicketSla.STANDARD;
     const row = await this.open({
       userId,

@@ -115,8 +115,8 @@
   "CrewEmblemNotOwned": "لم يحصل طاقمك على هذا الشعار بعد",
   "CrewDisbandOnlyWhenAlone": "لا يمكن حل الطاقم إلا من قبل آخر عضو فيه",
   "CrewDisbanded": "تم حل الطاقم",
-  "CrewChatEmpty": "اكتب رسالة أو اختر ملصقًا",
+  "CrewChatEmpty": "اكتب رسالة",
   "CrewChatTooLong": "هذه الرسالة طويلة جدًا",
   "CrewChatTooFast": "انتظر ثانيتين بين الرسائل",
-  "CrewChatStickerNotEquipped": "هذا الملصق ليس على عجلة ملصقاتك"
+  "CrewChatNoStickers": "لا توجد ملصقات في دردشة الطاقم. استخدم رموز لوحة المفاتيح التعبيرية"
 }

@@ -118,7 +118,24 @@ export interface ClubActivityEvent {
   };
 }
 
+/**
+ * EV-009 `bp_event` (M23): tier up, Premium unlock, catch-up buy, grace-week
+ * buy, pass complete. `pack` names the catch-up pack (`pack5_275`).
+ */
+export interface BpEvent {
+  name: 'bp_event';
+  userId: string;
+  params: {
+    action: 'tier_up' | 'premium_buy' | 'catchup_buy' | 'grace_buy' | 'complete';
+    pass_id: string;
+    tier: number;
+    rg_spent: number;
+    pack: string;
+  };
+}
+
 export type ServerAnalyticsEvent =
+  | BpEvent
   | ClubActivityEvent
   | DailyBonusClaimEvent
   | RcDailyAlertEvent

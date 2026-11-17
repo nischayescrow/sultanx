@@ -21,9 +21,9 @@ import {
   CrewChatMessage,
 } from './schemas/crew-chat-message.schema';
 import {
-  CREW_CHAT_EMOJI_ID,
   CREW_CHAT_MAX_LENGTH,
   CrewChatSendDto,
+  crewChatLength,
 } from './dto/crew-chat.dto';
 import {
   CrewChatHistory,
@@ -35,7 +35,7 @@ import { chatWordFilter } from './filter/chat-filter';
 import { UserWithEqpInvDocType } from '../user/types/user.type';
 import { Language } from '../game-setting/schemas/game-setting.schema';
 
-/** Chat System R7 and R14: one message or sticker per 2 s per player. */
+/** Chat System #7 and #14: one message per 2 s per player. */
 export const CREW_CHAT_RATE_MS = 2000;
 const HISTORY_PAGE = 50;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -44,14 +44,15 @@ const SEND_ERROR_KEY: Record<CrewChatSendCode, string> = {
   NOT_IN_CREW: 'common.NotInCrew',
   EMPTY: 'common.CrewChatEmpty',
   TOO_LONG: 'common.CrewChatTooLong',
-  STICKER_NOT_EQUIPPED: 'common.CrewChatStickerNotEquipped',
+  NO_STICKERS: 'common.CrewChatNoStickers',
   RATE_LIMITED: 'common.CrewChatTooFast',
 };
 
 /**
- * Crew Chat (Chat System R6–R9, R14–R16, R20): stored and filtered on the
- * game server. Send → filter → store → deliver to members, never to a
- * member in a Block with the sender (either way).
+ * Crew Chat (Chat System #3, #6–#9, #14–#16, #20): text with the device
+ * keyboard's regular emoji, no Stickers; stored and filtered on the game
+ * server. Send → filter → store → deliver to members, never to a member in a
+ * Block with the sender (either way).
  */
 @Injectable()
 export class CrewChatService {
@@ -88,17 +89,13 @@ export class CrewChatService {
     if (!membership) return fail('NOT_IN_CREW');
     const crewId = String(membership.crewId);
 
-    const text = dto.text?.trim() ?? '';
-    const sticker = dto.sticker ?? null;
-    if ((text === '') === (sticker === null)) return fail('EMPTY');
-    if ([...text].length > CREW_CHAT_MAX_LENGTH) return fail('TOO_LONG');
-    if (
-      sticker &&
-      !CREW_CHAT_EMOJI_ID.test(sticker) &&
-      !(await this.equippedStickers(userId)).includes(sticker)
-    ) {
-      return fail('STICKER_NOT_EQUIPPED');
+    // No Stickers in Crew Chat (Chat System #3, #10, #14): keyboard emoji only.
+    if (dto.sticker !== undefined && dto.sticker !== null) {
+      return fail('NO_STICKERS');
     }
+    const text = dto.text?.trim() ?? '';
+    if (text === '') return fail('EMPTY');
+    if (crewChatLength(text) > CREW_CHAT_MAX_LENGTH) return fail('TOO_LONG');
 
     const allowed = await this.redis.tryLock(
       `crew_chat:rate:${userId}`,
@@ -107,20 +104,18 @@ export class CrewChatService {
     );
     if (!allowed) return fail('RATE_LIMITED');
 
-    const filtered = sticker
-      ? null
-      : chatWordFilter(await this.config.get('chat_filter')).filterChatText(
-          text,
-        );
+    const filtered = chatWordFilter(
+      await this.config.get('chat_filter'),
+    ).filterChatText(text);
     const saved = await this.repo.insert({
       crewId,
       userId,
-      kind: sticker ? CrewChatKind.STICKER : CrewChatKind.TEXT,
-      text: filtered?.text ?? null,
-      sticker,
-      masked: filtered?.masked ?? false,
+      kind: CrewChatKind.TEXT,
+      text: filtered.text,
+      sticker: null,
+      masked: filtered.masked,
     });
-    if (filtered?.masked) {
+    if (filtered.masked) {
       await this.repo.insertOriginal(String(saved._id), crewId, userId, text);
     }
 
@@ -136,7 +131,11 @@ export class CrewChatService {
     };
   }
 
-  /** Last 30 days, newest first, without anyone in a Block with the viewer. */
+  /**
+   * Last 30 days, newest first, without anyone in a Block with the viewer.
+   * Old sticker messages (sent before Stickers left Crew Chat) are returned
+   * as stored; the client decides how to show them.
+   */
   async history(
     userId: string,
     before?: string,
@@ -195,16 +194,6 @@ export class CrewChatService {
    */
   async purgeUser(userId: string): Promise<void> {
     await this.repo.deleteByUserId(userId);
-  }
-
-  /**
-   * Stickers on the player's 6-slot wheel (Chat System R11, R14). The wheel
-   * is a Garage item set that is not stored yet (Garage, STK roster open),
-   * so no sticker can be sent until it is.
-   */
-  equippedStickers(userId: string): Promise<string[]> {
-    void userId;
-    return Promise.resolve([]);
   }
 
   private async deliver(

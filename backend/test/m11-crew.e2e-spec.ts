@@ -4,8 +4,9 @@
  *   disband blocked with members → transfer → old Leader leaves;
  * - a 2-member Crew is not listed on the season board (Crew System R11);
  * - Crew Chat: send → masked for everyone → 2 s rate limit → history;
- *   Block hides both ways (Chat System R16); emoji stickers 0-11 send, STK
- *   stickers wait for the wheel;
+ *   Block hides both ways (Chat System R16); text with keyboard emoji
+ *   passes unchanged, a sticker is refused (Chat System #3, #14), an old
+ *   sticker row is still read back;
  * - M12 carry-in: account deletion clears join requests and membership;
  *   a Leader alone is disbanded; the last member leaving disbands.
  * Guests are `pc2_m11-*`; their crews, chat rows and users are removed after.
@@ -404,10 +405,12 @@ describe('M11 Crew + Crew Chat (e2e)', () => {
     const fast = await emitAck(jSock, 'crew:chat:send', { text: 'again' });
     expect(fast).toMatchObject({ ok: false, code: 'RATE_LIMITED' });
 
-    const sticker = await emitAck(jSock, 'crew:chat:send', {
-      sticker: 'STK-001',
-    });
-    expect(sticker).toMatchObject({ ok: false, code: 'STICKER_NOT_EQUIPPED' });
+    // No Stickers in Crew Chat (Chat System #3, #10, #14): any sticker is refused.
+    for (const sticker of ['STK-001', 'STK-S01', '7']) {
+      expect(await emitAck(jSock, 'crew:chat:send', { sticker })).toMatchObject(
+        { ok: false, code: 'NO_STICKERS' },
+      );
+    }
 
     const outsider = await emitAck(lSock, 'crew:chat:send', { text: 'hi' });
     expect(outsider).toMatchObject({ ok: false, code: 'NOT_IN_CREW' });
@@ -425,14 +428,33 @@ describe('M11 Crew + Crew Chat (e2e)', () => {
         .countDocuments({ messageId: oid(got.id) }),
     ).toBe(1);
 
-    // Emoji stickers 0-11 need no Garage wheel (Kanak, 2026-11-04).
+    // Text with the device keyboard's emoji passes the filter unchanged.
+    const emojiText = '🔥 nice drift 👍🏽 👨‍👩‍👧 🇦🇪 ❤️';
     const emojiP = waitFor<ChatView>(jSock, 'crew:chat:message');
-    const emoji = await emitAck(iSock, 'crew:chat:send', { sticker: '7' });
+    const emoji = await emitAck(iSock, 'crew:chat:send', { text: emojiText });
     expect(emoji).toMatchObject({
       ok: true,
-      message: { kind: 'sticker', sticker: '7', text: null, isMe: true },
+      message: { kind: 'text', text: emojiText, sticker: null, isMe: true },
     });
-    expect(await emojiP).toMatchObject({ kind: 'sticker', sticker: '7' });
+    expect(await emojiP).toMatchObject({ kind: 'text', text: emojiText });
+
+    // A sticker row sent before Stickers left Crew Chat is still read back.
+    await db.collection('crew-chat-messages').insertOne({
+      crewId: oid(crewId),
+      userId: oid(I.mongoId),
+      kind: 'sticker',
+      text: null,
+      sticker: '7',
+      masked: false,
+      createdAt: new Date(),
+    });
+    const withOld = await get(J, '/crew-chat/messages');
+    expect(withOld.body.data.messages[0]).toMatchObject({
+      kind: 'sticker',
+      sticker: '7',
+      text: null,
+      sender: { id: I.playerId },
+    });
 
     // I blocks J: neither history nor live delivery shows J to I.
     const block = await post(I, '/friends/blocks', { player_id: J.playerId });
@@ -484,6 +506,11 @@ describe('M11 Crew + Crew Chat (e2e)', () => {
     const restOutsider = await post(L, '/crew-chat/messages', { text: 'hi' });
     expect(restOutsider.status).toBe(403);
     expect(restOutsider.body).toMatchObject({ code: 'NOT_IN_CREW' });
+    const restSticker = await post(J, '/crew-chat/messages', {
+      sticker: 'STK-S01',
+    });
+    expect(restSticker.status).toBe(400);
+    expect(restSticker.body).toMatchObject({ code: 'NO_STICKERS' });
   }, 60000);
 
   it('account deletion clears join requests and membership; last member out disbands', async () => {

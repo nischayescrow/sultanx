@@ -47,6 +47,7 @@ import { MissionProgressTransactionModule } from '../mission-progress-transactio
 import { SettingsModule } from '../settings/settings.module';
 import { MatchHistoryModule } from '../match-history/match-history.module';
 import { CrewModule } from '../crew/crew.module';
+import { BattlePassModule } from '../battle-pass/battle-pass.module';
 
 describe('UserService', () => {
   let service: UserService;
@@ -341,6 +342,7 @@ describe('UserService', () => {
           anonymiseCaptain: jest.fn().mockResolvedValue(1),
         },
         crewService: { purgeMember: ok() },
+        battlePassService: { deleteByUserId: ok() },
         userAuthProviderService: { deleteByUserId: ok() },
         userRepo: {
           delete: ok(),
@@ -364,6 +366,7 @@ describe('UserService', () => {
         new SettingsModule(registry, d('dataExportService')),
         new MatchHistoryModule(registry, d('matchHistoryService')),
         new CrewModule(registry, d('crewService')),
+        new BattlePassModule(registry, d('battlePassService')),
       ]) {
         mod.onModuleInit();
       }

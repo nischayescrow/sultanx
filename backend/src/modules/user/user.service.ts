@@ -119,6 +119,7 @@ export const USER_PURGE_STEPS = [
   'name-history',
   'match-history',
   'crew',
+  'battle-pass',
   'user-auth-provider',
   'leaderboard-unhide',
   'user',
@@ -1728,6 +1729,7 @@ export class UserService {
       hook('data-exports'),
       hook('match-history'),
       hook('crew'),
+      hook('battle-pass'),
     ];
 
     const remainingChildren = childSteps.filter((s) => !done.has(s.id));

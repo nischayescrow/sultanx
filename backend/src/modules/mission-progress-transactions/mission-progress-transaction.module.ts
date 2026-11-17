@@ -14,6 +14,7 @@ import { GameDataModule } from '../gameData/gameData.module';
 import { GameDataTrxnModule } from '../game-data-transaction/game-data-transaction.module';
 import { LocalizationModule } from '../localization/localization.module';
 import { GameSettingModule } from '../game-setting/game-setting.module';
+import { BattlePassModule } from '../battle-pass/battle-pass.module';
 
 @Module({
   imports: [
@@ -30,6 +31,7 @@ import { GameSettingModule } from '../game-setting/game-setting.module';
     LocalizationModule,
     GameSettingModule,
     AccountPurgeModule,
+    forwardRef(() => BattlePassModule),
   ],
   providers: [
     MissionProgressTransactionService,

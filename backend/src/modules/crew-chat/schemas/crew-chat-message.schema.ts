@@ -6,6 +6,7 @@ export const CREW_CHAT_RETENTION_DAYS = 30;
 
 export enum CrewChatKind {
   TEXT = 'text',
+  /** Old rows only: no new sticker messages (Chat System #3, #14). */
   STICKER = 'sticker',
 }
 
@@ -30,7 +31,7 @@ export class CrewChatMessage {
   @Prop({ type: String, default: null })
   text: string | null;
 
-  /** Sticker item code (STK-###); null for text. */
+  /** Old rows only: the sticker id they were sent with; null for text. */
   @Prop({ type: String, default: null })
   sticker: string | null;
 

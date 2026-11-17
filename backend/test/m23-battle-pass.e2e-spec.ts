@@ -1,0 +1,281 @@
+/**
+ * M23 · Battle Pass (Battle Pass S1; Module_Plan § M23) against the
+ * development Mongo. The pass clock (`BattlePassService.now`) is moved into
+ * the BP1 month (Jan 2027) and then into BP1's grace week; nothing else
+ * changes time. The `battle_passes` key is the registry default (= the
+ * migration seed) when the dev DB has no entry yet.
+ * - claim free / premium tiers, each into the M15 inventory with source
+ *   `battle_pass`, once;
+ * - BPXP from a mission claim (the active pass's board row), once per mission;
+ * - Premium via the dev-only grant; the purchase route refuses a guest
+ *   (link first) and stays closed until M17 (`purchase_unavailable`);
+ * - fake month end → grace tab: BPXP frozen, same catch-up prices, claims
+ *   still open; after the grace week the pass is closed;
+ * - no RC anywhere in the pass.
+ * Throwaway guests (`pc2_m23-*`) and their rows are removed afterwards.
+ *
+ * Run: npm run test:e2e -- --runInBand --testPathPatterns=m23-battle-pass
+ */
+import request from 'supertest';
+import { Types } from 'mongoose';
+import {
+  closeHarness,
+  createE2eHarness,
+  type E2eHarness,
+  type GuestSession,
+} from './utils/e2e-harness';
+import {
+  BattlePassService,
+  type ClaimedMission,
+} from '../src/modules/battle-pass/battle-pass.service';
+import { MISSION_BOARDS_DEFAULTS } from '../src/modules/config/keys/mission-boards.schema';
+import { BATTLE_PASSES_DEFAULTS } from '../src/modules/config/keys/battle-passes.schema';
+import { LedgerAsset } from '../src/modules/wallet/types/wallet.type';
+import type { BattlePassView } from '../src/modules/battle-pass/types/battle-pass.types';
+
+const IN_BP1 = new Date('2027-01-12T09:00:00Z');
+const BP1_GRACE = new Date('2027-02-03T09:00:00Z');
+const AFTER_GRACE = new Date('2027-02-08T09:00:00Z');
+
+const BP1 = BATTLE_PASSES_DEFAULTS.passes.find((p) => p.id === 'BP1')!;
+const FIRST_FREE = BP1.tiers.find((t) => t.free)!;
+
+/** A legacy mission that maps to the first BP1 daily row. */
+function bp1Mission(missionId: number): ClaimedMission {
+  const board = MISSION_BOARDS_DEFAULTS.passes.find(
+    (p) => p.pass_id === 'BP1',
+  )!;
+  const daily = board.missions.filter((m) => m.type === 'daily');
+  const r = daily.find(
+    (m) => m.index === Math.min(...daily.map((x) => x.index)),
+  )!;
+  return {
+    seasonId: 9_023,
+    missionId,
+    type: 'DAILY',
+    day: 1,
+    week: null,
+    taskType: r.task_type,
+    mode: r.mode.toUpperCase(),
+    target: r.target,
+    difficulty: r.difficulty.toUpperCase(),
+  };
+}
+
+describe('M23 Battle Pass (e2e)', () => {
+  let h: E2eHarness;
+  let captain: GuestSession;
+  let service: BattlePassService;
+  let now: jest.SpyInstance;
+  const prevDevGrant = process.env.BATTLE_PASS_DEV_GRANT;
+
+  const view = async (s: GuestSession) => {
+    const res = await request(h.server)
+      .get('/battle-pass/state')
+      .set(h.authHeader(s.accessToken));
+    expect(res.status).toBe(200);
+    return res.body as BattlePassView;
+  };
+  const post = (s: GuestSession, path: string, body: object) =>
+    request(h.server)
+      .post(`/battle-pass/${path}`)
+      .set(h.authHeader(s.accessToken))
+      .send(body);
+
+  beforeAll(async () => {
+    process.env.BATTLE_PASS_DEV_GRANT = 'true';
+    h = await createE2eHarness();
+    service = h.app.get(BattlePassService);
+    now = jest.spyOn(service, 'now').mockReturnValue(IN_BP1);
+    captain = await h.auth('pc2_m23-captain');
+  }, 180000);
+
+  afterAll(async () => {
+    now?.mockRestore();
+    if (prevDevGrant === undefined) delete process.env.BATTLE_PASS_DEV_GRANT;
+    else process.env.BATTLE_PASS_DEV_GRANT = prevDevGrant;
+    // BPXP ledger rows of the throwaway guests (the ledger cleanup keeps RC/RG rows).
+    if (h && captain) {
+      await h.connection
+        .collection('wallet_transactions')
+        .deleteMany({
+          userId: new Types.ObjectId(captain.mongoId),
+          currency: LedgerAsset.BPXP,
+        })
+        .catch(() => undefined);
+    }
+    await closeHarness(h);
+  }, 180000);
+
+  it('state: BP1 active with 50 tiers, Premium 1,200 RG, tier 0, next BP2', async () => {
+    const v = await view(captain);
+    expect(v.active?.id).toBe('BP1');
+    expect(v.active?.phase).toBe('active');
+    expect(v.active?.tiers).toHaveLength(50);
+    expect(v.active?.prices.premium_rg).toBe(1200);
+    expect(v.active?.me).toMatchObject({ bpxp: 0, tier: 0, premium: false });
+    expect(v.next?.id).toBe('BP2');
+    expect(v.account_linked).toBe(false);
+  });
+
+  it('BPXP from a mission claim: board-row BPXP on the BP1 pass, once per mission', async () => {
+    const m = bp1Mission(1);
+    const first = await service.grantForMissionClaim(captain.mongoId, m);
+    expect(first?.passId).toBe('BP1');
+    expect(first!.bpxp).toBeGreaterThan(0);
+    await service.grantForMissionClaim(captain.mongoId, m);
+    const v = await view(captain);
+    expect(v.active?.me.bpxp).toBe(first!.bpxp);
+
+    const ledger = await h.connection
+      .collection('wallet_transactions')
+      .find({
+        userId: new Types.ObjectId(captain.mongoId),
+        currency: LedgerAsset.BPXP,
+      })
+      .toArray();
+    expect(ledger).toHaveLength(1);
+    expect(ledger[0]).toMatchObject({ passId: 'BP1', amount: first!.bpxp });
+  });
+
+  it('claim a free tier: into the inventory with source battle_pass, once', async () => {
+    const tiersNeeded = FIRST_FREE.tier;
+    const grant = await post(captain, 'dev/grant', {
+      passId: 'BP1',
+      tiers: tiersNeeded,
+    });
+    expect(grant.status).toBe(200);
+
+    const res = await post(captain, 'claim', {
+      passId: 'BP1',
+      track: 'free',
+      tier: FIRST_FREE.tier,
+    });
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ tier: FIRST_FREE.tier, created: true });
+    expect(res.body.item.code).toBe(FIRST_FREE.free);
+
+    const again = await post(captain, 'claim', {
+      passId: 'BP1',
+      track: 'free',
+      tier: FIRST_FREE.tier,
+    });
+    expect(again.status).toBe(200);
+    expect(again.body.created).toBe(false);
+
+    const grants = await h.connection
+      .collection('reward_grants')
+      .find({
+        userId: new Types.ObjectId(captain.mongoId),
+        kind: 'battle_pass',
+      })
+      .toArray();
+    expect(grants).toHaveLength(1);
+    expect(grants[0].item?.itemCode).toBe(FIRST_FREE.free);
+
+    const inv = await request(h.server)
+      .get('/inventory/user/items')
+      .set(h.authHeader(captain.accessToken));
+    expect(inv.status).toBe(200);
+    const owned = (
+      inv.body.data.items as { itemCode: string | null; source: string }[]
+    ).filter((i) => i.itemCode === FIRST_FREE.free);
+    if (grants[0].item?.status === 'granted') {
+      expect(owned.some((i) => i.source === 'battle_pass')).toBe(true);
+    }
+  });
+
+  it('premium: locked without Premium; the purchase route refuses a guest; dev grant unlocks', async () => {
+    const locked = await post(captain, 'claim', {
+      passId: 'BP1',
+      track: 'premium',
+      tier: 1,
+    });
+    expect(locked.status).toBe(403);
+    expect(locked.body.code ?? locked.body.message?.code).toBeDefined();
+
+    const buy = await post(captain, 'premium', {
+      passId: 'BP1',
+      idempotencyKey: 'pc2-m23-premium-0001',
+    });
+    expect(buy.status).toBe(403);
+    expect(JSON.stringify(buy.body)).toContain('guest_must_link');
+
+    const dev = await post(captain, 'dev/grant', {
+      passId: 'BP1',
+      premium: true,
+    });
+    expect(dev.status).toBe(200);
+    expect((dev.body as BattlePassView).active?.me.premium).toBe(true);
+
+    const claim = await post(captain, 'claim', {
+      passId: 'BP1',
+      track: 'premium',
+      tier: 1,
+    });
+    expect(claim.status).toBe(200);
+    expect(claim.body.item.code).toBe(BP1.tiers[0].premium);
+  });
+
+  it('claim all: every reached, unclaimed reward on both tracks', async () => {
+    const res = await post(captain, 'claim-all', { passId: 'BP1' });
+    expect(res.status).toBe(200);
+    const v = await view(captain);
+    expect(v.active?.me.claimable_free).toEqual([]);
+    expect(v.active?.me.claimable_premium).toEqual([]);
+    expect(v.active?.me.claimed_premium.length).toBe(v.active?.me.tier);
+  });
+
+  it('fake month end → grace tab: BPXP frozen, same catch-up prices, claims open', async () => {
+    now.mockReturnValue(BP1_GRACE);
+    const v = await view(captain);
+    expect(v.active?.id).toBe('BP2');
+    expect(v.grace?.id).toBe('BP1');
+    expect(v.grace?.phase).toBe('grace');
+    expect(v.grace?.bpxp_frozen).toBe(true);
+    const tier = v.grace!.me.tier;
+    const rest = v.grace!.prices.catch_up.find((o) => o.id === 'rest')!;
+    expect(rest).toEqual({
+      id: 'rest',
+      tiers: 50 - tier,
+      rg: Math.min(2500, (50 - tier) * 50),
+    });
+    expect(v.grace!.prices.catch_up.find((o) => o.id === '1')?.rg).toBe(60);
+
+    // A mission claimed in grace pays BP2, never the ended BP1.
+    const before = v.grace!.me.bpxp;
+    const paid = await service.grantForMissionClaim(
+      captain.mongoId,
+      bp1Mission(2),
+    );
+    expect(paid?.passId).toBe('BP2');
+    const after = await view(captain);
+    expect(after.grace?.me.bpxp).toBe(before);
+  });
+
+  it('after the grace week the pass is closed', async () => {
+    now.mockReturnValue(AFTER_GRACE);
+    const v = await view(captain);
+    expect(v.grace).toBeNull();
+    const res = await post(captain, 'claim', {
+      passId: 'BP1',
+      track: 'premium',
+      tier: 2,
+    });
+    expect(res.status).toBe(410);
+  });
+
+  it('no RC from the pass: no RC ledger row with a Battle Pass reference', async () => {
+    const rc = await h.connection
+      .collection('wallet_transactions')
+      .countDocuments({
+        userId: new Types.ObjectId(captain.mongoId),
+        currency: LedgerAsset.RC,
+        $or: [
+          { passId: { $exists: true, $ne: null } },
+          { source: 'battle_pass' },
+        ],
+      });
+    expect(rc).toBe(0);
+  });
+});

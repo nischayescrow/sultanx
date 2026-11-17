@@ -24,6 +24,8 @@ import {
 } from './rank-match-evidence';
 import { PlayerRankService } from '../player-rank/player-rank.service';
 import { GameDataService } from '../gameData/gameData.service';
+import { AssetDataService } from '../assetData/assetData.service';
+import { rankRewardItems } from './rank-reward-items';
 import { LocalizationService } from '../localization/localization.service';
 import { Language } from '../game-setting/schemas/game-setting.schema';
 import { RankProgressPopUp } from './types/rank-popup.type';
@@ -77,6 +79,7 @@ export class RankMatchSettleService {
     private readonly playerRankStateService: PlayerRankStateService,
     private readonly playerRankService: PlayerRankService,
     private readonly gameDataService: GameDataService,
+    private readonly assetDataService: AssetDataService,
     private readonly localService: LocalizationService,
     @Inject(forwardRef(() => UserService))
     private readonly userService: UserService,
@@ -205,29 +208,21 @@ export class RankMatchSettleService {
       rank < best ? rank : best,
     );
 
-    const catalog = await this.playerRankService.findCatalogByRank(toRank, {
-      rewardId: 1,
-    });
-    if (!catalog?.rewardId) {
-      return undefined;
-    }
-
-    const [rankDoc, [reward]] = await Promise.all([
-      this.playerRankService.findByRank(toRank, lang, {
-        rank: 1,
-        displayName: 1,
-      }),
-      this.gameDataService.getGameAndAssetFullDocs([String(catalog.rewardId)]),
-    ]);
-
+    // The rank's GDD rank-up item (DEC-041 for Ameer), as the grant gives it.
+    const reward =
+      (await rankRewardItems(this.assetDataService, [toRank])).get(toRank) ??
+      (await this.legacyRankReward(toRank));
     if (!reward) {
       return undefined;
     }
 
-    const assetNameField = reward.assetData.assetName as
-      | string
-      | LocalizedText
-      | undefined;
+    const rankDoc = await this.playerRankService.findByRank(toRank, lang, {
+      rank: 1,
+      displayName: 1,
+    });
+
+    const assetNameField = reward.assetName as
+      string | LocalizedText | undefined;
     const assetName =
       typeof assetNameField === 'string'
         ? assetNameField
@@ -238,10 +233,24 @@ export class RankMatchSettleService {
     return removeUndefined<Partial<RankProgressPopUp>>({
       current_rank: toRank,
       rank_name: rankDoc.displayName ?? '',
-      assetType: reward.assetData.assetType,
-      assetId: reward.assetData.assetId,
+      assetType: reward.assetType,
+      assetId: reward.assetId,
       assetName,
     });
+  }
+
+  /** The admin `player-rank.rewardId` row, for a rank with no GDD item. */
+  private async legacyRankReward(rank: PlayerRankNo) {
+    const catalog = await this.playerRankService.findCatalogByRank(rank, {
+      rewardId: 1,
+    });
+    if (!catalog?.rewardId) {
+      return undefined;
+    }
+    const [full] = await this.gameDataService.getGameAndAssetFullDocs([
+      String(catalog.rewardId),
+    ]);
+    return full?.assetData;
   }
 
   /**

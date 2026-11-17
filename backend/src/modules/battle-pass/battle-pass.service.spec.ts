@@ -1,0 +1,426 @@
+import { BATTLE_PASSES_DEFAULTS } from '../config/keys/battle-passes.schema';
+import { MISSION_BOARDS_DEFAULTS } from '../config/keys/mission-boards.schema';
+import { AuthType } from '../user-auth-provider/schemas/user-auth-provider.schema';
+import { LedgerAsset, WalletSource } from '../wallet/types/wallet.type';
+import { RewardGrantKind } from '../reward-grant/schemas/reward-grant.schema';
+import {
+  BattlePassService,
+  bpClaimKey,
+  matchBoardRow,
+  type ClaimedMission,
+} from './battle-pass.service';
+
+const USER = '64b000000000000000000001';
+const IN_BP1 = new Date('2027-01-12T09:00:00Z');
+const BP1_GRACE = new Date('2027-02-03T09:00:00Z');
+
+type State = {
+  passId: string;
+  bpxp: number;
+  bpxpKeys: string[];
+  premium: boolean;
+  tiersBought: number;
+  claimedFree: number[];
+  claimedPremium: number[];
+  purchases: { key: string; kind: string; tiers: number }[];
+};
+
+function setup(opts: { at?: Date; rg?: number; guest?: boolean } = {}) {
+  const states = new Map<string, State>();
+  const row = (passId: string): State => {
+    if (!states.has(passId)) {
+      states.set(passId, {
+        passId,
+        bpxp: 0,
+        bpxpKeys: [],
+        premium: false,
+        tiersBought: 0,
+        claimedFree: [],
+        claimedPremium: [],
+        purchases: [],
+      });
+    }
+    return states.get(passId)!;
+  };
+  const repo = {
+    find: jest.fn(async (_u: string, p: string) => states.get(p) ?? null),
+    ensure: jest.fn(async (_u: string, p: string) => ({ ...row(p) })),
+    addBpxp: jest.fn(async (_u: string, p: string, key: string, n: number) => {
+      const s = row(p);
+      if (s.bpxpKeys.includes(key)) return false;
+      s.bpxpKeys.push(key);
+      s.bpxp += n;
+      return true;
+    }),
+    markClaimed: jest.fn(
+      async (_u: string, p: string, track: string, tier: number) => {
+        const list =
+          track === 'premium' ? row(p).claimedPremium : row(p).claimedFree;
+        if (list.includes(tier)) return false;
+        list.push(tier);
+        return true;
+      },
+    ),
+    applyPurchase: jest.fn(
+      async (_u: string, p: string, purchase: State['purchases'][0]) => {
+        const s = row(p);
+        if (s.purchases.some((x) => x.key === purchase.key)) return false;
+        s.purchases.push(purchase);
+        if (purchase.kind === 'premium') s.premium = true;
+        else s.tiersBought += purchase.tiers;
+        return true;
+      },
+    ),
+    findForExport: jest.fn(),
+    deleteByUserId: jest.fn(),
+  };
+  const config = {
+    get: jest.fn(async (key: string) =>
+      key === 'battle_passes'
+        ? BATTLE_PASSES_DEFAULTS
+        : MISSION_BOARDS_DEFAULTS,
+    ),
+  };
+  const clock = { now: jest.fn(() => opts.at ?? IN_BP1) };
+  const wallet = {
+    grant: jest.fn(async (p: { amount: number }) => ({ granted: p.amount })),
+    getBalances: jest.fn(async () => ({ data: { totalRg: opts.rg ?? 0 } })),
+  };
+  const grants = {
+    grant: jest.fn(async () => ({
+      created: true,
+      item: { status: 'granted' },
+    })),
+  };
+  const analytics = { emit: jest.fn() };
+  const providers = {
+    findActiveByUserId: jest.fn(async () => [
+      { authType: opts.guest ? AuthType.GUEST : AuthType.GOOGLE },
+    ]),
+  };
+  const purchase = {
+    spend: jest.fn(async (_req: unknown, apply: (s: null) => Promise<void>) => {
+      await apply(null);
+      return { orderId: 'o1', created: true };
+    }),
+  };
+  const service = new BattlePassService(
+    config as never,
+    clock as never,
+    repo as never,
+    wallet as never,
+    grants as never,
+    analytics as never,
+    providers as never,
+    purchase as never,
+  );
+  return { service, states, row, repo, wallet, grants, analytics, purchase };
+}
+
+describe('BattlePassService', () => {
+  const env = { ...process.env };
+  afterEach(() => {
+    process.env = { ...env };
+  });
+
+  it('view: the active pass with tiers, prices, YOU pill and claimables', async () => {
+    const { service, row } = setup({ rg: 1500 });
+    Object.assign(row('BP1'), { bpxp: 1250 });
+    const v = await service.getView(USER);
+    expect(v.active?.id).toBe('BP1');
+    expect(v.grace).toBeNull();
+    expect(v.next?.id).toBe('BP2');
+    expect(v.rg).toBe(1500);
+    expect(v.account_linked).toBe(true);
+    const me = v.active!.me;
+    expect([me.tier, me.into]).toEqual([12, 50]);
+    expect(me.claimable_premium).toEqual([]);
+    expect(me.premium_reached_locked).toBe(12);
+    expect(v.active!.prices.catch_up.at(-1)).toEqual({
+      id: 'rest',
+      tiers: 38,
+      rg: 1900,
+    });
+    expect(v.active!.bpxp_frozen).toBe(false);
+  });
+
+  it('claim free: into the M15 inventory with source battle_pass, once per tier', async () => {
+    const { service, row, grants } = setup();
+    Object.assign(row('BP1'), { bpxp: 2600 });
+    const res = await service.claim(USER, 'BP1', 'free', 26);
+    expect(res.item.code).toBe('RNC-001');
+    expect(grants.grant).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: RewardGrantKind.BATTLE_PASS,
+        grantKey: bpClaimKey(USER, 'BP1', 'free', 26),
+        rc: null,
+        item: { itemCode: 'RNC-001', consumable: true },
+      }),
+    );
+    expect(row('BP1').claimedFree).toEqual([26]);
+  });
+
+  it('claim refuses a tier not reached, a blank free tier and Premium without Premium', async () => {
+    const { service, row } = setup();
+    Object.assign(row('BP1'), { bpxp: 500 });
+    await expect(service.claim(USER, 'BP1', 'free', 6)).rejects.toMatchObject({
+      response: { code: 'tier_not_reached' },
+    });
+    const blank = BATTLE_PASSES_DEFAULTS.passes[1].tiers.find(
+      (t) => !t.free,
+    )!.tier;
+    Object.assign(row('BP1'), { bpxp: 5000 });
+    await expect(
+      service.claim(USER, 'BP1', 'free', blank),
+    ).rejects.toMatchObject({
+      response: { code: 'no_reward' },
+    });
+    await expect(
+      service.claim(USER, 'BP1', 'premium', 1),
+    ).rejects.toMatchObject({
+      response: { code: 'premium_locked' },
+    });
+  });
+
+  it('claim on a closed or unknown pass', async () => {
+    const { service } = setup();
+    await expect(service.claim(USER, 'S1', 'free', 1)).rejects.toMatchObject({
+      response: { code: 'pass_closed' },
+    });
+    await expect(service.claim(USER, 'NOPE', 'free', 1)).rejects.toMatchObject({
+      response: { code: 'pass_not_found' },
+    });
+  });
+
+  it('claim all: every reached tier on both tracks', async () => {
+    const { service, row } = setup();
+    Object.assign(row('BP1'), { bpxp: 300, premium: true });
+    const out = await service.claimAll(USER, 'BP1');
+    expect(out.filter((c) => c.track === 'premium').map((c) => c.tier)).toEqual(
+      [1, 2, 3],
+    );
+    expect(row('BP1').claimedPremium).toEqual([1, 2, 3]);
+  });
+
+  it('Premium: 1,200 RG through the purchase port; guests and short RG are refused', async () => {
+    const guest = setup({ rg: 5000, guest: true });
+    await expect(
+      guest.service.buyPremium(USER, 'BP1', 'key-00000001'),
+    ).rejects.toMatchObject({
+      response: { code: 'guest_must_link' },
+    });
+    const poor = setup({ rg: 1199 });
+    await expect(
+      poor.service.buyPremium(USER, 'BP1', 'key-00000001'),
+    ).rejects.toMatchObject({
+      response: { code: 'insufficient_rg' },
+    });
+
+    const { service, purchase, row, analytics } = setup({ rg: 1200 });
+    await service.buyPremium(USER, 'BP1', 'key-00000001');
+    expect(purchase.spend).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: 'premium',
+        rg: 1200,
+        sku: 'bp:BP1:premium',
+      }),
+      expect.any(Function),
+    );
+    expect(row('BP1').premium).toBe(true);
+    expect(analytics.emit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        params: expect.objectContaining({
+          action: 'premium_buy',
+          rg_spent: 1200,
+        }),
+      }),
+    );
+    // A retry with the same key is the same purchase.
+    await service.buyPremium(USER, 'BP1', 'key-00000001');
+    expect(purchase.spend).toHaveBeenCalledTimes(1);
+  });
+
+  it('catch-up: price from config at the current tier; never from the client', async () => {
+    const { service, purchase, row, analytics } = setup({ rg: 5000 });
+    Object.assign(row('BP1'), { bpxp: 1200 });
+    await service.buyCatchUp(USER, 'BP1', 'rest', 'key-00000002');
+    expect(purchase.spend).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: 'catch_up', tiers: 38, rg: 1900 }),
+      expect.any(Function),
+    );
+    expect(row('BP1').tiersBought).toBe(38);
+    expect(analytics.emit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        params: expect.objectContaining({
+          action: 'catchup_buy',
+          pack: 'rest_1900',
+        }),
+      }),
+    );
+  });
+
+  it('grace week: BPXP frozen, purchases at the same prices (grace_buy), claims still open', async () => {
+    const { service, row, analytics, wallet } = setup({
+      at: BP1_GRACE,
+      rg: 5000,
+    });
+    Object.assign(row('BP1'), { bpxp: 4000 });
+    const v = await service.getView(USER);
+    expect(v.active?.id).toBe('BP2');
+    expect(v.grace?.id).toBe('BP1');
+    expect(v.grace?.bpxp_frozen).toBe(true);
+    expect(v.grace?.prices.catch_up.at(-1)).toEqual({
+      id: 'rest',
+      tiers: 10,
+      rg: 500,
+    });
+
+    await service.buyCatchUp(USER, 'BP1', '5', 'key-00000003');
+    expect(analytics.emit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        params: expect.objectContaining({ action: 'grace_buy', rg_spent: 275 }),
+      }),
+    );
+    const firstFree = BATTLE_PASSES_DEFAULTS.passes[1].tiers.find(
+      (t) => t.free,
+    )!.tier;
+    await expect(
+      service.claim(USER, 'BP1', 'free', firstFree),
+    ).resolves.toBeDefined();
+
+    // A mission claimed in the grace week pays the new pass, never the ended one.
+    const m = BP2_MISSION();
+    await service.grantForMissionClaim(USER, m);
+    expect(wallet.grant).toHaveBeenCalledWith(
+      expect.objectContaining({ passId: 'BP2' }),
+    );
+    expect(row('BP1').bpxp).toBe(4000);
+  });
+
+  it('BPXP from a mission claim: board row BPXP, ledger asset BPXP with passId, exactly once', async () => {
+    const { service, wallet, row, analytics } = setup();
+    const m = BP1_MISSION();
+    const board = MISSION_BOARDS_DEFAULTS.passes.find(
+      (p) => p.pass_id === 'BP1',
+    )!;
+    const expected = matchBoardRow(board.missions, m)!.bpxp;
+    const res = await service.grantForMissionClaim(USER, m);
+    expect(res).toEqual({ passId: 'BP1', bpxp: expected });
+    expect(wallet.grant).toHaveBeenCalledWith(
+      expect.objectContaining({
+        asset: LedgerAsset.BPXP,
+        source: WalletSource.MISSION,
+        passId: 'BP1',
+        amount: expected,
+      }),
+    );
+    expect(row('BP1').bpxp).toBe(expected);
+    await service.grantForMissionClaim(USER, m);
+    expect(row('BP1').bpxp).toBe(expected);
+    if (expected >= 100) {
+      expect(analytics.emit).toHaveBeenCalledWith(
+        expect.objectContaining({
+          params: expect.objectContaining({ action: 'tier_up' }),
+        }),
+      );
+    }
+  });
+
+  it('no pass this month: no BPXP', async () => {
+    const { service, wallet } = setup({ at: new Date('2026-11-17T09:00:00Z') });
+    await expect(
+      service.grantForMissionClaim(USER, BP1_MISSION()),
+    ).resolves.toBeNull();
+    expect(wallet.grant).not.toHaveBeenCalled();
+  });
+
+  it('dev grant is off unless BATTLE_PASS_DEV_GRANT=true outside production', async () => {
+    const { service, row } = setup();
+    delete process.env.BATTLE_PASS_DEV_GRANT;
+    await expect(
+      service.devGrant(USER, 'BP1', { premium: true }),
+    ).rejects.toMatchObject({
+      status: 404,
+    });
+    process.env.BATTLE_PASS_DEV_GRANT = 'true';
+    process.env.NODE_ENV = 'production';
+    await expect(
+      service.devGrant(USER, 'BP1', { premium: true }),
+    ).rejects.toMatchObject({
+      status: 404,
+    });
+    process.env.NODE_ENV = 'test';
+    await service.devGrant(USER, 'BP1', { premium: true, tiers: 5, bpxp: 250 });
+    expect(row('BP1')).toMatchObject({
+      premium: true,
+      tiersBought: 5,
+      bpxp: 250,
+    });
+  });
+
+  it('BATTLE_PASS_DEV_NOW moves only the pass clock, never in production', () => {
+    const { service } = setup({ at: new Date('2026-11-17T09:00:00Z') });
+    process.env.BATTLE_PASS_DEV_NOW = '2026-12-05T09:00:00Z';
+    process.env.NODE_ENV = 'development';
+    expect(service.now().toISOString()).toBe('2026-12-05T09:00:00.000Z');
+    process.env.NODE_ENV = 'production';
+    expect(service.now().toISOString()).toBe('2026-11-17T09:00:00.000Z');
+  });
+});
+
+/** A legacy mission that maps to the first BP1 daily board row. */
+function BP1_MISSION(): ClaimedMission {
+  return legacyFrom('BP1', 'daily', 1);
+}
+function BP2_MISSION(): ClaimedMission {
+  return legacyFrom('BP2', 'daily', 1);
+}
+/** `index` is the day (1–28) or week (1–4) of the pass's board. */
+function legacyFrom(
+  passId: string,
+  type: 'daily' | 'weekly',
+  index: number,
+): ClaimedMission {
+  const board = MISSION_BOARDS_DEFAULTS.passes.find(
+    (p) => p.pass_id === passId,
+  )!;
+  const rows = board.missions.filter((x) => x.type === type);
+  const first = Math.min(...rows.map((x) => x.index));
+  const r = rows.find((x) => x.index === first + index - 1)!;
+  return {
+    seasonId: 1,
+    missionId: 1,
+    type: type === 'weekly' ? 'WEEKLY' : 'DAILY',
+    day: type === 'daily' ? index : null,
+    week: type === 'weekly' ? index : null,
+    taskType: r.task_type,
+    mode: r.mode.toUpperCase(),
+    target: r.target,
+    difficulty: r.difficulty.toUpperCase(),
+  };
+}
+
+describe('matchBoardRow', () => {
+  const board = MISSION_BOARDS_DEFAULTS.passes.find(
+    (p) => p.pass_id === 'BP1',
+  )!;
+
+  it('finds the board row of a legacy mission by cadence, task, mode, target and difficulty', () => {
+    const m = legacyFrom('BP1', 'weekly', 2);
+    const row = matchBoardRow(board.missions, m);
+    expect(row).not.toBeNull();
+    expect(row!.type).toBe('weekly');
+    expect(row!.target).toBe(m.target);
+  });
+
+  it('days 29–31 use the week-4 rows (Rules #17)', () => {
+    const d22 = legacyFrom('BP1', 'daily', 22);
+    const r22 = matchBoardRow(board.missions, d22);
+    expect(matchBoardRow(board.missions, { ...d22, day: 29 })).toEqual(r22);
+  });
+
+  it('no row for a mission the board does not have', () => {
+    const m = { ...legacyFrom('BP1', 'daily', 1), target: 999_999 };
+    expect(matchBoardRow(board.missions, m)).toBeNull();
+  });
+});

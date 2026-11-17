@@ -4,35 +4,50 @@ import {
   IsInt,
   IsOptional,
   IsString,
-  Matches,
   Max,
   MaxLength,
   Min,
 } from 'class-validator';
 
-/** Longest Crew Chat message, in characters. */
+/** Longest Crew Chat message, in characters as Captains see them. */
 export const CREW_CHAT_MAX_LENGTH = 200;
 
 /**
- * Emoji stickers: the game's 12 animated emojis, ids 0–11, the same set and
- * ids as the in-match Emoji panel (Chat System R24, R26). Every Captain has
- * all 12 (Kanak, 2026-11-04: Crew Chat uses the existing animated stickers
- * until the STK roster and Garage wheel exist).
+ * Raw cap before the character count: one keyboard emoji can be up to ~16
+ * UTF-16 units (skin tone, ZWJ family, flag tag sequence) but counts as 1.
  */
-export const CREW_CHAT_EMOJI_ID = /^(\d|1[01])$/;
+export const CREW_CHAT_MAX_RAW = CREW_CHAT_MAX_LENGTH * 16;
 
-/** `crew:chat:send`: text, one emoji sticker (0–11) or one equipped sticker. */
+const graphemes = new Intl.Segmenter('und', { granularity: 'grapheme' });
+
+/**
+ * Message length in characters as shown (grapheme clusters): a keyboard emoji
+ * with a skin tone, a ZWJ family or a flag counts as one.
+ */
+export function crewChatLength(text: string): number {
+  return Array.from(graphemes.segment(text)).length;
+}
+
+/**
+ * `crew:chat:send` / POST /crew-chat/messages: text only, with the device
+ * keyboard's regular emoji (Chat System #3, #14: no Stickers in Crew Chat).
+ */
 export class CrewChatSendDto {
   @IsOptional()
   @IsString()
-  // Room for surrounding spaces; the trimmed text is checked against the limit.
-  @MaxLength(CREW_CHAT_MAX_LENGTH * 2)
+  // Room for surrounding spaces and multi-unit emoji; the trimmed text is
+  // counted with crewChatLength.
+  @MaxLength(CREW_CHAT_MAX_RAW)
   text?: string;
 
+  /**
+   * Stickers were removed from Crew Chat (Chat System #3, #10, #14). The field
+   * is still read so an older client gets the NO_STICKERS refusal, not a
+   * generic validation error.
+   */
   @IsOptional()
-  @Matches(/^(STK-\d{3}|\d|1[01])$/, {
-    message: 'sticker must be an emoji id 0-11 or an STK-### code',
-  })
+  @IsString()
+  @MaxLength(32)
   sticker?: string;
 
   /** Echoed in the ack so the client can match its pending bubble. */

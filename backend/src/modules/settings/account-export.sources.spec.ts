@@ -27,6 +27,7 @@ function setup() {
     { exportRows: hook('playSessions.exportRows') },
     { exportBids: hook('plates.exportBids') },
     { exportRows: hook('inbox.exportRows') },
+    { exportRows: hook('battlePass.exportRows') },
   ];
   const sources = new (
     AccountExportSources as unknown as new (
@@ -58,6 +59,7 @@ describe('AccountExportSources (SET-14, Legal Rule 2)', () => {
       ['play_sessions', 'playSessions.exportRows'],
       ['plate_bids', 'plates.exportBids'],
       ['inbox', 'inbox.exportRows'],
+      ['battle_pass', 'battlePass.exportRows'],
     ]);
   });
 
