@@ -19,7 +19,7 @@ const SEND_STATUS: Record<CrewChatSendCode, HttpStatus> = {
   NOT_IN_CREW: HttpStatus.FORBIDDEN,
   EMPTY: HttpStatus.BAD_REQUEST,
   TOO_LONG: HttpStatus.BAD_REQUEST,
-  STICKER_NOT_EQUIPPED: HttpStatus.BAD_REQUEST,
+  NO_STICKERS: HttpStatus.BAD_REQUEST,
   RATE_LIMITED: HttpStatus.TOO_MANY_REQUESTS,
 };
 
@@ -39,7 +39,7 @@ export class CrewChatController {
   }
 
   /**
-   * Send text or an equipped sticker (same rules as `crew:chat:send`).
+   * Send text with keyboard emoji (same rules as `crew:chat:send`).
    * A refusal is an error with the localised `message` and its `code`.
    */
   @Post('messages')

@@ -115,8 +115,8 @@
   "CrewEmblemNotOwned": "Your crew has not earned this emblem",
   "CrewDisbandOnlyWhenAlone": "A crew can only be disbanded by its last member",
   "CrewDisbanded": "Crew disbanded",
-  "CrewChatEmpty": "Type a message or pick a sticker",
+  "CrewChatEmpty": "Type a message",
   "CrewChatTooLong": "This message is too long",
   "CrewChatTooFast": "Wait 2 seconds between messages",
-  "CrewChatStickerNotEquipped": "That sticker is not on your sticker wheel"
+  "CrewChatNoStickers": "Crew Chat has no stickers. Use your keyboard emoji"
 }

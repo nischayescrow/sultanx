@@ -12,7 +12,7 @@ import { CrewChatSendDto } from './dto/crew-chat.dto';
 export class CrewChatGateway {
   constructor(private readonly crewChat: CrewChatService) {}
 
-  /** Send text or an equipped sticker. The ack carries the stored message. */
+  /** Send text with keyboard emoji. The ack carries the stored message. */
   @SubscribeMessage('crew:chat:send')
   async send(client: Socket, payload: unknown) {
     const userId = (client.data as { user?: string } | undefined)?.user;
