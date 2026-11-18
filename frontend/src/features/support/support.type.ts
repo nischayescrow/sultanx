@@ -1,5 +1,11 @@
 /** M13 Customer Support: shapes of DriftGame's `/support/admin` API (ADM-17b, ADM-20, ADM-21). */
-import type { ReportPlayerRef, ReportReason } from "../report/report.type";
+import { REASON_LABELS, type ReportPlayerRef, type ReportReason } from "../report/report.type";
+
+/**
+ * A suspension's reason category: a report reason, or `other` for a ban made
+ * without one (Customer Support rule 17; the game shows "Terms of Service violation").
+ */
+export type SuspensionReason = ReportReason | "other";
 
 export type TicketCategory =
   | "account"
@@ -16,7 +22,7 @@ export type AppealDecision = "uphold" | "reverse";
 
 export type SuspensionView = {
   suspension_id: string;
-  reason: ReportReason;
+  reason: SuspensionReason;
   case_no: string;
   status: SuspensionStatus;
   starts_at: string;
@@ -58,7 +64,7 @@ export type AppealRow = {
   ticket_no: string;
   player: ReportPlayerRef;
   suspension: { ends_at: string | null; duration_days: number | null };
-  reason: ReportReason;
+  reason: SuspensionReason;
   filed_at: string;
   status: TicketStatus;
   decision: AppealDecision | null;
@@ -104,6 +110,12 @@ export const STATUS_COLOR: Record<TicketStatus, "warning" | "info" | "default"> 
 export const DECISION_LABELS: Record<AppealDecision, string> = {
   uphold: "Upheld",
   reverse: "Reversed",
+};
+
+/** Suspension reasons: the report reasons plus `other` (a ban made without one, rule 17). */
+export const SUSPENSION_REASON_LABELS: Record<SuspensionReason, string> = {
+  ...REASON_LABELS,
+  other: "Other",
 };
 
 export const SUSPENSION_LABELS: Record<SuspensionStatus, string> = {

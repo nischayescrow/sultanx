@@ -21,8 +21,12 @@ import {
   type PlayerLookup as Lookup,
   type Section,
 } from "../features/support/services/support.service";
-import { lengthOf, SUSPENSION_LABELS, type SuspensionView } from "../features/support/support.type";
-import { REASON_LABELS } from "../features/report/report.type";
+import {
+  lengthOf,
+  SUSPENSION_LABELS,
+  SUSPENSION_REASON_LABELS,
+  type SuspensionView,
+} from "../features/support/support.type";
 import InboxNoticeDialog from "../features/support/components/InboxNoticeDialog";
 
 const AUTH_TYPES = ["Google", "Facebook", "Apple", "Guest", "Email"];
@@ -202,7 +206,7 @@ const PlayerLookup = () => {
                 <ul className="text-sm">
                   {rows.map((s) => (
                     <li key={s.suspension_id}>
-                      {s.case_no} · {REASON_LABELS[s.reason]} · {lengthOf(s)} · {SUSPENSION_LABELS[s.status]} · since{" "}
+                      {s.case_no} · {SUSPENSION_REASON_LABELS[s.reason]} · {lengthOf(s)} · {SUSPENSION_LABELS[s.status]} · since{" "}
                       {formatPushDate(s.starts_at)}
                       {s.appeal ? ` · appeal ${s.appeal.status}` : ""}
                     </li>
