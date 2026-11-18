@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
+import type { ClientSession } from 'mongoose';
 import type { MongoEntity } from '@/types/common.type';
 import {
   BattlePassPurchase,
@@ -80,14 +81,20 @@ export class BattlePassStateRepository {
     return res.modifiedCount === 1;
   }
 
-  /** Records a paid Premium unlock or catch-up once per purchase key. */
+  /**
+   * Records a paid Premium unlock or catch-up once per purchase key; false when
+   * nothing changed (key already recorded, Premium already owned, or the
+   * catch-up would pass `maxTiersBought`). With a session it runs inside the
+   * M17 purchase transaction (the row already exists: the caller ensured it).
+   */
   async applyPurchase(
     userId: string,
     passId: string,
     purchase: BattlePassPurchase,
     maxTiersBought: number,
+    session: ClientSession | null = null,
   ): Promise<boolean> {
-    await this.ensure(userId, passId);
+    if (!session) await this.ensure(userId, passId);
     const filter: Record<string, unknown> = {
       ...this.key(userId, passId),
       'purchases.key': { $ne: purchase.key },
@@ -100,7 +107,9 @@ export class BattlePassStateRepository {
       filter.tiersBought = { $lte: maxTiersBought - purchase.tiers };
       update.$inc = { tiersBought: purchase.tiers };
     }
-    const res = await this.model.updateOne(filter, update);
+    const res = await this.model.updateOne(filter, update, {
+      session: session ?? undefined,
+    });
     return res.modifiedCount === 1;
   }
 
