@@ -23,6 +23,8 @@ import type {
   BattlePassesConfig,
 } from '../config/keys/battle-passes.schema';
 import { BP_TIERS } from '../config/keys/battle-passes.schema';
+import type { SeasonDef } from '../config/keys/season-calendar.schema';
+import { riyadhSeasonAt } from '../clock/clock.util';
 import type { MissionDef } from '../config/keys/mission-boards.schema';
 import {
   bpxpIntoTier,
@@ -49,6 +51,8 @@ import {
 import type {
   BattlePassItemView,
   BattlePassPassView,
+  BattlePassLobbyState,
+  BattlePassTierView,
   BattlePassView,
   ClaimResult,
 } from './types/battle-pass.types';
@@ -137,13 +141,15 @@ export class BattlePassService {
     const at = this.now();
     const cfg = await this.passes();
     const { active, grace, next } = resolvePasses(cfg, at);
+    const seasons = (await this.config.get('season_calendar')).seasons;
     const [activeView, graceView, rg] = await Promise.all([
-      active ? this.passView(userId, active, cfg, at) : null,
-      grace ? this.passView(userId, grace, cfg, at) : null,
+      active ? this.passView(userId, active, cfg, at, seasons) : null,
+      grace ? this.passView(userId, grace, cfg, at, seasons) : null,
       this.rgBalance(userId),
     ]);
     return {
       server_now: at.toISOString(),
+      lobby: lobbyState(!!active, !!grace, !!next),
       tier_bpxp: cfg.tier_bpxp,
       tiers: BP_TIERS,
       rg,
@@ -157,6 +163,7 @@ export class BattlePassService {
             theme: next.pass.theme,
             month: next.pass.month,
             starts_at: next.start.toISOString(),
+            tiers: tierViews(next.pass, cfg.tier_bpxp),
           }
         : null,
     };
@@ -167,6 +174,7 @@ export class BattlePassService {
     w: PassWindow,
     cfg: BattlePassesConfig,
     at: Date,
+    seasons: readonly SeasonDef[],
   ): Promise<BattlePassPassView> {
     const state =
       (await this.repo.find(userId, w.pass.id)) ?? this.emptyState(w.pass.id);
@@ -178,6 +186,7 @@ export class BattlePassService {
       name: w.pass.name.en,
       theme: w.pass.theme,
       month: w.pass.month,
+      season: seasonOf(w.start, seasons),
       phase,
       starts_at: w.start.toISOString(),
       ends_at: w.end.toISOString(),
@@ -188,12 +197,7 @@ export class BattlePassService {
         from: c.from,
         to: c.to,
       })),
-      tiers: w.pass.tiers.map((t) => ({
-        tier: t.tier,
-        bpxp: t.tier * cfg.tier_bpxp,
-        free: t.free ? itemView(t.free, w.pass.test_rewards) : null,
-        premium: itemView(t.premium, w.pass.test_rewards),
-      })),
+      tiers: tierViews(w.pass, cfg.tier_bpxp),
       me: {
         bpxp: state.bpxp,
         tier,
@@ -782,6 +786,23 @@ export const TEST_TITLE_NAME = '"[TITLE NAME]" Title';
  * test-pass item keeps its type / rarity / art as the stand-in and shows a
  * placeholder name.
  */
+/** LOB-01 button state (Battle Pass Rule 25): live pass, else grace week, else next pass, else none. */
+export function lobbyState(active: boolean, grace: boolean, next: boolean): BattlePassLobbyState {
+  if (active) return 'active';
+  if (grace) return 'grace';
+  return next ? 'next' : 'none';
+}
+
+/** A pass's tiers with item names / rarity (test pass: placeholders). */
+function tierViews(pass: BattlePassDef, tierBpxp: number): BattlePassTierView[] {
+  return pass.tiers.map((t) => ({
+    tier: t.tier,
+    bpxp: t.tier * tierBpxp,
+    free: t.free ? itemView(t.free, pass.test_rewards) : null,
+    premium: itemView(t.premium, pass.test_rewards),
+  }));
+}
+
 export function itemView(
   code: string,
   placeholder = false,
@@ -803,4 +824,13 @@ export function itemView(
     kit_count: it?.kitCount ?? 0,
     placeholder,
   };
+}
+
+/** The season containing the pass start (Rules #2); null before season 1. */
+function seasonOf(
+  passStart: Date,
+  seasons: readonly SeasonDef[],
+): { id: number; name: string | null } | null {
+  const season = riyadhSeasonAt(passStart, seasons);
+  return season ? { id: season.id, name: season.name?.en ?? null } : null;
 }

@@ -1,5 +1,21 @@
 import { ReportReason } from '@/modules/player-report/schemas/player-report.schema';
 
+/**
+ * Customer Support rule 17 (2026-11-18): the reason category of a ban made
+ * without one (an older admin block, or any path that skipped the reason).
+ * APP-12 shows it as a permanent ban for "Terms of Service violation".
+ */
+export const NO_CASE_BAN_REASON = 'other' as const;
+
+/** A suspension's reason category: a report reason, or `other` (rule 17). */
+export type SuspensionReason = ReportReason | typeof NO_CASE_BAN_REASON;
+
+/** Every stored suspension reason (the schema enum). */
+export const SUSPENSION_REASONS: readonly SuspensionReason[] = [
+  ...Object.values(ReportReason),
+  NO_CASE_BAN_REASON,
+];
+
 /** Customer Support rule 3: the six FAQ topics, also the ticket categories. */
 export enum TicketCategory {
   ACCOUNT = 'account',
@@ -99,7 +115,7 @@ export type PlayerTicketView = {
 /** APP-12 / SET-17 view of one suspension. */
 export type SuspensionView = {
   suspension_id: string;
-  reason: ReportReason;
+  reason: SuspensionReason;
   /** SET-17 "Case" (`SX-BAN-30917`); the appeal keeps this number. */
   case_no: string;
   status: SuspensionStatus;
@@ -175,7 +191,7 @@ export type AdminAppealRow = {
   ticket_no: string;
   player: StaffPlayerRef;
   suspension: { ends_at: string | null; duration_days: number | null };
-  reason: ReportReason;
+  reason: SuspensionReason;
   filed_at: string;
   status: TicketStatus;
   decision: AppealDecision | null;

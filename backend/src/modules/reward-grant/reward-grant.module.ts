@@ -1,4 +1,4 @@
-import { forwardRef, Module } from '@nestjs/common';
+import { forwardRef, Module, OnModuleInit } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { WalletModule } from '../wallet/wallet.module';
 import { RemoteConfigModule } from '../config/config.module';
@@ -23,6 +23,8 @@ import { MissionRewardService } from './mission-reward.service';
 import { LevelRewardService } from './level-reward.service';
 import { RewardGrantController } from './reward-grant.controller';
 import { UserModule } from '../user/user.module';
+import { AccountPurgeModule } from '../account-purge/account-purge.module';
+import { AccountPurgeRegistry } from '../account-purge/account-purge.registry';
 
 /**
  * MF5 reward payouts: achievement tiers, rank promotion RC, rank-up items,
@@ -46,6 +48,7 @@ import { UserModule } from '../user/user.module';
     PlayerRankModule,
     AnalyticsModule,
     forwardRef(() => UserModule),
+    AccountPurgeModule,
   ],
   controllers: [RewardGrantController],
   providers: [
@@ -64,4 +67,16 @@ import { UserModule } from '../user/user.module';
     LevelRewardService,
   ],
 })
-export class RewardGrantModule {}
+export class RewardGrantModule implements OnModuleInit {
+  constructor(
+    private readonly purge: AccountPurgeRegistry,
+    private readonly grants: RewardGrantService,
+  ) {}
+
+  /** Account deletion: this Captain's grant rows (Maulik 9). */
+  onModuleInit() {
+    this.purge.register('reward-grant', ({ userId }) =>
+      this.grants.deleteByUserId(userId),
+    );
+  }
+}

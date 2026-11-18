@@ -2,9 +2,8 @@ import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import { MongoEntity } from '@/types/common.type';
-import { ReportReason } from '@/modules/player-report/schemas/player-report.schema';
 import { Suspension, SuspensionDocument } from '../schemas/suspension.schema';
-import { SuspensionStatus } from '../types/support.types';
+import { SuspensionReason, SuspensionStatus } from '../types/support.types';
 
 @Injectable()
 export class SuspensionRepository {
@@ -17,12 +16,13 @@ export class SuspensionRepository {
   async create(args: {
     caseNo: string;
     userId: string;
-    reason: ReportReason;
+    reason: SuspensionReason;
     caseId: string | null;
     startsAt: Date;
     endsAt: Date | null;
     durationDays: number | null;
-    createdBy: string;
+    /** Null when the server makes it (a ban with no case, rule 17). */
+    createdBy: string | null;
     note: string | null;
   }): Promise<MongoEntity<Suspension>> {
     const doc = await this.suspensions.create({
@@ -33,7 +33,7 @@ export class SuspensionRepository {
       startsAt: args.startsAt,
       endsAt: args.endsAt,
       durationDays: args.durationDays,
-      createdBy: new Types.ObjectId(args.createdBy),
+      createdBy: args.createdBy ? new Types.ObjectId(args.createdBy) : null,
       note: args.note,
     });
     return doc.toObject();
