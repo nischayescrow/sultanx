@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   GoneException,
   Inject,
@@ -35,6 +36,7 @@ import {
   passPhase,
   resolvePasses,
   tierReached,
+  maxTiersBought,
   type CatchUpOption,
   type PassTrack,
   type PassWindow,
@@ -387,7 +389,7 @@ export class BattlePassService {
   // ---------------------------------------------------------------------------
 
   async buyPremium(userId: string, passId: string, idempotencyKey: string) {
-    const { w, phase } = await this.openPass(passId);
+    const { w, cfg, phase } = await this.openPass(passId);
     const state = await this.repo.ensure(userId, passId);
     if (state.premium) {
       const paid = state.purchases.find((p) => p.key === idempotencyKey);
@@ -409,8 +411,8 @@ export class BattlePassService {
         sku: `bp:${passId}:premium`,
         idempotencyKey,
       },
-      async () => {
-        await this.repo.applyPurchase(
+      async (session) => {
+        const applied = await this.repo.applyPurchase(
           userId,
           passId,
           {
@@ -423,10 +425,13 @@ export class BattlePassService {
             at: this.now(),
           },
           BP_TIERS,
+          session,
         );
+        await this.assertApplied(applied, userId, passId, idempotencyKey);
       },
     );
-    this.emitBuy(userId, passId, phase, 'premium_buy', 0, rg, '');
+    const tier = tierReached(state.bpxp, state.tiersBought, cfg.tier_bpxp);
+    this.emitBuy(userId, passId, phase, 'premium_buy', tier, rg, '');
     return this.getView(userId);
   }
 
@@ -462,8 +467,8 @@ export class BattlePassService {
         sku: `bp:${passId}:catch_up:${offer.id}`,
         idempotencyKey,
       },
-      async () => {
-        await this.repo.applyPurchase(
+      async (session) => {
+        const applied = await this.repo.applyPurchase(
           userId,
           passId,
           {
@@ -475,8 +480,10 @@ export class BattlePassService {
             orderId: null,
             at: this.now(),
           },
-          BP_TIERS,
+          maxTiersBought(state.bpxp, cfg.tier_bpxp),
+          session,
         );
+        await this.assertApplied(applied, userId, passId, idempotencyKey);
       },
     );
     this.emitBuy(
@@ -488,7 +495,28 @@ export class BattlePassService {
       offer.rg,
       `${PACK[offer.id]}_${offer.rg}`,
     );
+    if (tier + offer.tiers >= BP_TIERS) {
+      this.emitTier(userId, passId, 'complete', BP_TIERS);
+    }
     return this.getView(userId);
+  }
+
+  /**
+   * Inside the purchase transaction: nothing recorded means the RG debit must
+   * roll back. A replay of the same key (already recorded) is not an error.
+   */
+  private async assertApplied(
+    applied: boolean,
+    userId: string,
+    passId: string,
+    key: string,
+  ): Promise<void> {
+    if (applied) return;
+    if (await this.repo.findPurchase(userId, passId, key)) return;
+    throw new ConflictException({
+      code: 'purchase_conflict',
+      message: 'The pass changed during the purchase; nothing was charged',
+    });
   }
 
   /** PRG-08c / 09b: guests must link before any purchase; RG short → 08b / 09b. */
@@ -557,7 +585,7 @@ export class BattlePassService {
             orderId: null,
             at,
           },
-          BP_TIERS,
+          maxTiersBought(state.bpxp, cfg.tier_bpxp),
         );
       }
     }
@@ -681,18 +709,26 @@ export class BattlePassService {
       cfg.tier_bpxp,
     );
     if (to > from) {
-      this.analytics.emit({
-        name: 'bp_event',
+      this.emitTier(
         userId,
-        params: {
-          action: to >= BP_TIERS ? 'complete' : 'tier_up',
-          pass_id: passId,
-          tier: to,
-          rg_spent: 0,
-          pack: '',
-        },
-      });
+        passId,
+        to >= BP_TIERS ? 'complete' : 'tier_up',
+        to,
+      );
     }
+  }
+
+  private emitTier(
+    userId: string,
+    passId: string,
+    action: 'tier_up' | 'complete',
+    tier: number,
+  ): void {
+    this.analytics.emit({
+      name: 'bp_event',
+      userId,
+      params: { action, pass_id: passId, tier, rg_spent: 0, pack: '' },
+    });
   }
 
   private emitBuy(
@@ -781,20 +817,22 @@ export function matchBoardRow(
 export const TEST_REWARD_NAME = '[TEST REWARD]';
 export const TEST_TITLE_NAME = '"[TITLE NAME]" Title';
 
-/**
- * Display fields of a pass item from the M15 item master (EN, Phase 1). A
- * test-pass item keeps its type / rarity / art as the stand-in and shows a
- * placeholder name.
- */
 /** LOB-01 button state (Battle Pass Rule 25): live pass, else grace week, else next pass, else none. */
-export function lobbyState(active: boolean, grace: boolean, next: boolean): BattlePassLobbyState {
+export function lobbyState(
+  active: boolean,
+  grace: boolean,
+  next: boolean,
+): BattlePassLobbyState {
   if (active) return 'active';
   if (grace) return 'grace';
   return next ? 'next' : 'none';
 }
 
 /** A pass's tiers with item names / rarity (test pass: placeholders). */
-function tierViews(pass: BattlePassDef, tierBpxp: number): BattlePassTierView[] {
+function tierViews(
+  pass: BattlePassDef,
+  tierBpxp: number,
+): BattlePassTierView[] {
   return pass.tiers.map((t) => ({
     tier: t.tier,
     bpxp: t.tier * tierBpxp,
@@ -803,6 +841,11 @@ function tierViews(pass: BattlePassDef, tierBpxp: number): BattlePassTierView[] 
   }));
 }
 
+/**
+ * Display fields of a pass item from the M15 item master (EN, Phase 1). A
+ * test-pass item keeps its type / rarity / art as the stand-in and shows a
+ * placeholder name.
+ */
 export function itemView(
   code: string,
   placeholder = false,
