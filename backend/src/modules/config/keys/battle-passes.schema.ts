@@ -65,6 +65,12 @@ const passDef = z.strictObject({
   month: z.string().regex(MONTH, 'expected YYYY-MM'),
   /** `mission_boards` pass whose missions pay this pass's BPXP (BP1 / BP2). */
   mission_board: z.string().regex(/^BP\d+$/, 'expected BP#'),
+  /**
+   * Test pass (S1, BP Rule 2; Maulik 2026-11-18, Pass-07e board): the tiers
+   * show "[TEST REWARD]" placeholders and a claim marks the tier claimed but
+   * grants no item. The tier items stay as the stand-in shape / art.
+   */
+  test_rewards: z.boolean().default(false),
   chapters: z.array(chapterDef).max(10).default([]),
   tiers: z.array(tierDef).length(BP_TIERS),
   prices: priceDef,

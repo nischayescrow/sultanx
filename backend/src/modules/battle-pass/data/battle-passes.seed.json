@@ -5,16 +5,17 @@
     {
       "id": "S1",
       "name": {
-        "en": "Desert Crown: The Sultan's Trial",
+        "en": "[PASS NAME]",
         "ar": null
       },
-      "theme": "desert_crown",
+      "theme": "test_pass",
       "month": "2026-12",
       "mission_board": "BP1",
+      "test_rewards": true,
       "chapters": [
         {
           "name": {
-            "en": "The Challenger",
+            "en": "Chapter 1",
             "ar": null
           },
           "from": 1,
@@ -22,7 +23,7 @@
         },
         {
           "name": {
-            "en": "The Royal Circuit",
+            "en": "Chapter 2",
             "ar": null
           },
           "from": 11,
@@ -30,7 +31,7 @@
         },
         {
           "name": {
-            "en": "The Sultan's Test",
+            "en": "Chapter 3",
             "ar": null
           },
           "from": 21,
@@ -38,7 +39,7 @@
         },
         {
           "name": {
-            "en": "Blood Of The Dunes",
+            "en": "Chapter 4",
             "ar": null
           },
           "from": 31,
@@ -46,7 +47,7 @@
         },
         {
           "name": {
-            "en": "The Crown",
+            "en": "Chapter 5",
             "ar": null
           },
           "from": 41,
@@ -125,6 +126,7 @@
       "theme": "desert_crown",
       "month": "2027-01",
       "mission_board": "BP1",
+      "test_rewards": false,
       "chapters": [
         {
           "name": {
@@ -239,6 +241,7 @@
       "theme": "night_falcon",
       "month": "2027-02",
       "mission_board": "BP2",
+      "test_rewards": false,
       "chapters": [
         {
           "name": {

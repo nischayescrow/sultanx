@@ -33,6 +33,7 @@ import {
 import { BanPlayerDto, SuspendCaseDto } from './dto/support.dto';
 import {
   AppealDecision,
+  NO_CASE_BAN_REASON,
   StaffPlayerRef,
   SupportLineState,
   SupportStatusLine,
@@ -272,13 +273,15 @@ export class SuspensionService {
 
   /**
    * Sign-in on a non-active account: 'lifted' when a temporary suspension
-   * just ran out (sign-in goes on), the APP-12 payload while suspended, or
-   * null when the account is blocked for another reason (deletion).
+   * just ran out (sign-in goes on), the APP-12 payload while suspended (a ban
+   * with no case gets its case first, rule 17), or null when the account is
+   * blocked for another reason (deletion, staff).
    */
   async signInRefusal(
     userId: string,
   ): Promise<'lifted' | SuspendedSignIn | null> {
-    const row = await this.repo.active(userId);
+    const row =
+      (await this.repo.active(userId)) ?? (await this.caseForBan(userId));
     if (!row) return null;
     if (row.endsAt && row.endsAt.getTime() <= this.clock.now().getTime()) {
       return (await this.lift(row, SuspensionStatus.ENDED)) ? 'lifted' : null;
@@ -294,6 +297,59 @@ export class SuspensionService {
       support_token: token,
       support_status: supportStatus,
     };
+  }
+
+  /**
+   * Customer Support rule 17 (2026-11-18): a blocked Captain with no active
+   * case (an older admin block, or any path that skipped the reason) is
+   * banned for good for "Terms of Service violation". Gives the ban its case
+   * (category `other`, no end date, made by the server) so APP-12 has the one
+   * Appeal, Report a problem and the status line, and clears the old ban
+   * marker as Users → Block does, so a Reverse reinstates (rule 20). The
+   * m13NoCaseBans migration does the same for the bans it finds. Null for
+   * staff and an account being deleted (plain refusal), and when the account
+   * write fails (the next sign-in tries again).
+   */
+  private async caseForBan(
+    userId: string,
+  ): Promise<MongoEntity<Suspension> | null> {
+    const account = await this.users.findBlockState(userId);
+    if (
+      !account ||
+      account.accStatus !== UserAccStatus.BLOCKED ||
+      isStaffRole(account.role)
+    ) {
+      return null;
+    }
+    const del = await this.deletes.findOpenByUserId(userId);
+    if (del?.status === DeleteAccReqStatus.DELETING) return null;
+
+    let row: MongoEntity<Suspension>;
+    try {
+      row = await this.repo.create({
+        caseNo: `SX-BAN-${await this.tickets.nextNumber('appeal')}`,
+        userId,
+        reason: NO_CASE_BAN_REASON,
+        caseId: null,
+        startsAt: account.bannedAt ?? this.clock.now(),
+        endsAt: null,
+        durationDays: null,
+        createdBy: null,
+        note: null,
+      });
+    } catch (error) {
+      // Another sign-in (or the migration) gave it its case first.
+      if (isDuplicateKey(error)) return this.repo.active(userId);
+      throw error;
+    }
+    try {
+      await this.users.blockForSuspension(userId);
+    } catch (error) {
+      this.logger.error(`no-case ban ${userId}: ${String(error)}`);
+      await this.undoSuspend(row, false);
+      return null;
+    }
+    return row;
   }
 
   /** The suspended account behind an APP-12 support token. */

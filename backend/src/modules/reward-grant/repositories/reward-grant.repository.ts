@@ -213,6 +213,14 @@ export class RewardGrantRepository {
       .lean<RewardSeasonRunRow>();
   }
 
+  /** Account deletion: every grant row of this Captain. */
+  deleteByUserId(userId: string): Promise<{ deletedCount: number }> {
+    return this.model
+      .deleteMany({ userId: new Types.ObjectId(userId) })
+      .exec()
+      .then((r) => ({ deletedCount: r.deletedCount ?? 0 }));
+  }
+
   /** SET-14 export hook: newest first, one past the cap so a cut shows. */
   findForExport(userId: string): Promise<unknown[]> {
     return this.model

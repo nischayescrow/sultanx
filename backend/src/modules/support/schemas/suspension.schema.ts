@@ -1,7 +1,10 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument, SchemaTypes, Types } from 'mongoose';
-import { ReportReason } from '@/modules/player-report/schemas/player-report.schema';
-import { SuspensionStatus } from '../types/support.types';
+import {
+  SUSPENSION_REASONS,
+  type SuspensionReason,
+  SuspensionStatus,
+} from '../types/support.types';
 
 /**
  * An account suspension from the moderation queue (ADM-18b Suspend; Customer
@@ -17,9 +20,12 @@ export class Suspension {
   @Prop({ type: SchemaTypes.ObjectId, ref: 'User', required: true })
   userId: Types.ObjectId;
 
-  /** Reason category shown on APP-12 (rule 11): the report reason. */
-  @Prop({ type: String, enum: ReportReason, required: true })
-  reason: ReportReason;
+  /**
+   * Reason category shown on APP-12 (rule 11): the report reason, or `other`
+   * for a ban made without one (rule 17).
+   */
+  @Prop({ type: String, enum: [...SUSPENSION_REASONS], required: true })
+  reason: SuspensionReason;
 
   /** The ADM-18 case this came from. */
   @Prop({ type: SchemaTypes.ObjectId, ref: 'ReportCase', default: null })
@@ -41,8 +47,9 @@ export class Suspension {
   })
   status: SuspensionStatus;
 
-  @Prop({ type: SchemaTypes.ObjectId, ref: 'User', required: true })
-  createdBy: Types.ObjectId;
+  /** The staff account; null when the server made it (a ban with no case, rule 17). */
+  @Prop({ type: SchemaTypes.ObjectId, ref: 'User', default: null })
+  createdBy: Types.ObjectId | null;
 
   @Prop({ type: String, default: null, maxlength: 1000 })
   note: string | null;

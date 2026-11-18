@@ -1,10 +1,16 @@
 import { BATTLE_PASSES_DEFAULTS } from '../config/keys/battle-passes.schema';
 import { MISSION_BOARDS_DEFAULTS } from '../config/keys/mission-boards.schema';
+import {
+  SEASON_CALENDAR_DEFAULTS,
+  type SeasonCalendarConfig,
+} from '../config/keys/season-calendar.schema';
 import { AuthType } from '../user-auth-provider/schemas/user-auth-provider.schema';
 import { LedgerAsset, WalletSource } from '../wallet/types/wallet.type';
 import { RewardGrantKind } from '../reward-grant/schemas/reward-grant.schema';
 import {
   BattlePassService,
+  TEST_REWARD_NAME,
+  TEST_TITLE_NAME,
   bpClaimKey,
   matchBoardRow,
   type ClaimedMission,
@@ -13,6 +19,7 @@ import {
 const USER = '64b000000000000000000001';
 const IN_BP1 = new Date('2027-01-12T09:00:00Z');
 const BP1_GRACE = new Date('2027-02-03T09:00:00Z');
+const IN_S1 = new Date('2026-12-10T09:00:00Z');
 
 type State = {
   passId: string;
@@ -25,7 +32,14 @@ type State = {
   purchases: { key: string; kind: string; tiers: number }[];
 };
 
-function setup(opts: { at?: Date; rg?: number; guest?: boolean } = {}) {
+function setup(
+  opts: {
+    at?: Date;
+    rg?: number;
+    guest?: boolean;
+    seasons?: SeasonCalendarConfig;
+  } = {},
+) {
   const states = new Map<string, State>();
   const row = (passId: string): State => {
     if (!states.has(passId)) {
@@ -78,7 +92,9 @@ function setup(opts: { at?: Date; rg?: number; guest?: boolean } = {}) {
     get: jest.fn(async (key: string) =>
       key === 'battle_passes'
         ? BATTLE_PASSES_DEFAULTS
-        : MISSION_BOARDS_DEFAULTS,
+        : key === 'season_calendar'
+          ? (opts.seasons ?? SEASON_CALENDAR_DEFAULTS)
+          : MISSION_BOARDS_DEFAULTS,
     ),
   };
   const clock = { now: jest.fn(() => opts.at ?? IN_BP1) };
@@ -130,6 +146,10 @@ describe('BattlePassService', () => {
     expect(v.active?.id).toBe('BP1');
     expect(v.grace).toBeNull();
     expect(v.next?.id).toBe('BP2');
+    // Next pass rewards for its preview (Onboarding Rule 11, Battle Pass Rule 25).
+    expect(v.next?.tiers).toHaveLength(50);
+    expect(v.next?.tiers[0]).toMatchObject({ tier: 1, free: null, premium: { code: 'CAR-032' } });
+    expect(v.next?.tiers[2].free).toMatchObject({ code: 'CAR-033', placeholder: false });
     expect(v.rg).toBe(1500);
     expect(v.account_linked).toBe(true);
     const me = v.active!.me;
@@ -180,6 +200,78 @@ describe('BattlePassService', () => {
     ).rejects.toMatchObject({
       response: { code: 'premium_locked' },
     });
+  });
+
+  it('pass season comes from season_calendar by pass month; name null when unset (Ashish 12, Kanak 2026-11-18)', async () => {
+    const plain = setup({ at: IN_S1 });
+    const s1 = await plain.service.getView('u1');
+    expect(s1.active?.season).toEqual({ id: 1, name: null });
+
+    const named: SeasonCalendarConfig = {
+      seasons: [
+        { id: 1, start: '2026-12', months: 1, passes: 1, name: { en: 'Season 1', ar: null } },
+        { id: 2, start: '2027-01', months: 2, passes: 2, name: { en: 'Ramadan season', ar: null } },
+      ],
+    };
+    const bp1 = await setup({ at: IN_BP1, seasons: named }).service.getView('u1');
+    expect(bp1.active?.season).toEqual({ id: 2, name: 'Ramadan season' });
+    const s1n = await setup({ at: IN_S1, seasons: named }).service.getView('u1');
+    expect(s1n.active?.season).toEqual({ id: 1, name: 'Season 1' });
+  });
+
+  it('S1 test pass: [TEST REWARD] placeholders; a claim marks the tier but grants no item (Maulik 2026-11-18)', async () => {
+    const { service, row, grants } = setup({ at: IN_S1 });
+    Object.assign(row('S1'), { bpxp: 2600, premium: true });
+    const v = await service.getView(USER);
+    expect(v.active?.id).toBe('S1');
+    const items = v.active!.tiers.flatMap((t) =>
+      t.free ? [t.free, t.premium] : [t.premium],
+    );
+    // BP1 tier shape: 32 free + 50 premium, stand-in codes / types kept
+    expect(items).toHaveLength(82);
+    expect(v.active!.tiers[0].premium).toMatchObject({
+      code: 'CAR-030',
+      name: TEST_REWARD_NAME,
+      placeholder: true,
+    });
+    for (const it of items) {
+      expect(it.placeholder).toBe(true);
+      expect(it.name).toBe(
+        it.type === 'player_title' ? TEST_TITLE_NAME : TEST_REWARD_NAME,
+      );
+    }
+    expect(v.active!.chapters.map((c) => c.name)).toEqual([
+      'Chapter 1',
+      'Chapter 2',
+      'Chapter 3',
+      'Chapter 4',
+      'Chapter 5',
+    ]);
+    const res = await service.claim(USER, 'S1', 'free', 26);
+    expect(res).toMatchObject({
+      pass_id: 'S1',
+      tier: 26,
+      status: 'test_reward',
+      created: true,
+      item: { code: 'RNC-001', placeholder: true },
+    });
+    expect(row('S1').claimedFree).toEqual([26]);
+    const again = await service.claim(USER, 'S1', 'free', 26);
+    expect(again.created).toBe(false);
+    const all = await service.claimAll(USER, 'S1');
+    expect(all.length).toBeGreaterThan(0);
+    expect(all.every((c) => c.status === 'test_reward')).toBe(true);
+    expect(grants.grant).not.toHaveBeenCalled();
+  });
+
+  it('a real pass keeps item names and grants (no placeholders)', async () => {
+    const { service } = setup();
+    const v = await service.getView(USER);
+    expect(v.active!.tiers[0].premium).toMatchObject({
+      code: 'CAR-030',
+      placeholder: false,
+    });
+    expect(v.active!.tiers[0].premium.name).not.toBe(TEST_REWARD_NAME);
   });
 
   it('claim on a closed or unknown pass', async () => {
@@ -324,6 +416,16 @@ describe('BattlePassService', () => {
         }),
       );
     }
+  });
+
+  it('Lobby state from the server (Battle Pass Rule 25): active, next, none (+ grace week)', async () => {
+    const at = async (iso: string) => (await setup({ at: new Date(iso) }).service.getView(USER)).lobby;
+    await expect(at('2027-01-12T09:00:00Z')).resolves.toBe('active'); // BP1 live
+    await expect(at('2026-11-17T09:00:00Z')).resolves.toBe('next'); // before S1 (Dec): next pass scheduled
+    await expect(at('2027-03-03T09:00:00Z')).resolves.toBe('grace'); // BP2 ended, its grace week, no pass live
+    await expect(at('2027-04-15T09:00:00Z')).resolves.toBe('none'); // nothing live or scheduled
+    const none = await setup({ at: new Date('2027-04-15T09:00:00Z') }).service.getView(USER);
+    expect([none.active, none.grace, none.next]).toEqual([null, null, null]);
   });
 
   it('no pass this month: no BPXP', async () => {

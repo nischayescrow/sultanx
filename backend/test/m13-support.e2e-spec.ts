@@ -11,7 +11,10 @@
  * - a temporary suspension that ran out is lifted at sign-in;
  * - Customer Support rules 17–19: Users → Block is a suspension case with no
  *   end date and a reason; one open APP-12 ticket at a time; the APP-12
- *   status feed (Sent / Reply + text / Upheld).
+ *   status feed (Sent / Reply + text / Upheld);
+ * - rule 17 (2026-11-18): a ban with no case gets a permanent `other` case at
+ *   sign-in, with the same APP-12 report / one appeal / Reverse; the
+ *   m13NoCaseBans backfill (run on one guest only) makes one case per old ban.
  * Guests are `pc2_m13-*`; their tickets, attachments, suspensions and report
  * cases are removed afterwards.
  *
@@ -26,6 +29,14 @@ import {
   type GuestSession,
 } from './utils/e2e-harness';
 import { InboxMessageType } from '../src/modules/inbox/types/inbox.types';
+
+type Scope = Record<string, unknown>;
+/* eslint-disable @typescript-eslint/no-require-imports */
+const noCaseBans = require('../migrations/20261118120000-m13NoCaseBans.js') as {
+  plan(db: unknown, scope: Scope): Promise<{ counts: Record<string, number> }>;
+  backfill(db: unknown, scope: Scope): Promise<{ made: number; raced: number }>;
+};
+/* eslint-enable @typescript-eslint/no-require-imports */
 
 const DEVICE = { device: 'Pixel 8', os: 'Android 15', app_version: '1.0.0' };
 // A 1×1 PNG.
@@ -690,6 +701,173 @@ describe('M13 Support / suspensions / appeals (e2e)', () => {
         reply: 'The ban stays.',
       });
       expect(login.body.suspension.can_appeal).toBe(false);
+    });
+  });
+
+  describe('a ban with no case is permanent, reason other (rule 17, 2026-11-18)', () => {
+    const BANNED_AT = new Date('2026-09-01T08:00:00Z');
+    let nocase: GuestSession;
+    let caseNo: string;
+    let token: string;
+
+    beforeAll(async () => {
+      nocase = await h.auth('pc2_m13-nocase');
+      // An older admin block: BLOCKED with bannedAt and no suspension row.
+      await h.connection
+        .collection('users')
+        .updateOne(
+          { _id: oid(nocase) },
+          { $set: { accStatus: 0, bannedAt: BANNED_AT } },
+        );
+      await Promise.all([
+        h.redis.del(`userData:${nocase.mongoId}:canonical`),
+        h.redis.delPattern(`userData:${nocase.mongoId}:full:*`),
+        h.redis.delPattern(`userData:${nocase.mongoId}:user:*`),
+      ]);
+    }, 120000);
+
+    it('sign-in gives it its case and the same APP-12 data', async () => {
+      const res = await guestLogin(nocase);
+      expect(res.status).toBe(400);
+      expect(res.body.code).toBe('ACCOUNT_SUSPENDED');
+      expect(res.body.suspension).toMatchObject({
+        reason: 'other',
+        ends_at: null,
+        duration_days: null,
+        can_appeal: true,
+        appeal: null,
+      });
+      expect(res.body.support_status).toEqual({
+        appeal: null,
+        ticket: null,
+        can_report: true,
+      });
+      caseNo = res.body.suspension.case_no as string;
+      expect(caseNo).toMatch(/^SX-BAN-\d+$/);
+      token = res.body.support_token as string;
+      expect(typeof token).toBe('string');
+
+      const rows = await h.connection
+        .collection('suspensions')
+        .find({ userId: oid(nocase) })
+        .toArray();
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({
+        caseNo,
+        reason: 'other',
+        status: 'active',
+        endsAt: null,
+        caseId: null,
+        createdBy: null,
+      });
+      expect(rows[0].startsAt).toEqual(BANNED_AT);
+      const user = await h.connection
+        .collection('users')
+        .findOne({ _id: oid(nocase) });
+      expect(user?.accStatus).toBe(0); // still BLOCKED
+      expect(user?.bannedAt ?? null).toBeNull();
+
+      // The next sign-in finds the same case.
+      const again = await guestLogin(nocase);
+      expect(again.status).toBe(400);
+      expect(again.body.suspension.case_no).toBe(caseNo);
+      expect(
+        await h.connection
+          .collection('suspensions')
+          .countDocuments({ userId: oid(nocase) }),
+      ).toBe(1);
+    });
+
+    it('Report a problem and the one appeal work; Reverse reinstates', async () => {
+      const ticket = await request(h.server)
+        .post('/support/suspension/tickets')
+        .set('x-support-token', token)
+        .send({ description: 'Why was I banned?', device: DEVICE });
+      expect(ticket.status).toBe(200);
+      expect(ticket.body.data.source).toBe('report_suspended');
+
+      const appeal = await request(h.server)
+        .post('/support/suspension/appeal')
+        .set('x-support-token', token)
+        .send({ description: 'Please review my account.', device: DEVICE });
+      expect(appeal.status).toBe(200);
+      expect(appeal.body.data.ticket).toMatchObject({
+        ticket_no: caseNo,
+        source: 'appeal',
+      });
+      const again = await request(h.server)
+        .post('/support/suspension/appeal')
+        .set('x-support-token', token)
+        .send({ description: 'again', device: DEVICE });
+      expect(again.status).toBe(409);
+      expect(again.body.code).toBe('APPEAL_USED');
+
+      const detail = await request(h.server)
+        .get(`/support/admin/appeals/${caseNo}`)
+        .set(as(support));
+      expect(detail.status).toBe(200);
+      expect(detail.body.data).toMatchObject({
+        reason: 'other',
+        linked_case: null,
+        player: { player_id: nocase.playerId },
+      });
+
+      const res = await request(h.server)
+        .post(`/support/admin/appeals/${caseNo}/decision`)
+        .set(as(support))
+        .send({ decision: 'reverse', text: 'Your ban was reversed.' });
+      expect(res.status).toBe(200);
+      const login = await guestLogin(nocase);
+      expect(login.status).toBe(200);
+    });
+
+    it('the backfill migration makes exactly one case per old ban; a re-run makes none', async () => {
+      const old = await h.auth('pc2_m13-backfill');
+      await h.connection
+        .collection('users')
+        .updateOne(
+          { _id: oid(old) },
+          { $set: { accStatus: 0, bannedAt: BANNED_AT } },
+        );
+      // Only this guest: the dev DB's other players are not touched.
+      const scope = { _id: oid(old) };
+      const db = h.connection.db;
+      expect((await noCaseBans.plan(db, scope)).counts.cases_to_make).toBe(1);
+      expect(await noCaseBans.backfill(db, scope)).toEqual({ made: 1, raced: 0 });
+      expect(await noCaseBans.backfill(db, scope)).toEqual({ made: 0, raced: 0 });
+      expect((await noCaseBans.plan(db, scope)).counts.cases_to_make).toBe(0);
+
+      const rows = await h.connection
+        .collection('suspensions')
+        .find({ userId: oid(old) })
+        .toArray();
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({
+        reason: 'other',
+        status: 'active',
+        endsAt: null,
+        createdBy: null,
+        startsAt: BANNED_AT,
+      });
+      expect(rows[0].caseNo).toMatch(/^SX-BAN-\d+$/);
+      const user = await h.connection
+        .collection('users')
+        .findOne({ _id: oid(old) });
+      expect(user?.bannedAt ?? null).toBeNull();
+
+      await Promise.all([
+        h.redis.del(`userData:${old.mongoId}:canonical`),
+        h.redis.delPattern(`userData:${old.mongoId}:full:*`),
+        h.redis.delPattern(`userData:${old.mongoId}:user:*`),
+      ]);
+      const login = await guestLogin(old);
+      expect(login.status).toBe(400);
+      expect(login.body.suspension).toMatchObject({
+        case_no: rows[0].caseNo,
+        reason: 'other',
+        ends_at: null,
+        can_appeal: true,
+      });
     });
   });
 });
