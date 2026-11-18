@@ -76,14 +76,28 @@ function setup(
       },
     ),
     applyPurchase: jest.fn(
-      async (_u: string, p: string, purchase: State['purchases'][0]) => {
+      async (
+        _u: string,
+        p: string,
+        purchase: State['purchases'][0],
+        maxTiersBought: number,
+      ) => {
         const s = row(p);
         if (s.purchases.some((x) => x.key === purchase.key)) return false;
+        if (purchase.kind === 'premium' && s.premium) return false;
+        if (
+          purchase.kind === 'catch_up' &&
+          s.tiersBought > maxTiersBought - purchase.tiers
+        )
+          return false;
         s.purchases.push(purchase);
         if (purchase.kind === 'premium') s.premium = true;
         else s.tiersBought += purchase.tiers;
         return true;
       },
+    ),
+    findPurchase: jest.fn(async (_u: string, p: string, key: string) =>
+      row(p).purchases.some((x) => x.key === key) ? row(p) : null,
     ),
     findForExport: jest.fn(),
     deleteByUserId: jest.fn(),
@@ -349,6 +363,73 @@ describe('BattlePassService', () => {
         }),
       }),
     );
+  });
+
+  it('purchase: nothing recorded inside the transaction rolls the spend back; a same-key replay does not', async () => {
+    const { service, repo, row, analytics } = setup({ rg: 1200 });
+    repo.applyPurchase.mockResolvedValueOnce(false);
+    await expect(
+      service.buyPremium(USER, 'BP1', 'key-00000004'),
+    ).rejects.toMatchObject({ response: { code: 'purchase_conflict' } });
+    expect(row('BP1').premium).toBe(false);
+    expect(analytics.emit).not.toHaveBeenCalled();
+
+    // The same key recorded by a parallel request: no error, one purchase.
+    repo.applyPurchase.mockImplementationOnce(
+      async (_u: string, p: string, purchase: State['purchases'][0]) => {
+        row(p).purchases.push(purchase);
+        row(p).premium = true;
+        return false;
+      },
+    );
+    await expect(
+      service.buyPremium(USER, 'BP1', 'key-00000005'),
+    ).resolves.toBeDefined();
+    expect(row('BP1').purchases).toHaveLength(1);
+  });
+
+  it('purchase: the session reaches the pass write; catch-up never passes tier 50 with BPXP tiers', async () => {
+    const { service, repo, purchase, row } = setup({ rg: 5000 });
+    const session = { id: 's1' };
+    purchase.spend.mockImplementation(
+      async (_req: unknown, apply: (s: unknown) => Promise<void>) => {
+        await apply(session);
+        return { orderId: 'o1', created: true };
+      },
+    );
+    Object.assign(row('BP1'), { bpxp: 1200 });
+    await service.buyCatchUp(USER, 'BP1', '10', 'key-00000006');
+    expect(repo.applyPurchase).toHaveBeenLastCalledWith(
+      USER,
+      'BP1',
+      expect.objectContaining({ kind: 'catch_up', tiers: 10 }),
+      38,
+      session,
+    );
+    expect(row('BP1').tiersBought).toBe(10);
+  });
+
+  it('EV-009: premium_buy carries the tier reached; a catch-up to tier 50 also sends complete', async () => {
+    const { service, row, analytics } = setup({ rg: 5000 });
+    Object.assign(row('BP1'), { bpxp: 1250 });
+    await service.buyPremium(USER, 'BP1', 'key-00000007');
+    expect(analytics.emit).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        params: expect.objectContaining({ action: 'premium_buy', tier: 12 }),
+      }),
+    );
+    await service.buyCatchUp(USER, 'BP1', 'rest', 'key-00000008');
+    const actions = analytics.emit.mock.calls.map(
+      ([e]: [{ params: { action: string; tier: number } }]) => [
+        e.params.action,
+        e.params.tier,
+      ],
+    );
+    expect(actions).toEqual([
+      ['premium_buy', 12],
+      ['catchup_buy', 50],
+      ['complete', 50],
+    ]);
   });
 
   it('grace week: BPXP frozen, purchases at the same prices (grace_buy), claims still open', async () => {

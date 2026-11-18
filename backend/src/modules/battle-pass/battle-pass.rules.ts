@@ -93,6 +93,11 @@ export function tierReached(
   return Math.min(BP_TIERS, Math.floor(bpxp / tierBpxp) + tiersBought);
 }
 
+/** Most catch-up tiers a Captain can hold: never past tier 50 with the BPXP tiers. */
+export function maxTiersBought(bpxp: number, tierBpxp: number): number {
+  return Math.max(0, BP_TIERS - Math.floor(bpxp / tierBpxp));
+}
+
 /**
  * BPXP into the next tier for the YOU pill ("n/100 BPXP"); tier 50 shows
  * 100/100. Bought tiers do not change the BPXP into the tier.
