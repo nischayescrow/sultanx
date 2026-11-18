@@ -2,6 +2,7 @@ import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   IsArray,
+  IsBoolean,
   IsIn,
   IsInt,
   IsNumber,
@@ -126,6 +127,14 @@ export class GarageDecalDto {
   @IsOptional()
   @IsNumber()
   angle?: number;
+
+  /**
+   * Decal System #16 Flip: mirrored left ↔ right in place. Omitted = kept from
+   * the zone when the same design is saved again, else not flipped.
+   */
+  @IsOptional()
+  @IsBoolean()
+  flipped?: boolean;
 }
 
 /**

@@ -37,6 +37,13 @@ export class EquippedDecal {
 
   @Prop({ type: Number, required: false, min: 0.5, max: 1.5 })
   scale?: number;
+
+  /**
+   * Decal System #16 Flip (M16): the decal mirrored left ↔ right in place
+   * (same zone, position and scale). Absent on older placements = not flipped.
+   */
+  @Prop({ type: Boolean, required: false, default: false })
+  flipped?: boolean;
 }
 
 @Schema({ _id: false })

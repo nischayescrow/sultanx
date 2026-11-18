@@ -26,6 +26,13 @@ export class ProfileHistoryQueryDto {
   source?: 'matchmaking' | 'custom';
 }
 
+/** `GET /profile/names/available` query (INV-07 live check, Garage #10): the typed name; rules checked by the service. */
+export class ProfileNameCheckQueryDto {
+  @IsString()
+  @MaxLength(64)
+  username: string;
+}
+
 /** `POST /profile/rename` body: the new Username (the rules are checked by the service). */
 export class ProfileRenameDto {
   @IsString()

@@ -77,6 +77,7 @@ import { CREW_DEFAULTS, crewSchema } from './crew.schema';
 import { CHAT_FILTER_DEFAULTS, chatFilterSchema } from './chat-filter.schema';
 import { HELP_CENTRE_DEFAULTS, helpCentreSchema } from './help-centre.schema';
 import { LEGAL_DEFAULTS, legalSchema } from './legal.schema';
+import { PLATE_TIERS_DEFAULTS, plateTiersSchema } from './plate-tiers.schema';
 
 export interface ConfigKeyDef<S extends z.ZodType = z.ZodType> {
   schema: S;
@@ -350,6 +351,14 @@ export const CONFIG_REGISTRY = {
     reasonRequired: true,
     description:
       'Legal documents: titles, URLs, updated dates and reader sections (SET-15; M13). Texts, URLs and dates from counsel',
+  }),
+  plate_tiers: defineKey({
+    schema: plateTiersSchema,
+    defaults: PLATE_TIERS_DEFAULTS,
+    // Design owns the lists; live ops adds Crown headline numbers and names (Rules #10).
+    editors: [UserRole.DESIGN, UserRole.LIVE_OPS],
+    description:
+      'Plate tag lists: Crown (1–2 digits, code A repeats, headline numbers, names) and Heritage (Hijri years, national days, founding years, dialling codes, 00X); the server works out every plate tag from them (Number Plate Economy #10, #21, #29, Plate Tiers; M16)',
   }),
 } as const;
 

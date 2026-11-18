@@ -29,6 +29,12 @@ import {
   PlayerInventoryByUser,
 } from './types/player-inventory.type';
 import { removeUndefined } from '@/utils/helperFunctions';
+import { RemoteConfigService } from '@/modules/config/config.service';
+import {
+  PLATE_TIERS_DEFAULTS,
+  PlateTiersConfig,
+} from '@/modules/config/keys/plate-tiers.schema';
+import { plateTag } from './plate-tier';
 import { UserService } from '../user/user.service';
 import {
   PlayerAsset,
@@ -260,6 +266,16 @@ export class PlayerInventoryService implements OnModuleInit {
 
     const names = doc.assetName as unknown as Record<string, string>;
     return names[lang] ?? names.en ?? '';
+  }
+
+  /** A plate's display (code + number, English), as the plate tag reads it. */
+  private plateDisplay(
+    doc: MongoEntity<AssetData> | undefined,
+    name: string,
+    assetId: number,
+  ): string {
+    const names = (doc?.assetName ?? {}) as unknown as Record<string, string>;
+    return names.en || name || String(assetId);
   }
 
   /** Reads `metaData.parentAssetId` for car-bound cosmetics. */
@@ -1706,13 +1722,30 @@ export class PlayerInventoryService implements OnModuleInit {
   }
 
   /**
+   * The `plate_tiers` config (Crown + Heritage lists for the plate tag,
+   * Number Plate Economy #29); the GDD defaults when config can't be read.
+   */
+  async plateTierConfig(): Promise<PlateTiersConfig> {
+    try {
+      // Looked up at run time, like the level rewards above.
+      const config = this.moduleRef.get(RemoteConfigService, { strict: false });
+      return await config.get('plate_tiers');
+    } catch (error) {
+      this.logger.warn(`plate_tiers config unavailable: ${String(error)}`);
+      return PLATE_TIERS_DEFAULTS;
+    }
+  }
+
+  /**
    * Every owned item with its source and date (Garage #5 ownership record;
    * M15 GET /inventory/user/items). Pre-M15 rows show source "legacy".
+   * Plates carry their tag (`tier`), worked out by the server.
    */
   async findOwnedItems(userId: string): Promise<{ data: OwnedItemsRes }> {
-    const [doc, lang] = await Promise.all([
+    const [doc, lang, plateTiers] = await Promise.all([
       this.findByUserIdMongoDoc(userId),
       this.gameSettingService.getUserLang(userId),
+      this.plateTierConfig(),
     ]);
     const stickerCodes = doc.stickerCodes ?? [];
     const stickerRefs = stickerCodes
@@ -1739,11 +1772,12 @@ export class PlayerInventoryService implements OnModuleInit {
             ? equipped === asset.assetId
             : equipped !== null &&
               Object.values(equipped).includes(asset.assetId);
+        const name = this.catalogName(catalog, field.type, asset.assetId, lang);
         items.push({
           itemCode: found?.metaData?.itemCode ?? null,
           assetType: field.type,
           assetId: asset.assetId,
-          name: this.catalogName(catalog, field.type, asset.assetId, lang),
+          name,
           rarity: found?.rarity ?? null,
           source: asset.source ?? 'legacy',
           acquiredAt: asset.acquiredAt ?? null,
@@ -1758,6 +1792,11 @@ export class PlayerInventoryService implements OnModuleInit {
                   ? { countryFrom: asset.countryFrom ?? null }
                   : {}),
                 defaultPlate: asset.assetId === DEFAULT_PLATE_ASSET_ID,
+                tier: plateTag(
+                  this.plateDisplay(found, name, asset.assetId),
+                  plateTiers,
+                  { isDefault: asset.assetId === DEFAULT_PLATE_ASSET_ID },
+                ),
               }
             : {}),
         });

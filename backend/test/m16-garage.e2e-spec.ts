@@ -45,6 +45,7 @@ type Slots = {
     x: number;
     y: number;
     scale: number;
+    flipped: boolean;
   }[];
 };
 type Car = Slots & {
@@ -56,6 +57,7 @@ type Car = Slots & {
     isDefault: boolean;
     display: string;
     country: string | null;
+    tier: string | null;
   };
   kit: Slots;
 };
@@ -277,6 +279,35 @@ describe('M16 garage + loadout (e2e)', () => {
     expect(car(l, id('CAR-002')).plate.country).toBe('KSA');
   });
 
+  it('plate tag (Number Plate #29): worked out by the server from plate_tiers, the same on both reads', async () => {
+    const l = await loadout(cap);
+    const res = await call(cap, 'get', '/inventory/user/items');
+    expect(res.status).toBe(200);
+    const plates = (
+      res.body.data.items as {
+        assetType: string;
+        assetId: number;
+        tier?: string | null;
+      }[]
+    ).filter((i) => i.assetType === 'number_plate_number');
+    expect(plates.find((p) => p.assetId === 4235)?.tier).toBe('Default');
+    expect(car(l, id('CAR-001')).plate.tier).toBe('Default');
+    const bought = plates.find((p) => p.assetId === BOUGHT_PLATE);
+    const shown = car(l, id('CAR-002')).plate;
+    expect(shown.assetId).toBe(BOUGHT_PLATE);
+    expect(shown.tier).toBe(bought?.tier);
+    expect([
+      'Crown',
+      'Edition',
+      'Prestige',
+      'Heritage',
+      'Short',
+      'Pattern',
+      'Classic',
+      'Standard',
+    ]).toContain(shown.tier);
+  });
+
   it('stickers: 5 slots in order, reorder / remove, a 6th refused', async () => {
     let res = await call(cap, 'put', '/inventory/user/stickers', {
       slots: ['STK-S07', 'STK-S01', 'STK-S03'],
@@ -331,6 +362,46 @@ describe('M16 garage + loadout (e2e)', () => {
         scale: 1.4,
       }),
     ]);
+    expect(car(res.body.data, b).decals[0].flipped).toBe(false);
+
+    // Flip (Decal System #16): mirrored in place, saved per zone; the read-back
+    // keeps it; flipping again undoes it; position and scale don't move.
+    res = await call(cap, 'put', '/inventory/user/decal', {
+      carSkinAssetId: b,
+      zone: 'sideL',
+      decalAssetId: id('DEC-002'),
+      x: 0.2,
+      y: 0.75,
+      scale: 1.4,
+      flipped: true,
+    });
+    expect(res.status).toBe(200);
+    expect(car(res.body.data, b).decals[0]).toMatchObject({
+      flipped: true,
+      x: 0.2,
+      y: 0.75,
+      scale: 1.4,
+    });
+    const reread = await call(cap, 'get', '/inventory/user/loadout');
+    expect(car(reread.body.data, b).decals[0].flipped).toBe(true);
+    res = await call(cap, 'put', '/inventory/user/decal', {
+      carSkinAssetId: b,
+      zone: 'sideL',
+      decalAssetId: id('DEC-002'),
+      x: 0.2,
+      y: 0.75,
+      scale: 1.4,
+      flipped: false,
+    });
+    expect(car(res.body.data, b).decals[0].flipped).toBe(false);
+    const notBool = await call(cap, 'put', '/inventory/user/decal', {
+      carSkinAssetId: b,
+      zone: 'sideL',
+      decalAssetId: id('DEC-002'),
+      flipped: 'yes',
+    });
+    expect(notBool.status).toBe(400);
+
     // Same design in another zone is fine; the other car is untouched.
     res = await call(cap, 'put', '/inventory/user/decal', {
       carSkinAssetId: b,

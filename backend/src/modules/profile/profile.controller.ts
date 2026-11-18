@@ -14,6 +14,7 @@ import type { FastifyRequest } from 'fastify';
 import { ProfileService } from './profile.service';
 import {
   ProfileHistoryQueryDto,
+  ProfileNameCheckQueryDto,
   ProfileRenameDto,
   ProfileStatsQueryDto,
 } from './dto/profile.dto';
@@ -45,6 +46,20 @@ export class ProfileController {
   names(@Req() req: FastifyRequest) {
     if (!req.user) throw new UnauthorizedException();
     return this.profiles.myNames(req.user);
+  }
+
+  /**
+   * INV-07 live check while typing (Garage #10): would this name pass Rename now?
+   * Read only, no card used; the same rules and order as `POST /profile/rename`.
+   */
+  @Get('names/available')
+  @HttpCode(HttpStatus.OK)
+  nameAvailable(
+    @Req() req: FastifyRequest,
+    @Query() query: ProfileNameCheckQueryDto,
+  ) {
+    if (!req.user) throw new UnauthorizedException();
+    return this.profiles.nameAvailability(req.user, query.username);
   }
 
   /** INV-07: make a saved name active again, free once every 7 days. */
