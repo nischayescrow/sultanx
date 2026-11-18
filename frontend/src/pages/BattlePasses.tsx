@@ -4,7 +4,7 @@ import Button from "@mui/material/Button";
 import Chip from "@mui/material/Chip";
 import Paper from "@mui/material/Paper";
 import PassDraftBar from "../features/battle-pass/components/PassDraftBar";
-import { monthLabel, passStatus, seasonOf } from "../features/battle-pass/battle-pass.logic";
+import { changedPassIds, monthLabel, passStatus, seasonOf } from "../features/battle-pass/battle-pass.logic";
 import type { PassStatus } from "../features/battle-pass/battle-pass.type";
 import { useBattlePassData } from "../features/battle-pass/useBattlePassData";
 
@@ -29,11 +29,21 @@ const APPROVERS: [string, string][] = [
  * is a draft until it is approved (Rules #24) and made live.
  */
 const BattlePasses = () => {
-  const { loaded, detail, active, draft, working, seasons, canEdit, canApprove, reload } = useBattlePassData();
+  const { loaded, detail, active, draft, working, seasons, canEdit, canApprove, serverNow, reload } =
+    useBattlePassData();
   const liveIds = useMemo(() => new Set(active?.passes.map((p) => p.id) ?? []), [active]);
+  // Passes the saved draft adds or changes, while that draft still needs approval and has none.
+  const waiting = useMemo(
+    () =>
+      draft && !!draft.row.approvalRequired && !draft.row.approvedAt
+        ? new Set(changedPassIds(draft.payload, active))
+        : new Set<string>(),
+    [draft, active],
+  );
 
   if (!loaded || !working || !detail) return <p className="p-6">Loading…</p>;
 
+  const now = serverNow();
   const rows = [...working.passes].sort((a, b) => a.month.localeCompare(b.month));
 
   return (
@@ -78,7 +88,7 @@ const BattlePasses = () => {
           </thead>
           <tbody>
             {rows.map((pass) => {
-              const status = passStatus(pass, liveIds, working.grace_days);
+              const status = passStatus(pass, liveIds, working.grace_days, now);
               const season = seasonOf(pass.month, seasons);
               return (
                 <tr key={pass.id} className="border-t border-slate-100 align-middle">
@@ -92,6 +102,9 @@ const BattlePasses = () => {
                   <td className="py-2 pr-4">{pass.theme}</td>
                   <td className="py-2 pr-4">
                     <Chip size="small" label={status.label} color={STATUS_COLOR[status.status]} />
+                    {waiting.has(pass.id) && (
+                      <Chip size="small" color="warning" variant="outlined" label="Waiting for approval" sx={{ ml: 1 }} />
+                    )}
                   </td>
                   <td className="py-2 pr-4 whitespace-nowrap">{pass.prices.premium_rg.toLocaleString("en-US")} RG</td>
                   <td className="py-2 text-right">

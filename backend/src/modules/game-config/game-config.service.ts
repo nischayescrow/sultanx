@@ -200,6 +200,11 @@ export class GameConfigService {
     );
   }
 
+  /** The admin server's current time as ISO. */
+  now(): string {
+    return new Date().toISOString();
+  }
+
   /** Start of the next season (game `/config/client`), for the Prosperity editor. */
   async prosperityNextStart(): Promise<string | null> {
     const res = await this.game.get<{ data: GameClientConfig }>(

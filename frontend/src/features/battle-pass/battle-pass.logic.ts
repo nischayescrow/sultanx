@@ -21,6 +21,15 @@ const RIYADH_MS = 3 * 3_600_000;
 export const riyadhMonth = (at: Date = new Date()) =>
   new Date(at.getTime() + RIYADH_MS).toISOString().slice(0, 7);
 
+/** Server minus browser clock (ms), from the admin `now` reply; the midpoint of the request is used. */
+export const clockOffset = (serverIso: string, sentAt: number, receivedAt: number) => {
+  const server = Date.parse(serverIso);
+  return Number.isNaN(server) ? 0 : server - (sentAt + receivedAt) / 2;
+};
+
+/** The admin server's current time, given the offset (server - browser). */
+export const serverTime = (offsetMs: number, browserMs: number = Date.now()) => new Date(browserMs + offsetMs);
+
 /** First instant after the pass month (1st 00:00 Riyadh of the next month). */
 const monthEnd = (month: string) => {
   const [y, m] = month.split("-").map(Number);
@@ -89,14 +98,34 @@ export const seasonOf = (
 
 export const blankText = (): LocalizedText => ({ en: "", ar: null });
 
-/** A new pass: prices and chapter shape from the latest pass, tiers empty (Bilkesh picks the items). */
-export const blankPass = (cfg: BattlePassesConfig): BpPass => {
+const addMonth = (month: string) => {
+  const [y, m] = month.split("-").map(Number);
+  return new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 7);
+};
+
+/**
+ * The next calendar month after the latest pass month that no pass uses
+ * (`YYYY-MM`); the current Riyadh month (or the next free one) when there are no passes.
+ */
+export const nextFreeMonth = (passes: readonly { month: string }[], at: Date = new Date()) => {
+  const used = new Set(passes.map((p) => p.month));
+  const latest = passes.map((p) => p.month).filter((m) => MONTH.test(m)).sort().at(-1);
+  let month = latest ? addMonth(latest) : riyadhMonth(at);
+  while (used.has(month)) month = addMonth(month);
+  return month;
+};
+
+/**
+ * A new pass: prices and chapter shape (names, tier ranges) from the latest
+ * pass, tiers empty (Bilkesh picks the items), the next free month, real rewards.
+ */
+export const blankPass = (cfg: BattlePassesConfig, at: Date = new Date()): BpPass => {
   const last = [...cfg.passes].sort((a, b) => a.month.localeCompare(b.month)).at(-1);
   return {
     id: "",
     name: blankText(),
     theme: "",
-    month: "",
+    month: nextFreeMonth(cfg.passes, at),
     mission_board: "",
     test_rewards: false,
     chapters: (last?.chapters ?? []).map((c) => ({ ...c, name: { ...c.name } })),
@@ -166,7 +195,10 @@ export const validatePass = (
   return out;
 };
 
-export type Check = { tone: "ok" | "warn" | "info"; text: string };
+/** GDD Battle Pass rules that block Send for approval on a real pass (14 reuse, 18 blanks, 20 shape, 22 mix). */
+export type BpRule = 14 | 18 | 20 | 22;
+
+export type Check = { tone: "ok" | "warn" | "info"; text: string; rule?: BpRule };
 
 const NEVER_TYPES = new Set([
   "currency",
@@ -186,7 +218,8 @@ export const passChecks = (
   catalog: ReadonlyMap<string, CatalogItem>,
 ): Check[] => {
   const checks: Check[] = [];
-  const add = (ok: boolean, text: string) => checks.push({ tone: ok ? "ok" : "warn", text });
+  const add = (ok: boolean, text: string, rule?: BpRule) =>
+    checks.push({ tone: ok ? "ok" : "warn", text: rule ? `Rule ${rule}: ${text}` : text, rule });
   const slots = pass.tiers.flatMap((t) =>
     (["free", "premium"] as const).flatMap((track) => {
       const code = t[track];
@@ -203,8 +236,12 @@ export const passChecks = (
   const premium = pass.tiers.filter((t) => !!t.premium).length;
   add(premium === BP_TIERS, `Premium filled on ${premium} of ${BP_TIERS} tiers`);
   const free = pass.tiers.filter((t) => !!t.free).length;
-  add(BP_TIERS - free === 18, `Free ${free} filled, ${BP_TIERS - free} blank (no fillers; the GDD keeps 18 blank)`);
-  add(pass.tiers[25]?.free === "RNC-001", "Rename Card RNC-001 on free tier 26");
+  add(
+    BP_TIERS - free === 18,
+    `Free ${free} filled, ${BP_TIERS - free} blank (no fillers; the GDD keeps 18 blank)`,
+    18,
+  );
+  add(pass.tiers[25]?.free === "RNC-001", "Rename Card RNC-001 on free tier 26", 22);
 
   const chr = slots.filter((s) => prefix(s) === "CHR");
   add(
@@ -225,22 +262,28 @@ export const passChecks = (
     `Rims: ${rims.length} standalone (${
       rims.map((s) => `T${s.tier} ${rarityOf(s.item) || "?"}`).join(", ") || "none"
     }; GDD T21 Rare, T36 Epic) · Drift Trails ${trails} (max 4)`,
+    22,
   );
   const carsFree = slots.filter((s) => prefix(s) === "CAR" && s.track === "free").length;
   const carsPrem = slots.filter((s) => prefix(s) === "CAR" && s.track === "premium").length;
   add(carsFree <= 1 && carsPrem <= 1, `Cars: ${carsFree} free + ${carsPrem} premium (max 2)`);
   const never = slots.filter(
-    (s) => (s.item?.assetType && NEVER_TYPES.has(s.item.assetType)) || ["EMO", "STP", "CMP"].includes(prefix(s)),
+    (s) =>
+      (s.item?.assetType && NEVER_TYPES.has(s.item.assetType)) ||
+      s.item?.source === "rank" ||
+      ["EMO", "STP", "CMP"].includes(prefix(s)),
   );
   add(
     never.length === 0,
     never.length
       ? `Not allowed in a pass (RC, XP, Companions, Emotes, Stamps, plate numbers): ${never.map((s) => s.code).join(", ")}`
       : "No RC, Companions, Emotes, Stamps, plate numbers or Rank Badges",
+    22,
   );
 
   const loose = slots.filter((s) => s.item && s.item.source !== "bp" && s.code !== "RNC-001");
-  const others = pass.test_rewards ? [] : cfg.passes.filter((p) => p.id !== pass.id && !p.test_rewards);
+  // Another pass that holds the item counts unless that pass is a test pass; RNC-001 is always exempt.
+  const others = cfg.passes.filter((p) => p.id !== pass.id && !p.test_rewards);
   const reused = new Map<string, string>();
   for (const o of others) {
     for (const t of o.tiers) {
@@ -255,9 +298,11 @@ export const passChecks = (
       ? `Items in the store or another pass: ${[
           ...loose.map((s) => s.code),
           ...[...reused].map(([c, id]) => `${c} (${id})`),
-        ].join(", ")}`
+        ].join(", ")} (items never return after the grace week)`
       : "No item in the store or another pass",
+    14,
   );
+  addShapeChecks(slots, add);
   const sameMonth = cfg.passes.filter((p) => p.id !== pass.id && p.month === pass.month);
   add(
     sameMonth.length === 0 && MONTH.test(pass.month),
@@ -291,6 +336,85 @@ export const passChecks = (
   }
   return checks;
 };
+
+/** Rule 20 premium milestones: tier, category (and rarity where the GDD names one). */
+const MILESTONES: { tier: number; category: string; rarity?: string; label: string }[] = [
+  { tier: 1, category: "car", rarity: "legendary", label: "Legendary car" },
+  { tier: 10, category: "title", label: "Title" },
+  { tier: 20, category: "exhaust", label: "Exhaust" },
+  { tier: 30, category: "horn", label: "Horn" },
+  { tier: 40, category: "engine", label: "Engine" },
+  { tier: 50, category: "trail", rarity: "royal", label: "Royal trail" },
+];
+const PREFIX_CATEGORY: Record<string, string> = {
+  CAR: "car",
+  TTL: "title",
+  TRL: "trail",
+  RIM: "rims",
+  EXH: "exhaust",
+  HRN: "horn",
+  ENG: "engine",
+};
+
+/** Item category for the tier-shape rule: the kit slot when the catalog has one, else the id prefix. */
+const categoryOf = (code: string, item: CatalogItem | undefined) =>
+  item?.kitSlot ?? PREFIX_CATEGORY[code.slice(0, 3)] ?? code.slice(0, 3);
+
+type Slot = { tier: number; track: "free" | "premium"; code: string; item: CatalogItem | undefined };
+
+/**
+ * Rule 20: premium milestones (blocks Send), and no category twice in a tier or
+ * within 2 tiers on one track. The spacing line warns only: the GDD's own BP1/BP2
+ * have decals at T6 free + T6/T8/T9 premium (open question to Ashish).
+ */
+const addShapeChecks = (slots: Slot[], add: (ok: boolean, text: string, rule?: BpRule) => void) => {
+  const miss = MILESTONES.filter((m) => {
+    const s = slots.find((x) => x.tier === m.tier && x.track === "premium");
+    return !s || categoryOf(s.code, s.item) !== m.category || (!!m.rarity && rarityOf(s.item) !== m.rarity);
+  }).map((m) => `T${m.tier} ${m.label}`);
+  add(
+    miss.length === 0,
+    miss.length
+      ? `Premium milestones missing: ${miss.join(", ")}`
+      : "Premium milestones: T1 Legendary car, T10 Title, T20 Exhaust, T30 Horn, T40 Engine, T50 Royal trail",
+    20,
+  );
+  const clash: string[] = [];
+  const cat = slots.map((s) => ({ ...s, cat: categoryOf(s.code, s.item) }));
+  cat.forEach((a, i) =>
+    cat.slice(i + 1).forEach((b) => {
+      if (a.cat !== b.cat) return;
+      const sameTier = a.tier === b.tier;
+      const near = a.track === b.track && Math.abs(a.tier - b.tier) <= 2;
+      if (sameTier || near) clash.push(`${a.cat} T${a.tier} ${a.track} / T${b.tier} ${b.track}`);
+    }),
+  );
+  add(
+    clash.length === 0,
+    clash.length
+      ? `Same category twice in a tier or within 2 tiers on a track: ${clash.slice(0, 6).join("; ")}${
+          clash.length > 6 ? ` and ${clash.length - 6} more` : ""
+        }`
+      : "No category twice in a tier or within 2 tiers on a track",
+  );
+};
+
+/**
+ * Checks that block Send for approval: a failed Rule 14 / 18 / 20 / 22 check
+ * on a real pass. A test pass is never blocked (warnings only), and Save
+ * draft is never blocked by these.
+ */
+export const sendBlockers = (pass: BpPass, checks: readonly Check[]): Check[] =>
+  pass.test_rewards ? [] : checks.filter((c) => c.tone === "warn" && c.rule !== undefined);
+
+/** Ids of passes the draft adds or changes against the live config: where the approval badge goes. */
+export const changedPassIds = (draft: BattlePassesConfig, live: BattlePassesConfig | null): string[] =>
+  draft.passes
+    .filter((p) => {
+      const before = live?.passes.find((l) => l.id === p.id);
+      return !before || JSON.stringify(before) !== JSON.stringify(p);
+    })
+    .map((p) => p.id);
 
 export const RARITY_COLOR: Record<string, string> = {
   common: "#64748b",

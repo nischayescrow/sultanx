@@ -53,6 +53,13 @@ export class GameConfigController {
     return this.gameConfig.catalogItems(callOf(req));
   }
 
+  /** The admin server's clock (ISO), so pages compute pass status on server time, not the browser's. */
+  @Get('now')
+  @HttpCode(HttpStatus.OK)
+  now() {
+    return { data: this.gameConfig.now() };
+  }
+
   /** ADM-08/09: maintenance state and version policy. */
   @Get('app-status')
   @HttpCode(HttpStatus.OK)

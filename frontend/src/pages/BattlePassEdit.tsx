@@ -26,6 +26,7 @@ import {
   RARITY_COLOR,
   rarityLabel,
   seasonOf,
+  sendBlockers,
   tierChanges,
   validatePass,
   withPass,
@@ -92,7 +93,7 @@ const ItemCell = ({
 
 const PassEditor = ({ data, initial, isNew }: { data: Data; initial: BpPass; isNew: boolean }) => {
   const navigate = useNavigate();
-  const { working, active, seasons, catalog, canEdit, canApprove } = data;
+  const { working, active, seasons, catalog, canEdit, canApprove, serverNow } = data;
   const cfg = working!;
   const [pass, setPass] = useState<BpPass>(() => structuredClone(initial));
   const [chapter, setChapter] = useState(0);
@@ -120,10 +121,11 @@ const PassEditor = ({ data, initial, isNew }: { data: Data; initial: BpPass; isN
     () => diffPayloads({ ...livePass, tiers: undefined }, { ...pass, tiers: undefined }),
     [livePass, pass],
   );
-  const needsApproval = active ? approvalPreview(nextCfg, active) : null;
+  const blockers = useMemo(() => sendBlockers(pass, checks), [pass, checks]);
+  const needsApproval = active ? approvalPreview(nextCfg, active, serverNow()) : null;
   const tabs = chapterTabs(pass);
   const season = seasonOf(pass.month, seasons);
-  const status = passStatus(pass, liveIds, cfg.grace_days);
+  const status = passStatus(pass, liveIds, cfg.grace_days, serverNow());
   const freeCount = pass.tiers.filter((t) => !!t.free).length;
   const premiumCount = pass.tiers.filter((t) => !!t.premium).length;
   const themes = [...new Set(cfg.passes.map((p) => p.theme))];
@@ -179,7 +181,11 @@ const PassEditor = ({ data, initial, isNew }: { data: Data; initial: BpPass; isN
           <Button variant="outlined" disabled={off || !changed || problems.length > 0} onClick={() => void save(false)}>
             Save draft
           </Button>
-          <Button variant="contained" disabled={off || !changed || problems.length > 0} onClick={() => void save(true)}>
+          <Button
+            variant="contained"
+            disabled={off || !changed || problems.length > 0 || blockers.length > 0}
+            onClick={() => void save(true)}
+          >
             Send for approval
           </Button>
         </div>
@@ -193,6 +199,17 @@ const PassEditor = ({ data, initial, isNew }: { data: Data; initial: BpPass; isN
           canApprove={canApprove}
           onDone={() => void data.reload()}
         />
+      )}
+      {blockers.length > 0 && (
+        <Alert severity="warning">
+          <p className="font-semibold">Send for approval is blocked until these GDD checks pass:</p>
+          <ul className="list-disc pl-5">
+            {blockers.map((b) => (
+              <li key={b.text}>{b.text}</li>
+            ))}
+          </ul>
+          <p>Save draft still works; mark the pass as a test pass to send it with warnings only.</p>
+        </Alert>
       )}
       {!data.catalogLoaded && (
         <Alert severity="warning">
@@ -580,7 +597,11 @@ const PassEditor = ({ data, initial, isNew }: { data: Data; initial: BpPass; isN
             <Kv label="Art">Smit</Kv>
             <Kv label="Review">Ashish</Kv>
             <div className="flex gap-2 pt-1">
-              <Button variant="contained" disabled={off || !changed || problems.length > 0} onClick={() => void save(true)}>
+              <Button
+                variant="contained"
+                disabled={off || !changed || problems.length > 0 || blockers.length > 0}
+                onClick={() => void save(true)}
+              >
                 Send for approval
               </Button>
               <Button component={Link} to="/battle-passes" variant="outlined">
@@ -608,7 +629,7 @@ const BattlePassEdit = () => {
   if (!data.loaded || !data.working) return <p className="p-6">Loading…</p>;
 
   const found = data.working.passes.find((p) => p.id === (id ?? data.working!.passes[0]?.id));
-  const initial = isNew ? blankPass(data.working) : found;
+  const initial = isNew ? blankPass(data.working, data.serverNow()) : found;
   if (!initial) return <p className="p-6">No pass {id}.</p>;
 
   // A new draft version or another pass starts a fresh editor.

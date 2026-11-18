@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSelector } from "react-redux";
 import toast from "react-hot-toast";
 import type { RootState } from "../../store/store";
@@ -14,7 +14,8 @@ import type {
   ConfigVersionRow,
   SeasonCalendarConfig,
 } from "../game-config/game-config.type";
-import { fetchCatalogItems } from "./services/battle-pass.service";
+import { fetchCatalogItems, fetchServerNow } from "./services/battle-pass.service";
+import { clockOffset, serverTime } from "./battle-pass.logic";
 import type { BattlePassesConfig, CatalogItem } from "./battle-pass.type";
 
 export const BATTLE_PASSES_KEY = "battle_passes";
@@ -31,6 +32,8 @@ export function useBattlePassData() {
   const [seasons, setSeasons] = useState<SeasonCalendarConfig["seasons"]>([]);
   const [catalog, setCatalog] = useState<CatalogItem[]>([]);
   const [loaded, setLoaded] = useState(false);
+  /** Server minus browser clock (ms); 0 until the admin server's time is fetched (or if that fails). */
+  const [offset, setOffset] = useState(0);
 
   const load = async () => {
     try {
@@ -63,12 +66,26 @@ export function useBattlePassData() {
     }
   };
 
+  const loadClock = async () => {
+    try {
+      const sent = Date.now();
+      const res = await fetchServerNow();
+      setOffset(clockOffset(res.data.data, sent, Date.now()));
+    } catch {
+      setOffset(0);
+    }
+  };
+
   useEffect(() => {
     // Fetches from the game API; state is set after the awaits, not in the effect body.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void load();
     void loadExtras();
+    void loadClock();
   }, []);
+
+  /** The admin server's current time (fetched once, kept as an offset from the browser clock). */
+  const serverNow = useCallback(() => serverTime(offset), [offset]);
 
   const roleKey = STAFF_ROLE_KEYS[role ?? -1];
   const canEdit = !!detail && !detail.readOnly && !!roleKey && detail.editors.includes(roleKey);
@@ -87,6 +104,7 @@ export function useBattlePassData() {
     catalogLoaded: catalog.length > 0,
     canEdit,
     canApprove,
+    serverNow,
     reload: load,
   };
 }
