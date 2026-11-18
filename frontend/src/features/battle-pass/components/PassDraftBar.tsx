@@ -1,0 +1,107 @@
+import { useState } from "react";
+import Alert from "@mui/material/Alert";
+import Button from "@mui/material/Button";
+import toast from "react-hot-toast";
+import ReasonDialog, { type ReasonExtras } from "../../../components/ui/ReasonDialog";
+import { apiError } from "../../push-notification/push-notification.type";
+import { httpStatus } from "../../game-config/datetime";
+import {
+  activateGameConfigVersion,
+  approveGameConfigVersion,
+} from "../../game-config/services/game-config.service";
+import type { ConfigVersionRow } from "../../game-config/game-config.type";
+import { BATTLE_PASSES_KEY } from "../useBattlePassData";
+
+type Pending = { kind: "approve" | "activate"; row: ConfigVersionRow } | null;
+
+/**
+ * The saved-but-not-live draft of the pass config: LEAD or Admin approves it
+ * (Battle Pass S1 Rules #24: prices and any change to a live pass), then Live
+ * Ops makes it live. Same calls as the config editors (approve, activate).
+ */
+const PassDraftBar = ({
+  draft,
+  canEdit,
+  canApprove,
+  onDone,
+}: {
+  draft: ConfigVersionRow;
+  canEdit: boolean;
+  canApprove: boolean;
+  onDone: () => void;
+}) => {
+  const [pending, setPending] = useState<Pending>(null);
+  const [busy, setBusy] = useState(false);
+  const needsApproval = !!draft.approvalRequired && !draft.approvedAt;
+
+  const confirm = async (reason: string, extras: ReasonExtras) => {
+    if (!pending) return;
+    setBusy(true);
+    try {
+      const res =
+        pending.kind === "approve"
+          ? await approveGameConfigVersion(BATTLE_PASSES_KEY, pending.row.version, reason, extras.password ?? "")
+          : await activateGameConfigVersion(BATTLE_PASSES_KEY, pending.row.version, reason);
+      toast.success(res.data.message);
+      setPending(null);
+      onDone();
+    } catch (error) {
+      if (httpStatus(error) !== 401) toast.error(apiError(error));
+      setPending(null);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      {needsApproval ? (
+        <Alert
+          severity="warning"
+          action={
+            canApprove ? (
+              <Button color="inherit" size="small" onClick={() => setPending({ kind: "approve", row: draft })}>
+                Approve v{draft.version}
+              </Button>
+            ) : undefined
+          }
+        >
+          Draft v{draft.version} is waiting for Bilkesh / LEAD approval before it can go live ({draft.approvalRequired}).
+        </Alert>
+      ) : (
+        <Alert
+          severity="info"
+          action={
+            canEdit ? (
+              <Button color="inherit" size="small" onClick={() => setPending({ kind: "activate", row: draft })}>
+                Make v{draft.version} live
+              </Button>
+            ) : undefined
+          }
+        >
+          Draft v{draft.version} is saved but not live
+          {draft.approvedBy ? ` (approved by ${draft.approvedBy})` : ""}.
+        </Alert>
+      )}
+      <ReasonDialog
+        open={!!pending}
+        busy={busy}
+        title={pending?.kind === "approve" ? `Approve v${pending.row.version}` : `Make v${pending?.row.version ?? ""} live`}
+        confirmLabel={pending?.kind === "approve" ? "Approve" : "Make live"}
+        askPassword={pending?.kind === "approve"}
+        onClose={() => setPending(null)}
+        onConfirm={(reason, extras) => void confirm(reason, extras)}
+      >
+        {pending?.kind === "approve" ? (
+          <p className="text-sm">Sign-off for: {pending.row.approvalRequired}. Live Ops can then make it live.</p>
+        ) : (
+          <p className="text-sm">
+            Players get it on the next config fetch. Rewards already claimed stay owned.
+          </p>
+        )}
+      </ReasonDialog>
+    </>
+  );
+};
+
+export default PassDraftBar;

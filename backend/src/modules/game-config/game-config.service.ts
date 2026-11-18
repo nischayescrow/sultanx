@@ -7,6 +7,7 @@ import type {
   AchievementStats,
   DailyRewardWeekRow,
   GameClientConfig,
+  CatalogItemView,
 } from './types/game-config.types';
 
 const HISTORY_LIMIT = 50;
@@ -146,6 +147,17 @@ export class GameConfigService {
   }
 
   /**
+   * ADM-40: DriftGame's item master (`GET /catalog`, read only, hidden items
+   * included) so the pass editor can show names and rarity and check tiers.
+   */
+  catalogItems(call: StaffCall) {
+    return this.game.get<{ data: CatalogItemView[] }>(
+      '/catalog?includeHidden=true',
+      call.authorization,
+    );
+  }
+
+  /**
    * ADM-08/09: DriftGame's maintenance and version routes (MV-R14). They
    * keep the window ids and push `maintenance:status` / `config:changed` to
    * players; the body goes through as is and DriftGame validates it.
@@ -186,6 +198,11 @@ export class GameConfigService {
       '/reward-grant/admin/achievement-stats',
       call.authorization,
     );
+  }
+
+  /** The admin server's current time as ISO. */
+  now(): string {
+    return new Date().toISOString();
   }
 
   /** Start of the next season (game `/config/client`), for the Prosperity editor. */

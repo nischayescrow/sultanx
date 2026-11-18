@@ -37,6 +37,8 @@ import SupportTickets from "../pages/SupportTickets";
 import Economy from "../pages/Economy";
 import Achievements from "../pages/Achievements";
 import MissionBoards from "../pages/MissionBoards";
+import BattlePasses from "../pages/BattlePasses";
+import BattlePassEdit from "../pages/BattlePassEdit";
 import LevelRewards from "../pages/LevelRewards";
 import Staff from "../pages/Staff";
 import NotifCampaign from "../pages/notif/NotifCampaign";
@@ -234,6 +236,8 @@ const AppRouter = createBrowserRouter([
       dashboardRoute("/support-tickets", <SupportTickets />),
       dashboardRoute("/economy", <Economy />),
       dashboardRoute("/achievements", <Achievements />),
+      dashboardRoute("/battle-passes", <BattlePasses />),
+      dashboardRoute("/battle-passes/edit", <BattlePassEdit />),
       dashboardRoute("/mission-boards", <MissionBoards />),
       dashboardRoute("/level-rewards", <LevelRewards />),
       dashboardRoute("/staff", <Staff />),

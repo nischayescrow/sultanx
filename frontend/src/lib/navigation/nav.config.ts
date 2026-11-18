@@ -33,6 +33,7 @@ import {
   MdOutlineSend,
   MdOutlineSpeed,
   MdOutlineWarningAmber,
+  MdOutlineWorkspacePremium,
   MdTune,
   MdOutlineCampaign,
   MdOutlineFlag,
@@ -87,6 +88,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { to: "/lobby-popups", label: "Lobby popups", icon: MdOutlineCampaign, area: "liveops" },
       { to: "/maintenance-version", label: "Maintenance & Version", icon: MdOutlineBuild, area: "liveops" },
       { to: "/prosperity", label: "Prosperity Index", icon: MdOutlineTrendingUp, area: "liveops" },
+      { to: "/battle-passes", label: "Battle Passes", icon: MdOutlineWorkspacePremium, area: "liveops" },
       { to: "/mission-boards", label: "Mission boards", icon: MdOutlineAssignment, area: "progression" },
       { to: "/gamemodes", label: "Game Modes", icon: IoGameController, area: "liveops" },
       { to: "/feedback-question", label: "Feedback Questions", icon: MdOutlineQuiz, area: "liveops" },
@@ -195,7 +197,12 @@ export const NAV_GROUPS: NavGroup[] = [
 
 export const NAV_ITEMS: NavItem[] = NAV_GROUPS.flatMap((group) => group.items);
 
-const canOpenItem = (role: number | null | undefined, item: NavItem) =>
+/** Pages opened from another page, not from the menu (same access rule, no menu entry). */
+export const SUB_PAGES: Pick<NavItem, "to" | "area" | "roles">[] = [
+  { to: "/battle-passes/edit", area: "liveops" },
+];
+
+const canOpenItem = (role: number | null | undefined, item: Pick<NavItem, "area" | "roles">) =>
   canAccess(role, item.area) &&
   (!item.roles || role === StaffRole.ADMIN || item.roles.includes(role ?? -1));
 
@@ -207,7 +214,7 @@ export const navForRole = (role: number | null | undefined): NavGroup[] =>
   })).filter((group) => group.items.length > 0);
 
 export const canOpenPath = (role: number | null | undefined, path: string) => {
-  const item = NAV_ITEMS.find((entry) => entry.to === path);
+  const item = [...NAV_ITEMS, ...SUB_PAGES].find((entry) => entry.to === path);
   return !item || canOpenItem(role, item);
 };
 

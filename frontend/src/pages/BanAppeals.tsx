@@ -15,7 +15,7 @@ import {
   apiError,
   formatPushDate,
 } from "../features/push-notification/push-notification.type";
-import { caseLabel, REASON_LABELS } from "../features/report/report.type";
+import { caseLabel } from "../features/report/report.type";
 import {
   decideAppeal,
   fetchAppeal,
@@ -27,6 +27,7 @@ import {
   STATUS_COLOR,
   STATUS_LABELS,
   SUSPENSION_LABELS,
+  SUSPENSION_REASON_LABELS,
   type AppealDecision,
   type AppealDetail,
   type AppealRow,
@@ -90,7 +91,7 @@ const BanAppeals = () => {
       valueGetter: (_v, row) => `${playerName(row.player)} · ${row.player.player_id ?? "—"}`,
     },
     { field: "suspension", headerName: "Suspension", flex: 1, minWidth: 220, valueGetter: (_v, row) => rangeOf(row.suspension) },
-    { field: "reason", headerName: "Reason", width: 220, valueGetter: (_v, row) => REASON_LABELS[row.reason] },
+    { field: "reason", headerName: "Reason", width: 220, valueGetter: (_v, row) => SUSPENSION_REASON_LABELS[row.reason] },
     { field: "filed_at", headerName: "Filed", width: 190, valueGetter: (_v, row) => formatPushDate(row.filed_at) },
     {
       field: "status", headerName: "Status", width: 150,
@@ -190,7 +191,7 @@ const Appeal = ({ ticketNo, onDecided }: { ticketNo: string; onDecided: () => vo
         <div className="flex flex-col gap-2 text-sm">
           <div className="flex justify-between gap-4">
             <span className="text-slate-500">Suspension</span>
-            <b className="text-right">{REASON_LABELS[s.reason]} · {lengthOf(s)} · {SUSPENSION_LABELS[s.status]}</b>
+            <b className="text-right">{SUSPENSION_REASON_LABELS[s.reason]} · {lengthOf(s)} · {SUSPENSION_LABELS[s.status]}</b>
           </div>
           <div className="flex justify-between gap-4">
             <span className="text-slate-500">Since</span>

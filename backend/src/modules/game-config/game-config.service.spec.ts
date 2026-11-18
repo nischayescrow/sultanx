@@ -151,6 +151,24 @@ describe('GameConfigService (admin → DriftGame T35)', () => {
     expect(res.data[0]).toMatchObject({ iso_week: '2026-W44', source: 'none' });
   });
 
+  it('reads the ADM-40 item catalog from the game with the caller token', async () => {
+    const { service, get } = setup();
+    get.mockResolvedValueOnce({ data: [{ itemCode: 'DEC-011', source: 'bp' }] });
+    const res = await service.catalogItems(call);
+    expect(get).toHaveBeenCalledWith('/catalog?includeHidden=true', AUTH);
+    expect(res.data[0]).toMatchObject({ itemCode: 'DEC-011' });
+  });
+
+  it('returns the admin server clock as an ISO time', () => {
+    const { service } = setup();
+    jest.useFakeTimers().setSystemTime(new Date('2026-11-18T09:30:00.000Z'));
+    try {
+      expect(service.now()).toBe('2026-11-18T09:30:00.000Z');
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it('reads the next season start from the game client config', async () => {
     const { service } = setup();
     await expect(service.prosperityNextStart()).resolves.toBe(
