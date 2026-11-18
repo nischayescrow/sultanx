@@ -14,6 +14,7 @@ import {
 } from './suspension.service';
 import {
   AppealDecision,
+  NO_CASE_BAN_REASON,
   SupportLineState,
   SuspensionStatus,
   TicketAuthor,
@@ -479,6 +480,121 @@ describe('SuspensionService', () => {
           appeal: { ticket_no: 'SX-BAN-30001', status: 'in_review' },
         },
       });
+    });
+  });
+
+  describe('a ban with no case (rule 17, 2026-11-18)', () => {
+    const BANNED_AT = new Date('2026-09-01T08:00:00Z');
+
+    beforeEach(() => {
+      // An older DriftGameAdmin block: BLOCKED with `bannedAt`, no case.
+      users.findBlockState.mockResolvedValue({
+        accStatus: UserAccStatus.BLOCKED,
+        bannedAt: BANNED_AT,
+      });
+      users.blockForSuspension.mockResolvedValue(true);
+      tickets.latestSuspendedReport.mockResolvedValue(null);
+      repo.create.mockImplementation(async (a: Record<string, unknown>) =>
+        suspension({ ...a, userId: new Types.ObjectId(CAPTAIN) }),
+      );
+    });
+
+    it('is a permanent ban for "Terms of Service violation" with its own case, Appeal and Report a problem', async () => {
+      const res = await svc.signInRefusal(CAPTAIN);
+      expect(NO_CASE_BAN_REASON).toBe('other');
+      expect(repo.create).toHaveBeenCalledWith({
+        caseNo: 'SX-BAN-30001',
+        userId: CAPTAIN,
+        reason: NO_CASE_BAN_REASON,
+        caseId: null,
+        startsAt: BANNED_AT,
+        endsAt: null,
+        durationDays: null,
+        createdBy: null,
+        note: null,
+      });
+      // Clears the old ban marker, so a Reverse reinstates (rule 20).
+      expect(users.blockForSuspension).toHaveBeenCalledWith(CAPTAIN);
+      expect(res).toMatchObject({
+        code: ACCOUNT_SUSPENDED,
+        suspension: {
+          reason: NO_CASE_BAN_REASON,
+          case_no: 'SX-BAN-30001',
+          ends_at: null,
+          duration_days: null,
+          can_appeal: true,
+        },
+        support_status: { appeal: null, ticket: null, can_report: true },
+      });
+      expect((res as { support_token: string }).support_token).toBeTruthy();
+    });
+
+    it('a block with no ban date starts now', async () => {
+      users.findBlockState.mockResolvedValue({
+        accStatus: UserAccStatus.BLOCKED,
+        bannedAt: null,
+      });
+      await svc.signInRefusal(CAPTAIN);
+      expect(repo.create).toHaveBeenCalledWith(
+        expect.objectContaining({ startsAt: NOW, reason: NO_CASE_BAN_REASON }),
+      );
+    });
+
+    it('staff, an account being deleted, an active or unknown account keep the plain refusal', async () => {
+      users.findBlockState.mockResolvedValueOnce({
+        accStatus: UserAccStatus.BLOCKED,
+        bannedAt: BANNED_AT,
+        role: 7,
+      });
+      expect(await svc.signInRefusal(CAPTAIN)).toBeNull();
+      deletes.findOpenByUserId.mockResolvedValueOnce({
+        status: DeleteAccReqStatus.DELETING,
+      });
+      expect(await svc.signInRefusal(CAPTAIN)).toBeNull();
+      users.findBlockState.mockResolvedValueOnce({
+        accStatus: UserAccStatus.ACTIVE,
+        bannedAt: null,
+      });
+      expect(await svc.signInRefusal(CAPTAIN)).toBeNull();
+      users.findBlockState.mockResolvedValueOnce(null);
+      expect(await svc.signInRefusal(CAPTAIN)).toBeNull();
+      expect(repo.create).not.toHaveBeenCalled();
+      expect(users.blockForSuspension).not.toHaveBeenCalled();
+    });
+
+    it('a second sign-in at the same moment uses the case the first one made', async () => {
+      const first = suspension({
+        caseNo: 'SX-BAN-30007',
+        reason: NO_CASE_BAN_REASON,
+        caseId: null,
+        endsAt: null,
+        durationDays: null,
+      });
+      repo.active.mockResolvedValueOnce(null).mockResolvedValueOnce(first);
+      repo.create.mockRejectedValueOnce(
+        Object.assign(new Error('E11000'), { code: 11000 }),
+      );
+      const res = await svc.signInRefusal(CAPTAIN);
+      expect(res).toMatchObject({
+        suspension: { case_no: 'SX-BAN-30007', reason: NO_CASE_BAN_REASON },
+      });
+      expect(users.blockForSuspension).not.toHaveBeenCalled();
+    });
+
+    it('once it has its case, sign-in reads that case (no second one)', async () => {
+      repo.active.mockResolvedValue(
+        suspension({ reason: NO_CASE_BAN_REASON, endsAt: null, durationDays: null }),
+      );
+      const res = await svc.signInRefusal(CAPTAIN);
+      expect(repo.create).not.toHaveBeenCalled();
+      expect(res).toMatchObject({ suspension: { reason: NO_CASE_BAN_REASON } });
+    });
+
+    it('account write fails → the case is removed again and the next sign-in retries', async () => {
+      users.blockForSuspension.mockRejectedValueOnce(new Error('users down'));
+      expect(await svc.signInRefusal(CAPTAIN)).toBeNull();
+      expect(repo.deleteById).toHaveBeenCalledTimes(1);
+      expect(redis.set).not.toHaveBeenCalled();
     });
   });
 
