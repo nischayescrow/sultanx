@@ -1,3 +1,4 @@
+import { PLATE_TIERS_DEFAULTS } from '@/modules/config/keys/plate-tiers.schema';
 import { GarageEquipService, ZONE_LOCATION } from './garage-equip.service';
 import { isVipOnlyItem } from './vip-items';
 import { AssetType } from '../assetData/schemas/assetData.schema';
@@ -29,6 +30,7 @@ function make(over: { vip?: boolean; doc?: Record<string, unknown> } = {}) {
     findStickerLoadout: jest.fn().mockResolvedValue({
       data: { owned: ['STK-S01', 'STK-S02', 'STK-S03'], equipped: [] },
     }),
+    plateTierConfig: jest.fn().mockResolvedValue(PLATE_TIERS_DEFAULTS),
   };
   const carConfigs = {
     findByUserId: jest.fn().mockResolvedValue({ data: [] }),
@@ -47,7 +49,7 @@ function make(over: { vip?: boolean; doc?: Record<string, unknown> } = {}) {
     cars as never,
     vip as never,
   );
-  return { svc, inventory, carConfigs, vip, doc };
+  return { svc, inventory, carConfigs, vip, doc, assetData };
 }
 
 describe('GarageEquipService (M16)', () => {
@@ -109,7 +111,13 @@ describe('GarageEquipService (M16)', () => {
     });
     const { data } = await svc.loadout(USER);
     const car0 = data.cars.find((c) => c.carSkinAssetId === 0)!;
-    expect(car0.plate).toMatchObject({ assetId: 0, isDefault: false });
+    // no catalog name: the display is the id, "0" (a 1-digit number = Crown)
+    expect(car0.plate).toMatchObject({
+      assetId: 0,
+      isDefault: false,
+      display: '0',
+      tier: 'Crown',
+    });
     // an empty slot (null) still shows the default plate
     carConfigs.findByUserId.mockResolvedValue({
       data: [{ carAssetId: 0, skinAssetId: 0, eqpPlateNumber: null }],
@@ -120,7 +128,40 @@ describe('GarageEquipService (M16)', () => {
     ).toMatchObject({
       assetId: 4235,
       isDefault: true,
+      tier: 'Default',
     });
+  });
+
+  it('the plate tag is worked out by the server from the plate_tiers lists (Number Plate #29)', async () => {
+    const { svc, carConfigs, inventory, assetData } = make({
+      doc: {
+        ownPlateNumbers: [{ assetId: 4235 }, { assetId: 77, country: 'KSA' }],
+      },
+    });
+    assetData.fetchFullDocs.mockResolvedValue(
+      new Map([
+        [
+          `${AssetType.NUMBER_PLATE_NUMBER}:77`,
+          { assetName: { en: 'B 1971' } },
+        ],
+      ]),
+    );
+    carConfigs.findByUserId.mockResolvedValue({
+      data: [{ carAssetId: 0, skinAssetId: 0, eqpPlateNumber: 77 }],
+    });
+    const plate = async () =>
+      (await svc.loadout(USER)).data.cars.find((c) => c.carSkinAssetId === 0)!
+        .plate;
+    expect(await plate()).toMatchObject({
+      display: 'B 1971',
+      tier: 'Heritage',
+    });
+    // a live-ops edit of the lists changes the tag, no client update
+    inventory.plateTierConfig.mockResolvedValue({
+      ...PLATE_TIERS_DEFAULTS,
+      crown: { ...PLATE_TIERS_DEFAULTS.crown, headline: ['B 1971'] },
+    });
+    expect((await plate()).tier).toBe('Crown');
   });
 
   it('an unowned plate 0 is refused like any other', async () => {
@@ -179,6 +220,84 @@ describe('GarageEquipService (M16)', () => {
     expect(inventory.saveIdentity).toHaveBeenCalledWith(USER, {
       eqpNameFrame: id('NFR-S01'),
       'vipRevert.nameFrame': null,
+    });
+  });
+
+  it('Flip (Decal System #16): saved per zone, undone by a second flip, kept on a re-save, reset for a new design', async () => {
+    const { svc, carConfigs } = make({
+      doc: { ownDecals: [{ assetId: 1 }, { assetId: 2 }] },
+    });
+    const saved = () =>
+      (
+        carConfigs.updateByCarAssetId.mock.calls.at(-1)![2] as {
+          eqpDecals: Array<{ location: number; flipped?: boolean }>;
+        }
+      ).eqpDecals.find((d) => d.location === ZONE_LOCATION.sideL)!;
+    const stored = (decalAssetId: number, flipped: boolean) =>
+      carConfigs.findByUserId.mockResolvedValue({
+        data: [
+          {
+            carAssetId: 0,
+            skinAssetId: 0,
+            eqpDecals: [
+              {
+                decalAssetId,
+                location: ZONE_LOCATION.sideL,
+                radius: 0,
+                angle: 0,
+                x: 0.3,
+                y: 0.6,
+                scale: 1.2,
+                flipped,
+              },
+            ],
+          },
+        ],
+      });
+
+    stored(1, false);
+    await svc.setDecal(USER, {
+      zone: 'sideL',
+      decalAssetId: 1,
+      x: 0.3,
+      y: 0.6,
+      scale: 1.2,
+      flipped: true,
+    });
+    expect(saved()).toMatchObject({
+      flipped: true,
+      x: 0.3,
+      y: 0.6,
+      scale: 1.2,
+    });
+
+    stored(1, true);
+    await svc.setDecal(USER, {
+      zone: 'sideL',
+      decalAssetId: 1,
+      x: 0.4,
+      y: 0.6,
+      scale: 1.2,
+    });
+    expect(saved().flipped).toBe(true); // moved without the field: the flip stays
+
+    await svc.setDecal(USER, {
+      zone: 'sideL',
+      decalAssetId: 1,
+      x: 0.4,
+      y: 0.6,
+      scale: 1.2,
+      flipped: false,
+    });
+    expect(saved().flipped).toBe(false); // flipped again = undone
+
+    await svc.setDecal(USER, { zone: 'sideL', decalAssetId: 2 });
+    expect(saved().flipped).toBe(false); // another design starts unflipped
+
+    const { data } = await svc.loadout(USER);
+    expect(data.cars[0].decals[0]).toMatchObject({
+      zone: 'sideL',
+      flipped: true,
     });
   });
 

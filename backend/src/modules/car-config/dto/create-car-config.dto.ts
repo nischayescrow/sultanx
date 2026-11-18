@@ -2,6 +2,7 @@ import { PartialType, PickType } from '@nestjs/mapped-types';
 import { Type } from 'class-transformer';
 import {
   IsArray,
+  IsBoolean,
   IsEnum,
   IsMongoId,
   IsNotEmpty,
@@ -46,6 +47,11 @@ export class EquippedDecalDto {
   @Min(0.5)
   @Max(1.5)
   scale?: number;
+
+  /** Mirrored left ↔ right (Decal System #16 Flip; M16). Omitted = the zone keeps its stored flip. */
+  @IsOptional()
+  @IsBoolean()
+  flipped?: boolean;
 }
 
 export class CarThemeLoadoutDto {

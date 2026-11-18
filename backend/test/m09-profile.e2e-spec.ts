@@ -300,6 +300,61 @@ describe('M09 Profile read model (e2e)', () => {
     expect(code(await post(other, before).expect(409))).toBe('USERNAME_TAKEN');
   });
 
+  it('INV-07 live name check: GET /profile/names/available uses the rename rules, no card used', async () => {
+    const check = (s: GuestSession, username?: string) =>
+      request(h.server)
+        .get('/profile/names/available')
+        .query(username === undefined ? {} : { username })
+        .set(h.authHeader(s.accessToken));
+    const view = async (s: GuestSession, username: string) =>
+      (await check(s, username).expect(200)).body.data as {
+        username: string;
+        available: boolean;
+        code: string | null;
+      };
+    const nameOf = async (s: GuestSession) =>
+      (await h.connection.collection('users').findOne({ _id: oid(s) }))
+        ?.firstName as string;
+    const active = await nameOf(me);
+    const otherName = await nameOf(other);
+    const cards = async () =>
+      (await get(me, `/profile/${me.playerId}`).expect(200)).body.data
+        .rename_cards as number;
+    const cardsBefore = await cards();
+
+    expect(await view(me, active)).toEqual({
+      username: active,
+      available: false,
+      code: 'USERNAME_UNCHANGED',
+    });
+    expect((await view(me, 'a#b')).code).toBe('USERNAME_INVALID');
+    expect((await view(me, 'ab')).code).toBe('USERNAME_INVALID');
+    expect((await view(me, otherName.toUpperCase())).code).toBe(
+      'USERNAME_TAKEN',
+    );
+    // the rename test's old name (Cap_<id>) stays reserved for its owner only
+    expect((await view(other, `Cap_${me.playerId}`)).code).toBe(
+      'USERNAME_TAKEN',
+    );
+    // a free name, trimmed like the rename
+    const free = `Hawk${me.playerId}`;
+    expect(await view(me, `  ${free} `)).toEqual({
+      username: free,
+      available: true,
+      code: null,
+    });
+    // read only: no card used, the name not taken
+    expect(await cards()).toBe(cardsBefore);
+    expect(await nameOf(me)).toBe(active);
+    // the query is checked like any request
+    await check(me).expect(400);
+    await request(h.server)
+      .get('/profile/names/available')
+      .query({ username: free, extra: 1 })
+      .set(h.authHeader(me.accessToken))
+      .expect(400);
+  });
+
   it.each([
     ['unknown', '0000000001'],
     ['malformed', 'SULTAN-123'],

@@ -1,3 +1,4 @@
+import type { PlateTag } from '../plate-tier';
 import { AssetRarity } from '@/modules/assetData/schemas/assetData.schema';
 import {
   CarThemeLoadout,
@@ -62,6 +63,12 @@ export interface OwnedItemRes {
   /** Default plate only: default, migration, region or captain. */
   countryFrom?: string | null;
   defaultPlate?: boolean;
+  /**
+   * Number plates only: the tag word worked out by the server (Number Plate
+   * Economy #29 + `plate_tiers`): Crown, Edition, Default, Prestige, Heritage,
+   * Short, Pattern, Classic or Standard; null for free text that is no Crown name.
+   */
+  tier?: PlateTag | null;
   /** Build photos only: their pack id and name (PHO-001 Desert Pack …). */
   packCode?: string;
   packName?: string;
@@ -143,6 +150,8 @@ export interface GarageDecalRes {
   /** Legacy painter size / rotation (SideDecalManager). */
   radius: number;
   angle: number;
+  /** Mirrored left ↔ right in place (Decal System #16 Flip). */
+  flipped: boolean;
 }
 
 /** Per-car accessory slots; 0 = empty (stock look). */
@@ -167,6 +176,8 @@ export interface GarageCarLoadoutRes extends GarageSlotsRes {
     isDefault: boolean;
     display: string;
     country: string | null;
+    /** The plate's tag word, worked out by the server (see OwnedItemRes.tier). */
+    tier: PlateTag | null;
   };
   /** Factory kit (Restore factory kit target, Car Instance & Kit #8). */
   kit: GarageSlotsRes;

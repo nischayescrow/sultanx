@@ -186,7 +186,13 @@ describe('ProfileService (M09 read model)', () => {
     });
 
     it('Garage #10 (M16): letters (Arabic too), numbers or _, 3-16 characters', async () => {
-      for (const ok of ['Falcon7', 'صقر_الصحراء', 'Zain_Khalil', 'a_b_c', 'abc'])
+      for (const ok of [
+        'Falcon7',
+        'صقر_الصحراء',
+        'Zain_Khalil',
+        'a_b_c',
+        'abc',
+      ])
         await expect(service.rename(SELF, ok)).resolves.toBeDefined();
       for (const bad of [
         'ab',
@@ -232,6 +238,36 @@ describe('ProfileService (M09 read model)', () => {
         first_name: 'Falcon7',
         rename_cards: 0,
       });
+    });
+  });
+
+  describe('INV-07 name check while typing (Garage #10, M16)', () => {
+    const check = async (raw: string) =>
+      (await service.nameAvailability(SELF, raw)).data;
+
+    beforeEach(() => users.isUsernameTakenBy.mockResolvedValue(false));
+
+    it('free → available; the rules, the same name and a taken name say why', async () => {
+      expect(await check(' Falcon7 ')).toEqual({
+        username: 'Falcon7',
+        available: true,
+        code: null,
+      });
+      expect(users.isUsernameTakenBy).toHaveBeenCalledWith('Falcon7', SELF);
+      expect((await check('ab')).code).toBe('USERNAME_INVALID');
+      expect((await check('Zain Khalil')).code).toBe('USERNAME_INVALID');
+      expect((await check('Habeeb01')).code).toBe('USERNAME_UNCHANGED');
+      users.isUsernameTakenBy.mockResolvedValue(true);
+      expect(await check('Zain_Khalil')).toMatchObject({
+        available: false,
+        code: 'USERNAME_TAKEN',
+      });
+    });
+
+    it('reads only: no card check, nothing written', async () => {
+      users.countRenames.mockResolvedValue(1); // no card left: still checkable
+      expect((await check('Falcon7')).available).toBe(true);
+      expect(users.renameUser).not.toHaveBeenCalled();
     });
   });
 
