@@ -5,6 +5,8 @@ import { LedgerAsset, WalletSource } from '../wallet/types/wallet.type';
 import { RewardGrantKind } from '../reward-grant/schemas/reward-grant.schema';
 import {
   BattlePassService,
+  TEST_REWARD_NAME,
+  TEST_TITLE_NAME,
   bpClaimKey,
   matchBoardRow,
   type ClaimedMission,
@@ -13,6 +15,7 @@ import {
 const USER = '64b000000000000000000001';
 const IN_BP1 = new Date('2027-01-12T09:00:00Z');
 const BP1_GRACE = new Date('2027-02-03T09:00:00Z');
+const IN_S1 = new Date('2026-12-10T09:00:00Z');
 
 type State = {
   passId: string;
@@ -180,6 +183,61 @@ describe('BattlePassService', () => {
     ).rejects.toMatchObject({
       response: { code: 'premium_locked' },
     });
+  });
+
+  it('S1 test pass: [TEST REWARD] placeholders; a claim marks the tier but grants no item (Maulik 2026-11-18)', async () => {
+    const { service, row, grants } = setup({ at: IN_S1 });
+    Object.assign(row('S1'), { bpxp: 2600, premium: true });
+    const v = await service.getView(USER);
+    expect(v.active?.id).toBe('S1');
+    const items = v.active!.tiers.flatMap((t) =>
+      t.free ? [t.free, t.premium] : [t.premium],
+    );
+    // BP1 tier shape: 32 free + 50 premium, stand-in codes / types kept
+    expect(items).toHaveLength(82);
+    expect(v.active!.tiers[0].premium).toMatchObject({
+      code: 'CAR-030',
+      name: TEST_REWARD_NAME,
+      placeholder: true,
+    });
+    for (const it of items) {
+      expect(it.placeholder).toBe(true);
+      expect(it.name).toBe(
+        it.type === 'player_title' ? TEST_TITLE_NAME : TEST_REWARD_NAME,
+      );
+    }
+    expect(v.active!.chapters.map((c) => c.name)).toEqual([
+      'Chapter 1',
+      'Chapter 2',
+      'Chapter 3',
+      'Chapter 4',
+      'Chapter 5',
+    ]);
+    const res = await service.claim(USER, 'S1', 'free', 26);
+    expect(res).toMatchObject({
+      pass_id: 'S1',
+      tier: 26,
+      status: 'test_reward',
+      created: true,
+      item: { code: 'RNC-001', placeholder: true },
+    });
+    expect(row('S1').claimedFree).toEqual([26]);
+    const again = await service.claim(USER, 'S1', 'free', 26);
+    expect(again.created).toBe(false);
+    const all = await service.claimAll(USER, 'S1');
+    expect(all.length).toBeGreaterThan(0);
+    expect(all.every((c) => c.status === 'test_reward')).toBe(true);
+    expect(grants.grant).not.toHaveBeenCalled();
+  });
+
+  it('a real pass keeps item names and grants (no placeholders)', async () => {
+    const { service } = setup();
+    const v = await service.getView(USER);
+    expect(v.active!.tiers[0].premium).toMatchObject({
+      code: 'CAR-030',
+      placeholder: false,
+    });
+    expect(v.active!.tiers[0].premium.name).not.toBe(TEST_REWARD_NAME);
   });
 
   it('claim on a closed or unknown pass', async () => {

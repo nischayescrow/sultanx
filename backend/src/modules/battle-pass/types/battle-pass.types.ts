@@ -12,6 +12,8 @@ export type BattlePassItemView = {
   car_code: string | null;
   /** Themed cars: items in the kit (PRG-11 "Car + n-item kit"). */
   kit_count: number;
+  /** Test pass: the name is a placeholder, the code is stand-in art only, a claim grants nothing. */
+  placeholder: boolean;
 };
 
 export type BattlePassPassView = {
@@ -75,7 +77,7 @@ export type ClaimResult = {
   track: PassTrack;
   tier: number;
   item: BattlePassItemView;
-  /** M15 grant status: granted / already_owned / pending_catalog. */
+  /** M15 grant status: granted / already_owned / pending_catalog; `test_reward` = test pass, nothing granted. */
   status: string;
   created: boolean;
 };
