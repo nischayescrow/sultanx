@@ -17,6 +17,7 @@ import { ServerAnalyticsService } from '../analytics/server-analytics.service';
 import { UserAuthProviderService } from '../user-auth-provider/user-auth-provider.service';
 import { AuthType } from '../user-auth-provider/schemas/user-auth-provider.schema';
 import { catalogItem } from '../catalog/catalog.data';
+import { AssetType } from '../assetData/schemas/assetData.schema';
 import type {
   BattlePassDef,
   BattlePassesConfig,
@@ -190,8 +191,8 @@ export class BattlePassService {
       tiers: w.pass.tiers.map((t) => ({
         tier: t.tier,
         bpxp: t.tier * cfg.tier_bpxp,
-        free: t.free ? itemView(t.free) : null,
-        premium: itemView(t.premium),
+        free: t.free ? itemView(t.free, w.pass.test_rewards) : null,
+        premium: itemView(t.premium, w.pass.test_rewards),
       })),
       me: {
         bpxp: state.bpxp,
@@ -345,6 +346,18 @@ export class BattlePassService {
     tier: number,
     itemCode: string,
   ): Promise<ClaimResult> {
+    // Test pass (S1): the tier is marked claimed, no item is granted.
+    if (pass.test_rewards) {
+      const created = await this.repo.markClaimed(userId, pass.id, track, tier);
+      return {
+        pass_id: pass.id,
+        track,
+        tier,
+        item: itemView(itemCode, true),
+        status: 'test_reward',
+        created,
+      };
+    }
     // The grant key makes the payout exactly-once; the claimed list follows it.
     const grant = await this.grants.grant({
       userId,
@@ -760,17 +773,34 @@ export function matchBoardRow(
   return same.find((r) => r.index - first + 1 === rel) ?? same[0];
 }
 
-/** Display fields of a pass item from the M15 item master (EN, Phase 1). */
-export function itemView(code: string): BattlePassItemView {
+/** Test pass names (Pass-07e board): titles keep their "… Title" shape. */
+export const TEST_REWARD_NAME = '[TEST REWARD]';
+export const TEST_TITLE_NAME = '"[TITLE NAME]" Title';
+
+/**
+ * Display fields of a pass item from the M15 item master (EN, Phase 1). A
+ * test-pass item keeps its type / rarity / art as the stand-in and shows a
+ * placeholder name.
+ */
+export function itemView(
+  code: string,
+  placeholder = false,
+): BattlePassItemView {
   const it = catalogItem(code);
+  const type = it?.type ?? (code.startsWith('RNC-') ? 'rename_card' : null);
   return {
     code,
-    name: it?.name ?? code,
-    type: it?.type ?? (code.startsWith('RNC-') ? 'rename_card' : null),
+    name: placeholder
+      ? type === AssetType.PLAYER_TITLE
+        ? TEST_TITLE_NAME
+        : TEST_REWARD_NAME
+      : (it?.name ?? code),
+    type,
     rarity: it?.rarity ?? null,
     asset_id: it?.assetId ?? null,
     model_code: it?.modelCode ?? null,
     car_code: it?.carCode ?? null,
     kit_count: it?.kitCount ?? 0,
+    placeholder,
   };
 }
