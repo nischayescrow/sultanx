@@ -102,6 +102,18 @@ export function rankRewardOf(
   return { rank, rc: rcNow, item_code: itemNow };
 }
 
+/**
+ * BPXP the match put on the Battle Pass (PST-10): the sum of the completed
+ * missions' BPXP (missions are the only BPXP source); null when none, so the
+ * Pass step stays hidden (UIX-353).
+ */
+export function bpxpOfMissions(
+  missions: readonly { bpxp?: number | null }[],
+): number | null {
+  const n = missions.reduce((s, m) => s + Math.max(0, m.bpxp ?? 0), 0);
+  return n > 0 ? n : null;
+}
+
 /** An empty block: no system changed (unpaid, held, voided, unranked rooms). */
 export function emptyProgress(): MatchProgressView {
   return {

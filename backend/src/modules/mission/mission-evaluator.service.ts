@@ -159,6 +159,7 @@ export class MissionEvaluatorService {
           target: mission.target,
           completed: reached,
           reward: null,
+          bpxp: null,
         };
         changes.push(change);
 
@@ -181,6 +182,7 @@ export class MissionEvaluatorService {
             quantity: claimed.quantity,
             asset_type: claimed.assetType,
           };
+          change.bpxp = claimed.bpxp ?? null;
         }
       }
 
@@ -314,11 +316,14 @@ export class MissionEvaluatorService {
     }
 
     try {
-      await this.trxnService.claimReward({
+      const paid = await this.trxnService.claimReward({
         userId: args.userId,
         seasonId: args.seasonId,
         missionId: args.missionId,
       });
+      // M23: the claim credits the mission's BPXP on the active pass
+      const bpxp = (paid as { bpxp?: { bpxp: number } | null } | undefined)
+        ?.bpxp?.bpxp;
 
       const reward = await this.boardService.resolveReward(
         String(args.mission.rewardId),
@@ -336,6 +341,7 @@ export class MissionEvaluatorService {
         assetName: reward.assetName,
         assetId: reward.assetId,
         assetType: reward.assetType,
+        bpxp: bpxp && bpxp > 0 ? bpxp : null,
       };
     } catch (error) {
       console.error('auto claimReward failed', error);
