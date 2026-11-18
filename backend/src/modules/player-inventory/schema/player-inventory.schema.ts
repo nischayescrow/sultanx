@@ -38,10 +38,18 @@ export class PlayerAsset {
   /**
    * Number plates: the GCC country (UAE, KSA, KWT, QAT, BHR, OMN). Fixed at
    * purchase; only the shared default plate 4235 may change it (Number
-   * Plate Economy #3, #5). Null on the default plate until the Captain picks.
+   * Plate Economy #3, #5). The default plate starts on the device region's
+   * GCC country, else UAE (Ashish §22 #3); null only on rows from before.
    */
   @Prop({ type: String, required: false, default: undefined })
   country?: string | null;
+
+  /**
+   * Default plate: who set `country` (default, migration, region, captain).
+   * The device region may replace only `default` / `migration`.
+   */
+  @Prop({ type: String, required: false, default: undefined })
+  countryFrom?: string;
 }
 
 /** Owned sticker grant (source + date), keyed by its STK code (M15). */

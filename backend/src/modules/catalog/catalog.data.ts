@@ -71,6 +71,10 @@ export interface CatalogItem {
   /** Rename Card packs (Store Catalog #5). */
   packs?: { qty: number; priceRg: number }[];
   consumable?: boolean;
+  /** Photo packs (PHO-001…003): the build photo asset ids in the pack. */
+  photos?: number[];
+  /** Photo packs: photos still to be made (art). */
+  photosToMake?: number;
 }
 
 export interface CatalogFile {
@@ -109,6 +113,18 @@ export const CATALOG_BY_REF: ReadonlyMap<string, CatalogItem> = new Map(
 
 export function catalogItem(code: string): CatalogItem | undefined {
   return CATALOG_BY_CODE.get(code);
+}
+
+/** Build photo asset id → its photo pack (Store Catalog; Ashish 2026-11-18). */
+export const PHOTO_PACK_BY_ASSET_ID: ReadonlyMap<number, CatalogItem> = new Map(
+  CATALOG.items.flatMap((item) =>
+    (item.photos ?? []).map((assetId) => [assetId, item] as const),
+  ),
+);
+
+/** The pack a build photo belongs to (PHO-001 Desert, -002 Racing, -003 Royal). */
+export function photoPackOf(assetId: number): CatalogItem | undefined {
+  return PHOTO_PACK_BY_ASSET_ID.get(assetId);
 }
 
 export function catalogItemByRef(

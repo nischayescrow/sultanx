@@ -36,6 +36,9 @@ export interface PlayerAssetRes {
   acquiredAt?: Date;
   /** Number plates: GCC country (null on the default plate until picked). */
   country?: string | null;
+  /** Build photos: their pack id and name (PHO-001 Desert Pack …). */
+  packCode?: string;
+  packName?: string;
 }
 
 /** One owned item (GET /inventory/user/items; M15 ownership record). */
@@ -56,7 +59,12 @@ export interface OwnedItemRes {
   earnedEdition: boolean;
   /** Number plates only. */
   country?: string | null;
+  /** Default plate only: default, migration, region or captain. */
+  countryFrom?: string | null;
   defaultPlate?: boolean;
+  /** Build photos only: their pack id and name (PHO-001 Desert Pack …). */
+  packCode?: string;
+  packName?: string;
 }
 
 export interface OwnedItemsRes {

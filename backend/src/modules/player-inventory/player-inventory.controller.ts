@@ -17,7 +17,10 @@ import type { FastifyRequest } from 'fastify';
 import { UpdatePlayerInvByUserDto } from './dto/update-player-inv-by-user.dto';
 import { InventoryFieldsQueryDto } from './dto/inventory-fields.query.dto';
 import { AdminOnly } from '@/common/decorators/admin-only.decorator';
-import { DefaultPlateCountryDto } from './dto/default-plate-country.dto';
+import {
+  DefaultPlateCountryDto,
+  DeviceRegionDto,
+} from './dto/default-plate-country.dto';
 import { GarageEquipService } from './garage-equip.service';
 import {
   GarageDecalDto,
@@ -139,6 +142,17 @@ export class PlayerInventoryController {
       req.user,
       body.country,
     );
+  }
+
+  /**
+   * Device region after sign-up / login (Number Plate Economy #3): the
+   * default plate takes its GCC country, else UAE, while the country is
+   * still a default. `{ region: 'SA' }` → `{ assetId, country, applied }`.
+   */
+  @Patch('user/plate-country/region')
+  @HttpCode(HttpStatus.OK)
+  applyDeviceRegion(@Req() req: FastifyRequest, @Body() body: DeviceRegionDto) {
+    return this.playerInventoryService.applyDeviceRegion(req.user, body.region);
   }
 
   /**

@@ -147,7 +147,9 @@ export class AssetDataService {
   /**
    * M15: rows the database does not have yet come from the item master
    * (catalog.items.json), and legacy rows the M15 migration has not tagged
-   * yet get their catalog fields (item id, flags). Database values win.
+   * yet get their catalog fields (item id, flags). Database values win, except
+   * the English name / description of rows the M15 migration inserted: those
+   * follow the catalog (e.g. STK-S07…S12 renamed 2026-11-18).
    */
   private withCatalog(
     refs: AssetRef[],
@@ -161,7 +163,20 @@ export class AssetDataService {
         if (row) result.set(key, row);
         continue;
       }
-      if (doc.metaData?.itemCode) continue;
+      if (doc.metaData?.itemCode) {
+        // Set by migration 20261116130000-m15Catalog (not a schema field).
+        const inserted = (doc.metaData as { m15Inserted?: boolean })
+          .m15Inserted;
+        const own = inserted ? catalogItem(doc.metaData.itemCode) : undefined;
+        if (own) {
+          result.set(key, {
+            ...doc,
+            assetName: { ...doc.assetName, en: own.name },
+            description: { ...doc.description, en: own.description },
+          } as MongoEntity<AssetData>);
+        }
+        continue;
+      }
       const item = catalogItemByRef(ref.assetType, ref.assetId);
       if (!item?.legacy) continue;
       result.set(key, {

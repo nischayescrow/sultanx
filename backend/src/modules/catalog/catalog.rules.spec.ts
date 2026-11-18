@@ -5,6 +5,7 @@ import {
   DAILY_EXCLUSIVE_CODES,
   STARTER_CATALOG_CODES,
   catalogItem,
+  photoPackOf,
   virtualRowByRef,
   DEFAULT_PLATE_ASSET_ID,
 } from './catalog.data';
@@ -17,19 +18,66 @@ describe('M15 catalog (item master)', () => {
     expect(check.errors).toEqual([]);
   });
 
-  it('lists the Store Catalog prices outside the Categories bands (reported to Ashish §22)', () => {
-    // Store Catalog prices are authoritative; a new deviation must be logged.
-    expect([...check.bandNotes].sort()).toEqual(
-      [
-        'HRN-003: 500 RG outside the epic band 600–3000 RG',
-        'NFR-002: 1200 RC outside the rare band 2000–10000 RC',
-        'NFR-002: 120 RG outside the rare band 150–1000 RG',
-        'PDC-002: 1500 RC outside the rare band 2000–10000 RC',
-        'PDC-003: 1500 RC outside the rare band 2000–10000 RC',
-        'PFR-003: 1500 RC outside the rare band 2000–10000 RC',
-        'PHO-002: 1500 RC outside the rare band 2000–10000 RC',
-      ].sort(),
-    );
+  it('every Store Catalog price sits in its Categories band (Ashish §22, 2026-11-17)', () => {
+    // A new deviation must be reported to Ashish, not changed here.
+    expect(check.bandNotes).toEqual([]);
+  });
+
+  it('photo packs: build photos 0–5 Desert, 6–11 Racing, 12–15 Royal (+2 to make) (Ashish 2026-11-18)', () => {
+    expect(catalogItem('PHO-001')).toMatchObject({
+      name: 'Desert Pack',
+      photos: [0, 1, 2, 3, 4, 5],
+      photosToMake: 0,
+    });
+    expect(catalogItem('PHO-002')).toMatchObject({
+      name: 'Racing Pack',
+      photos: [6, 7, 8, 9, 10, 11],
+      photosToMake: 0,
+    });
+    expect(catalogItem('PHO-003')).toMatchObject({
+      name: 'Royal Pack',
+      photos: [12, 13, 14, 15],
+      photosToMake: 2,
+    });
+    expect(photoPackOf(0)?.code).toBe('PHO-001');
+    expect(photoPackOf(11)?.code).toBe('PHO-002');
+    expect(photoPackOf(15)?.code).toBe('PHO-003');
+    expect(photoPackOf(16)).toBeUndefined();
+    // No other item lists photos.
+    expect(CATALOG.items.filter((i) => i.photos).map((i) => i.code)).toEqual([
+      'PHO-001',
+      'PHO-002',
+      'PHO-003',
+    ]);
+  });
+
+  it('Starter Stickers S07–S12 carry the build art names (Ashish 2026-11-18)', () => {
+    expect(
+      ['STK-S07', 'STK-S08', 'STK-S09', 'STK-S10', 'STK-S11', 'STK-S12'].map(
+        (c) => catalogItem(c)?.name,
+      ),
+    ).toEqual(['Stars', 'Surprise', 'Think', 'Angry', 'Sleep', 'Roar']);
+  });
+
+  it('the six band-floor prices from Ashish §22 #1', () => {
+    for (const code of [
+      'NFR-002',
+      'PFR-003',
+      'PHO-002',
+      'PDC-002',
+      'PDC-003',
+    ]) {
+      expect(catalogItem(code)).toMatchObject({
+        rarity: 'rare',
+        priceRc: 2000,
+        priceRg: 150,
+      });
+    }
+    expect(catalogItem('HRN-003')).toMatchObject({
+      rarity: 'epic',
+      priceRc: null,
+      priceRg: 600,
+    });
   });
 
   it('Drop 01: the 4 Desert Stallion cars with their GDD prices and kits', () => {
