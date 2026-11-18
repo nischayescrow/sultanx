@@ -78,6 +78,15 @@ export interface MyNamesView {
   rename_cards: number;
 }
 
+/** `GET /profile/names/available` (INV-07 live check, Garage #10; M16). */
+export interface NameAvailabilityView {
+  /** The name as Rename would store it (trimmed). */
+  username: string;
+  available: boolean;
+  /** Why not: USERNAME_UNCHANGED, USERNAME_INVALID or USERNAME_TAKEN; null when available. */
+  code: string | null;
+}
+
 /** The typed name as stored: trimmed, inner runs of spaces made one. */
 export function normaliseUsername(raw: string): string {
   return (raw ?? '').trim().replace(/\s+/g, ' ');
@@ -280,6 +289,29 @@ export class ProfileService {
     const res = await this.users.renameUser(userId, user.firstName, name);
     const renameCards = await this.renameCards(userId);
     return { ...res, data: { ...res.data, rename_cards: renameCards } };
+  }
+
+  /**
+   * `GET /profile/names/available` (Garage #10, INV-07 "Checking… → ✓ Available /
+   * Taken"): the checks of `rename` in its order — same name, the rules, held by
+   * another Captain now or another Captain's old name — without the card check
+   * and without writing anything. Rename checks again (a name can go between).
+   */
+  async nameAvailability(
+    userId: string,
+    raw: string,
+  ): Promise<{ data: NameAvailabilityView }> {
+    const name = normaliseUsername(raw);
+    const user = await this.users.findLeanById(userId);
+    if (!user) throw this.unavailable();
+    const view = (code: string | null) => ({
+      data: { username: name, available: code === null, code },
+    });
+    if (user.firstName === name) return view(USERNAME_UNCHANGED);
+    if (!isValidUsername(name)) return view(USERNAME_INVALID);
+    if (await this.users.isUsernameTakenBy(name, userId))
+      return view(USERNAME_TAKEN);
+    return view(null);
   }
 
   /**

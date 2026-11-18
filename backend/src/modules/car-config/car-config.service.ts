@@ -38,6 +38,43 @@ const THEME_LOADOUT_KEYS = [
   'eqpPlateDecoration',
 ] as const satisfies ReadonlyArray<keyof CarThemeLoadoutDto>;
 
+/**
+ * Decal System #16 Flip (M16): `flipped` and the legacy sign of `radius` (the
+ * older clients pack a mirrored decal as a negative radius, and every legacy
+ * reader unpacks it from there) are kept in step. A sent `flipped` sets the
+ * sign; without it the sign says it (a legacy save); a 0 radius (size unknown)
+ * keeps the stored flip of the same design in the same zone.
+ */
+export function keepDecalFlips<
+  T extends {
+    decalAssetId: number;
+    location: number;
+    radius: number;
+    flipped?: boolean;
+  },
+>(
+  next: T[],
+  stored?: Array<{
+    decalAssetId: number;
+    location: number;
+    flipped?: boolean;
+    radius?: number;
+  }>,
+): T[] {
+  return next.map((d) => {
+    const size = Math.abs(d.radius ?? 0);
+    let flipped = d.flipped;
+    if (flipped === undefined && d.radius !== 0) flipped = d.radius < 0;
+    if (flipped === undefined) {
+      const prev = (stored ?? []).find(
+        (s) => s.location === d.location && s.decalAssetId === d.decalAssetId,
+      );
+      flipped = prev?.flipped ?? (prev?.radius ?? 0) < 0;
+    }
+    return { ...d, flipped, radius: flipped ? -size : size };
+  });
+}
+
 @Injectable()
 export class CarConfigService {
   private readonly logger = new Logger(CarConfigService.name);
@@ -377,6 +414,15 @@ export class CarConfigService {
             this.invalidateInventoryDerivedCaches(userId),
           ]);
         }
+      }
+
+      // a legacy save (PATCH /inventory/user/update, /car-config) that doesn't
+      // send `flipped` keeps the zone's stored flip (Decal System #16, M16)
+      if (updateCarConfigDto.eqpDecals) {
+        updateCarConfigDto.eqpDecals = keepDecalFlips(
+          updateCarConfigDto.eqpDecals,
+          updatedConfig.eqpDecals,
+        );
       }
 
       const loadout = this.updateLoadout(updateCarConfigDto);

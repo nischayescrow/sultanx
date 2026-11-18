@@ -1,3 +1,4 @@
+import { plateTag } from './plate-tier';
 import {
   BadRequestException,
   ConflictException,
@@ -294,14 +295,23 @@ export class GarageEquipService {
       );
       const scale = dto.scale ?? 1;
       const base = await this.zoneRadius(carAssetId, location, prev);
+      // Decal System #16: Flip is saved per zone; a new design starts unflipped
+      const flipped =
+        dto.flipped ??
+        (prev?.decalAssetId === dto.decalAssetId
+          ? (prev?.flipped ?? prev.radius < 0)
+          : false);
+      const size = base > 0 ? Math.round(base * scale * 1000) / 1000 : 0;
       current.push({
         decalAssetId: dto.decalAssetId,
         location,
-        radius: base > 0 ? Math.round(base * scale * 1000) / 1000 : 0,
+        // the legacy painters read a mirrored decal from a negative radius
+        radius: flipped ? -size : size,
         angle: dto.angle ?? prev?.angle ?? 0,
         x: dto.x ?? 0.5,
         y: dto.y ?? 0.5,
         scale,
+        flipped,
       });
     }
 
@@ -573,6 +583,7 @@ export class GarageEquipService {
         scale: d.scale ?? 1,
         radius: d.radius,
         angle: d.angle,
+        flipped: d.flipped ?? d.radius < 0,
       }));
     return {
       rims: config?.eqpRims ?? 0,
@@ -602,6 +613,7 @@ export class GarageEquipService {
       })),
     );
     const defaultPlate = plates.get(DEFAULT_PLATE_ASSET_ID);
+    const plateTiers = await this.inventory.plateTierConfig();
 
     const cars: GarageCarLoadoutRes[] = [];
     for (const skin of skins) {
@@ -619,6 +631,9 @@ export class GarageEquipService {
         ? plateNames.get(`${AssetType.NUMBER_PLATE_NUMBER}:${plateId}`)
         : undefined;
       const names = (plateDoc?.assetName ?? {}) as Record<string, string>;
+      const display = owned
+        ? (names.en ?? String(plateId))
+        : CATALOG.defaultPlate.displayNumber;
       cars.push({
         carSkinAssetId: skin,
         carModelAssetId: carAssetId,
@@ -627,10 +642,9 @@ export class GarageEquipService {
         plate: {
           assetId: owned && plateId !== null ? plateId : DEFAULT_PLATE_ASSET_ID,
           isDefault: !owned,
-          display: owned
-            ? (names.en ?? String(plateId))
-            : CATALOG.defaultPlate.displayNumber,
+          display,
           country: plate?.country ?? null,
+          tier: plateTag(display, plateTiers, { isDefault: !owned }),
         },
         kit: this.toSlots(config?.defaultConfig),
       });

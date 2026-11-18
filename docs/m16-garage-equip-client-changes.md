@@ -17,7 +17,7 @@ Schema:
       "carSkinAssetId": "number", "carModelAssetId": "number|null", "itemCode": "string|null",
       "rims": "number", "underglow": "number", "exhaust": "number", "trail": "number",
       "plateDeco": "number", "engine": "number", "horn": "number",
-      "decals": [{ "zone": "string", "decalAssetId": "number", "x": "number", "y": "number", "scale": "number", "radius": "number", "angle": "number" }],
+      "decals": [{ "zone": "string", "decalAssetId": "number", "x": "number", "y": "number", "scale": "number", "radius": "number", "angle": "number", "flipped": "boolean" }],
       "plate": { "assetId": "number", "isDefault": "boolean", "display": "string", "country": "string|null" },
       "kit": { "rims": "number", "underglow": "number", "exhaust": "number", "trail": "number", "plateDeco": "number", "engine": "number", "horn": "number", "decals": ["…same as decals"] }
     }],
@@ -33,7 +33,7 @@ Example:
   "identity": { "character": 0, "photo": null, "photoFrame": null, "nameFrame": 10, "title": 46 },
   "cars": [{ "carSkinAssetId": 0, "carModelAssetId": 0, "itemCode": "CAR-001",
     "rims": 3, "underglow": 2, "exhaust": 0, "trail": 0, "plateDeco": 0, "engine": 0, "horn": 0,
-    "decals": [{ "zone": "sideL", "decalAssetId": 1, "x": 0.2, "y": 0.75, "scale": 1.4, "radius": 0, "angle": 0 }],
+    "decals": [{ "zone": "sideL", "decalAssetId": 1, "x": 0.2, "y": 0.75, "scale": 1.4, "radius": 0, "angle": 0, "flipped": false }],
     "plate": { "assetId": 4235, "isDefault": true, "display": "4235", "country": "UAE" },
     "kit": { "rims": 5011, "underglow": 5012, "exhaust": 0, "trail": 0, "plateDeco": 0, "engine": 0, "horn": 0, "decals": [] } }],
   "stickers": { "owned": ["STK-S01", "STK-S02"], "equipped": ["STK-S01", "STK-S02", null, null, null] },
@@ -60,7 +60,7 @@ Errors (`{ code, message }`): `GARAGE_NOT_OWNED`, `GARAGE_CAR_NOT_OWNED`, `GARAG
 Body: `{ "slot": "string", "assetId": "number|null" }` → `{ "data": <loadout>, "cars": "number" }`. One tap, no confirmation, every owned car. `decal` and `plate` → 400 `EQUIP_ALL_NOT_ALLOWED` (Decals are per car; a plate goes on one car at a time). Identity slots → the same 400.
 
 ## 4. Decals (new): `PUT /inventory/user/decal`
-Body: `{ "carSkinAssetId": "number (optional)", "zone": "front|sideL|sideR|back", "decalAssetId": "number|null", "x": "number 0–1", "y": "number 0–1", "scale": "number 0.5–1.5", "angle": "number (optional)" }` → the loadout. `decalAssetId: null` clears the zone. One decal per zone; the same design may sit in several zones; placements never transfer between cars (no all-cars call). Out-of-range `scale` / `x` / `y` or zone `top` → 400. Edited in the Garage only (never mid-match).
+Body: `{ "carSkinAssetId": "number (optional)", "zone": "front|sideL|sideR|back", "decalAssetId": "number|null", "x": "number 0–1", "y": "number 0–1", "scale": "number 0.5–1.5", "angle": "number (optional)", "flipped": "boolean (optional)" }` → the loadout. `decalAssetId: null` clears the zone. One decal per zone; the same design may sit in several zones; placements never transfer between cars (no all-cars call). Out-of-range `scale` / `x` / `y` or zone `top` → 400. Edited in the Garage only (never mid-match).
 
 ## 5. Stickers (new): `PUT /inventory/user/stickers`
 Body: `{ "slots": ["STK-…"] }` (in slot order, 0–5 codes) → `{ "data": { "owned": [...], "equipped": [5 slots] } }` (same as `GET /inventory/user/stickers`). Add / remove / reorder = send the new order. 6 or more → 409 `STICKER_SLOTS_FULL` ("Remove one first"); a duplicate → 400 `STICKER_DUPLICATE`; an unowned code → 400 `STICKER_NOT_OWNED`. The in-match Sticker panel (HUD-05) shows the same slots.
@@ -83,6 +83,52 @@ Body: `{ "carSkinAssetId": "number (optional)" }` → the loadout. The kit slots
 - Writes: `PATCH /inventory/user/equip` `{ slot: "plate", assetId: null | 4235 }` clears the plate; `assetId: 0` equips plate 0. `PATCH /car-config` / `car_configs[]` accept `eqpPlateNumber: null` (clear) and `0` (plate 0); moving a plate still clears it from the other cars.
 - Migration `20261117090000-m16PlateNullEmpty` turns the stored 0s into null (`down` reverts). Restart the API (or wait 5 minutes) afterwards so `carConfigData:*` refreshes.
 
+## 4b. Decal Flip (Decal System #16, 2026-11-18)
+- Every decal zone carries `flipped` (boolean): the decal mirrored left ↔ right in place (same zone, position and scale). Swap is removed.
+- `PUT /inventory/user/decal` takes `flipped`. When it is omitted, the zone keeps its stored flip if the same design is saved again; a new design starts unflipped.
+- Loadout `cars[].decals[].flipped` and the `GET /inventory/user` / `GET /car-config` car rows (`eqpDecals[].flipped`, absent = not flipped) read it back.
+- Stored with the legacy sign as well: a flipped decal's `radius` is negative, as the older clients pack it (`DecalPlacementPayload.PackRadius`) and every legacy reader unpacks it. `flipped` and the sign are always kept in step.
+- Legacy `PATCH /inventory/user/update` `car_configs[]` and `PATCH /car-config` accept `eqpDecals[].flipped`:
+  - when it is sent, it sets the sign;
+  - without it, the sign decides (negative = flipped);
+  - a 0 radius keeps the stored flip.
+- No migration: older placements read as not flipped.
+
+## 10. Name availability while typing (new): `GET /profile/names/available?username=<name>`
+Garage #10 / INV-07: after a short pause in typing the client asks the server ("Checking…" → "✓ Available" / "Taken"). Read only: no Rename Card used, nothing written; `POST /profile/rename` checks again (a name can be taken in between). Same rules and order as rename: the same name as now → `USERNAME_UNCHANGED`; 3–16 characters, letters (Arabic included), numbers or `_` → else `USERNAME_INVALID`; held by another Captain now (ignoring case) or another Captain's old name → `USERNAME_TAKEN`.
+
+Schema:
+```json
+{ "data": { "username": "string", "available": "boolean", "code": "string|null" } }
+```
+Example:
+```json
+{ "data": { "username": "Falcon_7", "available": false, "code": "USERNAME_TAKEN" } }
+```
+- `username` = the name as rename would store it (trimmed). `code` is `null` when `available` is true.
+
+## 11. Plate tag: `tier` on every plate read (Number Plate Economy #10, #21, #29 + Plate Tiers, 2026-11-18)
+The server works out each plate's one tag word from its ID (it is not stored on the plate) and sends it as `tier`:
+- `GET /inventory/user/items`: on every `number_plate_number` item.
+- `GET /inventory/user/loadout` (and every write that returns the loadout): on `cars[].plate`.
+
+Values: `Crown`, `Edition`, `Default`, `Prestige`, `Heritage`, `Short`, `Pattern`, `Classic`, `Standard`; `null` for free text that is not a Crown name. A number takes its highest class: Crown › Prestige › Heritage › Short › Pattern › Classic › Standard. The same lists hold in all 6 countries.
+
+The Crown and Heritage lists live in the config key **`plate_tiers`** (M03 config, validated; editors Design + Live ops; no admin screen yet, M20 / M26). Its defaults are the GDD lists:
+- **Crown:** 1- and 2-digit numbers in every code (leading zeros count: B 07); code A repeats A 1111 … A 9999; headline A 786, A 0001, A 0007, A 1000; names KING, SULTAN.
+- **Heritage:** Hijri years 1400–1499; national days 2309, 0212, 2502, 2011, 1812, 1612; founding years 1932, 1961, 1970, 1971; dialling codes 966, 971, 965, 968, 974, 973 and 0966 … 0974; 00X = 001–009 and 0001–0009 (A 0001 is Crown).
+- Prestige (3-digit repeats / steps, 4-digit repeats outside code A) and Short / Pattern / Classic / Standard are shape rules in the server, not config.
+
+Schema (loadout plate):
+```json
+{ "assetId": "number", "isDefault": "boolean", "display": "string", "country": "string|null", "tier": "string|null" }
+```
+Example:
+```json
+{ "assetId": 990016, "isDefault": false, "display": "B 1971", "country": "KSA", "tier": "Heritage" }
+```
+- No migration: the key is seeded with its defaults on start (version 1) like every config key.
+
 ## Unity checklist
 - [ ] Garage screens (INV-01…04, INV-07) read `GET /inventory/user/loadout` and write through sections 2–7; preview locally, never wait for a confirm dialog.
 - [ ] Apply the selected car + its loadout in race, Lobby, Profile 3D, replay (legacy `ApplyServerEquippedCar` + `EquippedLoadoutStore`).
@@ -91,3 +137,6 @@ Body: `{ "carSkinAssetId": "number (optional)" }` → the loadout. The kit slots
 - [ ] HUD-05 Sticker panel order = `stickers.equipped`.
 - [ ] INV-07: My names list + free switch countdown; "Get Rename Cards" → STO-27.
 - [ ] Plates (§9): treat `eqpPlateNumber: null` as no plate and `0` as plate 0 (the legacy `int?` + `>= 0` readers already do).
+- [ ] Decal Flip (§4b): mirror the zone's decal on the car from `flipped`; send `flipped` with every decal save.
+- [ ] INV-07 (§10): ask `GET /profile/names/available` after a short typing pause; Rename only on "✓ Available".
+- [ ] Plate tag (§11): show the server's `tier`; the local rules are only a fallback when the field is missing.
