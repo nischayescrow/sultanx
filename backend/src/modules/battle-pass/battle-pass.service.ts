@@ -51,6 +51,8 @@ import {
 import type {
   BattlePassItemView,
   BattlePassPassView,
+  BattlePassLobbyState,
+  BattlePassTierView,
   BattlePassView,
   ClaimResult,
 } from './types/battle-pass.types';
@@ -147,6 +149,7 @@ export class BattlePassService {
     ]);
     return {
       server_now: at.toISOString(),
+      lobby: lobbyState(!!active, !!grace, !!next),
       tier_bpxp: cfg.tier_bpxp,
       tiers: BP_TIERS,
       rg,
@@ -160,6 +163,7 @@ export class BattlePassService {
             theme: next.pass.theme,
             month: next.pass.month,
             starts_at: next.start.toISOString(),
+            tiers: tierViews(next.pass, cfg.tier_bpxp),
           }
         : null,
     };
@@ -193,12 +197,7 @@ export class BattlePassService {
         from: c.from,
         to: c.to,
       })),
-      tiers: w.pass.tiers.map((t) => ({
-        tier: t.tier,
-        bpxp: t.tier * cfg.tier_bpxp,
-        free: t.free ? itemView(t.free, w.pass.test_rewards) : null,
-        premium: itemView(t.premium, w.pass.test_rewards),
-      })),
+      tiers: tierViews(w.pass, cfg.tier_bpxp),
       me: {
         bpxp: state.bpxp,
         tier,
@@ -787,6 +786,23 @@ export const TEST_TITLE_NAME = '"[TITLE NAME]" Title';
  * test-pass item keeps its type / rarity / art as the stand-in and shows a
  * placeholder name.
  */
+/** LOB-01 button state (Battle Pass Rule 25): live pass, else grace week, else next pass, else none. */
+export function lobbyState(active: boolean, grace: boolean, next: boolean): BattlePassLobbyState {
+  if (active) return 'active';
+  if (grace) return 'grace';
+  return next ? 'next' : 'none';
+}
+
+/** A pass's tiers with item names / rarity (test pass: placeholders). */
+function tierViews(pass: BattlePassDef, tierBpxp: number): BattlePassTierView[] {
+  return pass.tiers.map((t) => ({
+    tier: t.tier,
+    bpxp: t.tier * tierBpxp,
+    free: t.free ? itemView(t.free, pass.test_rewards) : null,
+    premium: itemView(t.premium, pass.test_rewards),
+  }));
+}
+
 export function itemView(
   code: string,
   placeholder = false,

@@ -146,6 +146,10 @@ describe('BattlePassService', () => {
     expect(v.active?.id).toBe('BP1');
     expect(v.grace).toBeNull();
     expect(v.next?.id).toBe('BP2');
+    // Next pass rewards for its preview (Onboarding Rule 11, Battle Pass Rule 25).
+    expect(v.next?.tiers).toHaveLength(50);
+    expect(v.next?.tiers[0]).toMatchObject({ tier: 1, free: null, premium: { code: 'CAR-032' } });
+    expect(v.next?.tiers[2].free).toMatchObject({ code: 'CAR-033', placeholder: false });
     expect(v.rg).toBe(1500);
     expect(v.account_linked).toBe(true);
     const me = v.active!.me;
@@ -412,6 +416,16 @@ describe('BattlePassService', () => {
         }),
       );
     }
+  });
+
+  it('Lobby state from the server (Battle Pass Rule 25): active, next, none (+ grace week)', async () => {
+    const at = async (iso: string) => (await setup({ at: new Date(iso) }).service.getView(USER)).lobby;
+    await expect(at('2027-01-12T09:00:00Z')).resolves.toBe('active'); // BP1 live
+    await expect(at('2026-11-17T09:00:00Z')).resolves.toBe('next'); // before S1 (Dec): next pass scheduled
+    await expect(at('2027-03-03T09:00:00Z')).resolves.toBe('grace'); // BP2 ended, its grace week, no pass live
+    await expect(at('2027-04-15T09:00:00Z')).resolves.toBe('none'); // nothing live or scheduled
+    const none = await setup({ at: new Date('2027-04-15T09:00:00Z') }).service.getView(USER);
+    expect([none.active, none.grace, none.next]).toEqual([null, null, null]);
   });
 
   it('no pass this month: no BPXP', async () => {

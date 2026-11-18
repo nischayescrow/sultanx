@@ -16,6 +16,15 @@ export type BattlePassItemView = {
   placeholder: boolean;
 };
 
+/** One tier's rewards as the client draws them (pass screen, FTU-07 preview). */
+export type BattlePassTierView = {
+  tier: number;
+  /** Cumulative BPXP to reach the tier. */
+  bpxp: number;
+  free: BattlePassItemView | null;
+  premium: BattlePassItemView;
+};
+
 export type BattlePassPassView = {
   id: string;
   name: string;
@@ -34,13 +43,7 @@ export type BattlePassPassView = {
   /** Days left in the pass (active) or in the grace week (grace). */
   days_left: number;
   chapters: { name: string; from: number; to: number }[];
-  tiers: {
-    tier: number;
-    /** Cumulative BPXP to reach the tier. */
-    bpxp: number;
-    free: BattlePassItemView | null;
-    premium: BattlePassItemView;
-  }[];
+  tiers: BattlePassTierView[];
   me: {
     bpxp: number;
     tier: number;
@@ -59,8 +62,18 @@ export type BattlePassPassView = {
   bpxp_frozen: boolean;
 };
 
+/**
+ * LOB-01 Battle Pass button state (Battle Pass Rule 25); the client only shows it.
+ * `active`: a pass is live (tier line, opens PRG-07). `grace`: no pass live, the
+ * ended pass is in its grace week (tier line, opens PRG-07 for grace buys, Rule 12).
+ * `next`: no pass live, the next pass is scheduled ("NEXT PASS · starts in Xd",
+ * tap opens its preview, no purchase). `none`: "Coming soon", not tappable.
+ */
+export type BattlePassLobbyState = 'active' | 'grace' | 'next' | 'none';
+
 export type BattlePassView = {
   server_now: string;
+  lobby: BattlePassLobbyState;
   tier_bpxp: number;
   tiers: number;
   /** RG balance (display; routes 08a/08b, 09a/09b). */
@@ -75,6 +88,11 @@ export type BattlePassView = {
     theme: string;
     month: string;
     starts_at: string;
+    /**
+     * The next pass's rewards, for its preview: FTU-07 when no pass is live
+     * (Onboarding Rule 11) and the Lobby "NEXT PASS" tap (Battle Pass Rule 25).
+     */
+    tiers: BattlePassTierView[];
   } | null;
 };
 
