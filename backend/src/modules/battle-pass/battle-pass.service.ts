@@ -23,6 +23,8 @@ import type {
   BattlePassesConfig,
 } from '../config/keys/battle-passes.schema';
 import { BP_TIERS } from '../config/keys/battle-passes.schema';
+import type { SeasonDef } from '../config/keys/season-calendar.schema';
+import { riyadhSeasonAt } from '../clock/clock.util';
 import type { MissionDef } from '../config/keys/mission-boards.schema';
 import {
   bpxpIntoTier,
@@ -137,9 +139,10 @@ export class BattlePassService {
     const at = this.now();
     const cfg = await this.passes();
     const { active, grace, next } = resolvePasses(cfg, at);
+    const seasons = (await this.config.get('season_calendar')).seasons;
     const [activeView, graceView, rg] = await Promise.all([
-      active ? this.passView(userId, active, cfg, at) : null,
-      grace ? this.passView(userId, grace, cfg, at) : null,
+      active ? this.passView(userId, active, cfg, at, seasons) : null,
+      grace ? this.passView(userId, grace, cfg, at, seasons) : null,
       this.rgBalance(userId),
     ]);
     return {
@@ -167,6 +170,7 @@ export class BattlePassService {
     w: PassWindow,
     cfg: BattlePassesConfig,
     at: Date,
+    seasons: readonly SeasonDef[],
   ): Promise<BattlePassPassView> {
     const state =
       (await this.repo.find(userId, w.pass.id)) ?? this.emptyState(w.pass.id);
@@ -178,6 +182,7 @@ export class BattlePassService {
       name: w.pass.name.en,
       theme: w.pass.theme,
       month: w.pass.month,
+      season: seasonOf(w.start, seasons),
       phase,
       starts_at: w.start.toISOString(),
       ends_at: w.end.toISOString(),
@@ -803,4 +808,13 @@ export function itemView(
     kit_count: it?.kitCount ?? 0,
     placeholder,
   };
+}
+
+/** The season containing the pass start (Rules #2); null before season 1. */
+function seasonOf(
+  passStart: Date,
+  seasons: readonly SeasonDef[],
+): { id: number; name: string | null } | null {
+  const season = riyadhSeasonAt(passStart, seasons);
+  return season ? { id: season.id, name: season.name?.en ?? null } : null;
 }

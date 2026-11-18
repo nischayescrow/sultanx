@@ -21,6 +21,12 @@ export type BattlePassPassView = {
   name: string;
   theme: string;
   month: string;
+  /**
+   * The ranked season the pass month falls in (`season_calendar`, Rules #2).
+   * `name` is the calendar's display name (ADM-41); null when unset, and the
+   * client then shows the pass name (PST-10d head / kicker, Kanak 2026-11-18).
+   */
+  season: { id: number; name: string | null } | null;
   phase: PassPhase;
   starts_at: string;
   ends_at: string;

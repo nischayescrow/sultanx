@@ -159,6 +159,15 @@ export class RewardGrantService {
     return this.repo.countItems(userId, itemPrefix);
   }
 
+  /**
+   * Account deletion (Maulik 9, Kanak 2026-11-18): grant rows are the Captain's
+   * item history, so they go. Purchases and RC/RG stay in the wallet ledger
+   * without identity (Legal Rule 3).
+   */
+  deleteByUserId(userId: string): Promise<{ deletedCount: number }> {
+    return this.repo.deleteByUserId(userId);
+  }
+
   async findByKey(grantKey: string): Promise<RewardGrantRow | null> {
     return this.repo.findByKey(grantKey);
   }

@@ -19,6 +19,7 @@ export const ACCOUNT_PURGE_HOOK_IDS = [
   'match-history',
   'crew',
   'battle-pass',
+  'reward-grant',
 ] as const;
 
 export type AccountPurgeHookId = (typeof ACCOUNT_PURGE_HOOK_IDS)[number];

@@ -48,6 +48,7 @@ import { SettingsModule } from '../settings/settings.module';
 import { MatchHistoryModule } from '../match-history/match-history.module';
 import { CrewModule } from '../crew/crew.module';
 import { BattlePassModule } from '../battle-pass/battle-pass.module';
+import { RewardGrantModule } from '../reward-grant/reward-grant.module';
 
 describe('UserService', () => {
   let service: UserService;
@@ -343,6 +344,7 @@ describe('UserService', () => {
         },
         crewService: { purgeMember: ok() },
         battlePassService: { deleteByUserId: ok() },
+        rewardGrantService: { deleteByUserId: ok() },
         userAuthProviderService: { deleteByUserId: ok() },
         userRepo: {
           delete: ok(),
@@ -367,6 +369,7 @@ describe('UserService', () => {
         new MatchHistoryModule(registry, d('matchHistoryService')),
         new CrewModule(registry, d('crewService')),
         new BattlePassModule(registry, d('battlePassService')),
+        new RewardGrantModule(registry, d('rewardGrantService')),
       ]) {
         mod.onModuleInit();
       }
@@ -382,6 +385,15 @@ describe('UserService', () => {
       expect(res.done).toBe(true);
       expect([...res.completedSteps].sort()).toEqual(
         [...USER_PURGE_STEPS].sort(),
+      );
+    });
+
+    it('reward-grant: deletes the Captain grant rows (Maulik 9)', async () => {
+      const res = await service.deleteUserAllData(USER_ID);
+
+      expect(res.completedSteps).toContain('reward-grant');
+      expect(deps.rewardGrantService.deleteByUserId).toHaveBeenCalledWith(
+        USER_ID,
       );
     });
 

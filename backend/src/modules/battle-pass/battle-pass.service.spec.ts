@@ -1,5 +1,9 @@
 import { BATTLE_PASSES_DEFAULTS } from '../config/keys/battle-passes.schema';
 import { MISSION_BOARDS_DEFAULTS } from '../config/keys/mission-boards.schema';
+import {
+  SEASON_CALENDAR_DEFAULTS,
+  type SeasonCalendarConfig,
+} from '../config/keys/season-calendar.schema';
 import { AuthType } from '../user-auth-provider/schemas/user-auth-provider.schema';
 import { LedgerAsset, WalletSource } from '../wallet/types/wallet.type';
 import { RewardGrantKind } from '../reward-grant/schemas/reward-grant.schema';
@@ -28,7 +32,14 @@ type State = {
   purchases: { key: string; kind: string; tiers: number }[];
 };
 
-function setup(opts: { at?: Date; rg?: number; guest?: boolean } = {}) {
+function setup(
+  opts: {
+    at?: Date;
+    rg?: number;
+    guest?: boolean;
+    seasons?: SeasonCalendarConfig;
+  } = {},
+) {
   const states = new Map<string, State>();
   const row = (passId: string): State => {
     if (!states.has(passId)) {
@@ -81,7 +92,9 @@ function setup(opts: { at?: Date; rg?: number; guest?: boolean } = {}) {
     get: jest.fn(async (key: string) =>
       key === 'battle_passes'
         ? BATTLE_PASSES_DEFAULTS
-        : MISSION_BOARDS_DEFAULTS,
+        : key === 'season_calendar'
+          ? (opts.seasons ?? SEASON_CALENDAR_DEFAULTS)
+          : MISSION_BOARDS_DEFAULTS,
     ),
   };
   const clock = { now: jest.fn(() => opts.at ?? IN_BP1) };
@@ -183,6 +196,23 @@ describe('BattlePassService', () => {
     ).rejects.toMatchObject({
       response: { code: 'premium_locked' },
     });
+  });
+
+  it('pass season comes from season_calendar by pass month; name null when unset (Ashish 12, Kanak 2026-11-18)', async () => {
+    const plain = setup({ at: IN_S1 });
+    const s1 = await plain.service.getView('u1');
+    expect(s1.active?.season).toEqual({ id: 1, name: null });
+
+    const named: SeasonCalendarConfig = {
+      seasons: [
+        { id: 1, start: '2026-12', months: 1, passes: 1, name: { en: 'Season 1', ar: null } },
+        { id: 2, start: '2027-01', months: 2, passes: 2, name: { en: 'Ramadan season', ar: null } },
+      ],
+    };
+    const bp1 = await setup({ at: IN_BP1, seasons: named }).service.getView('u1');
+    expect(bp1.active?.season).toEqual({ id: 2, name: 'Ramadan season' });
+    const s1n = await setup({ at: IN_S1, seasons: named }).service.getView('u1');
+    expect(s1n.active?.season).toEqual({ id: 1, name: 'Season 1' });
   });
 
   it('S1 test pass: [TEST REWARD] placeholders; a claim marks the tier but grants no item (Maulik 2026-11-18)', async () => {
