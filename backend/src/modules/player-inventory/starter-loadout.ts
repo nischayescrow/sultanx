@@ -12,6 +12,7 @@ import {
 import { UpdatePlayerInventoryDto } from './dto/create-player-inventory.dto';
 import { FIELD_BY_TYPE } from './inventory.fields';
 import { PlayerAsset } from './schema/player-inventory.schema';
+import { FALLBACK_PLATE_COUNTRY, PLATE_COUNTRY_FROM } from './plate-country';
 
 /**
  * Starter loadout for new accounts (Garage › Starter Loadout; M15 moves the
@@ -85,13 +86,18 @@ export function starterStickerGrants(at: Date) {
  */
 export const STARTER_LOADOUT_CODES: readonly string[] = [...STARTER_ITEM_CODES];
 
-/** The shared default plate 4235: country null until the Captain picks one. */
+/**
+ * The shared default plate 4235. It starts on UAE (the fallback) marked
+ * `default`; the device region sent after sign-up replaces it with the GCC
+ * country (Ashish §22 #3). The Captain can change it any time.
+ */
 export function defaultPlateAsset(): PlayerAsset {
   return {
     assetId: DEFAULT_PLATE_ASSET_ID,
     isNew: false,
     source: OWNERSHIP_SOURCE.STARTER,
-    country: null,
+    country: FALLBACK_PLATE_COUNTRY,
+    countryFrom: PLATE_COUNTRY_FROM.DEFAULT,
   };
 }
 

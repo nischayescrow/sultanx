@@ -169,6 +169,18 @@ export class AssetMetaData {
   /** The shared default plate 4235 (Number Plate Economy #3). */
   @Prop({ type: Boolean, required: false, default: undefined })
   defaultPlate?: boolean;
+
+  /** Build photos: their pack (PHO-001…003). */
+  @Prop({ type: String, required: false, default: undefined })
+  packCode?: string;
+
+  /** Photo packs: the build photo asset ids in the pack. */
+  @Prop({ type: [Number], required: false, default: undefined })
+  photos?: number[];
+
+  /** Photo packs: photos still to be made. */
+  @Prop({ type: Number, required: false, default: undefined })
+  photosToMake?: number;
 }
 
 @Schema({

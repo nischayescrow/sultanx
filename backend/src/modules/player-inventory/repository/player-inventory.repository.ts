@@ -215,10 +215,15 @@ export class PlayerInventoryRepository {
   }
 
   /**
-   * Sets an owned plate's country (only the default plate may change;
-   * the service enforces it). Returns the updated document or null.
+   * Sets an owned plate's country and who set it (only the default plate may
+   * change; the service enforces it). Returns the updated document or null.
    */
-  async setPlateCountry(userId: string, assetId: number, country: string) {
+  async setPlateCountry(
+    userId: string,
+    assetId: number,
+    country: string,
+    from: string,
+  ) {
     if (!userId || !Types.ObjectId.isValid(userId)) return null;
     return await this.playerInventoryModel
       .findOneAndUpdate(
@@ -226,7 +231,47 @@ export class PlayerInventoryRepository {
           userId: new Types.ObjectId(userId),
           'ownPlateNumbers.assetId': assetId,
         },
-        { $set: { 'ownPlateNumbers.$.country': country } },
+        {
+          $set: {
+            'ownPlateNumbers.$.country': country,
+            'ownPlateNumbers.$.countryFrom': from,
+          },
+        },
+        { new: true },
+      )
+      .lean();
+  }
+
+  /**
+   * Device-region country for a plate, only while its country is unset or a
+   * default (`default` / `migration`): a region or Captain choice stays.
+   * Returns the updated document, or null when nothing changed.
+   */
+  async setPlateCountryFromRegion(
+    userId: string,
+    assetId: number,
+    country: string,
+    replaceable: readonly string[],
+    from: string,
+  ) {
+    if (!userId || !Types.ObjectId.isValid(userId)) return null;
+    const settable = {
+      assetId,
+      $or: [{ country: null }, { countryFrom: { $in: [...replaceable] } }],
+    };
+    return await this.playerInventoryModel
+      .findOneAndUpdate(
+        {
+          userId: new Types.ObjectId(userId),
+          ownPlateNumbers: { $elemMatch: settable },
+        },
+        {
+          // The positional $ = the plate matched by $elemMatch above.
+          $set: {
+            'ownPlateNumbers.$.country': country,
+            'ownPlateNumbers.$.countryFrom': from,
+          },
+        },
         { new: true },
       )
       .lean();

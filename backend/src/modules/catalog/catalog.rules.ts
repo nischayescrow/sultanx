@@ -105,6 +105,7 @@ export function checkCatalog(items: readonly CatalogItem[]): CatalogCheck {
   const codes = new Set<string>();
   const refs = new Set<string>();
   const byCode = new Map(items.map((item) => [item.code, item]));
+  const packPhotos = new Map<number, string>();
 
   for (const item of items) {
     const { code } = item;
@@ -158,6 +159,12 @@ export function checkCatalog(items: readonly CatalogItem[]): CatalogCheck {
       if (!item.free || !item.hidden || !item.neverSold || priced) {
         err('Starter Sticker must be free, hidden and never sold');
       }
+    }
+    for (const photo of item.photos ?? []) {
+      if (!code.startsWith('PHO-')) err('only photo packs list photos');
+      const other = packPhotos.get(photo);
+      if (other) err(`photo ${photo} is also in ${other}`);
+      packPhotos.set(photo, code);
     }
     if (item.source === 'daily_exclusive' && !item.neverSold) {
       err('Day 7 exclusive must be never-sold');

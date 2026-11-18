@@ -42,6 +42,10 @@ export class PlayerAssetDto {
   @IsOptional()
   @IsIn(['UAE', 'KSA', 'KWT', 'QAT', 'BHR', 'OMN', null])
   country?: string | null;
+
+  @IsOptional()
+  @IsIn(['default', 'migration', 'region', 'captain'])
+  countryFrom?: string;
 }
 
 /** Admin/create path: emote slots store assetIds. */
