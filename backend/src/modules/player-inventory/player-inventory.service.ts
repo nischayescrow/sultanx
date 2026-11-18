@@ -92,12 +92,18 @@ import { SocketService } from '../socket/socket.service';
 import { FriendProfileField } from '../user/types/user.type';
 import { LocalizationService } from '../localization/localization.service';
 import { ModuleRef } from '@nestjs/core';
+import {
+  FALLBACK_PLATE_COUNTRY,
+  PLATE_COUNTRY_FROM,
+  plateCountryFromRegion,
+} from './plate-country';
 import { LevelRewardService } from '../reward-grant/level-reward.service';
 import {
   DEFAULT_PLATE_ASSET_ID,
   PLATE_COUNTRIES,
   STARTER_CATALOG_CODES,
   catalogItem,
+  photoPackOf,
 } from '../catalog/catalog.data';
 import { VipStatusService } from './vip-status.service';
 import { isVipOnlyItem } from './vip-items';
@@ -405,10 +411,24 @@ export class PlayerInventoryService implements OnModuleInit {
       ...(asset.expiresAt != null ? { expiresAt: asset.expiresAt } : {}),
       ...(asset.seasonId != null ? { seasonId: asset.seasonId } : {}),
       // M15 ownership record (absent on pre-M15 rows).
+      ...this.photoPackFields(assetType, asset.assetId),
       ...(asset.source ? { source: asset.source } : {}),
       ...(asset.acquiredAt ? { acquiredAt: asset.acquiredAt } : {}),
       ...(asset.country !== undefined ? { country: asset.country } : {}),
     };
+  }
+
+  /**
+   * Build photos: their pack (PHO-001 Desert / -002 Racing / -003 Royal),
+   * for the Garage Photos tab (Store Catalog; Ashish 2026-11-18).
+   */
+  private photoPackFields(
+    assetType: AssetType,
+    assetId: number,
+  ): { packCode?: string; packName?: string } {
+    if (assetType !== AssetType.PHOTO) return {};
+    const pack = photoPackOf(assetId);
+    return pack ? { packCode: pack.code, packName: pack.name } : {};
   }
 
   /** Garage list entry for an owned car model. */
@@ -1730,9 +1750,13 @@ export class PlayerInventoryService implements OnModuleInit {
           isNew: Boolean(asset.isNew),
           equipped: Boolean(field.eqp) && isEquipped,
           earnedEdition: Boolean(found?.metaData?.earnedEdition),
+          ...this.photoPackFields(field.type, asset.assetId),
           ...(field.type === AssetType.NUMBER_PLATE_NUMBER
             ? {
                 country: asset.country ?? null,
+                ...(asset.assetId === DEFAULT_PLATE_ASSET_ID
+                  ? { countryFrom: asset.countryFrom ?? null }
+                  : {}),
                 defaultPlate: asset.assetId === DEFAULT_PLATE_ASSET_ID,
               }
             : {}),
@@ -1803,12 +1827,55 @@ export class PlayerInventoryService implements OnModuleInit {
       userId,
       DEFAULT_PLATE_ASSET_ID,
       country,
+      PLATE_COUNTRY_FROM.CAPTAIN,
     );
     if (!doc) {
       throw new NotFoundException('DEFAULT_PLATE_NOT_OWNED');
     }
     await this.writeThroughCanonicalInventory(doc);
     return { data: { assetId: DEFAULT_PLATE_ASSET_ID, country } };
+  }
+
+  /**
+   * The device region sent after sign-up / login (Number Plate Economy #3;
+   * Ashish §22 #3): the default plate takes the region's GCC country, else
+   * UAE, but only while its country is unset or still a default. A region
+   * or Captain country is kept (`applied: false`).
+   */
+  async applyDeviceRegion(
+    userId: string,
+    region: string,
+  ): Promise<{ data: { assetId: number; country: string; applied: boolean } }> {
+    const country = plateCountryFromRegion(region);
+    const updated = await this.playerInventoryRepo.setPlateCountryFromRegion(
+      userId,
+      DEFAULT_PLATE_ASSET_ID,
+      country,
+      [PLATE_COUNTRY_FROM.DEFAULT, PLATE_COUNTRY_FROM.MIGRATION],
+      PLATE_COUNTRY_FROM.REGION,
+    );
+    if (updated) {
+      await this.writeThroughCanonicalInventory(updated);
+      return {
+        data: { assetId: DEFAULT_PLATE_ASSET_ID, country, applied: true },
+      };
+    }
+    const doc = await this.playerInventoryRepo.findByUserId(userId, {
+      ownPlateNumbers: 1,
+    });
+    const plate = (doc.ownPlateNumbers ?? []).find(
+      (p) => p.assetId === DEFAULT_PLATE_ASSET_ID,
+    );
+    if (!plate) {
+      throw new NotFoundException('DEFAULT_PLATE_NOT_OWNED');
+    }
+    return {
+      data: {
+        assetId: DEFAULT_PLATE_ASSET_ID,
+        country: plate.country ?? FALLBACK_PLATE_COUNTRY,
+        applied: false,
+      },
+    };
   }
 
   /** Saves the 5 sticker slots (validated by GarageEquipService; M16). */

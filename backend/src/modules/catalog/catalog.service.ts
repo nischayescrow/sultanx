@@ -30,6 +30,9 @@ export interface CatalogItemRes {
   kit: string[] | null;
   release: string | null;
   placeholder: boolean;
+  /** Photo packs: build photo asset ids in the pack, and photos still to make. */
+  photos: number[] | null;
+  photosToMake: number | null;
 }
 
 /**
@@ -64,6 +67,8 @@ export class CatalogService {
       kit: item.kit ?? null,
       release: item.release,
       placeholder: item.placeholder,
+      photos: item.photos ?? null,
+      photosToMake: item.photos ? (item.photosToMake ?? 0) : null,
     };
   }
 
