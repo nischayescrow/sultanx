@@ -7,6 +7,7 @@ import type {
   AchievementStats,
   DailyRewardWeekRow,
   GameClientConfig,
+  CatalogItemView,
 } from './types/game-config.types';
 
 const HISTORY_LIMIT = 50;
@@ -143,6 +144,17 @@ export class GameConfigService {
       );
     }
     return { message: `${key} v${version} is live` };
+  }
+
+  /**
+   * ADM-40: DriftGame's item master (`GET /catalog`, read only, hidden items
+   * included) so the pass editor can show names and rarity and check tiers.
+   */
+  catalogItems(call: StaffCall) {
+    return this.game.get<{ data: CatalogItemView[] }>(
+      '/catalog?includeHidden=true',
+      call.authorization,
+    );
   }
 
   /**

@@ -46,6 +46,13 @@ export class GameConfigController {
     return this.gameConfig.listKeys(callOf(req));
   }
 
+  /** ADM-40: the item catalog (ids, names, rarity, source) the pass editor checks tiers against. */
+  @Get('catalog')
+  @HttpCode(HttpStatus.OK)
+  catalog(@Req() req: Request) {
+    return this.gameConfig.catalogItems(callOf(req));
+  }
+
   /** ADM-08/09: maintenance state and version policy. */
   @Get('app-status')
   @HttpCode(HttpStatus.OK)

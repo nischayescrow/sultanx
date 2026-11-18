@@ -1,7 +1,9 @@
-import { NAV_ITEMS } from "../navigation/nav.config";
+import { NAV_ITEMS, SUB_PAGES } from "../navigation/nav.config";
 
-/** Admin routes that require an authenticated session (every menu page). */
-export const ProtectedRoutes: readonly string[] = NAV_ITEMS.map((item) => item.to);
+/** Admin routes that require an authenticated session (every menu page and its sub-pages). */
+export const ProtectedRoutes: readonly string[] = [...NAV_ITEMS, ...SUB_PAGES].map(
+  (item) => item.to,
+);
 
 /** Public auth pages (no session required). */
 export const AuthRoutes = ["/", "/signup"] as const;

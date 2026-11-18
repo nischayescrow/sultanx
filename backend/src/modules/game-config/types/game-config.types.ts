@@ -68,3 +68,17 @@ export type AchievementStats = {
   }[];
   missing_titles: string[];
 };
+
+/** One row of DriftGame `GET /catalog` (M15 item master). */
+export interface CatalogItemView {
+  itemCode: string;
+  assetType: string | null;
+  name: string;
+  rarity: string | null;
+  source: string;
+  hidden: boolean;
+  neverSold: boolean;
+  placeholder: boolean;
+  carCode: string | null;
+  kitSlot: string | null;
+}
