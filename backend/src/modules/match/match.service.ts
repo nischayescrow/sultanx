@@ -131,6 +131,8 @@ export interface QueuedMatchInput {
   /** Empty slots filled with bots after the bot-fill wait. */
   aiFill: number;
   botRank: RankRef;
+  /** Queue match start window (`matchmaking.start_window_s`, Lobby Config #29); default 5 min. */
+  startWindowMs?: number;
 }
 
 function err(statusCode: number, code: string, message: string) {
@@ -541,7 +543,9 @@ export class MatchService implements OnModuleInit {
       );
     }
     const { pinned, lobby } = await this.matchConfig.pin(mode);
-    const startBy = new Date(at + QUEUE_START_WINDOW_MS);
+    const startBy = new Date(
+      at + (input.startWindowMs ?? QUEUE_START_WINDOW_MS),
+    );
     const expiresAt = new Date(
       startBy.getTime() + durationS * 1000 + TICKET_AFTER_END_MS,
     );
@@ -558,6 +562,7 @@ export class MatchService implements OnModuleInit {
       userId: b.userId,
       seed: b.seed,
       profile: b.profile,
+      plate: b.plate,
       playerId: b.playerId,
       displayName: b.displayName,
     }));
@@ -884,6 +889,7 @@ export class MatchService implements OnModuleInit {
         userId: b.userId,
         seed: b.seed,
         profile: b.profile,
+        ...(b.plate ? { plate: b.plate } : {}),
       }));
       const releaseBots = () =>
         queued

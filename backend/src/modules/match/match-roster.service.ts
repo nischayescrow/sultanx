@@ -5,7 +5,7 @@ import { PlayerRankStateService } from '@/modules/player-rank-state/player-rank-
 import { PlayerRankNo } from '@/modules/user/schemas/user.schema';
 import type { RankName } from '@/modules/config/keys/rank.schema';
 import { DEFAULT_AI_PROFILE } from './match.constants';
-import type { RankRef, RosterEntry } from './types/match.types';
+import type { BotPlateView, RankRef, RosterEntry } from './types/match.types';
 import type { LeasedBot } from '@/modules/bot/bot.service';
 
 const RANK_NAME: Readonly<Record<PlayerRankNo, RankName>> = {
@@ -64,13 +64,20 @@ export class MatchRosterService {
    * player id, the human's rank, Rank Algorithm #30); `ai` tells only the
    * master to simulate it, with the seed of the server's trace.
    */
-  bot(bot: LeasedBot, rank: RankRef): RosterEntry {
+  bot(
+    bot: Pick<
+      LeasedBot,
+      'slot' | 'playerId' | 'displayName' | 'seed' | 'profile'
+    > & { plate?: BotPlateView },
+    rank: RankRef,
+  ): RosterEntry {
     return {
       slot: bot.slot,
       player_id: bot.playerId,
       display_name: bot.displayName,
       rank,
       ai: { seed: bot.seed, profile: bot.profile },
+      ...(bot.plate ? { plate: bot.plate } : {}),
     };
   }
 

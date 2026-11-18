@@ -1,3 +1,4 @@
+import type { BotPlateView } from '@/modules/match/types/match.types';
 import { GameModeCode } from '@/modules/gamemode/types/game-mode-code';
 import type { RankRef } from '@/modules/match/types/match.types';
 
@@ -34,6 +35,12 @@ export interface QueuePlayerView {
   rank: RankRef;
   /** Garage car key the Captain queued with; null = the client picks (AI car). */
   car: string | null;
+  /**
+   * A bot's display-only plate, fixed for the match, the same on every
+   * client (Number Plate Economy #30); null for a Captain (their car syncs
+   * its own plate).
+   */
+  plate: BotPlateView | null;
   you: boolean;
 }
 
@@ -67,4 +74,10 @@ export interface QueueView {
     players: QueuePlayerView[];
   } | null;
   removed: { code: string } | null;
+  /**
+   * Lobby Config #29 (key `matchmaking`): poll every `poll_s`; a search
+   * silent for `silent_s` is dropped; 'Search stopped' when the race has not
+   * arrived `search_stopped_s` after the countdown.
+   */
+  timings: { poll_s: number; silent_s: number; search_stopped_s: number };
 }

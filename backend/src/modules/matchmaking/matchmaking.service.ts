@@ -14,6 +14,10 @@ import { ulid } from '@/common/ids/ulid';
 import { ClockService } from '@/modules/clock/clock.service';
 import { RemoteConfigService } from '@/modules/config/config.service';
 import { ModeGateService } from '@/modules/config/mode-gate.service';
+import {
+  MATCHMAKING_DEFAULTS,
+  type MatchmakingConfig,
+} from '@/modules/config/keys/matchmaking.schema';
 import { Language } from '@/modules/game-setting/schemas/game-setting.schema';
 import { MODE_SIZE } from '@/modules/match/match.constants';
 import { MatchService } from '@/modules/match/match.service';
@@ -41,16 +45,17 @@ import {
 } from './types/matchmaking.types';
 
 /**
- * Engineering placeholders (not GDD rules):
- * - a searching client polls `GET /matchmaking/queue` about every 2 s; one
- *   silent for 15 s is treated as disconnected (Room R31: no queue hold, the
- *   search restarts on reconnect);
- * - the matcher sweep runs every 2 s on one replica.
+ * Lobby Config #29 (GDD values, server config key `matchmaking`; these are
+ * its defaults): a searching client polls `GET /matchmaking/queue` every
+ * 2 s; one silent for 15 s is treated as disconnected (Room R31: no queue
+ * hold, the search restarts on reconnect); a claimed group whose match row
+ * is not there after 60 s was never formed (its Captains search again).
+ * The matcher sweep runs every 2 s on one replica (engineering).
  */
-export const QUEUE_SILENT_MS = 15_000;
+export const QUEUE_SILENT_MS = MATCHMAKING_DEFAULTS.silent_s * 1000;
 export const QUEUE_SWEEP_EVERY_MS = 2_000;
-/** A claimed group whose match row is not there after this long was never formed (its Captains search again). */
-export const QUEUE_FORMING_GRACE_MS = 60_000;
+export const QUEUE_FORMING_GRACE_MS =
+  MATCHMAKING_DEFAULTS.forming_grace_s * 1000;
 const SWEEP_LOCK = 'mm:sweep';
 const matchLock = (mode: QueueMode) => `mm:match:${mode}`;
 
@@ -148,7 +153,7 @@ export class MatchmakingService implements OnModuleInit, OnModuleDestroy {
   /** `GET /matchmaking/queue`: heartbeat + state (poll about every 2 s). */
   async poll(userId: string): Promise<QueueView> {
     const entry = await this.repo.findByUser(userId);
-    if (!entry) return this.idle();
+    if (!entry) return this.idle(await this.timings());
     await this.repo.touch(userId, this.clock.now());
     if (entry.state === 'searching') await this.runMatcher(entry.mode);
     if (entry.state === 'matched' && entry.matchId) {
@@ -167,12 +172,13 @@ export class MatchmakingService implements OnModuleInit, OnModuleDestroy {
    */
   async leave(userId: string): Promise<QueueView> {
     const entry = await this.repo.findByUser(userId);
-    if (!entry) return this.idle();
+    const t = await this.timings();
+    if (!entry) return this.idle(t);
     await this.repo.remove(userId);
     if (entry.state === 'matched' && entry.matchId) {
       await this.matches.leaveQueued(String(entry.matchId), userId);
     }
-    return this.idle();
+    return this.idle(t);
   }
 
   // ── Matcher ───────────────────────────────────────────────────────────
@@ -188,9 +194,10 @@ export class MatchmakingService implements OnModuleInit, OnModuleDestroy {
     try {
       const now = this.clock.now();
       const lobby = await this.config.get('lobby');
+      const t = await this.timings();
       const settings = lobby.modes[mode];
       const rows = (await this.repo.searching(mode)).filter(
-        (r) => now.getTime() - r.lastSeenAt.getTime() <= QUEUE_SILENT_MS,
+        (r) => now.getTime() - r.lastSeenAt.getTime() <= t.silent_s * 1000,
       );
       const groups = formGroups(
         rows.map((r) => ({
@@ -207,7 +214,9 @@ export class MatchmakingService implements OnModuleInit, OnModuleDestroy {
         },
       );
       for (const group of groups) {
-        if (await this.formMatch(mode, group.userIds, group.aiFill)) formed++;
+        if (await this.formMatch(mode, group.userIds, group.aiFill, t)) {
+          formed++;
+        }
       }
     } catch (err) {
       this.logger.error(`matcher ${mode}: ${String(err)}`);
@@ -221,6 +230,7 @@ export class MatchmakingService implements OnModuleInit, OnModuleDestroy {
     mode: QueueMode,
     userIds: string[],
     aiFill: number,
+    t: MatchmakingConfig,
   ): Promise<boolean> {
     const id = new Types.ObjectId();
     const fusionSession = `mm-${mode}-${ulid(this.clock.now())}`;
@@ -238,6 +248,7 @@ export class MatchmakingService implements OnModuleInit, OnModuleDestroy {
         reserved: userIds,
         aiFill,
         botRank: anchor.rank,
+        startWindowMs: t.start_window_s * 1000,
       });
     } catch (err) {
       this.logger.error(`form ${mode} match: ${String(err)}`);
@@ -262,13 +273,14 @@ export class MatchmakingService implements OnModuleInit, OnModuleDestroy {
       this.repo.byMatch(id),
     ]);
     if (entries.length === 0 || match?.status === MatchStatus.OPEN) return;
+    const t = await this.timings();
     // No match yet: it is still being formed (claim → lease bots → insert; a
     // new bot account takes a moment). Only a match that never appeared puts
     // its Captains back in the queue.
     if (
       !match &&
       this.clock.now().getTime() - id.getTimestamp().getTime() <
-        QUEUE_FORMING_GRACE_MS
+        t.forming_grace_s * 1000
     ) {
       return;
     }
@@ -281,7 +293,7 @@ export class MatchmakingService implements OnModuleInit, OnModuleDestroy {
     const back = entries.filter(
       (e) =>
         !left.has(String(e.userId)) &&
-        now - e.lastSeenAt.getTime() <= QUEUE_SILENT_MS,
+        now - e.lastSeenAt.getTime() <= t.silent_s * 1000,
     );
     const drop = entries.filter((e) => !back.includes(e));
     await this.repo.removeMany(drop.map((e) => e.userId));
@@ -305,7 +317,8 @@ export class MatchmakingService implements OnModuleInit, OnModuleDestroy {
     }
     try {
       const now = this.clock.now();
-      await this.repo.dropSilent(new Date(now.getTime() - QUEUE_SILENT_MS));
+      const t = await this.timings();
+      await this.repo.dropSilent(new Date(now.getTime() - t.silent_s * 1000));
       for (const mode of QUEUE_MODES) {
         const code = await this.blockedCode(mode);
         if (code) {
@@ -336,9 +349,31 @@ export class MatchmakingService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
+  /**
+   * The queue timings (Lobby Config #29, key `matchmaking`); the GDD values
+   * when the key can't be read.
+   */
+  private async timings(): Promise<MatchmakingConfig> {
+    try {
+      return (await this.config.get('matchmaking')) ?? MATCHMAKING_DEFAULTS;
+    } catch (err) {
+      this.logger.warn(`matchmaking config: ${String(err)}`);
+      return MATCHMAKING_DEFAULTS;
+    }
+  }
+
+  /** What the client times by (Lobby Config #29): poll, silent drop, 'Search stopped'. */
+  private static clientTimings(t: MatchmakingConfig): QueueView['timings'] {
+    return {
+      poll_s: t.poll_s,
+      silent_s: t.silent_s,
+      search_stopped_s: t.search_stopped_s,
+    };
+  }
+
   // ── Views ─────────────────────────────────────────────────────────────
 
-  private idle(): QueueView {
+  private idle(t: MatchmakingConfig = MATCHMAKING_DEFAULTS): QueueView {
     return {
       state: 'idle',
       mode: null,
@@ -349,12 +384,14 @@ export class MatchmakingService implements OnModuleInit, OnModuleDestroy {
       requeued: false,
       match: null,
       removed: null,
+      timings: MatchmakingService.clientTimings(t),
     };
   }
 
   async view(userId: string): Promise<QueueView> {
     const entry = await this.repo.findByUser(userId);
-    if (!entry) return this.idle();
+    const t = await this.timings();
+    if (!entry) return this.idle(t);
     const lobby = await this.config.get('lobby');
     const poolSize = lobby.modes[entry.mode].new_player_pool_matches;
     let match: QueueView['match'] = null;
@@ -377,7 +414,7 @@ export class MatchmakingService implements OnModuleInit, OnModuleDestroy {
         ? await this.repo.countSearching(
             entry.mode,
             entry.pool,
-            new Date(this.clock.now().getTime() - QUEUE_SILENT_MS),
+            new Date(this.clock.now().getTime() - t.silent_s * 1000),
           )
         : 0;
     return {
@@ -399,13 +436,14 @@ export class MatchmakingService implements OnModuleInit, OnModuleDestroy {
         entry.state === 'removed'
           ? { code: entry.removedCode ?? QUEUE_ERRORS.MODE_UNAVAILABLE }
           : null,
+      timings: MatchmakingService.clientTimings(t),
     };
   }
 
   /**
    * Rival-found / versus rows: humans in queue order, then the bots. A bot
-   * looks like any Captain and is shown at the longest-waiting human's rank
-   * (RA #30) and level (G02 choice, flagged for Ashish).
+   * looks like any Captain: the longest-waiting human's rank (RA #30) and
+   * level, and its own shop-style plate (Game Modes #39, Number Plate #30).
    */
   private async players(
     match: MatchRow,
@@ -426,6 +464,7 @@ export class MatchmakingService implements OnModuleInit, OnModuleDestroy {
           level: user?.level ?? 1,
           rank: row.rank,
           car: cars.get(userId) ?? null,
+          plate: null,
           you: userId === me,
         };
       }),
@@ -437,6 +476,7 @@ export class MatchmakingService implements OnModuleInit, OnModuleDestroy {
       level: botLevel,
       rank: queue.botRank,
       car: null,
+      plate: b.plate ?? null,
       you: false,
     }));
     return [...humans, ...bots];

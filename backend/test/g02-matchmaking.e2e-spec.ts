@@ -199,6 +199,60 @@ describe('G02 matchmaking queue (e2e)', () => {
     expect(started.body.data.roster[1].ai).toBeDefined();
   });
 
+  it('BF8: each bot shows its own shop-style plate, the same on the versus and in the start roster (Number Plate #30); Lobby Config #29 timings', async () => {
+    const a = h.newUser();
+    const idle = (await poll(a)).body.data;
+    expect(idle.timings).toEqual({ poll_s: 2, silent_s: 15, search_stopped_s: 15 });
+    await queue(a, 'elimination');
+    at(31 * SEC);
+    // Elimination: 1 Captain + 4 bots after the wait
+    let v = (await poll(a)).body.data;
+    for (let t = 32; v.state !== 'matched' && t < 200; t += 10) {
+      at(t * SEC);
+      v = (await poll(a)).body.data;
+    }
+    expect(v.state).toBe('matched');
+    expect(v.timings).toEqual({ poll_s: 2, silent_s: 15, search_stopped_s: 15 });
+    const bots = v.match.players.filter((p: any) => !p.you);
+    expect(bots.length).toBe(v.match.ai_fill);
+    expect(v.match.players.find((p: any) => p.you).plate).toBeNull();
+    const plates = bots.map((b: any) => b.plate);
+    for (const p of plates) {
+      expect(['UAE', 'KSA', 'KWT', 'QAT', 'BHR', 'OMN']).toContain(p.country);
+      expect(p.code).toMatch(/^[A-Z]$/);
+      expect(p.number).toMatch(/^[1-9]\d{4}$/);
+    }
+    expect(new Set(plates.map((p: any) => `${p.country} ${p.code} ${p.number}`)).size).toBe(plates.length);
+    // fixed for the match: the next poll and the start roster carry the same plates
+    expect((await poll(a)).body.data.match.players.filter((p: any) => !p.you).map((b: any) => b.plate)).toEqual(plates);
+    const t = await ticketFor(a, v, 'elimination');
+    const started = await c().start(a, t, 0);
+    expect(started.body.data.status).toBe('live');
+    const rosterBots = started.body.data.roster.filter((r: any) => r.ai);
+    expect(rosterBots.map((r: any) => r.plate)).toEqual(plates);
+    expect(started.body.data.roster.find((r: any) => !r.ai).plate).toBeUndefined();
+  });
+
+  it('BF8: the queue timings come from the matchmaking config key (Lobby Config #29)', async () => {
+    const cfg = h.app.get(RemoteConfigService) as unknown as { get: (key: string) => Promise<unknown> };
+    const orig = cfg.get;
+    cfg.get = async (key: string) =>
+      key === 'matchmaking'
+        ? { poll_s: 3, silent_s: 20, forming_grace_s: 60, start_window_s: 300, search_stopped_s: 18 }
+        : orig(key);
+    try {
+      const a = h.newUser();
+      await queue(a);
+      at(17 * SEC);
+      // silent 20 s: a search last seen 17 s ago is still searching
+      const v = (await poll(a)).body.data;
+      expect(v.state).toBe('searching');
+      expect(v.timings).toEqual({ poll_s: 3, silent_s: 20, search_stopped_s: 18 });
+    } finally {
+      cfg.get = orig;
+    }
+  });
+
   it('uses the Lobby Config bot-fill wait per mode', async () => {
     lobby.modes.drift_duel.bot_fill_wait_s = 5;
     const a = h.newUser();

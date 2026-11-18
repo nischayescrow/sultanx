@@ -107,6 +107,18 @@ export interface RosterEntry {
   rank: RankRef;
   /** Only on slots the master simulates. Never shown in the UI (H-D2). */
   ai?: { seed: number; profile: string };
+  /**
+   * Bot slots: the display-only shop-style plate the car shows, fixed for
+   * the match and the same on every client (Number Plate Economy #30).
+   */
+  plate?: BotPlateView;
+}
+
+/** A bot's plate (Number Plate Economy #30): GCC country, code letter, 5-digit number. */
+export interface BotPlateView {
+  country: string;
+  code: string;
+  number: string;
 }
 
 /** Contract `StartResponse`. */
@@ -356,6 +368,8 @@ export interface MatchBotSlot {
   userId: string;
   seed: number;
   profile: RankName;
+  /** Picked at the lease (BF8; absent on older rows). */
+  plate?: BotPlateView;
 }
 
 /** A bot leased by the matchmaking queue when it formed the match (G02). */

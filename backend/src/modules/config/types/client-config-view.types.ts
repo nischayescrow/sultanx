@@ -94,7 +94,13 @@ export interface ClientConfigView {
   maintenance: ClientMaintenanceView;
   /** Every mode code (Handoff D8) with its Lobby Config state (LC-R3). */
   modes: ClientModeView[];
-  club: { room_size: number; challenge_s: number; roam_s: number };
+  club: {
+    room_size: number;
+    challenge_s: number;
+    roam_s: number;
+    /** Room length in minutes (Drift Club #59, #69); Mode Select's Drift Club card shows it. */
+    room_min: number;
+  };
   car_grab: ConfigPayload<'club_car_grab'>;
   /** Royal Treasury Rate now, and the announced change if one is pending. */
   prosperity: {
