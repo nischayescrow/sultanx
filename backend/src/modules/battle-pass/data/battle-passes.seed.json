@@ -5,10 +5,10 @@
     {
       "id": "S1",
       "name": {
-        "en": "Desert Crown: The Sultan's Trial",
+        "en": "[PASS NAME]",
         "ar": null
       },
-      "theme": "desert_crown",
+      "theme": "test_pass",
       "month": "2026-12",
       "mission_board": "BP1",
       "chapters": [
