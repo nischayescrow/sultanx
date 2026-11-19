@@ -13,7 +13,12 @@
  * - event missions: settled matches move them, completion puts BPXP on the
  *   active pass once;
  * - LIV-05 Event Set: guest must link (buy), dev-only grant delivers the
- *   missing items once.
+ *   missing items once; §34 through the real M17 pipeline (transactions on):
+ *   `store.bundles_enabled` off = no card, no sale (BUNDLES_PAUSED); on = one
+ *   RG debit + the items + the order, a same-key replay charges nothing, a
+ *   2nd buy in the event is refused, short of RG is refused by M17; a partly
+ *   owned set is shown disabled and not sold.
+ * `store.bundles_enabled` is read through a config stub (never written).
  * Throwaway guests (`pc2_m24-*`) and their rows are removed afterwards.
  *
  * Run: npm run test:e2e -- --runInBand --testPathPatterns=m24-live-events
@@ -46,6 +51,13 @@ import type {
   LiveEventDetailView,
   LiveEventsListView,
 } from '../src/modules/live-events/types/live-events.types';
+import type { LiveEventPurchasePort } from '../src/modules/live-events/live-events-purchase.port';
+import { RemoteConfigService } from '../src/modules/config/config.service';
+import { WalletService } from '../src/modules/wallet/wallet.service';
+import {
+  WalletCurrency,
+  WalletSource,
+} from '../src/modules/wallet/types/wallet.type';
 
 // A new guest's legacy starter loadout owns rims 0-10, decals 0-4 and exhausts 0-5:
 // the set uses priced decals above that range so the full-set price shows.
@@ -98,6 +110,9 @@ describe('M24 Live Events (e2e)', () => {
   let clock: Date = DAY1;
   const spies: jest.SpyInstance[] = [];
   const prevDevGrant = process.env.LIVE_EVENTS_DEV_GRANT;
+  const prevTx = process.env.MONGO_TRANSACTIONS;
+  /** M17 `store.bundles_enabled` as the stubbed config answers it. */
+  let bundles = true;
 
   const get = <T>(s: GuestSession, path: string) =>
     request(h.server)
@@ -130,11 +145,20 @@ describe('M24 Live Events (e2e)', () => {
 
   beforeAll(async () => {
     process.env.LIVE_EVENTS_DEV_GRANT = 'true';
+    process.env.MONGO_TRANSACTIONS = 'true';
     h = await createE2eHarness();
     events = h.app.get(LiveEventsService);
     inventory = h.app.get(PlayerInventoryService);
     const pass = h.app.get(BattlePassService);
+    const config = h.app.get(RemoteConfigService);
+    const real = config.get.bind(config);
     spies.push(
+      jest
+        .spyOn(config, 'get')
+        .mockImplementation(((k: string) =>
+          k === 'store'
+            ? real('store').then((c) => ({ ...c, bundles_enabled: bundles }))
+            : real(k as never)) as never),
       jest.spyOn(events, 'events').mockResolvedValue(CONFIG),
       jest.spyOn(events, 'now').mockImplementation(() => clock),
       jest.spyOn(pass, 'now').mockImplementation(() => clock),
@@ -146,6 +170,8 @@ describe('M24 Live Events (e2e)', () => {
     spies.forEach((s) => s.mockRestore());
     if (prevDevGrant === undefined) delete process.env.LIVE_EVENTS_DEV_GRANT;
     else process.env.LIVE_EVENTS_DEV_GRANT = prevDevGrant;
+    if (prevTx === undefined) delete process.env.MONGO_TRANSACTIONS;
+    else process.env.MONGO_TRANSACTIONS = prevTx;
     if (h && captain) {
       await h.connection
         .collection('wallet_transactions')
@@ -343,6 +369,193 @@ describe('M24 Live Events (e2e)', () => {
     }
     const twice = await post(captain, '/m24_set/set/dev-grant');
     expect(twice.status).toBe(409);
+  });
+
+  const port = () =>
+    (events as unknown as { purchase: LiveEventPurchasePort }).purchase;
+  const linkedAs = (on: boolean) =>
+    jest
+      .spyOn(
+        events as unknown as { accountLinked: () => Promise<boolean> },
+        'accountLinked',
+      )
+      .mockResolvedValue(on);
+  const fundRg = (s: GuestSession, amount: number) =>
+    h.app.get(WalletService).applyCredit({
+      userId: s.mongoId,
+      currency: WalletCurrency.RG,
+      amount,
+      source: WalletSource.ADMIN,
+      referenceType: 'm24_e2e',
+      idempotencyKey: `pc2_m24-e2e:${s.mongoId}:rg:${amount}`,
+    });
+  const rgRows = (s: GuestSession) => ledger(s.mongoId, LedgerAsset.RG);
+  const setOrders = (s: GuestSession) =>
+    h.connection
+      .collection('store_orders')
+      .find({ userId: new Types.ObjectId(s.mongoId), kind: 'event_set' })
+      .toArray();
+
+  it('LIV-05 §34: Bundles paused (store.bundles_enabled off) → no Event Set card, no sale', async () => {
+    clock = dayAt(2);
+    const buyer = await h.auth('pc2_m24-paused');
+    await fundRg(buyer, 2000);
+    const linked = linkedAs(true);
+    bundles = false;
+    try {
+      const list = await get<LiveEventsListView>(buyer, '');
+      expect(list.events.map((e) => e.id)).not.toContain('m24_set');
+      const buy = await post(buyer, '/m24_set/set/buy', {
+        idempotencyKey: 'pc2_m24-paused-0001',
+      });
+      expect(buy.status).toBe(404);
+      // M17 refuses the same SKU on its own too
+      await expect(
+        port().spend(
+          {
+            userId: buyer.mongoId,
+            eventId: 'm24_set',
+            bundleId: 'BND-001',
+            items: E2E_SET_ITEMS,
+            rg: 1530,
+            listRg: 2050,
+            at: clock,
+            sku: 'event_set:m24_set:BND-001',
+            idempotencyKey: 'pc2_m24-paused-0002',
+          },
+          () => Promise.resolve(),
+        ),
+      ).rejects.toMatchObject({
+        status: 403,
+        response: { code: 'BUNDLES_PAUSED' },
+      });
+      expect(await setOrders(buyer)).toHaveLength(0);
+    } finally {
+      bundles = true;
+      linked.mockRestore();
+    }
+  });
+
+  it('LIV-05 §34: partly owned shows disabled and is not sold', async () => {
+    clock = dayAt(2);
+    const buyer = await h.auth('pc2_m24-partial');
+    const owned = jest
+      .spyOn(
+        events as unknown as { ownedCodes: () => Promise<Set<string>> },
+        'ownedCodes',
+      )
+      .mockResolvedValue(new Set([E2E_SET_ITEMS[0]]));
+    const linked = linkedAs(true);
+    try {
+      const detail = await get<LiveEventDetailView>(buyer, '/m24_set');
+      expect(detail.set).toMatchObject({ partly_owned: true, bought: false });
+      expect(detail.set?.price).toMatchObject({
+        hidden: false,
+        kind: 'complete',
+      });
+      const buy = await post(buyer, '/m24_set/set/buy', {
+        idempotencyKey: 'pc2_m24-partial-0001',
+      });
+      expect(buy.status).toBe(409);
+      expect(buy.body.code).toBe('set_partly_owned');
+      const grant = await post(buyer, '/m24_set/set/dev-grant');
+      expect(grant.status).toBe(409);
+    } finally {
+      owned.mockRestore();
+      linked.mockRestore();
+    }
+  });
+
+  it('LIV-05 §34: M17 pipeline (switch on): one RG debit + items + order; same key replays; one buy per event', async () => {
+    clock = dayAt(2);
+    const buyer = await h.auth('pc2_m24-buyer');
+    await fundRg(buyer, 2000);
+    const linked = linkedAs(true);
+    try {
+      const before = await get<LiveEventDetailView>(buyer, '/m24_set');
+      expect(before.set).toMatchObject({
+        bought: false,
+        partly_owned: false,
+        rg_balance: 2000,
+      });
+      expect(before.set?.price.price_rg).toBe(1530);
+
+      const key = 'pc2_m24-buy-0002';
+      const first = await post(buyer, '/m24_set/set/buy', {
+        idempotencyKey: key,
+      });
+      expect(first.status).toBe(200);
+      const after = first.body as LiveEventDetailView;
+      expect(after.set?.bought).toBe(true);
+      expect(after.set?.rg_balance).toBe(470);
+      for (const code of E2E_SET_ITEMS) {
+        expect(await owns(buyer.mongoId, code)).toBe(true);
+      }
+      const orders = await setOrders(buyer);
+      expect(orders).toHaveLength(1);
+      expect(orders[0]).toMatchObject({
+        sku: 'event_set:m24_set:BND-001',
+        currency: 'RG',
+        price: 1530,
+        listPrice: 2050,
+        status: 'complete',
+        deal: null,
+      });
+      const debits = (await rgRows(buyer)).filter(
+        (r) => r.direction === 'DEBIT',
+      );
+      expect(debits).toHaveLength(1);
+      expect(debits[0].amount).toBe(1530);
+      // a purchase never credits RC
+      expect(await ledger(buyer.mongoId, LedgerAsset.RC)).toHaveLength(0);
+
+      const replay = await post(buyer, '/m24_set/set/buy', {
+        idempotencyKey: key,
+      });
+      expect(replay.status).toBe(200);
+      expect((replay.body as LiveEventDetailView).set?.bought).toBe(true);
+      const again = await post(buyer, '/m24_set/set/buy', {
+        idempotencyKey: 'pc2_m24-buy-0003',
+      });
+      expect(again.status).toBe(409);
+      expect(await setOrders(buyer)).toHaveLength(1);
+      expect(
+        (await rgRows(buyer)).filter((r) => r.direction === 'DEBIT'),
+      ).toHaveLength(1);
+
+      const row = await h.connection.collection('live_event_states').findOne({
+        userId: new Types.ObjectId(buyer.mongoId),
+        eventId: 'm24_set',
+      });
+      expect(row?.set).toMatchObject({
+        key,
+        orderId: String(orders[0]._id),
+        via: 'm17',
+        rg: 1530,
+      });
+    } finally {
+      linked.mockRestore();
+    }
+  });
+
+  it('LIV-05 §34: short of RG → M17 refuses, nothing charged or granted', async () => {
+    clock = dayAt(2);
+    const poor = await h.auth('pc2_m24-poor');
+    await fundRg(poor, 100);
+    const linked = linkedAs(true);
+    try {
+      const buy = await post(poor, '/m24_set/set/buy', {
+        idempotencyKey: 'pc2_m24-poor-0001',
+      });
+      expect(buy.status).toBe(400);
+      expect(buy.body.code).toBe('insufficient_rg');
+      expect(await setOrders(poor)).toHaveLength(0);
+      expect(await owns(poor.mongoId, E2E_SET_ITEMS[0])).toBe(false);
+      const detail = await get<LiveEventDetailView>(poor, '/m24_set');
+      expect(detail.set).toMatchObject({ bought: false, rg_balance: 100 });
+    } finally {
+      linked.mockRestore();
+    }
   });
 
   it('an unknown event is 404; an ended event is gone from the list', async () => {

@@ -18,14 +18,13 @@ import {
 import { LiveEventStateRepository } from './repositories/live-event-state.repository';
 import { LiveEventsService } from './live-events.service';
 import { LiveEventsController } from './live-events.controller';
-import {
-  LIVE_EVENT_PURCHASE,
-  PendingM17SetPurchase,
-} from './live-events-purchase.port';
+import { StoreModule } from '../store/store.module';
+import { LIVE_EVENT_PURCHASE } from './live-events-purchase.port';
+import { M17EventSetPurchase } from './live-events-purchase.adapter';
 
 /**
- * M24 Live Events. `LIVE_EVENT_PURCHASE` is the M17 seam: bind it to the M17
- * RG purchase adapter when M17 is merged (PendingM17SetPurchase until then).
+ * M24 Live Events. `LIVE_EVENT_PURCHASE` (the Event Set RG purchase) is bound
+ * to the M17 store pipeline (`M17EventSetPurchase`, Maulik §34).
  */
 @Module({
   imports: [
@@ -42,12 +41,14 @@ import {
     forwardRef(() => PlayerInventoryModule),
     forwardRef(() => BattlePassModule),
     forwardRef(() => MissionModule),
+    forwardRef(() => StoreModule),
   ],
   controllers: [LiveEventsController],
   providers: [
     LiveEventStateRepository,
     LiveEventsService,
-    { provide: LIVE_EVENT_PURCHASE, useClass: PendingM17SetPurchase },
+    M17EventSetPurchase,
+    { provide: LIVE_EVENT_PURCHASE, useExisting: M17EventSetPurchase },
   ],
   exports: [LiveEventsService],
 })

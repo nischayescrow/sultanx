@@ -76,6 +76,8 @@ export type LiveEventSetView = {
   items: Array<LiveEventItemView & { owned: boolean; list_rg: number }>;
   price: EventSetPrice;
   bought: boolean;
+  /** §34 #1: some items owned (not hidden): shown disabled, not sold until Build_Plan §6 #16. */
+  partly_owned: boolean;
   /** LIV-05d: guests link first. */
   account_linked: boolean;
   /** LIV-05e: RG balance for the short-on-RG state (display; the server re-checks). */
