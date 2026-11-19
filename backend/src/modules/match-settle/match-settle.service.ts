@@ -48,6 +48,8 @@ import {
   RoomType,
 } from '@/modules/match-player-data/schemas/match-players-data.schema';
 import { MissionEvaluatorService } from '@/modules/mission/mission-evaluator.service';
+import { resolveMissionModeFromMatch } from '@/modules/mission/types/mission.type';
+import { LiveEventsService } from '@/modules/live-events/live-events.service';
 import { RankProgressionEventType } from '@/modules/player-rank-state/rank-progression.engine';
 import { effectiveBoardRankXpDelta } from '@/modules/player-rank-state/rank-progression.engine';
 import { PlayerRankStateService } from '@/modules/player-rank-state/player-rank-state.service';
@@ -215,6 +217,8 @@ export class MatchSettleService implements OnModuleInit, OnModuleDestroy {
     private readonly clock: ClockService,
     private readonly redis: RedisService,
     private readonly club: ClubService,
+    @Inject(forwardRef(() => LiveEventsService))
+    private readonly liveEvents: LiveEventsService,
   ) {}
 
   onModuleInit(): void {
@@ -740,7 +744,12 @@ export class MatchSettleService implements OnModuleInit, OnModuleDestroy {
         exp: exp.final,
       },
     });
-    const multiplier = await this.lxpBoosts.multiplierFor(userId, opts.at);
+    // M24: a live LXP Boost weekend (2×) vs the Daily boost: the higher only.
+    const multiplier = await this.lxpBoosts.multiplierFor(
+      userId,
+      opts.at,
+      await this.liveEvents.lxpMultiplierAt(opts.at),
+    );
     const lxpGrant = await this.wallet.grant({
       userId,
       asset: LedgerAsset.LXP,
@@ -784,7 +793,12 @@ export class MatchSettleService implements OnModuleInit, OnModuleDestroy {
       lxp: { base: lxp, multiplier: 1, granted: 0, cap, today: null },
     };
     if (!opts.paid) return out;
-    const multiplier = await this.lxpBoosts.multiplierFor(userId, opts.at);
+    // M24: a live LXP Boost weekend (2×) vs the Daily boost: the higher only.
+    const multiplier = await this.lxpBoosts.multiplierFor(
+      userId,
+      opts.at,
+      await this.liveEvents.lxpMultiplierAt(opts.at),
+    );
     const grant = await this.wallet.grantCapped({
       userId,
       asset: LedgerAsset.LXP,
@@ -1092,9 +1106,27 @@ export class MatchSettleService implements OnModuleInit, OnModuleDestroy {
           isTop2: plan.position !== null && plan.position <= 2,
           playSeconds,
         });
+        // M24 Live Events missions: same match, same task rules (never throws).
+        const eventMissions = await this.liveEvents.applyMatch({
+          userId,
+          mode: resolveMissionModeFromMatch(
+            ctx.legacyIdentity,
+            roomTypeOf(match),
+          ),
+          position: plan.position ?? 0,
+          finished: dnfOf(plan) === DoNotFinishReason.NONE,
+          isDraw: plan.draw,
+          isTop2: plan.position !== null && plan.position <= 2,
+          playSeconds,
+          driftScore: plan.stats.drift_points,
+          topSpeed: plan.stats.peak_drift_speed_dkmh / 10,
+          highestSingleDriftScore: plan.stats.best_single_drift,
+          at: t.endAt,
+        });
         if (result.progress) {
           result.progress.missions = changes;
-          result.progress.bpxp = bpxpOfMissions(changes);
+          result.progress.event_missions = eventMissions;
+          result.progress.bpxp = bpxpOfMissions([...changes, ...eventMissions]);
           // saved with the step: a retry skips a claimed step (G06)
           await this.saveProgress(match, p, result);
         }

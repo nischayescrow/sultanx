@@ -95,7 +95,11 @@ Price and tiers come from the server config; the client never sends them.
 | 404 | `pass_not_found` | Unknown `passId`: refresh the view. |
 | 410 | `pass_closed` | The pass ended (grace week over): refresh the view. |
 | 409 | `purchase_conflict` | The pass changed during the buy; nothing was charged. Refresh and let the Captain try again. |
-| 503 | `purchase_unavailable` | Purchases are not open yet (store purchase pipeline M17 not wired). Show "coming soon"; same as Premium and catch-up today. |
+| 409 | `IDEMPOTENCY_KEY_REUSED` | The key was already used for another purchase (a store item or another Battle Pass buy). Make a new key. |
+| 409 | `PURCHASE_PENDING` | The first request with this key is still running. Wait, then retry with the same key. |
+| 409 | `PURCHASE_REFUNDED` | This attempt failed and the RG was given back. Refresh and buy again with a **new** key. |
+
+Since M17 (`gdd-build` `9c328f9`), Premium, Premium Plus and catch-up spend RG through the store purchase pipeline. The 503 `purchase_unavailable` answer is gone.
 
 ## 4. Rewards paid by the purchase (round 10, Maulik hand-off §31)
 
@@ -129,6 +133,6 @@ If a grant fails on the server, the purchase still succeeds and the server finis
 - [ ] PRG-08d card beside Premium only when `premium_plus` is not `null`: price `rg`, struck `separate_rg`, "Save `save_rg` RG", "+`tiers` tiers".
 - [ ] Buy → `POST /battle-pass/premium-plus` with `passId` and a new `idempotencyKey`; reuse the key only for retries of the same attempt.
 - [ ] Guest → PRG-08c link flow; `insufficient_rg` → PRG-08b.
-- [ ] Handle `premium_owned`, `premium_plus_unavailable`, `pass_closed`, `purchase_conflict` by refreshing the view; `purchase_unavailable` (503) as "coming soon".
+- [ ] Handle `premium_owned`, `premium_plus_unavailable`, `pass_closed`, `purchase_conflict` by refreshing the view; `IDEMPOTENCY_KEY_REUSED` / `PURCHASE_REFUNDED` → new key; `PURCHASE_PENDING` → retry with the same key. Remove the "coming soon" (503) state.
 - [ ] After a successful Premium **or** Premium Plus buy, show the reward reveal from the new tiers in `me.claimed_free` / `me.claimed_premium`; those rewards are already paid (no claim step). Premium now works this way too.
 - [ ] Keep claim buttons for whatever is still in `me.claimable_free` / `me.claimable_premium` (older free tiers, tiers reached later in play).

@@ -847,6 +847,33 @@ export class BattlePassService {
     return { passId: active.pass.id, bpxp: row.bpxp };
   }
 
+  /**
+   * M24: BPXP for a completed live-event mission. The amount comes from the
+   * event config; credited once per (pass, player, event, mission) to the
+   * active pass, nothing during a month without a pass.
+   */
+  async grantForEventMission(
+    userId: string,
+    eventId: string,
+    missionId: string,
+    bpxp: number,
+  ): Promise<{ passId: string; bpxp: number } | null> {
+    const { active } = resolvePasses(await this.passes(), this.now());
+    if (!active || bpxp <= 0) return null;
+    await this.creditBpxp(
+      userId,
+      active.pass.id,
+      bpxp,
+      `bpxp:event:${active.pass.id}:${userId}:${eventId}:${missionId}`,
+      WalletSource.MISSION,
+      {
+        referenceType: 'live_event_mission',
+        referenceId: `${eventId}:${missionId}`,
+      },
+    );
+    return { passId: active.pass.id, bpxp };
+  }
+
   /** BPXP a mission pays on the current pass (Missions board chip), or null without a pass / row. */
   async bpxpForMission(mission: ClaimedMission): Promise<number | null> {
     const cfg = await this.passes();

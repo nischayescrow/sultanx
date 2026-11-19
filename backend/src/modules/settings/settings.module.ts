@@ -20,6 +20,7 @@ import { PlateAuctionModule } from '../plate-auction/plate-auction.module';
 import { AccountPurgeModule } from '../account-purge/account-purge.module';
 import { AccountPurgeRegistry } from '../account-purge/account-purge.registry';
 import { BattlePassModule } from '../battle-pass/battle-pass.module';
+import { LiveEventsModule } from '../live-events/live-events.module';
 import { AccountExportSources } from './account-export.sources';
 import { DataExport, DataExportSchema } from './schemas/data-export.schema';
 import { DataExportRepository } from './repositories/data-export.repository';
@@ -51,6 +52,7 @@ import { SettingsService } from './settings.service';
     forwardRef(() => PlaySessionModule),
     forwardRef(() => PlateAuctionModule),
     forwardRef(() => BattlePassModule),
+    forwardRef(() => LiveEventsModule),
     RemoteConfigModule,
     ClockModule,
     AccountPurgeModule,

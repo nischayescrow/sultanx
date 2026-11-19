@@ -127,6 +127,7 @@ Errors (body `code`):
 | 403 | `NOT_EQUIPPABLE` (asset id 0 on a per-car slot, hidden until BF9) | refresh |
 | 400 | `CURRENCY_NOT_ACCEPTED` | — |
 | 409 | `IDEMPOTENCY_KEY_REUSED`, `PURCHASE_PENDING` | new key / retry |
+| 409 | `PURCHASE_REFUNDED` | the grant failed and the price was given back: refresh, buy again with a new key |
 | 5xx | — | STO-29 Purchase failed → Report a Problem |
 
 ## 13. Wishlist

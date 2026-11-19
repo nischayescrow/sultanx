@@ -15,6 +15,7 @@ import { PlaySessionService } from '../play-session/play-session.service';
 import { PlateAuctionService } from '../plate-auction/plate-auction.service';
 import { InboxService } from '../inbox/inbox.service';
 import { BattlePassService } from '../battle-pass/battle-pass.service';
+import { LiveEventsService } from '../live-events/live-events.service';
 
 export type ExportSection = {
   section: string;
@@ -60,6 +61,8 @@ export class AccountExportSources {
     private readonly inbox: InboxService,
     @Inject(forwardRef(() => BattlePassService))
     private readonly battlePass: BattlePassService,
+    @Inject(forwardRef(() => LiveEventsService))
+    private readonly liveEvents: LiveEventsService,
   ) {}
 
   account(userId: string) {
@@ -116,6 +119,10 @@ export class AccountExportSources {
       {
         section: 'battle_pass',
         read: (id) => this.battlePass.exportRows(id),
+      },
+      {
+        section: 'live_events',
+        read: (id) => this.liveEvents.exportRows(id),
       },
     ];
   }

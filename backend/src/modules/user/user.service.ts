@@ -120,6 +120,7 @@ export const USER_PURGE_STEPS = [
   'match-history',
   'crew',
   'battle-pass',
+  'live-events',
   'reward-grant',
   'store',
   'user-auth-provider',
@@ -1732,6 +1733,7 @@ export class UserService {
       hook('match-history'),
       hook('crew'),
       hook('battle-pass'),
+      hook('live-events'),
       hook('reward-grant'),
       // M17: wishlist, item views, Re-Drop votes, rentals (orders stay with the ledger).
       hook('store'),

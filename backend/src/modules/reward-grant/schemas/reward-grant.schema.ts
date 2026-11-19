@@ -18,6 +18,8 @@ export enum RewardGrantKind {
   LEVEL_UP = 'level_up',
   /** Battle Pass tier reward, free or Premium track (Battle Pass S1; M23). */
   BATTLE_PASS = 'battle_pass',
+  /** Live Events: login calendar day or event-mission item (Live Events; M24). */
+  LIVE_EVENT = 'live_event',
 }
 
 export enum RewardGrantStatus {
