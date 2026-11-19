@@ -36,6 +36,7 @@ const USER_ID_COLLECTIONS = [
   'store_players',
   'store_votes',
   'store_rentals',
+  'live_event_states',
 ] as const;
 
 /** Friend requests may store either party as sender/receiver. */

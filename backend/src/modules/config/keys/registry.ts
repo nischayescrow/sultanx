@@ -81,6 +81,11 @@ import { PLATE_TIERS_DEFAULTS, plateTiersSchema } from './plate-tiers.schema';
 import { BOT_SKILL_DEFAULTS, botSkillSchema } from './bot-skill.schema';
 import { MATCHMAKING_DEFAULTS, matchmakingSchema } from './matchmaking.schema';
 import { STORE_DEFAULTS, StoreConfig, storeSchema } from './store.schema';
+import {
+  LIVE_EVENTS_DEFAULTS,
+  liveEventPriceChange,
+  liveEventsSchema,
+} from './live-events.schema';
 
 export interface ConfigKeyDef<S extends z.ZodType = z.ZodType> {
   schema: S;
@@ -406,6 +411,16 @@ export const CONFIG_REGISTRY = {
     approval: storePriceChange,
     description:
       'Store front: weekly drop calendar (Thursday 8 PM GST), Mirage + Curated pedestals per week, Surfacing slot counts and rest rule, Daily Deal depth (20–30 %) and overrides, Seasonal Sales (25–50 %, 3–5 days), monthly Re-Drops, Souk Catalog switch, Top picks per segment (Store Design, Surfacing Engine, Discount Engine; M17)',
+  }),
+  live_events: defineKey({
+    schema: liveEventsSchema,
+    defaults: LIVE_EVENTS_DEFAULTS,
+    // Live Ops schedules events (Live Events #3); Event Set deals and prices
+    // need Bilkesh's approval (Lobby Config #11).
+    editors: [UserRole.LIVE_OPS],
+    approval: (next, current) => liveEventPriceChange(next, current),
+    description:
+      'Live Events: one record per event from the 4 templates (cultural + 7-day login calendar, LXP Boost weekend, limited-time store offer / Event Set, event missions); max 1 cultural + 1 boost live at once; Event Sets paused at launch (Live Events; Discount Engine; M24)',
   }),
 } as const;
 
