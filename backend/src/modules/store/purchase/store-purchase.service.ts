@@ -45,10 +45,11 @@ export type Currency = 'RC' | 'RG';
 /** One spend through the pipeline (store item, Battle Pass, Event Set …). */
 /**
  * Bundle SKUs: Car Set (DSC-002) `car_set:*` and Event Set (DSC-004)
- * `event_set:<eventId>:BND-###` (M24). Paused for launch (Discount Engine #5):
- * `spend` refuses them while `store.bundles_enabled` is off.
+ * `event_set:<eventId>:BND-###` (Kanak §34) or M24's current `set:BND-###:<eventId>`.
+ * Paused for launch (Discount Engine #5): `spend` refuses them while
+ * `store.bundles_enabled` is off.
  */
-export const BUNDLE_SKU = /^(car_set|event_set):/;
+export const BUNDLE_SKU = /^(car_set|event_set|set):/;
 const BUNDLE_KINDS = new Set(['car_set', 'event_set', 'bundle']);
 export const isBundle = (d: Pick<SpendDraft, 'sku' | 'kind'>) =>
   BUNDLE_SKU.test(d.sku) || BUNDLE_KINDS.has(d.kind);

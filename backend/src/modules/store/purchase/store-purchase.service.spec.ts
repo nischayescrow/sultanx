@@ -180,11 +180,22 @@ describe('M17 purchase pipeline (P6.7)', () => {
         Promise.resolve([]),
       ),
     ).rejects.toMatchObject({ response: { code: 'BUNDLES_PAUSED' } });
+    // M24's current Event Set SKU (set:BND-###:<eventId>) is a bundle too
+    await expect(
+      off.svc.spend(
+        draft({
+          sku: 'set:BND-001:ramadan_2027',
+          kind: 'item',
+          itemCode: null,
+        }),
+        () => Promise.resolve([]),
+      ),
+    ).rejects.toMatchObject({ response: { code: 'BUNDLES_PAUSED' } });
     expect(off.repo.insertOrder).not.toHaveBeenCalled();
     expect(off.wallet.debitInSession).not.toHaveBeenCalled();
     // single items never ask the switch
     await off.svc.spend(draft(), () => Promise.resolve([]));
-    expect(off.store.bundlesEnabled).toHaveBeenCalledTimes(2);
+    expect(off.store.bundlesEnabled).toHaveBeenCalledTimes(3);
 
     const on = setup({ bundles: true });
     const r = await on.svc.spend(set, () => Promise.resolve([]));
