@@ -1,8 +1,10 @@
 import type { LocalizedText, SeasonDef } from "../game-config/game-config.type";
 import {
   BP_CHAPTER_SIZE,
+  BP_PLUS_DEFAULT,
   BP_TIERS,
   type BattlePassesConfig,
+  type BpPrices,
   type BpPass,
   type CatalogItem,
   type PassStatus,
@@ -138,6 +140,7 @@ export const blankPass = (cfg: BattlePassesConfig, at: Date = new Date()): BpPas
       last?.prices ?? {
         premium_rg: 1200,
         catch_up: { one_rg: 60, five_rg: 275, ten_rg: 500, per_tier_rg: 50, cap_rg: 2500 },
+        premium_plus: { ...BP_PLUS_DEFAULT },
       },
     ),
   };
@@ -151,6 +154,22 @@ export const chapterTabs = (pass: BpPass) =>
     const chapter = pass.chapters.find((c) => c.from === from && c.to === to);
     return { from, to, name: chapter?.name.en ?? "" };
   });
+
+/** The pass's Premium Plus (the game's default when the stored pass has none). */
+export const plusOf = (p: BpPrices) => p.premium_plus ?? BP_PLUS_DEFAULT;
+
+/** RG for `n` catch-up tiers bought on their own (the 1 / 5 / 10 packs, else per tier with the cap). */
+export const catchUpPrice = (n: number, p: BpPrices) =>
+  n === 1
+    ? p.catch_up.one_rg
+    : n === 5
+      ? p.catch_up.five_rg
+      : n === 10
+        ? p.catch_up.ten_rg
+        : Math.min(p.catch_up.cap_rg, n * p.catch_up.per_tier_rg);
+
+/** Premium + the Plus tiers bought separately (the struck price on PRG-08: 1,200 + 500 = 1,700). */
+export const plusSeparate = (p: BpPrices) => p.premium_rg + catchUpPrice(plusOf(p).tiers, p);
 
 /** Blocking problems (the rules DriftGame's schema enforces); the game re-checks on save. */
 export const validatePass = (
@@ -196,6 +215,11 @@ export const validatePass = (
   price("Catch-up 10 tiers", p.catch_up.ten_rg, 100_000);
   price("Complete remaining, per tier", p.catch_up.per_tier_rg, 100_000);
   price("Complete remaining, cap", p.catch_up.cap_rg, 1_000_000);
+  const plus = plusOf(p);
+  price("Premium Plus", plus.rg, 100_000);
+  if (!Number.isInteger(plus.tiers) || plus.tiers < 1 || plus.tiers > BP_TIERS - 1) {
+    out.push(`Premium Plus tiers: a whole number 1–${BP_TIERS - 1}.`);
+  }
   return out;
 };
 
