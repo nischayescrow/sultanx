@@ -18,7 +18,16 @@ export type BpPrices = {
     per_tier_rg: number;
     cap_rg: number;
   };
+  /**
+   * Premium Plus (Battle Pass Rules #5a, #5b, #23): Premium + `tiers` tiers at once for `rg`
+   * (1,450 RG = Premium + 10 tiers). Missing on a pass stored before it existed: the game reads
+   * the default 1,450 / 10.
+   */
+  premium_plus?: { rg: number; tiers: number };
 };
+
+/** Premium Plus default (GDD Battle Pass Rules #5a). */
+export const BP_PLUS_DEFAULT = { rg: 1450, tiers: 10 } as const;
 
 /** One pass of the DriftGame `battle_passes` key (battle-passes.schema.ts). */
 export type BpPass = {

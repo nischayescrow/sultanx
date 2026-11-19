@@ -32,6 +32,8 @@ import {
   tierChanges,
   validatePass,
   withPass,
+  plusOf,
+  plusSeparate,
 } from "../features/battle-pass/battle-pass.logic";
 import { BP_TIERS, type BpChapter, type BpPass, type BpTier } from "../features/battle-pass/battle-pass.type";
 import { BATTLE_PASSES_KEY, useBattlePassData } from "../features/battle-pass/useBattlePassData";
@@ -597,6 +599,39 @@ const PassEditor = ({ data, initial, isNew }: { data: Data; initial: BpPass; isN
                 }
               />
             </div>
+            <p className="font-semibold mt-2">Premium Plus</p>
+            <div className="flex flex-wrap gap-3">
+              <NumberField
+                label="Premium Plus · RG"
+                min={1}
+                max={100000}
+                value={plusOf(pass.prices).rg}
+                disabled={off}
+                helper=" "
+                width={180}
+                onChange={(v) =>
+                  patch({ prices: { ...pass.prices, premium_plus: { ...plusOf(pass.prices), rg: v ?? 0 } } })
+                }
+              />
+              <NumberField
+                label="Premium Plus · tiers"
+                min={1}
+                max={BP_TIERS - 1}
+                value={plusOf(pass.prices).tiers}
+                disabled={off}
+                helper=" "
+                width={180}
+                onChange={(v) =>
+                  patch({ prices: { ...pass.prices, premium_plus: { ...plusOf(pass.prices), tiers: v ?? 0 } } })
+                }
+              />
+            </div>
+            <p className="text-sm text-slate-500">
+              Premium + {plusOf(pass.prices).tiers} tiers at once. Bought separately:{" "}
+              {plusSeparate(pass.prices).toLocaleString("en-US")} RG. Offered beside Premium while Premium is not
+              owned and the Captain is at tier {BP_TIERS - plusOf(pass.prices).tiers} or below. Fixed price, never
+              discounted.
+            </p>
             <p className="text-sm text-slate-500">
               Grace-week prices equal in-season prices, never discounted. No RC anywhere in the pass. Never part of
               a subscription.
