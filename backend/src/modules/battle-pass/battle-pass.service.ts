@@ -37,6 +37,7 @@ import {
   resolvePasses,
   tierReached,
   maxTiersBought,
+  premiumPlusOffer,
   type CatchUpOption,
   type PassTrack,
   type PassWindow,
@@ -98,7 +99,7 @@ const PACK = {
  * Riyadh month and the ended pass during its 7-day grace week. BPXP comes
  * only from missions (ledger BPXP rows with `passId`); tier rewards land in
  * the M15 inventory through the shared grant service (source `battle_pass`).
- * Premium and catch-up are RG spends behind `BATTLE_PASS_PURCHASE` (M17).
+ * Premium, Premium Plus and catch-up are RG spends behind `BATTLE_PASS_PURCHASE` (M17).
  * No RC anywhere in the pass (Rules #7).
  */
 @Injectable()
@@ -234,6 +235,9 @@ export class BattlePassService {
       prices: {
         premium_rg: w.pass.prices.premium_rg,
         catch_up: open ? catchUpOptions(tier, w.pass.prices) : [],
+        premium_plus: open
+          ? premiumPlusOffer(tier, state.premium, w.pass.prices)
+          : null,
       },
       bpxp_frozen: phase !== 'active',
     };
@@ -433,6 +437,99 @@ export class BattlePassService {
     const tier = tierReached(state.bpxp, state.tiersBought, cfg.tier_bpxp);
     this.emitBuy(userId, passId, phase, 'premium_buy', tier, rg, '');
     return this.getView(userId);
+  }
+
+  /**
+   * Premium Plus (Rules #5a, #5b; PRG-08d): Premium + 10 tiers for 1,450 RG
+   * in one spend, only while Premium is not owned and tier ≤ 40. Prices and
+   * the tier count are the pass config's; same in grace week (#12).
+   *
+   * One purchase (Maulik hand-off §30): the RG debit, the Premium flag and the
+   * 10 tiers are one transaction (M17 seam); right after it every reached
+   * reward on both tracks is paid under its exactly-once claim key, so a retry
+   * with the same key never charges again and finishes a half-done payout.
+   */
+  async buyPremiumPlus(userId: string, passId: string, idempotencyKey: string) {
+    const { w, cfg, phase } = await this.openPass(passId);
+    const state = await this.repo.ensure(userId, passId);
+    if (state.purchases.some((p) => p.key === idempotencyKey)) {
+      await this.payReached(userId, passId);
+      return this.getView(userId);
+    }
+    if (state.premium) {
+      throw new BadRequestException({
+        code: 'premium_owned',
+        message: 'Premium is already unlocked',
+      });
+    }
+    const tier = tierReached(state.bpxp, state.tiersBought, cfg.tier_bpxp);
+    const offer = premiumPlusOffer(tier, false, w.pass.prices);
+    if (!offer) {
+      throw new BadRequestException({
+        code: 'premium_plus_unavailable',
+        message: `No Premium Plus at tier ${tier}`,
+      });
+    }
+    await this.assertCanSpend(userId, offer.rg);
+    await this.purchase.spend(
+      {
+        userId,
+        passId,
+        kind: 'premium_plus',
+        tiers: offer.tiers,
+        rg: offer.rg,
+        sku: `bp:${passId}:premium_plus`,
+        idempotencyKey,
+      },
+      async (session) => {
+        const applied = await this.repo.applyPurchase(
+          userId,
+          passId,
+          {
+            kind: 'premium_plus',
+            tiers: offer.tiers,
+            rg: offer.rg,
+            via: 'm17',
+            key: idempotencyKey,
+            orderId: null,
+            at: this.now(),
+          },
+          maxTiersBought(state.bpxp, cfg.tier_bpxp),
+          session,
+        );
+        await this.assertApplied(applied, userId, passId, idempotencyKey);
+      },
+    );
+    // EV-009 premium_buy; pack tells Plus from Premium (take rate, Ashish's soft-launch watch)
+    this.emitBuy(
+      userId,
+      passId,
+      phase,
+      'premium_buy',
+      tier + offer.tiers,
+      offer.rg,
+      `plus${offer.tiers}_${offer.rg}`,
+    );
+    if (tier + offer.tiers >= BP_TIERS) {
+      this.emitTier(userId, passId, 'complete', BP_TIERS);
+    }
+    await this.payReached(userId, passId);
+    return this.getView(userId);
+  }
+
+  /**
+   * Pays every reached, unclaimed reward after a purchase (claim keys: once
+   * per tier and track). The purchase is already recorded, so a payout error
+   * leaves the rewards claimable (claim / claim all) instead of failing it.
+   */
+  private async payReached(userId: string, passId: string): Promise<void> {
+    try {
+      await this.claimAll(userId, passId);
+    } catch (e) {
+      this.logger.warn(
+        `Battle Pass ${passId}: reward payout after the purchase failed for ${userId}; still claimable (${String(e)})`,
+      );
+    }
   }
 
   async buyCatchUp(

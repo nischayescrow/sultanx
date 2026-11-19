@@ -1,4 +1,9 @@
-import type { CatchUpOption, PassPhase, PassTrack } from '../battle-pass.rules';
+import type {
+  CatchUpOption,
+  PassPhase,
+  PassTrack,
+  PremiumPlusOffer,
+} from '../battle-pass.rules';
 
 /** A pass item as the client draws it (name / rarity from the M15 item master). */
 export type BattlePassItemView = {
@@ -57,7 +62,12 @@ export type BattlePassPassView = {
     claimable_premium: number[];
     premium_reached_locked: number;
   };
-  prices: { premium_rg: number; catch_up: CatchUpOption[] };
+  prices: {
+    premium_rg: number;
+    catch_up: CatchUpOption[];
+    /** PRG-08 Premium Plus card (Rules #5a/#5b); null while Premium is owned, past tier 40 or the pass is closed. */
+    premium_plus: PremiumPlusOffer | null;
+  };
   /** Grace week: BPXP frozen, purchases only (Rules #12). */
   bpxp_frozen: boolean;
 };

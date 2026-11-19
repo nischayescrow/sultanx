@@ -103,6 +103,12 @@ export class BattlePassStateRepository {
     if (purchase.kind === 'premium') {
       filter.premium = false;
       update.$set = { premium: true, premiumAt: purchase.at };
+    } else if (purchase.kind === 'premium_plus') {
+      // Premium + its tiers in one write: still not Premium, and the tiers fit.
+      filter.premium = false;
+      filter.tiersBought = { $lte: maxTiersBought - purchase.tiers };
+      update.$set = { premium: true, premiumAt: purchase.at };
+      update.$inc = { tiersBought: purchase.tiers };
     } else {
       filter.tiersBought = { $lte: maxTiersBought - purchase.tiers };
       update.$inc = { tiersBought: purchase.tiers };

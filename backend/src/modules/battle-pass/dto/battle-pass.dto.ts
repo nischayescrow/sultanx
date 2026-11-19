@@ -31,7 +31,7 @@ export class ClaimTierDto extends PassRefDto {
   tier: number;
 }
 
-/** `POST /battle-pass/premium` (PRG-08) */
+/** `POST /battle-pass/premium` and `/battle-pass/premium-plus` (PRG-08) */
 export class BuyPremiumDto extends PassRefDto {
   @IsString()
   @Matches(IDEMPOTENCY_KEY)

@@ -114,6 +114,10 @@
           "ten_rg": 500,
           "per_tier_rg": 50,
           "cap_rg": 2500
+        },
+        "premium_plus": {
+          "rg": 1450,
+          "tiers": 10
         }
       }
     },
@@ -229,6 +233,10 @@
           "ten_rg": 500,
           "per_tier_rg": 50,
           "cap_rg": 2500
+        },
+        "premium_plus": {
+          "rg": 1450,
+          "tiers": 10
         }
       }
     },
@@ -344,6 +352,10 @@
           "ten_rg": 500,
           "per_tier_rg": 50,
           "cap_rg": 2500
+        },
+        "premium_plus": {
+          "rg": 1450,
+          "tiers": 10
         }
       }
     }

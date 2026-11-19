@@ -66,6 +66,17 @@ export class BattlePassController {
     );
   }
 
+  /** PRG-08d Premium Plus: Premium + 10 tiers (Rules #5a). Price / tiers from config, never from the client. */
+  @Post('premium-plus')
+  @HttpCode(HttpStatus.OK)
+  premiumPlus(@Req() req: FastifyRequest, @Body() body: BuyPremiumDto) {
+    return this.service.buyPremiumPlus(
+      this.user(req),
+      body.passId,
+      body.idempotencyKey,
+    );
+  }
+
   @Post('catch-up')
   @HttpCode(HttpStatus.OK)
   catchUp(@Req() req: FastifyRequest, @Body() body: BuyCatchUpDto) {

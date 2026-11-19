@@ -141,6 +141,46 @@ export function catchUpOptions(
   return out;
 }
 
+/** RG for `n` catch-up tiers bought on their own (Rules #8): the 1 / 5 / 10 packs, else per tier with the cap. */
+export function catchUpPrice(n: number, prices: BattlePassPrices): number {
+  const c = prices.catch_up;
+  if (n === 1) return c.one_rg;
+  if (n === 5) return c.five_rg;
+  if (n === 10) return c.ten_rg;
+  return Math.min(c.cap_rg, n * c.per_tier_rg);
+}
+
+export type PremiumPlusOffer = {
+  rg: number;
+  tiers: number;
+  /** Premium + the same tiers bought separately (struck price: 1,200 + 500 = 1,700). */
+  separate_rg: number;
+  /** "Save 250 RG". */
+  save_rg: number;
+};
+
+/**
+ * Premium Plus (Rules #5a, #5b; PRG-08): Premium + `tiers` tiers at once,
+ * offered beside Premium only while Premium is not owned and every bonus
+ * tier fits (tier ≤ 50 − tiers, i.e. ≤ 40). Fixed price, never discounted;
+ * the same in grace week (#12, #13). Null when not offered.
+ */
+export function premiumPlusOffer(
+  tier: number,
+  premium: boolean,
+  prices: BattlePassPrices,
+): PremiumPlusOffer | null {
+  const plus = prices.premium_plus;
+  if (premium || tier > BP_TIERS - plus.tiers) return null;
+  const separate = prices.premium_rg + catchUpPrice(plus.tiers, prices);
+  return {
+    rg: plus.rg,
+    tiers: plus.tiers,
+    separate_rg: separate,
+    save_rg: Math.max(0, separate - plus.rg),
+  };
+}
+
 /** Tiers reached that have a reward on the track and are not claimed yet. */
 export function claimableTiers(
   pass: BattlePassDef,
