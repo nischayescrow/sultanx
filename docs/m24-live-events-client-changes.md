@@ -18,6 +18,7 @@ Live Ops schedules events in config key `live_events` (editors LIVE_OPS; Event S
 - An event never crosses a ranked season reset (Live Events #1); such an event is not shown.
 - At most 1 cultural and 1 boost event are live at once.
 - Event Sets are switched off at launch (`event_sets_enabled: false`): no `store_offer` event appears until Live Ops turns them on.
+- Event Sets are also bundles, so the M17 bundle switch applies: `GET /config/client` → `data.store.bundles_enabled` (default `false`, see `docs/m17-store-client-changes.md`). While it is false, hide the Event Set (LIV-05) even if a `store_offer` event is listed; a buy would be refused with 403 `BUNDLES_PAUSED`.
 - Every time is server time. Use `server_now` for countdowns, never the device clock. Calendar days are **Riyadh days** (UTC+3).
 - `name` and mission `text` are English only for now (Arabic comes in Phase 2). Names may still read `[N]` until the events are named.
 
@@ -202,8 +203,11 @@ Errors (body `{ "code": "...", "message": "..." }`):
 
 **Not open yet:** every buy currently returns 503 `purchase_unavailable`. The Event Set is not yet connected to the M17 store purchase pipeline. Show "coming soon". Event Sets are also off at launch (§1).
 
+Once it is connected, the M17 bundle switch is checked on every buy: while `config/client` → `store.bundles_enabled` is false the server answers 403 `BUNDLES_PAUSED` and charges nothing.
+
 | Status | `code` | Client action |
 |---|---|---|
+| 403 | `BUNDLES_PAUSED` | Bundles are paused: hide the Event Set and refresh `GET /config/client`. |
 | 409 | `set_unavailable` | Not on sale, already bought or owned: refresh the event. |
 | 403 | `guest_must_link` | LIV-05d: link the account first. |
 | 400 | `insufficient_rg` | LIV-05e: route to the RG store. |
@@ -257,5 +261,6 @@ Errors (body `{ "code": "...", "message": "..." }`):
 - [ ] Event missions (PRG-12e): rows from `missions` (`count` / `target`, SR1 as mm:ss, `bpxp` chip, item art).
 - [ ] Post-match: rows from `progress.event_missions` in the Missions step; Pass step still keyed on `progress.bpxp`.
 - [ ] LIV-05 Event Set: `price.kind` full / complete, struck `was_rg`, hide when `price.hidden` or `bought`; guest → LIV-05d; short on RG → LIV-05e.
+- [ ] Hide the Event Set while `GET /config/client` → `data.store.bundles_enabled` is false; 403 `BUNDLES_PAUSED` on buy → hide it and refresh the client config.
 - [ ] Buy sends a new `idempotencyKey`; until the purchase opens, 503 `purchase_unavailable` → "coming soon".
 - [ ] All countdowns from `server_now`; never the device clock.
