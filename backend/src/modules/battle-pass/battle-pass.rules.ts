@@ -201,6 +201,50 @@ export function claimableTiers(
     .map((t) => t.tier);
 }
 
+/**
+ * Rewards a purchase pays at once (Maulik hand-off §31; BP Rules #5, #5a):
+ * Premium / Premium Plus pay every premium reward up to the tier reached after
+ * the purchase (`payTo`), and Premium Plus also the free rewards of the tiers
+ * it adds (`payFrom` < tier ≤ `payTo`). Tiers reached later in play keep the
+ * normal claim flow. Already-claimed tiers are left out, so the list is what
+ * is still owed; paying it twice is harmless (exactly-once claim keys).
+ */
+export function purchasePayout(
+  pass: BattlePassDef,
+  purchases: readonly {
+    kind: string;
+    payFrom?: number | null;
+    payTo?: number | null;
+  }[],
+  claimedFree: readonly number[],
+  claimedPremium: readonly number[],
+): { track: PassTrack; tier: number }[] {
+  let premiumTo = 0;
+  const free = new Set<number>();
+  for (const p of purchases) {
+    if (p.kind === 'catch_up' || p.payTo == null) continue;
+    const to = Math.min(BP_TIERS, p.payTo);
+    premiumTo = Math.max(premiumTo, to);
+    if (p.kind === 'premium_plus') {
+      for (let t = Math.max(0, p.payFrom ?? to) + 1; t <= to; t++) free.add(t);
+    }
+  }
+  const doneFree = new Set(claimedFree);
+  const donePremium = new Set(claimedPremium);
+  const out: { track: PassTrack; tier: number }[] = [];
+  for (const t of pass.tiers) {
+    if (t.free && free.has(t.tier) && !doneFree.has(t.tier)) {
+      out.push({ track: 'free', tier: t.tier });
+    }
+  }
+  for (const t of pass.tiers) {
+    if (t.premium && t.tier <= premiumTo && !donePremium.has(t.tier)) {
+      out.push({ track: 'premium', tier: t.tier });
+    }
+  }
+  return out;
+}
+
 /** Rename Card stacks (Categories #20); every other pass item is owned once. */
 export function isConsumable(itemCode: string): boolean {
   return itemCode.startsWith('RNC-');

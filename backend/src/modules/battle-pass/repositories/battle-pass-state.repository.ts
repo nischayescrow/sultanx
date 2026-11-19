@@ -100,14 +100,16 @@ export class BattlePassStateRepository {
       'purchases.key': { $ne: purchase.key },
     };
     const update: Record<string, unknown> = { $push: { purchases: purchase } };
+    // Premium / Premium Plus: the reward payout is owed from this write on (§31).
+    const owed = purchase.payTo != null ? { payoutPending: true } : {};
     if (purchase.kind === 'premium') {
       filter.premium = false;
-      update.$set = { premium: true, premiumAt: purchase.at };
+      update.$set = { premium: true, premiumAt: purchase.at, ...owed };
     } else if (purchase.kind === 'premium_plus') {
       // Premium + its tiers in one write: still not Premium, and the tiers fit.
       filter.premium = false;
       filter.tiersBought = { $lte: maxTiersBought - purchase.tiers };
-      update.$set = { premium: true, premiumAt: purchase.at };
+      update.$set = { premium: true, premiumAt: purchase.at, ...owed };
       update.$inc = { tiersBought: purchase.tiers };
     } else {
       filter.tiersBought = { $lte: maxTiersBought - purchase.tiers };
@@ -116,6 +118,41 @@ export class BattlePassStateRepository {
     const res = await this.model.updateOne(filter, update, {
       session: session ?? undefined,
     });
+    return res.modifiedCount === 1;
+  }
+
+  /** Rows with a purchase payout still owed (one Captain, or the sweep's oldest first). */
+  findPayoutPending(
+    userId: string | null,
+    limit = 100,
+  ): Promise<BattlePassStateRow[]> {
+    const filter: Record<string, unknown> = { payoutPending: true };
+    if (userId) filter.userId = new Types.ObjectId(userId);
+    return this.model
+      .find(filter)
+      .sort({ updatedAt: 1 })
+      .limit(limit)
+      .lean<BattlePassStateRow[]>()
+      .exec();
+  }
+
+  /**
+   * Clears the flag once the payout is complete; only while no purchase was
+   * added since the row was read (`purchases` still has `count` entries).
+   */
+  async clearPayoutPending(
+    userId: string,
+    passId: string,
+    count: number,
+  ): Promise<boolean> {
+    const res = await this.model.updateOne(
+      {
+        ...this.key(userId, passId),
+        payoutPending: true,
+        purchases: { $size: count },
+      },
+      { $set: { payoutPending: false } },
+    );
     return res.modifiedCount === 1;
   }
 

@@ -31,6 +31,17 @@ export class BattlePassPurchase {
   @Prop({ type: String, required: true })
   key: string;
 
+  /**
+   * Premium / Premium Plus: the tier before the purchase and the tier reached
+   * with it; the rewards in between are paid at once (`purchasePayout`).
+   * Null on catch-up and on rows recorded before 2026-11-19.
+   */
+  @Prop({ type: Number, default: null })
+  payFrom?: number | null;
+
+  @Prop({ type: Number, default: null })
+  payTo?: number | null;
+
   /** M17 order / ledger id when paid through M17. */
   @Prop({ type: String, default: null })
   orderId: string | null;
@@ -81,6 +92,13 @@ export class BattlePassState {
   @Prop({ type: [BattlePassPurchaseSchema], default: [] })
   purchases: BattlePassPurchase[];
 
+  /**
+   * Set in the purchase transaction, cleared once every reward the purchase
+   * pays is granted; the state read and the payout sweep finish it (§31).
+   */
+  @Prop({ type: Boolean, default: false })
+  payoutPending: boolean;
+
   createdAt?: Date;
   updatedAt?: Date;
 }
@@ -90,3 +108,7 @@ export const BattlePassStateSchema =
   SchemaFactory.createForClass(BattlePassState);
 BattlePassStateSchema.index({ userId: 1, passId: 1 }, { unique: true });
 BattlePassStateSchema.index({ passId: 1 });
+BattlePassStateSchema.index(
+  { payoutPending: 1, updatedAt: 1 },
+  { partialFilterExpression: { payoutPending: true } },
+);

@@ -38,6 +38,7 @@ import {
   tierReached,
   maxTiersBought,
   premiumPlusOffer,
+  purchasePayout,
   type CatchUpOption,
   type PassTrack,
   type PassWindow,
@@ -143,6 +144,8 @@ export class BattlePassService {
   async getView(userId: string): Promise<BattlePassView> {
     const at = this.now();
     const cfg = await this.passes();
+    // Reconcile (§31): a purchase payout left owed is finished on the read.
+    await this.settlePending(userId, cfg);
     const { active, grace, next } = resolvePasses(cfg, at);
     const seasons = (await this.config.get('season_calendar')).seasons;
     const [activeView, graceView, rg] = await Promise.all([
@@ -397,13 +400,17 @@ export class BattlePassService {
     const state = await this.repo.ensure(userId, passId);
     if (state.premium) {
       const paid = state.purchases.find((p) => p.key === idempotencyKey);
-      if (paid) return this.getView(userId);
+      if (paid) {
+        await this.payReached(userId, passId);
+        return this.getView(userId);
+      }
       throw new BadRequestException({
         code: 'premium_owned',
         message: 'Premium is already unlocked',
       });
     }
     const rg = w.pass.prices.premium_rg;
+    const tier = tierReached(state.bpxp, state.tiersBought, cfg.tier_bpxp);
     await this.assertCanSpend(userId, rg);
     await this.purchase.spend(
       {
@@ -427,6 +434,9 @@ export class BattlePassService {
             key: idempotencyKey,
             orderId: null,
             at: this.now(),
+            // every premium reward already reached is paid at once (BP #5; §31)
+            payFrom: tier,
+            payTo: tier,
           },
           BP_TIERS,
           session,
@@ -434,8 +444,8 @@ export class BattlePassService {
         await this.assertApplied(applied, userId, passId, idempotencyKey);
       },
     );
-    const tier = tierReached(state.bpxp, state.tiersBought, cfg.tier_bpxp);
     this.emitBuy(userId, passId, phase, 'premium_buy', tier, rg, '');
+    await this.payReached(userId, passId);
     return this.getView(userId);
   }
 
@@ -444,10 +454,12 @@ export class BattlePassService {
    * in one spend, only while Premium is not owned and tier ≤ 40. Prices and
    * the tier count are the pass config's; same in grace week (#12).
    *
-   * One purchase (Maulik hand-off §30): the RG debit, the Premium flag and the
-   * 10 tiers are one transaction (M17 seam); right after it every reached
-   * reward on both tracks is paid under its exactly-once claim key, so a retry
-   * with the same key never charges again and finishes a half-done payout.
+   * One purchase (Maulik hand-off §30/§31): the RG debit, the Premium flag and
+   * the 10 tiers are one transaction (M17 seam); right after it every premium
+   * reward up to the new tier and the free rewards of the 10 added tiers are
+   * paid under their exactly-once claim keys. A retry with the same key never
+   * charges again; an unfinished payout is finished by the retry, the next
+   * state read or the payout sweep.
    */
   async buyPremiumPlus(userId: string, passId: string, idempotencyKey: string) {
     const { w, cfg, phase } = await this.openPass(passId);
@@ -493,6 +505,8 @@ export class BattlePassService {
             key: idempotencyKey,
             orderId: null,
             at: this.now(),
+            payFrom: tier,
+            payTo: Math.min(BP_TIERS, tier + offer.tiers),
           },
           maxTiersBought(state.bpxp, cfg.tier_bpxp),
           session,
@@ -517,19 +531,110 @@ export class BattlePassService {
     return this.getView(userId);
   }
 
-  /**
-   * Pays every reached, unclaimed reward after a purchase (claim keys: once
-   * per tier and track). The purchase is already recorded, so a payout error
-   * leaves the rewards claimable (claim / claim all) instead of failing it.
-   */
+  // ---------------------------------------------------------------------------
+  // Purchase payout (Maulik hand-off §31). Inside the purchase transaction: RG,
+  // Premium, tiers and `payoutPending`. After it: the rewards the purchase pays
+  // (`purchasePayout`) go through the reward-grant service under the claim
+  // keys (exactly once). Reconcile: the retry, every state read and the sweep
+  // job finish an owed payout. Never RC. When M17 lands, move the grants into
+  // the transaction if the reward-grant service can join it.
+  // ---------------------------------------------------------------------------
+
+  /** Right after a purchase: pays what it owes; never fails the purchase. */
   private async payReached(userId: string, passId: string): Promise<void> {
     try {
-      await this.claimAll(userId, passId);
+      const pass = (await this.passes()).passes.find((p) => p.id === passId);
+      const state = await this.repo.find(userId, passId);
+      if (pass && state) await this.settlePayout(userId, pass, state);
     } catch (e) {
       this.logger.warn(
-        `Battle Pass ${passId}: reward payout after the purchase failed for ${userId}; still claimable (${String(e)})`,
+        `Battle Pass ${passId}: purchase payout for ${userId} failed; owed, the next read or the sweep pays it (${String(e)})`,
       );
     }
+  }
+
+  /** Grants every reward the row's purchases still owe, then clears the flag. */
+  private async settlePayout(
+    userId: string,
+    pass: BattlePassDef,
+    state: BattlePassStateRow,
+  ): Promise<number> {
+    const due = purchasePayout(
+      pass,
+      state.purchases,
+      state.claimedFree,
+      state.claimedPremium,
+    );
+    for (const d of due) {
+      const def = pass.tiers[d.tier - 1];
+      await this.payTier(
+        userId,
+        pass,
+        d.track,
+        d.tier,
+        d.track === 'free' ? def.free! : def.premium,
+      );
+    }
+    if (state.payoutPending) {
+      await this.repo.clearPayoutPending(
+        userId,
+        pass.id,
+        state.purchases.length,
+      );
+    }
+    if (due.length) {
+      this.logger.log(
+        `Battle Pass ${pass.id}: purchase payout for ${userId}: ${due.length} reward(s) granted`,
+      );
+    }
+    return due.length;
+  }
+
+  /** On the state read: this Captain's owed payouts (any pass, open or not). */
+  private async settlePending(
+    userId: string,
+    cfg: BattlePassesConfig,
+  ): Promise<void> {
+    let rows: BattlePassStateRow[];
+    try {
+      rows = await this.repo.findPayoutPending(userId, 10);
+    } catch (e) {
+      this.logger.warn(
+        `Battle Pass payout check failed for ${userId} (${String(e)})`,
+      );
+      return;
+    }
+    for (const row of rows) {
+      const pass = cfg.passes.find((p) => p.id === row.passId);
+      if (!pass) continue;
+      try {
+        await this.settlePayout(userId, pass, row);
+      } catch (e) {
+        this.logger.warn(
+          `Battle Pass ${row.passId}: purchase payout for ${userId} still owed (${String(e)})`,
+        );
+      }
+    }
+  }
+
+  /** Payout sweep (`BattlePassPayoutSweepJob`): owed payouts, oldest first. */
+  async sweepPayouts(limit = 100): Promise<number> {
+    const cfg = await this.passes();
+    const rows = await this.repo.findPayoutPending(null, limit);
+    let granted = 0;
+    for (const row of rows) {
+      const pass = cfg.passes.find((p) => p.id === row.passId);
+      if (!pass) continue;
+      const userId = String(row.userId);
+      try {
+        granted += await this.settlePayout(userId, pass, row);
+      } catch (e) {
+        this.logger.warn(
+          `Battle Pass ${row.passId}: sweep payout for ${userId} still owed (${String(e)})`,
+        );
+      }
+    }
+    return granted;
   }
 
   async buyCatchUp(

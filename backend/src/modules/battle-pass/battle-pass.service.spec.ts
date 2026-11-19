@@ -29,7 +29,14 @@ type State = {
   tiersBought: number;
   claimedFree: number[];
   claimedPremium: number[];
-  purchases: { key: string; kind: string; tiers: number }[];
+  purchases: {
+    key: string;
+    kind: string;
+    tiers: number;
+    payFrom?: number | null;
+    payTo?: number | null;
+  }[];
+  payoutPending?: boolean;
 };
 
 function setup(
@@ -91,6 +98,7 @@ function setup(
         )
           return false;
         s.purchases.push(purchase);
+        if (purchase.payTo != null) s.payoutPending = true;
         if (purchase.kind !== 'catch_up') s.premium = true;
         if (purchase.kind !== 'premium') s.tiersBought += purchase.tiers;
         return true;
@@ -98,6 +106,19 @@ function setup(
     ),
     findPurchase: jest.fn(async (_u: string, p: string, key: string) =>
       row(p).purchases.some((x) => x.key === key) ? row(p) : null,
+    ),
+    findPayoutPending: jest.fn(async () =>
+      [...states.values()]
+        .filter((s) => s.payoutPending)
+        .map((s) => ({ ...s, userId: USER })),
+    ),
+    clearPayoutPending: jest.fn(
+      async (_u: string, p: string, count: number) => {
+        const s = row(p);
+        if (!s.payoutPending || s.purchases.length !== count) return false;
+        s.payoutPending = false;
+        return true;
+      },
     ),
     findForExport: jest.fn(),
     deleteByUserId: jest.fn(),
@@ -391,11 +412,12 @@ describe('BattlePassService', () => {
     );
     expect(row('BP1')).toMatchObject({ premium: true, tiersBought: 10 });
     expect(view.active?.me).toMatchObject({ premium: true, tier: 22 });
-    // reached rewards paid with the purchase (Maulik hand-off §30): premium 1–22 and every free 1–22
+    // paid with the purchase (Maulik hand-off §31): premium 1–22 and the free rewards of the added tiers 13–22
     const def = BATTLE_PASSES_DEFAULTS.passes.find((p) => p.id === 'BP1')!;
     const freeTiers = def.tiers
-      .filter((t) => t.tier <= 22 && t.free)
+      .filter((t) => t.tier > 12 && t.tier <= 22 && t.free)
       .map((t) => t.tier);
+    expect(row('BP1').payoutPending).toBe(false);
     expect(row('BP1').claimedPremium).toEqual(
       Array.from({ length: 22 }, (_, i) => i + 1),
     );
@@ -408,6 +430,10 @@ describe('BattlePassService', () => {
       }),
     );
     expect(view.active?.me.claimable_premium).toEqual([]);
+    // free tiers 1–12 were reached in play: still the normal claim
+    expect(view.active?.me.claimable_free).toEqual(
+      def.tiers.filter((t) => t.tier <= 12 && t.free).map((t) => t.tier),
+    );
     // Premium owned: the card is gone (catch-up tiers instead, #5b)
     expect(view.active?.prices.premium_plus).toBeNull();
     expect(analytics.emit).toHaveBeenLastCalledWith(
@@ -435,6 +461,92 @@ describe('BattlePassService', () => {
     await expect(
       service.buyPremiumPlus(USER, 'BP1', 'key-00000102'),
     ).rejects.toMatchObject({ response: { code: 'premium_owned' } });
+  });
+
+  it('Premium pays every premium reward already reached at once (BP #5; Maulik §31); later tiers keep the claim', async () => {
+    const { service, row, grants } = setup({ rg: 1200 });
+    Object.assign(row('BP1'), { bpxp: 1750 }); // tier 17
+    const view = await service.buyPremium(USER, 'BP1', 'key-00000201');
+    expect(row('BP1').claimedPremium).toEqual(
+      Array.from({ length: 17 }, (_, i) => i + 1),
+    );
+    expect(row('BP1').claimedFree).toEqual([]);
+    expect(grants.grant).toHaveBeenCalledTimes(17);
+    expect(row('BP1').payoutPending).toBe(false);
+    expect(view.active?.me.claimable_premium).toEqual([]);
+    // tier 18 reached later in play: claimable, not paid by the purchase
+    row('BP1').bpxp = 1850;
+    const later = await service.getView(USER);
+    expect(later.active?.me.claimable_premium).toEqual([18]);
+    expect(grants.grant).toHaveBeenCalledTimes(17);
+  });
+
+  it('payout failure after the purchase: owed, then the retry / next read / sweep pays each reward once (Maulik §31)', async () => {
+    const def = BATTLE_PASSES_DEFAULTS.passes.find((p) => p.id === 'BP1')!;
+    const owed =
+      27 +
+      def.tiers.filter((t) => t.tier > 17 && t.tier <= 27 && t.free).length;
+
+    // the grant service is down between the commit and the grants
+    const a = setup({ rg: 1450 });
+    Object.assign(a.row('BP1'), { bpxp: 1750 }); // tier 17
+    a.grants.grant.mockRejectedValue(new Error('reward-grant down'));
+    const v = await a.service.buyPremiumPlus(USER, 'BP1', 'key-00000202');
+    expect(v.active?.me).toMatchObject({ premium: true, tier: 27 });
+    expect(a.row('BP1')).toMatchObject({
+      payoutPending: true,
+      claimedPremium: [],
+    });
+    // back up: the next state read pays each owed reward once
+    a.grants.grant.mockReset();
+    a.grants.grant.mockResolvedValue({
+      created: true,
+      item: { status: 'granted' },
+    } as never);
+    await a.service.getView(USER);
+    expect(a.grants.grant).toHaveBeenCalledTimes(owed);
+    expect(a.row('BP1').payoutPending).toBe(false);
+    expect(a.row('BP1').claimedPremium).toHaveLength(27);
+    await a.service.getView(USER);
+    // a retry with the same key charges nothing and pays nothing twice
+    await a.service.buyPremiumPlus(USER, 'BP1', 'key-00000202');
+    expect(a.purchase.spend).toHaveBeenCalledTimes(1);
+    expect(a.grants.grant).toHaveBeenCalledTimes(owed);
+    expect(
+      (a.grants.grant.mock.calls as unknown as [{ rc: unknown }][]).every(
+        ([g]) => g.rc === null,
+      ),
+    ).toBe(true);
+
+    // the sweep finishes it without a read
+    const b = setup({ rg: 1450 });
+    Object.assign(b.row('BP1'), { bpxp: 1750 });
+    b.grants.grant.mockRejectedValue(new Error('reward-grant down'));
+    await b.service.buyPremiumPlus(USER, 'BP1', 'key-00000203');
+    b.grants.grant.mockReset();
+    b.grants.grant.mockResolvedValue({
+      created: true,
+      item: { status: 'granted' },
+    } as never);
+    expect(await b.service.sweepPayouts()).toBe(owed);
+    expect(b.row('BP1').payoutPending).toBe(false);
+    expect(await b.service.sweepPayouts()).toBe(0);
+    expect(b.grants.grant).toHaveBeenCalledTimes(owed);
+
+    // and the retry alone finishes it too
+    const c = setup({ rg: 1450 });
+    Object.assign(c.row('BP1'), { bpxp: 1750 });
+    c.grants.grant.mockRejectedValue(new Error('reward-grant down'));
+    await c.service.buyPremiumPlus(USER, 'BP1', 'key-00000204');
+    c.grants.grant.mockReset();
+    c.grants.grant.mockResolvedValue({
+      created: true,
+      item: { status: 'granted' },
+    } as never);
+    await c.service.buyPremiumPlus(USER, 'BP1', 'key-00000204');
+    expect(c.purchase.spend).toHaveBeenCalledTimes(1);
+    expect(c.grants.grant).toHaveBeenCalledTimes(owed);
+    expect(c.row('BP1').payoutPending).toBe(false);
   });
 
   it('Premium Plus refused: past tier 40, a guest, under 1,450 RG; tier 40 lands on 50 (complete)', async () => {

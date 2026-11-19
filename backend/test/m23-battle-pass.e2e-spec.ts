@@ -11,11 +11,13 @@
  *   (link first) and stays closed until M17 (`purchase_unavailable`);
  * - Premium Plus (1,450 RG = Premium + 10 tiers): offered while Premium is
  *   not owned; refuses a guest, and refuses once Premium is owned;
- * - Premium Plus bought (Maulik hand-off §30), through a stand-in for the
- *   M17 seam (same `spend(req, apply)` contract, `apply` runs, no RG ledger):
- *   tier ≤ 40 → Premium + 10 tiers and every reached reward granted, one
- *   spend per idempotency key; refused at tier > 40; buyable in grace week;
- *   always 1,450 RG (never discounted); no RC;
+ * - Premium / Premium Plus bought (Maulik hand-off §30/§31), through a
+ *   stand-in for the M17 seam (same `spend(req, apply)` contract, `apply`
+ *   runs, no RG ledger): Premium at tier 17 → premium 1–17 granted without a
+ *   claim; Plus at tier 17 → tier 27, premium 1–27 + free 18–27 granted, one
+ *   spend per idempotency key; a grant failure after the commit is paid by
+ *   the next read or the sweep, exactly once; refused at tier > 40; buyable
+ *   in grace week; always 1,450 RG (never discounted); no RC;
  * - fake month end → grace tab: BPXP frozen, same catch-up prices, claims
  *   still open; after the grace week the pass is closed;
  * - no RC anywhere in the pass.
@@ -38,6 +40,7 @@ import {
 import { MISSION_BOARDS_DEFAULTS } from '../src/modules/config/keys/mission-boards.schema';
 import { BATTLE_PASSES_DEFAULTS } from '../src/modules/config/keys/battle-passes.schema';
 import { LedgerAsset } from '../src/modules/wallet/types/wallet.type';
+import { RewardGrantService } from '../src/modules/reward-grant/reward-grant.service';
 import type { BattlePassView } from '../src/modules/battle-pass/types/battle-pass.types';
 
 const IN_BP1 = new Date('2027-01-12T09:00:00Z');
@@ -257,7 +260,7 @@ describe('M23 Battle Pass (e2e)', () => {
     expect(v.active?.me.claimed_premium.length).toBe(v.active?.me.tier);
   });
 
-  describe('Premium Plus bought (M17 seam stand-in)', () => {
+  describe('Premium / Premium Plus bought (M17 seam stand-in; Maulik §30/§31)', () => {
     type Spend = { kind: string; rg: number; tiers: number; sku: string };
     let spends: Spend[];
     const restore: jest.SpyInstance[] = [];
@@ -266,15 +269,33 @@ describe('M23 Battle Pass (e2e)', () => {
       extra.push(s);
       return s;
     };
-    const grantsOf = (s: GuestSession) =>
+    const grantsOf = (s: GuestSession, track?: 'free' | 'premium') =>
       h.connection
         .collection('reward_grants')
-        .find({ userId: new Types.ObjectId(s.mongoId), kind: 'battle_pass' })
+        .find({
+          userId: new Types.ObjectId(s.mongoId),
+          kind: 'battle_pass',
+          ...(track ? { 'meta.track': track } : {}),
+        })
         .toArray();
-    /** Reached rewards on both tracks at `tier` with Premium. */
-    const reached = (tier: number) =>
-      BP1.tiers.filter((t) => t.tier <= tier && t.free).length +
+    const stateOf = (s: GuestSession) =>
+      h.connection
+        .collection('battle_pass_states')
+        .findOne({ userId: new Types.ObjectId(s.mongoId), passId: 'BP1' });
+    const premiumTo = (tier: number) =>
       BP1.tiers.filter((t) => t.tier <= tier && t.premium).length;
+    const freeIn = (from: number, to: number) =>
+      BP1.tiers.filter((t) => t.tier > from && t.tier <= to && t.free).length;
+    const atTier = async (s: GuestSession, tier: number) => {
+      const dev = await post(s, 'dev/grant', { passId: 'BP1', tiers: tier });
+      expect(dev.status).toBe(200);
+      expect((dev.body as BattlePassView).active?.me.tier).toBe(tier);
+    };
+    const rcRows = (s: GuestSession) =>
+      h.connection.collection('wallet_transactions').countDocuments({
+        userId: new Types.ObjectId(s.mongoId),
+        currency: LedgerAsset.RC,
+      });
 
     beforeAll(() => {
       // M17 is not merged: the stand-in keeps the port contract (apply runs
@@ -305,8 +326,41 @@ describe('M23 Battle Pass (e2e)', () => {
       now.mockReturnValue(IN_BP1);
     });
 
-    it('tier ≤ 40: Premium + 10 tiers and every reached reward granted, one spend per key, never RC', async () => {
+    it('Premium at tier 17: 17 premium rewards granted at once, no claim call; later tiers keep the claim', async () => {
+      const s = await guest('pc2_m23-prem17');
+      await atTier(s, 17);
+      const res = await post(s, 'premium', {
+        passId: 'BP1',
+        idempotencyKey: 'pc2-m23-prem17-0001',
+      });
+      expect(res.status).toBe(200);
+      const me = (res.body as BattlePassView).active!.me;
+      expect(me).toMatchObject({ premium: true, tier: 17 });
+      expect(me.claimable_premium).toEqual([]);
+      expect(spends).toEqual([
+        expect.objectContaining({ kind: 'premium', rg: 1200 }),
+      ]);
+      expect(await grantsOf(s, 'premium')).toHaveLength(premiumTo(17));
+      expect(await grantsOf(s, 'free')).toHaveLength(0);
+      expect((await stateOf(s))?.payoutPending).toBe(false);
+
+      const inv = await request(h.server)
+        .get('/inventory/user/items')
+        .set(h.authHeader(s.accessToken));
+      expect(inv.status).toBe(200);
+      const fromPass = (
+        inv.body.data.items as { itemCode: string | null; source: string }[]
+      ).filter((i) => i.source === 'battle_pass');
+      const granted = (await grantsOf(s)).filter(
+        (g) => g.item?.status === 'granted',
+      );
+      expect(fromPass.length).toBeGreaterThanOrEqual(granted.length);
+      expect(await rcRows(s)).toBe(0);
+    });
+
+    it('Plus at tier 17: tier 27, premium 1–27 + free 18–27 granted, one spend per key, never RC', async () => {
       const s = await guest('pc2_m23-plus');
+      await atTier(s, 17);
       const offer = (await view(s)).active?.prices.premium_plus;
       expect(offer).toMatchObject({ rg: 1450, tiers: 10 });
 
@@ -316,9 +370,10 @@ describe('M23 Battle Pass (e2e)', () => {
       });
       expect(res.status).toBe(200);
       const me = (res.body as BattlePassView).active!.me;
-      expect(me).toMatchObject({ premium: true, tier: 10 });
-      expect(me.claimable_free).toEqual([]);
+      expect(me).toMatchObject({ premium: true, tier: 27 });
       expect(me.claimable_premium).toEqual([]);
+      // free 1–17 were reached in play: still the normal claim
+      expect(me.claimable_free).toHaveLength(freeIn(0, 17));
       expect(spends).toEqual([
         expect.objectContaining({
           kind: 'premium_plus',
@@ -327,7 +382,8 @@ describe('M23 Battle Pass (e2e)', () => {
           sku: 'bp:BP1:premium_plus',
         }),
       ]);
-      expect(await grantsOf(s)).toHaveLength(reached(10));
+      expect(await grantsOf(s, 'premium')).toHaveLength(premiumTo(27));
+      expect(await grantsOf(s, 'free')).toHaveLength(freeIn(17, 27));
 
       // same key = same purchase: no second spend, no second payout
       const again = await post(s, 'premium-plus', {
@@ -336,7 +392,7 @@ describe('M23 Battle Pass (e2e)', () => {
       });
       expect(again.status).toBe(200);
       expect(spends).toHaveLength(1);
-      expect(await grantsOf(s)).toHaveLength(reached(10));
+      expect(await grantsOf(s)).toHaveLength(premiumTo(27) + freeIn(17, 27));
 
       // Premium owned: no Plus card, a new key is refused
       expect(
@@ -350,23 +406,72 @@ describe('M23 Battle Pass (e2e)', () => {
       expect(JSON.stringify(owned.body)).toContain('premium_owned');
       expect(spends).toHaveLength(1);
 
-      const rc = await h.connection
-        .collection('wallet_transactions')
-        .countDocuments({
-          userId: new Types.ObjectId(s.mongoId),
-          currency: LedgerAsset.RC,
-        });
-      expect(rc).toBe(0);
+      expect(await rcRows(s)).toBe(0);
       expect((await grantsOf(s)).every((g) => !g.rc)).toBe(true);
+    });
+
+    it('grant failure after the commit: owed; the next read pays each reward once, the sweep too; a retry charges nothing', async () => {
+      const rewards = h.app.get(RewardGrantService);
+      const owed = premiumTo(27) + freeIn(17, 27);
+      const down = () =>
+        jest
+          .spyOn(rewards, 'grant')
+          .mockRejectedValue(new Error('e2e: reward-grant down'));
+
+      // read path
+      const s = await guest('pc2_m23-payfail');
+      await atTier(s, 17);
+      let fail = down();
+      const res = await post(s, 'premium-plus', {
+        passId: 'BP1',
+        idempotencyKey: 'pc2-m23-payfail-0001',
+      });
+      fail.mockRestore();
+      expect(res.status).toBe(200);
+      expect((res.body as BattlePassView).active?.me).toMatchObject({
+        premium: true,
+        tier: 27,
+      });
+      expect(await grantsOf(s)).toHaveLength(0);
+      expect((await stateOf(s))?.payoutPending).toBe(true);
+      await view(s);
+      expect(await grantsOf(s)).toHaveLength(owed);
+      expect((await stateOf(s))?.payoutPending).toBe(false);
+      await view(s);
+      expect(await grantsOf(s)).toHaveLength(owed);
+      const retry = await post(s, 'premium-plus', {
+        passId: 'BP1',
+        idempotencyKey: 'pc2-m23-payfail-0001',
+      });
+      expect(retry.status).toBe(200);
+      expect(spends).toHaveLength(1);
+      expect(await grantsOf(s)).toHaveLength(owed);
+
+      // sweep path (no read in between)
+      const w = await guest('pc2_m23-paysweep');
+      await atTier(w, 17);
+      fail = down();
+      const buy = await post(w, 'premium-plus', {
+        passId: 'BP1',
+        idempotencyKey: 'pc2-m23-paysweep-0001',
+      });
+      fail.mockRestore();
+      expect(buy.status).toBe(200);
+      expect(await grantsOf(w)).toHaveLength(0);
+      await service.sweepPayouts();
+      expect(await grantsOf(w)).toHaveLength(owed);
+      expect((await stateOf(w))?.payoutPending).toBe(false);
+      await service.sweepPayouts();
+      expect(await grantsOf(w)).toHaveLength(owed);
+      expect(spends).toHaveLength(2);
+      expect(await rcRows(s)).toBe(0);
+      expect(await rcRows(w)).toBe(0);
     });
 
     it('tier > 40: no Plus offer and the route refuses', async () => {
       const s = await guest('pc2_m23-plus41');
-      const dev = await post(s, 'dev/grant', { passId: 'BP1', tiers: 41 });
-      expect(dev.status).toBe(200);
-      const v = dev.body as BattlePassView;
-      expect(v.active?.me.tier).toBe(41);
-      expect(v.active?.prices.premium_plus).toBeNull();
+      await atTier(s, 41);
+      expect((await view(s)).active?.prices.premium_plus).toBeNull();
       const res = await post(s, 'premium-plus', {
         passId: 'BP1',
         idempotencyKey: 'pc2-m23-plus41-0001',
@@ -376,7 +481,7 @@ describe('M23 Battle Pass (e2e)', () => {
       expect(spends).toEqual([]);
     });
 
-    it('grace week: Plus still on sale at 1,450 RG (never discounted)', async () => {
+    it('grace week: Plus still on sale at 1,450 RG (never discounted), rewards paid', async () => {
       const s = await guest('pc2_m23-plusgrace');
       await view(s);
       now.mockReturnValue(BP1_GRACE);
@@ -400,7 +505,7 @@ describe('M23 Battle Pass (e2e)', () => {
       expect(spends).toEqual([
         expect.objectContaining({ kind: 'premium_plus', rg: 1450 }),
       ]);
-      expect(await grantsOf(s)).toHaveLength(reached(10));
+      expect(await grantsOf(s)).toHaveLength(premiumTo(10) + freeIn(0, 10));
     });
   });
 

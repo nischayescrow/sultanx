@@ -14,6 +14,7 @@ import {
   passPhase,
   passWindow,
   premiumPlusOffer,
+  purchasePayout,
   resolvePasses,
   tierReached,
 } from './battle-pass.rules';
@@ -21,6 +22,42 @@ import {
 const cfg = BATTLE_PASSES_DEFAULTS;
 const pass = (id: string) => cfg.passes.find((p) => p.id === id)!;
 const prices = pass('BP1').prices;
+
+describe('purchasePayout (Maulik §31)', () => {
+  const bp1 = BATTLE_PASSES_DEFAULTS.passes.find((p) => p.id === 'BP1')!;
+  it('Premium: premium 1..payTo; Plus: + free of the added tiers; catch-up and old rows pay nothing', () => {
+    const prem = purchasePayout(
+      bp1,
+      [{ kind: 'premium', payFrom: 17, payTo: 17 }],
+      [],
+      [],
+    );
+    expect(
+      prem.filter((d) => d.track === 'premium').map((d) => d.tier),
+    ).toEqual(Array.from({ length: 17 }, (_, i) => i + 1));
+    expect(prem.filter((d) => d.track === 'free')).toEqual([]);
+    const plus = purchasePayout(
+      bp1,
+      [{ kind: 'premium_plus', payFrom: 17, payTo: 27 }],
+      [3],
+      [1, 2],
+    );
+    expect(plus.filter((d) => d.track === 'premium')).toHaveLength(25);
+    expect(plus.filter((d) => d.track === 'free').map((d) => d.tier)).toEqual(
+      bp1.tiers
+        .filter((t) => t.free && t.tier > 17 && t.tier <= 27)
+        .map((t) => t.tier),
+    );
+    expect(
+      purchasePayout(
+        bp1,
+        [{ kind: 'catch_up' }, { kind: 'premium', payTo: null }],
+        [],
+        [],
+      ),
+    ).toEqual([]);
+  });
+});
 
 describe('battle_passes seed (Battle Pass S1)', () => {
   it('has S1 (Dec 2026), BP1 (Jan 2027), BP2 (Feb 2027) with 50 tiers x 100 BPXP and a 7-day grace', () => {
