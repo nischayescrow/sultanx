@@ -49,6 +49,7 @@ import { MatchHistoryModule } from '../match-history/match-history.module';
 import { CrewModule } from '../crew/crew.module';
 import { BattlePassModule } from '../battle-pass/battle-pass.module';
 import { RewardGrantModule } from '../reward-grant/reward-grant.module';
+import { StoreModule } from '../store/store.module';
 
 describe('UserService', () => {
   let service: UserService;
@@ -345,6 +346,7 @@ describe('UserService', () => {
         crewService: { purgeMember: ok() },
         battlePassService: { deleteByUserId: ok() },
         rewardGrantService: { deleteByUserId: ok() },
+        storeFrontRepo: { deleteByUserId: ok() },
         userAuthProviderService: { deleteByUserId: ok() },
         userRepo: {
           delete: ok(),
@@ -370,6 +372,7 @@ describe('UserService', () => {
         new CrewModule(registry, d('crewService')),
         new BattlePassModule(registry, d('battlePassService')),
         new RewardGrantModule(registry, d('rewardGrantService')),
+        new StoreModule(registry, d('storeFrontRepo')),
       ]) {
         mod.onModuleInit();
       }

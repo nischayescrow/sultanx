@@ -80,6 +80,7 @@ import { LEGAL_DEFAULTS, legalSchema } from './legal.schema';
 import { PLATE_TIERS_DEFAULTS, plateTiersSchema } from './plate-tiers.schema';
 import { BOT_SKILL_DEFAULTS, botSkillSchema } from './bot-skill.schema';
 import { MATCHMAKING_DEFAULTS, matchmakingSchema } from './matchmaking.schema';
+import { STORE_DEFAULTS, StoreConfig, storeSchema } from './store.schema';
 
 export interface ConfigKeyDef<S extends z.ZodType = z.ZodType> {
   schema: S;
@@ -120,6 +121,23 @@ function rankedActivation(
       next.modes[mode].ranked_enabled && !current.modes[mode].ranked_enabled,
   );
   return modes.length > 0 ? `ranked activation: ${modes.join(', ')}` : null;
+}
+
+/**
+ * Store deals change prices: Daily Deal depth / overrides or a Seasonal
+ * Sale needs LEAD approval (Discount Engine #32: Bilkesh signs off items and
+ * depth; admin decisions 2026-10-22: prices).
+ */
+function storePriceChange(
+  next: StoreConfig,
+  current: StoreConfig,
+): string | null {
+  const parts: string[] = [];
+  if (!isDeepStrictEqual(next.daily_deal, current.daily_deal))
+    parts.push('Daily Deal');
+  if (!isDeepStrictEqual(next.sales, current.sales))
+    parts.push('Seasonal Sales');
+  return parts.length > 0 ? `store prices: ${parts.join(', ')}` : null;
 }
 
 /** A High-tier experiment added or changed (A/B Governance). */
@@ -379,6 +397,15 @@ export const CONFIG_REGISTRY = {
     reasonRequired: true,
     description:
       "Auto Room queue timings: poll 2 s, silent search 15 s, forming grace 60 s, match start window 5 min, 'Search stopped' 15 s after the countdown (Lobby Config #29; BF8)",
+  }),
+  store: defineKey({
+    schema: storeSchema,
+    defaults: STORE_DEFAULTS,
+    // Live ops plans drops, pedestals, deals, sales and Re-Drops; deals need LEAD approval.
+    editors: [UserRole.LIVE_OPS],
+    approval: storePriceChange,
+    description:
+      'Store front: weekly drop calendar (Thursday 8 PM GST), Mirage + Curated pedestals per week, Surfacing slot counts and rest rule, Daily Deal depth (20–30 %) and overrides, Seasonal Sales (25–50 %, 3–5 days), monthly Re-Drops, Souk Catalog switch, Top picks per segment (Store Design, Surfacing Engine, Discount Engine; M17)',
   }),
 } as const;
 

@@ -1,4 +1,4 @@
-import { forwardRef, Module } from '@nestjs/common';
+import { forwardRef, Module, OnModuleInit } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { Store, StoreSchema } from './schemas/store.schema';
 import { StoreService } from './store.service';
@@ -7,16 +7,72 @@ import { StoreRepository } from './repositories/store.repository';
 import { GameDataModule } from '../gameData/gameData.module';
 import { RedisModule } from '../redis/redis.module';
 import { GameSettingModule } from '../game-setting/game-setting.module';
+import { RemoteConfigModule } from '../config/config.module';
+import { WalletModule } from '../wallet/wallet.module';
+import { PlayerInventoryModule } from '../player-inventory/player-inventory.module';
+import { CarConfigModule } from '../car-config/car-config.module';
+import { CarModule } from '../car/car.module';
+import { AnalyticsModule } from '../analytics/analytics.module';
+import { AccountPurgeModule } from '../account-purge/account-purge.module';
+import { AccountPurgeRegistry } from '../account-purge/account-purge.registry';
+import { DailyRewardModule } from '../daily-reward/daily-reward.module';
+import { UserModule } from '../user/user.module';
+import { StoreFrontDataModule } from './store-front-data.module';
+import { StoreFrontRepository } from './repositories/store-front.repository';
+import { StoreContextService } from './front/store-context.service';
+import { StoreFrontService } from './front/store-front.service';
+import { StoreGrantService } from './purchase/store-grant.service';
+import { StorePurchaseService } from './purchase/store-purchase.service';
+import { M17BattlePassPurchase } from './purchase/battle-pass-purchase.adapter';
+import { StoreFrontController } from './store-front.controller';
+import { StoreRentalJob } from './rental/store-rental.job';
 
+/**
+ * Store: the legacy `/store/list` (kept) and M17 · Store front and RC/RG
+ * spend (STO-01…05, 09…13, 18, 19, 28–30; P6.7–P6.11, P6.15). Exports the
+ * purchase pipeline for M23 Battle Pass (`M17BattlePassPurchase`) and M24.
+ */
 @Module({
   imports: [
     MongooseModule.forFeature([{ name: Store.name, schema: StoreSchema }]),
     GameDataModule,
     GameSettingModule,
     forwardRef(() => RedisModule),
+    RemoteConfigModule,
+    StoreFrontDataModule,
+    forwardRef(() => WalletModule),
+    forwardRef(() => PlayerInventoryModule),
+    forwardRef(() => CarConfigModule),
+    forwardRef(() => CarModule),
+    forwardRef(() => DailyRewardModule),
+    // AdminGuard (live-ops routes) reads the staff role.
+    forwardRef(() => UserModule),
+    AnalyticsModule,
+    AccountPurgeModule,
   ],
-  controllers: [StoreController],
-  providers: [StoreService, StoreRepository],
-  exports: [StoreService],
+  controllers: [StoreController, StoreFrontController],
+  providers: [
+    StoreService,
+    StoreRepository,
+    StoreContextService,
+    StoreFrontService,
+    StoreGrantService,
+    StorePurchaseService,
+    M17BattlePassPurchase,
+    StoreRentalJob,
+  ],
+  exports: [StoreService, StorePurchaseService, M17BattlePassPurchase],
 })
-export class StoreModule {}
+export class StoreModule implements OnModuleInit {
+  constructor(
+    private readonly purge: AccountPurgeRegistry,
+    private readonly repo: StoreFrontRepository,
+  ) {}
+
+  /** Account deletion: wishlist, views, votes, rentals (orders stay with the ledger, Legal #3). */
+  onModuleInit() {
+    this.purge.register('store', ({ userId }) =>
+      this.repo.deleteByUserId(userId),
+    );
+  }
+}

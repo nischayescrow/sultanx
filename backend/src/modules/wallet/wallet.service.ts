@@ -332,6 +332,62 @@ export class WalletService {
     }
   }
 
+  /**
+   * M17 purchase pipeline: an RC / RG debit inside the caller's Mongo
+   * transaction (balance + ledger row on `session`; a failed insert aborts
+   * the caller's transaction). Debit only: a purchase never credits (CU-R1).
+   * The caller refreshes the user cache after its commit
+   * (`afterGrantCommit(userId, [currency])`).
+   */
+  async debitInSession(
+    params: WalletApplyParams,
+    session: ClientSession,
+  ): Promise<WalletApplyResult> {
+    this.assertValidAmount(params.amount);
+    if (!params.idempotencyKey) {
+      throw new BadRequestException(
+        'A purchase debit needs an idempotency key!',
+      );
+    }
+    const existing = await this.walletTrxnRepo.findByIdempotencyKey(
+      params.idempotencyKey,
+      session,
+    );
+    if (existing) {
+      this.assertReplayOwner(existing, params.userId);
+      return this.toApplyResult(existing, true);
+    }
+    const change = await this.userService.adjustWalletCurrency(
+      params.userId,
+      params.currency,
+      -params.amount,
+      session,
+    );
+    if (!change) {
+      throw new BadRequestException({
+        code: params.currency === 'RC' ? 'insufficient_rc' : 'insufficient_rg',
+        message: `Insufficient ${params.currency} balance!`,
+      });
+    }
+    const row = await this.walletTrxnRepo.create(
+      {
+        userId: params.userId,
+        currency: params.currency,
+        direction: WalletTrxnDirection.DEBIT,
+        amount: params.amount,
+        balanceBefore: change.balanceBefore,
+        balanceAfter: change.balanceAfter,
+        source: params.source,
+        referenceType: params.referenceType,
+        referenceId: params.referenceId,
+        idempotencyKey: params.idempotencyKey,
+        meta: params.meta,
+      },
+      session,
+    );
+    return this.toApplyResult(row, false);
+  }
+
   /** Ledger row recorded under an idempotency key, if any (reconciliation). */
   async findTransactionByIdempotencyKey(
     idempotencyKey: string,

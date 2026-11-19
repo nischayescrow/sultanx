@@ -126,12 +126,85 @@ export interface BpEvent {
   name: 'bp_event';
   userId: string;
   params: {
-    action: 'tier_up' | 'premium_buy' | 'catchup_buy' | 'grace_buy' | 'complete';
+    action:
+      'tier_up' | 'premium_buy' | 'catchup_buy' | 'grace_buy' | 'complete';
     pass_id: string;
     tier: number;
     rg_spent: number;
     pack: string;
   };
+}
+
+/**
+ * M17 store events (Analytics GDD Events sheet; Rules #3: economy and
+ * purchase events are emitted by the server only).
+ * EV-005 `currency_spend`: any RC or RG debit.
+ */
+export interface CurrencySpendEvent {
+  name: 'currency_spend';
+  userId: string;
+  params: {
+    currency: 'RC' | 'RG';
+    /** car / accessory / earned_edition / bp_premium / bp_catchup / rental / other … */
+    sink: string;
+    item_id: string;
+    rarity: string;
+    amount: number;
+    balance_after: number;
+    /** Discount Engine OI 2: deal fields on spend events ('' when none). */
+    deal_id: string;
+    instrument: string;
+    discount_pct: number;
+  };
+}
+
+/** EV-013 `item_view`: item detail opened. */
+export interface ItemViewEvent {
+  name: 'item_view';
+  userId: string;
+  params: {
+    item_id: string;
+    category: string;
+    rarity: string;
+    price: number;
+    currency: string;
+    surface: string;
+    pedestal: boolean;
+  };
+}
+
+/** EV-014 `wishlist_add`: wishlist add / remove. */
+export interface WishlistEvent {
+  name: 'wishlist_add';
+  userId: string;
+  params: {
+    item_id: string;
+    action: 'add' | 'remove';
+    price: number;
+    eta_days: number;
+  };
+}
+
+/** EV-016 `rental_event`: start / expire / convert. */
+export interface RentalEvent {
+  name: 'rental_event';
+  userId: string;
+  params: {
+    action: 'grant' | 'start' | 'expire' | 'convert';
+    car_model: string;
+    days: number;
+    rg: number;
+    rental_n: number;
+    /** `daily` (Day 5) or `paid`. */
+    kind: string;
+  };
+}
+
+/** EV-030 `redrop_vote`: Archive re-drop vote cast (vote counts never shown to players). */
+export interface RedropVoteEvent {
+  name: 'redrop_vote';
+  userId: string;
+  params: { item_id: string; votes_total: number };
 }
 
 export type ServerAnalyticsEvent =
@@ -142,7 +215,12 @@ export type ServerAnalyticsEvent =
   | AchievementUnlockEvent
   | MissionEvent
   | LevelUpEvent
-  | MatchEndEvent;
+  | MatchEndEvent
+  | CurrencySpendEvent
+  | ItemViewEvent
+  | WishlistEvent
+  | RentalEvent
+  | RedropVoteEvent;
 
 export type ServerAnalyticsSink = (
   event: ServerAnalyticsEvent & { at: string },

@@ -1,0 +1,309 @@
+import {
+  AssetRarity,
+  AssetType,
+} from '@/modules/assetData/schemas/assetData.schema';
+import * as z from 'zod';
+import { CATALOG_BY_CODE } from '@/modules/catalog/catalog.data';
+import { isSellable } from '@/modules/catalog/catalog.rules';
+import {
+  defaultDrops,
+  gstWeekdayHour,
+} from '@/modules/store/front/store-calendar';
+
+/**
+ * `store` key (M17 · Store Design, Surfacing Engine, Discount Engine):
+ * everything live ops plans for the store front, with no app update
+ * (Surfacing #27, Discount Engine #33).
+ *
+ * - `drops`: the drop calendar, one season ahead (Store Design #5–9). Default
+ *   = the Year-1 calendar from the catalog release dates.
+ * - `pedestals`: per drop week, the Mirage (Car Grab) car and the 2 Curated
+ *   picks of the Friday retro (Surfacing #6, #8); unset = engine fill.
+ * - `surfacing`: slot counts, guarantee / due / repeat days, rest rule
+ *   (Surfacing #27).
+ * - `daily_deal`: depth (20–30 %) and per-day overrides (DSC-001).
+ * - `sales`: Seasonal Sales (DSC-005; 3–5 days, 25–50 %).
+ * - `redrops`: the monthly Re-Drops (Store Design #13; Surfacing #23–26).
+ * - `souk_catalog_enabled`: the Accessories / Identity tabs switch, one
+ *   config for both (Store Design #24, A/B-testable).
+ * - `top_picks`: Catalog 'Top picks' order per player segment (Surfacing #30;
+ *   ranking signals still open, Surfacing OI 4).
+ */
+
+const CAR = /^CAR-\d{3}$/;
+const ITEM = /^[A-Z]{3}-(\d{3}|S\d{2}|M\d{2})$/;
+
+const carCode = z.string().regex(CAR, 'expected CAR-###');
+const itemCode = z.string().regex(ITEM, 'expected an item id PREFIX-###');
+const iso = z.iso.datetime();
+
+/** RG catalog items a deal may touch (static part of Discount Engine #1–5). */
+function staticDealIssue(code: string): string | null {
+  const item = CATALOG_BY_CODE.get(code);
+  if (!item) return `${code} is not in the catalog`;
+  if (!isSellable(item)) return `${code} is never sold`;
+  if (item.priceRg === null)
+    return `${code} has no RG price (RC is never discounted)`;
+  if (item.rarity === AssetRarity.ROYAL || item.limited) {
+    return `${code} is Royal / Limited (never discounted)`;
+  }
+  if (item.earnedEdition)
+    return `${code} is an Earned Edition (never discounted)`;
+  return null;
+}
+
+const dropSchema = z.strictObject({
+  /** Internal id (DROP-01 …): admin, calendar, analytics; never shown. */
+  id: z.string().regex(/^DROP-\d{2,3}$/, 'expected DROP-##'),
+  name: z.string().min(1).max(40),
+  /** First car = the debut car. */
+  cars: z.array(carCode).min(1).max(4),
+  accessories: z.array(itemCode).max(4),
+  at: iso,
+});
+
+const pedestalWeekSchema = z.strictObject({
+  /** The drop opening that starts the week (Thursday 8 PM GST). */
+  week_of: iso,
+  mirage: carCode.nullable(),
+  curated: z.array(carCode).max(2),
+});
+
+const saleSchema = z
+  .strictObject({
+    id: z.string().regex(/^SAL-\d{2}$/, 'expected SAL-##'),
+    name: z.string().min(1).max(40),
+    starts_at: iso,
+    ends_at: iso,
+    items: z
+      .array(
+        z.strictObject({
+          item: z.union([itemCode, carCode]),
+          /** Seasonal Sale depth 25–50 % (Discount Engine #6, #26). */
+          pct: z.number().int().min(25).max(50),
+        }),
+      )
+      .min(1)
+      .max(200),
+  })
+  .superRefine((s, ctx) => {
+    const days = (Date.parse(s.ends_at) - Date.parse(s.starts_at)) / 86_400_000;
+    if (!(days >= 3 && days <= 5)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['ends_at'],
+        message: 'a Seasonal Sale runs 3–5 days (Discount Engine #25)',
+      });
+    }
+    const seen = new Set<string>();
+    s.items.forEach((row, i) => {
+      if (seen.has(row.item)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['items', i],
+          message: `${row.item} is listed twice`,
+        });
+      }
+      seen.add(row.item);
+      const issue = staticDealIssue(row.item);
+      if (issue)
+        ctx.addIssue({ code: 'custom', path: ['items', i], message: issue });
+    });
+  });
+
+const redropSchema = z.strictObject({
+  id: z.string().regex(/^RD-\d{4}-\d{2}$/, 'expected RD-YYYY-MM'),
+  name: z.string().min(1).max(40),
+  at: iso,
+  /** 3–5 most-voted Archive items (Surfacing #24). */
+  items: z
+    .array(z.union([itemCode, carCode]))
+    .min(3)
+    .max(5),
+});
+
+export const storeSchema = z
+  .strictObject({
+    /** Weekly drop time: Thursday (4) 8 PM GST (Store Design #5). */
+    drop_weekday: z.number().int().min(0).max(6),
+    drop_hour_gst: z.number().int().min(0).max(23),
+    drops: z.array(dropSchema).max(120),
+    pedestals: z.array(pedestalWeekSchema).max(120),
+    surfacing: z.strictObject({
+      guarantee_days: z.number().int().min(7).max(60),
+      due_days: z.number().int().min(1).max(60),
+      strip_refresh_days: z.number().int().min(1).max(14),
+      strip_min: z.number().int().min(1).max(12),
+      strip_max: z.number().int().min(1).max(12),
+      /** Strip shown only from this many active cars (4 + 4 + 1). */
+      strip_from_cars: z.number().int().min(1).max(60),
+      strip_no_repeat_days: z.number().int().min(0).max(30),
+      car_pool_cap: z.number().int().min(1).max(200),
+      souk_shared: z.number().int().min(1).max(12),
+      souk_for_you: z.number().int().min(0).max(4),
+      souk_rc_min: z.number().int().min(0).max(12),
+      souk_no_repeat_days: z.number().int().min(0).max(30),
+      souk_max_per_category: z.number().int().min(1).max(12),
+      souk_max_legendary_plus: z.number().int().min(0).max(12),
+      souk_min_common_rare: z.number().int().min(0).max(12),
+      accessory_pool_cap: z.number().int().min(1).max(1000),
+      debut_fallback_weeks: z.number().int().min(0).max(52),
+      curated_rest_weeks: z.number().int().min(0).max(52),
+      for_you_view_days: z.number().int().min(1).max(60),
+      rest_bottom_pct: z.number().int().min(1).max(50),
+      rest_cycles: z.number().int().min(1).max(6),
+      rest_min_days: z.number().int().min(1).max(365),
+      rest_protect_days: z.number().int().min(0).max(365),
+      redrop_due_days: z.number().int().min(0).max(30),
+    }),
+    daily_deal: z.strictObject({
+      enabled: z.boolean(),
+      /** Daily Deal depth band 20–30 % (Discount Engine #6, #14). */
+      depth_pct: z.number().int().min(20).max(30),
+      overrides: z
+        .array(
+          z.strictObject({
+            /** Riyadh day `YYYY-MM-DD` (the shelf refresh day). */
+            day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+            item: z.union([itemCode, carCode]),
+            depth_pct: z.number().int().min(20).max(30),
+          }),
+        )
+        .max(400),
+    }),
+    sales: z.array(saleSchema).max(12),
+    redrops: z.array(redropSchema).max(24),
+    souk_catalog_enabled: z.boolean(),
+    top_picks: z
+      .array(
+        z.strictObject({
+          segment: z.string().min(1).max(40),
+          order: z.array(carCode).max(200),
+        }),
+      )
+      .max(20),
+  })
+  .superRefine((cfg, ctx) => {
+    if (cfg.surfacing.strip_min > cfg.surfacing.strip_max) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['surfacing', 'strip_min'],
+        message: 'strip_min must not be above strip_max',
+      });
+    }
+    const ids = new Set<string>();
+    const cars = new Set<string>();
+    cfg.drops.forEach((d, i) => {
+      if (ids.has(d.id)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['drops', i, 'id'],
+          message: `${d.id} is listed twice`,
+        });
+      }
+      ids.add(d.id);
+      const wh = gstWeekdayHour(new Date(d.at));
+      if (wh.weekday !== cfg.drop_weekday || wh.hour !== cfg.drop_hour_gst) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['drops', i, 'at'],
+          message: 'a drop opens on the drop weekday and hour (GST)',
+        });
+      }
+      d.cars.forEach((c, j) => {
+        const item = CATALOG_BY_CODE.get(c);
+        if (
+          !item ||
+          item.type !== AssetType.CAR_SKIN ||
+          item.source !== 'store' ||
+          !isSellable(item)
+        ) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['drops', i, 'cars', j],
+            message: `${c} is not a store car (member, Battle Pass and starter cars are never sold)`,
+          });
+        }
+        if (cars.has(c)) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['drops', i, 'cars', j],
+            message: `${c} is in two drops`,
+          });
+        }
+        cars.add(c);
+      });
+      d.accessories.forEach((a, j) => {
+        const item = CATALOG_BY_CODE.get(a);
+        if (!item || !isSellable(item) || item.type === AssetType.CAR_SKIN) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['drops', i, 'accessories', j],
+            message: `${a} is not a sellable standalone item`,
+          });
+        }
+      });
+    });
+    cfg.daily_deal.overrides.forEach((o, i) => {
+      const issue = staticDealIssue(o.item);
+      if (issue) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['daily_deal', 'overrides', i, 'item'],
+          message: issue,
+        });
+      }
+    });
+    cfg.redrops.forEach((r, i) => {
+      r.items.forEach((code, j) => {
+        const item = CATALOG_BY_CODE.get(code);
+        if (!item || !isSellable(item)) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['redrops', i, 'items', j],
+            message: `${code} is never sold (permanent exits never return)`,
+          });
+        }
+      });
+    });
+  });
+
+export type StoreConfig = z.infer<typeof storeSchema>;
+
+export const STORE_DEFAULTS: StoreConfig = {
+  drop_weekday: 4,
+  drop_hour_gst: 20,
+  drops: defaultDrops(),
+  pedestals: [],
+  surfacing: {
+    guarantee_days: 21,
+    due_days: 18,
+    strip_refresh_days: 3,
+    strip_min: 4,
+    strip_max: 8,
+    strip_from_cars: 9,
+    strip_no_repeat_days: 9,
+    car_pool_cap: 48,
+    souk_shared: 6,
+    souk_for_you: 2,
+    souk_rc_min: 2,
+    souk_no_repeat_days: 5,
+    souk_max_per_category: 2,
+    souk_max_legendary_plus: 2,
+    souk_min_common_rare: 1,
+    accessory_pool_cap: 100,
+    debut_fallback_weeks: 4,
+    curated_rest_weeks: 6,
+    for_you_view_days: 7,
+    rest_bottom_pct: 15,
+    rest_cycles: 2,
+    rest_min_days: 60,
+    rest_protect_days: 42,
+    redrop_due_days: 7,
+  },
+  daily_deal: { enabled: true, depth_pct: 25, overrides: [] },
+  sales: [],
+  redrops: [],
+  souk_catalog_enabled: true,
+  top_picks: [],
+};

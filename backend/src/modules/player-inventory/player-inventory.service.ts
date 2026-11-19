@@ -71,7 +71,7 @@ import { Language } from '../game-setting/schemas/game-setting.schema';
 import { RedisService } from '../redis/redis.service';
 import { GameSettingService } from '../game-setting/game-setting.service';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
-import { Types } from 'mongoose';
+import { ClientSession, Types } from 'mongoose';
 import { CarConfigService } from '../car-config/car-config.service';
 import {
   CarThemeLoadoutDto,
@@ -1948,6 +1948,54 @@ export class PlayerInventoryService implements OnModuleInit {
       stickers,
       at,
     );
+    if (doc) await this.writeThroughCanonicalInventory(doc);
+  }
+
+  /** M17 purchase grant: owned lists on the purchase transaction's session. */
+  ownedSnapshot(
+    userId: string,
+    session: ClientSession | null,
+  ): Promise<Record<string, unknown> | null> {
+    return this.playerInventoryRepo.ownedSnapshot(userId, session);
+  }
+
+  /** M17 purchase grant: one owned row unless already owned (true = added). */
+  pushOwnedIfAbsent(
+    userId: string,
+    field: string,
+    asset: Record<string, unknown> & { assetId: number },
+    session: ClientSession | null,
+  ): Promise<boolean> {
+    return this.playerInventoryRepo.pushOwnedIfAbsent(
+      userId,
+      field,
+      asset,
+      session,
+    );
+  }
+
+  /** M17 purchase grant: one sticker by STK code (true = added). */
+  pushStickerIfAbsent(
+    userId: string,
+    code: string,
+    source: string,
+    at: Date,
+    session: ClientSession | null,
+  ): Promise<boolean> {
+    return this.playerInventoryRepo.pushStickerIfAbsent(
+      userId,
+      code,
+      source,
+      at,
+      session,
+    );
+  }
+
+  /** After a committed write made outside this service (M17 purchase): re-cache. */
+  async refreshCaches(userId: string): Promise<void> {
+    const doc = await this.playerInventoryRepo
+      .findByUserId(userId)
+      .catch(() => null);
     if (doc) await this.writeThroughCanonicalInventory(doc);
   }
 

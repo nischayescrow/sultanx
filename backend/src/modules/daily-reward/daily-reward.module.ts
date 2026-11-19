@@ -28,6 +28,7 @@ import { AnalyticsModule } from '../analytics/analytics.module';
 import { DailyClaim, DailyClaimSchema } from './schemas/daily-claim.schema';
 import { DailyClaimRepository } from './repository/daily-claim.repository';
 import { DailyCalendarService } from './daily-calendar.service';
+import { StoreFrontDataModule } from '../store/store-front-data.module';
 
 @Module({
   imports: [
@@ -45,6 +46,8 @@ import { DailyCalendarService } from './daily-calendar.service';
     RedisModule,
     forwardRef(() => LevelProgressModule),
     QueueModule,
+    // M17: the Day 5 drop-car rental (DAILY_RENTAL_GRANTER).
+    StoreFrontDataModule,
     ClockModule,
     RemoteConfigModule,
     forwardRef(() => WalletModule),

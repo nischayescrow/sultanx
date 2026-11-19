@@ -4,7 +4,7 @@
  *   Prosperity); a repeat claim is 400 DAILY_REWARD_LOCKED (once per day);
  * - the Tuesday 2× LXP boost ends 2 h after its claim; Saturday is the
  *   boost only (one reward per day, GDD 2026-10-24);
- * - Day 5 records the week's drop-car rental, pending the rental system;
+ * - Day 5 records the week's drop-car rental and grants it (M17 rental system);
  * - LOB-03 states; a week without items gives the fixed days only;
  * - independent weeks (DR R4, R12): Launch week 1 = the Weekly Items sheet;
  *   the 9th week after launch has no items (no loop); a Day 7 exclusive is
@@ -292,7 +292,7 @@ describe('Daily Reward calendar (e2e)', () => {
       expect(row).toMatchObject({ isoWeek: '2026-W43', launchWeek: 1 });
     });
 
-    it('Friday: the drop-car rental is recorded once, pending the rental system', async () => {
+    it('Friday: the drop-car rental is recorded and granted once (M17)', async () => {
       const launch = weeksWith({ launch_start: '2026-10-19' });
       launch.launch_weeks[0].day5 = { car_id: 'CAR-031', minutes: 30 };
       stubWeeks(launch);
@@ -313,7 +313,7 @@ describe('Daily Reward calendar (e2e)', () => {
           car_id: 'CAR-031',
           minutes: 30,
           use_by: '2026-10-25T21:00:00.000Z',
-          status: 'pending_rental_system',
+          status: 'granted',
         },
       });
       const again = await claim();
@@ -324,8 +324,20 @@ describe('Daily Reward calendar (e2e)', () => {
       expect(row?.rental).toMatchObject({
         carId: 'CAR-031',
         grantKey: `daily_rental:${player.mongoId}:2026-W43`,
-        status: 'pending_rental_system',
+        status: 'granted',
       });
+      // M17 StoreRentalService: one rental row on the weekly key, timer not started.
+      const rental = await h.connection.collection('store_rentals').findOne({
+        key: `daily_rental:${player.mongoId}:2026-W43`,
+      });
+      expect(rental).toMatchObject({
+        carCode: 'CAR-031',
+        kind: 'daily',
+        minutes: 30,
+        startedAt: null,
+        status: 'granted',
+      });
+      expect(String(row?.rental?.rentalId)).toBe(String(rental?._id));
     });
 
     it('a Day 7 exclusive is granted once, even if a later week reuses it', async () => {
