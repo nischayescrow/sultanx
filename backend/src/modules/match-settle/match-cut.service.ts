@@ -144,7 +144,7 @@ export class MatchCutService {
     for (const bot of match.bots ?? []) {
       const score = this.bots.traceScore(
         bot.seed,
-        bot.profile,
+        await this.bots.skillFor(match.config.snapshot_id, bot.profile),
         match.durationS ?? 0,
         windows,
         match.config.scoring_v,

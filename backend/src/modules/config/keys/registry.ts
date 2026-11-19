@@ -78,6 +78,8 @@ import { CHAT_FILTER_DEFAULTS, chatFilterSchema } from './chat-filter.schema';
 import { HELP_CENTRE_DEFAULTS, helpCentreSchema } from './help-centre.schema';
 import { LEGAL_DEFAULTS, legalSchema } from './legal.schema';
 import { PLATE_TIERS_DEFAULTS, plateTiersSchema } from './plate-tiers.schema';
+import { BOT_SKILL_DEFAULTS, botSkillSchema } from './bot-skill.schema';
+import { MATCHMAKING_DEFAULTS, matchmakingSchema } from './matchmaking.schema';
 
 export interface ConfigKeyDef<S extends z.ZodType = z.ZodType> {
   schema: S;
@@ -359,6 +361,24 @@ export const CONFIG_REGISTRY = {
     editors: [UserRole.DESIGN, UserRole.LIVE_OPS],
     description:
       'Plate tag lists: Crown (1–2 digits, code A repeats, headline numbers, names) and Heritage (Hijri years, national days, founding years, dialling codes, 00X); the server works out every plate tag from them (Number Plate Economy #10, #21, #29, Plate Tiers; M16)',
+  }),
+  bot_skill: defineKey({
+    schema: botSkillSchema,
+    defaults: BOT_SKILL_DEFAULTS,
+    // Engineering (Game Modes #40): server config, not an admin design value.
+    editors: [],
+    reasonRequired: true,
+    description:
+      'Bot driving skill per rank band: speed, angle, drift and gap ranges of the server-authored bot trace, so a bot plays like a Captain of that rank; matches pin their version (Game Modes #40; BF8). Engineering starting values until tuned from soft-launch data',
+  }),
+  matchmaking: defineKey({
+    schema: matchmakingSchema,
+    defaults: MATCHMAKING_DEFAULTS,
+    // Engineering defaults in server config (Lobby Config #29).
+    editors: [],
+    reasonRequired: true,
+    description:
+      "Auto Room queue timings: poll 2 s, silent search 15 s, forming grace 60 s, match start window 5 min, 'Search stopped' 15 s after the countdown (Lobby Config #29; BF8)",
   }),
 } as const;
 

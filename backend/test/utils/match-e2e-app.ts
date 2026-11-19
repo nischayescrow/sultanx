@@ -35,6 +35,7 @@ import { MatchRosterService } from '../../src/modules/match/match-roster.service
 import { MatchDeadlineScheduler } from '../../src/modules/match/match-deadline.scheduler';
 import { MatchRepository } from '../../src/modules/match/repositories/match.repository';
 import { BotService } from '../../src/modules/bot/bot.service';
+import { botPlatesForMatch } from '../../src/modules/bot/bot-plate';
 import {
   Match,
   MatchDocument,
@@ -123,28 +124,25 @@ export async function createMatchE2eApp(
       rank,
       ai: { seed: 7, profile: 'default' },
     }),
-    bot: (
-      bot: { slot: number; playerId: string; displayName: string },
-      rank: RankRef,
-    ) => ({
-      slot: bot.slot,
-      player_id: bot.playerId,
-      display_name: bot.displayName,
-      rank,
-      ai: { seed: 7, profile: rank.rank },
-    }),
+    // the real bot row (name, player id, the human's rank, the bot's plate)
+    bot: (bot: Parameters<MatchRosterService['bot']>[0], rank: RankRef) =>
+      MatchRosterService.prototype.bot.call(null, bot, rank),
   };
-  // Bot leases (T16) without the account pool: a fixed id per slot.
+  // Bot leases (T16) without the account pool: a fixed id per slot, a real
+  // random plate per bot (Number Plate Economy #30).
   const bots = {
-    leaseForMatch: async (_m: unknown, slots: number[], profile: string) =>
-      slots.map((slot) => ({
+    leaseForMatch: async (_m: unknown, slots: number[], profile: string) => {
+      const plates = botPlatesForMatch(slots.length);
+      return slots.map((slot, i) => ({
         slot,
         userId: new Types.ObjectId().toString(),
         playerId: `BOT${slot}`,
         displayName: `Player#000000${slot}`,
         seed: 7,
         profile,
-      })),
+        plate: plates[i],
+      }));
+    },
     release: async () => undefined,
     releaseForMatch: async () => undefined,
   };

@@ -2,32 +2,20 @@ import { synthVelocity } from '@/modules/scoring/golden/golden-builder';
 import type { RankName } from '@/modules/config/keys/rank.schema';
 import { Samples, TICK_HZ, TICK_MS } from '@/modules/scoring/scoring.types';
 
-/**
- * Bot driving envelope per rank (engineering placeholders, not GDD rules:
- * the GDD has no bot skill table; Ashish to tune from soft-launch data).
- * A drift lasts `drift_s`, at a speed in `kmh` and an angle in `deg`; the
- * car straightens for `gap_s` between drifts (angle 5°, no points).
- */
-export interface BotProfile {
-  kmh: [number, number];
-  deg: [number, number];
-  drift_s: [number, number];
-  gap_s: [number, number];
-}
+import {
+  BOT_SKILL_DEFAULTS,
+  type BotProfile,
+} from '@/modules/config/keys/bot-skill.schema';
 
-export const BOT_PROFILES: Readonly<Record<RankName, BotProfile>> = {
-  salik: { kmh: [45, 90], deg: [25, 65], drift_s: [2, 6], gap_s: [2, 4] },
-  saqr: { kmh: [55, 110], deg: [35, 75], drift_s: [3, 8], gap_s: [2, 3] },
-  fursan: { kmh: [65, 130], deg: [45, 85], drift_s: [4, 10], gap_s: [1, 3] },
-  ameer: { kmh: [80, 150], deg: [55, 95], drift_s: [5, 14], gap_s: [1, 2] },
-  malik: { kmh: [95, 170], deg: [65, 100], drift_s: [6, 18], gap_s: [1, 2] },
-  sultan_x: {
-    kmh: [110, 190],
-    deg: [75, 100],
-    drift_s: [8, 24],
-    gap_s: [1, 2],
-  },
-};
+export type { BotProfile };
+
+/**
+ * Bot driving envelope per rank: the `bot_skill` config defaults (Game Modes
+ * #40, server config). A match reads the version its snapshot pinned
+ * (`BotService.skillFor`); this table is the fallback.
+ */
+export const BOT_PROFILES: Readonly<Record<RankName, BotProfile>> =
+  BOT_SKILL_DEFAULTS;
 
 /** Deterministic 32-bit PRNG (mulberry32): same seed → same trace. */
 export function prng(seed: number): () => number {

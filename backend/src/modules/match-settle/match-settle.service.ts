@@ -356,7 +356,7 @@ export class MatchSettleService implements OnModuleInit, OnModuleDestroy {
         ticketId: null,
         score: this.bots.traceScore(
           bot.seed,
-          bot.profile,
+          await this.bots.skillFor(match.config.snapshot_id, bot.profile),
           match.durationS ?? 0,
           match.windows,
           match.config.scoring_v,
