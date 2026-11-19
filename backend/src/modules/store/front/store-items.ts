@@ -64,10 +64,55 @@ export const RARITY_RANK: Readonly<Record<string, number>> = {
 export const rarityRank = (item: Pick<CatalogItem, 'rarity'>) =>
   RARITY_RANK[item.rarity ?? ''] ?? 0;
 
+/**
+ * Per-car Garage slots where asset id 0 is the empty slot ("Stock Wheels",
+ * "No Glow" …): the M16 Garage subs with `perCar && canEmpty`.
+ */
+export const EMPTY_ZERO_SLOT_TYPES: ReadonlySet<AssetType> = new Set([
+  AssetType.RIM,
+  AssetType.NEON_UNDERGLOW,
+  AssetType.EXHAUST_FX,
+  AssetType.DRIFT_TRAIL,
+  AssetType.PLATE_DECORATION,
+  AssetType.ENGINE_SOUND,
+  AssetType.HORN_SOUND,
+]);
+
+/**
+ * TEMPORARY (BF9 removes it): an item the Garage can equip. On a per-car slot
+ * asset id 0 means "empty", so an id-0 item (TRL-001 Sand Scratch, UGL-001
+ * White Glow …) could be bought but never equipped. Until the Garage gets an
+ * empty value apart from 0 (BF9), the store hides these items and refuses
+ * their purchase (`NOT_EQUIPPABLE`).
+ */
+export function isEquippableAsset(
+  item: Pick<CatalogItem, 'type' | 'assetId'>,
+): boolean {
+  return !(
+    item.type !== null &&
+    EMPTY_ZERO_SLOT_TYPES.has(item.type) &&
+    item.assetId === 0
+  );
+}
+
+const sellableInStore = (item: CatalogItem) =>
+  isSellable(item) && groupOf(item) !== 'other';
+
 /** Store-sold items: sellable and in a store group (Rename Cards are M21; plates M20). */
 export const STORE_ITEMS: readonly CatalogItem[] = CATALOG.items.filter(
-  (item) => isSellable(item) && groupOf(item) !== 'other',
+  (item) => sellableInStore(item) && isEquippableAsset(item),
 );
+
+/** Sellable items the store hides until BF9 (asset id 0 on a per-car slot). */
+export const NOT_EQUIPPABLE_CODES: ReadonlySet<string> = new Set(
+  CATALOG.items
+    .filter((item) => sellableInStore(item) && !isEquippableAsset(item))
+    .map((item) => item.code),
+);
+
+/** Why a code is not sold: hidden until BF9, or not a store item at all. */
+export const notSoldCode = (code: string) =>
+  NOT_EQUIPPABLE_CODES.has(code) ? 'NOT_EQUIPPABLE' : 'NOT_FOR_SALE';
 
 const STORE_BY_CODE = new Map(STORE_ITEMS.map((i) => [i.code, i]));
 
@@ -140,9 +185,15 @@ export function saleBlock(
   now: Date,
   resting: ReadonlySet<string>,
   redropCodes: ReadonlySet<string>,
-): 'NOT_FOR_SALE' | 'NOT_RELEASED' | 'RESTING' | 'LIMITED_ENDED' | null {
+):
+  | 'NOT_FOR_SALE'
+  | 'NOT_EQUIPPABLE'
+  | 'NOT_RELEASED'
+  | 'RESTING'
+  | 'LIMITED_ENDED'
+  | null {
   const item = STORE_BY_CODE.get(code);
-  if (!item) return 'NOT_FOR_SALE';
+  if (!item) return notSoldCode(code);
   if (!isReleased(rel, code, now)) return 'NOT_RELEASED';
   if (redropCodes.has(code)) return null;
   if (resting.has(code)) return 'RESTING';

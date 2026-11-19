@@ -50,6 +50,21 @@ import {
 } from './surfacing';
 import { StoreClock } from './store-clock';
 
+/**
+ * A saved slot row without the codes the store no longer sells (e.g. the BF9
+ * hide of id-0 items): `shared` keeps its size, refilled from `backfill` in order.
+ */
+export function keepSold(
+  shared: readonly string[],
+  backfill: readonly string[],
+): { shared: string[]; backfill: string[] } {
+  const sold = (c: string) => Boolean(storeItem(c));
+  const keep = shared.filter(sold);
+  const rest = backfill.filter((c) => sold(c) && !keep.includes(c));
+  while (keep.length < shared.length && rest.length) keep.push(rest.shift()!);
+  return { shared: keep, backfill: rest };
+}
+
 /** Fallback strip / cycle epoch before any drop is configured (launch Drop 01). */
 const FALLBACK_EPOCH = Date.UTC(2027, 0, 7, 16);
 const CYCLE_DAYS = 21;
@@ -106,6 +121,12 @@ export class StoreContextService {
     private readonly config: RemoteConfigService,
     private readonly clock: StoreClock,
   ) {}
+
+  /** Live-ops bundle switch (`store.bundles_enabled`; paused for launch, Discount Engine #5). */
+  async bundlesEnabled(): Promise<boolean> {
+    const cfg = await this.config.get('store');
+    return cfg.bundles_enabled === true;
+  }
 
   stat(ctx: StoreContext, code: string): ItemStat {
     return ctx.stats.get(code) ?? EMPTY_STAT;
@@ -534,21 +555,27 @@ export class StoreContextService {
     );
     const tags = (spot.meta?.tags ?? {}) as Record<string, SpotlightTag>;
 
+    // A period row written before an item left the store (BF9 hide of id-0
+    // items) still names it: drop such codes and keep the shelf's size from
+    // its backfill.
+    const stripRow = keepSold(strip.shared, strip.backfill);
+    const soukRow = keepSold(souk.shared, souk.backfill);
     return {
-      pedestals: ped.shared.map((code, i) => ({
-        slot: pedSlots[i] ?? 'curated',
-        code,
-      })),
+      pedestals: ped.shared
+        .map((code, i) => ({ slot: pedSlots[i] ?? 'curated', code }))
+        .filter((p) => storeItem(p.code)),
       strip: {
-        shared: strip.shared,
-        backfill: strip.backfill,
+        shared: stripRow.shared,
+        backfill: stripRow.backfill,
         period: stripPeriod,
       },
-      souk: { shared: souk.shared, backfill: souk.backfill },
-      spotlight: [...spot.shared, ...spot.backfill].map((code) => ({
-        code,
-        tag: tags[code] ?? 'TOP_SELLER',
-      })),
+      souk: soukRow,
+      spotlight: [...spot.shared, ...spot.backfill]
+        .filter((code) => storeItem(code))
+        .map((code) => ({
+          code,
+          tag: tags[code] ?? 'TOP_SELLER',
+        })),
       carRank,
     };
   }

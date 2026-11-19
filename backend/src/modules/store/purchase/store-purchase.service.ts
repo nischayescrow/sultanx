@@ -36,13 +36,24 @@ import {
   type StoreOrderGrantItem,
 } from '../schemas/store-front.schema';
 import { NEVER_DISCOUNTED_SKU, priceOf, type Deal } from '../front/discount';
-import { saleBlock, storeItem } from '../front/store-items';
+import { notSoldCode, saleBlock, storeItem } from '../front/store-items';
 import { StoreContextService } from '../front/store-context.service';
 import { StoreGrantService } from './store-grant.service';
 
 export type Currency = 'RC' | 'RG';
 
 /** One spend through the pipeline (store item, Battle Pass, Event Set …). */
+/**
+ * Bundle SKUs: Car Set (DSC-002) `car_set:*` and Event Set (DSC-004)
+ * `event_set:<eventId>:BND-###` (Kanak §34) or M24's current `set:BND-###:<eventId>`.
+ * Paused for launch (Discount Engine #5): `spend` refuses them while
+ * `store.bundles_enabled` is off.
+ */
+export const BUNDLE_SKU = /^(car_set|event_set|set):/;
+const BUNDLE_KINDS = new Set(['car_set', 'event_set', 'bundle']);
+export const isBundle = (d: Pick<SpendDraft, 'sku' | 'kind'>) =>
+  BUNDLE_SKU.test(d.sku) || BUNDLE_KINDS.has(d.kind);
+
 export interface SpendDraft {
   userId: string;
   /** Client idempotency key: a retry with the same key is one purchase. */
@@ -161,6 +172,15 @@ export class StorePurchaseService {
 
     const prior = await this.repo.findOrder(draft.userId, draft.key);
     if (prior) return this.replay(prior, draft);
+
+    // Bundles are paused for launch (Discount Engine #5, DSC-002 / DSC-004):
+    // nothing is charged while live ops keeps the switch off.
+    if (isBundle(draft) && !(await this.store.bundlesEnabled())) {
+      throw new ForbiddenException({
+        code: 'BUNDLES_PAUSED',
+        message: `${draft.sku}: bundles are paused`,
+      });
+    }
 
     const result = isMongoTransactionsEnabled()
       ? await this.inTransaction(draft, apply)
@@ -366,9 +386,13 @@ export class StorePurchaseService {
   private async priced(userId: string, itemCode: string, currency: Currency) {
     const item = storeItem(itemCode);
     if (!item) {
+      const code = notSoldCode(itemCode);
       throw new ForbiddenException({
-        code: 'NOT_FOR_SALE',
-        message: `${itemCode} is not sold in the store`,
+        code,
+        message:
+          code === 'NOT_EQUIPPABLE'
+            ? `${itemCode} cannot be equipped yet (asset id 0 on a per-car slot) and is not sold`
+            : `${itemCode} is not sold in the store`,
       });
     }
     const ctx = await this.store.context();

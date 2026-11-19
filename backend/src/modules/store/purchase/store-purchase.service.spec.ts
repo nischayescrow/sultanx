@@ -16,7 +16,7 @@ import * as tx from '@/common/mongo/transaction.util';
 
 const USER = new Types.ObjectId().toHexString();
 
-function setup() {
+function setup(opts: { bundles?: boolean } = {}) {
   const orders = new Map<string, Record<string, unknown>>();
   const repo = {
     findOrder: jest.fn((userId: string, key: string) =>
@@ -58,16 +58,19 @@ function setup() {
     ),
   };
   const analytics = { emit: jest.fn() };
+  const store = {
+    bundlesEnabled: jest.fn(() => Promise.resolve(opts.bundles ?? false)),
+  };
   const svc = new StorePurchaseService(
     {} as never,
     repo as never,
     wallet as never,
     {} as never,
-    {} as never,
+    store as never,
     {} as never,
     analytics as never,
   );
-  return { svc, repo, wallet, analytics, orders };
+  return { svc, repo, wallet, analytics, orders, store };
 }
 
 const draft = (o: Partial<SpendDraft> = {}): SpendDraft => ({
@@ -159,6 +162,60 @@ describe('M17 purchase pipeline (P6.7)', () => {
         () => Promise.resolve([]),
       ),
     ).rejects.toMatchObject({ response: { code: 'NEVER_DISCOUNTED' } });
+    expect(wallet.debitInSession).not.toHaveBeenCalled();
+  });
+
+  it('bundles (Car Set / Event Set) are refused while store.bundles_enabled is off', async () => {
+    const off = setup();
+    const set = draft({
+      sku: 'event_set:EVT-1:BND-001',
+      kind: 'event_set',
+      itemCode: null,
+    });
+    await expect(
+      off.svc.spend(set, () => Promise.resolve([])),
+    ).rejects.toMatchObject({ response: { code: 'BUNDLES_PAUSED' } });
+    await expect(
+      off.svc.spend(draft({ sku: 'car_set:CAR-005', kind: 'item' }), () =>
+        Promise.resolve([]),
+      ),
+    ).rejects.toMatchObject({ response: { code: 'BUNDLES_PAUSED' } });
+    // M24's current Event Set SKU (set:BND-###:<eventId>) is a bundle too
+    await expect(
+      off.svc.spend(
+        draft({
+          sku: 'set:BND-001:ramadan_2027',
+          kind: 'item',
+          itemCode: null,
+        }),
+        () => Promise.resolve([]),
+      ),
+    ).rejects.toMatchObject({ response: { code: 'BUNDLES_PAUSED' } });
+    expect(off.repo.insertOrder).not.toHaveBeenCalled();
+    expect(off.wallet.debitInSession).not.toHaveBeenCalled();
+    // single items never ask the switch
+    await off.svc.spend(draft(), () => Promise.resolve([]));
+    expect(off.store.bundlesEnabled).toHaveBeenCalledTimes(3);
+
+    const on = setup({ bundles: true });
+    const r = await on.svc.spend(set, () => Promise.resolve([]));
+    expect(r.created).toBe(true);
+    expect(on.wallet.debitInSession).toHaveBeenCalledTimes(1);
+  });
+
+  it('refuses an id-0 per-car item (hidden until BF9) with NOT_EQUIPPABLE before any write', async () => {
+    const { svc, repo, wallet } = setup();
+    await expect(svc.quote(USER, 'TRL-001', 'RC')).rejects.toMatchObject({
+      response: { code: 'NOT_EQUIPPABLE' },
+    });
+    await expect(
+      svc.buyItem(USER, {
+        itemCode: 'UGL-001',
+        currency: 'RC',
+        idempotencyKey: 'key-id0-0001',
+      }),
+    ).rejects.toMatchObject({ response: { code: 'NOT_EQUIPPABLE' } });
+    expect(repo.insertOrder).not.toHaveBeenCalled();
     expect(wallet.debitInSession).not.toHaveBeenCalled();
   });
 
