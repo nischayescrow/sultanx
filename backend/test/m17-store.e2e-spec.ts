@@ -39,6 +39,8 @@ import {
 } from '../src/modules/catalog/catalog.data';
 import { BattlePassService } from '../src/modules/battle-pass/battle-pass.service';
 import { StoreFrontService } from '../src/modules/store/front/store-front.service';
+import { StorePurchaseService } from '../src/modules/store/purchase/store-purchase.service';
+import { StoreGrantService } from '../src/modules/store/purchase/store-grant.service';
 import { StoreRentalService } from '../src/modules/store/rental/store-rental.service';
 import { ClockService } from '../src/modules/clock/clock.service';
 import { STORE_ITEMS } from '../src/modules/store/front/store-items';
@@ -433,6 +435,88 @@ describe('M17 store + purchase pipeline (e2e)', () => {
       currency: 'RG',
     });
     expect(kit.status).toBe(400);
+  });
+
+  it('id-0 per-car items (hidden until BF9) are on no surface and cannot be bought', async () => {
+    const ID0 = ['ENG-001', 'EXH-001', 'HRN-001', 'TRL-001', 'UGL-001'];
+    const pages = [
+      '/store/front',
+      '/store/souk',
+      '/store/souk/accessories',
+      '/store/archive?space=items',
+      '/store/wishlist',
+    ];
+    for (const url of pages) {
+      const res = await call(rich, 'get', url);
+      expect(res.status).toBe(200);
+      const text = JSON.stringify(res.body);
+      for (const code of ID0) expect(text).not.toContain(`"${code}"`);
+    }
+    for (const code of ID0) {
+      const detail = await call(rich, 'get', `/store/item/${code}`);
+      expect(detail.status).toBe(404);
+    }
+    const before = await balances(rich);
+    const quote = await call(rich, 'post', '/store/quote', {
+      itemCode: 'TRL-001',
+      currency: 'RC',
+    });
+    expect(quote.status).toBe(403);
+    expect(JSON.stringify(quote.body)).toContain('NOT_EQUIPPABLE');
+    const buy = await call(rich, 'post', '/store/purchase', {
+      itemCode: 'UGL-001',
+      currency: 'RC',
+      idempotencyKey: key('id0'),
+    });
+    expect(buy.status).toBe(403);
+    expect(JSON.stringify(buy.body)).toContain('NOT_EQUIPPABLE');
+    expect(await balances(rich)).toEqual(before);
+  });
+
+  it('bundles: paused by default (client config says so) and refused; with the switch on a set buys in one transaction', async () => {
+    const cfgRes = await call(cap, 'get', '/config/client');
+    expect(cfgRes.status).toBe(200);
+    expect(cfgRes.body.data.store).toEqual({ bundles_enabled: false });
+
+    const s = await guest('m17-bundle');
+    await credit(s, 'RG', 500);
+    const before = await balances(s);
+    const purchase = h.app.get(StorePurchaseService);
+    const grants = h.app.get(StoreGrantService); // exported for M24 Event Sets (Kanak §34)
+    const item = STORE_ITEMS.find((i) => i.type === AssetType.DECAL)!;
+    const set = (k: string) => ({
+      userId: s.mongoId,
+      key: k,
+      sku: 'event_set:EVT-E2E:BND-001',
+      kind: 'event_set',
+      itemCode: null,
+      currency: 'RG' as const,
+      listPrice: 300,
+      price: 300,
+      deal: null,
+    });
+    const apply = (session: Parameters<StoreGrantService['grant']>[3]) =>
+      grants.grant(s.mongoId, item, new Date(), session);
+
+    await expect(
+      purchase.spend(set(key('bnd-off')), apply),
+    ).rejects.toMatchObject({
+      response: { code: 'BUNDLES_PAUSED' },
+    });
+    expect(await balances(s)).toEqual(before);
+    expect((await owned(s)).some((o) => o.itemCode === item.code)).toBe(false);
+
+    storeCfg = { ...BASE_CFG, bundles_enabled: true };
+    try {
+      const r = await purchase.spend(set(key('bnd-on')), apply);
+      expect(r.created).toBe(true);
+      // like POST /store/purchase: refresh the inventory caches after the commit (M24 does the same)
+      await grants.afterCommit(s.mongoId, false);
+      expect((await balances(s)).rg).toBe(before.rg - 300);
+      expect((await owned(s)).some((o) => o.itemCode === item.code)).toBe(true);
+    } finally {
+      storeCfg = BASE_CFG;
+    }
   });
 
   it('Archive: resting items have no price, take a free vote, cannot be bought', async () => {

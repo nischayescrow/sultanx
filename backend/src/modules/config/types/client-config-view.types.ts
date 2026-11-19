@@ -118,4 +118,6 @@ export interface ClientConfigView {
    * cooldown and caps (M05).
    */
   popups: { max_per_session: number; items: ClientPopupView[] };
+  /** Store switches the client needs before any store call (M17; M24 hides LIV-05 while bundles are off). */
+  store: { bundles_enabled: boolean };
 }

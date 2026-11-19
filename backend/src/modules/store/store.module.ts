@@ -61,7 +61,13 @@ import { StoreRentalJob } from './rental/store-rental.job';
     M17BattlePassPurchase,
     StoreRentalJob,
   ],
-  exports: [StoreService, StorePurchaseService, M17BattlePassPurchase],
+  // StoreGrantService: M24 Event Sets grant their items inside spend()'s apply (one transaction; Kanak §34)
+  exports: [
+    StoreService,
+    StorePurchaseService,
+    StoreGrantService,
+    M17BattlePassPurchase,
+  ],
 })
 export class StoreModule implements OnModuleInit {
   constructor(

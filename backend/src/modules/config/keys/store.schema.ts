@@ -26,6 +26,10 @@ import {
  * - `redrops`: the monthly Re-Drops (Store Design #13; Surfacing #23–26).
  * - `souk_catalog_enabled`: the Accessories / Identity tabs switch, one
  *   config for both (Store Design #24, A/B-testable).
+ * - `bundles_enabled`: the bundle switch (Car Set DSC-002, Event Set DSC-004).
+ *   Bundles are PAUSED for launch (Discount Engine #5): off by default, the
+ *   purchase pipeline refuses bundle SKUs (`BUNDLES_PAUSED`) and the client
+ *   hides bundle cards (M24 LIV-05).
  * - `top_picks`: Catalog 'Top picks' order per player segment (Surfacing #30;
  *   ranking signals still open, Surfacing OI 4).
  */
@@ -174,6 +178,8 @@ export const storeSchema = z
     sales: z.array(saleSchema).max(12),
     redrops: z.array(redropSchema).max(24),
     souk_catalog_enabled: z.boolean(),
+    /** Paused for launch (Discount Engine #5); a saved payload without it reads off. */
+    bundles_enabled: z.boolean().default(false),
     top_picks: z
       .array(
         z.strictObject({
@@ -305,5 +311,6 @@ export const STORE_DEFAULTS: StoreConfig = {
   sales: [],
   redrops: [],
   souk_catalog_enabled: true,
+  bundles_enabled: false,
   top_picks: [],
 };

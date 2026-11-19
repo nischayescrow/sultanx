@@ -48,6 +48,7 @@ export class ClientConfigViewService {
       seasonCalendar,
       economy,
       popups,
+      store,
       client,
       maintenanceState,
     ] = await Promise.all([
@@ -61,6 +62,7 @@ export class ClientConfigViewService {
       this.config.getActive('season_calendar'),
       this.config.getActive('economy'),
       this.config.getActive('popups'),
+      this.config.getActive('store'),
       build === undefined
         ? Promise.resolve(null)
         : this.appStatus.buildStatus(build, lang, now),
@@ -83,6 +85,7 @@ export class ClientConfigViewService {
         season_calendar: seasonCalendar.version,
         economy: economy.version,
         popups: popups.version,
+        store: store.version,
       },
       client,
       maintenance: this.appStatus.maintenanceView(maintenanceState, lang),
@@ -128,6 +131,8 @@ export class ClientConfigViewService {
           .sort(byPopupPriority)
           .map((item) => popupView(item, lang)),
       },
+      // Bundles are paused for launch (Discount Engine #5): M24 hides LIV-05 while off.
+      store: { bundles_enabled: store.payload.bundles_enabled === true },
     };
     return { data, etag: etagFor(data) };
   }

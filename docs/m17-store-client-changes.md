@@ -124,6 +124,7 @@ Errors (body `code`):
 | 409 | `ALREADY_OWNED` | refresh the list |
 | 409 | `PRICE_CHANGED` / `QUOTE_EXPIRED` (+ `price`) | back to STO-11 with the new price |
 | 403 | `NOT_FOR_SALE`, `NOT_RELEASED`, `RESTING`, `LIMITED_ENDED` | refresh |
+| 403 | `NOT_EQUIPPABLE` (asset id 0 on a per-car slot, hidden until BF9) | refresh |
 | 400 | `CURRENCY_NOT_ACCEPTED` | — |
 | 409 | `IDEMPOTENCY_KEY_REUSED`, `PURCHASE_PENDING` | new key / retry |
 | 5xx | — | STO-29 Purchase failed → Report a Problem |
@@ -145,11 +146,30 @@ Errors (body `code`):
 ## 17. Dev only
 `STORE_TIME_OFFSET_DAYS` (ignored when `NODE_ENV=production`) moves the store clock, e.g. to test the launch drop (07 Jan 2027) before launch. Every store time in a response is on that clock, with `serverTime`.
 
+## Hidden until BF9: id-0 per-car items
+Rims, underglow, exhaust, trails, plate deco, engine and horn sounds use asset id 0 as the Garage's empty slot, so an
+item with asset id 0 there could be bought but never equipped. Until BF9 gives the Garage an empty value apart from 0,
+the store leaves these items off every surface (front, Souk shelf / For You / Spotlight / Daily Deal, Souk catalog,
+Archive, Re-Drop, wishlist), `GET /store/item/:code` answers 404 and quote / purchase answer 403 `NOT_EQUIPPABLE`.
+Today: ENG-001 Deep V8 Rumble, EXH-001 Spark Trail, HRN-001 Classic Horn, TRL-001 Sand Scratch, UGL-001 White Glow.
+One filter does it (`isEquippableAsset` in `store/front/store-items.ts`); BF9 removes it. Orders already placed replay
+as before (same key).
+
+## Bundles paused: `store.bundles_enabled`
+The `store` config key has a live-ops switch `bundles_enabled` (default `false`): Car Sets (DSC-002) and Event Sets
+(DSC-004) are PAUSED for launch (Discount Engine #5). While it is off the purchase pipeline refuses bundle SKUs
+(`car_set:*`, `event_set:<eventId>:BND-###`) with 403 `BUNDLES_PAUSED`, nothing charged. The client reads it from
+`GET /config/client` → `data.store.bundles_enabled` (and `versions.store`) and hides bundle cards (M24 LIV-05) while off.
+`StoreModule` also exports `StoreGrantService`, so M24 grants a set's items inside `spend()`'s `apply(session)` (one
+transaction; Kanak hand-off §34).
+
 ## Unity checklist
 - [ ] Store screens read `/store/front|drop|showroom|catalog|souk|souk/:group|stickers|archive|earned|item/:code`.
 - [ ] STO-11 calls `/store/quote` and shows the server price; Buy sends `itemCode`, `currency`, `idempotencyKey`, `quoteId` (no price).
 - [ ] STO-12 Granted from the purchase response (`granted`); balances chips from `balances`.
 - [ ] STO-13a/b on `insufficient_rc` / `insufficient_rg`; STO-29 on 5xx.
+- [ ] `NOT_EQUIPPABLE` (403) is handled like `NOT_FOR_SALE` (refresh, "not on sale").
+- [ ] M24: hide LIV-05 / Event Set entries while `config/client` → `store.bundles_enabled` is false.
 - [ ] Equip after buying = the M16 Garage (`PATCH /inventory/user/equip`); cars arrive with the kit on.
 - [ ] Countdowns from `serverTime`; deal 'was' price = `listRg`.
 - [ ] Wishlist toggle on cards; Archive vote; Day 5 rental on STO-05c.

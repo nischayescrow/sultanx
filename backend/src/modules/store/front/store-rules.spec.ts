@@ -17,12 +17,16 @@ import {
   salePrice,
 } from './discount';
 import {
+  NOT_EQUIPPABLE_CODES,
   STORE_ITEMS,
+  isEquippableAsset,
   limitedResting,
   releaseIndex,
   saleBlock,
   storeItem,
 } from './store-items';
+import { keepSold } from './store-context.service';
+import { AssetType } from '../../assetData/schemas/assetData.schema';
 import {
   EMPTY_STAT,
   featuredSlots,
@@ -135,6 +139,50 @@ describe('M17 what the store sells (Store Catalog #2, #9; MF4 Day 7)', () => {
       'EXH-006',
     );
     expect(saleBlock('DAY-999', rel, at(8), none, none)).toBe('NOT_FOR_SALE');
+  });
+});
+
+describe('M17 id-0 items hidden until BF9 (asset id 0 = an empty per-car slot)', () => {
+  const ID0 = ['ENG-001', 'EXH-001', 'HRN-001', 'TRL-001', 'UGL-001'];
+
+  it('isEquippableAsset: id 0 fails only on the per-car slots that use 0 as empty', () => {
+    expect(isEquippableAsset({ type: AssetType.DRIFT_TRAIL, assetId: 0 })).toBe(
+      false,
+    );
+    expect(
+      isEquippableAsset({ type: AssetType.NEON_UNDERGLOW, assetId: 0 }),
+    ).toBe(false);
+    expect(isEquippableAsset({ type: AssetType.DRIFT_TRAIL, assetId: 1 })).toBe(
+      true,
+    );
+    // identity slots, decals and plates do not use 0 as their empty value
+    expect(isEquippableAsset({ type: AssetType.CHARACTER, assetId: 0 })).toBe(
+      true,
+    );
+    expect(isEquippableAsset({ type: AssetType.DECAL, assetId: 0 })).toBe(true);
+    expect(isEquippableAsset({ type: null, assetId: null })).toBe(true);
+  });
+
+  it('the five id-0 accessories are on no surface and their purchase is refused', () => {
+    expect([...NOT_EQUIPPABLE_CODES].sort()).toEqual(ID0);
+    const none = new Set<string>();
+    for (const code of ID0) {
+      expect(storeItem(code)).toBeUndefined();
+      expect(STORE_ITEMS.some((i) => i.code === code)).toBe(false);
+      expect(saleBlock(code, rel, at(8), none, none)).toBe('NOT_EQUIPPABLE');
+    }
+    // every Souk / Spotlight / For You / Daily Deal / Archive pool is cut from STORE_ITEMS
+    expect(STORE_ITEMS.every((i) => isEquippableAsset(i))).toBe(true);
+  });
+
+  it('a saved shelf drops a hidden code and keeps its size from the backfill', () => {
+    const sold = STORE_ITEMS.filter((i) => i.type !== AssetType.CAR_SKIN)
+      .slice(0, 3)
+      .map((i) => i.code);
+    const row = keepSold(['UGL-001', sold[0]], ['TRL-001', sold[1], sold[2]]);
+    expect(row.shared).toEqual([sold[0], sold[1]]);
+    expect(row.backfill).toEqual([sold[2]]);
+    expect(keepSold([], ['TRL-001']).shared).toEqual([]);
   });
 });
 
@@ -413,6 +461,17 @@ describe('M17 Surfacing Engine', () => {
 describe('M17 store config key', () => {
   it('defaults are valid', () => {
     expect(storeSchema.safeParse(STORE_DEFAULTS).success).toBe(true);
+  });
+
+  it('bundles are paused by default; a saved payload without the switch reads off', () => {
+    expect(STORE_DEFAULTS.bundles_enabled).toBe(false);
+    const { bundles_enabled: _omit, ...old } = STORE_DEFAULTS;
+    const parsed = storeSchema.parse(old);
+    expect(parsed.bundles_enabled).toBe(false);
+    expect(
+      storeSchema.parse({ ...STORE_DEFAULTS, bundles_enabled: true })
+        .bundles_enabled,
+    ).toBe(true);
   });
 
   it('sales: 3–5 days, 25–50 %, RG non-Royal items only', () => {
