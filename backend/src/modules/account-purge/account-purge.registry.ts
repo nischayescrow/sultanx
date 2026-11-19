@@ -19,6 +19,7 @@ export const ACCOUNT_PURGE_HOOK_IDS = [
   'match-history',
   'crew',
   'battle-pass',
+  'live-events',
   'reward-grant',
 ] as const;
 

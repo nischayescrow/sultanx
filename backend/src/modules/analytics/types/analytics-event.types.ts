@@ -58,8 +58,13 @@ export interface MissionEvent {
   params: {
     action: 'assigned' | 'completed';
     mission_id: string;
-    cadence: 'daily' | 'weekly';
-    difficulty: 'e' | 'm' | 'h';
+    /**
+     * `event` = a Live Events mission (M24). The GDD enum lists daily/weekly
+     * only; the event value is an open item for Ashish (X.4.9).
+     */
+    cadence: 'daily' | 'weekly' | 'event';
+    /** null for event missions (they have no difficulty tier). */
+    difficulty: 'e' | 'm' | 'h' | null;
     /** RC granted (after the Prosperity Index). */
     rc: number;
   };
@@ -134,6 +139,22 @@ export interface BpEvent {
   };
 }
 
+/**
+ * PLACEHOLDER (M24): the Analytics GDD has no Live Events event yet
+ * (participation is open item X.4.9, Ashish). Name and params may change once
+ * the GDD adds one; keep consumers loose until then.
+ */
+export interface LiveEventEvent {
+  name: 'live_event';
+  userId: string;
+  params: {
+    action: 'calendar_claim' | 'mission_complete' | 'set_buy';
+    event_id: string;
+    template: string;
+    [extra: string]: string | number;
+  };
+}
+
 export type ServerAnalyticsEvent =
   | BpEvent
   | ClubActivityEvent
@@ -142,7 +163,8 @@ export type ServerAnalyticsEvent =
   | AchievementUnlockEvent
   | MissionEvent
   | LevelUpEvent
-  | MatchEndEvent;
+  | MatchEndEvent
+  | LiveEventEvent;
 
 export type ServerAnalyticsSink = (
   event: ServerAnalyticsEvent & { at: string },

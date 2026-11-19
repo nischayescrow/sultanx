@@ -80,6 +80,11 @@ import { LEGAL_DEFAULTS, legalSchema } from './legal.schema';
 import { PLATE_TIERS_DEFAULTS, plateTiersSchema } from './plate-tiers.schema';
 import { BOT_SKILL_DEFAULTS, botSkillSchema } from './bot-skill.schema';
 import { MATCHMAKING_DEFAULTS, matchmakingSchema } from './matchmaking.schema';
+import {
+  LIVE_EVENTS_DEFAULTS,
+  liveEventPriceChange,
+  liveEventsSchema,
+} from './live-events.schema';
 
 export interface ConfigKeyDef<S extends z.ZodType = z.ZodType> {
   schema: S;
@@ -379,6 +384,16 @@ export const CONFIG_REGISTRY = {
     reasonRequired: true,
     description:
       "Auto Room queue timings: poll 2 s, silent search 15 s, forming grace 60 s, match start window 5 min, 'Search stopped' 15 s after the countdown (Lobby Config #29; BF8)",
+  }),
+  live_events: defineKey({
+    schema: liveEventsSchema,
+    defaults: LIVE_EVENTS_DEFAULTS,
+    // Live Ops schedules events (Live Events #3); Event Set deals and prices
+    // need Bilkesh's approval (Lobby Config #11).
+    editors: [UserRole.LIVE_OPS],
+    approval: (next, current) => liveEventPriceChange(next, current),
+    description:
+      'Live Events: one record per event from the 4 templates (cultural + 7-day login calendar, LXP Boost weekend, limited-time store offer / Event Set, event missions); max 1 cultural + 1 boost live at once; Event Sets paused at launch (Live Events; Discount Engine; M24)',
   }),
 } as const;
 

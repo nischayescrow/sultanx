@@ -39,6 +39,7 @@ import {
   TrainingBest,
   TrainingBestSchema,
 } from './schemas/training-best.schema';
+import { LiveEventsModule } from '../live-events/live-events.module';
 
 /**
  * G01 match core (P1 T16–T24, T29–T31): server settlement, live Elimination
@@ -76,6 +77,7 @@ import {
     forwardRef(() => MatchHistoryModule),
     forwardRef(() => MatchPlayerDataModule),
     forwardRef(() => SocketModule),
+    forwardRef(() => LiveEventsModule),
     AccountPurgeModule,
   ],
   controllers: [MatchSettleController],

@@ -64,6 +64,7 @@ import { MissionModule } from './modules/mission/mission.module';
 import { MissionProgressModule } from './modules/mission-progress/mission-progress.module';
 import { MissionProgressTransactionModule } from './modules/mission-progress-transactions/mission-progress-transaction.module';
 import { BattlePassModule } from './modules/battle-pass/battle-pass.module';
+import { LiveEventsModule } from './modules/live-events/live-events.module';
 import { AchievementProgressTrxnModule } from './modules/achievement-progress-trxn/achievement-progress-trxn.module';
 import { CrewModule } from './modules/crew/crew.module';
 import { CrewConfigModule } from './modules/crew-config/crew-config.module';
@@ -208,6 +209,7 @@ import { SupportModule } from './modules/support/support.module';
     MissionProgressModule,
     MissionProgressTransactionModule,
     BattlePassModule,
+    LiveEventsModule,
     AchievementProgressTrxnModule,
     CrewModule,
     CrewConfigModule,

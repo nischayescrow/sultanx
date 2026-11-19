@@ -44,6 +44,11 @@ export enum WalletSource {
   VAULT = 'vault',
   BUNDLE = 'bundle',
   PROMO = 'promo',
+  /**
+   * Live Events login calendar RC (M24: Day 1 100 RC, Day 4 150 RC). Not in
+   * the Prosperity map until Maulik answers whether the Index applies.
+   */
+  LIVE_EVENT = 'live_event',
 }
 
 /** Anything bought with money. RC from these is a SEV-1 (CU-R1, Handoff D4). */
@@ -61,6 +66,7 @@ export const RC_CREDIT_SOURCES: ReadonlySet<WalletSource> = new Set([
   WalletSource.MATCH,
   WalletSource.MISSION,
   WalletSource.DAILY_BONUS,
+  WalletSource.LIVE_EVENT,
   WalletSource.CLUB_CHALLENGE,
   WalletSource.MILESTONE,
   WalletSource.CUP,
@@ -78,6 +84,7 @@ export const FORTUNE_SOURCES: ReadonlySet<WalletSource> = new Set([
   WalletSource.MATCH,
   WalletSource.MISSION,
   WalletSource.DAILY_BONUS,
+  WalletSource.LIVE_EVENT,
   WalletSource.CLUB_CHALLENGE,
   WalletSource.MILESTONE,
   WalletSource.CUP,

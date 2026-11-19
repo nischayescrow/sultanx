@@ -120,6 +120,7 @@ export const USER_PURGE_STEPS = [
   'match-history',
   'crew',
   'battle-pass',
+  'live-events',
   'reward-grant',
   'user-auth-provider',
   'leaderboard-unhide',
@@ -1731,6 +1732,7 @@ export class UserService {
       hook('match-history'),
       hook('crew'),
       hook('battle-pass'),
+      hook('live-events'),
       hook('reward-grant'),
     ];
 

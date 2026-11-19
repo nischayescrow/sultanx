@@ -297,6 +297,22 @@ export interface MatchProgressView {
     /** BPXP this mission put on the active Battle Pass (M23). */
     bpxp: number | null;
   }[];
+  /**
+   * Live Events missions this match moved (M24, PRG-12e); their BPXP is in
+   * `bpxp`. Optional: older stored blocks have none.
+   */
+  event_missions?: {
+    event_id: string;
+    mission_id: string;
+    task: string;
+    text: string;
+    before: number;
+    after: number;
+    target: number;
+    completed: boolean;
+    bpxp: number | null;
+    item: string | null;
+  }[];
   /** Full-rank promotion payout (Rank Rewards R1/R3). */
   rank_reward: {
     rank: string;
