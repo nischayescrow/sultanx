@@ -407,6 +407,37 @@ export class DailyCalendarService implements OnModuleInit {
   }
 
   /**
+   * M17: Day 5 claims recorded before the rental system existed get their
+   * rental now (only while it can still start, before `useBy`). Idempotent
+   * on the weekly key; run by the store job and on boot.
+   */
+  async grantPendingRentals(limit = 200): Promise<number> {
+    if (!this.rentals) return 0;
+    const rows = await this.claims.findPendingRentals(this.clock.now(), limit);
+    let n = 0;
+    for (const row of rows) {
+      if (!row.rental) continue;
+      try {
+        const granted = await this.rentals.grant({
+          userId: String(row.userId),
+          carId: row.rental.carId,
+          minutes: row.rental.minutes,
+          useBy: new Date(row.rental.useBy),
+          idempotencyKey: row.rental.grantKey,
+          claimId: String(row._id),
+        });
+        await this.claims.setRentalGranted(row._id, granted.rentalId);
+        n++;
+      } catch (e) {
+        this.logger.warn(
+          `Day 5 rental backfill for claim ${String(row._id)} failed: ${String(e)}`,
+        );
+      }
+    }
+    return n;
+  }
+
+  /**
    * Grants the cosmetic through inventory when the rotation entry maps to a
    * catalog row (a legacy row, or the M15 item master by its GDD item id);
    * otherwise records it for the catalog backfill.

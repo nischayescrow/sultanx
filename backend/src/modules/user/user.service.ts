@@ -121,6 +121,7 @@ export const USER_PURGE_STEPS = [
   'crew',
   'battle-pass',
   'reward-grant',
+  'store',
   'user-auth-provider',
   'leaderboard-unhide',
   'user',
@@ -1732,6 +1733,8 @@ export class UserService {
       hook('crew'),
       hook('battle-pass'),
       hook('reward-grant'),
+      // M17: wishlist, item views, Re-Drop votes, rentals (orders stay with the ledger).
+      hook('store'),
     ];
 
     const remainingChildren = childSteps.filter((s) => !done.has(s.id));

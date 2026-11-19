@@ -23,7 +23,7 @@ import {
 import { CAR_ACCESSORY_FIELDS } from '../player-inventory/inventory.fields';
 import { AssetDataService } from '../assetData/assetData.service';
 import { AssetType } from '../assetData/schemas/assetData.schema';
-import { Types } from 'mongoose';
+import { ClientSession, Types } from 'mongoose';
 import { isOwnedPlateValid } from '../plate-lease/utils/plate-asset.util';
 
 const THEME_LOADOUT_KEYS = [
@@ -110,6 +110,40 @@ export class CarConfigService {
 
     await Promise.all([
       this.redisService.set(`carConfigData:${String(cacheDoc._id)}`, cacheDoc),
+      this.redisService.set(`carConfigData:user:${userId}`, userConfigs),
+      this.invalidateInventoryDerivedCaches(userId),
+    ]);
+  }
+
+  /**
+   * M17 purchase grant: a bought car arrives with its kit pre-installed
+   * (Car Instance & Kit #5) — the loadout and the factory reset snapshot are
+   * both the kit. Runs on the purchase transaction's session.
+   */
+  async createKitConfigInSession(
+    userId: string,
+    carAssetId: number,
+    skinAssetId: number,
+    kit: CarThemeLoadoutDto,
+    session: ClientSession | null,
+  ): Promise<boolean> {
+    const loadout = this.normalizeLoadout(kit);
+    return this.carConfigRepo.createInSession(
+      {
+        userId,
+        carAssetId,
+        skinAssetId,
+        ...loadout,
+        defaultConfig: { ...loadout, eqpDecals: [...loadout.eqpDecals] },
+      } as CreateCarConfigDto,
+      session,
+    );
+  }
+
+  /** After a committed write made outside this service (M17 purchase): re-cache. */
+  async refreshUserCache(userId: string): Promise<void> {
+    const userConfigs = await this.carConfigRepo.findByUserId(userId);
+    await Promise.all([
       this.redisService.set(`carConfigData:user:${userId}`, userConfigs),
       this.invalidateInventoryDerivedCaches(userId),
     ]);

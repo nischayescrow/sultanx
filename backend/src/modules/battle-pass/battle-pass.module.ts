@@ -16,14 +16,14 @@ import { BattlePassStateRepository } from './repositories/battle-pass-state.repo
 import { BattlePassService } from './battle-pass.service';
 import { BattlePassController } from './battle-pass.controller';
 import { BattlePassPayoutSweepJob } from './battle-pass-payout-sweep.job';
-import {
-  BATTLE_PASS_PURCHASE,
-  PendingM17Purchase,
-} from './battle-pass-purchase.port';
+import { BATTLE_PASS_PURCHASE } from './battle-pass-purchase.port';
+import { StoreModule } from '../store/store.module';
+import { M17BattlePassPurchase } from '../store/purchase/battle-pass-purchase.adapter';
 
 /**
- * M23 Battle Pass. `BATTLE_PASS_PURCHASE` is the M17 seam: bind it to the
- * M17 RG purchase adapter when M17 is merged (PendingM17Purchase until then).
+ * M23 Battle Pass. `BATTLE_PASS_PURCHASE` is the M17 seam, bound to the M17
+ * RG purchase pipeline (Maulik, M17 2026-11-19; Kanak hand-off §32).
+ * `PendingM17Purchase` stays in the port file for unit tests.
  */
 @Module({
   imports: [
@@ -37,13 +37,14 @@ import {
     AnalyticsModule,
     UserAuthProviderModule,
     AccountPurgeModule,
+    forwardRef(() => StoreModule),
   ],
   controllers: [BattlePassController],
   providers: [
     BattlePassStateRepository,
     BattlePassService,
     BattlePassPayoutSweepJob,
-    { provide: BATTLE_PASS_PURCHASE, useClass: PendingM17Purchase },
+    { provide: BATTLE_PASS_PURCHASE, useExisting: M17BattlePassPurchase },
   ],
   exports: [BattlePassService],
 })

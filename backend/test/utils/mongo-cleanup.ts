@@ -31,6 +31,11 @@ const USER_ID_COLLECTIONS = [
   'play_sessions',
   'daily_counters',
   'battle_pass_states',
+  // M17 store (orders, wishlist / views, Re-Drop votes, rentals).
+  'store_orders',
+  'store_players',
+  'store_votes',
+  'store_rentals',
 ] as const;
 
 /** Friend requests may store either party as sender/receiver. */

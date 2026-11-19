@@ -5,7 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model, Types, UpdateQuery } from 'mongoose';
+import { ClientSession, Model, Types, UpdateQuery } from 'mongoose';
 import { CreatePlayerInventoryDto } from '../dto/create-player-inventory.dto';
 import {
   PlayerInventory,
@@ -306,6 +306,62 @@ export class PlayerInventoryRepository {
     return await this.playerInventoryModel.deleteMany({
       userId,
     });
+  }
+
+  /**
+   * M17 purchase grant (inside the purchase transaction): the owned lists of
+   * the user's inventory on `session`, or null without an inventory.
+   */
+  async ownedSnapshot(
+    userId: string,
+    session: ClientSession | null,
+  ): Promise<Record<string, unknown> | null> {
+    return this.playerInventoryModel
+      .findOne({ userId: new Types.ObjectId(userId) })
+      .session(session)
+      .lean<Record<string, unknown>>();
+  }
+
+  /**
+   * M17: adds one owned row to `field` unless that asset id is there (atomic
+   * guard). True when added.
+   */
+  async pushOwnedIfAbsent(
+    userId: string,
+    field: string,
+    asset: Record<string, unknown> & { assetId: number },
+    session: ClientSession | null,
+  ): Promise<boolean> {
+    const res = await this.playerInventoryModel.updateOne(
+      {
+        userId: new Types.ObjectId(userId),
+        [`${field}.assetId`]: { $ne: asset.assetId },
+      },
+      { $push: { [field]: asset } },
+      { session: session ?? undefined },
+    );
+    return res.modifiedCount > 0;
+  }
+
+  /** M17: one sticker by STK code (atomic guard). True when added. */
+  async pushStickerIfAbsent(
+    userId: string,
+    code: string,
+    source: string,
+    at: Date,
+    session: ClientSession | null,
+  ): Promise<boolean> {
+    const res = await this.playerInventoryModel.updateOne(
+      { userId: new Types.ObjectId(userId), stickerCodes: { $ne: code } },
+      {
+        $push: {
+          stickerCodes: code,
+          stickerGrants: { code, source, acquiredAt: at },
+        },
+      },
+      { session: session ?? undefined },
+    );
+    return res.modifiedCount > 0;
   }
 
   /** SET-14 export hook: newest first, one past the cap so a cut shows. */

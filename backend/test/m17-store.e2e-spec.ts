@@ -1,0 +1,563 @@
+/**
+ * M17 · Store front and RC/RG spend against the development Mongo
+ * (transactions on, as on the servers):
+ * - an RC purchase: the balance drops by the server price, the item is in
+ *   inventory and equips in the Garage; a retry with the same key charges
+ *   nothing; not enough RC / RG → 400 insufficient_* (STO-13);
+ * - an RG purchase never touches RC; no purchase ever credits RC;
+ * - a bought car arrives with its kit pre-installed and leaves the catalog;
+ *   owned cars never show;
+ * - Daily Deal and Seasonal Sale prices (RG, rounded down to 10);
+ * - Day 7 exclusives and resting items are refused; Archive votes;
+ * - Battle Pass Premium / Premium Plus (Kanak's M23) through this pipeline;
+ * - the Day 5 drop-car rental (MF4 hook).
+ * Store time is moved with STORE_TIME_OFFSET_DAYS and the `store` config is
+ * stubbed in-process (no config write). The guests and every M17 row the run
+ * wrote are removed afterwards.
+ *
+ * Run: npm run test:e2e -- --runInBand --testPathPatterns=m17-store
+ */
+import request from 'supertest';
+import { Types } from 'mongoose';
+import {
+  closeHarness,
+  createE2eHarness,
+  type E2eHarness,
+  type GuestSession,
+} from './utils/e2e-harness';
+import { WalletService } from '../src/modules/wallet/wallet.service';
+import {
+  LedgerAsset,
+  WalletCurrency,
+  WalletSource,
+} from '../src/modules/wallet/types/wallet.type';
+import { RemoteConfigService } from '../src/modules/config/config.service';
+import { STORE_DEFAULTS } from '../src/modules/config/keys/store.schema';
+import {
+  DAILY_EXCLUSIVE_CODES,
+  catalogItem,
+} from '../src/modules/catalog/catalog.data';
+import { BattlePassService } from '../src/modules/battle-pass/battle-pass.service';
+import { StoreFrontService } from '../src/modules/store/front/store-front.service';
+import { StoreRentalService } from '../src/modules/store/rental/store-rental.service';
+import { ClockService } from '../src/modules/clock/clock.service';
+import { STORE_ITEMS } from '../src/modules/store/front/store-items';
+import { FIELD_BY_TYPE } from '../src/modules/player-inventory/inventory.fields';
+import { AssetType } from '../src/modules/assetData/schemas/assetData.schema';
+
+const DAY = 86_400_000;
+/** Saturday in the Night Falcon drop week (released 18 Feb), 44 days after launch. */
+const STORE_DAY = new Date('2027-02-20T08:00:00.000Z');
+/** A Seasonal Sale day. */
+const SALE_DAY = new Date('2027-03-25T08:00:00.000Z');
+const IN_BP1 = new Date('2027-01-12T09:00:00Z');
+
+type Card = {
+  itemCode: string;
+  priceRc: number | null;
+  priceRg: number | null;
+  listRg: number | null;
+  deal: { pct: number } | null;
+  tag: string | null;
+};
+
+describe('M17 store + purchase pipeline (e2e)', () => {
+  let h: E2eHarness;
+  let cap: GuestSession;
+  let rich: GuestSession;
+  let wallet: WalletService;
+  const started = new Date();
+  const guests: GuestSession[] = [];
+  const restore: jest.SpyInstance[] = [];
+  const prevOffset = process.env.STORE_TIME_OFFSET_DAYS;
+  const prevTx = process.env.MONGO_TRANSACTIONS;
+  // Daily Deal off except in its own test (its 60-day cooldown would block the override).
+  const BASE_CFG = {
+    ...STORE_DEFAULTS,
+    daily_deal: { ...STORE_DEFAULTS.daily_deal, enabled: false },
+  };
+  let storeCfg = BASE_CFG;
+
+  const call = (
+    s: GuestSession,
+    method: 'get' | 'post' | 'put' | 'delete' | 'patch',
+    url: string,
+    body?: object,
+  ) => {
+    const r = request(h.server)[method](url).set(h.authHeader(s.accessToken));
+    return body ? r.send(body) : r;
+  };
+  const storeAt = (d: Date) => {
+    process.env.STORE_TIME_OFFSET_DAYS = String(
+      (d.getTime() - Date.now()) / DAY,
+    );
+  };
+  const balances = async (s: GuestSession) => {
+    const res = await call(s, 'get', '/wallet/balances');
+    return {
+      rc: res.body.data.totalRc as number,
+      rg: res.body.data.totalRg as number,
+    };
+  };
+  const credit = (s: GuestSession, currency: 'RC' | 'RG', amount: number) =>
+    wallet.applyCredit({
+      userId: s.mongoId,
+      currency: WalletCurrency[currency],
+      amount,
+      source: WalletSource.ADMIN,
+      referenceType: 'm17_e2e',
+      idempotencyKey: `m17-e2e:${s.mongoId}:${currency}:${amount}:${Math.random()}`,
+    });
+  const owned = async (s: GuestSession) => {
+    const res = await call(s, 'get', '/inventory/user/items');
+    expect(res.status).toBe(200);
+    return res.body.data.items as { itemCode: string | null; source: string }[];
+  };
+  const orders = (s: GuestSession) =>
+    h.connection
+      .collection('store_orders')
+      .find({ userId: new Types.ObjectId(s.mongoId) })
+      .toArray();
+  const key = (tag: string) => `m17-e2e-${tag}-${Date.now()}`;
+  /**
+   * Dev sign-ups get the dev default item set (most store items). The
+   * throwaway guest drops every store item but the cars, so the tests can buy.
+   */
+  const unown = async (s: GuestSession) => {
+    const pull: Record<string, unknown> = {};
+    for (const item of STORE_ITEMS) {
+      if (item.type === AssetType.CAR_SKIN || item.type === AssetType.STICKER)
+        continue;
+      const field = FIELD_BY_TYPE.get(item.type!);
+      if (!field) continue;
+      const ids =
+        (pull[field.own] as { assetId: { $in: number[] } } | undefined)?.assetId
+          .$in ?? [];
+      pull[field.own] = { assetId: { $in: [...ids, item.assetId!] } };
+    }
+    await h.connection
+      .collection('player-inventory')
+      .updateOne({ userId: new Types.ObjectId(s.mongoId) }, { $pull: pull });
+    await h.redis.del(`playerInventoryData:user:mongo:${s.mongoId}`);
+    await h.redis.delLangKeys(`playerInventoryData:user:${s.mongoId}`);
+  };
+  const guest = async (label: string) => {
+    const s = await h.auth(label);
+    guests.push(s);
+    await unown(s);
+    return s;
+  };
+
+  beforeAll(async () => {
+    process.env.MONGO_TRANSACTIONS = 'true';
+    h = await createE2eHarness();
+    wallet = h.app.get(WalletService);
+    const config = h.app.get(RemoteConfigService);
+    const real = config.get.bind(config);
+    restore.push(
+      jest
+        .spyOn(config, 'get')
+        .mockImplementation(((k: string) =>
+          k === 'store'
+            ? Promise.resolve(storeCfg)
+            : real(k as never)) as never),
+    );
+    storeAt(STORE_DAY);
+    cap = await guest('m17-captain');
+    rich = await guest('m17-rich');
+  }, 180000);
+
+  afterAll(async () => {
+    restore.forEach((s) => s.mockRestore());
+    if (prevOffset === undefined) delete process.env.STORE_TIME_OFFSET_DAYS;
+    else process.env.STORE_TIME_OFFSET_DAYS = prevOffset;
+    if (prevTx === undefined) delete process.env.MONGO_TRANSACTIONS;
+    else process.env.MONGO_TRANSACTIONS = prevTx;
+    if (!h) return;
+    const ids = guests.map((g) => new Types.ObjectId(g.mongoId));
+    const db = h.connection;
+    await Promise.all([
+      ...[
+        'store_orders',
+        'store_players',
+        'store_votes',
+        'store_rentals',
+        'wallet_transactions',
+      ].map((c) => db.collection(c).deleteMany({ userId: { $in: ids } })),
+      // Shared store rows this run wrote (future periods / stats / archive).
+      ...['store_slots', 'store_item_stats', 'store_archive'].map((c) =>
+        db.collection(c).deleteMany({
+          $or: [
+            { createdAt: { $gte: started } },
+            { updatedAt: { $gte: started } },
+          ],
+        }),
+      ),
+      db.collection('store_item_cycles').deleteMany({ cycle: { $gte: 1 } }),
+    ]);
+    await closeHarness(h);
+  }, 120000);
+
+  it('front, showroom and catalog never show owned cars', async () => {
+    const front = await call(cap, 'get', '/store/front');
+    expect(front.status).toBe(200);
+    expect(front.body.data.drop.name).toBe('Night Falcon');
+    expect(front.body.data.footer.nextDrop.at).toBeDefined();
+    const mine = new Set((await owned(cap)).map((i) => i.itemCode));
+    const floor = front.body.data.showroom.pedestals as { card: Card }[];
+    floor.forEach((p) => expect(mine.has(p.card.itemCode)).toBe(false));
+    const cat = await call(cap, 'get', '/store/catalog?sort=price_asc');
+    expect(cat.status).toBe(200);
+    const cars = cat.body.data.cars as Card[];
+    expect(cars.length).toBeGreaterThan(0);
+    cars.forEach((c) => {
+      expect(mine.has(c.itemCode)).toBe(false);
+      // Unreleased cars never show (Night Specter debuts 06 May).
+      expect(c.itemCode).not.toBe('CAR-022');
+    });
+  });
+
+  it('RC purchase: balance drops by the server price, item in inventory, equips in the Garage; a retry charges nothing', async () => {
+    const list = await call(
+      cap,
+      'get',
+      '/store/souk/accessories?type=rim&currency=RC&sort=price_asc',
+    );
+    expect(list.status).toBe(200);
+    const pick = (list.body.data.items as Card[])[0];
+    expect(pick?.priceRc).toBeGreaterThan(0);
+    await credit(cap, 'RC', pick.priceRc!);
+    const before = await balances(cap);
+
+    const quote = await call(cap, 'post', '/store/quote', {
+      itemCode: pick.itemCode,
+      currency: 'RC',
+    });
+    expect(quote.status).toBe(200);
+    expect(quote.body.data.price).toBe(pick.priceRc);
+    const k = key('rc');
+    const buy = await call(cap, 'post', '/store/purchase', {
+      itemCode: pick.itemCode,
+      currency: 'RC',
+      idempotencyKey: k,
+      quoteId: quote.body.data.quoteId,
+    });
+    expect(buy.status).toBe(200);
+    expect(buy.body.data).toMatchObject({
+      replay: false,
+      itemCode: pick.itemCode,
+      price: pick.priceRc,
+    });
+    expect(buy.body.data.balances.rc).toBe(before.rc - pick.priceRc!);
+    expect(buy.body.data.balances.rg).toBe(before.rg);
+
+    const inv = await owned(cap);
+    expect(inv.find((i) => i.itemCode === pick.itemCode)?.source).toBe('store');
+    const equip = await call(cap, 'patch', '/inventory/user/equip', {
+      slot: 'rims',
+      assetId: catalogItem(pick.itemCode)!.assetId,
+    });
+    expect(equip.status).toBe(200);
+
+    const again = await call(cap, 'post', '/store/purchase', {
+      itemCode: pick.itemCode,
+      currency: 'RC',
+      idempotencyKey: k,
+    });
+    expect(again.status).toBe(200);
+    expect(again.body.data.replay).toBe(true);
+    expect((await balances(cap)).rc).toBe(before.rc - pick.priceRc!);
+    expect(await orders(cap)).toHaveLength(1);
+
+    const order = await call(
+      cap,
+      'get',
+      `/store/orders/${buy.body.data.orderId}`,
+    );
+    expect(order.status).toBe(200);
+    expect(order.body.data.granted[0].itemCode).toBe(pick.itemCode);
+
+    // Owned: gone from the list; a new key is refused.
+    const after = await call(cap, 'get', '/store/souk/accessories?type=rim');
+    expect(
+      (after.body.data.items as Card[]).some(
+        (c) => c.itemCode === pick.itemCode,
+      ),
+    ).toBe(false);
+    const dup = await call(cap, 'post', '/store/purchase', {
+      itemCode: pick.itemCode,
+      currency: 'RC',
+      idempotencyKey: key('dup'),
+    });
+    expect(dup.status).toBe(409);
+    expect(JSON.stringify(dup.body)).toContain('ALREADY_OWNED');
+  });
+
+  it('not enough RC / RG → 400 insufficient (STO-13), nothing charged', async () => {
+    const before = await balances(cap);
+    const res = await call(cap, 'post', '/store/purchase', {
+      itemCode: 'UGL-005',
+      currency: 'RG',
+      idempotencyKey: key('short'),
+    });
+    expect(res.status).toBe(400);
+    expect(JSON.stringify(res.body)).toContain('insufficient_rg');
+    expect(await balances(cap)).toEqual(before);
+  });
+
+  it('RG car purchase: never touches RC; the car comes with its kit and leaves the catalog', async () => {
+    await credit(rich, 'RG', 3000);
+    const before = await balances(rich);
+    const buy = await call(rich, 'post', '/store/purchase', {
+      itemCode: 'CAR-003',
+      currency: 'RG',
+      idempotencyKey: key('car'),
+    });
+    expect(buy.status).toBe(200);
+    expect(buy.body.data.price).toBe(3000);
+    expect(buy.body.data.balances).toEqual({
+      rc: before.rc,
+      rg: before.rg - 3000,
+    });
+    const codes = (
+      buy.body.data.granted as { itemCode: string; kit: boolean }[]
+    ).map((g) => g.itemCode);
+    expect(codes).toEqual(
+      expect.arrayContaining([
+        'CAR-003',
+        'CAR-003-K1',
+        'CAR-003-K2',
+        'CAR-003-K3',
+        'CAR-003-K4',
+      ]),
+    );
+    const cfg = await h.connection.collection('car-configs').findOne({
+      userId: new Types.ObjectId(rich.mongoId),
+      skinAssetId: catalogItem('CAR-003')!.assetId,
+    });
+    expect(cfg?.eqpRims).toBe(catalogItem('CAR-003-K1')!.assetId);
+    expect(cfg?.defaultConfig?.eqpExhaustFx).toBe(
+      catalogItem('CAR-003-K3')!.assetId,
+    );
+    const cat = await call(rich, 'get', '/store/catalog');
+    expect(
+      (cat.body.data.cars as Card[]).some((c) => c.itemCode === 'CAR-003'),
+    ).toBe(false);
+    const rcRows = await h.connection
+      .collection('wallet_transactions')
+      .countDocuments({
+        userId: new Types.ObjectId(rich.mongoId),
+        currency: LedgerAsset.RC,
+        source: {
+          $in: ['store', 'iap', 'bundle', 'vault', 'subscription', 'promo'],
+        },
+      });
+    expect(rcRows).toBe(0);
+  });
+
+  it('Daily Deal: 25 % off the RG price, rounded down to 10; RC price stays full', async () => {
+    storeCfg = {
+      ...STORE_DEFAULTS,
+      daily_deal: {
+        enabled: true,
+        depth_pct: 25,
+        overrides: [{ day: '2027-02-21', item: 'RIM-005', depth_pct: 25 }],
+      },
+    };
+    storeAt(new Date('2027-02-21T08:00:00.000Z'));
+    const souk = await call(rich, 'get', '/store/souk');
+    expect(souk.status).toBe(200);
+    const deal = (souk.body.data.shelf as { slot: string; card: Card }[]).find(
+      (x) => x.slot === 'deal',
+    );
+    expect(deal?.card).toMatchObject({
+      itemCode: 'RIM-005',
+      priceRg: 560,
+      listRg: 750,
+      tag: 'DEAL',
+    });
+    await credit(rich, 'RG', 560);
+    const before = await balances(rich);
+    const buy = await call(rich, 'post', '/store/purchase', {
+      itemCode: 'RIM-005',
+      currency: 'RG',
+      idempotencyKey: key('deal'),
+    });
+    expect(buy.status).toBe(200);
+    expect(buy.body.data).toMatchObject({ price: 560, listPrice: 750 });
+    expect(buy.body.data.balances.rg).toBe(before.rg - 560);
+    storeAt(STORE_DAY);
+    storeCfg = BASE_CFG;
+  });
+
+  it('Seasonal Sale: banner + sale row, RG only', async () => {
+    storeCfg = {
+      ...STORE_DEFAULTS,
+      daily_deal: { ...STORE_DEFAULTS.daily_deal, enabled: false },
+      sales: [
+        {
+          id: 'SAL-99',
+          name: 'Test Sale',
+          starts_at: '2027-03-24T00:00:00.000Z',
+          ends_at: '2027-03-27T00:00:00.000Z',
+          items: [{ item: 'UGL-005', pct: 30 }],
+        },
+      ],
+    };
+    storeAt(SALE_DAY);
+    const souk = await call(rich, 'get', '/store/souk');
+    expect(souk.body.data.sale).toMatchObject({
+      id: 'SAL-99',
+      name: 'Test Sale',
+    });
+    expect(souk.body.data.rail.soukSale).toBe(true);
+    const row = (souk.body.data.sale.items as Card[]).find(
+      (c) => c.itemCode === 'UGL-005',
+    );
+    expect(row).toMatchObject({ priceRg: 1400, listRg: 2000 });
+    storeAt(STORE_DAY);
+    storeCfg = BASE_CFG;
+  });
+
+  it('Day 7 exclusives and kit items are never sold', async () => {
+    const day7 = DAILY_EXCLUSIVE_CODES[0];
+    const res = await call(cap, 'post', '/store/purchase', {
+      itemCode: day7,
+      currency: 'RG',
+      idempotencyKey: key('d7'),
+    });
+    expect(res.status).toBe(403);
+    expect(JSON.stringify(res.body)).toContain('NOT_FOR_SALE');
+    const kit = await call(cap, 'post', '/store/quote', {
+      itemCode: 'CAR-005-K1',
+      currency: 'RG',
+    });
+    expect(kit.status).toBe(400);
+  });
+
+  it('Archive: resting items have no price, take a free vote, cannot be bought', async () => {
+    await h.app.get(StoreFrontService).adminRest(['DEC-005'], cap.mongoId);
+    const arch = await call(cap, 'get', '/store/archive?space=items');
+    const card = (
+      arch.body.data.items as { card: Card; voted: boolean }[]
+    ).find((x) => x.card.itemCode === 'DEC-005');
+    expect(card).toMatchObject({
+      voted: false,
+      card: { priceRc: null, priceRg: null },
+    });
+    const vote = await call(cap, 'post', '/store/archive/DEC-005/vote');
+    expect(vote.body.data).toMatchObject({ voted: true, created: true });
+    const again = await call(cap, 'post', '/store/archive/DEC-005/vote');
+    expect(again.body.data.created).toBe(false);
+    const buy = await call(cap, 'post', '/store/purchase', {
+      itemCode: 'DEC-005',
+      currency: 'RC',
+      idempotencyKey: key('rest'),
+    });
+    expect(buy.status).toBe(403);
+    expect(JSON.stringify(buy.body)).toContain('RESTING');
+  });
+
+  it('Day 5 drop-car rental: granted once per week key, the timer starts on first drive', async () => {
+    const rentals = h.app.get(StoreRentalService);
+    const useBy = new Date(Date.now() + 3 * DAY);
+    const grant = {
+      userId: cap.mongoId,
+      carId: 'CAR-013',
+      minutes: 30,
+      useBy,
+      idempotencyKey: `daily_rental:${cap.mongoId}:e2e`,
+      claimId: 'e2e',
+    };
+    const a = await rentals.grant(grant);
+    const b = await rentals.grant(grant);
+    expect(b.rentalId).toBe(a.rentalId);
+    const list = await call(cap, 'get', '/store/rentals');
+    expect(list.body.data).toEqual([
+      expect.objectContaining({
+        carCode: 'CAR-013',
+        state: 'granted',
+        minutes: 30,
+      }),
+    ]);
+    const start = await call(cap, 'post', `/store/rentals/${a.rentalId}/start`);
+    expect(start.status).toBe(200);
+    expect(start.body.data.state).toBe('active');
+    const detail = await call(cap, 'get', '/store/item/CAR-013');
+    expect(detail.body.data.dailyRental).toMatchObject({ state: 'active' });
+  });
+
+  describe('Battle Pass (Kanak M23) through the M17 pipeline', () => {
+    let bpNow: jest.SpyInstance;
+    let linked: jest.SpyInstance;
+    beforeAll(() => {
+      const bp = h.app.get(BattlePassService);
+      bpNow = jest.spyOn(bp, 'now').mockReturnValue(IN_BP1);
+      linked = jest
+        .spyOn(
+          bp as unknown as { accountLinked: () => Promise<boolean> },
+          'accountLinked',
+        )
+        .mockResolvedValue(true);
+    });
+    afterAll(() => {
+      bpNow?.mockRestore();
+      linked?.mockRestore();
+    });
+
+    it('Premium Plus: one order, 1,450 RG, never discounted, never RC; a retry charges nothing', async () => {
+      const s = await guest('m17-bp-plus');
+      await credit(s, 'RG', 1450);
+      const before = await balances(s);
+      const k = `m17-plus-${Date.now()}`;
+      const res = await call(s, 'post', '/battle-pass/premium-plus', {
+        passId: 'BP1',
+        idempotencyKey: k,
+      });
+      expect(res.status).toBe(200);
+      expect(res.body.active.me.premium).toBe(true);
+      const rows = await orders(s);
+      expect(rows).toEqual([
+        expect.objectContaining({
+          sku: 'bp:BP1:premium_plus',
+          kind: 'battle_pass',
+          currency: 'RG',
+          price: 1450,
+          deal: null,
+          status: 'complete',
+        }),
+      ]);
+      expect(await balances(s)).toEqual({
+        rc: before.rc,
+        rg: before.rg - 1450,
+      });
+      const again = await call(s, 'post', '/battle-pass/premium-plus', {
+        passId: 'BP1',
+        idempotencyKey: k,
+      });
+      expect(again.status).toBe(200);
+      expect(await orders(s)).toHaveLength(1);
+      expect((await balances(s)).rg).toBe(before.rg - 1450);
+    });
+
+    it('Premium: 1,200 RG through the pipeline', async () => {
+      const s = await guest('m17-bp-prem');
+      await credit(s, 'RG', 1200);
+      const res = await call(s, 'post', '/battle-pass/premium', {
+        passId: 'BP1',
+        idempotencyKey: `m17-prem-${Date.now()}`,
+      });
+      expect(res.status).toBe(200);
+      expect(await orders(s)).toEqual([
+        expect.objectContaining({ sku: 'bp:BP1:premium', price: 1200 }),
+      ]);
+      expect((await balances(s)).rg).toBe(0);
+    });
+  });
+
+  it('clock sanity: the store clock moved, the server clock did not', () => {
+    expect(h.app.get(ClockService).now().getTime()).toBeLessThan(
+      STORE_DAY.getTime(),
+    );
+  });
+});

@@ -5,7 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model, Types } from 'mongoose';
+import { ClientSession, Model, Types } from 'mongoose';
 import {
   CreateCarConfigDto,
   UpdateCarConfigDto,
@@ -147,6 +147,28 @@ export class CarConfigRepository {
     }
 
     return updated;
+  }
+
+  /**
+   * M17 purchase grant: the bought car's theme config inside the purchase
+   * transaction. False when the (user, car, skin) row already exists.
+   */
+  async createInSession(
+    data: CreateCarConfigDto,
+    session: ClientSession | null,
+  ): Promise<boolean> {
+    const exists = await this.carConfigModel
+      .exists({
+        userId: data.userId,
+        carAssetId: data.carAssetId,
+        skinAssetId: data.skinAssetId,
+      })
+      .session(session);
+    if (exists) return false;
+    await this.carConfigModel.create([data], {
+      session: session ?? undefined,
+    });
+    return true;
   }
 
   /** Deletes all car configs belonging to a user. */

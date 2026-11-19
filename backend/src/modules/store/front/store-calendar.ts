@@ -1,0 +1,243 @@
+import { AssetType } from '../../assetData/schemas/assetData.schema';
+import { CATALOG, type CatalogItem } from '../../catalog/catalog.data';
+
+/**
+ * M17 · Store calendar (Store Design #5–8, #13, #21; Surfacing #23).
+ *
+ * - A drop opens every Thursday 8 PM GST (UTC+4) and runs a 7-day window.
+ * - Each drop is one themed car with its full kit; Drop 01 is the launch
+ *   line-up (Desert Stallion, 3 sellable themes + the free starter).
+ * - The drop number is internal (`DROP-01` …); players see the name only.
+ * - Cars are released from their drop; a car in no drop is never shown.
+ * - Standalone accessories are released with the launch drop unless a drop
+ *   lists them (a new standalone accessory debuts in the Souk Spotlight).
+ *
+ * All times are server instants; GST is fixed UTC+4 (no daylight saving).
+ */
+
+export const GST_OFFSET_MS = 4 * 3_600_000;
+export const DAY_MS = 86_400_000;
+export const DROP_WINDOW_DAYS = 7;
+
+export interface DropDef {
+  /** Internal drop id (admin, calendar, analytics), never shown. */
+  id: string;
+  /** Shown name ('THIS THURSDAY'S DROP · STALLION GOLD'). */
+  name: string;
+  /** Themed cars of the drop; the first is the debut (headline) car. */
+  cars: string[];
+  /** Standalone accessories debuting with the drop (Souk Spotlight). */
+  accessories: string[];
+  /** Opening instant (Thursday 8 PM GST by default). */
+  at: string;
+}
+
+export interface RedropDef {
+  id: string;
+  /** Shown as 'RE-DROP · [name]' (no number). */
+  name: string;
+  /** Opens with that week's car drop (never replacing it). */
+  at: string;
+  /** 3–5 most-voted Archive items (live ops picks; veto moves to next month). */
+  items: string[];
+}
+
+const MONTHS: Record<string, number> = {
+  jan: 0,
+  feb: 1,
+  mar: 2,
+  apr: 3,
+  may: 4,
+  jun: 5,
+  jul: 6,
+  aug: 7,
+  sep: 8,
+  oct: 9,
+  nov: 10,
+  dec: 11,
+};
+
+/** 'Drop 01 · 07 Jan 2027 (launch)' / '14 Jan 2027' → '2027-01-07'. */
+export function parseReleaseDay(release: string | null): string | null {
+  if (!release) return null;
+  const m = /(\d{1,2})\s+([A-Za-z]{3})[a-z]*\s+(\d{4})/.exec(release);
+  if (!m) return null;
+  const month = MONTHS[m[2].toLowerCase()];
+  if (month === undefined) return null;
+  const d = new Date(Date.UTC(Number(m[3]), month, Number(m[1])));
+  return d.toISOString().slice(0, 10);
+}
+
+/** `YYYY-MM-DD` at `hourGst`:00 GST as an instant. */
+export function gstInstant(day: string, hourGst: number): Date {
+  const [y, mo, d] = day.split('-').map(Number);
+  return new Date(Date.UTC(y, mo - 1, d, hourGst) - GST_OFFSET_MS);
+}
+
+/** Weekday (0 = Sunday) and hour of an instant in GST. */
+export function gstWeekdayHour(at: Date): { weekday: number; hour: number } {
+  const g = new Date(at.getTime() + GST_OFFSET_MS);
+  return { weekday: g.getUTCDay(), hour: g.getUTCHours() };
+}
+
+/** The latest weekly opening (weekday + hour GST) at or before `now`. */
+export function weekStartGst(
+  now: Date,
+  weekday: number,
+  hourGst: number,
+): Date {
+  const g = new Date(now.getTime() + GST_OFFSET_MS);
+  const back = (g.getUTCDay() - weekday + 7) % 7;
+  let start = Date.UTC(
+    g.getUTCFullYear(),
+    g.getUTCMonth(),
+    g.getUTCDate() - back,
+    hourGst,
+  );
+  if (start > g.getTime()) start -= 7 * DAY_MS;
+  return new Date(start - GST_OFFSET_MS);
+}
+
+const sellableStoreCar = (item: CatalogItem) =>
+  item.type === AssetType.CAR_SKIN &&
+  item.source === 'store' &&
+  !item.neverSold &&
+  (item.priceRc !== null || item.priceRg !== null);
+
+/**
+ * The Year-1 drop calendar from the catalog release dates (Store Catalog ›
+ * Cars 'Release' = Content Plan · Year-1 Drop Calendar). One drop per date.
+ * Headline: the car released '(… debut)' or the only car of the date; the
+ * launch line-up (several cars, no headline) leads with its highest rarity
+ * and is named after the car body (Store Design #21). Live ops overrides it
+ * with the `store.drops` config.
+ */
+export function defaultDrops(
+  items: readonly CatalogItem[] = CATALOG.items,
+  hourGst = 20,
+): DropDef[] {
+  const byDay = new Map<string, CatalogItem[]>();
+  for (const item of items) {
+    if (!sellableStoreCar(item)) continue;
+    const day = parseReleaseDay(item.release);
+    if (!day) continue;
+    byDay.set(day, [...(byDay.get(day) ?? []), item]);
+  }
+  const rank = ['common', 'rare', 'epic', 'legendary', 'royal'];
+  const models = new Map(
+    items
+      .filter((i) => i.type === AssetType.CAR_MODEL)
+      .map((i) => [i.code, i.name]),
+  );
+  return [...byDay.keys()].sort().map((day, i) => {
+    const cars = byDay.get(day)!;
+    const debut = cars.find(
+      (c) =>
+        /debut\)/i.test(c.release ?? '') &&
+        !/with debut/i.test(c.release ?? ''),
+    );
+    const ordered = [...cars].sort((a, b) => {
+      if (a === debut) return -1;
+      if (b === debut) return 1;
+      return rank.indexOf(b.rarity ?? '') - rank.indexOf(a.rarity ?? '');
+    });
+    const headline = ordered[0];
+    const launch = !debut && cars.length > 1;
+    return {
+      id: `DROP-${String(i + 1).padStart(2, '0')}`,
+      name: launch
+        ? (models.get(headline.modelCode ?? '') ?? headline.name)
+        : headline.name,
+      cars: ordered.map((c) => c.code),
+      accessories: [],
+      at: gstInstant(day, hourGst).toISOString(),
+    };
+  });
+}
+
+export type DropState = {
+  drop: DropDef;
+  opensAt: Date;
+  endsAt: Date;
+};
+
+const ms = (iso: string) => Date.parse(iso);
+
+/** Drops by opening time. */
+export function sortedDrops(drops: readonly DropDef[]): DropDef[] {
+  return [...drops].sort((a, b) => ms(a.at) - ms(b.at));
+}
+
+/** The drop whose 7-day window holds `now`, else null. */
+export function currentDrop(
+  drops: readonly DropDef[],
+  now: Date,
+): DropState | null {
+  const t = now.getTime();
+  const open = sortedDrops(drops).filter((d) => ms(d.at) <= t);
+  const last = open[open.length - 1];
+  if (!last) return null;
+  const endsAt = ms(last.at) + DROP_WINDOW_DAYS * DAY_MS;
+  return t < endsAt
+    ? { drop: last, opensAt: new Date(ms(last.at)), endsAt: new Date(endsAt) }
+    : null;
+}
+
+/** The next drop after `now`, else null. */
+export function nextDrop(drops: readonly DropDef[], now: Date): DropDef | null {
+  return sortedDrops(drops).find((d) => ms(d.at) > now.getTime()) ?? null;
+}
+
+/**
+ * Release instant per item id: cars from their drop; standalone accessories
+ * from the drop that lists them, else the first drop (launch).
+ */
+export function releaseMap(drops: readonly DropDef[]): {
+  cars: Map<string, Date>;
+  accessories: Map<string, Date>;
+  launch: Date | null;
+} {
+  const cars = new Map<string, Date>();
+  const accessories = new Map<string, Date>();
+  const list = sortedDrops(drops);
+  for (const d of list) {
+    for (const c of d.cars) if (!cars.has(c)) cars.set(c, new Date(ms(d.at)));
+    for (const a of d.accessories) {
+      if (!accessories.has(a)) accessories.set(a, new Date(ms(d.at)));
+    }
+  }
+  return {
+    cars,
+    accessories,
+    launch: list.length ? new Date(ms(list[0].at)) : null,
+  };
+}
+
+/** The re-drop whose 7-day week holds `now` (BACK tag, Featured band), else null. */
+export function currentRedrop(
+  redrops: readonly RedropDef[],
+  now: Date,
+): { redrop: RedropDef; endsAt: Date } | null {
+  const t = now.getTime();
+  const open = [...redrops]
+    .filter((r) => ms(r.at) <= t && t < ms(r.at) + DROP_WINDOW_DAYS * DAY_MS)
+    .sort((a, b) => ms(b.at) - ms(a.at));
+  return open[0]
+    ? {
+        redrop: open[0],
+        endsAt: new Date(ms(open[0].at) + DROP_WINDOW_DAYS * DAY_MS),
+      }
+    : null;
+}
+
+/** The next planned re-drop after `now` ('Next Re-Drop · in [time]'), else null. */
+export function nextRedrop(
+  redrops: readonly RedropDef[],
+  now: Date,
+): RedropDef | null {
+  return (
+    [...redrops]
+      .filter((r) => ms(r.at) > now.getTime())
+      .sort((a, b) => ms(a.at) - ms(b.at))[0] ?? null
+  );
+}

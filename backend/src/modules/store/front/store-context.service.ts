@@ -1,0 +1,629 @@
+import { Injectable, Logger } from '@nestjs/common';
+import { AssetType } from '../../assetData/schemas/assetData.schema';
+import type { CatalogItem } from '../../catalog/catalog.data';
+import { RemoteConfigService } from '../../config/config.service';
+import type { StoreConfig } from '../../config/keys/store.schema';
+import {
+  StoreFrontRepository,
+  type StoreSlotRow,
+} from '../repositories/store-front.repository';
+import { StoreArchiveStatus } from '../schemas/store-front.schema';
+import {
+  DAY_MS,
+  currentDrop,
+  currentRedrop,
+  nextDrop,
+  nextRedrop,
+  weekStartGst,
+  type DropDef,
+  type DropState,
+  type RedropDef,
+} from './store-calendar';
+import {
+  liveSaleItems,
+  pickDailyDeal,
+  staticallyDiscountable,
+  type Deal,
+  type DealContext,
+} from './discount';
+import {
+  STORE_ITEMS,
+  daysSinceRelease,
+  groupOf,
+  limitedResting,
+  releaseIndex,
+  saleBlock,
+  storeItem,
+  type ReleaseIndex,
+} from './store-items';
+import {
+  EMPTY_STAT,
+  featuredStrip,
+  fillOrder,
+  interestScore,
+  pedestals,
+  soukShared,
+  spotlightOrder,
+  type ItemStat,
+  type PedestalSlot,
+  type SpotlightTag,
+} from './surfacing';
+import { StoreClock } from './store-clock';
+
+/** Fallback strip / cycle epoch before any drop is configured (launch Drop 01). */
+const FALLBACK_EPOCH = Date.UTC(2027, 0, 7, 16);
+const CYCLE_DAYS = 21;
+
+/**
+ * Everything shared about the store at one instant: calendar, pools,
+ * resting items, deals and the shared slot assignments. Built per request
+ * (config is cached; the item stats are one small collection).
+ */
+export interface StoreContext {
+  now: Date;
+  cfg: StoreConfig;
+  rel: ReleaseIndex;
+  drop: DropState | null;
+  next: DropDef | null;
+  redrop: { redrop: RedropDef; endsAt: Date } | null;
+  nextRedrop: RedropDef | null;
+  /** Archive rows resting (incl. Limited items past their window). */
+  resting: Map<string, { restedAt: Date; round: number; limitedRest: boolean }>;
+  /** Live Re-Drop week items (sellable even if Limited). */
+  redropCodes: Set<string>;
+  /** Returned items within `redrop_due_days`: BACK tag, due first. */
+  returned: Set<string>;
+  stats: Map<string, ItemStat>;
+  carPool: CatalogItem[];
+  soukPool: CatalogItem[];
+  stickerPool: CatalogItem[];
+  deals: Map<string, Deal>;
+  sale: { id: string; name: string; endsAt: Date; codes: string[] } | null;
+  dailyDeal: { code: string; deal: Deal } | null;
+  dayKey: string;
+  dayStart: Date;
+  nextDayAt: Date;
+  weekStart: Date;
+  weekEnd: Date;
+  cycle: number;
+}
+
+export interface SharedSlots {
+  pedestals: { slot: PedestalSlot; code: string }[];
+  strip: { shared: string[]; backfill: string[]; period: string };
+  souk: { shared: string[]; backfill: string[] };
+  spotlight: { code: string; tag: SpotlightTag }[];
+  /** Cars by interest (owned pedestal backfill, Top picks fallback). */
+  carRank: string[];
+}
+
+@Injectable()
+export class StoreContextService {
+  private readonly logger = new Logger(StoreContextService.name);
+
+  constructor(
+    private readonly repo: StoreFrontRepository,
+    private readonly config: RemoteConfigService,
+    private readonly clock: StoreClock,
+  ) {}
+
+  stat(ctx: StoreContext, code: string): ItemStat {
+    return ctx.stats.get(code) ?? EMPTY_STAT;
+  }
+
+  async context(): Promise<StoreContext> {
+    const now = this.clock.now();
+    const cfg = await this.config.get('store');
+    const rel = releaseIndex(cfg.drops);
+    await this.applyRedrops(cfg.redrops, now);
+
+    const redrop = currentRedrop(cfg.redrops, now);
+    const redropCodes = new Set(redrop?.redrop.items ?? []);
+    const rows = await this.repo.archiveRows();
+    const resting = new Map<
+      string,
+      { restedAt: Date; round: number; limitedRest: boolean }
+    >();
+    const returned = new Set<string>();
+    const dueMs = cfg.surfacing.redrop_due_days * DAY_MS;
+    const rounds = new Map(rows.map((r) => [r.itemCode, r.cycle]));
+    for (const r of rows) {
+      if (r.status === StoreArchiveStatus.RESTING) {
+        resting.set(r.itemCode, {
+          restedAt: new Date(r.restedAt),
+          round: r.cycle,
+          limitedRest: false,
+        });
+      } else if (
+        r.returnedAt &&
+        now.getTime() - new Date(r.returnedAt).getTime() < dueMs
+      ) {
+        returned.add(r.itemCode);
+      }
+    }
+    for (const l of limitedResting(rel, now, redropCodes)) {
+      if (!resting.has(l.code)) {
+        resting.set(l.code, {
+          restedAt: l.restedAt,
+          round: rounds.get(l.code) ?? 0,
+          limitedRest: true,
+        });
+      }
+    }
+    const restingSet = new Set(resting.keys());
+    const sellable = (i: CatalogItem) =>
+      saleBlock(i.code, rel, now, restingSet, redropCodes) === null;
+    const carPool = STORE_ITEMS.filter(
+      (i) => groupOf(i) === 'car' && sellable(i),
+    );
+    const soukPool = STORE_ITEMS.filter(
+      (i) =>
+        (groupOf(i) === 'accessories' || groupOf(i) === 'identity') &&
+        sellable(i),
+    );
+    const stickerPool = STORE_ITEMS.filter(
+      (i) => groupOf(i) === 'sticker' && sellable(i),
+    );
+
+    const statRows = await this.repo.statsFor();
+    const stats = new Map<string, ItemStat>(
+      statRows.map((s) => [
+        s.itemCode,
+        {
+          lastSharedAt: s.lastSharedAt ? new Date(s.lastSharedAt) : null,
+          views: s.views ?? 0,
+          purchases: s.purchases ?? 0,
+          wishlists: s.wishlists ?? 0,
+          testDrives: s.testDrives ?? 0,
+          itemViews: s.itemViews ?? 0,
+        },
+      ]),
+    );
+    const lastDeal = new Map(
+      statRows.map((s) => [
+        s.itemCode,
+        {
+          end: s.lastDealEnd ? new Date(s.lastDealEnd) : null,
+          id: s.lastDealId ?? null,
+        },
+      ]),
+    );
+
+    const dayStart = this.clock.startOfDay(now);
+    const launch = rel.launch?.getTime() ?? FALLBACK_EPOCH;
+    const weekStart = weekStartGst(now, cfg.drop_weekday, cfg.drop_hour_gst);
+    const ctx: StoreContext = {
+      now,
+      cfg,
+      rel,
+      drop: currentDrop(cfg.drops, now),
+      next: nextDrop(cfg.drops, now),
+      redrop,
+      nextRedrop: nextRedrop(cfg.redrops, now),
+      resting,
+      redropCodes,
+      returned,
+      stats,
+      carPool,
+      soukPool,
+      stickerPool,
+      deals: new Map(),
+      sale: null,
+      dailyDeal: null,
+      dayKey: this.clock.dayKey(now),
+      dayStart,
+      nextDayAt: this.clock.startOfNextDay(now),
+      weekStart,
+      weekEnd: new Date(weekStart.getTime() + 7 * DAY_MS),
+      cycle: Math.max(
+        0,
+        Math.floor((now.getTime() - launch) / (CYCLE_DAYS * DAY_MS)),
+      ),
+    };
+
+    const dealCtx = (
+      item: CatalogItem,
+    ): DealContext & { lastDealId: string | null } => ({
+      daysSinceDrop: daysSinceRelease(rel, item.code, now),
+      inPool: sellable(item),
+      lastDealEnd: lastDeal.get(item.code)?.end ?? null,
+      lastDealId: lastDeal.get(item.code)?.id ?? null,
+    });
+    const rgCatalog = [...carPool, ...soukPool, ...stickerPool].filter(
+      (i) => i.priceRg !== null,
+    ).length;
+
+    // Seasonal Sale (DSC-005): fixed once per sale (first read during it).
+    const live = cfg.sales.find(
+      (s) =>
+        Date.parse(s.starts_at) <= now.getTime() &&
+        now.getTime() < Date.parse(s.ends_at),
+    );
+    if (live) {
+      const row = await this.ensureSlot(
+        'sale',
+        live.id,
+        new Date(live.starts_at),
+        () => {
+          const { kept, dropped } = liveSaleItems(
+            live.items
+              .map((r) => ({ item: storeItem(r.item)!, pct: r.pct }))
+              .filter((r) => Boolean(r.item)),
+            live.id,
+            dealCtx,
+            rgCatalog,
+            now,
+          );
+          if (dropped.length) {
+            this.logger.warn(
+              `Sale ${live.id}: left out ${dropped.map((d) => `${d.code} (${d.why})`).join(', ')}`,
+            );
+          }
+          return {
+            shared: kept.map((k) => k.item.code),
+            backfill: [],
+            meta: {
+              pct: Object.fromEntries(kept.map((k) => [k.item.code, k.pct])),
+            },
+          };
+        },
+        (created) =>
+          Promise.all(
+            created.shared.map((c) =>
+              this.repo.markDeal(c, live.id, new Date(live.ends_at)),
+            ),
+          ).then(() => undefined),
+      );
+      const pct = (row.meta?.pct ?? {}) as Record<string, number>;
+      const endsAt = new Date(live.ends_at);
+      for (const code of row.shared) {
+        ctx.deals.set(code, {
+          id: live.id,
+          instrument: 'seasonal_sale',
+          pct: pct[code] ?? 25,
+          startsAt: new Date(live.starts_at),
+          endsAt,
+        });
+      }
+      ctx.sale = { id: live.id, name: live.name, endsAt, codes: row.shared };
+    }
+
+    // Daily Deal (DSC-001): one per Riyadh day, shared.
+    if (cfg.daily_deal.enabled) {
+      const weekAgo = new Date(now.getTime() - 7 * DAY_MS);
+      const row = await this.ensureSlot(
+        'deal',
+        ctx.dayKey,
+        dayStart,
+        async () => {
+          const recentDeals = await this.repo.slotsSince('deal', weekAgo);
+          const carDealThisWeek = recentDeals.some((r) =>
+            r.shared.some((c) => storeItem(c)?.type === AssetType.CAR_SKIN),
+          );
+          const candidates = fillOrder(
+            [...soukPool, ...carPool, ...stickerPool].filter(
+              staticallyDiscountable,
+            ),
+            (c) => this.stat(ctx, c),
+            returned,
+            cfg.surfacing.due_days,
+            now,
+          );
+          const override =
+            cfg.daily_deal.overrides.find((o) => o.day === ctx.dayKey) ?? null;
+          const pick = pickDailyDeal({
+            day: ctx.dayKey,
+            dayStart,
+            dayEnd: ctx.nextDayAt,
+            depthPct: cfg.daily_deal.depth_pct,
+            candidates,
+            ctx: dealCtx,
+            carDealThisWeek,
+            onSale: new Set(ctx.deals.keys()),
+            shareWithOneMore:
+              rgCatalog > 0 ? (ctx.deals.size + 1) / rgCatalog : 1,
+            saleLive: Boolean(ctx.sale),
+            override,
+          });
+          return {
+            shared: pick ? [pick.item.code] : [],
+            backfill: [],
+            meta: { pct: pick?.deal.pct ?? null },
+          };
+        },
+        async (created) => {
+          if (created.shared[0]) {
+            await this.repo.markDeal(
+              created.shared[0],
+              `DSC-001:${ctx.dayKey}`,
+              ctx.nextDayAt,
+            );
+          }
+        },
+      );
+      const code = row.shared[0];
+      if (code && !ctx.deals.has(code)) {
+        const deal: Deal = {
+          id: `DSC-001:${ctx.dayKey}`,
+          instrument: 'daily_deal',
+          pct: Number(row.meta?.pct ?? cfg.daily_deal.depth_pct),
+          startsAt: dayStart,
+          endsAt: ctx.nextDayAt,
+        };
+        ctx.deals.set(code, deal);
+        ctx.dailyDeal = { code, deal };
+      }
+    }
+    return ctx;
+  }
+
+  /** The shared assignments for this instant (written once per period). */
+  async slots(ctx: StoreContext): Promise<SharedSlots> {
+    const cfg = ctx.cfg;
+    const s = cfg.surfacing;
+    const stat = (c: string) => this.stat(ctx, c);
+    const carRank = [...ctx.carPool]
+      .sort(
+        (a, b) =>
+          interestScore(stat(b.code)) - interestScore(stat(a.code)) ||
+          STORE_ITEMS.indexOf(a) - STORE_ITEMS.indexOf(b),
+      )
+      .map((i) => i.code);
+
+    // Pedestals: per drop week.
+    const weekKey = ctx.weekStart.toISOString();
+    const ped = await this.ensureSlot(
+      'pedestals',
+      weekKey,
+      ctx.weekStart,
+      async () => {
+        const pick = cfg.pedestals.find(
+          (p) => Date.parse(p.week_of) === ctx.weekStart.getTime(),
+        );
+        let mirage = pick?.mirage ?? null;
+        if (!pick) {
+          const grab = await this.config.get('club_car_grab').catch(() => null);
+          mirage =
+            grab?.car_stack.find((c) =>
+              ctx.carPool.some((i) => i.code === c),
+            ) ?? null;
+        }
+        const history = await this.repo.slotsSince(
+          'pedestals',
+          new Date(
+            ctx.weekStart.getTime() -
+              Math.max(s.debut_fallback_weeks, s.curated_rest_weeks) *
+                7 *
+                DAY_MS,
+          ),
+        );
+        const within = (weeks: number) =>
+          new Set(
+            history
+              .filter(
+                (h) =>
+                  h.period !== weekKey &&
+                  new Date(h.startsAt).getTime() >=
+                    ctx.weekStart.getTime() - weeks * 7 * DAY_MS,
+              )
+              .flatMap((h) => h.shared),
+          );
+        const debut =
+          ctx.drop && ctx.drop.opensAt.getTime() === ctx.weekStart.getTime()
+            ? ctx.drop.drop.cars[0]
+            : null;
+        const list = pedestals({
+          pool: ctx.carPool,
+          stat,
+          mirage,
+          debut,
+          curated: pick?.curated ?? [],
+          onPedestalWithin: within,
+          returnedCars: [...ctx.returned].filter(
+            (c) => storeItem(c)?.type === AssetType.CAR_SKIN,
+          ),
+          cfg: s,
+        });
+        return {
+          shared: list.map((p) => p.code),
+          backfill: [],
+          meta: { slots: list.map((p) => p.slot) },
+        };
+      },
+    );
+    const pedSlots = (ped.meta?.slots ?? []) as PedestalSlot[];
+
+    // Featured strip: per 3-day block, only from 9 active cars.
+    const epoch = ctx.rel.launch?.getTime() ?? FALLBACK_EPOCH;
+    const epochDay = new Date(epoch);
+    const blockMs = s.strip_refresh_days * DAY_MS;
+    const idx = Math.floor(
+      (ctx.dayStart.getTime() - new Date(epochDay).getTime()) / blockMs,
+    );
+    const stripPeriod = `S${idx}`;
+    const stripStart = new Date(epoch + idx * blockMs);
+    const strip = await this.ensureSlot(
+      'strip',
+      stripPeriod,
+      stripStart,
+      async () => {
+        const recent = new Set(
+          (
+            await this.repo.slotsSince(
+              'strip',
+              new Date(ctx.now.getTime() - s.strip_no_repeat_days * DAY_MS),
+            )
+          )
+            .filter((r) => r.period !== stripPeriod)
+            .flatMap((r) => r.shared),
+        );
+        return featuredStrip(
+          ctx.carPool,
+          stat,
+          recent,
+          ctx.returned,
+          s,
+          ctx.now,
+        );
+      },
+    );
+
+    // Souk shared (incl. the Daily Deal): per Riyadh day.
+    const souk = await this.ensureSlot(
+      'souk',
+      ctx.dayKey,
+      ctx.dayStart,
+      async () => {
+        const recent = new Set(
+          (
+            await this.repo.slotsSince(
+              'souk',
+              new Date(ctx.dayStart.getTime() - s.souk_no_repeat_days * DAY_MS),
+            )
+          )
+            .filter((r) => r.period !== ctx.dayKey)
+            .flatMap((r) => r.shared),
+        );
+        const deal = ctx.dailyDeal
+          ? (storeItem(ctx.dailyDeal.code) ?? null)
+          : null;
+        return soukShared(
+          ctx.soukPool,
+          stat,
+          recent,
+          ctx.returned,
+          deal,
+          s,
+          ctx.now,
+        );
+      },
+    );
+
+    // Spotlight: per Riyadh day (the full order, for owned backfill).
+    const spot = await this.ensureSlot(
+      'spotlight',
+      ctx.dayKey,
+      ctx.dayStart,
+      () => {
+        const debutAccessories =
+          ctx.drop && ctx.drop.opensAt.getTime() === ctx.weekStart.getTime()
+            ? ctx.drop.drop.accessories
+            : [];
+        const order = spotlightOrder({
+          pool: ctx.soukPool,
+          stat,
+          debutAccessories,
+          returnedAccessories: [...ctx.redropCodes].filter(
+            (c) => storeItem(c)?.type !== AssetType.CAR_SKIN,
+          ),
+          earnedEditions: ctx.soukPool
+            .filter((i) => i.earnedEdition)
+            .map((i) => i.code),
+          eventItems: [],
+        });
+        return {
+          shared: order.slice(0, 1).map((o) => o.code),
+          backfill: order.slice(1, 13).map((o) => o.code),
+          meta: {
+            tags: Object.fromEntries(
+              order.slice(0, 13).map((o) => [o.code, o.tag]),
+            ),
+          },
+        };
+      },
+    );
+    const tags = (spot.meta?.tags ?? {}) as Record<string, SpotlightTag>;
+
+    return {
+      pedestals: ped.shared.map((code, i) => ({
+        slot: pedSlots[i] ?? 'curated',
+        code,
+      })),
+      strip: {
+        shared: strip.shared,
+        backfill: strip.backfill,
+        period: stripPeriod,
+      },
+      souk: { shared: souk.shared, backfill: souk.backfill },
+      spotlight: [...spot.shared, ...spot.backfill].map((code) => ({
+        code,
+        tag: tags[code] ?? 'TOP_SELLER',
+      })),
+      carRank,
+    };
+  }
+
+  /**
+   * The period's shared row: read, or built once and written (the shared
+   * assignment counts toward the 21-day guarantee).
+   */
+  async ensureSlot(
+    slot: string,
+    period: string,
+    startsAt: Date,
+    build: () =>
+      | Promise<{
+          shared: string[];
+          backfill: string[];
+          meta?: Record<string, unknown>;
+        }>
+      | {
+          shared: string[];
+          backfill: string[];
+          meta?: Record<string, unknown>;
+        },
+    onCreate?: (row: StoreSlotRow) => Promise<void>,
+  ): Promise<StoreSlotRow> {
+    const found = await this.repo.findSlot(slot, period);
+    if (found) return found;
+    const built = await build();
+    const { row, created } = await this.repo.insertSlot({
+      slot,
+      period,
+      shared: built.shared,
+      backfill: built.backfill,
+      meta: built.meta ?? {},
+      startsAt,
+    });
+    if (created && ['pedestals', 'strip', 'souk'].includes(slot)) {
+      await this.repo.markShared(row.shared, startsAt);
+    }
+    if (created && onCreate) await onCreate(row);
+    return row;
+  }
+
+  /**
+   * Re-Drops whose time has come: the items return at full price and their
+   * votes reset (Surfacing #26), once per Re-Drop. The voters are kept on the
+   * Re-Drop row for NT-013: its Inbox / push copy is not written yet
+   * (Notifications Copy, UIX-296), so nothing is sent until it is.
+   */
+  private async applyRedrops(
+    redrops: readonly RedropDef[],
+    now: Date,
+  ): Promise<void> {
+    for (const r of redrops) {
+      if (Date.parse(r.at) > now.getTime()) continue;
+      if (await this.repo.findSlot('redrop', r.id)) continue;
+      const rows = await this.repo.archiveRows();
+      const rounds = new Map(rows.map((x) => [x.itemCode, x.cycle]));
+      const voters: Record<string, string[]> = {};
+      for (const code of r.items) {
+        voters[code] = await this.repo.votersOf(code, rounds.get(code) ?? 0);
+      }
+      const { created } = await this.repo.insertSlot({
+        slot: 'redrop',
+        period: r.id,
+        shared: r.items,
+        backfill: [],
+        meta: { name: r.name, voters, nt013: 'pending_copy' },
+        startsAt: new Date(r.at),
+      });
+      if (!created) continue;
+      await this.repo.markReturned(r.items, r.id, new Date(r.at));
+      this.logger.log(
+        `Re-Drop ${r.id} applied: ${r.items.join(', ')}; NT-013 voters kept (${Object.values(voters).flat().length})`,
+      );
+    }
+  }
+}

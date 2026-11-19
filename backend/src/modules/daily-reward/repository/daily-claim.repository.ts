@@ -6,6 +6,7 @@ import {
   DailyClaim,
   DailyClaimDocument,
   DailyClaimItemStatus,
+  DailyClaimRentalStatus,
   DailyClaimStatus,
 } from '../schemas/daily-claim.schema';
 import { EXPORT_SECTION_LIMIT } from '@/common/mongo/account-export';
@@ -123,6 +124,36 @@ export class DailyClaimRepository {
         { returnDocument: 'after' },
       )
       .lean<ClaimRow>();
+  }
+
+  /**
+   * M17 backfill: completed Day 5 claims recorded before the rental system
+   * (`pending_rental_system`) whose rental can still start (useBy ahead).
+   */
+  async findPendingRentals(now: Date, limit: number): Promise<ClaimRow[]> {
+    return this.model
+      .find({
+        'rental.status': DailyClaimRentalStatus.PENDING_RENTAL_SYSTEM,
+        'rental.useBy': { $gt: now },
+      })
+      .sort({ _id: 1 })
+      .limit(limit)
+      .lean<ClaimRow[]>();
+  }
+
+  async setRentalGranted(id: Types.ObjectId, rentalId: string): Promise<void> {
+    await this.model.updateOne(
+      {
+        _id: id,
+        'rental.status': DailyClaimRentalStatus.PENDING_RENTAL_SYSTEM,
+      },
+      {
+        $set: {
+          'rental.status': DailyClaimRentalStatus.GRANTED,
+          'rental.rentalId': rentalId,
+        },
+      },
+    );
   }
 
   async deleteByUserId(userId: string): Promise<number> {
