@@ -1,6 +1,6 @@
 # M24 Live Events (LIV-01…05, PRG-12e): client changes
 
-Backend branch `Update-Back-as-per-GDD` (commit `0f792b9`). Additive only: four new routes under `/live-events` (plus one dev-only route) and one new optional block `progress.event_missions` in the match result. No field removed or renamed. The shipped client keeps working; it just shows no events.
+Backend branch `Update-Back-as-per-GDD` (commits `0f792b9`; Event Set purchase through the M17 store in `2cdde34`). Additive only: four new routes under `/live-events` (plus one dev-only route) and one new optional block `progress.event_missions` in the match result. No field removed or renamed. The shipped client keeps working; it just shows no events.
 
 Rules: Live Events (Event Types, Rules #1, #3), Lobby Config #11, Daily Reward R6 / H-#15 (no LXP stacking), Discount Engine #11, #17–23, Mission Machine task rules (SR1–SR6), UI 2 LIV-01…05.
 
@@ -17,8 +17,7 @@ Live Ops schedules events in config key `live_events` (editors LIVE_OPS; Event S
 
 - An event never crosses a ranked season reset (Live Events #1); such an event is not shown.
 - At most 1 cultural and 1 boost event are live at once.
-- Event Sets are switched off at launch (`event_sets_enabled: false`): no `store_offer` event appears until Live Ops turns them on.
-- Event Sets are also bundles, so the M17 bundle switch applies: `GET /config/client` → `data.store.bundles_enabled` (default `false`, see `docs/m17-store-client-changes.md`). While it is false, hide the Event Set (LIV-05) even if a `store_offer` event is listed; a buy would be refused with 403 `BUNDLES_PAUSED`.
+- Event Sets are switched off at launch. They need **two** Live Ops switches: `live_events.event_sets_enabled` and the M17 bundle switch `store.bundles_enabled` (both default `false`). Until both are on, the server lists no `store_offer` event and `set` is `null`. The client can also read the bundle switch from `GET /config/client` → `data.store.bundles_enabled` (see `docs/m17-store-client-changes.md`) and hide Event Set entry points while it is false.
 - Every time is server time. Use `server_now` for countdowns, never the device clock. Calendar days are **Riyadh days** (UTC+3).
 - `name` and mission `text` are English only for now (Arabic comes in Phase 2). Names may still read `[N]` until the events are named.
 
@@ -117,6 +116,7 @@ The summary plus the event's blocks. Blocks the template doesn't use are `null` 
       "shares": [{ "code": "string", "share_rg": "number", "owned": "boolean" }]
     },
     "bought": "boolean",
+    "partly_owned": "boolean",
     "account_linked": "boolean",
     "rg_balance": "number"
   }
@@ -153,9 +153,10 @@ Unknown id, an ended event or a switched-off one → 404 `event_not_found`.
 - `price.price_rg`: what the Captain pays now, rounded down to 10 RG. `was_rg`: the struck-through list total of the items still to buy.
 - `price.kind`: `full` = LIV-05a "Event Set"; `complete` = LIV-05b "Complete the set" (owned items are taken off at their share of the bundle price).
 - `price.hidden: true` (all items, or all but one, owned): hide the set.
-- `bought: true`: already bought; hide the Buy button.
+- `bought: true`: already bought (one buy per event); hide the Buy button.
+- `partly_owned: true`: the Captain owns some of the items (and the set is not hidden). **Show the set with the Buy button disabled.** A partly owned set is not sold for now: the "Complete the set" price (LIV-05b) is still an open design item. In practice `partly_owned` is true whenever `price.kind` is `complete` and `price.hidden` is false.
 - `account_linked: false` → LIV-05d link flow. `rg_balance` < `price_rg` → LIV-05e short-on-RG state (display only; the server re-checks).
-- `set` is `null` if a set item has no RG price (Live Ops config error).
+- `set` is `null` if a set item has no RG price (Live Ops config error), or while either Event Set switch is off (§1).
 
 ## 5. `POST /live-events/:id/calendar/claim` (LIV-02)
 
@@ -201,18 +202,22 @@ Errors (body `{ "code": "...", "message": "..." }`):
 - The price is the server's; the client never sends it.
 - **Response 200:** the event detail (§4) with `set.bought: true`.
 
-**Not open yet:** every buy currently returns 503 `purchase_unavailable`. The Event Set is not yet connected to the M17 store purchase pipeline. Show "coming soon". Event Sets are also off at launch (§1).
+The buy goes through the M17 store purchase pipeline: one RG debit, every missing item into the inventory and the set recorded, all at once. If anything fails, nothing is charged or granted. RG only, never RC; store deals never apply (the set price already carries its discount).
 
-Once it is connected, the M17 bundle switch is checked on every buy: while `config/client` → `store.bundles_enabled` is false the server answers 403 `BUNDLES_PAUSED` and charges nothing.
+**Retrying:** send the same `idempotencyKey` again after a timeout or lost response. If the first buy went through, the answer is the same 200 and nothing is charged twice.
 
 | Status | `code` | Client action |
 |---|---|---|
-| 403 | `BUNDLES_PAUSED` | Bundles are paused: hide the Event Set and refresh `GET /config/client`. |
-| 409 | `set_unavailable` | Not on sale, already bought or owned: refresh the event. |
+| 404 | `event_not_found` | Refresh `GET /live-events` (also when Event Sets were switched off). |
+| 403 | `BUNDLES_PAUSED` | Bundles were paused: hide the Event Set and refresh `GET /config/client`. |
+| 409 | `set_unavailable` | Not on sale any more, already bought, or (almost) all items owned: refresh the event. |
+| 409 | `set_partly_owned` | Some items are owned: refresh; show the set disabled (§4.3). |
 | 403 | `guest_must_link` | LIV-05d: link the account first. |
 | 400 | `insufficient_rg` | LIV-05e: route to the RG store. |
-| 404 | `event_not_found` | Refresh `GET /live-events`. |
-| 503 | `purchase_unavailable` | "Coming soon" (see above). |
+| 409 | `ALREADY_OWNED` | An item arrived from elsewhere meanwhile: refresh the event. |
+| 409 | `PURCHASE_PENDING` | The same key is still being processed: retry with the same key shortly. |
+| 409 | `PURCHASE_REFUNDED` | That buy failed and the RG was given back: refresh, then buy again with a new key. |
+| 409 | `IDEMPOTENCY_KEY_REUSED` | The key was used for another purchase: buy again with a new key. |
 
 ## 7. Match result: `progress.event_missions`
 
@@ -261,6 +266,8 @@ Once it is connected, the M17 bundle switch is checked on every buy: while `conf
 - [ ] Event missions (PRG-12e): rows from `missions` (`count` / `target`, SR1 as mm:ss, `bpxp` chip, item art).
 - [ ] Post-match: rows from `progress.event_missions` in the Missions step; Pass step still keyed on `progress.bpxp`.
 - [ ] LIV-05 Event Set: `price.kind` full / complete, struck `was_rg`, hide when `price.hidden` or `bought`; guest → LIV-05d; short on RG → LIV-05e.
-- [ ] Hide the Event Set while `GET /config/client` → `data.store.bundles_enabled` is false; 403 `BUNDLES_PAUSED` on buy → hide it and refresh the client config.
-- [ ] Buy sends a new `idempotencyKey`; until the purchase opens, 503 `purchase_unavailable` → "coming soon".
+- [ ] `set.partly_owned: true` → show the set with Buy disabled (no "Complete the set" sale yet).
+- [ ] Hide Event Set entry points while `GET /config/client` → `data.store.bundles_enabled` is false; 403 `BUNDLES_PAUSED` on buy → hide it and refresh the client config.
+- [ ] Buy sends a new `idempotencyKey` per tap; on a timeout retry with the **same** key; handle the §6 error table (`set_partly_owned`, `ALREADY_OWNED`, `PURCHASE_PENDING`, `PURCHASE_REFUNDED`, `IDEMPOTENCY_KEY_REUSED`).
+- [ ] Remove any "coming soon" / 503 `purchase_unavailable` handling: the Event Set purchase is live.
 - [ ] All countdowns from `server_now`; never the device clock.
