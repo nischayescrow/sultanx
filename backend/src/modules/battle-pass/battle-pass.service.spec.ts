@@ -29,7 +29,14 @@ type State = {
   tiersBought: number;
   claimedFree: number[];
   claimedPremium: number[];
-  purchases: { key: string; kind: string; tiers: number }[];
+  purchases: {
+    key: string;
+    kind: string;
+    tiers: number;
+    payFrom?: number | null;
+    payTo?: number | null;
+  }[];
+  payoutPending?: boolean;
 };
 
 function setup(
@@ -84,20 +91,34 @@ function setup(
       ) => {
         const s = row(p);
         if (s.purchases.some((x) => x.key === purchase.key)) return false;
-        if (purchase.kind === 'premium' && s.premium) return false;
+        if (purchase.kind !== 'catch_up' && s.premium) return false;
         if (
-          purchase.kind === 'catch_up' &&
+          purchase.kind !== 'premium' &&
           s.tiersBought > maxTiersBought - purchase.tiers
         )
           return false;
         s.purchases.push(purchase);
-        if (purchase.kind === 'premium') s.premium = true;
-        else s.tiersBought += purchase.tiers;
+        if (purchase.payTo != null) s.payoutPending = true;
+        if (purchase.kind !== 'catch_up') s.premium = true;
+        if (purchase.kind !== 'premium') s.tiersBought += purchase.tiers;
         return true;
       },
     ),
     findPurchase: jest.fn(async (_u: string, p: string, key: string) =>
       row(p).purchases.some((x) => x.key === key) ? row(p) : null,
+    ),
+    findPayoutPending: jest.fn(async () =>
+      [...states.values()]
+        .filter((s) => s.payoutPending)
+        .map((s) => ({ ...s, userId: USER })),
+    ),
+    clearPayoutPending: jest.fn(
+      async (_u: string, p: string, count: number) => {
+        const s = row(p);
+        if (!s.payoutPending || s.purchases.length !== count) return false;
+        s.payoutPending = false;
+        return true;
+      },
     ),
     findForExport: jest.fn(),
     deleteByUserId: jest.fn(),
@@ -162,8 +183,15 @@ describe('BattlePassService', () => {
     expect(v.next?.id).toBe('BP2');
     // Next pass rewards for its preview (Onboarding Rule 11, Battle Pass Rule 25).
     expect(v.next?.tiers).toHaveLength(50);
-    expect(v.next?.tiers[0]).toMatchObject({ tier: 1, free: null, premium: { code: 'CAR-032' } });
-    expect(v.next?.tiers[2].free).toMatchObject({ code: 'CAR-033', placeholder: false });
+    expect(v.next?.tiers[0]).toMatchObject({
+      tier: 1,
+      free: null,
+      premium: { code: 'CAR-032' },
+    });
+    expect(v.next?.tiers[2].free).toMatchObject({
+      code: 'CAR-033',
+      placeholder: false,
+    });
     expect(v.rg).toBe(1500);
     expect(v.account_linked).toBe(true);
     const me = v.active!.me;
@@ -223,13 +251,29 @@ describe('BattlePassService', () => {
 
     const named: SeasonCalendarConfig = {
       seasons: [
-        { id: 1, start: '2026-12', months: 1, passes: 1, name: { en: 'Season 1', ar: null } },
-        { id: 2, start: '2027-01', months: 2, passes: 2, name: { en: 'Ramadan season', ar: null } },
+        {
+          id: 1,
+          start: '2026-12',
+          months: 1,
+          passes: 1,
+          name: { en: 'Season 1', ar: null },
+        },
+        {
+          id: 2,
+          start: '2027-01',
+          months: 2,
+          passes: 2,
+          name: { en: 'Ramadan season', ar: null },
+        },
       ],
     };
-    const bp1 = await setup({ at: IN_BP1, seasons: named }).service.getView('u1');
+    const bp1 = await setup({ at: IN_BP1, seasons: named }).service.getView(
+      'u1',
+    );
     expect(bp1.active?.season).toEqual({ id: 2, name: 'Ramadan season' });
-    const s1n = await setup({ at: IN_S1, seasons: named }).service.getView('u1');
+    const s1n = await setup({ at: IN_S1, seasons: named }).service.getView(
+      'u1',
+    );
     expect(s1n.active?.season).toEqual({ id: 1, name: 'Season 1' });
   });
 
@@ -344,6 +388,220 @@ describe('BattlePassService', () => {
     // A retry with the same key is the same purchase.
     await service.buyPremium(USER, 'BP1', 'key-00000001');
     expect(purchase.spend).toHaveBeenCalledTimes(1);
+  });
+
+  it('Premium Plus: 1,450 RG = Premium + 10 tiers in one spend (Rules #5a; Ashish 2026-11-19)', async () => {
+    const { service, purchase, row, analytics, grants } = setup({ rg: 1450 });
+    Object.assign(row('BP1'), { bpxp: 1250 });
+    const before = await service.getView(USER);
+    expect(before.active?.prices.premium_plus).toEqual({
+      rg: 1450,
+      tiers: 10,
+      separate_rg: 1700,
+      save_rg: 250,
+    });
+    const view = await service.buyPremiumPlus(USER, 'BP1', 'key-00000101');
+    expect(purchase.spend).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: 'premium_plus',
+        tiers: 10,
+        rg: 1450,
+        sku: 'bp:BP1:premium_plus',
+      }),
+      expect.any(Function),
+    );
+    expect(row('BP1')).toMatchObject({ premium: true, tiersBought: 10 });
+    expect(view.active?.me).toMatchObject({ premium: true, tier: 22 });
+    // paid with the purchase (Maulik hand-off §31): premium 1–22 and the free rewards of the added tiers 13–22
+    const def = BATTLE_PASSES_DEFAULTS.passes.find((p) => p.id === 'BP1')!;
+    const freeTiers = def.tiers
+      .filter((t) => t.tier > 12 && t.tier <= 22 && t.free)
+      .map((t) => t.tier);
+    expect(row('BP1').payoutPending).toBe(false);
+    expect(row('BP1').claimedPremium).toEqual(
+      Array.from({ length: 22 }, (_, i) => i + 1),
+    );
+    expect(row('BP1').claimedFree).toEqual(freeTiers);
+    expect(grants.grant).toHaveBeenCalledTimes(22 + freeTiers.length);
+    expect(grants.grant).toHaveBeenCalledWith(
+      expect.objectContaining({
+        grantKey: bpClaimKey(USER, 'BP1', 'premium', 22),
+        rc: null,
+      }),
+    );
+    expect(view.active?.me.claimable_premium).toEqual([]);
+    // free tiers 1–12 were reached in play: still the normal claim
+    expect(view.active?.me.claimable_free).toEqual(
+      def.tiers.filter((t) => t.tier <= 12 && t.free).map((t) => t.tier),
+    );
+    // Premium owned: the card is gone (catch-up tiers instead, #5b)
+    expect(view.active?.prices.premium_plus).toBeNull();
+    expect(analytics.emit).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        name: 'bp_event',
+        params: expect.objectContaining({
+          action: 'premium_buy',
+          tier: 22,
+          rg_spent: 1450,
+          pack: 'plus10_1450',
+        }),
+      }),
+    );
+    // a retry with the same key is the same purchase: no second charge, no second payout
+    await service.buyPremiumPlus(USER, 'BP1', 'key-00000101');
+    expect(purchase.spend).toHaveBeenCalledTimes(1);
+    expect(grants.grant).toHaveBeenCalledTimes(22 + freeTiers.length);
+    // never RC: no wallet credit from the purchase or its rewards
+    expect(
+      (grants.grant.mock.calls as unknown as [{ rc: unknown }][]).every(
+        ([g]) => g.rc === null,
+      ),
+    ).toBe(true);
+    // a new key with Premium owned is refused
+    await expect(
+      service.buyPremiumPlus(USER, 'BP1', 'key-00000102'),
+    ).rejects.toMatchObject({ response: { code: 'premium_owned' } });
+  });
+
+  it('Premium pays every premium reward already reached at once (BP #5; Maulik §31); later tiers keep the claim', async () => {
+    const { service, row, grants } = setup({ rg: 1200 });
+    Object.assign(row('BP1'), { bpxp: 1750 }); // tier 17
+    const view = await service.buyPremium(USER, 'BP1', 'key-00000201');
+    expect(row('BP1').claimedPremium).toEqual(
+      Array.from({ length: 17 }, (_, i) => i + 1),
+    );
+    expect(row('BP1').claimedFree).toEqual([]);
+    expect(grants.grant).toHaveBeenCalledTimes(17);
+    expect(row('BP1').payoutPending).toBe(false);
+    expect(view.active?.me.claimable_premium).toEqual([]);
+    // tier 18 reached later in play: claimable, not paid by the purchase
+    row('BP1').bpxp = 1850;
+    const later = await service.getView(USER);
+    expect(later.active?.me.claimable_premium).toEqual([18]);
+    expect(grants.grant).toHaveBeenCalledTimes(17);
+  });
+
+  it('payout failure after the purchase: owed, then the retry / next read / sweep pays each reward once (Maulik §31)', async () => {
+    const def = BATTLE_PASSES_DEFAULTS.passes.find((p) => p.id === 'BP1')!;
+    const owed =
+      27 +
+      def.tiers.filter((t) => t.tier > 17 && t.tier <= 27 && t.free).length;
+
+    // the grant service is down between the commit and the grants
+    const a = setup({ rg: 1450 });
+    Object.assign(a.row('BP1'), { bpxp: 1750 }); // tier 17
+    a.grants.grant.mockRejectedValue(new Error('reward-grant down'));
+    const v = await a.service.buyPremiumPlus(USER, 'BP1', 'key-00000202');
+    expect(v.active?.me).toMatchObject({ premium: true, tier: 27 });
+    expect(a.row('BP1')).toMatchObject({
+      payoutPending: true,
+      claimedPremium: [],
+    });
+    // back up: the next state read pays each owed reward once
+    a.grants.grant.mockReset();
+    a.grants.grant.mockResolvedValue({
+      created: true,
+      item: { status: 'granted' },
+    } as never);
+    await a.service.getView(USER);
+    expect(a.grants.grant).toHaveBeenCalledTimes(owed);
+    expect(a.row('BP1').payoutPending).toBe(false);
+    expect(a.row('BP1').claimedPremium).toHaveLength(27);
+    await a.service.getView(USER);
+    // a retry with the same key charges nothing and pays nothing twice
+    await a.service.buyPremiumPlus(USER, 'BP1', 'key-00000202');
+    expect(a.purchase.spend).toHaveBeenCalledTimes(1);
+    expect(a.grants.grant).toHaveBeenCalledTimes(owed);
+    expect(
+      (a.grants.grant.mock.calls as unknown as [{ rc: unknown }][]).every(
+        ([g]) => g.rc === null,
+      ),
+    ).toBe(true);
+
+    // the sweep finishes it without a read
+    const b = setup({ rg: 1450 });
+    Object.assign(b.row('BP1'), { bpxp: 1750 });
+    b.grants.grant.mockRejectedValue(new Error('reward-grant down'));
+    await b.service.buyPremiumPlus(USER, 'BP1', 'key-00000203');
+    b.grants.grant.mockReset();
+    b.grants.grant.mockResolvedValue({
+      created: true,
+      item: { status: 'granted' },
+    } as never);
+    expect(await b.service.sweepPayouts()).toBe(owed);
+    expect(b.row('BP1').payoutPending).toBe(false);
+    expect(await b.service.sweepPayouts()).toBe(0);
+    expect(b.grants.grant).toHaveBeenCalledTimes(owed);
+
+    // and the retry alone finishes it too
+    const c = setup({ rg: 1450 });
+    Object.assign(c.row('BP1'), { bpxp: 1750 });
+    c.grants.grant.mockRejectedValue(new Error('reward-grant down'));
+    await c.service.buyPremiumPlus(USER, 'BP1', 'key-00000204');
+    c.grants.grant.mockReset();
+    c.grants.grant.mockResolvedValue({
+      created: true,
+      item: { status: 'granted' },
+    } as never);
+    await c.service.buyPremiumPlus(USER, 'BP1', 'key-00000204');
+    expect(c.purchase.spend).toHaveBeenCalledTimes(1);
+    expect(c.grants.grant).toHaveBeenCalledTimes(owed);
+    expect(c.row('BP1').payoutPending).toBe(false);
+  });
+
+  it('Premium Plus refused: past tier 40, a guest, under 1,450 RG; tier 40 lands on 50 (complete)', async () => {
+    const late = setup({ rg: 5000 });
+    Object.assign(late.row('BP1'), { bpxp: 4100 });
+    expect(
+      (await late.service.getView(USER)).active?.prices.premium_plus,
+    ).toBeNull();
+    await expect(
+      late.service.buyPremiumPlus(USER, 'BP1', 'key-00000103'),
+    ).rejects.toMatchObject({ response: { code: 'premium_plus_unavailable' } });
+    expect(late.purchase.spend).not.toHaveBeenCalled();
+
+    const guest = setup({ rg: 5000, guest: true });
+    await expect(
+      guest.service.buyPremiumPlus(USER, 'BP1', 'key-00000104'),
+    ).rejects.toMatchObject({ response: { code: 'guest_must_link' } });
+    const poor = setup({ rg: 1449 });
+    await expect(
+      poor.service.buyPremiumPlus(USER, 'BP1', 'key-00000105'),
+    ).rejects.toMatchObject({ response: { code: 'insufficient_rg' } });
+
+    const t40 = setup({ rg: 1450 });
+    Object.assign(t40.row('BP1'), { bpxp: 3500, tiersBought: 5 });
+    await t40.service.buyPremiumPlus(USER, 'BP1', 'key-00000106');
+    expect(t40.row('BP1').tiersBought).toBe(15);
+    const actions = t40.analytics.emit.mock.calls.map(
+      ([e]: [{ params: { action: string; tier: number } }]) => [
+        e.params.action,
+        e.params.tier,
+      ],
+    );
+    expect(actions).toEqual([
+      ['premium_buy', 50],
+      ['complete', 50],
+    ]);
+  });
+
+  it('Premium Plus in grace week at the same price (Rules #12)', async () => {
+    const { service, purchase, analytics } = setup({ at: BP1_GRACE, rg: 1450 });
+    const view = await service.getView(USER);
+    expect(view.grace?.prices.premium_plus?.rg).toBe(1450);
+    await service.buyPremiumPlus(USER, 'BP1', 'key-00000107');
+    expect(purchase.spend).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: 'premium_plus', rg: 1450 }),
+      expect.any(Function),
+    );
+    expect(analytics.emit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        params: expect.objectContaining({
+          action: 'grace_buy',
+          pack: 'plus10_1450',
+        }),
+      }),
+    );
   });
 
   it('catch-up: price from config at the current tier; never from the client', async () => {
@@ -500,12 +758,15 @@ describe('BattlePassService', () => {
   });
 
   it('Lobby state from the server (Battle Pass Rule 25): active, next, none (+ grace week)', async () => {
-    const at = async (iso: string) => (await setup({ at: new Date(iso) }).service.getView(USER)).lobby;
+    const at = async (iso: string) =>
+      (await setup({ at: new Date(iso) }).service.getView(USER)).lobby;
     await expect(at('2027-01-12T09:00:00Z')).resolves.toBe('active'); // BP1 live
     await expect(at('2026-11-17T09:00:00Z')).resolves.toBe('next'); // before S1 (Dec): next pass scheduled
     await expect(at('2027-03-03T09:00:00Z')).resolves.toBe('grace'); // BP2 ended, its grace week, no pass live
     await expect(at('2027-04-15T09:00:00Z')).resolves.toBe('none'); // nothing live or scheduled
-    const none = await setup({ at: new Date('2027-04-15T09:00:00Z') }).service.getView(USER);
+    const none = await setup({
+      at: new Date('2027-04-15T09:00:00Z'),
+    }).service.getView(USER);
     expect([none.active, none.grace, none.next]).toEqual([null, null, null]);
   });
 

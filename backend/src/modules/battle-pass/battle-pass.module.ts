@@ -15,6 +15,7 @@ import {
 import { BattlePassStateRepository } from './repositories/battle-pass-state.repository';
 import { BattlePassService } from './battle-pass.service';
 import { BattlePassController } from './battle-pass.controller';
+import { BattlePassPayoutSweepJob } from './battle-pass-payout-sweep.job';
 import {
   BATTLE_PASS_PURCHASE,
   PendingM17Purchase,
@@ -41,6 +42,7 @@ import {
   providers: [
     BattlePassStateRepository,
     BattlePassService,
+    BattlePassPayoutSweepJob,
     { provide: BATTLE_PASS_PURCHASE, useClass: PendingM17Purchase },
   ],
   exports: [BattlePassService],

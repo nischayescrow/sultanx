@@ -13,6 +13,8 @@ import {
   monthStart,
   passPhase,
   passWindow,
+  premiumPlusOffer,
+  purchasePayout,
   resolvePasses,
   tierReached,
 } from './battle-pass.rules';
@@ -20,6 +22,42 @@ import {
 const cfg = BATTLE_PASSES_DEFAULTS;
 const pass = (id: string) => cfg.passes.find((p) => p.id === id)!;
 const prices = pass('BP1').prices;
+
+describe('purchasePayout (Maulik §31)', () => {
+  const bp1 = BATTLE_PASSES_DEFAULTS.passes.find((p) => p.id === 'BP1')!;
+  it('Premium: premium 1..payTo; Plus: + free of the added tiers; catch-up and old rows pay nothing', () => {
+    const prem = purchasePayout(
+      bp1,
+      [{ kind: 'premium', payFrom: 17, payTo: 17 }],
+      [],
+      [],
+    );
+    expect(
+      prem.filter((d) => d.track === 'premium').map((d) => d.tier),
+    ).toEqual(Array.from({ length: 17 }, (_, i) => i + 1));
+    expect(prem.filter((d) => d.track === 'free')).toEqual([]);
+    const plus = purchasePayout(
+      bp1,
+      [{ kind: 'premium_plus', payFrom: 17, payTo: 27 }],
+      [3],
+      [1, 2],
+    );
+    expect(plus.filter((d) => d.track === 'premium')).toHaveLength(25);
+    expect(plus.filter((d) => d.track === 'free').map((d) => d.tier)).toEqual(
+      bp1.tiers
+        .filter((t) => t.free && t.tier > 17 && t.tier <= 27)
+        .map((t) => t.tier),
+    );
+    expect(
+      purchasePayout(
+        bp1,
+        [{ kind: 'catch_up' }, { kind: 'premium', payTo: null }],
+        [],
+        [],
+      ),
+    ).toEqual([]);
+  });
+});
 
 describe('battle_passes seed (Battle Pass S1)', () => {
   it('has S1 (Dec 2026), BP1 (Jan 2027), BP2 (Feb 2027) with 50 tiers x 100 BPXP and a 7-day grace', () => {
@@ -45,7 +83,7 @@ describe('battle_passes seed (Battle Pass S1)', () => {
     expect(pass('BP1').tiers[25].free).toBe('RNC-001');
   });
 
-  it('prices: Premium 1,200 RG; catch-up 60 / 275 / 500, rest 50 per tier capped at 2,500 (Rules #5, #8)', () => {
+  it('prices: Premium 1,200 RG; Plus 1,450 RG / 10 tiers; catch-up 60 / 275 / 500, rest 50 per tier capped at 2,500 (Rules #5, #5a, #8)', () => {
     for (const p of cfg.passes) {
       expect(p.prices).toEqual({
         premium_rg: 1200,
@@ -56,6 +94,7 @@ describe('battle_passes seed (Battle Pass S1)', () => {
           per_tier_rg: 50,
           cap_rg: 2500,
         },
+        premium_plus: { rg: 1450, tiers: 10 },
       });
     }
   });
@@ -178,6 +217,49 @@ describe('tiers and catch-up (Rules #3, #8, #9)', () => {
   it('packs larger than the tiers left are not offered; none at tier 50', () => {
     expect(catchUpOptions(46, prices).map((o) => o.id)).toEqual(['1', 'rest']);
     expect(catchUpOptions(50, prices)).toEqual([]);
+  });
+});
+
+describe('Premium Plus (Rules #5a, #5b; Ashish 2026-11-19)', () => {
+  it('1,450 RG = Premium + 10 tiers; bought separately 1,200 + 500 = 1,700, save 250', () => {
+    expect(prices.premium_plus).toEqual({ rg: 1450, tiers: 10 });
+    expect(premiumPlusOffer(12, false, prices)).toEqual({
+      rg: 1450,
+      tiers: 10,
+      separate_rg: 1700,
+      save_rg: 250,
+    });
+  });
+
+  it('offered at tier 0–40 while Premium is not owned; never past 40 or with Premium', () => {
+    expect(premiumPlusOffer(0, false, prices)).not.toBeNull();
+    expect(premiumPlusOffer(40, false, prices)).not.toBeNull();
+    expect(premiumPlusOffer(41, false, prices)).toBeNull();
+    expect(premiumPlusOffer(12, true, prices)).toBeNull();
+  });
+
+  it('price and tier count are live-ops config (the tier limit follows the count)', () => {
+    const p = { ...prices, premium_plus: { rg: 1300, tiers: 5 } };
+    expect(premiumPlusOffer(45, false, p)).toEqual({
+      rg: 1300,
+      tiers: 5,
+      separate_rg: 1475,
+      save_rg: 175,
+    });
+    expect(premiumPlusOffer(46, false, p)).toBeNull();
+  });
+
+  it('a stored pass without premium_plus reads the GDD default', () => {
+    const raw = structuredClone(cfg) as unknown as {
+      passes: { prices: Record<string, unknown> }[];
+    };
+    delete raw.passes[0].prices.premium_plus;
+    expect(battlePassesSchema.parse(raw).passes[0].prices.premium_plus).toEqual(
+      {
+        rg: 1450,
+        tiers: 10,
+      },
+    );
   });
 });
 

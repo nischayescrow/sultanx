@@ -141,6 +141,46 @@ export function catchUpOptions(
   return out;
 }
 
+/** RG for `n` catch-up tiers bought on their own (Rules #8): the 1 / 5 / 10 packs, else per tier with the cap. */
+export function catchUpPrice(n: number, prices: BattlePassPrices): number {
+  const c = prices.catch_up;
+  if (n === 1) return c.one_rg;
+  if (n === 5) return c.five_rg;
+  if (n === 10) return c.ten_rg;
+  return Math.min(c.cap_rg, n * c.per_tier_rg);
+}
+
+export type PremiumPlusOffer = {
+  rg: number;
+  tiers: number;
+  /** Premium + the same tiers bought separately (struck price: 1,200 + 500 = 1,700). */
+  separate_rg: number;
+  /** "Save 250 RG". */
+  save_rg: number;
+};
+
+/**
+ * Premium Plus (Rules #5a, #5b; PRG-08): Premium + `tiers` tiers at once,
+ * offered beside Premium only while Premium is not owned and every bonus
+ * tier fits (tier ≤ 50 − tiers, i.e. ≤ 40). Fixed price, never discounted;
+ * the same in grace week (#12, #13). Null when not offered.
+ */
+export function premiumPlusOffer(
+  tier: number,
+  premium: boolean,
+  prices: BattlePassPrices,
+): PremiumPlusOffer | null {
+  const plus = prices.premium_plus;
+  if (premium || tier > BP_TIERS - plus.tiers) return null;
+  const separate = prices.premium_rg + catchUpPrice(plus.tiers, prices);
+  return {
+    rg: plus.rg,
+    tiers: plus.tiers,
+    separate_rg: separate,
+    save_rg: Math.max(0, separate - plus.rg),
+  };
+}
+
 /** Tiers reached that have a reward on the track and are not claimed yet. */
 export function claimableTiers(
   pass: BattlePassDef,
@@ -159,6 +199,50 @@ export function claimableTiers(
         (track === 'premium' ? Boolean(t.premium) : Boolean(t.free)),
     )
     .map((t) => t.tier);
+}
+
+/**
+ * Rewards a purchase pays at once (Maulik hand-off §31; BP Rules #5, #5a):
+ * Premium / Premium Plus pay every premium reward up to the tier reached after
+ * the purchase (`payTo`), and Premium Plus also the free rewards of the tiers
+ * it adds (`payFrom` < tier ≤ `payTo`). Tiers reached later in play keep the
+ * normal claim flow. Already-claimed tiers are left out, so the list is what
+ * is still owed; paying it twice is harmless (exactly-once claim keys).
+ */
+export function purchasePayout(
+  pass: BattlePassDef,
+  purchases: readonly {
+    kind: string;
+    payFrom?: number | null;
+    payTo?: number | null;
+  }[],
+  claimedFree: readonly number[],
+  claimedPremium: readonly number[],
+): { track: PassTrack; tier: number }[] {
+  let premiumTo = 0;
+  const free = new Set<number>();
+  for (const p of purchases) {
+    if (p.kind === 'catch_up' || p.payTo == null) continue;
+    const to = Math.min(BP_TIERS, p.payTo);
+    premiumTo = Math.max(premiumTo, to);
+    if (p.kind === 'premium_plus') {
+      for (let t = Math.max(0, p.payFrom ?? to) + 1; t <= to; t++) free.add(t);
+    }
+  }
+  const doneFree = new Set(claimedFree);
+  const donePremium = new Set(claimedPremium);
+  const out: { track: PassTrack; tier: number }[] = [];
+  for (const t of pass.tiers) {
+    if (t.free && free.has(t.tier) && !doneFree.has(t.tier)) {
+      out.push({ track: 'free', tier: t.tier });
+    }
+  }
+  for (const t of pass.tiers) {
+    if (t.premium && t.tier <= premiumTo && !donePremium.has(t.tier)) {
+      out.push({ track: 'premium', tier: t.tier });
+    }
+  }
+  return out;
 }
 
 /** Rename Card stacks (Categories #20); every other pass item is owned once. */

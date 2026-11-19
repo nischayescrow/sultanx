@@ -2,7 +2,8 @@ import { Injectable, ServiceUnavailableException } from '@nestjs/common';
 import type { ClientSession } from 'mongoose';
 
 /**
- * Battle Pass Premium (1,200 RG) and tier catch-up (60 / 275 / 500 RG,
+ * Battle Pass Premium (1,200 RG), Premium Plus (1,450 RG = Premium + 10
+ * tiers, Rules #5a) and tier catch-up (60 / 275 / 500 RG,
  * rest 50 per tier capped at 2,500) are RG spends (Battle Pass S1 Rules
  * #5, #8; Currency System). They go through PC-1's M17 purchase pipeline:
  * RG ledger debit, idempotency key and the grant in one transaction.
@@ -18,12 +19,12 @@ export const BATTLE_PASS_PURCHASE = Symbol('BATTLE_PASS_PURCHASE');
 export type BattlePassSpendRequest = {
   userId: string;
   passId: string;
-  kind: 'premium' | 'catch_up';
-  /** Catch-up tiers (0 for Premium). */
+  kind: 'premium' | 'premium_plus' | 'catch_up';
+  /** Catch-up / Premium Plus tiers (0 for Premium). */
   tiers: number;
   /** RG price from the pass config (server-side; never from the client). */
   rg: number;
-  /** Store SKU for the receipt / ledger, e.g. `bp:BP1:premium`, `bp:BP1:catch_up:5`. */
+  /** Store SKU for the receipt / ledger, e.g. `bp:BP1:premium`, `bp:BP1:premium_plus`, `bp:BP1:catch_up:5`. */
   sku: string;
   /** Client idempotency key: a retry with the same key is one purchase. */
   idempotencyKey: string;

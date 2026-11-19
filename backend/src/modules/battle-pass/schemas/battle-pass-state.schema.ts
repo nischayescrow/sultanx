@@ -4,13 +4,19 @@ import { HydratedDocument, SchemaTypes, Types } from 'mongoose';
 /** How a Premium unlock or catch-up was paid: the M17 RG pipeline, or the dev-only grant (tests). */
 export type BattlePassPaidVia = 'm17' | 'dev_grant';
 
+export type BattlePassPurchaseKind = 'premium' | 'premium_plus' | 'catch_up';
+
 @Schema({ _id: false })
 export class BattlePassPurchase {
-  /** `premium` or `catch_up`. */
-  @Prop({ type: String, enum: ['premium', 'catch_up'], required: true })
-  kind: 'premium' | 'catch_up';
+  /** `premium`, `premium_plus` (Premium + tiers, Rules #5a) or `catch_up`. */
+  @Prop({
+    type: String,
+    enum: ['premium', 'premium_plus', 'catch_up'],
+    required: true,
+  })
+  kind: BattlePassPurchaseKind;
 
-  /** Catch-up: tiers bought (0 for Premium). */
+  /** Catch-up / Premium Plus: tiers bought (0 for Premium). */
   @Prop({ type: Number, default: 0 })
   tiers: number;
 
@@ -24,6 +30,17 @@ export class BattlePassPurchase {
   /** Client idempotency key of the purchase. */
   @Prop({ type: String, required: true })
   key: string;
+
+  /**
+   * Premium / Premium Plus: the tier before the purchase and the tier reached
+   * with it; the rewards in between are paid at once (`purchasePayout`).
+   * Null on catch-up and on rows recorded before 2026-11-19.
+   */
+  @Prop({ type: Number, default: null })
+  payFrom?: number | null;
+
+  @Prop({ type: Number, default: null })
+  payTo?: number | null;
 
   /** M17 order / ledger id when paid through M17. */
   @Prop({ type: String, default: null })
@@ -75,6 +92,13 @@ export class BattlePassState {
   @Prop({ type: [BattlePassPurchaseSchema], default: [] })
   purchases: BattlePassPurchase[];
 
+  /**
+   * Set in the purchase transaction, cleared once every reward the purchase
+   * pays is granted; the state read and the payout sweep finish it (§31).
+   */
+  @Prop({ type: Boolean, default: false })
+  payoutPending: boolean;
+
   createdAt?: Date;
   updatedAt?: Date;
 }
@@ -84,3 +108,7 @@ export const BattlePassStateSchema =
   SchemaFactory.createForClass(BattlePassState);
 BattlePassStateSchema.index({ userId: 1, passId: 1 }, { unique: true });
 BattlePassStateSchema.index({ passId: 1 });
+BattlePassStateSchema.index(
+  { payoutPending: 1, updatedAt: 1 },
+  { partialFilterExpression: { payoutPending: true } },
+);

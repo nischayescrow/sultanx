@@ -45,6 +45,22 @@ const priceDef = z.strictObject({
     per_tier_rg: z.number().int().min(1).max(100_000),
     cap_rg: z.number().int().min(1).max(1_000_000),
   }),
+  /**
+   * Premium Plus (Rules #5a, #5b, #23): Premium + `tiers` tiers at once for
+   * `rg` (1,450 RG = Premium + 10 tiers; bought separately 1,700). Offered
+   * while Premium is not owned and the tier is at most 50 − `tiers`. Fixed
+   * price, never discounted (Discount Engine #5). Live-ops config.
+   */
+  premium_plus: z
+    .strictObject({
+      rg: z.number().int().min(1).max(100_000),
+      tiers: z
+        .number()
+        .int()
+        .min(1)
+        .max(BP_TIERS - 1),
+    })
+    .default({ rg: 1450, tiers: 10 }),
 });
 
 const chapterDef = z.strictObject({
