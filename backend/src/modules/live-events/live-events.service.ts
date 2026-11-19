@@ -56,6 +56,7 @@ import {
 } from './repositories/live-event-state.repository';
 import {
   LIVE_EVENT_PURCHASE,
+  eventSetSku,
   liveEventsDevGrantEnabled,
   type LiveEventPurchasePort,
 } from './live-events-purchase.port';
@@ -157,7 +158,16 @@ export class LiveEventsService {
 
   /** Enabled, not ended, inside one season (Live Events #1); crossing events are logged once. */
   async scheduled(at: Date): Promise<LiveEventDef[]> {
-    const [cfg, seasons] = await Promise.all([this.events(), this.seasons()]);
+    const [raw, seasons, bundles] = await Promise.all([
+      this.events(),
+      this.seasons(),
+      this.bundlesOn(),
+    ]);
+    // Both switches on, or no Event Set (`store_offer`) event is offered (§34 #3).
+    const cfg = {
+      ...raw,
+      event_sets_enabled: raw.event_sets_enabled && bundles,
+    };
     const list = scheduledEvents(cfg, at, seasons);
     for (const e of cfg.events) {
       if (e.enabled && !list.includes(e) && eventPhase(e, at) !== 'ended') {
@@ -296,7 +306,10 @@ export class LiveEventsService {
         completed: Boolean(p?.completedAt),
       };
     });
-    const set = e.set ? await this.setView(userId, e, state) : null;
+    const set =
+      e.set && (await this.setsOn())
+        ? await this.setView(userId, e, state)
+        : null;
     return {
       ...summary,
       server_now: at.toISOString(),
@@ -330,9 +343,12 @@ export class LiveEventsService {
       })),
       set.depth_pct,
     );
-    const [linked, rg] = await Promise.all([
+    const [linked, rg, bought] = await Promise.all([
       this.accountLinked(userId),
       this.rgBalance(userId),
+      state?.set
+        ? Promise.resolve(true)
+        : this.purchase.ordered(userId, eventSetSku(e.id, set.bundle_id)),
     ]);
     return {
       bundle_id: set.bundle_id,
@@ -342,7 +358,9 @@ export class LiveEventsService {
         list_rg: i.item!.priceRg!,
       })),
       price,
-      bought: Boolean(state?.set),
+      bought,
+      // §34 #1: until Build_Plan §6 #16 prices a partly owned set, it shows disabled.
+      partly_owned: owned.size > 0 && !price.hidden,
       account_linked: linked,
       rg_balance: rg,
     };
@@ -589,21 +607,26 @@ export class LiveEventsService {
   // ---------------------------------------------------------------------------
 
   async buySet(userId: string, eventId: string, idempotencyKey: string) {
+    // A retry of a buy that went through answers with the same success (no 2nd charge).
+    if ((await this.repo.find(userId, eventId))?.set?.key === idempotencyKey) {
+      return this.detail(userId, eventId);
+    }
     const at = this.now();
-    const { e, price, missing } = await this.setForSale(userId, eventId, at);
+    const { e, price, was, missing } = await this.setForSale(
+      userId,
+      eventId,
+      at,
+    );
     if (!(await this.accountLinked(userId))) {
       throw new ForbiddenException({
         code: 'guest_must_link',
         message: 'Link your account to buy',
       });
     }
-    if ((await this.rgBalance(userId)) < price) {
-      throw new BadRequestException({
-        code: 'insufficient_rg',
-        message: `Needs ${price} RG`,
-      });
-    }
+    // RG balance: M17 `spend` is the authority (§34 #4); `rg_balance` is display only.
     const set = e.set!;
+    // `applySet` updates the Captain's event row, so it must exist first.
+    await this.repo.ensure(userId, eventId);
     const res = await this.purchase.spend(
       {
         userId,
@@ -611,11 +634,13 @@ export class LiveEventsService {
         bundleId: set.bundle_id,
         items: missing,
         rg: price,
-        sku: `set:${set.bundle_id}:${eventId}`,
+        listRg: was,
+        at,
+        sku: eventSetSku(eventId, set.bundle_id),
         idempotencyKey,
       },
       async (session) => {
-        await this.repo.applySet(
+        const first = await this.repo.applySet(
           userId,
           eventId,
           {
@@ -629,9 +654,17 @@ export class LiveEventsService {
           },
           session,
         );
+        // A parallel buy with another key won: roll this one back (no charge).
+        if (!first) throw this.setOwned();
       },
     );
-    this.emit(userId, 'set_buy', e, { rg_spent: price, order_id: res.orderId });
+    await this.repo.setOrderId(userId, eventId, idempotencyKey, res.orderId);
+    if (res.created) {
+      this.emit(userId, 'set_buy', e, {
+        rg_spent: price,
+        order_id: res.orderId,
+      });
+    }
     return this.detail(userId, eventId);
   }
 
@@ -675,6 +708,13 @@ export class LiveEventsService {
 
   private async setForSale(userId: string, eventId: string, at: Date) {
     const e = await this.find(eventId, at);
+    if (e.set && !(await this.setsOn())) {
+      // Discount Engine #5 / DSC-004: Bundles paused (M17's code + status for the same refusal).
+      throw new ForbiddenException({
+        code: 'BUNDLES_PAUSED',
+        message: 'Event Sets are paused',
+      });
+    }
     const state = await this.repo.find(userId, eventId);
     const view = e.set ? await this.setView(userId, e, state) : null;
     if (!view || eventPhase(e, at) !== 'live') {
@@ -685,16 +725,51 @@ export class LiveEventsService {
     }
     if (view.bought || view.price.hidden) {
       // Discount Engine #19: hidden when everything (or all but one) is owned.
+      throw this.setOwned();
+    }
+    if (view.partly_owned) {
+      // §34 #1: M17 grants abort on an owned item and the partly owned price
+      // is open (Build_Plan §6 #16), so it is not sold until that is decided.
+      this.logger.warn(
+        `LIVE_EVENT_SET_PARTLY_OWNED event=${eventId} user=${userId}`,
+      );
       throw new ConflictException({
-        code: 'set_unavailable',
-        message: 'You already own this set',
+        code: 'set_partly_owned',
+        message: 'You own part of this set',
       });
     }
     return {
       e,
       price: view.price.price_rg,
+      was: view.price.was_rg,
       missing: view.items.filter((i) => !i.owned).map((i) => i.code),
     };
+  }
+
+  private setOwned() {
+    return new ConflictException({
+      code: 'set_unavailable',
+      message: 'You already own this set',
+    });
+  }
+
+  /**
+   * Bundles switch (Discount Engine #5, DSC-004: paused at launch): Event Sets
+   * show and sell only while M17's `store.bundles_enabled` (Maulik §34 #3) and
+   * M24's `live_events.event_sets_enabled` are both on (open question: one
+   * switch or both).
+   */
+  private async setsOn(): Promise<boolean> {
+    const [events, bundles] = await Promise.all([
+      this.events(),
+      this.bundlesOn(),
+    ]);
+    return events.event_sets_enabled && bundles;
+  }
+
+  /** M17 `store.bundles_enabled` (the same read as the store pipeline's refusal). */
+  async bundlesOn(): Promise<boolean> {
+    return (await this.config.get('store')).bundles_enabled === true;
   }
 
   // ---------------------------------------------------------------------------
