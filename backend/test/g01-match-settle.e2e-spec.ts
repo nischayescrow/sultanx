@@ -37,6 +37,8 @@ import {
   type DriveSegment,
 } from './utils/telemetry-fixture.builder';
 import { ClockService } from '../src/modules/clock/clock.service';
+import { RemoteConfigService } from '../src/modules/config/config.service';
+import { RANK_NAMES } from '../src/modules/config/keys/rank.schema';
 import { ScoringService } from '../src/modules/scoring/scoring.service';
 import { MatchSettleService } from '../src/modules/match-settle/match-settle.service';
 import type { Samples } from '../src/modules/scoring/scoring.types';
@@ -741,6 +743,26 @@ describe('G01 match core (e2e)', () => {
   }, 300_000);
 
   it('bot fill: a leased bot account (normal-looking, human rank), server trace score, no bot progression', async () => {
+    // BF8 (Game Modes #40): the bot drives the rank band of the bot_skill
+    // config its match pinned; here a fast band (158 km/h × 85°), so the
+    // trace, the HUD and the settle all show far more than the defaults give
+    const config = h.app.get(RemoteConfigService);
+    const resolve = config.resolve.bind(config);
+    const fast = {
+      kmh: [158, 158] as [number, number],
+      deg: [85, 85] as [number, number],
+      drift_s: [120, 120] as [number, number],
+      gap_s: [1, 1] as [number, number],
+    };
+    const skillSpy = jest
+      .spyOn(config, 'resolve')
+      .mockImplementation(async (snap: string, key: any) =>
+        key === 'bot_skill'
+          ? (Object.fromEntries(
+              RANK_NAMES.map((r) => [r, fast]),
+            ) as never)
+          : resolve(snap, key),
+      );
     const P = await h.auth('g01-p');
     at(5 * 3_600 * SEC);
     await openSession(P);
@@ -760,6 +782,12 @@ describe('G01 match core (e2e)', () => {
     expect(bot.rank.rank).toBe(
       live.body.data.roster.find((r: any) => !r.ai).rank.rank,
     );
+    // BF8 (Number Plate #30): a shop-style plate picked at the lease
+    expect(bot.plate.code).toMatch(/^[A-Z]$/);
+    expect(bot.plate.number).toMatch(/^[1-9]\d{4}$/);
+    expect(['UAE', 'KSA', 'KWT', 'QAT', 'BHR', 'OMN']).toContain(
+      bot.plate.country,
+    );
 
     const trace = await request(h.server)
       .get(`/matches/${t.claims.match_id}/bot-trace`)
@@ -767,6 +795,7 @@ describe('G01 match core (e2e)', () => {
       .set('x-match-ticket', t.ticket);
     expect(trace.status).toBe(200);
     expect(trace.body.data[0].points_per_s).toHaveLength(120);
+    expect(trace.body.data[0].points_per_s[119]).toBeGreaterThan(10_000);
 
     at(5 * 3_600 * SEC + 152 * SEC);
     const sp = drive(DD_A);
@@ -795,6 +824,8 @@ describe('G01 match core (e2e)', () => {
         .collection('wallet_transactions')
         .countDocuments({ userId: botAccount!.userId }),
     ).toBe(0);
+    expect(skillSpy).toHaveBeenCalledWith(expect.any(String), 'bot_skill');
+    skillSpy.mockRestore();
   }, 300_000);
 
   it('Elimination examples with server cuts: A 1st 83 EXP → 26 RC, B 3rd 16 EXP → 13 RC, C 5th 5 EXP → 11 RC', async () => {

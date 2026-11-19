@@ -125,7 +125,7 @@ describe('GET /config/client', () => {
         message: null,
         warning_s: 300,
       },
-      club: { room_size: 8, challenge_s: 60, roam_s: 120 },
+      club: { room_size: 8, challenge_s: 60, roam_s: 120, room_min: 60 },
       car_grab: CAR_GRAB_DEFAULTS,
       prosperity: { index: 1, next: null },
       flags: {},

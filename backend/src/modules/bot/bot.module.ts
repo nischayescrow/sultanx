@@ -1,6 +1,7 @@
 import { forwardRef, Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { ClockModule } from '@/modules/clock/clock.module';
+import { RemoteConfigModule } from '@/modules/config/config.module';
 import { LeaderboardModule } from '@/modules/leaderboard/leaderboard.module';
 import { ScoringModule } from '@/modules/scoring/scoring.module';
 import { UserModule } from '@/modules/user/user.module';
@@ -15,6 +16,7 @@ import { BotAccount, BotAccountSchema } from './schemas/bot-account.schema';
       { name: BotAccount.name, schema: BotAccountSchema },
     ]),
     ClockModule,
+    RemoteConfigModule,
     ScoringModule,
     forwardRef(() => UserModule),
     forwardRef(() => LeaderboardModule),

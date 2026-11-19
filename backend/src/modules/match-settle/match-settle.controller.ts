@@ -67,15 +67,17 @@ export class MatchSettleController {
     const match = await this.matches.requireMatch(req.matchTicket.match_id);
     this.matches.requireParticipant(match, req.matchTicket);
     return {
-      data: (match.bots ?? []).map((b) => ({
-        slot: b.slot,
-        points_per_s: this.bots.tracePointsPerSecond(
-          b.seed,
-          b.profile,
-          match.durationS ?? 0,
-          match.config.scoring_v,
-        ),
-      })),
+      data: await Promise.all(
+        (match.bots ?? []).map(async (b) => ({
+          slot: b.slot,
+          points_per_s: this.bots.tracePointsPerSecond(
+            b.seed,
+            await this.bots.skillFor(match.config.snapshot_id, b.profile),
+            match.durationS ?? 0,
+            match.config.scoring_v,
+          ),
+        })),
+      ),
     };
   }
 

@@ -103,6 +103,8 @@ export class ClientConfigViewService {
         room_size: lobby.payload.club.room_size,
         challenge_s: lobby.payload.club.challenge_s,
         roam_s: lobby.payload.club.roam_s,
+        // Drift Club #69: Mode Select shows the admin room length
+        room_min: lobby.payload.club.room_min ?? 60,
       },
       car_grab: carGrab.payload,
       prosperity: {
