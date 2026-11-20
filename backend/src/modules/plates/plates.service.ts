@@ -7,6 +7,7 @@ import {
   Logger,
   NotFoundException,
 } from '@nestjs/common';
+import type Redis from 'ioredis';
 import { ClientSession, Types } from 'mongoose';
 import { RemoteConfigService } from '../config/config.service';
 import {
@@ -18,6 +19,9 @@ import {
   type PlatesConfig,
 } from '../config/keys/plates.schema';
 import { ClockService } from '../clock/clock.service';
+import { NotifTriggerService } from '../notif/notif-trigger.service';
+import { ServerAnalyticsService } from '../analytics/server-analytics.service';
+import { REDIS_CLIENT } from '../redis/redis.constant';
 import { PlayerInventoryService } from '../player-inventory/player-inventory.service';
 import { StorePurchaseService } from '../store/purchase/store-purchase.service';
 import { AssetType } from '../assetData/schemas/assetData.schema';
@@ -39,7 +43,9 @@ import {
   type DropRow,
   type PlateRow,
 } from './plates.repository';
+import { PlateReminderRepository } from './plate-reminder.repository';
 import type { DropPlate, PlateSource } from './schemas/plate.schema';
+import { PlateReminderTarget } from './schemas/plate-reminder.schema';
 
 export type PlateStatus =
   /** Direct buy, nobody owns it. */
@@ -79,7 +85,50 @@ export interface PlateOwnedView {
   acquiredAt: Date;
 }
 
+/** One line of the Drop Day ticker ("Faisal got A 007 · #34 · 12s ago"). */
+export interface DropBuyView {
+  /** The buyer's display name only (Captains never see ids of others). */
+  name: string;
+  key: string;
+  display: string;
+  edition: number | null;
+  copies: number | null;
+  at: Date;
+}
+
+/** GET /plates/drops/feed: the Drop Day ticker and the next drop (round 2). */
+export interface DropFeedView {
+  serverNow: Date;
+  /** The live drop's copies left (null when no drop is open). */
+  live: {
+    id: string;
+    endsAt: Date;
+    plates: {
+      key: string;
+      display: string;
+      copies: number;
+      sold: number;
+      left: number;
+    }[];
+  } | null;
+  /** The next drop to open, with the Captain's Remind me state. */
+  next: { id: string; startsAt: Date; endsAt: Date; reminded: boolean } | null;
+  /** The live drop's latest Edition buys, newest first. */
+  recent: DropBuyView[];
+  /** Captains with Drop Day open in the last minute; null when unknown or under 10 (#32). */
+  here: number | null;
+}
+
 const CODES = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
+
+/** Ticker lines returned per feed read. */
+const FEED_RECENT = 10;
+/** "players here now": Captains whose Drop Day polled the feed within this window. */
+const HERE_WINDOW_MS = 60_000;
+/** The count is hidden under this many Captains (Number Plate Economy #32). */
+const HERE_MIN_SHOWN = 10;
+/** Due reminders handled per sweep. */
+const REMINDER_SWEEP_LIMIT = 500;
 
 /**
  * M20 · Number plates (Number Plate Economy): the plate registry, class
@@ -103,6 +152,11 @@ export class PlatesService {
     private readonly purchase: StorePurchaseService,
     @Inject(forwardRef(() => PlayerInventoryService))
     private readonly inventory: PlayerInventoryService,
+    private readonly reminders: PlateReminderRepository,
+    @Inject(REDIS_CLIENT) private readonly redis: Redis,
+    @Inject(forwardRef(() => NotifTriggerService))
+    private readonly notif: NotifTriggerService,
+    private readonly analytics: ServerAnalyticsService,
   ) {}
 
   // -------------------------------------------------------------- config
@@ -502,17 +556,26 @@ export class PlatesService {
 
   // ------------------------------------------------------------- Drop Day
 
-  /** STO-23b: the open (or next) Plate Drop Day with each plate's ladder. */
+  /**
+   * STO-23b: the open (or next) Plate Drop Day with each plate's ladder;
+   * `reminded` is the Captain's Remind me on an upcoming drop.
+   */
   async drops(userId: string) {
     const now = this.clock.now();
     const rows = await this.repo.findCurrentDrops(now);
-    const mine = new Set(
-      (await this.repo.findByOwner(userId)).map((r) => r.key),
-    );
-    const tiers = await this.tiersConfig();
+    const [owned, reminded, tiers] = await Promise.all([
+      this.repo.findByOwner(userId),
+      this.reminders.remindedIds(
+        userId,
+        PlateReminderTarget.DROP,
+        rows.filter((d) => now < d.startsAt).map((d) => String(d._id)),
+      ),
+      this.tiersConfig(),
+    ]);
+    const mine = new Set(owned.map((r) => r.key));
     return {
       serverNow: now,
-      drops: rows.map((d) => this.dropView(d, now, mine, tiers)),
+      drops: rows.map((d) => this.dropView(d, now, mine, tiers, reminded)),
     };
   }
 
@@ -521,6 +584,7 @@ export class PlatesService {
     now: Date,
     mine: Set<string>,
     tiers: PlateTiersConfig,
+    reminded: Set<string>,
   ) {
     const open = d.startsAt <= now && now < d.endsAt;
     return {
@@ -528,6 +592,7 @@ export class PlatesService {
       startsAt: d.startsAt,
       endsAt: d.endsAt,
       state: open ? 'open' : now < d.startsAt ? 'upcoming' : 'closed',
+      reminded: reminded.has(String(d._id)),
       plates: [...d.plates]
         .sort((a, b) => a.featured - b.featured)
         .map((p) => {
@@ -559,6 +624,188 @@ export class PlatesService {
           };
         }),
     };
+  }
+
+  /**
+   * Drop Day ticker + next drop (Ashish Q14, round 2): the live drop's copies
+   * left, its latest Edition buys (Username only; the client shows "A Captain"
+   * when there is none, #33) and the "players here now" count (null under 10,
+   * #32), plus the next drop's open time and the Captain's Remind me (#34).
+   * Reading the feed counts the Captain as here (the client polls while
+   * Drop Day is on screen).
+   */
+  async feed(userId: string): Promise<DropFeedView> {
+    const now = this.clock.now();
+    const rows = await this.repo.findCurrentDrops(now);
+    const liveRow = rows.find((d) => d.startsAt <= now && now < d.endsAt);
+    const nextRow = rows.find((d) => now < d.startsAt) ?? null;
+    const [buys, reminded, here] = await Promise.all([
+      liveRow
+        ? this.repo.recentDropBuys(String(liveRow._id), FEED_RECENT)
+        : Promise.resolve([]),
+      nextRow
+        ? this.reminders.remindedIds(userId, PlateReminderTarget.DROP, [
+            String(nextRow._id),
+          ])
+        : Promise.resolve(new Set<string>()),
+      liveRow ? this.markHere(String(liveRow._id), userId, now) : null,
+    ]);
+    const names = await this.repo.names(
+      buys
+        .map((b) => b.ownerId)
+        .filter((id): id is Types.ObjectId => id !== null),
+    );
+    const plateOf = new Map(
+      (liveRow?.plates ?? []).map((p) => [p.key, p] as const),
+    );
+    return {
+      serverNow: now,
+      live: liveRow
+        ? {
+            id: String(liveRow._id),
+            endsAt: liveRow.endsAt,
+            plates: [...liveRow.plates]
+              .sort((a, b) => a.featured - b.featured)
+              .map((p) => ({
+                key: p.key,
+                display: p.display,
+                copies: p.copies,
+                sold: p.sold,
+                left: p.copies - p.sold,
+              })),
+          }
+        : null,
+      next: nextRow
+        ? {
+            id: String(nextRow._id),
+            startsAt: nextRow.startsAt,
+            endsAt: nextRow.endsAt,
+            reminded: reminded.has(String(nextRow._id)),
+          }
+        : null,
+      recent: buys.map((b) => ({
+        name: names.get(String(b.ownerId)) ?? '',
+        key: b.key,
+        display: plateOf.get(b.key)?.display ?? b.display.split(' · ')[0],
+        edition: b.edition,
+        copies: b.copies,
+        at: b.acquiredAt,
+      })),
+      here: here !== null && here >= HERE_MIN_SHOWN ? here : null,
+    };
+  }
+
+  /**
+   * "players here now" (Number Plate Economy #32): distinct Captains who read
+   * the live drop's feed in the last minute. A Redis sorted set per drop; a
+   * Redis failure gives null (the client hides the count).
+   */
+  private async markHere(
+    dropId: string,
+    userId: string,
+    now: Date,
+  ): Promise<number | null> {
+    const key = `plates:drop:here:${dropId}`;
+    const t = now.getTime();
+    try {
+      const res = await this.redis
+        .multi()
+        .zadd(key, t, userId)
+        .zremrangebyscore(key, '-inf', t - HERE_WINDOW_MS)
+        .zcard(key)
+        .pexpire(key, HERE_WINDOW_MS * 2)
+        .exec();
+      const card = res?.[2];
+      if (!card || card[0]) return null;
+      return Number(card[1]);
+    } catch (error) {
+      this.logger.warn(`drop here count unavailable: ${String(error)}`);
+      return null;
+    }
+  }
+
+  /** Remind me on an upcoming Drop Day (STO-23b, Ashish Q15); idempotent. */
+  async setDropReminder(
+    userId: string,
+    dropId: string,
+  ): Promise<{ reminded: boolean; opensAt: Date }> {
+    const drop = await this.repo.findDrop(dropId);
+    if (!drop || drop.cancelled) throw new NotFoundException('DROP_NOT_FOUND');
+    if (this.clock.now() >= drop.startsAt) {
+      throw new BadRequestException({
+        code: 'NOT_UPCOMING',
+        message: 'Only an upcoming drop takes a reminder',
+      });
+    }
+    const created = await this.reminders.set(
+      userId,
+      PlateReminderTarget.DROP,
+      dropId,
+      drop.startsAt,
+    );
+    if (created) this.reminderEvent(userId, dropId, 'set');
+    return { reminded: true, opensAt: drop.startsAt };
+  }
+
+  /** Clears the Captain's Remind me on a drop; idempotent. */
+  async clearDropReminder(
+    userId: string,
+    dropId: string,
+  ): Promise<{ reminded: boolean }> {
+    if (!Types.ObjectId.isValid(dropId)) {
+      throw new NotFoundException('DROP_NOT_FOUND');
+    }
+    if (await this.reminders.clear(userId, PlateReminderTarget.DROP, dropId))
+      this.reminderEvent(userId, dropId, 'clear');
+    return { reminded: false };
+  }
+
+  /** EV-031 `reminder_set` (Analytics), only when the state changed. */
+  private reminderEvent(
+    userId: string,
+    dropId: string,
+    action: 'set' | 'clear',
+  ): void {
+    this.analytics.emit({
+      name: 'reminder_set',
+      userId,
+      params: { target: 'dropday', target_id: dropId, action },
+    });
+  }
+
+  /**
+   * The Drop Day reminder sweep (every minute): each due reminder is claimed
+   * once (sentAt), then pushed while its drop is open. A cancelled or
+   * already-closed drop is claimed without a push; a drop that now starts
+   * later waits for its new start.
+   */
+  async sendDueDropReminders(now: Date = this.clock.now()): Promise<number> {
+    const due = await this.reminders.due(
+      PlateReminderTarget.DROP,
+      now,
+      REMINDER_SWEEP_LIMIT,
+    );
+    const drops = new Map<string, DropRow | null>();
+    let sent = 0;
+    for (const r of due) {
+      const id = String(r.targetId);
+      if (!drops.has(id)) drops.set(id, await this.repo.findDrop(id));
+      const drop = drops.get(id) ?? null;
+      if (drop && !drop.cancelled && now < drop.startsAt) {
+        await this.reminders.reschedule(r._id, drop.startsAt);
+        continue;
+      }
+      if (!(await this.reminders.claim(r._id, now))) continue;
+      if (!drop || drop.cancelled || now >= drop.endsAt) continue;
+      await this.notif.plateDropReminder({
+        userId: String(r.userId),
+        dropId: id,
+        plateCount: drop.plates.length,
+        endsAt: drop.endsAt,
+      });
+      sent++;
+    }
+    return sent;
   }
 
   /**
@@ -703,7 +950,7 @@ export class PlatesService {
     return row;
   }
 
-  /** Captain display names (first names) by user id. */
+  /** Captain Usernames (`users.firstName`) by user id. */
   displayNames(ids: Types.ObjectId[]): Promise<Map<string, string>> {
     return this.repo.names(ids);
   }
@@ -782,7 +1029,11 @@ export class PlatesService {
     return this.repo.exportRows(userId);
   }
 
-  purge(userId: string): Promise<number> {
-    return this.repo.retireOwner(userId);
+  async purge(userId: string): Promise<number> {
+    const [retired] = await Promise.all([
+      this.repo.retireOwner(userId),
+      this.reminders.purge(userId),
+    ]);
+    return retired;
   }
 }

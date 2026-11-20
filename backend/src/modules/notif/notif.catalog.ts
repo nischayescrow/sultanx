@@ -47,9 +47,11 @@ export interface NotifCatalogItem {
 }
 
 /**
- * Notifications › Catalog + Copy + Triggers (33 types; NT-009 removed,
- * NT-033/034 added). Generated from `docs/gdd_txt/Sultan_X_Notifications.txt`;
- * regenerate from the GDD rather than editing copy by hand.
+ * Notifications › Catalog + Copy + Triggers (35 types; NT-009 removed,
+ * NT-033/034 added; NT-035/036 added by hand from the drive GDD until the
+ * accepted `gdd_txt` has them). Generated from
+ * `docs/gdd_txt/Sultan_X_Notifications.txt`; regenerate from the GDD rather
+ * than editing copy by hand.
  * Flags from the Guardrails/Rules sheets: daily = NT-001/002/004;
  * cap-exempt = NT-005, NT-018 Won/Refund, NT-029, NT-030; expiring = season
  * (NT-008), rest (NT-011), rental (NT-015), auctions (NT-017/018), grace
@@ -1001,7 +1003,67 @@ export const NOTIF_CATALOG: readonly NotifCatalogItem[] = [
       },
     ],
   },
+  {
+    id: 'NT-035',
+    name: 'Drop Day reminder',
+    category: NotifCategory.SOCIAL,
+    channel: 'Push',
+    push: true,
+    inbox: false,
+    local: false,
+    inApp: false,
+    priority: 'P1',
+    deeplink: 'plates/dropday',
+    trigger: 'Event: Drop Day opens (scheduler)',
+    source: 'Backend',
+    variables: ['count'],
+    daily: false,
+    expiring: false,
+    capExempt: false,
+    variants: [
+      {
+        variant: 'A',
+        label: null,
+        title: 'Plate Drop Day is live',
+        body: '{count} numbered plates are on sale for 72 h.',
+        cta: 'View plates',
+        tone: 'Crisp, real-time',
+      },
+    ],
+  },
+  {
+    id: 'NT-036',
+    name: 'Crown auction reminder',
+    category: NotifCategory.SOCIAL,
+    channel: 'Push',
+    push: true,
+    inbox: false,
+    local: false,
+    inApp: false,
+    priority: 'P1',
+    deeplink: 'auction/{id}',
+    trigger: 'Event: auction opens (scheduler)',
+    source: 'Backend',
+    variables: ['plate_number', 'hours', 'start_rg'],
+    daily: false,
+    expiring: false,
+    capExempt: false,
+    variants: [
+      {
+        variant: 'A',
+        label: null,
+        title: '{plate_number} auction is open',
+        body: 'Bidding is open for {hours} h. Starting bid {start_rg} RG.',
+        cta: 'Bid now',
+        tone: 'Crisp, real-time',
+      },
+    ],
+  },
 ];
+
+/** "Remind me" pushes (Number Plate Economy #34): one push when the drop / auction opens. */
+export const PLATE_DROP_REMINDER_NT = 'NT-035';
+export const CROWN_AUCTION_REMINDER_NT = 'NT-036';
 
 const BY_ID = new Map(NOTIF_CATALOG.map((item) => [item.id, item]));
 

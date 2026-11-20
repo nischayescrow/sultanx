@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   HttpStatus,
@@ -35,8 +36,7 @@ export class PlateAuctionController {
   @Get('active')
   @HttpCode(HttpStatus.OK)
   findActive(@Req() req: FastifyRequest) {
-    this.uid(req);
-    return this.plateAuctionService.findActive();
+    return this.plateAuctionService.findActive(this.uid(req));
   }
 
   /** STO-26 My bids. */
@@ -88,10 +88,19 @@ export class PlateAuctionController {
     return this.plateAuctionService.markWinSeen(params.id, this.uid(req));
   }
 
-  /** STO-24 Remind me (upcoming auctions). */
+  /** STO-24 Remind me (upcoming auctions); one push when it opens. */
   @Post(':id/remind')
   @HttpCode(HttpStatus.OK)
   remind(@Req() req: FastifyRequest, @Param() params: PlateAuctionIdParamDto) {
     return this.plateAuctionService.remind(params.id, this.uid(req));
+  }
+
+  @Delete(':id/remind')
+  @HttpCode(HttpStatus.OK)
+  unremind(
+    @Req() req: FastifyRequest,
+    @Param() params: PlateAuctionIdParamDto,
+  ) {
+    return this.plateAuctionService.unremind(params.id, this.uid(req));
   }
 }

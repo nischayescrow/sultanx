@@ -85,6 +85,8 @@ PlateSchema.index(
 );
 PlateSchema.index({ ownerId: 1, orderKey: 1 });
 PlateSchema.index({ segment: 1, country: 1, acquiredAt: -1 });
+// Drop Day feed (round 2): the latest Edition buys of a drop.
+PlateSchema.index({ dropId: 1, acquiredAt: -1 });
 
 /** Admin segment placements (#21); absent = the default segment. */
 @Schema({ collection: 'plate_segments', timestamps: true })

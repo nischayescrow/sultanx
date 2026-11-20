@@ -13,6 +13,7 @@ import { VipStatusService } from '../player-inventory/vip-status.service';
 import { PlatesService } from '../plates/plates.service';
 import { SocketService } from '../socket/socket.service';
 import { NotifTriggerService } from '../notif/notif-trigger.service';
+import { PlateReminderRepository } from '../plates/plate-reminder.repository';
 import { PLATES_DEFAULTS } from '../config/keys/plates.schema';
 import {
   PlateAuctionCloseReason,
@@ -25,7 +26,7 @@ import {
 /**
  * M20 Crown auctions over in-memory repositories: Max bid escrow, the
  * closing price, refunds at close, VIP window, guest block, 2-digit lead
- * cap, anti-snipe, idempotent bids and close retries.
+ * cap, anti-snipe, idempotent bids and close retries; Remind me (round 2).
  */
 
 /* eslint-disable @typescript-eslint/no-explicit-any, @typescript-eslint/require-await */
@@ -126,7 +127,6 @@ function fakeRepos(clock: { now: () => Date }) {
       a.lastCloseError = msg;
       return { ...a };
     }),
-    addReminder: jest.fn(async () => true),
   };
   const bidRepo = {
     findByIdempotencyKey: jest.fn(
@@ -149,7 +149,15 @@ function fakeRepos(clock: { now: () => Date }) {
     }),
     markActive: jest.fn(async (id: string, v: Row) => {
       const b = bids.find((x) => String(x._id) === id)!;
-      Object.assign(b, v, { status: PlateBidStatus.ACTIVE });
+      const { auto, ...rest } = v as Row & {
+        auto?: { userId: string; price: number } | null;
+      };
+      Object.assign(b, rest, { status: PlateBidStatus.ACTIVE });
+      if (auto)
+        Object.assign(b, {
+          autoUserId: new Types.ObjectId(auto.userId),
+          autoPrice: auto.price,
+        });
       return { ...b };
     }),
     deletePending: jest.fn(async (id: string) => {
@@ -303,12 +311,75 @@ const code = (c: string) => ({
   response: expect.objectContaining({ code: c }),
 });
 
+/** In-memory `plate_reminders` with the repository's claim-once rules. */
+function fakeReminders() {
+  const rows: Row[] = [];
+  const mine = (u: string, t: string, id: string) => (r: Row) =>
+    String(r.userId) === u && r.target === t && String(r.targetId) === id;
+  return {
+    rows,
+    set: jest.fn(async (u: string, t: string, id: string, opensAt: Date) => {
+      const r = rows.find(mine(u, t, id));
+      if (r) {
+        Object.assign(r, { opensAt, sentAt: null });
+        return false;
+      }
+      rows.push({
+        _id: new Types.ObjectId(),
+        userId: new Types.ObjectId(u),
+        target: t,
+        targetId: new Types.ObjectId(id),
+        opensAt,
+        sentAt: null,
+      });
+      return true;
+    }),
+    clear: jest.fn(async (u: string, t: string, id: string) => {
+      const i = rows.findIndex((r) => mine(u, t, id)(r) && r.sentAt === null);
+      if (i >= 0) rows.splice(i, 1);
+      return i >= 0;
+    }),
+    remindedIds: jest.fn(
+      async (u: string, t: string, ids: string[]) =>
+        new Set(
+          rows
+            .filter(
+              (r) =>
+                String(r.userId) === u &&
+                r.target === t &&
+                r.sentAt === null &&
+                ids.includes(String(r.targetId)),
+            )
+            .map((r) => String(r.targetId)),
+        ),
+    ),
+    due: jest.fn(async (t: string, at: Date, limit: number) =>
+      rows
+        .filter((r) => r.target === t && r.sentAt === null && r.opensAt <= at)
+        .slice(0, limit)
+        .map((r) => ({ ...r })),
+    ),
+    reschedule: jest.fn(async (id: Types.ObjectId, opensAt: Date) => {
+      const r = rows.find((x) => x._id.equals(id) && x.sentAt === null);
+      if (r) r.opensAt = opensAt;
+    }),
+    claim: jest.fn(async (id: Types.ObjectId, at: Date) => {
+      const r = rows.find((x) => x._id.equals(id) && x.sentAt === null);
+      if (!r) return false;
+      r.sentAt = at;
+      return true;
+    }),
+    purge: jest.fn(),
+  };
+}
+
 describe('PlateAuctionService (M20 Crown auctions)', () => {
   let service: PlateAuctionService;
   let now: Date;
   let repos: ReturnType<typeof fakeRepos>;
   let wallet: ReturnType<typeof fakeWallet>;
   let vipActive: jest.Mock;
+  let reminders: ReturnType<typeof fakeReminders>;
   const plates = {
     platesConfig: jest.fn(async () => PLATES_DEFAULTS),
     grantCrown: jest.fn(async () => ({})),
@@ -322,6 +393,7 @@ describe('PlateAuctionService (M20 Crown auctions)', () => {
     auctionOutbid: jest.fn().mockResolvedValue(undefined),
     auctionWon: jest.fn().mockResolvedValue(undefined),
     auctionRefund: jest.fn().mockResolvedValue(undefined),
+    crownAuctionReminder: jest.fn().mockResolvedValue(undefined),
   };
   const analytics = { emit: jest.fn() };
   const socket = {
@@ -380,6 +452,7 @@ describe('PlateAuctionService (M20 Crown auctions)', () => {
     const clock = { now: () => now };
     repos = fakeRepos(clock);
     wallet = fakeWallet(100_000);
+    reminders = fakeReminders();
     vipActive = jest.fn(async () => false);
     const redis = {
       tryLock: jest.fn(async () => true),
@@ -404,6 +477,7 @@ describe('PlateAuctionService (M20 Crown auctions)', () => {
         { provide: PlatesService, useValue: plates },
         { provide: SocketService, useValue: socket },
         { provide: NotifTriggerService, useValue: notif },
+        { provide: PlateReminderRepository, useValue: reminders },
       ],
     }).compile();
     service = mod.get(PlateAuctionService);
@@ -693,10 +767,46 @@ describe('PlateAuctionService (M20 Crown auctions)', () => {
       const rows = (await service.feed(id, B)).data;
       expect(rows.length).toBeGreaterThan(0);
       expect(rows.filter((r) => r.isMine)).toHaveLength(1);
-      for (const r of rows) expect(r).not.toHaveProperty('userId');
+      for (const r of rows) {
+        expect(r).not.toHaveProperty('userId');
+        expect(r).not.toHaveProperty('autoUserId');
+      }
+      // A: the opening bid + the auto-bid that answered B.
       expect(
         (await service.feed(id, A)).data.filter((r) => r.isMine),
-      ).toHaveLength(1);
+      ).toHaveLength(2);
+    });
+
+    it('feed rows as the board: each Captain at their own price, the auto-bid its own row, no live max (§36 4a)', async () => {
+      const id = seed();
+      const a = `Cap-${A.slice(-3)}`;
+      const b = `Cap-${B.slice(-3)}`;
+      const feed = async (as: string) =>
+        (await service.feed(id, as)).data.map(
+          (r) =>
+            `${r.isMine ? 'You' : r.name} ${r.price}${r.leading ? ' *' : ''}`,
+        );
+
+      await bid(A, id, 3000); // A max 3,000: leads at the opening 1,000
+      expect(await feed(B)).toEqual([`${a} 1000 *`]);
+
+      await bid(B, id, 1500); // beaten at once: A's auto-bid answers at 1,600
+      expect(await feed(B)).toEqual([`${a} 1600 *`, 'You 1500', `${a} 1000 *`]);
+
+      await bid(B, id, 3500); // B overtakes: A auto-bid up to 3,000, B leads at 3,100
+      expect(await feed(A)).toEqual([
+        `${b} 3100 *`,
+        'You 3000',
+        'You 1600 *',
+        `${b} 1500`,
+        'You 1000 *',
+      ]);
+      // B's live max (3,500) is never shown.
+      expect(
+        (await service.feed(id, A)).data.map((r) => r.price),
+      ).not.toContain(3500);
+      // The limit counts rows, not bid actions.
+      expect((await service.feed(id, A, 3)).data).toHaveLength(3);
     });
 
     it('the win popup is marked seen once, for the winner only (win_seen_at)', async () => {
@@ -825,6 +935,71 @@ describe('PlateAuctionService (M20 Crown auctions)', () => {
       ).rejects.toMatchObject(code('TWO_DIGIT_WEEK_CAP'));
     });
 
+    it('batch type: a 2-digit batch takes only #31 plates; Headline / 1-digit none', async () => {
+      plates.cards.mockResolvedValueOnce([card('D 77'), card('A 77')]);
+      await expect(
+        service.createBatch(
+          {
+            batchType: 'two_digit',
+            plates: [
+              { country: 'UAE', code: 'D', number: '77' },
+              { country: 'UAE', code: 'A', number: '77' },
+            ],
+          },
+          null,
+        ),
+      ).rejects.toMatchObject(code('BATCH_TYPE_MISMATCH'));
+      plates.cards.mockResolvedValueOnce([card('A 7'), card('D 77')]);
+      await expect(
+        service.createBatch(
+          {
+            batchType: 'headline',
+            plates: [
+              { country: 'UAE', code: 'A', number: '7' },
+              { country: 'UAE', code: 'D', number: '77' },
+            ],
+          },
+          null,
+        ),
+      ).rejects.toMatchObject(code('BATCH_TYPE_MISMATCH'));
+      plates.cards.mockResolvedValueOnce([card('D 77'), card('E 12')]);
+      const out = (
+        await service.createBatch(
+          {
+            batchType: 'two_digit',
+            plates: [
+              { country: 'UAE', code: 'D', number: '77' },
+              { country: 'UAE', code: 'E', number: '12' },
+            ],
+          },
+          null,
+        )
+      ).data;
+      expect(out.map((a) => a.kind)).toEqual([
+        PlateAuctionKind.TWO_DIGIT,
+        PlateAuctionKind.TWO_DIGIT,
+      ]);
+    });
+
+    it('two-digit week: the count for the GST week, the cap and the lead cap', async () => {
+      repos.auctionRepo.countTwoDigitIn.mockResolvedValueOnce(7);
+      const at = new Date('2026-11-22T12:00:00Z');
+      const out = (await service.adminTwoDigitWeek('uae', at)).data;
+      expect(out).toEqual({
+        country: 'UAE',
+        weekStart: new Date('2026-11-15T20:00:00.000Z'),
+        weekEnd: new Date('2026-11-22T20:00:00.000Z'),
+        count: 7,
+        cap: 20,
+        leadCap: 3,
+      });
+      expect(repos.auctionRepo.countTwoDigitIn).toHaveBeenLastCalledWith(
+        'UAE',
+        out.weekStart,
+        out.weekEnd,
+      );
+    });
+
     it('Crown length stays in 24–72 h', async () => {
       plates.cards.mockResolvedValueOnce([card('A 8')]);
       await expect(
@@ -836,6 +1011,126 @@ describe('PlateAuctionService (M20 Crown auctions)', () => {
           null,
         ),
       ).rejects.toMatchObject(code('BAD_DURATION'));
+    });
+  });
+
+  describe('Remind me (STO-24, round 2)', () => {
+    const upcoming = () =>
+      seed('crown', {
+        status: PlateAuctionStatus.SCHEDULED,
+        startsAt: new Date(now.getTime() + HOUR),
+        endsAt: new Date(now.getTime() + 25 * HOUR),
+      });
+    const open = (id: string) => {
+      now = new Date(now.getTime() + HOUR + 60_000);
+      repos.auctions.get(id)!.status = PlateAuctionStatus.LIVE;
+    };
+
+    it('set: the Captain sees Reminder on; others do not', async () => {
+      const id = upcoming();
+      expect((await service.remind(id, A)).data).toEqual({ reminded: true });
+      const mineA = (await service.findActive(A)).data.find((s) => s.id === id);
+      const mineB = (await service.findActive(B)).data.find((s) => s.id === id);
+      expect(mineA?.reminded).toBe(true);
+      expect(mineB?.reminded).toBe(false);
+    });
+
+    it('set twice keeps one reminder (idempotent)', async () => {
+      const id = upcoming();
+      await service.remind(id, A);
+      await service.remind(id, A);
+      expect(reminders.rows).toHaveLength(1);
+    });
+
+    it('a live auction takes no reminder: NOT_UPCOMING', async () => {
+      const id = seed();
+      await expect(service.remind(id, A)).rejects.toMatchObject(
+        code('NOT_UPCOMING'),
+      );
+      expect(reminders.rows).toHaveLength(0);
+    });
+
+    it('clear: Reminder off, and clearing again is fine', async () => {
+      const id = upcoming();
+      await service.remind(id, A);
+      expect((await service.unremind(id, A)).data).toEqual({
+        reminded: false,
+      });
+      await service.unremind(id, A);
+      const s = (await service.findActive(A)).data.find((x) => x.id === id);
+      expect(s?.reminded).toBe(false);
+    });
+
+    it('EV-031 reminder_set fires once per change (set, clear), not on repeats', async () => {
+      const id = upcoming();
+      analytics.emit.mockClear();
+      await service.remind(id, A);
+      await service.remind(id, A);
+      await service.unremind(id, A);
+      await service.unremind(id, A);
+      const events = analytics.emit.mock.calls
+        .map((c) => c[0])
+        .filter((e) => e.name === 'reminder_set');
+      expect(events).toEqual([
+        {
+          name: 'reminder_set',
+          userId: A,
+          params: { target: 'auction', target_id: id, action: 'set' },
+        },
+        {
+          name: 'reminder_set',
+          userId: A,
+          params: { target: 'auction', target_id: id, action: 'clear' },
+        },
+      ]);
+    });
+
+    it('the push goes once, when the auction opens', async () => {
+      const id = upcoming();
+      await service.remind(id, A);
+      expect(await service.sendDueAuctionReminders()).toBe(0);
+      open(id);
+      expect(await service.sendDueAuctionReminders()).toBe(1);
+      expect(await service.sendDueAuctionReminders()).toBe(0);
+      expect(notif.crownAuctionReminder).toHaveBeenCalledTimes(1);
+      expect(notif.crownAuctionReminder).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId: A,
+          auctionId: id,
+          plate: 'A 7',
+          hours: 24, // NT-036 "Bidding is open for {hours} h"
+          startRg: repos.auctions.get(id)!.minBid,
+        }),
+      );
+    });
+
+    it('a due auction the cron has not opened yet waits for the next tick', async () => {
+      const id = upcoming();
+      await service.remind(id, A);
+      now = new Date(now.getTime() + HOUR + 60_000);
+      expect(await service.sendDueAuctionReminders()).toBe(0);
+      expect(reminders.rows[0].sentAt).toBeNull();
+      repos.auctions.get(id)!.status = PlateAuctionStatus.LIVE;
+      expect(await service.sendDueAuctionReminders()).toBe(1);
+    });
+
+    it('no push for a cleared reminder', async () => {
+      const id = upcoming();
+      await service.remind(id, A);
+      await service.unremind(id, A);
+      open(id);
+      expect(await service.sendDueAuctionReminders()).toBe(0);
+      expect(notif.crownAuctionReminder).not.toHaveBeenCalled();
+    });
+
+    it('a cancelled auction is claimed without a push', async () => {
+      const id = upcoming();
+      await service.remind(id, A);
+      now = new Date(now.getTime() + HOUR + 60_000);
+      repos.auctions.get(id)!.status = PlateAuctionStatus.CANCELLED;
+      expect(await service.sendDueAuctionReminders()).toBe(0);
+      expect(reminders.rows[0].sentAt).not.toBeNull();
+      expect(notif.crownAuctionReminder).not.toHaveBeenCalled();
     });
   });
 });

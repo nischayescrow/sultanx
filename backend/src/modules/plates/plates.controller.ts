@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   HttpStatus,
@@ -49,6 +50,26 @@ export class PlatesController {
   @HttpCode(HttpStatus.OK)
   async drops(@Req() req: FastifyRequest) {
     return { data: await this.plates.drops(this.uid(req)) };
+  }
+
+  /** Drop Day ticker + next drop (round 2, Ashish Q14); the client polls it. */
+  @Get('drops/feed')
+  @HttpCode(HttpStatus.OK)
+  async feed(@Req() req: FastifyRequest) {
+    return { data: await this.plates.feed(this.uid(req)) };
+  }
+
+  /** Remind me on an upcoming Drop Day (round 2, Ashish Q15). */
+  @Post('drops/:id/remind')
+  @HttpCode(HttpStatus.OK)
+  async remind(@Req() req: FastifyRequest, @Param('id') id: string) {
+    return { data: await this.plates.setDropReminder(this.uid(req), id) };
+  }
+
+  @Delete('drops/:id/remind')
+  @HttpCode(HttpStatus.OK)
+  async unremind(@Req() req: FastifyRequest, @Param('id') id: string) {
+    return { data: await this.plates.clearDropReminder(this.uid(req), id) };
   }
 
   @Post('drops/:id/buy')

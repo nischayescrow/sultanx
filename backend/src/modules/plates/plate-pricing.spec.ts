@@ -8,6 +8,7 @@ import {
   nextDropWindow,
   overlapsCarDrop,
   rarityOf,
+  rarityOfDisplay,
   shopPrice,
 } from './plate-pricing';
 
@@ -114,6 +115,20 @@ describe('Direct-buy price by class (#8, #22)', () => {
     expect(rarityOf(plate('A', '1212'), tag('A', '1212'))).toBe('epic');
     expect(rarityOf(plate('A', '777'), tag('A', '777'))).toBe('legendary');
     expect(rarityOf(plate('D', '77'), tag('D', '77'))).toBe('royal');
+  });
+
+  it('owned plate rarity from its display: Crown V 8 = Royal, Editions take their class (§36 4b)', () => {
+    const r = (d: string, isDefault = false) =>
+      rarityOfDisplay(d, PLATE_TIERS_DEFAULTS, { isDefault });
+    expect(r('V 8')).toBe('royal');
+    expect(r('A 786')).toBe('royal');
+    expect(r('D 1212')).toBe('rare');
+    expect(r('A 4582')).toBe('rare'); // Classic, code A one step up
+    expect(r('B 48271')).toBe('common');
+    expect(r('A 007 · #23/100')).toBe('legendary'); // Heritage 00X (Epic), code A one step up
+    expect(r('D 1212 · #2/50')).toBe('rare');
+    expect(r('4235', true)).toBe('common');
+    expect(r('')).toBe('common');
   });
 });
 

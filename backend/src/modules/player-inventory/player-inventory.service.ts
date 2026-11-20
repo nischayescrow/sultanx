@@ -35,6 +35,7 @@ import {
   PlateTiersConfig,
 } from '@/modules/config/keys/plate-tiers.schema';
 import { plateTag } from './plate-tier';
+import { rarityOfDisplay } from '../plates/plate-pricing';
 import { UserService } from '../user/user.service';
 import {
   PlayerAsset,
@@ -1776,12 +1777,23 @@ export class PlayerInventoryService implements OnModuleInit {
         const name =
           asset.display ||
           this.catalogName(catalog, field.type, asset.assetId, lang);
+        const isPlate = field.type === AssetType.NUMBER_PLATE_NUMBER;
         items.push({
           itemCode: found?.metaData?.itemCode ?? null,
           assetType: field.type,
           assetId: asset.assetId,
           name,
-          rarity: found?.rarity ?? null,
+          // A plate with no catalog rarity (registry plates) takes its Plate
+          // Tiers seal from its class (§36 4b: V 8 is Crown → Royal).
+          rarity:
+            found?.rarity ??
+            (isPlate
+              ? rarityOfDisplay(
+                  this.plateDisplay(found, name, asset.assetId),
+                  plateTiers,
+                  { isDefault: asset.assetId === DEFAULT_PLATE_ASSET_ID },
+                )
+              : null),
           source: asset.source ?? 'legacy',
           acquiredAt: asset.acquiredAt ?? null,
           isNew: Boolean(asset.isNew),

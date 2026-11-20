@@ -4,14 +4,50 @@ import { lintCopy, hasLintErrors } from './notif-linter';
 import { NOTIF_CATEGORIES, NotifCategory } from './types/notif.types';
 
 describe('NT catalogue (Notifications › Catalog, M07)', () => {
-  it('has 33 types: NT-009 removed, NT-031/033/034 present, ids unique', () => {
+  it('has 35 types: NT-009 removed, NT-031/033/034/035/036 present, ids unique', () => {
     const ids = NOTIF_CATALOG.map((i) => i.id);
-    expect(ids).toHaveLength(33);
-    expect(new Set(ids).size).toBe(33);
+    expect(ids).toHaveLength(35);
+    expect(new Set(ids).size).toBe(35);
     expect(ids).not.toContain('NT-009');
-    for (const id of ['NT-018', 'NT-031', 'NT-033', 'NT-034']) {
+    for (const id of ['NT-018', 'NT-031', 'NT-033', 'NT-034', 'NT-035', 'NT-036']) {
       expect(ids).toContain(id);
     }
+  });
+
+  it('NT-035 / NT-036 are the Remind me pushes (Social, P1, Push only, GDD copy + deep links)', () => {
+    expect(findNt('NT-035')).toMatchObject({
+      name: 'Drop Day reminder',
+      category: NotifCategory.SOCIAL,
+      priority: 'P1',
+      push: true,
+      inbox: false,
+      deeplink: 'plates/dropday',
+      variables: ['count'],
+      capExempt: false,
+    });
+    expect(findNt('NT-035')?.variants).toEqual([
+      expect.objectContaining({
+        title: 'Plate Drop Day is live',
+        body: '{count} numbered plates are on sale for 72 h.',
+        cta: 'View plates',
+      }),
+    ]);
+    expect(findNt('NT-036')).toMatchObject({
+      name: 'Crown auction reminder',
+      category: NotifCategory.SOCIAL,
+      priority: 'P1',
+      push: true,
+      inbox: false,
+      deeplink: 'auction/{id}',
+      variables: ['plate_number', 'hours', 'start_rg'],
+    });
+    expect(findNt('NT-036')?.variants).toEqual([
+      expect.objectContaining({
+        title: '{plate_number} auction is open',
+        body: 'Bidding is open for {hours} h. Starting bid {start_rg} RG.',
+        cta: 'Bid now',
+      }),
+    ]);
   });
 
   it('uses the 6 categories (System included)', () => {

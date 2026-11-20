@@ -31,6 +31,8 @@ import { UserAuthProviderService } from '../user-auth-provider/user-auth-provide
 import { AuthType } from '../user-auth-provider/schemas/user-auth-provider.schema';
 import { VipStatusService } from '../player-inventory/vip-status.service';
 import { PlatesService } from '../plates/plates.service';
+import { PlateReminderRepository } from '../plates/plate-reminder.repository';
+import { PlateReminderTarget } from '../plates/schemas/plate-reminder.schema';
 import { fromKey, parsePlate, type PlateIdView } from '../plates/plate-id';
 import {
   PlateAuctionCloseReason,
@@ -61,6 +63,8 @@ import { SocketService } from '../socket/socket.service';
 import { NotifTriggerService } from '../notif/notif-trigger.service';
 
 const HOUR = 3600_000;
+/** Due Remind me rows handled per sweep. */
+const REMINDER_SWEEP_LIMIT = 500;
 
 export interface AuctionDetail extends PlateAuctionSummary {
   /** The Captain's own standing (null when they have not bid). */
@@ -116,6 +120,7 @@ export class PlateAuctionService {
     private readonly socketService: SocketService,
     @Inject(forwardRef(() => NotifTriggerService))
     private readonly notif: NotifTriggerService,
+    private readonly reminders: PlateReminderRepository,
   ) {}
 
   // ------------------------------------------------------- admin release
@@ -173,6 +178,21 @@ export class PlateAuctionService {
     const crownHours =
       dto.durationHours ?? PLATE_AUCTION_DEFAULTS.durationHours;
     const kinds = ids.map((p) => auctionKindOf(p.code, p.number));
+    if (dto.batchType) {
+      // ADM-14 batch type: a 2-digit batch holds only #31 plates; a Headline /
+      // 1-digit batch none (code A 2-digit runs on the headline rules).
+      const want = dto.batchType === 'two_digit' ? 'two_digit' : 'crown';
+      const off = ids.filter((_, i) => kinds[i] !== want).map((p) => p.display);
+      if (off.length) {
+        throw new BadRequestException({
+          code: 'BATCH_TYPE_MISMATCH',
+          message:
+            want === 'two_digit'
+              ? `Not 2-digit batch plates: ${off.join(', ')}`
+              : `2-digit batch plates (schedule them as a 2-digit batch): ${off.join(', ')}`,
+        });
+      }
+    }
     if (
       kinds.includes('crown') &&
       (crownHours < cfg.crown.min_hours || crownHours > cfg.crown.max_hours)
@@ -248,15 +268,17 @@ export class PlateAuctionService {
 
   // --------------------------------------------------------------- reads
 
-  /** STO-24: live auctions, then upcoming ones. */
-  async findActive(): Promise<{ data: PlateAuctionSummary[] }> {
-    return { data: await this.summaries(await this.auctionRepo.findOpen()) };
+  /** STO-24: live auctions, then upcoming ones (with the Captain's Remind me). */
+  async findActive(userId: string): Promise<{ data: PlateAuctionSummary[] }> {
+    return {
+      data: await this.summaries(await this.auctionRepo.findOpen(), userId),
+    };
   }
 
   /** STO-25 detail with the Captain's own standing. */
   async findById(id: string, userId: string): Promise<{ data: AuctionDetail }> {
     const row = await this.auctionRepo.findById(id);
-    const [summary] = await this.summaries([row]);
+    const [summary] = await this.summaries([row], userId);
     const escrow = await this.bidRepo.findEscrow(id, userId);
     const vipOnlyNow =
       row.status === PlateAuctionStatus.LIVE &&
@@ -279,24 +301,57 @@ export class PlateAuctionService {
   }
 
   /**
-   * STO-25 bid feed: the price after each bid and who bid (never a max).
-   * `isMine` marks the caller's own bids (names repeat; ids of other
+   * STO-25 bid feed (Maulik §36 4a: rows as the board shows them): each row
+   * is one Captain at the price they stood at, newest first. A bid that
+   * leads shows the new top bid; a bid that was beaten at once shows its own
+   * amount, and the leader's auto-bid (Max bid) that beat it is its own row
+   * above it. A leader overtaken after auto-bidding up to their max gets that
+   * row below the new leader's. A live max is never shown (only beaten
+   * ones). `isMine` marks the caller's own rows (names repeat; ids of other
    * Captains are never sent).
    */
   async feed(id: string, userId: string, limit = 30) {
     await this.auctionRepo.findById(id);
-    const rows = await this.bidRepo.feed(id, Math.min(Math.max(limit, 1), 100));
-    const names = await this.plates.displayNames(rows.map((r) => r.userId));
-    return {
-      data: rows.map((r) => ({
-        bidId: String(r._id),
-        name: names.get(String(r.userId)) ?? '',
-        price: r.priceAfter,
-        leading: r.leading,
-        isMine: String(r.userId) === String(userId),
-        at: r.createdAt,
-      })),
-    };
+    const n = Math.min(Math.max(limit, 1), 100);
+    const rows = await this.bidRepo.feed(id, n);
+    const names = await this.plates.displayNames(
+      rows.flatMap((r) =>
+        r.autoUserId ? [r.userId, r.autoUserId] : [r.userId],
+      ),
+    );
+    const row = (
+      bidId: string,
+      who: Types.ObjectId,
+      price: number,
+      leading: boolean,
+      at: Date,
+    ) => ({
+      bidId,
+      name: names.get(String(who)) ?? '',
+      price,
+      leading,
+      isMine: String(who) === String(userId),
+      at,
+    });
+    const data = rows.flatMap((r) => {
+      const own = row(
+        String(r._id),
+        r.userId,
+        r.leading ? r.priceAfter : r.amount,
+        r.leading,
+        r.createdAt,
+      );
+      if (!r.autoUserId || !r.autoPrice) return [own];
+      const auto = row(
+        `${String(r._id)}-auto`,
+        r.autoUserId,
+        r.autoPrice,
+        !r.leading,
+        r.createdAt,
+      );
+      return r.leading ? [own, auto] : [auto, own];
+    });
+    return { data: data.slice(0, n) };
   }
 
   /** STO-26 My bids: Leading / Outbid / Won / Refunded. */
@@ -342,18 +397,95 @@ export class PlateAuctionService {
     return { data: { winSeen: true } };
   }
 
-  /** STO-24 Remind me on an upcoming auction (stored; push copy pending). */
+  /**
+   * STO-24 Remind me on an upcoming auction (Ashish Q15): one push when it
+   * opens (`sendDueAuctionReminders`). Idempotent.
+   */
   async remind(
     id: string,
     userId: string,
   ): Promise<{ data: { reminded: boolean } }> {
-    const ok = await this.auctionRepo.addReminder(id, userId);
-    if (!ok)
+    const a = await this.auctionRepo.findById(id);
+    if (a.status !== PlateAuctionStatus.SCHEDULED)
       throw new BadRequestException({
         code: 'NOT_UPCOMING',
         message: 'Only upcoming auctions take a reminder',
       });
+    const created = await this.reminders.set(
+      userId,
+      PlateReminderTarget.AUCTION,
+      id,
+      a.startsAt,
+    );
+    if (created) this.reminderEvent(userId, id, 'set');
     return { data: { reminded: true } };
+  }
+
+  /** Clears the Captain's Remind me on an auction; idempotent. */
+  async unremind(
+    id: string,
+    userId: string,
+  ): Promise<{ data: { reminded: boolean } }> {
+    if (await this.reminders.clear(userId, PlateReminderTarget.AUCTION, id))
+      this.reminderEvent(userId, id, 'clear');
+    return { data: { reminded: false } };
+  }
+
+  /** EV-031 `reminder_set` (Analytics), only when the state changed. */
+  private reminderEvent(
+    userId: string,
+    auctionId: string,
+    action: 'set' | 'clear',
+  ): void {
+    this.analytics.emit({
+      name: 'reminder_set',
+      userId,
+      params: { target: 'auction', target_id: auctionId, action },
+    });
+  }
+
+  /**
+   * The auction reminder sweep (runs after the open step every minute): a
+   * due reminder is claimed once (sentAt) and pushed when its auction is
+   * live. A scheduled auction not opened yet waits for the next tick (or its
+   * new start); a closed or cancelled one is claimed without a push.
+   */
+  async sendDueAuctionReminders(
+    asOf: Date = this.clock.now(),
+  ): Promise<number> {
+    const due = await this.reminders.due(
+      PlateReminderTarget.AUCTION,
+      asOf,
+      REMINDER_SWEEP_LIMIT,
+    );
+    if (due.length === 0) return 0;
+    const ids = [...new Set(due.map((r) => String(r.targetId)))];
+    const auctions = new Map(
+      (
+        await this.auctionRepo.findByIds(ids.map((i) => new Types.ObjectId(i)))
+      ).map((a) => [String(a._id), a]),
+    );
+    let sent = 0;
+    for (const r of due) {
+      const a = auctions.get(String(r.targetId));
+      if (a?.status === PlateAuctionStatus.SCHEDULED) {
+        if (a.startsAt > asOf)
+          await this.reminders.reschedule(r._id, a.startsAt);
+        continue;
+      }
+      if (!(await this.reminders.claim(r._id, asOf))) continue;
+      if (a?.status !== PlateAuctionStatus.LIVE) continue;
+      await this.notif.crownAuctionReminder({
+        userId: String(r.userId),
+        auctionId: String(a._id),
+        plate: a.display,
+        hours: Math.round((a.endsAt.getTime() - a.startsAt.getTime()) / HOUR),
+        startRg: a.minBid,
+        endsAt: a.endsAt,
+      });
+      sent++;
+    }
+    return sent;
   }
 
   // ---------------------------------------------------------------- bids
@@ -452,6 +584,19 @@ export class PlateAuctionService {
     ];
     const after = standing(entries, auction.minBid, auction.bidIncrement);
     const leading = after.leaderId === userId;
+    // The other Captain's auto-bid this action set off (its own feed row):
+    // the leader answering a beaten bid, or the old leader's max before
+    // this bid overtook it.
+    let auto: { userId: string; price: number } | null = null;
+    if (!leading && after.leaderId)
+      auto = { userId: after.leaderId, price: after.price };
+    else if (leading && before.leaderId && before.leaderId !== userId) {
+      const oldMax =
+        this.entries(escrows).find((e) => e.userId === before.leaderId)?.max ??
+        0;
+      if (oldMax > before.price)
+        auto = { userId: before.leaderId, price: oldMax };
+    }
 
     // #31 lead cap, checked before any RG moves.
     if (auction.kind === PlateAuctionKind.TWO_DIGIT && leading && !isLeader) {
@@ -524,6 +669,7 @@ export class PlateAuctionService {
       walletDebitTransactionId: txId,
       priceAfter: after.price,
       leading,
+      auto,
     });
 
     const view = updated ?? auction;
@@ -856,6 +1002,29 @@ export class PlateAuctionService {
     return locked.value;
   }
 
+  /**
+   * ADM-14 Batch summary: 2-digit auctions already counted against the
+   * country's week (#31, Monday 00:00 GST; cancelled ones excluded), the
+   * weekly cap and the per-Captain lead cap.
+   */
+  async adminTwoDigitWeek(country: string, at?: Date) {
+    const cfg = await this.plates.platesConfig();
+    const c = country.toUpperCase();
+    const weekStart = gstWeekStart(at ?? this.clock.now());
+    const weekEnd = new Date(weekStart.getTime() + 7 * 24 * HOUR);
+    const count = await this.auctionRepo.countTwoDigitIn(c, weekStart, weekEnd);
+    return {
+      data: {
+        country: c,
+        weekStart,
+        weekEnd,
+        count,
+        cap: cfg.two_digit.batch_size,
+        leadCap: cfg.two_digit.lead_cap,
+      },
+    };
+  }
+
   async adminList(status: PlateAuctionStatus | null, limit = 100) {
     const rows = await this.auctionRepo.list(
       status,
@@ -980,15 +1149,29 @@ export class PlateAuctionService {
     }
   }
 
-  private async summaries(rows: AuctionRow[]): Promise<PlateAuctionSummary[]> {
+  /** Cards for the app; `reminded` is set only when the Captain is known. */
+  private async summaries(
+    rows: AuctionRow[],
+    userId?: string,
+  ): Promise<PlateAuctionSummary[]> {
     const ids = rows.flatMap((r) =>
       [r.currentHighestBidderId, r.winnerUserId].filter(
         (id): id is Types.ObjectId => id !== null && id !== undefined,
       ),
     );
-    const [names, bidders] = await Promise.all([
+    const upcoming = rows
+      .filter((r) => r.status === PlateAuctionStatus.SCHEDULED)
+      .map((r) => String(r._id));
+    const [names, bidders, reminded] = await Promise.all([
       this.plates.displayNames(ids),
       this.bidRepo.bidderCounts(rows.map((r) => r._id)),
+      userId && upcoming.length > 0
+        ? this.reminders.remindedIds(
+            userId,
+            PlateReminderTarget.AUCTION,
+            upcoming,
+          )
+        : Promise.resolve(new Set<string>()),
     ]);
     const now = this.clock.now();
     return rows.map((r) => ({
@@ -1025,6 +1208,7 @@ export class PlateAuctionService {
         : null,
       finalPrice: r.finalPrice ?? null,
       closeReason: r.closeReason ?? null,
+      reminded: reminded.has(String(r._id)),
       serverNow: now,
     }));
   }

@@ -213,6 +213,21 @@ export interface RedropVoteEvent {
 }
 
 /**
+ * EV-031 `reminder_set`: Remind me set or cleared on Drop Day or a Crown
+ * auction (sent only when the state changes). Opening the reminder push is the
+ * existing `notif_opened` with NT-035 / NT-036.
+ */
+export interface ReminderSetEvent {
+  name: 'reminder_set';
+  userId: string;
+  params: {
+    target: 'dropday' | 'auction';
+    target_id: string;
+    action: 'set' | 'clear';
+  };
+}
+
+/**
  * PLACEHOLDER (M24): the Analytics GDD has no Live Events event yet
  * (participation is open item X.4.9, Ashish). Name and params may change once
  * the GDD adds one; keep consumers loose until then.
@@ -242,6 +257,7 @@ export type ServerAnalyticsEvent =
   | WishlistEvent
   | RentalEvent
   | RedropVoteEvent
+  | ReminderSetEvent
   | LiveEventEvent;
 
 export type ServerAnalyticsSink = (

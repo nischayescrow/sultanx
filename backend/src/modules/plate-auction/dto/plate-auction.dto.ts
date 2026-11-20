@@ -3,6 +3,7 @@ import {
   ArrayMinSize,
   IsArray,
   IsDate,
+  IsIn,
   IsInt,
   IsMongoId,
   IsOptional,
@@ -61,6 +62,15 @@ export class CreateCrownBatchDto {
   @Type(() => CrownBatchPlateDto)
   plates: CrownBatchPlateDto[];
 
+  /**
+   * ADM-14 batch type (Ashish Q28): `headline` = Headline / 1-digit (Crown
+   * rules), `two_digit` = the #31 2-digit batch. When sent, every plate must
+   * run on that type's rules (BATCH_TYPE_MISMATCH otherwise).
+   */
+  @IsOptional()
+  @IsIn(['headline', 'two_digit'])
+  batchType?: 'headline' | 'two_digit';
+
   @IsOptional()
   @IsString()
   @Length(1, 60)
@@ -78,6 +88,19 @@ export class CreateCrownBatchDto {
   @Min(1)
   @Max(168)
   durationHours?: number;
+}
+
+/** ADM-14 Batch summary: the 2-digit count for one country's week (#31). */
+export class TwoDigitWeekQueryDto {
+  @IsString()
+  @Matches(/^[A-Za-z]{3}$/)
+  country: string;
+
+  /** Any moment in the week (the batch's Opens); default now. */
+  @IsOptional()
+  @Type(() => Date)
+  @IsDate()
+  at?: Date;
 }
 
 export class PlateAuctionIdParamDto {
