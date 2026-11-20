@@ -69,6 +69,8 @@ export interface DealContext {
   inPool: boolean;
   /** Last day any deal on this item ended (cooldown), or null. */
   lastDealEnd: Date | null;
+  /** In a Re-Drop now or returned within its due window (Discount #4: full list price). */
+  returned?: boolean;
 }
 
 /** Why the item can't be discounted at `pct` now, or null (#1–3, #7, #8). */
@@ -79,6 +81,7 @@ export function dealBlock(
   now: Date,
 ): string | null {
   if (!staticallyDiscountable(item)) return 'not discountable';
+  if (ctx.returned) return 'a Re-Drop returns at full list price';
   if (!ctx.inPool) return 'not in the rotation pool';
   if (ctx.daysSinceDrop < DEAL_MIN_DAYS)
     return 'less than 30 days past its drop';

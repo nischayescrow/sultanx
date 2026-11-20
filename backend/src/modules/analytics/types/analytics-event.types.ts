@@ -163,6 +163,32 @@ export interface CurrencySpendEvent {
   };
 }
 
+/** EV-017 `car_acquired`: a car instance enters the Garage (store buy). */
+export interface CarAcquiredEvent {
+  name: 'car_acquired';
+  userId: string;
+  params: {
+    car_model: string;
+    car_theme: string;
+    rarity: string;
+    source: 'buy' | 'bp' | 'member_car' | 'earned_edition' | 'reward';
+    kit_items: number;
+    rc_price: number;
+    rg_price: number;
+  };
+}
+
+/** EV-028 `drop_event`: Thursday 8 PM GST drop lifecycle. */
+export interface DropEvent {
+  name: 'drop_event';
+  userId: string;
+  params: {
+    action: 'golive' | 'view' | 'first_sale';
+    drop_id: string;
+    items: number;
+  };
+}
+
 /** EV-013 `item_view`: item detail opened. */
 export interface ItemViewEvent {
   name: 'item_view';
@@ -253,6 +279,8 @@ export type ServerAnalyticsEvent =
   | LevelUpEvent
   | MatchEndEvent
   | CurrencySpendEvent
+  | CarAcquiredEvent
+  | DropEvent
   | ItemViewEvent
   | WishlistEvent
   | RentalEvent

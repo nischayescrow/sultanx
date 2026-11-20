@@ -36,7 +36,13 @@ import {
   type StoreOrderGrantItem,
 } from '../schemas/store-front.schema';
 import { NEVER_DISCOUNTED_SKU, priceOf, type Deal } from '../front/discount';
-import { notSoldCode, saleBlock, storeItem } from '../front/store-items';
+import { DAY_MS } from '../front/store-calendar';
+import {
+  dropItemCodes,
+  notSoldCode,
+  saleBlock,
+  storeItem,
+} from '../front/store-items';
 import { StoreContextService } from '../front/store-context.service';
 import { StoreGrantService } from './store-grant.service';
 
@@ -190,8 +196,50 @@ export class StorePurchaseService {
         draft.currency as LedgerAsset,
       ]);
       this.emitSpend(draft, result.order);
+      await this.emitAcquired(draft).catch((e: unknown) =>
+        this.logger.warn(`car_acquired / drop_event not sent: ${String(e)}`),
+      );
     }
     return result;
+  }
+
+  /**
+   * EV-017 car_acquired on a store car buy; EV-028 drop_event first_sale on
+   * the first sale of an item of the live drop (one per drop, Redis counter).
+   */
+  private async emitAcquired(draft: SpendDraft): Promise<void> {
+    const item = draft.itemCode ? CATALOG_BY_CODE.get(draft.itemCode) : null;
+    if (!item) return;
+    if (item.type === AssetType.CAR_SKIN) {
+      this.analytics.emit({
+        name: 'car_acquired',
+        userId: draft.userId,
+        params: {
+          car_model: item.modelCode ?? '',
+          car_theme: item.name,
+          rarity: item.rarity ?? '',
+          source: item.earnedEdition ? 'earned_edition' : 'buy',
+          kit_items: item.kit?.length ?? 0,
+          rc_price: draft.currency === 'RC' ? draft.price : 0,
+          rg_price: draft.currency === 'RG' ? draft.price : 0,
+        },
+      });
+    }
+    const ctx = await this.store.context();
+    const drop = ctx.drop?.drop;
+    if (!drop) return;
+    const items = dropItemCodes(drop);
+    if (!items.includes(item.code)) return;
+    const key = `store:drop_sales:${drop.id}`;
+    const n = await this.redis.incr(key);
+    if (n === 1) {
+      await this.redis.pexpire(key, 60 * DAY_MS);
+      this.analytics.emit({
+        name: 'drop_event',
+        userId: draft.userId,
+        params: { action: 'first_sale', drop_id: drop.id, items: items.length },
+      });
+    }
   }
 
   private replay(prior: StoreOrderRow, draft: SpendDraft): SpendResult {
