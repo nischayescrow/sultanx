@@ -134,6 +134,19 @@ export class LiveEventStateRepository {
     return res.modifiedCount === 1;
   }
 
+  /** The M17 order id on the recorded set (known only after `spend` returns). */
+  async setOrderId(
+    userId: string,
+    eventId: string,
+    key: string,
+    orderId: string,
+  ): Promise<void> {
+    await this.model.updateOne(
+      { ...this.key(userId, eventId), 'set.key': key },
+      { $set: { 'set.orderId': orderId } },
+    );
+  }
+
   deleteByUserId(userId: string) {
     return this.model.deleteMany({ userId: new Types.ObjectId(userId) });
   }
