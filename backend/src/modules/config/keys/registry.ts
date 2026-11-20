@@ -78,6 +78,7 @@ import { CHAT_FILTER_DEFAULTS, chatFilterSchema } from './chat-filter.schema';
 import { HELP_CENTRE_DEFAULTS, helpCentreSchema } from './help-centre.schema';
 import { LEGAL_DEFAULTS, legalSchema } from './legal.schema';
 import { PLATE_TIERS_DEFAULTS, plateTiersSchema } from './plate-tiers.schema';
+import { PLATES_DEFAULTS, platesSchema } from './plates.schema';
 import { BOT_SKILL_DEFAULTS, botSkillSchema } from './bot-skill.schema';
 import { MATCHMAKING_DEFAULTS, matchmakingSchema } from './matchmaking.schema';
 import { STORE_DEFAULTS, StoreConfig, storeSchema } from './store.schema';
@@ -384,6 +385,14 @@ export const CONFIG_REGISTRY = {
     editors: [UserRole.DESIGN, UserRole.LIVE_OPS],
     description:
       'Plate tag lists: Crown (1–2 digits, code A repeats, headline numbers, names) and Heritage (Hijri years, national days, founding years, dialling codes, 00X); the server works out every plate tag from them (Number Plate Economy #10, #21, #29, Plate Tiers; M16)',
+  }),
+  plates: defineKey({
+    schema: platesSchema,
+    defaults: PLATES_DEFAULTS,
+    // Design tunes prices and ladders; live ops runs drops and Crown batches.
+    editors: [UserRole.DESIGN, UserRole.LIVE_OPS],
+    description:
+      'Number plates: shop class prices (Standard 50 … Prestige 2,500 RC, code A x2 cap 5,000), direct-buy RG rate (10 RC = 1 RG, never an exchange), search suggestions, Plate Drop Day (Sunday 8 PM GST, 72 h), Crown auctions (1,000 RG, +100, 24-72 h, +2 min anti-snipe, 2 h VIP window) and 2-digit batches (20 per country, reserve 500, +50, 24 h, lead cap 3) (Number Plate Economy; M20)',
   }),
   bot_skill: defineKey({
     schema: botSkillSchema,

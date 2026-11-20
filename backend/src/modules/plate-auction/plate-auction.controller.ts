@@ -6,6 +6,7 @@ import {
   HttpStatus,
   Param,
   Post,
+  Query,
   Req,
   UnauthorizedException,
 } from '@nestjs/common';
@@ -17,30 +18,32 @@ import {
 } from './dto/plate-auction.dto';
 
 /**
- * Player-facing auction routes only.
- * Auction documents are created/updated by admin (Mongo or admin app) — no POST / here.
- * Bidding uses POST :id/bids; live feed uses socket subscribe events.
+ * Crown auctions, player side (STO-24/25/26; M20). Auctions are released by
+ * live ops (admin controller); the live feed also streams over the socket
+ * rooms in `socket/types/plate-auction-socket.type.ts`.
  */
 @Controller('plate-auction')
 export class PlateAuctionController {
   constructor(private readonly plateAuctionService: PlateAuctionService) {}
 
+  private uid(req: FastifyRequest): string {
+    if (!req.user) throw new UnauthorizedException();
+    return req.user;
+  }
+
+  /** STO-24: live, then upcoming. */
   @Get('active')
   @HttpCode(HttpStatus.OK)
   findActive(@Req() req: FastifyRequest) {
-    if (!req.user) {
-      throw new UnauthorizedException();
-    }
+    this.uid(req);
     return this.plateAuctionService.findActive();
   }
 
+  /** STO-26 My bids. */
   @Get('bids/my')
   @HttpCode(HttpStatus.OK)
   findMyBids(@Req() req: FastifyRequest) {
-    if (!req.user) {
-      throw new UnauthorizedException();
-    }
-    return this.plateAuctionService.findMyBids(req.user);
+    return this.plateAuctionService.findMyBids(this.uid(req));
   }
 
   @Get(':id')
@@ -49,12 +52,25 @@ export class PlateAuctionController {
     @Req() req: FastifyRequest,
     @Param() params: PlateAuctionIdParamDto,
   ) {
-    if (!req.user) {
-      throw new UnauthorizedException();
-    }
-    return this.plateAuctionService.findById(params.id);
+    return this.plateAuctionService.findById(params.id, this.uid(req));
   }
 
+  /** STO-25 bid feed. */
+  @Get(':id/bids')
+  @HttpCode(HttpStatus.OK)
+  feed(
+    @Req() req: FastifyRequest,
+    @Param() params: PlateAuctionIdParamDto,
+    @Query('limit') limit?: string,
+  ) {
+    return this.plateAuctionService.feed(
+      params.id,
+      this.uid(req),
+      Number(limit) || 30,
+    );
+  }
+
+  /** Bid or Max bid: `amount` is the Captain's max. */
   @Post(':id/place-bid')
   @HttpCode(HttpStatus.OK)
   placeBid(
@@ -62,9 +78,20 @@ export class PlateAuctionController {
     @Param() params: PlateAuctionIdParamDto,
     @Body() dto: PlacePlateBidDto,
   ) {
-    if (!req.user) {
-      throw new UnauthorizedException();
-    }
-    return this.plateAuctionService.placeBid(req.user, params.id, dto);
+    return this.plateAuctionService.placeBid(this.uid(req), params.id, dto);
+  }
+
+  /** STO-26 win popup seen (`win_seen_at`): once per Captain, any device. */
+  @Post(':id/win-seen')
+  @HttpCode(HttpStatus.OK)
+  winSeen(@Req() req: FastifyRequest, @Param() params: PlateAuctionIdParamDto) {
+    return this.plateAuctionService.markWinSeen(params.id, this.uid(req));
+  }
+
+  /** STO-24 Remind me (upcoming auctions). */
+  @Post(':id/remind')
+  @HttpCode(HttpStatus.OK)
+  remind(@Req() req: FastifyRequest, @Param() params: PlateAuctionIdParamDto) {
+    return this.plateAuctionService.remind(params.id, this.uid(req));
   }
 }

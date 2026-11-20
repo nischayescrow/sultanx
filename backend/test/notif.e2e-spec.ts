@@ -213,13 +213,13 @@ describe('Notifications (e2e, M07)', () => {
     it('Social muted: NT-017 is not pushed, the refund receipt still reaches the Inbox', async () => {
       sendEach.mockClear();
       const triggers = h.app.get(NotifTriggerService);
-      const bid = new Types.ObjectId().toHexString();
+      const auctionId = new Types.ObjectId().toHexString();
+      // M20: outbid is push only (the max stays in escrow until close).
       await triggers.auctionOutbid({
         userId: a.mongoId,
-        auctionId: new Types.ObjectId().toHexString(),
-        refundedBidId: bid,
+        auctionId,
         newBidId: new Types.ObjectId().toHexString(),
-        plateAssetId: 999_999,
+        plate: 'D 7',
         currentBid: 1200,
         endsAt: new Date(Date.now() + 86_400_000),
       });
@@ -228,6 +228,16 @@ describe('Notifications (e2e, M07)', () => {
       );
       expect(row).toMatchObject({ outcome: 'suppressed', suppressReason: expect.stringMatching(/optout|quiet|cap|collision/) });
       expect(pushesTo([token('a1'), token('a2')])).toHaveLength(0);
+      // The losing escrow comes back at close: its receipt is an Inbox message.
+      await triggers.auctionRefund({
+        userId: a.mongoId,
+        auctionId,
+        escrowId: new Types.ObjectId().toHexString(),
+        plate: 'D 7',
+        refundRg: 1200,
+        finalBid: 1300,
+        cancelled: false,
+      });
       const inbox = await request(h.server).get('/v1/notif/inbox').set(as(a));
       expect(inbox.body.data.some((m: { type: string }) => m.type === 'auction_refund')).toBe(true);
       expect(inbox.body.unread).toBeGreaterThan(0);
@@ -245,7 +255,7 @@ describe('Notifications (e2e, M07)', () => {
           nt: 'NT-018',
           variant: 'B',
           triggerRef: `won:${new Types.ObjectId().toHexString()}`,
-          vars: { plate_number: 'D 7', final_bid: 5000, lease_end: '2027-01-31', id: 'x' },
+          vars: { plate_number: 'D 7', final_bid: 5000, id: 'x' },
           allowDefer: false,
         },
       ]);

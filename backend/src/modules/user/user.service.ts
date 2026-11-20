@@ -123,6 +123,7 @@ export const USER_PURGE_STEPS = [
   'live-events',
   'reward-grant',
   'store',
+  'plates',
   'user-auth-provider',
   'leaderboard-unhide',
   'user',
@@ -1737,6 +1738,8 @@ export class UserService {
       hook('reward-grant'),
       // M17: wishlist, item views, Re-Drop votes, rentals (orders stay with the ledger).
       hook('store'),
+      // M20: owned plates retired (registry owner link cleared; never resold).
+      hook('plates'),
     ];
 
     const remainingChildren = childSteps.filter((s) => !done.has(s.id));

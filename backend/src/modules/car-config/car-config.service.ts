@@ -24,7 +24,7 @@ import { CAR_ACCESSORY_FIELDS } from '../player-inventory/inventory.fields';
 import { AssetDataService } from '../assetData/assetData.service';
 import { AssetType } from '../assetData/schemas/assetData.schema';
 import { ClientSession, Types } from 'mongoose';
-import { isOwnedPlateValid } from '../plate-lease/utils/plate-asset.util';
+import { isOwnedPlateValid } from '../player-inventory/plate-asset.util';
 
 const THEME_LOADOUT_KEYS = [
   'eqpDecals',

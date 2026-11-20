@@ -25,32 +25,27 @@ export class NotifTriggerService {
     private readonly inbox: InboxService,
   ) {}
 
-  /** NT-017: a bid was passed (not a self-raise). Its refund is an Inbox receipt. */
+  /**
+   * NT-017: the Captain lost the lead (Max bid; M20). Push only: their max
+   * stays in escrow until the close (Number Plate Economy #16), so there is
+   * no refund receipt here.
+   */
   async auctionOutbid(e: {
     userId: string;
     auctionId: string;
-    refundedBidId: string;
     newBidId: string;
-    plateAssetId: number;
+    plate: string;
     currentBid: number;
     endsAt: Date;
   }): Promise<void> {
     await this.safe('NT-017', async () => {
-      const plate = await this.sources.plateLabel(e.plateAssetId);
-      await this.writeInbox({
-        userId: e.userId,
-        type: InboxMessageType.AUCTION_REFUND,
-        sourceRef: `bid:${e.refundedBidId}`,
-        vars: { plate_no: plate },
-        deeplink: `sultanx://auction/${e.auctionId}`,
-      });
       await this.push({
         userId: e.userId,
         nt: 'NT-017',
         variant: 'A',
         triggerRef: `bid:${e.newBidId}`,
         vars: {
-          plate_number: plate,
+          plate_number: e.plate,
           current_bid: e.currentBid,
           id: e.auctionId,
         },
@@ -59,22 +54,20 @@ export class NotifTriggerService {
     });
   }
 
-  /** NT-018 Won: Inbox (life of the account) + transactional push. */
+  /** NT-018 Won (permanent ownership): Inbox (life of the account) + transactional push. */
   async auctionWon(e: {
     userId: string;
     auctionId: string;
-    plateAssetId: number;
+    plate: string;
     finalBid: number;
-    leaseEnd: Date;
   }): Promise<void> {
     await this.safe('NT-018', async () => {
-      const plate = await this.sources.plateLabel(e.plateAssetId);
       await this.writeInbox({
         userId: e.userId,
         type: InboxMessageType.AUCTION_RESULT,
         sourceRef: `auction:${e.auctionId}`,
         template: 'won',
-        vars: { plate_no: plate, final_bid: e.finalBid },
+        vars: { plate_no: e.plate, final_bid: e.finalBid },
         deeplink: 'sultanx://garage',
       });
       await this.push({
@@ -83,9 +76,8 @@ export class NotifTriggerService {
         variant: 'B',
         triggerRef: `won:${e.auctionId}`,
         vars: {
-          plate_number: plate,
+          plate_number: e.plate,
           final_bid: e.finalBid,
-          lease_end: e.leaseEnd.toISOString().slice(0, 10),
           id: e.auctionId,
         },
       });
@@ -93,26 +85,25 @@ export class NotifTriggerService {
   }
 
   /**
-   * NT-018 Refund: a losing bid returned at close (Inbox, life of the
+   * NT-018 Refund: a losing escrow returned at close (Inbox, life of the
    * account). Cancelled auctions get the Inbox receipt only: the GDD refund
    * push says "closed at {final_bid}".
    */
   async auctionRefund(e: {
     userId: string;
     auctionId: string;
-    bidId: string;
-    plateAssetId: number;
+    escrowId: string;
+    plate: string;
     refundRg: number;
     finalBid: number;
     cancelled: boolean;
   }): Promise<void> {
     await this.safe('NT-018', async () => {
-      const plate = await this.sources.plateLabel(e.plateAssetId);
       await this.writeInbox({
         userId: e.userId,
         type: InboxMessageType.AUCTION_REFUND,
-        sourceRef: `bid:${e.bidId}`,
-        vars: { plate_no: plate, refund_rg: e.refundRg },
+        sourceRef: `escrow:${e.escrowId}`,
+        vars: { plate_no: e.plate, refund_rg: e.refundRg },
         deeplink: `sultanx://auction/${e.auctionId}`,
       });
       if (e.cancelled) return;
@@ -120,9 +111,9 @@ export class NotifTriggerService {
         userId: e.userId,
         nt: 'NT-018',
         variant: 'C',
-        triggerRef: `refund:${e.bidId}`,
+        triggerRef: `refund:${e.escrowId}`,
         vars: {
-          plate_number: plate,
+          plate_number: e.plate,
           final_bid: e.finalBid,
           refund_rg: e.refundRg,
           id: e.auctionId,

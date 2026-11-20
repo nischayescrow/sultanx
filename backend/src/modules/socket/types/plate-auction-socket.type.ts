@@ -6,13 +6,19 @@ export const PLATE_AUCTION_SOCKET_EVENTS = {
   OPENED: 'plate-auction:opened',
 } as const;
 
+/**
+ * Room payloads carry the public price and the leader's display name only:
+ * a Captain's max is never broadcast (M20 Max bid). A client that needs its
+ * own standing refetches `GET /v1/plate-auctions/:id`.
+ */
 export type PlateAuctionBidUpdatedPayload = {
   auctionId: string;
-  plateAssetId: number;
+  plateKey: string;
+  display: string;
   bidId: string;
-  amount: number;
-  bidderUserId: string;
   currentHighestBid: number;
+  nextMinBid: number;
+  leaderName: string | null;
   bidCount: number;
   endsAt: string;
   antiSnipeApplied: boolean;
@@ -20,27 +26,29 @@ export type PlateAuctionBidUpdatedPayload = {
 
 export type PlateAuctionTimerExtendedPayload = {
   auctionId: string;
-  plateAssetId: number;
+  plateKey: string;
   endsAt: string;
   extendedByMs: number;
 };
 
 export type PlateAuctionEndedPayload = {
   auctionId: string;
-  plateAssetId: number;
+  plateKey: string;
+  display: string;
   reserveMet: boolean;
-  winnerUserId: string | null;
+  winnerName: string | null;
   finalPrice: number | null;
   closeReason: string;
 };
 
 export type PlateAuctionOpenedPayload = {
   auctionId: string;
-  plateAssetId: number;
-  seasonId: number;
+  plateKey: string;
+  display: string;
+  kind: string;
   startsAt: string;
   endsAt: string;
-  reservePrice: number;
+  vipUntil: string;
   minBid: number;
   bidIncrement: number;
 };

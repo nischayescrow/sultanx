@@ -10,7 +10,6 @@ import { RankDecayTaskService } from './jobs/rank-decay-task.service';
 import { UserModule } from '../user/user.module';
 import { DeleteAccReqModule } from '../delete-acc-req/delete-acc-req.module';
 import { PlayerRankStateModule } from '../player-rank-state/player-rank-state.module';
-import { PlateLeaseModule } from '../plate-lease/plate-lease.module';
 import { AppStatusModule } from '../app-status/app-status.module';
 import { AppStatusTaskService } from './jobs/app-status-task.service';
 import { SeasonTrailTaskService } from './jobs/season-trail-task.service';
@@ -24,7 +23,6 @@ import { CrewSeasonScoreModule } from '../crew-season-score/crew-season-score.mo
     forwardRef(() => UserModule),
     forwardRef(() => DeleteAccReqModule),
     forwardRef(() => PlayerRankStateModule),
-    PlateLeaseModule,
     AppStatusModule,
     forwardRef(() => CrewSeasonScoreModule),
   ],

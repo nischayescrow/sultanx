@@ -2,55 +2,99 @@ import { randomUUID } from 'crypto';
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   forwardRef,
   Inject,
   Injectable,
   Logger,
 } from '@nestjs/common';
-import { PlateAuctionRepository } from './repositories/plate-auction.repository';
-import { PlateBidRepository } from './repositories/plate-bid.repository';
+import { Types } from 'mongoose';
+import {
+  PlateAuctionRepository,
+  type AuctionRow,
+  type NewAuction,
+} from './repositories/plate-auction.repository';
+import {
+  PlateBidRepository,
+  type BidRow,
+  type EscrowRow,
+} from './repositories/plate-bid.repository';
 import {
   WalletCurrency,
   WalletService,
   WalletSource,
 } from '../wallet/wallet.service';
-import { WalletApplyResult } from '../wallet/types/wallet.type';
-import {
-  PlateLeaseService,
-  PlateLeaseSource,
-} from '../plate-lease/plate-lease.service';
-import { SeasonService } from '../season/season.service';
 import { RedisService } from '../redis/redis.service';
-import { AssetDataService } from '../assetData/assetData.service';
-import {
-  AssetType,
-  PlateDistribution,
-  PlateOwnershipModel,
-} from '../assetData/schemas/assetData.schema';
-import { assetRefKey } from '../assetData/assetData.service';
+import { ClockService } from '../clock/clock.service';
+import { ServerAnalyticsService } from '../analytics/server-analytics.service';
+import { UserAuthProviderService } from '../user-auth-provider/user-auth-provider.service';
+import { AuthType } from '../user-auth-provider/schemas/user-auth-provider.schema';
+import { VipStatusService } from '../player-inventory/vip-status.service';
+import { PlatesService } from '../plates/plates.service';
+import { fromKey, parsePlate, type PlateIdView } from '../plates/plate-id';
 import {
   PlateAuctionCloseReason,
+  PlateAuctionKind,
   PlateAuctionStatus,
-  PlateAuctionSummary,
-  PlateBidStatus,
-  PlaceBidResult,
+  PlateEscrowStatus,
+  type MyBidState,
+  type PlaceBidResult,
+  type PlateAuctionSummary,
 } from './types/plate-auction.type';
+import { CreateCrownBatchDto, PlacePlateBidDto } from './dto/plate-auction.dto';
 import {
-  CreatePlateAuctionDto,
-  PlacePlateBidDto,
-} from './dto/plate-auction.dto';
-import {
-  PLATE_AUCTION_CACHE_KEYS,
   PLATE_AUCTION_DEFAULTS,
   PLATE_AUCTION_LOCK,
   PLATE_AUCTION_WALLET_KEYS,
 } from './constants/plate-auction.constants';
-import { MongoEntity } from '@/types/common.type';
-import { PlateAuction } from './schemas/plate-auction.schema';
-import { PlateBid, PlateBidDocument } from './schemas/plate-bid.schema';
+import {
+  antiSnipe,
+  auctionKindOf,
+  checkMax,
+  gstWeekStart,
+  nextMinBid,
+  crownKindOf,
+  standing,
+  type MaxEntry,
+} from './auction-rules';
 import { SocketService } from '../socket/socket.service';
 import { NotifTriggerService } from '../notif/notif-trigger.service';
 
+const HOUR = 3600_000;
+
+export interface AuctionDetail extends PlateAuctionSummary {
+  /** The Captain's own standing (null when they have not bid). */
+  mine: {
+    maxBid: number;
+    escrowed: number;
+    state: MyBidState;
+    /** Won and the win popup already seen (`win_seen_at` set). */
+    winSeen: boolean;
+  } | null;
+  /** VIP window open and the Captain is not a member (#17). */
+  vipOnlyNow: boolean;
+}
+
+export interface MyBidRow {
+  auction: PlateAuctionSummary;
+  maxBid: number;
+  escrowed: number;
+  paid: number | null;
+  refunded: number | null;
+  state: MyBidState;
+  /** Won and the win popup already seen (`win_seen_at` set). */
+  winSeen: boolean;
+}
+
+/**
+ * M20 Crown plate auctions (Number Plate Economy #10–#19, #31): RG only,
+ * Max bid with the full max in escrow, the winner pays one step above the
+ * second-highest max, +2 min anti-snipe, a 2 h VIP window, losing escrow
+ * refunded at close, permanent ownership through the plate registry.
+ * Signed-up accounts only. Every RG move goes through the game ledger
+ * (WalletService, one idempotency key per debit and per refund) under the
+ * per-auction Redis lock.
+ */
 @Injectable()
 export class PlateAuctionService {
   private readonly logger = new Logger(PlateAuctionService.name);
@@ -60,125 +104,281 @@ export class PlateAuctionService {
     private readonly bidRepo: PlateBidRepository,
     @Inject(forwardRef(() => WalletService))
     private readonly walletService: WalletService,
-    @Inject(forwardRef(() => PlateLeaseService))
-    private readonly plateLeaseService: PlateLeaseService,
-    private readonly seasonService: SeasonService,
     @Inject(forwardRef(() => RedisService))
     private readonly redisService: RedisService,
-    @Inject(forwardRef(() => AssetDataService))
-    private readonly assetDataService: AssetDataService,
+    @Inject(forwardRef(() => PlatesService))
+    private readonly plates: PlatesService,
+    private readonly clock: ClockService,
+    private readonly analytics: ServerAnalyticsService,
+    private readonly providers: UserAuthProviderService,
+    private readonly vip: VipStatusService,
     @Inject(forwardRef(() => SocketService))
     private readonly socketService: SocketService,
     @Inject(forwardRef(() => NotifTriggerService))
     private readonly notif: NotifTriggerService,
   ) {}
 
+  // ------------------------------------------------------- admin release
+
   /**
-   * Creates a scheduled or live plate auction for an eligible plate + season.
-   * Computes endsAt from duration defaults, caches invalidate, and emits
-   * opened when the auction starts already live.
+   * Live-ops Crown release (#12, #31). Each plate must be a Crown-list plate
+   * nobody owns and with no open auction. A 2-digit number without code A
+   * runs on the 2-digit rules (reserve, step and a fixed length from config,
+   * at most `batch_size` per country per week); everything else on the
+   * Crown rules (opening bid, step, 24–72 h).
    */
-  async createAuction(
-    dto: CreatePlateAuctionDto,
-  ): Promise<{ data: PlateAuctionSummary }> {
-    await this.assertAuctionEligiblePlate(dto.plateAssetId);
+  async createBatch(
+    dto: CreateCrownBatchDto,
+    createdBy: string | null,
+  ): Promise<{ data: PlateAuctionSummary[] }> {
+    const cfg = await this.plates.platesConfig();
+    const now = this.clock.now();
+    const startsAt = dto.startsAt ?? now;
+    const ids = dto.plates.map((p) => parsePlate(p));
 
-    const season = dto.seasonId
-      ? (await this.seasonService.findBySeasonId(dto.seasonId)).data
-      : await this.seasonService.requireActiveSeason();
+    const keys = ids.map((p) => p.key);
+    if (new Set(keys).size !== keys.length) {
+      throw new BadRequestException({
+        code: 'DUPLICATE_PLATE',
+        message: 'A plate is listed twice',
+      });
+    }
+    const cards = await this.plates.cards(ids, null);
+    const notCrown = cards
+      .filter((c) => c.segment !== 'crown')
+      .map((c) => c.display);
+    if (notCrown.length) {
+      throw new BadRequestException({
+        code: 'NOT_CROWN',
+        message: `Not Crown plates: ${notCrown.join(', ')}`,
+      });
+    }
+    const owned = cards
+      .filter((c) => c.status !== 'crown')
+      .map((c) => c.display);
+    if (owned.length) {
+      throw new ConflictException({
+        code: 'PLATE_OWNED',
+        message: `Already owned: ${owned.join(', ')}`,
+      });
+    }
+    const open = await this.auctionRepo.findOpenByKeys(keys);
+    if (open.length) {
+      throw new ConflictException({
+        code: 'AUCTION_OPEN',
+        message: `Already in an auction: ${open.map((a) => a.display).join(', ')}`,
+      });
+    }
 
-    const startsAt = dto.startsAt ?? new Date();
-    const durationHours =
+    const crownHours =
       dto.durationHours ?? PLATE_AUCTION_DEFAULTS.durationHours;
-    const endsAt = new Date(
-      startsAt.getTime() + durationHours * 60 * 60 * 1000,
-    );
+    const kinds = ids.map((p) => auctionKindOf(p.code, p.number));
+    if (
+      kinds.includes('crown') &&
+      (crownHours < cfg.crown.min_hours || crownHours > cfg.crown.max_hours)
+    ) {
+      throw new BadRequestException({
+        code: 'BAD_DURATION',
+        message: `Crown auctions run ${cfg.crown.min_hours}–${cfg.crown.max_hours} h`,
+      });
+    }
 
-    const created = await this.auctionRepo.create({
-      ...dto,
-      seasonId: season.seasonId,
-      startsAt,
-      endsAt,
+    // #31: at most batch_size 2-digit plates per country per week.
+    const week = gstWeekStart(startsAt);
+    const weekEnd = new Date(week.getTime() + 7 * 24 * HOUR);
+    const perCountry = new Map<string, number>();
+    ids.forEach((p, i) => {
+      if (kinds[i] === 'two_digit')
+        perCountry.set(p.country, (perCountry.get(p.country) ?? 0) + 1);
     });
-
-    await this.invalidateAuctionCaches(String(created._id));
-
-    if (created.status === PlateAuctionStatus.LIVE) {
-      this.emitAuctionOpened(created);
+    for (const [country, n] of perCountry) {
+      const already = await this.auctionRepo.countTwoDigitIn(
+        country,
+        week,
+        weekEnd,
+      );
+      if (already + n > cfg.two_digit.batch_size) {
+        throw new BadRequestException({
+          code: 'TWO_DIGIT_WEEK_CAP',
+          message: `${country}: at most ${cfg.two_digit.batch_size} 2-digit plates a week (${already} already)`,
+        });
+      }
     }
 
-    return { data: this.toSummary(created) };
+    const created: AuctionRow[] = [];
+    for (let i = 0; i < ids.length; i++) {
+      const p = ids[i];
+      const two = kinds[i] === 'two_digit';
+      const hours = two ? cfg.two_digit.hours : crownHours;
+      const row: NewAuction = {
+        plateKey: p.key,
+        country: p.country,
+        code: p.code,
+        number: p.number,
+        display: p.display,
+        kind: two ? PlateAuctionKind.TWO_DIGIT : PlateAuctionKind.CROWN,
+        batchId: dto.batchId ?? null,
+        startsAt,
+        endsAt: new Date(startsAt.getTime() + hours * HOUR),
+        vipUntil: new Date(
+          startsAt.getTime() + cfg.crown.vip_window_hours * HOUR,
+        ),
+        minBid: two ? cfg.two_digit.reserve : cfg.crown.min_bid,
+        bidIncrement: two ? cfg.two_digit.step : cfg.crown.step,
+        antiSnipeExtensionMs: cfg.crown.anti_snipe_seconds * 1000,
+        createdBy,
+      };
+      try {
+        created.push(await this.auctionRepo.create(row, now));
+      } catch (error) {
+        if (this.isDuplicateKeyError(error)) {
+          throw new ConflictException({
+            code: 'AUCTION_OPEN',
+            message: `${p.display} is already in an auction`,
+          });
+        }
+        throw error;
+      }
+    }
+    for (const a of created) {
+      if (a.status === PlateAuctionStatus.LIVE) this.emitAuctionOpened(a);
+    }
+    return { data: await this.summaries(created) };
   }
 
-  /**
-   * Lists LIVE auctions only (the ones that accept bids). Scheduled lots are
-   * flipped to LIVE by the lifecycle cron once startsAt passes.
-   * Serves from Redis when present; otherwise loads from Mongo and caches.
-   */
+  // --------------------------------------------------------------- reads
+
+  /** STO-24: live auctions, then upcoming ones. */
   async findActive(): Promise<{ data: PlateAuctionSummary[] }> {
-    const cached = await this.redisService.get(
-      PLATE_AUCTION_CACHE_KEYS.activeList,
-    );
-
-    if (cached) {
-      return { data: JSON.parse(cached) as PlateAuctionSummary[] };
-    }
-
-    const rows = await this.auctionRepo.findLive();
-    const data = rows.map((row) => this.toSummary(row));
-
-    await this.redisService.set(PLATE_AUCTION_CACHE_KEYS.activeList, data);
-    return { data };
+    return { data: await this.summaries(await this.auctionRepo.findOpen()) };
   }
 
-  /**
-   * Returns one auction summary by id.
-   * Uses Redis cache first, then Mongo, and writes back to cache.
-   */
-  async findById(id: string): Promise<{ data: PlateAuctionSummary }> {
-    const cached = await this.redisService.get(
-      PLATE_AUCTION_CACHE_KEYS.byId(id),
-    );
-
-    if (cached) {
-      return { data: JSON.parse(cached) as PlateAuctionSummary };
-    }
-
+  /** STO-25 detail with the Captain's own standing. */
+  async findById(id: string, userId: string): Promise<{ data: AuctionDetail }> {
     const row = await this.auctionRepo.findById(id);
-    const data = this.toSummary(row);
-    await this.redisService.set(PLATE_AUCTION_CACHE_KEYS.byId(id), data);
-    return { data };
+    const [summary] = await this.summaries([row]);
+    const escrow = await this.bidRepo.findEscrow(id, userId);
+    const vipOnlyNow =
+      row.status === PlateAuctionStatus.LIVE &&
+      this.clock.now() < new Date(row.vipUntil) &&
+      !(await this.vip.isActive(userId));
+    return {
+      data: {
+        ...summary,
+        mine: escrow
+          ? {
+              maxBid: escrow.max,
+              escrowed: escrow.escrowed,
+              state: this.stateOf(escrow, row, userId),
+              winSeen: Boolean(escrow.winSeenAt),
+            }
+          : null,
+        vipOnlyNow,
+      },
+    };
   }
 
   /**
-   * Returns all plate bids placed by the given user.
-   * Used by the player "my bids" history endpoint.
+   * STO-25 bid feed: the price after each bid and who bid (never a max).
+   * `isMine` marks the caller's own bids (names repeat; ids of other
+   * Captains are never sent).
    */
-  async findMyBids(userId: string): Promise<{ data: MongoEntity<PlateBid>[] }> {
-    const data = await this.bidRepo.findByUserId(userId);
+  async feed(id: string, userId: string, limit = 30) {
+    await this.auctionRepo.findById(id);
+    const rows = await this.bidRepo.feed(id, Math.min(Math.max(limit, 1), 100));
+    const names = await this.plates.displayNames(rows.map((r) => r.userId));
+    return {
+      data: rows.map((r) => ({
+        bidId: String(r._id),
+        name: names.get(String(r.userId)) ?? '',
+        price: r.priceAfter,
+        leading: r.leading,
+        isMine: String(r.userId) === String(userId),
+        at: r.createdAt,
+      })),
+    };
+  }
+
+  /** STO-26 My bids: Leading / Outbid / Won / Refunded. */
+  async findMyBids(userId: string): Promise<{ data: MyBidRow[] }> {
+    const escrows = await this.bidRepo.escrowsOf(userId, 50);
+    const auctions = await this.auctionRepo.findByIds(
+      escrows.map((e) => e.auctionId),
+    );
+    const byId = new Map(auctions.map((a) => [String(a._id), a]));
+    const summaries = new Map(
+      (await this.summaries(auctions)).map((s) => [s.id, s]),
+    );
+    const data: MyBidRow[] = [];
+    for (const e of escrows) {
+      const a = byId.get(String(e.auctionId));
+      const s = summaries.get(String(e.auctionId));
+      if (!a || !s) continue;
+      data.push({
+        auction: s,
+        maxBid: e.max,
+        escrowed: e.escrowed,
+        paid: e.paid,
+        refunded: e.refunded,
+        state: this.stateOf(e, a, userId),
+        winSeen: Boolean(e.winSeenAt),
+      });
+    }
     return { data };
   }
 
+  /** STO-26 win popup seen: shown once per Captain on any device. */
+  async markWinSeen(
+    id: string,
+    userId: string,
+  ): Promise<{ data: { winSeen: boolean } }> {
+    await this.auctionRepo.findById(id);
+    const won = await this.bidRepo.markWinSeen(id, userId, this.clock.now());
+    if (!won)
+      throw new BadRequestException({
+        code: 'NOT_WON',
+        message: 'Only the winner marks the win as seen',
+      });
+    return { data: { winSeen: true } };
+  }
+
+  /** STO-24 Remind me on an upcoming auction (stored; push copy pending). */
+  async remind(
+    id: string,
+    userId: string,
+  ): Promise<{ data: { reminded: boolean } }> {
+    const ok = await this.auctionRepo.addReminder(id, userId);
+    if (!ok)
+      throw new BadRequestException({
+        code: 'NOT_UPCOMING',
+        message: 'Only upcoming auctions take a reminder',
+      });
+    return { data: { reminded: true } };
+  }
+
+  // ---------------------------------------------------------------- bids
+
   /**
-   * Places a bid under a per-auction lock. Order matters so RG never moves
-   * for a bid that does not end up leading:
-   *   reserve PENDING bid (idempotency) → debit bidder → mark ACTIVE →
-   *   compare-and-swap leader → refund the replaced leader.
-   * IdempotencyKey retries return the existing bid without a second debit.
+   * Sets the Captain's max (#14). Under the auction lock: validate →
+   * reserve a PENDING bid (idempotency) → debit only the RG not yet in
+   * escrow → write the escrow → write the standing → mark ACTIVE. An
+   * idempotencyKey retry returns the stored result without a second debit.
    */
   async placeBid(
     userId: string,
     auctionId: string,
     dto: PlacePlateBidDto,
   ): Promise<{ data: PlaceBidResult }> {
-    if (dto.idempotencyKey) {
-      const existing = await this.bidRepo.findByIdempotencyKey(
-        dto.idempotencyKey,
-      );
+    const existing = await this.bidRepo.findByIdempotencyKey(
+      dto.idempotencyKey,
+    );
+    if (existing) return this.replayBid(existing, userId, auctionId);
 
-      if (existing) {
-        return this.replayBid(existing, userId, auctionId);
-      }
+    if (!(await this.signedUp(userId))) {
+      throw new ForbiddenException({
+        code: 'guest_must_link',
+        message: 'Sign up to bid on Crown plates',
+      });
     }
 
     const locked = await this.withAuctionLock(
@@ -186,13 +386,12 @@ export class PlateAuctionService {
       PLATE_AUCTION_LOCK.bidWaitMs,
       () => this.placeBidLocked(userId, auctionId, dto),
     );
-
     if (!locked.acquired) {
-      throw new ConflictException(
-        'Auction is busy processing another bid, please retry!',
-      );
+      throw new ConflictException({
+        code: 'AUCTION_BUSY',
+        message: 'Auction is busy processing another bid, please retry!',
+      });
     }
-
     return locked.value;
   }
 
@@ -201,379 +400,389 @@ export class PlateAuctionService {
     auctionId: string,
     dto: PlacePlateBidDto,
   ): Promise<{ data: PlaceBidResult }> {
-    // A duplicate submit may have waited on the lock while the first one
-    // finished; replay it before validating against the auction it changed.
-    if (dto.idempotencyKey) {
-      const existing = await this.bidRepo.findByIdempotencyKey(
-        dto.idempotencyKey,
-      );
-
-      if (existing) {
-        return this.replayBid(existing, userId, auctionId);
-      }
-    }
-
+    const now = this.clock.now();
     const auction = await this.auctionRepo.findById(auctionId);
-    this.assertAuctionOpen(auction);
-    this.assertValidBidAmount(auction, dto.amount);
+    this.assertAuctionOpen(auction, now);
 
-    const isSelfRaise =
-      auction.currentHighestBidderId != null &&
-      String(auction.currentHighestBidderId) === userId;
-
-    if (isSelfRaise && dto.amount <= auction.currentHighestBid) {
-      throw new BadRequestException(
-        'Bid must exceed your current leading bid!',
-      );
-    }
-
-    const previousBid = auction.currentLeadingBidId
-      ? await this.bidRepo.findById(String(auction.currentLeadingBidId))
-      : null;
-
-    // 1. Reserve the bid. A duplicate idempotencyKey fails here, before RG moves.
-    let bidDoc: PlateBidDocument;
-    try {
-      bidDoc = await this.bidRepo.createPending({
-        auctionId,
-        userId,
-        amount: dto.amount,
-        idempotencyKey: dto.idempotencyKey,
+    if (
+      now < new Date(auction.vipUntil) &&
+      !(await this.vip.isActive(userId))
+    ) {
+      throw new ForbiddenException({
+        code: 'VIP_WINDOW',
+        message: 'VIP members bid first. Bidding opens to all Captains soon.',
+        opensAt: auction.vipUntil,
       });
-    } catch (error) {
-      if (dto.idempotencyKey && this.isDuplicateKeyError(error)) {
-        const existing = await this.bidRepo.findByIdempotencyKey(
-          dto.idempotencyKey,
-        );
-
-        if (existing) {
-          return this.replayBid(existing, userId, auctionId);
-        }
-      }
-
-      throw error;
     }
 
-    const bidId = String(bidDoc._id);
+    const escrows = await this.bidRepo.activeEscrows(auctionId);
+    const own = escrows.find((e) => String(e.userId) === userId) ?? null;
+    const before = standing(
+      this.entries(escrows),
+      auction.minBid,
+      auction.bidIncrement,
+    );
+    const isLeader = before.leaderId === userId;
 
-    // 2. Escrow the full bid. If this fails nothing else has changed.
-    let debit: WalletApplyResult;
-    try {
-      debit = await this.walletService.applyDebit({
-        userId,
-        currency: WalletCurrency.RG,
-        amount: dto.amount,
-        source: WalletSource.AUCTION,
-        referenceType: 'plate_auction',
-        referenceId: auctionId,
-        idempotencyKey: PLATE_AUCTION_WALLET_KEYS.debit(bidId),
-        meta: { plateAssetId: auction.plateAssetId, bidId },
-      });
-    } catch (error) {
-      await this.bidRepo.deletePending(bidId);
-      throw error;
-    }
-
-    await this.bidRepo.markActive(bidId, debit.transactionId);
-
-    // 3. Take the lead only if nobody changed it since we validated.
-    const antiSnipe = this.computeAntiSnipeExtension(auction.endsAt);
-    const updated = await this.auctionRepo.applyLeadingBid(auctionId, {
-      amount: dto.amount,
-      bidderUserId: userId,
-      leadingBidId: bidId,
-      endsAt: antiSnipe?.endsAt,
-      expectedLeadingBidId: auction.currentLeadingBidId ?? null,
+    const rejection = checkMax({
+      max: dto.amount,
+      ownMax: own?.max ?? 0,
+      isLeader,
+      price: before.price,
+      hasLeader: before.leaderId !== null,
+      opening: auction.minBid,
+      step: auction.bidIncrement,
     });
-
-    if (!updated) {
-      await this.refundBid(
-        bidDoc,
-        auctionId,
-        'auction_update_failed',
-        PlateBidStatus.REFUNDED,
-      );
-      throw new BadRequestException('Auction is no longer accepting bids!');
+    if (rejection) {
+      throw new BadRequestException({
+        code: rejection,
+        message: this.rejectionText(rejection),
+        nextMinBid: nextMinBid(
+          before.price,
+          before.leaderId !== null,
+          auction.minBid,
+          auction.bidIncrement,
+        ),
+      });
     }
 
-    // 4. Release the replaced leader's escrow. A failure here is retried by
-    //    the close sweep, so the new bidder's successful bid is not failed.
-    if (previousBid && previousBid.status === PlateBidStatus.ACTIVE) {
-      try {
-        await this.refundBid(
-          previousBid,
-          auctionId,
-          isSelfRaise ? 'self_raise' : 'outbid',
-          PlateBidStatus.OUTBID,
-        );
-      } catch (error) {
-        this.logger.error(
-          `Refund of replaced bid ${String(previousBid._id)} failed; close sweep will retry`,
-          error instanceof Error ? error.stack : String(error),
-        );
-      }
-      if (!isSelfRaise) {
-        // NT-017 push + the refund's Inbox receipt (M07); never blocks the bid.
-        void this.notif.auctionOutbid({
-          userId: String(previousBid.userId),
-          auctionId,
-          refundedBidId: String(previousBid._id),
-          newBidId: bidId,
-          plateAssetId: auction.plateAssetId,
-          currentBid: dto.amount,
-          endsAt: new Date(updated.endsAt),
+    const entries: MaxEntry[] = [
+      ...this.entries(escrows).filter((e) => e.userId !== userId),
+      { userId, max: dto.amount, setAt: now },
+    ];
+    const after = standing(entries, auction.minBid, auction.bidIncrement);
+    const leading = after.leaderId === userId;
+
+    // #31 lead cap, checked before any RG moves.
+    if (auction.kind === PlateAuctionKind.TWO_DIGIT && leading && !isLeader) {
+      const cfg = await this.plates.platesConfig();
+      const leads = await this.auctionRepo.countTwoDigitLeads(
+        userId,
+        auctionId,
+      );
+      if (leads >= cfg.two_digit.lead_cap) {
+        throw new ConflictException({
+          code: 'LEAD_CAP',
+          message: `You can lead at most ${cfg.two_digit.lead_cap} 2-digit auctions at once`,
         });
       }
     }
 
-    await this.invalidateAuctionCaches(auctionId);
+    const delta = dto.amount - (own?.escrowed ?? 0);
+    let bid: BidRow;
+    try {
+      bid = await this.bidRepo.createPending({
+        auctionId,
+        userId,
+        amount: dto.amount,
+        delta,
+        idempotencyKey: dto.idempotencyKey,
+      });
+    } catch (error) {
+      if (this.isDuplicateKeyError(error)) {
+        const dup = await this.bidRepo.findByIdempotencyKey(dto.idempotencyKey);
+        if (dup) return this.replayBid(dup, userId, auctionId);
+      }
+      throw error;
+    }
+    const bidId = String(bid._id);
 
-    this.emitBidUpdated(updated, bidId, userId, dto.amount, Boolean(antiSnipe));
+    // Escrow the new RG. If this fails nothing else has changed.
+    let txId: string | null = null;
+    if (delta > 0) {
+      try {
+        const debit = await this.walletService.applyDebit({
+          userId,
+          currency: WalletCurrency.RG,
+          amount: delta,
+          source: WalletSource.AUCTION,
+          referenceType: 'plate_auction',
+          referenceId: auctionId,
+          idempotencyKey: PLATE_AUCTION_WALLET_KEYS.debit(bidId),
+          meta: { plateKey: auction.plateKey, bidId, maxBid: dto.amount },
+        });
+        txId = debit.transactionId;
+      } catch (error) {
+        await this.bidRepo.deletePending(bidId);
+        throw error;
+      }
+    }
 
-    if (antiSnipe) {
-      this.emitTimerExtended(updated, antiSnipe.endsAt);
+    await this.bidRepo.setMax(auctionId, userId, dto.amount, now);
+    const ext = antiSnipe(auction.endsAt, now, auction.antiSnipeExtensionMs);
+    const updated = await this.auctionRepo.applyStanding(auctionId, now, {
+      price: after.price,
+      leaderId: after.leaderId,
+      endsAt: ext,
+    });
+    if (!updated) {
+      // Cannot happen under the lock unless the auction just ended; the
+      // close sweep returns this escrow with the others.
+      this.logger.error(`Bid ${bidId}: standing not written on ${auctionId}`);
+    }
+    await this.bidRepo.markActive(bidId, {
+      walletDebitTransactionId: txId,
+      priceAfter: after.price,
+      leading,
+    });
+
+    const view = updated ?? auction;
+    const next = nextMinBid(
+      after.price,
+      true,
+      auction.minBid,
+      auction.bidIncrement,
+    );
+    const leaderName = after.leaderId
+      ? ((
+          await this.plates.displayNames([new Types.ObjectId(after.leaderId)])
+        ).get(after.leaderId) ?? null)
+      : null;
+    this.socketService.emitPlateAuctionBidUpdated({
+      auctionId,
+      plateKey: auction.plateKey,
+      display: auction.display,
+      bidId,
+      currentHighestBid: after.price,
+      nextMinBid: next,
+      leaderName,
+      bidCount: view.bidCount,
+      endsAt: new Date(view.endsAt).toISOString(),
+      antiSnipeApplied: Boolean(ext),
+    });
+    if (ext) {
+      this.socketService.emitPlateAuctionTimerExtended({
+        auctionId,
+        plateKey: auction.plateKey,
+        endsAt: ext.toISOString(),
+        extendedByMs: auction.antiSnipeExtensionMs,
+      });
+    }
+
+    // NT-017 to the Captain who lost the lead (push only: their escrow stays
+    // in until close, #16).
+    if (before.leaderId && before.leaderId !== after.leaderId) {
+      void this.notif.auctionOutbid({
+        userId: before.leaderId,
+        auctionId,
+        newBidId: bidId,
+        plate: auction.display,
+        currentBid: after.price,
+        endsAt: new Date(view.endsAt),
+      });
     }
 
     return {
       data: {
         auctionId,
         bidId,
-        amount: dto.amount,
-        currentHighestBid: updated.currentHighestBid,
-        endsAt: updated.endsAt,
-        antiSnipeApplied: Boolean(antiSnipe),
-        walletTransactionId: debit.transactionId,
+        maxBid: dto.amount,
+        escrowed: dto.amount,
+        leading,
+        currentHighestBid: after.price,
+        nextMinBid: next,
+        endsAt: new Date(view.endsAt),
+        antiSnipeApplied: Boolean(ext),
+        replay: false,
       },
     };
   }
 
-  /**
-   * Answers a retried submit from the stored bid. Keys are scoped to the
-   * user + auction that created them; an in-flight reservation is a 409.
-   */
   private async replayBid(
-    existing: MongoEntity<PlateBid>,
+    bid: BidRow,
     userId: string,
     auctionId: string,
   ): Promise<{ data: PlaceBidResult }> {
-    if (
-      String(existing.userId) !== userId ||
-      String(existing.auctionId) !== auctionId
-    ) {
-      throw new ConflictException('Idempotency key already used!');
+    if (String(bid.userId) !== userId || String(bid.auctionId) !== auctionId) {
+      throw new ConflictException({
+        code: 'IDEMPOTENCY_KEY_REUSED',
+        message: 'This idempotency key belongs to another bid',
+      });
     }
-
-    if (existing.status === PlateBidStatus.PENDING) {
-      throw new ConflictException('Bid is still being processed!');
-    }
-
     const auction = await this.auctionRepo.findById(auctionId);
+    const escrow = await this.bidRepo.findEscrow(auctionId, userId);
     return {
       data: {
         auctionId,
-        bidId: String(existing._id),
-        amount: existing.amount,
+        bidId: String(bid._id),
+        maxBid: bid.amount,
+        escrowed: escrow?.escrowed ?? 0,
+        leading: String(auction.currentHighestBidderId) === userId,
         currentHighestBid: auction.currentHighestBid,
+        nextMinBid: nextMinBid(
+          auction.currentHighestBid,
+          auction.currentHighestBidderId !== null,
+          auction.minBid,
+          auction.bidIncrement,
+        ),
         endsAt: auction.endsAt,
         antiSnipeApplied: false,
-        walletTransactionId: existing.walletDebitTransactionId ?? '',
+        replay: true,
       },
     };
   }
 
-  /**
-   * Cron helper: flips SCHEDULED auctions whose startsAt has passed to LIVE.
-   * markLive is conditional, so only one instance opens (and emits) each lot.
-   * Invalidates caches and emits opened for each newly opened auction.
-   */
-  async openScheduledAuctions(asOf: Date = new Date()): Promise<number> {
-    const scheduled = await this.auctionRepo.findScheduledToOpen(asOf);
-    let opened = 0;
+  // ------------------------------------------------------------ lifecycle
 
-    for (const row of scheduled) {
-      const updated = await this.auctionRepo.markLive(String(row._id));
-      if (updated) {
+  async openScheduledAuctions(asOf: Date = this.clock.now()): Promise<number> {
+    const due = await this.auctionRepo.findScheduledToOpen(asOf);
+    let opened = 0;
+    for (const a of due) {
+      const live = await this.auctionRepo.markLive(String(a._id));
+      if (live) {
         opened++;
-        await this.invalidateAuctionCaches(String(row._id));
-        this.emitAuctionOpened(updated);
+        this.emitAuctionOpened(live);
       }
     }
-
     return opened;
   }
 
-  /**
-   * Cron helper: closes LIVE auctions past endsAt. Each auction is isolated —
-   * a failure is recorded on that auction and the loop continues. After
-   * maxCloseAttempts failures the auction is skipped until an admin fixes it.
-   * Returns how many auctions were closed in this tick.
-   */
-  async closeDueAuctions(asOf: Date = new Date()): Promise<number> {
+  async closeDueAuctions(asOf: Date = this.clock.now()): Promise<number> {
     const due = await this.auctionRepo.findLiveToClose(asOf);
     let closed = 0;
-
-    for (const row of due) {
-      const auctionId = String(row._id);
-
-      try {
-        if (await this.closeSingleAuction(auctionId)) {
-          closed++;
-        }
-      } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
-        const failed = await this.auctionRepo
-          .recordCloseFailure(auctionId, message)
-          .catch(() => null);
-        const attempts = failed?.closeAttempts ?? 0;
-
-        this.logger.error(
-          `Plate auction ${auctionId} close failed (attempt ${attempts}/${PLATE_AUCTION_DEFAULTS.maxCloseAttempts}): ${message}`,
-        );
-
-        if (attempts >= PLATE_AUCTION_DEFAULTS.maxCloseAttempts) {
-          this.logger.error(
-            `Plate auction ${auctionId} needs admin attention: close retries exhausted`,
-          );
-        }
-      }
+    for (const a of due) {
+      if (await this.closeSingleAuction(String(a._id))) closed++;
     }
-
     return closed;
   }
 
-  /**
-   * Closes one LIVE, ended auction under the auction lock (skips if another
-   * instance or an in-flight bid holds it). Every step is idempotent so a
-   * failed close can be retried safely:
-   *   grant lease → mark bid won → refund every other escrowed bid → close.
-   * Returns true when this call closed the auction.
-   */
+  /** Cron close: try the lock once; a busy auction is retried next minute. */
   async closeSingleAuction(auctionId: string): Promise<boolean> {
     const locked = await this.withAuctionLock(auctionId, 0, () =>
-      this.closeSingleAuctionLocked(auctionId),
+      this.closeLocked(auctionId, { early: false }),
     );
-
-    return locked.acquired && locked.value;
-  }
-
-  private async closeSingleAuctionLocked(
-    auctionId: string,
-    opts: { early?: boolean } = {},
-  ): Promise<boolean> {
-    const auction = await this.auctionRepo.findById(auctionId);
-
-    // Anti-snipe may have pushed endsAt after the cron query ran. An admin
-    // close (opts.early) ends a live auction now.
-    if (
-      auction.status !== PlateAuctionStatus.LIVE ||
-      (!opts.early && new Date(auction.endsAt) > new Date())
-    ) {
-      return false;
-    }
-
-    const reserveMet =
-      auction.currentHighestBid >= auction.reservePrice &&
-      auction.currentLeadingBidId != null;
-
-    const winningBidId = reserveMet
-      ? String(auction.currentLeadingBidId)
-      : null;
-    const winnerUserId = reserveMet
-      ? String(auction.currentHighestBidderId)
-      : null;
-    let leaseEnd: Date | null = null;
-
-    if (winningBidId && winnerUserId) {
-      const winningBid = await this.bidRepo.findById(winningBidId);
-
-      if (
-        !winningBid ||
-        (winningBid.status !== PlateBidStatus.ACTIVE &&
-          winningBid.status !== PlateBidStatus.WON)
-      ) {
-        throw new Error(
-          `Leading bid ${winningBidId} is ${winningBid?.status ?? 'missing'}`,
-        );
-      }
-
-      const season = (await this.seasonService.findBySeasonId(auction.seasonId))
-        .data;
-      leaseEnd = season.endDate;
-
-      // Re-granting to the same winner is a no-op, so retries are safe.
-      await this.plateLeaseService.grantLease({
-        userId: winnerUserId,
-        plateAssetId: auction.plateAssetId,
-        seasonId: auction.seasonId,
-        expiresAt: season.endDate,
-        source: PlateLeaseSource.AUCTION,
-      });
-
-      await this.bidRepo.markWon(winningBidId);
-    }
-
-    const refunded = await this.refundUnresolvedBids(
-      auctionId,
-      winningBidId,
-      reserveMet ? 'auction_closed' : 'reserve_not_met',
-    );
-
-    const closeReason = reserveMet
-      ? PlateAuctionCloseReason.RESERVE_MET
-      : PlateAuctionCloseReason.RESERVE_NOT_MET;
-    const finalPrice = reserveMet ? auction.currentHighestBid : null;
-
-    const closed = await this.auctionRepo.closeAuction(auctionId, {
-      winnerUserId,
-      finalPrice,
-      reserveMet,
-      closeReason,
-    });
-
-    if (!closed) {
-      return false;
-    }
-
-    await this.invalidateAuctionCaches(auctionId);
-
-    this.emitAuctionEnded(auction, {
-      reserveMet,
-      winnerUserId,
-      finalPrice,
-      closeReason,
-    });
-
-    // NT-018 Won / Refund: Inbox receipts (life of the account) + pushes (M07).
-    if (winnerUserId && finalPrice !== null) {
-      void this.notif.auctionWon({
-        userId: winnerUserId,
-        auctionId,
-        plateAssetId: auction.plateAssetId,
-        finalBid: finalPrice,
-        leaseEnd: new Date(leaseEnd ?? auction.endsAt),
-      });
-    }
-    for (const bid of refunded) {
-      void this.notif.auctionRefund({
-        userId: bid.userId,
-        auctionId,
-        bidId: bid.bidId,
-        plateAssetId: auction.plateAssetId,
-        refundRg: bid.amount,
-        finalBid: auction.currentHighestBid,
-        cancelled: false,
-      });
-    }
-
-    return true;
+    return locked.acquired ? locked.value : false;
   }
 
   /**
-   * Admin close (ADM-14, may be early): same steps as the timed close under
-   * the auction lock, so escrow and leases move only through this service
-   * and the ledger (M26 decision 1).
+   * Close (#16, #31). No escrow → the plate goes back to the Crown pool.
+   * Otherwise the leader owns the plate permanently at the closing price;
+   * their unused escrow and every other escrow come back through the
+   * ledger. Every step is idempotent, so a failed close is safe to retry.
    */
-  async adminClose(auctionId: string): Promise<MongoEntity<PlateAuction>> {
+  private async closeLocked(
+    auctionId: string,
+    opts: { early: boolean },
+  ): Promise<boolean> {
+    const auction = await this.auctionRepo.findById(auctionId);
+    if (auction.status !== PlateAuctionStatus.LIVE) return false;
+    if (!opts.early && new Date(auction.endsAt) > this.clock.now())
+      return false;
+
+    try {
+      await this.returnOrphans(auctionId);
+      const escrows = await this.bidRepo.activeEscrows(auctionId);
+      const st = standing(
+        this.entries(escrows),
+        auction.minBid,
+        auction.bidIncrement,
+      );
+
+      if (!st.leaderId) {
+        const closed = await this.auctionRepo.closeAuction(auctionId, {
+          winnerUserId: null,
+          finalPrice: null,
+          reserveMet: false,
+          closeReason: PlateAuctionCloseReason.RESERVE_NOT_MET,
+        });
+        this.emitAuctionEnded(closed ?? auction, null);
+        return Boolean(closed);
+      }
+
+      const winner = st.leaderId;
+      const price = st.price;
+      await this.plates.grantCrown(
+        winner,
+        this.plateOf(auction),
+        price,
+        auctionId,
+      );
+
+      let winnerBalance: number | null = null;
+      const refunds: { userId: string; escrowId: string; amount: number }[] =
+        [];
+      for (const e of escrows) {
+        const isWinner = String(e.userId) === winner;
+        const back = isWinner ? e.escrowed - price : e.escrowed;
+        const tx =
+          back > 0
+            ? await this.refund(
+                e,
+                back,
+                auctionId,
+                isWinner ? 'won_change' : 'lost',
+              )
+            : null;
+        if (isWinner) winnerBalance = tx?.balanceAfter ?? null;
+        await this.bidRepo.settleEscrow(e._id, {
+          status: isWinner ? PlateEscrowStatus.WON : PlateEscrowStatus.REFUNDED,
+          paid: isWinner ? price : null,
+          refunded: Math.max(back, 0),
+          refundTransactionId: tx?.transactionId ?? null,
+        });
+        if (!isWinner && back > 0) {
+          refunds.push({
+            userId: String(e.userId),
+            escrowId: String(e._id),
+            amount: back,
+          });
+        }
+      }
+      await this.bidRepo.settle(auctionId, winner);
+      const closed = await this.auctionRepo.closeAuction(auctionId, {
+        winnerUserId: winner,
+        finalPrice: price,
+        reserveMet: true,
+        closeReason: PlateAuctionCloseReason.RESERVE_MET,
+      });
+      if (!closed) return false;
+
+      // EV-005: the RG the winner spent, once, at close.
+      this.analytics.emit({
+        name: 'currency_spend',
+        userId: winner,
+        params: {
+          currency: 'RG',
+          sink: 'auction_bid',
+          item_id: auction.plateKey,
+          rarity: 'royal',
+          amount: price,
+          balance_after: winnerBalance ?? (await this.rgBalance(winner)),
+          deal_id: '',
+          instrument: '',
+          discount_pct: 0,
+        },
+      });
+      void this.notif.auctionWon({
+        userId: winner,
+        auctionId,
+        plate: auction.display,
+        finalBid: price,
+      });
+      for (const r of refunds) {
+        void this.notif.auctionRefund({
+          userId: r.userId,
+          auctionId,
+          escrowId: r.escrowId,
+          plate: auction.display,
+          refundRg: r.amount,
+          finalBid: price,
+          cancelled: false,
+        });
+      }
+      this.emitAuctionEnded(closed, winner);
+      return true;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.logger.error(`Close of ${auctionId} failed: ${message}`);
+      await this.auctionRepo.recordCloseFailure(auctionId, message);
+      if (opts.early) throw error;
+      return false;
+    }
+  }
+
+  /** Admin close (may be early): the same steps as the timed close. */
+  async adminClose(auctionId: string): Promise<AuctionRow> {
     const locked = await this.withAuctionLock(
       auctionId,
       PLATE_AUCTION_LOCK.adminWaitMs,
@@ -582,7 +791,7 @@ export class PlateAuctionService {
         if (auction.status !== PlateAuctionStatus.LIVE) {
           throw new BadRequestException('Only live auctions can be closed!');
         }
-        return this.closeSingleAuctionLocked(auctionId, { early: true });
+        return this.closeLocked(auctionId, { early: true });
       },
     );
     if (!locked.acquired) {
@@ -593,11 +802,8 @@ export class PlateAuctionService {
     return this.auctionRepo.findById(auctionId);
   }
 
-  /**
-   * Admin cancel (ADM-14): every escrowed bid is refunded through the ledger
-   * (source refund, one key per bid) and no lease is granted.
-   */
-  async adminCancel(auctionId: string): Promise<MongoEntity<PlateAuction>> {
+  /** Admin cancel: every escrow back in full through the ledger; no grant. */
+  async adminCancel(auctionId: string): Promise<AuctionRow> {
     const locked = await this.withAuctionLock(
       auctionId,
       PLATE_AUCTION_LOCK.adminWaitMs,
@@ -609,32 +815,36 @@ export class PlateAuctionService {
         ) {
           throw new BadRequestException('Auction cannot be cancelled!');
         }
-        const refunded = await this.refundUnresolvedBids(
-          auctionId,
-          null,
-          'cancelled',
-        );
-        const cancelled = await this.auctionRepo.cancelAuction(auctionId);
-        if (!cancelled) {
-          throw new BadRequestException('Auction could not be cancelled!');
-        }
-        for (const bid of refunded) {
-          void this.notif.auctionRefund({
-            userId: bid.userId,
-            auctionId,
-            bidId: bid.bidId,
-            plateAssetId: auction.plateAssetId,
-            refundRg: bid.amount,
-            finalBid: auction.currentHighestBid,
-            cancelled: true,
+        await this.returnOrphans(auctionId);
+        const escrows = await this.bidRepo.activeEscrows(auctionId);
+        for (const e of escrows) {
+          const tx =
+            e.escrowed > 0
+              ? await this.refund(e, e.escrowed, auctionId, 'cancelled')
+              : null;
+          await this.bidRepo.settleEscrow(e._id, {
+            status: PlateEscrowStatus.REFUNDED,
+            paid: null,
+            refunded: e.escrowed,
+            refundTransactionId: tx?.transactionId ?? null,
           });
+          if (e.escrowed > 0) {
+            void this.notif.auctionRefund({
+              userId: String(e.userId),
+              auctionId,
+              escrowId: String(e._id),
+              plate: auction.display,
+              refundRg: e.escrowed,
+              finalBid: auction.currentHighestBid,
+              cancelled: true,
+            });
+          }
         }
-        this.emitAuctionEnded(auction, {
-          reserveMet: false,
-          winnerUserId: null,
-          finalPrice: null,
-          closeReason: PlateAuctionCloseReason.CANCELLED,
-        });
+        await this.bidRepo.settle(auctionId, null);
+        const cancelled = await this.auctionRepo.cancelAuction(auctionId);
+        if (!cancelled)
+          throw new BadRequestException('Auction could not be cancelled!');
+        this.emitAuctionEnded(cancelled, null);
         return cancelled;
       },
     );
@@ -643,75 +853,180 @@ export class PlateAuctionService {
         'Auction is busy (a bid or close is in progress). Try again.',
       );
     }
-    await this.invalidateAuctionCaches(auctionId);
     return locked.value;
   }
 
-  /**
-   * Close sweep: returns escrow for every bid that is not the winner and is
-   * still ACTIVE/PENDING (outbid refunds that failed, or bids interrupted
-   * mid-flight). A PENDING bid is refunded only if its debit was recorded.
-   */
-  private async refundUnresolvedBids(
-    auctionId: string,
-    winningBidId: string | null,
-    reason: string,
-  ): Promise<{ bidId: string; userId: string; amount: number }[]> {
-    const bids = await this.bidRepo.findUnresolvedByAuctionId(auctionId);
-    const refunded: { bidId: string; userId: string; amount: number }[] = [];
-
-    for (const bid of bids) {
-      const bidId = String(bid._id);
-
-      if (bidId === winningBidId) {
-        continue;
-      }
-
-      if (bid.status === PlateBidStatus.PENDING) {
-        const debit = await this.walletService.findTransactionByIdempotencyKey(
-          PLATE_AUCTION_WALLET_KEYS.debit(bidId),
-        );
-
-        if (!debit) {
-          await this.bidRepo.deletePending(bidId);
-          continue;
-        }
-      }
-
-      await this.refundBid(bid, auctionId, reason, PlateBidStatus.REFUNDED);
-      refunded.push({ bidId, userId: String(bid.userId), amount: bid.amount });
-    }
-    return refunded;
+  async adminList(status: PlateAuctionStatus | null, limit = 100) {
+    const rows = await this.auctionRepo.list(
+      status,
+      Math.min(Math.max(limit, 1), 500),
+    );
+    return { data: await this.summaries(rows) };
   }
 
-  /**
-   * Credits a bid's escrowed RG back and moves it to OUTBID or REFUNDED.
-   * One refund key per bid, so every refund path is idempotent together.
-   */
-  private async refundBid(
-    bid: { _id: unknown; userId: unknown; amount: number },
+  // -------------------------------------------------------------- ledger
+
+  private refund(
+    e: EscrowRow,
+    amount: number,
     auctionId: string,
     reason: string,
-    finalStatus: PlateBidStatus.OUTBID | PlateBidStatus.REFUNDED,
-  ): Promise<void> {
-    const bidId = String(bid._id);
-
-    const refund = await this.walletService.applyCredit({
-      userId: String(bid.userId),
+  ) {
+    return this.walletService.applyCredit({
+      userId: String(e.userId),
       currency: WalletCurrency.RG,
-      amount: bid.amount,
+      amount,
       source: WalletSource.REFUND,
       referenceType: 'plate_auction',
       referenceId: auctionId,
-      idempotencyKey: PLATE_AUCTION_WALLET_KEYS.refund(bidId),
-      meta: { reason, bidId },
+      idempotencyKey: PLATE_AUCTION_WALLET_KEYS.refund(String(e._id)),
+      meta: { reason, escrowId: String(e._id) },
     });
+  }
 
-    if (finalStatus === PlateBidStatus.OUTBID) {
-      await this.bidRepo.markOutbid(bidId, refund.transactionId);
-    } else {
-      await this.bidRepo.markRefunded(bidId, refund.transactionId);
+  /**
+   * A bid interrupted between its debit and its escrow row: when the debit
+   * is on the ledger, return it (its own refund key); then drop the row.
+   */
+  private async returnOrphans(auctionId: string): Promise<void> {
+    for (const bid of await this.bidRepo.findPending(auctionId)) {
+      const bidId = String(bid._id);
+      const debit = await this.walletService.findTransactionByIdempotencyKey(
+        PLATE_AUCTION_WALLET_KEYS.debit(bidId),
+      );
+      const escrow = await this.bidRepo.findEscrow(
+        auctionId,
+        String(bid.userId),
+      );
+      // The escrow already holds this max: the bid only missed markActive.
+      if (debit && !(escrow && escrow.max >= bid.amount)) {
+        await this.walletService.applyCredit({
+          userId: String(bid.userId),
+          currency: WalletCurrency.RG,
+          amount: debit.amount,
+          source: WalletSource.REFUND,
+          referenceType: 'plate_auction',
+          referenceId: auctionId,
+          idempotencyKey: PLATE_AUCTION_WALLET_KEYS.orphan(bidId),
+          meta: { reason: 'interrupted_bid', bidId },
+        });
+      }
+      await this.bidRepo.deletePending(bidId);
     }
+  }
+
+  private async rgBalance(userId: string): Promise<number> {
+    try {
+      return (await this.walletService.getBalances(userId)).data.totalRg ?? 0;
+    } catch {
+      return 0;
+    }
+  }
+
+  // ------------------------------------------------------------- helpers
+
+  private async signedUp(userId: string): Promise<boolean> {
+    const docs = await this.providers.findActiveByUserId(userId, {
+      authType: 1,
+    });
+    return docs.some((p) => p.authType !== AuthType.GUEST);
+  }
+
+  private entries(escrows: EscrowRow[]): MaxEntry[] {
+    return escrows.map((e) => ({
+      userId: String(e.userId),
+      max: e.max,
+      setAt: e.setAt,
+    }));
+  }
+
+  private plateOf(a: AuctionRow): PlateIdView {
+    const p = fromKey(a.plateKey);
+    if (!p) throw new BadRequestException(`Bad plate key ${a.plateKey}`);
+    return p;
+  }
+
+  private stateOf(e: EscrowRow, a: AuctionRow, userId: string): MyBidState {
+    if (e.status === PlateEscrowStatus.WON) return 'won';
+    if (e.status === PlateEscrowStatus.REFUNDED) return 'refunded';
+    return String(a.currentHighestBidderId) === userId ? 'leading' : 'outbid';
+  }
+
+  private rejectionText(code: string): string {
+    switch (code) {
+      case 'BID_OFF_STEP':
+        return 'Bids go up in fixed steps';
+      case 'BID_TOO_LOW':
+        return 'Bid at least the next minimum';
+      case 'MAX_NOT_RAISED':
+        return 'Raise your max above your current max';
+      default:
+        return 'Bids are whole RG';
+    }
+  }
+
+  private assertAuctionOpen(auction: AuctionRow, now: Date): void {
+    if (auction.status !== PlateAuctionStatus.LIVE) {
+      throw new BadRequestException({
+        code: 'AUCTION_NOT_LIVE',
+        message: 'Auction is not live!',
+      });
+    }
+    if (new Date(auction.startsAt) > now || new Date(auction.endsAt) <= now) {
+      throw new BadRequestException({
+        code: 'AUCTION_NOT_LIVE',
+        message: 'Auction is not accepting bids!',
+      });
+    }
+  }
+
+  private async summaries(rows: AuctionRow[]): Promise<PlateAuctionSummary[]> {
+    const ids = rows.flatMap((r) =>
+      [r.currentHighestBidderId, r.winnerUserId].filter(
+        (id): id is Types.ObjectId => id !== null && id !== undefined,
+      ),
+    );
+    const [names, bidders] = await Promise.all([
+      this.plates.displayNames(ids),
+      this.bidRepo.bidderCounts(rows.map((r) => r._id)),
+    ]);
+    const now = this.clock.now();
+    return rows.map((r) => ({
+      id: String(r._id),
+      plateKey: r.plateKey,
+      country: r.country,
+      code: r.code,
+      number: r.number,
+      display: r.display,
+      kind: r.kind,
+      crownKind: crownKindOf(r.code, r.number),
+      batchId: r.batchId ?? null,
+      status: r.status,
+      startsAt: r.startsAt,
+      endsAt: r.endsAt,
+      vipUntil: r.vipUntil,
+      minBid: r.minBid,
+      bidIncrement: r.bidIncrement,
+      nextMinBid: nextMinBid(
+        r.currentHighestBid,
+        Boolean(r.currentHighestBidderId),
+        r.minBid,
+        r.bidIncrement,
+      ),
+      currentHighestBid: r.currentHighestBid,
+      leaderName: r.currentHighestBidderId
+        ? (names.get(String(r.currentHighestBidderId)) ?? '')
+        : null,
+      bidCount: r.bidCount,
+      bidderCount: bidders.get(String(r._id)) ?? 0,
+      reserveMet: r.reserveMet,
+      winnerName: r.winnerUserId
+        ? (names.get(String(r.winnerUserId)) ?? '')
+        : null,
+      finalPrice: r.finalPrice ?? null,
+      closeReason: r.closeReason ?? null,
+      serverNow: now,
+    }));
   }
 
   /**
@@ -726,19 +1041,14 @@ export class PlateAuctionService {
     const key = PLATE_AUCTION_LOCK.key(auctionId);
     const token = randomUUID();
     const deadline = Date.now() + waitMs;
-
     while (
       !(await this.redisService.tryLock(key, token, PLATE_AUCTION_LOCK.ttlMs))
     ) {
-      if (Date.now() >= deadline) {
-        return { acquired: false };
-      }
-
+      if (Date.now() >= deadline) return { acquired: false };
       await new Promise((resolve) =>
         setTimeout(resolve, PLATE_AUCTION_LOCK.retryDelayMs),
       );
     }
-
     try {
       return { acquired: true, value: await fn() };
     } finally {
@@ -757,222 +1067,50 @@ export class PlateAuctionService {
     );
   }
 
-  /**
-   * Ensures the auction is LIVE and currently inside [startsAt, endsAt).
-   * Throws BadRequest when bidding is not allowed.
-   */
-  private assertAuctionOpen(auction: MongoEntity<PlateAuction>): void {
-    if (auction.status !== PlateAuctionStatus.LIVE) {
-      throw new BadRequestException('Auction is not live!');
-    }
-
-    const now = new Date();
-    if (auction.startsAt > now || auction.endsAt <= now) {
-      throw new BadRequestException('Auction is not accepting bids!');
-    }
-  }
-
-  /**
-   * Validates bid amount is a whole number and meets minBid / increment rules
-   * relative to the current highest bid.
-   */
-  private assertValidBidAmount(
-    auction: MongoEntity<PlateAuction>,
-    amount: number,
-  ): void {
-    if (!Number.isInteger(amount)) {
-      throw new BadRequestException('Bid amount must be a whole number!');
-    }
-
-    const minimum =
-      auction.currentHighestBid > 0
-        ? auction.currentHighestBid + auction.bidIncrement
-        : auction.minBid;
-
-    if (amount < minimum) {
-      throw new BadRequestException(`Bid must be at least ${minimum} RG!`);
-    }
-  }
-
-  /**
-   * If the bid lands inside the anti-snipe window, returns a new endsAt
-   * extended by the configured extension; otherwise returns null.
-   */
-  private computeAntiSnipeExtension(endsAt: Date): { endsAt: Date } | null {
-    const now = Date.now();
-    const endMs = new Date(endsAt).getTime();
-
-    if (endMs - now > PLATE_AUCTION_DEFAULTS.antiSnipeWindowMs) {
-      return null;
-    }
-
-    return {
-      endsAt: new Date(endMs + PLATE_AUCTION_DEFAULTS.antiSnipeExtensionMs),
-    };
-  }
-
-  /**
-   * Confirms the plate exists in catalog and is auction-eligible with
-   * seasonal-lease ownership before an auction may be created for it.
-   */
-  private async assertAuctionEligiblePlate(
-    plateAssetId: number,
-  ): Promise<void> {
-    const docs = await this.assetDataService.fetchFullDocs([
-      { assetType: AssetType.NUMBER_PLATE_NUMBER, assetId: plateAssetId },
-    ]);
-
-    const doc = docs.get(
-      assetRefKey(AssetType.NUMBER_PLATE_NUMBER, plateAssetId),
-    );
-
-    if (!doc) {
-      throw new BadRequestException(
-        `Plate catalog entry ${plateAssetId} not found!`,
-      );
-    }
-
-    const distribution = doc.metaData?.plateDistribution;
-    const allowed = [
-      PlateDistribution.AUCTION,
-      PlateDistribution.AUCTION_OR_DROP,
-    ];
-
-    if (distribution && !allowed.includes(distribution)) {
-      throw new BadRequestException(
-        `Plate ${plateAssetId} is not auction-eligible!`,
-      );
-    }
-
-    if (
-      doc.metaData?.plateOwnershipModel &&
-      doc.metaData.plateOwnershipModel !== PlateOwnershipModel.SEASONAL_LEASE
-    ) {
-      throw new BadRequestException(
-        `Plate ${plateAssetId} must use seasonal lease ownership!`,
-      );
-    }
-  }
-
-  /**
-   * Maps a PlateAuction Mongo document into the API-facing summary DTO,
-   * stringifying ObjectId fields for clients.
-   */
-  private toSummary(row: MongoEntity<PlateAuction>): PlateAuctionSummary {
-    return {
-      id: String(row._id),
-      plateAssetId: row.plateAssetId,
-      seasonId: row.seasonId,
-      status: row.status,
-      startsAt: row.startsAt,
-      endsAt: row.endsAt,
-      reservePrice: row.reservePrice,
-      minBid: row.minBid,
-      bidIncrement: row.bidIncrement,
-      currentHighestBid: row.currentHighestBid,
-      currentHighestBidderId: row.currentHighestBidderId
-        ? String(row.currentHighestBidderId)
-        : null,
-      bidCount: row.bidCount,
-      reserveMet: row.reserveMet,
-      winnerUserId: row.winnerUserId ? String(row.winnerUserId) : null,
-      finalPrice: row.finalPrice ?? null,
-    };
-  }
-
-  /**
-   * Drops Redis entries for the active auction list and this auction id
-   * so subsequent reads load fresh Mongo state.
-   */
-  private async invalidateAuctionCaches(auctionId: string): Promise<void> {
-    await Promise.all([
-      this.redisService.del(PLATE_AUCTION_CACHE_KEYS.activeList),
-      this.redisService.del(PLATE_AUCTION_CACHE_KEYS.byId(auctionId)),
-    ]);
-  }
-
-  /**
-   * Broadcasts a live bid-updated socket event to auction subscribers
-   * with the new high bid, count, and current endsAt.
-   */
-  private emitBidUpdated(
-    auction: MongoEntity<PlateAuction>,
-    bidId: string,
-    bidderUserId: string,
-    amount: number,
-    antiSnipeApplied: boolean,
-  ): void {
-    this.socketService.emitPlateAuctionBidUpdated({
-      auctionId: String(auction._id),
-      plateAssetId: auction.plateAssetId,
-      bidId,
-      amount,
-      bidderUserId,
-      currentHighestBid: auction.currentHighestBid,
-      bidCount: auction.bidCount,
-      endsAt: new Date(auction.endsAt).toISOString(),
-      antiSnipeApplied,
-    });
-  }
-
-  /**
-   * Broadcasts timer-extended when anti-snipe pushes endsAt later,
-   * including how many ms were added.
-   */
-  private emitTimerExtended(
-    auction: MongoEntity<PlateAuction>,
-    endsAt: Date,
-  ): void {
-    this.socketService.emitPlateAuctionTimerExtended({
-      auctionId: String(auction._id),
-      plateAssetId: auction.plateAssetId,
-      endsAt: endsAt.toISOString(),
-      extendedByMs: PLATE_AUCTION_DEFAULTS.antiSnipeExtensionMs,
-    });
-  }
-
-  /**
-   * Broadcasts auction-opened with schedule and pricing so clients can
-   * refresh the live auction feed when a scheduled lot goes live.
-   */
-  private emitAuctionOpened(auction: MongoEntity<PlateAuction>): void {
+  private emitAuctionOpened(a: AuctionRow): void {
     this.socketService.emitPlateAuctionOpened({
-      auctionId: String(auction._id),
-      plateAssetId: auction.plateAssetId,
-      seasonId: auction.seasonId,
-      startsAt: new Date(auction.startsAt).toISOString(),
-      endsAt: new Date(auction.endsAt).toISOString(),
-      reservePrice: auction.reservePrice,
-      minBid: auction.minBid,
-      bidIncrement: auction.bidIncrement,
+      auctionId: String(a._id),
+      plateKey: a.plateKey,
+      display: a.display,
+      kind: a.kind,
+      startsAt: new Date(a.startsAt).toISOString(),
+      endsAt: new Date(a.endsAt).toISOString(),
+      vipUntil: new Date(a.vipUntil).toISOString(),
+      minBid: a.minBid,
+      bidIncrement: a.bidIncrement,
     });
   }
 
-  /**
-   * Broadcasts auction-ended with reserve/winner/final price so subscribed
-   * clients can show the close outcome without another REST poll.
-   */
-  private emitAuctionEnded(
-    auction: MongoEntity<PlateAuction>,
-    result: {
-      reserveMet: boolean;
-      winnerUserId: string | null;
-      finalPrice: number | null;
-      closeReason: PlateAuctionCloseReason;
-    },
-  ): void {
-    this.socketService.emitPlateAuctionEnded({
-      auctionId: String(auction._id),
-      plateAssetId: auction.plateAssetId,
-      reserveMet: result.reserveMet,
-      winnerUserId: result.winnerUserId,
-      finalPrice: result.finalPrice,
-      closeReason: result.closeReason,
+  private emitAuctionEnded(a: AuctionRow, winnerId: string | null): void {
+    void (async () => {
+      const winnerName = winnerId
+        ? ((await this.plates.displayNames([new Types.ObjectId(winnerId)])).get(
+            winnerId,
+          ) ?? '')
+        : null;
+      this.socketService.emitPlateAuctionEnded({
+        auctionId: String(a._id),
+        plateKey: a.plateKey,
+        display: a.display,
+        reserveMet: a.reserveMet,
+        winnerName,
+        finalPrice: a.finalPrice ?? null,
+        closeReason: a.closeReason ?? PlateAuctionCloseReason.CANCELLED,
+      });
+    })().catch((error: unknown) => {
+      this.logger.warn(`auction ended emit failed: ${String(error)}`);
     });
   }
 
-  /** SET-14 data export hook (Legal Rule 2): this Captain's plate bids. */
+  // -------------------------------------------------------------- export
+
+  /** SET-14 data export hook (Legal Rule 2): this Captain's bids. */
   exportBids(userId: string): Promise<unknown[]> {
     return this.bidRepo.findForExport(userId);
+  }
+
+  /** SET-14: this Captain's auction escrows. */
+  exportEscrows(userId: string): Promise<unknown[]> {
+    return this.bidRepo.escrowsForExport(userId);
   }
 }
