@@ -37,7 +37,7 @@ Example:
 ```json
 { "data": {
   "serverTime": "string",
-  "drop": { "name": "string", "opensAt": "string", "endsAt": "string", "car": "Card|null", "owned": "boolean",
+  "drop": { "id": "string", "name": "string", "opensAt": "string", "endsAt": "string", "car": "Card|null", "owned": "boolean",
             "kit": [{ "itemCode": "string", "name": "string", "kitSlot": "string|null", "assetType": "string|null", "assetId": "number|null", "rarity": "string|null" }],
             "also": ["Card"] },
   "redrop": { "name": "string", "endsAt": "string", "items": ["Card"] },
@@ -51,6 +51,10 @@ Example:
 ```
 - `drop`, `redrop`, `sale`, `souk.spotlight`, `footer.nextDrop` may be `null`. `featured` is empty below 9 active cars (Surfacing #2).
 - Next drop = silhouette + date only (the name is not sent).
+- `drop.id` (DROP-##) is the internal drop id for analytics `drop_id` (EV-012 store_view); never show it.
+- Shelf (per player): the Spotlight item is never also on the shelf; owned items are replaced from the shared order, keeping at least 2 RC-priced items. `featured` never repeats this week's pedestal cars. Re-Drop items are never discounted.
+- `testDrive.eligible` / `rent.eligible` are false for owned cars and for Limited cars outside their window.
+- Server analytics added: EV-017 `car_acquired` (store car buy), EV-028 `drop_event` (`golive` once per drop, `view` per drop page open, `first_sale`).
 - Rail dots: Featured in Re-Drop week (`featuredDot`), Souk 'Sale' while a sale runs (`soukSale`).
 
 ## 2. Drop page: `GET /store/drop` (STO-02)
@@ -61,7 +65,7 @@ Example:
 
 ## 4. Showroom Catalog: `GET /store/catalog?sort=&rarity=&currency=&q=` (STO-04 / 04b)
 - `sort`: `top` (default 'Top picks'), `price_desc`, `price_asc`, `rarity_desc`, `rarity_asc`. `rarity`: comma list. `currency`: `RC` / `RG`. `q`: name search.
-- `{ data: { serverTime, poolSize, featured: ["Card"], cars: ["Card"], total, rail } }`. Car tags: `NEW` (drop week) > `BACK` > `READY_TO_OWN` (RC balance covers the RC price).
+- `{ data: { serverTime, poolSize, featured: ["Card"], featuredEndsAt, cars: ["Card"], total, rail } }`. `featuredEndsAt` (ISO): end of the 3-day Featured strip block (`store.surfacing.strip_refresh_days`); drives "Refreshes in". Car tags: `NEW` (drop week) > `BACK` > `READY_TO_OWN` (RC balance covers the RC price).
 
 ## 5. Souk Today: `GET /store/souk` (STO-09)
 `{ data: { serverTime, spotlight, shelf, nextShelfAt, dealEndsAt, sale, rail } }`. 6 shared slots (one is the Daily Deal, `slot: "deal"`) + 2 `for_you`. A player who owns the Daily Deal item gets the next shared item at normal price.
@@ -146,6 +150,7 @@ Errors (body `code`):
 
 ## 17. Dev only
 `STORE_TIME_OFFSET_DAYS` (ignored when `NODE_ENV=production`) moves the store clock, e.g. to test the launch drop (07 Jan 2027) before launch. Every store time in a response is on that clock, with `serverTime`.
+`STORE_DEV_SALE=<25-39>` (ignored when `NODE_ENV=production`) shows an in-memory Seasonal Sale ("Dev Sale", 3 days) on up to 8 eligible Souk items while no configured sale is live, so Play Mode can show the Sale strip, row and rail dot without editing the shared config. Nothing is written (no sale slot, no deal cooldown). Deals need 30+ days past the drop, so pair it with `STORE_TIME_OFFSET_DAYS` of 85+ before launch.
 
 ## Hidden until BF9: id-0 per-car items
 Rims, underglow, exhaust, trails, plate deco, engine and horn sounds use asset id 0 as the Garage's empty slot, so an
@@ -172,6 +177,7 @@ transaction; Kanak hand-off §34).
 - [ ] `NOT_EQUIPPABLE` (403) is handled like `NOT_FOR_SALE` (refresh, "not on sale").
 - [ ] M24: hide LIV-05 / Event Set entries while `config/client` → `store.bundles_enabled` is false.
 - [ ] Equip after buying = the M16 Garage (`PATCH /inventory/user/equip`); cars arrive with the kit on.
-- [ ] Countdowns from `serverTime`; deal 'was' price = `listRg`.
+- [ ] Countdowns from `serverTime`; deal 'was' price = `listRg`; STO-04 "Refreshes in" from `featuredEndsAt`.
+- [ ] Souk Today: while `sale` is set, show the sale strip + `sale.items` (they already carry the sale price; owned and full-price items are left out) and let the Souk scroll.
 - [ ] Wishlist toggle on cards; Archive vote; Day 5 rental on STO-05c.
 - [ ] Register every new screen in `SxScreenCatalog.asset`.

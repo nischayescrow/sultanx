@@ -48,7 +48,7 @@ import {
   type PedestalSlot,
   type SpotlightTag,
 } from './surfacing';
-import { StoreClock } from './store-clock';
+import { StoreClock, devSalePct } from './store-clock';
 
 /**
  * A saved slot row without the codes the store no longer sells (e.g. the BF9
@@ -105,7 +105,8 @@ export interface StoreContext {
 
 export interface SharedSlots {
   pedestals: { slot: PedestalSlot; code: string }[];
-  strip: { shared: string[]; backfill: string[]; period: string };
+  /** `endsAt`: the 3-day block's end (STO-04 "Refreshes in"). */
+  strip: { shared: string[]; backfill: string[]; period: string; endsAt: Date };
   souk: { shared: string[]; backfill: string[] };
   spotlight: { code: string; tag: SpotlightTag }[];
   /** Cars by interest (owned pedestal backfill, Top picks fallback). */
@@ -136,7 +137,7 @@ export class StoreContextService {
     const now = this.clock.now();
     const cfg = await this.config.get('store');
     const rel = releaseIndex(cfg.drops);
-    await this.applyRedrops(cfg.redrops, now);
+    await this.applyRedrops(cfg.redrops, now, rel, cfg.surfacing.rest_min_days);
 
     const redrop = currentRedrop(cfg.redrops, now);
     const redropCodes = new Set(redrop?.redrop.items ?? []);
@@ -162,7 +163,12 @@ export class StoreContextService {
         returned.add(r.itemCode);
       }
     }
-    for (const l of limitedResting(rel, now, redropCodes)) {
+    const lastReturn = new Map(
+      rows
+        .filter((r) => r.returnedAt)
+        .map((r) => [r.itemCode, new Date(r.returnedAt!)] as const),
+    );
+    for (const l of limitedResting(rel, now, redropCodes, lastReturn)) {
       if (!resting.has(l.code)) {
         resting.set(l.code, {
           restedAt: l.restedAt,
@@ -249,7 +255,12 @@ export class StoreContextService {
       inPool: sellable(item),
       lastDealEnd: lastDeal.get(item.code)?.end ?? null,
       lastDealId: lastDeal.get(item.code)?.id ?? null,
+      returned: returned.has(item.code) || redropCodes.has(item.code),
     });
+    // Discount #4: a Re-Drop item is never discounted, even by a deal row
+    // written before it returned.
+    const fullPrice = (code: string) =>
+      returned.has(code) || redropCodes.has(code);
     const rgCatalog = [...carPool, ...soukPool, ...stickerPool].filter(
       (i) => i.priceRg !== null,
     ).length;
@@ -298,6 +309,7 @@ export class StoreContextService {
       const pct = (row.meta?.pct ?? {}) as Record<string, number>;
       const endsAt = new Date(live.ends_at);
       for (const code of row.shared) {
+        if (fullPrice(code)) continue;
         ctx.deals.set(code, {
           id: live.id,
           instrument: 'seasonal_sale',
@@ -307,6 +319,37 @@ export class StoreContextService {
         });
       }
       ctx.sale = { id: live.id, name: live.name, endsAt, codes: row.shared };
+    } else {
+      const pct = devSalePct();
+      if (pct !== null) {
+        const endsAt = new Date(dayStart.getTime() + 3 * DAY_MS);
+        const { kept } = liveSaleItems(
+          soukPool
+            .filter((i) => i.priceRg !== null)
+            .slice(0, 16)
+            .map((item) => ({ item, pct })),
+          'DEV-SALE',
+          dealCtx,
+          rgCatalog,
+          now,
+        );
+        const codes = kept
+          .map((k) => k.item.code)
+          .filter((c) => !fullPrice(c))
+          .slice(0, 8);
+        for (const code of codes) {
+          ctx.deals.set(code, {
+            id: 'DEV-SALE',
+            instrument: 'seasonal_sale',
+            pct,
+            startsAt: dayStart,
+            endsAt,
+          });
+        }
+        if (codes.length) {
+          ctx.sale = { id: 'DEV-SALE', name: 'Dev Sale', endsAt, codes };
+        }
+      }
     }
 
     // Daily Deal (DSC-001): one per Riyadh day, shared.
@@ -321,10 +364,9 @@ export class StoreContextService {
           const carDealThisWeek = recentDeals.some((r) =>
             r.shared.some((c) => storeItem(c)?.type === AssetType.CAR_SKIN),
           );
+          // Stickers are not in the Souk (Store Design #24): never the Daily Deal.
           const candidates = fillOrder(
-            [...soukPool, ...carPool, ...stickerPool].filter(
-              staticallyDiscountable,
-            ),
+            [...soukPool, ...carPool].filter(staticallyDiscountable),
             (c) => this.stat(ctx, c),
             returned,
             cfg.surfacing.due_days,
@@ -363,7 +405,7 @@ export class StoreContextService {
         },
       );
       const code = row.shared[0];
-      if (code && !ctx.deals.has(code)) {
+      if (code && !ctx.deals.has(code) && !fullPrice(code)) {
         const deal: Deal = {
           id: `DSC-001:${ctx.dayKey}`,
           instrument: 'daily_deal',
@@ -463,6 +505,13 @@ export class StoreContextService {
     );
     const stripPeriod = `S${idx}`;
     const stripStart = new Date(epoch + idx * blockMs);
+    // The block flips on the first Riyadh day start at or after its nominal end.
+    const stripDays = Math.ceil(
+      (epoch + (idx + 1) * blockMs - ctx.dayStart.getTime()) / DAY_MS,
+    );
+    const stripEndsAt = new Date(
+      ctx.dayStart.getTime() + Math.max(1, stripDays) * DAY_MS,
+    );
     const strip = await this.ensureSlot(
       'strip',
       stripPeriod,
@@ -568,6 +617,7 @@ export class StoreContextService {
         shared: stripRow.shared,
         backfill: stripRow.backfill,
         period: stripPeriod,
+        endsAt: stripEndsAt,
       },
       souk: soukRow,
       spotlight: [...spot.shared, ...spot.backfill]
@@ -628,28 +678,62 @@ export class StoreContextService {
   private async applyRedrops(
     redrops: readonly RedropDef[],
     now: Date,
+    rel: ReleaseIndex,
+    restMinDays: number,
   ): Promise<void> {
     for (const r of redrops) {
       if (Date.parse(r.at) > now.getTime()) continue;
       if (await this.repo.findSlot('redrop', r.id)) continue;
       const rows = await this.repo.archiveRows();
       const rounds = new Map(rows.map((x) => [x.itemCode, x.cycle]));
+      // Surfacing #21, #24: only items that have rested 60+ days return.
+      const at = new Date(r.at);
+      const lastReturn = new Map(
+        rows
+          .filter((x) => x.returnedAt)
+          .map((x) => [x.itemCode, new Date(x.returnedAt!)] as const),
+      );
+      const limited = new Map(
+        limitedResting(rel, at, new Set(), lastReturn).map((l) => [
+          l.code,
+          l.restedAt,
+        ]),
+      );
+      const restedSince = (code: string): Date | null => {
+        const row = rows.find(
+          (x) => x.itemCode === code && x.status === StoreArchiveStatus.RESTING,
+        );
+        return row ? new Date(row.restedAt) : (limited.get(code) ?? null);
+      };
+      const items = r.items.filter((code) => {
+        const since = restedSince(code);
+        return (
+          since !== null &&
+          at.getTime() - since.getTime() >= restMinDays * DAY_MS
+        );
+      });
+      const skipped = r.items.filter((c) => !items.includes(c));
+      if (skipped.length) {
+        this.logger.warn(
+          `Re-Drop ${r.id}: left out ${skipped.join(', ')} (not resting ${restMinDays}+ days)`,
+        );
+      }
       const voters: Record<string, string[]> = {};
-      for (const code of r.items) {
+      for (const code of items) {
         voters[code] = await this.repo.votersOf(code, rounds.get(code) ?? 0);
       }
       const { created } = await this.repo.insertSlot({
         slot: 'redrop',
         period: r.id,
-        shared: r.items,
+        shared: items,
         backfill: [],
         meta: { name: r.name, voters, nt013: 'pending_copy' },
         startsAt: new Date(r.at),
       });
       if (!created) continue;
-      await this.repo.markReturned(r.items, r.id, new Date(r.at));
+      await this.repo.markReturned(items, r.id, at);
       this.logger.log(
-        `Re-Drop ${r.id} applied: ${r.items.join(', ')}; NT-013 voters kept (${Object.values(voters).flat().length})`,
+        `Re-Drop ${r.id} applied: ${items.join(', ')}; NT-013 voters kept (${Object.values(voters).flat().length})`,
       );
     }
   }
