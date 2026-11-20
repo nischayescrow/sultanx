@@ -1,47 +1,66 @@
 import api from "../../../lib/api";
 
-export type PlateAuctionDoc = {
+export type AuctionStatus = "scheduled" | "live" | "closed" | "cancelled";
+export type CrownKind = "single" | "two_digit" | "quad" | "ramadan" | "headline" | "name";
+
+/** One auction as DriftGame lists it (`PlateAuctionSummary`, M20). */
+export type PlateAuctionRow = {
   id: string;
-  plateAssetId: number;
-  seasonId: number;
-  status: string;
+  plateKey: string;
+  country: string;
+  code: string;
+  number: string;
+  display: string;
+  kind: "crown" | "two_digit";
+  crownKind: CrownKind;
+  batchId: string | null;
+  status: AuctionStatus;
   startsAt: string;
   endsAt: string;
-  reservePrice: number;
+  vipUntil: string;
   minBid: number;
   bidIncrement: number;
+  nextMinBid: number;
   currentHighestBid: number;
-  currentHighestBidderId: string | null;
+  leaderName: string | null;
   bidCount: number;
   reserveMet: boolean;
-  winnerUserId: string | null;
+  winnerName: string | null;
   finalPrice: number | null;
-  closeReason?: string | null;
-  createdAt?: string;
-  updatedAt?: string;
+  closeReason: string | null;
+  serverNow: string;
 };
 
-export const fetchAllAuctions = (limit: number, page: number) =>
-  api.get(`/admin/plate-auction/findall?limit=${limit}&page=${page}`);
+/** DriftGame config `plates`: the Crown rules (#13–#17) and the 2-digit batch rules (#31). */
+export type AuctionRules = {
+  crown: {
+    min_bid: number;
+    step: number;
+    min_hours: number;
+    max_hours: number;
+    anti_snipe_seconds: number;
+    vip_window_hours: number;
+  };
+  two_digit: { batch_size: number; reserve: number; step: number; hours: number; lead_cap: number };
+  version: number;
+};
 
-export const fetchAuctionById = (id: string) =>
-  api.get(`/admin/plate-auction/find/${id}`);
+export type CrownBatchPayload = {
+  plates: { country: string; code?: string; number: string }[];
+  startsAt?: string;
+  durationHours?: number;
+};
 
-export const createAuction = (data: unknown) =>
-  api.post(`/admin/plate-auction/create`, data);
+export const fetchAuctions = (limit = 200) =>
+  api.get<{ data: PlateAuctionRow[]; total: number }>(`/admin/plate-auction/findall?limit=${limit}`);
 
-export const updateAuction = (id: string, data: unknown) =>
-  api.patch(`/admin/plate-auction/update/${id}`, data);
+export const fetchAuctionRules = () => api.get<{ data: AuctionRules }>(`/admin/plate-auction/rules`);
 
-export const deleteAuction = (id: string) =>
-  api.delete(`/admin/plate-auction/delete/${id}`);
-
-export const openAuction = (id: string) =>
-  api.post(`/admin/plate-auction/open/${id}`);
+export const scheduleCrownBatch = (data: CrownBatchPayload) =>
+  api.post<{ message: string; data: PlateAuctionRow[] }>(`/admin/plate-auction/batch`, data);
 
 export const closeAuction = (id: string) =>
-  api.post(`/admin/plate-auction/close/${id}`);
+  api.post<{ message: string }>(`/admin/plate-auction/close/${encodeURIComponent(id)}`);
 
 export const cancelAuction = (id: string) =>
-  api.post(`/admin/plate-auction/cancel/${id}`);
-
+  api.post<{ message: string }>(`/admin/plate-auction/cancel/${encodeURIComponent(id)}`);

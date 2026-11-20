@@ -2,12 +2,10 @@ import {
   BadRequestException,
   Body,
   Controller,
-  Delete,
   Get,
   HttpCode,
   HttpStatus,
   Param,
-  Patch,
   Post,
   Query,
   Req,
@@ -15,83 +13,52 @@ import {
 import type { Request } from 'express';
 import { isObjectIdOrHexString } from 'mongoose';
 import {
-  CreatePlateAuctionDto,
-  UpdatePlateAuctionDto,
+  CreateCrownBatchDto,
+  ListPlateAuctionsQueryDto,
 } from './dto/plate-auction.dto';
 import { PlateAuctionService } from './plate-auction.service';
 import { RequirePermission } from '@/common/access/access.decorators';
 
+/** ADM-14 Plate auctions (M20): list, schedule a Crown batch, close early, cancel. */
 @RequirePermission('store')
 @Controller('admin/plate-auction')
 export class PlateAuctionController {
   constructor(private readonly plateAuctionService: PlateAuctionService) {}
 
-  @Get('find/:id')
-  @HttpCode(HttpStatus.OK)
-  findById(@Param('id') id: string) {
-    if (!isObjectIdOrHexString(id)) {
-      throw new BadRequestException('Invalid auction id!');
-    }
-    return this.plateAuctionService.findById(id.trim());
-  }
-
   @Get('findall')
   @HttpCode(HttpStatus.OK)
-  findAll(@Query('limit') limit: number, @Query('page') page: number) {
-    return this.plateAuctionService.findAll(limit, page);
+  findAll(@Req() req: Request, @Query() query: ListPlateAuctionsQueryDto) {
+    return this.plateAuctionService.findAll(query, req.headers.authorization);
   }
 
-  @Post('create')
+  @Get('rules')
+  @HttpCode(HttpStatus.OK)
+  rules(@Req() req: Request) {
+    return this.plateAuctionService.rules(req.headers.authorization);
+  }
+
+  @Post('batch')
   @HttpCode(HttpStatus.CREATED)
-  create(@Body() dto: CreatePlateAuctionDto) {
-    return this.plateAuctionService.create(dto);
-  }
-
-  @Patch('update/:id')
-  @HttpCode(HttpStatus.OK)
-  updateById(@Param('id') id: string, @Body() dto: UpdatePlateAuctionDto) {
-    if (!isObjectIdOrHexString(id)) {
-      throw new BadRequestException('Invalid auction id!');
-    }
-    return this.plateAuctionService.updateById(id.trim(), dto);
-  }
-
-  @Delete('delete/:id')
-  @HttpCode(HttpStatus.OK)
-  deleteById(@Param('id') id: string) {
-    if (!isObjectIdOrHexString(id)) {
-      throw new BadRequestException('Invalid auction id!');
-    }
-    return this.plateAuctionService.deleteById(id.trim());
-  }
-
-  @Post('open/:id')
-  @HttpCode(HttpStatus.OK)
-  open(@Param('id') id: string) {
-    if (!isObjectIdOrHexString(id)) {
-      throw new BadRequestException('Invalid auction id!');
-    }
-    return this.plateAuctionService.open(id.trim());
+  batch(@Req() req: Request, @Body() dto: CreateCrownBatchDto) {
+    return this.plateAuctionService.createBatch(dto, req.headers.authorization);
   }
 
   @Post('close/:id')
   @HttpCode(HttpStatus.OK)
   close(@Req() req: Request, @Param('id') id: string) {
-    if (!isObjectIdOrHexString(id)) {
-      throw new BadRequestException('Invalid auction id!');
-    }
-    return this.plateAuctionService.close(id.trim(), req.headers.authorization);
+    return this.plateAuctionService.close(idOf(id), req.headers.authorization);
   }
 
   @Post('cancel/:id')
   @HttpCode(HttpStatus.OK)
   cancel(@Req() req: Request, @Param('id') id: string) {
-    if (!isObjectIdOrHexString(id)) {
-      throw new BadRequestException('Invalid auction id!');
-    }
-    return this.plateAuctionService.cancel(
-      id.trim(),
-      req.headers.authorization,
-    );
+    return this.plateAuctionService.cancel(idOf(id), req.headers.authorization);
   }
+}
+
+function idOf(id: string): string {
+  const v = id.trim();
+  if (!isObjectIdOrHexString(v))
+    throw new BadRequestException('Invalid auction id!');
+  return v;
 }
