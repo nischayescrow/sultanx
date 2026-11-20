@@ -632,7 +632,7 @@ export class GarageEquipService {
         : undefined;
       const names = (plateDoc?.assetName ?? {}) as Record<string, string>;
       const display = owned
-        ? (names.en ?? String(plateId))
+        ? owned.display || names.en || String(plateId)
         : CATALOG.defaultPlate.displayNumber;
       cars.push({
         carSkinAssetId: skin,

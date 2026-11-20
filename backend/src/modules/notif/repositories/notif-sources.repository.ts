@@ -18,7 +18,7 @@ export interface SeasonRow {
  * back; it never writes these collections. Collection names are pinned by
  * the owners' schemas: `seasons`, `player-rank-state`, `player-rank`,
  * `match-player-data`, `daily_counters`, `gameOpenLog`, `plate_auctions`,
- * `plate_bids`, `users`.
+ * `plate_escrows`, `users`.
  */
 @Injectable()
 export class NotifSourcesRepository {
@@ -168,50 +168,38 @@ export class NotifSourcesRepository {
   async auctionsEndingBetween(
     from: Date,
     to: Date,
-  ): Promise<
-    { id: string; plateAssetId: number; endsAt: Date; topBid: number }[]
-  > {
+  ): Promise<{ id: string; plate: string; endsAt: Date; topBid: number }[]> {
     const rows = await this.col('plate_auctions')
       .find(
         { status: 'live', endsAt: { $gt: from, $lte: to } },
-        { projection: { plateAssetId: 1, endsAt: 1, currentHighestBid: 1 } },
+        { projection: { display: 1, endsAt: 1, currentHighestBid: 1 } },
       )
       .toArray();
     return rows.map((r) => ({
       id: String(r._id),
-      plateAssetId: Number(r.plateAssetId),
+      plate: String(r.display ?? ''),
       endsAt: r.endsAt as Date,
       topBid: Number(r.currentHighestBid ?? 0),
     }));
   }
 
-  /** Each bidder's best still-open bid on an auction. */
+  /**
+   * Each bidder still in an auction and their max (M20: one escrow per
+   * Captain; `your_bid` is their own max, shown only to them).
+   */
   async openBidders(
     auctionId: string,
   ): Promise<{ userId: string; amount: number }[]> {
-    const rows = await this.col('plate_bids')
-      .aggregate<{ _id: Types.ObjectId; amount: number }>([
-        {
-          $match: {
-            auctionId: new Types.ObjectId(auctionId),
-            status: { $in: ['active', 'outbid'] },
-          },
-        },
-        { $group: { _id: '$userId', amount: { $max: '$amount' } } },
-      ])
+    const rows = await this.col('plate_escrows')
+      .find(
+        { auctionId: new Types.ObjectId(auctionId), status: 'active' },
+        { projection: { userId: 1, max: 1 } },
+      )
       .toArray();
-    return rows.map((r) => ({ userId: String(r._id), amount: r.amount }));
-  }
-
-  /** Plate label for copy: catalog display number, else its English name. */
-  async plateLabel(plateAssetId: number): Promise<string> {
-    const doc = await this.col('assetData').findOne(
-      { assetType: 'number_plate_number', assetId: plateAssetId },
-      { projection: { assetName: 1, metaData: 1 } },
-    );
-    const meta = doc?.metaData as { displayNumber?: string } | undefined;
-    const name = doc?.assetName as { en?: string } | undefined;
-    return meta?.displayNumber ?? name?.en ?? `#${plateAssetId}`;
+    return rows.map((r) => ({
+      userId: String(r.userId),
+      amount: Number(r.max),
+    }));
   }
 
   // ── Segments (Mongo-backed; BigQuery import later) ──

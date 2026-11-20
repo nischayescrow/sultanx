@@ -1,6 +1,10 @@
 import { PlayerAsset } from '@/modules/player-inventory/schema/player-inventory.schema';
 
-/** True when the owned asset is usable (permanent or lease not yet expired). */
+/**
+ * True when the owned plate is usable. M20 plates are permanent; a pre-M20
+ * leased row (expiresAt) counts until it expires (the M20 migration leaves
+ * those rows; converting them is an open question).
+ */
 export function isPlayerAssetActive(
   asset: Pick<PlayerAsset, 'expiresAt'>,
   now: Date = new Date(),

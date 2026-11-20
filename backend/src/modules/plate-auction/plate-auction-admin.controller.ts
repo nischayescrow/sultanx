@@ -1,17 +1,52 @@
-import { Controller, HttpCode, HttpStatus, Param, Post } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  Post,
+  Query,
+  Req,
+} from '@nestjs/common';
+import type { FastifyRequest } from 'fastify';
 import { AdminOnly } from '@/common/decorators/admin-only.decorator';
 import { UserRole } from '@/modules/user/schemas/user.schema';
-import { PlateAuctionIdParamDto } from './dto/plate-auction.dto';
+import {
+  CreateCrownBatchDto,
+  PlateAuctionIdParamDto,
+} from './dto/plate-auction.dto';
 import { PlateAuctionService } from './plate-auction.service';
+import { PlateAuctionStatus } from './types/plate-auction.type';
 
 /**
- * Admin website (ADM-14): close early or cancel an auction. Escrow refunds
- * and the lease grant run here, through the ledger, so the admin never
- * writes RG itself (M26 decision 1). Admin and Live Ops; audited.
+ * Admin website (ADM-14): release a Crown batch, list, close early or
+ * cancel. Escrow refunds and the Crown grant run here, through the ledger,
+ * so the admin never writes RG itself (M26 decision 1). Admin and Live Ops.
  */
 @Controller('plate-auction/admin')
 export class PlateAuctionAdminController {
   constructor(private readonly plateAuctionService: PlateAuctionService) {}
+
+  @AdminOnly(UserRole.LIVE_OPS)
+  @Get()
+  @HttpCode(HttpStatus.OK)
+  list(@Query('status') status?: string, @Query('limit') limit?: string) {
+    const s = Object.values(PlateAuctionStatus).includes(
+      status as PlateAuctionStatus,
+    )
+      ? (status as PlateAuctionStatus)
+      : null;
+    return this.plateAuctionService.adminList(s, Number(limit) || 100);
+  }
+
+  /** #12, #31: a Crown release batch (2-digit rules applied per plate). */
+  @AdminOnly(UserRole.LIVE_OPS)
+  @Post('batch')
+  @HttpCode(HttpStatus.CREATED)
+  batch(@Req() req: FastifyRequest, @Body() dto: CreateCrownBatchDto) {
+    return this.plateAuctionService.createBatch(dto, req.user ?? null);
+  }
 
   @AdminOnly(UserRole.LIVE_OPS)
   @Post(':id/close')

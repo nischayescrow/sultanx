@@ -51,6 +51,7 @@ import { BattlePassModule } from '../battle-pass/battle-pass.module';
 import { LiveEventsModule } from '../live-events/live-events.module';
 import { RewardGrantModule } from '../reward-grant/reward-grant.module';
 import { StoreModule } from '../store/store.module';
+import { PlatesModule } from '../plates/plates.module';
 
 describe('UserService', () => {
   let service: UserService;
@@ -349,6 +350,7 @@ describe('UserService', () => {
         liveEventsService: { deleteByUserId: ok() },
         rewardGrantService: { deleteByUserId: ok() },
         storeFrontRepo: { deleteByUserId: ok() },
+        platesService: { purge: ok() },
         userAuthProviderService: { deleteByUserId: ok() },
         userRepo: {
           delete: ok(),
@@ -376,6 +378,7 @@ describe('UserService', () => {
         new LiveEventsModule(registry, d('liveEventsService')),
         new RewardGrantModule(registry, d('rewardGrantService')),
         new StoreModule(registry, d('storeFrontRepo')),
+        new PlatesModule(registry, d('platesService')),
       ]) {
         mod.onModuleInit();
       }

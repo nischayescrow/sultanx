@@ -13,6 +13,7 @@ import { MatchPlayerDataService } from '../match-player-data/match-player-data.s
 import { MatchSettleService } from '../match-settle/match-settle.service';
 import { PlaySessionService } from '../play-session/play-session.service';
 import { PlateAuctionService } from '../plate-auction/plate-auction.service';
+import { PlatesService } from '../plates/plates.service';
 import { InboxService } from '../inbox/inbox.service';
 import { BattlePassService } from '../battle-pass/battle-pass.service';
 import { LiveEventsService } from '../live-events/live-events.service';
@@ -56,7 +57,9 @@ export class AccountExportSources {
     @Inject(forwardRef(() => PlaySessionService))
     private readonly playSessions: PlaySessionService,
     @Inject(forwardRef(() => PlateAuctionService))
-    private readonly plates: PlateAuctionService,
+    private readonly auctions: PlateAuctionService,
+    @Inject(forwardRef(() => PlatesService))
+    private readonly plates: PlatesService,
     @Inject(forwardRef(() => InboxService))
     private readonly inbox: InboxService,
     @Inject(forwardRef(() => BattlePassService))
@@ -114,7 +117,12 @@ export class AccountExportSources {
         section: 'play_sessions',
         read: (id) => this.playSessions.exportRows(id),
       },
-      { section: 'plate_bids', read: (id) => this.plates.exportBids(id) },
+      { section: 'plate_bids', read: (id) => this.auctions.exportBids(id) },
+      {
+        section: 'plate_escrows',
+        read: (id) => this.auctions.exportEscrows(id),
+      },
+      { section: 'plates', read: (id) => this.plates.exportRows(id) },
       { section: 'inbox', read: (id) => this.inbox.exportRows(id) },
       {
         section: 'battle_pass',

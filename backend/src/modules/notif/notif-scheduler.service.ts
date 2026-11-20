@@ -316,7 +316,6 @@ export class NotifSchedulerService implements OnModuleInit {
       new Date(now.getTime() + 60 * MIN),
     );
     for (const a of auctions) {
-      const plate = await this.sources.plateLabel(a.plateAssetId);
       const bidders = await this.sources.openBidders(a.id);
       await this.send.sendMany(
         bidders.map((b) => ({
@@ -325,7 +324,7 @@ export class NotifSchedulerService implements OnModuleInit {
           variant: 'A',
           triggerRef: `ending:${a.id}`,
           vars: {
-            plate_number: plate,
+            plate_number: a.plate,
             your_bid: b.amount,
             top_bid: a.topBid,
             id: a.id,

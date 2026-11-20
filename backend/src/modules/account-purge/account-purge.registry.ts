@@ -22,6 +22,7 @@ export const ACCOUNT_PURGE_HOOK_IDS = [
   'live-events',
   'reward-grant',
   'store',
+  'plates',
 ] as const;
 
 export type AccountPurgeHookId = (typeof ACCOUNT_PURGE_HOOK_IDS)[number];

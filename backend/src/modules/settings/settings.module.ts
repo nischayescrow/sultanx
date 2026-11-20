@@ -17,6 +17,7 @@ import { MatchPlayerDataModule } from '../match-player-data/match-player-data.mo
 import { MatchSettleModule } from '../match-settle/match-settle.module';
 import { PlaySessionModule } from '../play-session/play-session.module';
 import { PlateAuctionModule } from '../plate-auction/plate-auction.module';
+import { PlatesModule } from '../plates/plates.module';
 import { AccountPurgeModule } from '../account-purge/account-purge.module';
 import { AccountPurgeRegistry } from '../account-purge/account-purge.registry';
 import { BattlePassModule } from '../battle-pass/battle-pass.module';
@@ -51,6 +52,7 @@ import { SettingsService } from './settings.service';
     forwardRef(() => MatchSettleModule),
     forwardRef(() => PlaySessionModule),
     forwardRef(() => PlateAuctionModule),
+    forwardRef(() => PlatesModule),
     forwardRef(() => BattlePassModule),
     forwardRef(() => LiveEventsModule),
     RemoteConfigModule,

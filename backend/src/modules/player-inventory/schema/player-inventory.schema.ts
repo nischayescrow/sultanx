@@ -50,6 +50,14 @@ export class PlayerAsset {
    */
   @Prop({ type: String, required: false, default: undefined })
   countryFrom?: string;
+
+  /**
+   * Registry plates (M20; Number Plate Economy #1, #24): the plate's display,
+   * "A 1212" or an Edition copy "A 007 · #23/100". The asset id is the
+   * registry `plateNo`, so there is no catalog row to name it.
+   */
+  @Prop({ type: String, required: false, default: undefined })
+  display?: string;
 }
 
 /** Owned sticker grant (source + date), keyed by its STK code (M15). */

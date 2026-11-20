@@ -1,63 +1,83 @@
 import {
+  ArrayMaxSize,
+  ArrayMinSize,
+  IsArray,
+  IsDate,
   IsInt,
   IsMongoId,
-  IsNumber,
   IsOptional,
   IsString,
+  Length,
+  Matches,
+  Max,
   Min,
+  ValidateNested,
 } from 'class-validator';
 import { Type } from 'class-transformer';
+import { PLATE_AUCTION_DEFAULTS } from '../constants/plate-auction.constants';
 
+/**
+ * A bid (STO-25). `amount` is the Captain's max: a plain Bid sends the next
+ * minimum; Max bid sends a higher max and the system bids up to it. The full
+ * max is held in escrow until close.
+ */
 export class PlacePlateBidDto {
   @Type(() => Number)
-  @IsNumber()
+  @IsInt()
   @Min(1)
   amount: number;
 
-  @IsOptional()
   @IsString()
-  idempotencyKey?: string;
+  @Length(8, 80)
+  idempotencyKey: string;
 }
 
-export class CreatePlateAuctionDto {
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  plateAssetId: number;
+export class CrownBatchPlateDto {
+  @IsString()
+  @Matches(/^[A-Za-z]{3}$/)
+  country: string;
 
   @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  seasonId?: number;
+  @IsString()
+  @Matches(/^[A-Za-z]?$/)
+  code?: string;
+
+  /** 1–5 digits (leading zeros count) or a 2–12 letter name. */
+  @IsString()
+  @Matches(/^(\d{1,5}|[A-Za-z]{2,12})$/)
+  number: string;
+}
+
+/**
+ * Live-ops Crown release (#12, #31): a batch of Crown plates. Each plate
+ * runs on the Crown rules, or the 2-digit batch rules when it is a 2-digit
+ * number without code A; prices, steps and lengths come from admin config.
+ */
+export class CreateCrownBatchDto {
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(PLATE_AUCTION_DEFAULTS.maxBatch)
+  @ValidateNested({ each: true })
+  @Type(() => CrownBatchPlateDto)
+  plates: CrownBatchPlateDto[];
+
+  @IsOptional()
+  @IsString()
+  @Length(1, 60)
+  batchId?: string;
 
   @IsOptional()
   @Type(() => Date)
+  @IsDate()
   startsAt?: Date;
 
+  /** Crown plates only (2-digit batches are a fixed length). */
   @IsOptional()
   @Type(() => Number)
   @IsInt()
   @Min(1)
+  @Max(168)
   durationHours?: number;
-
-  @IsOptional()
-  @Type(() => Number)
-  @IsNumber()
-  @Min(0)
-  reservePrice?: number;
-
-  @IsOptional()
-  @Type(() => Number)
-  @IsNumber()
-  @Min(1)
-  minBid?: number;
-
-  @IsOptional()
-  @Type(() => Number)
-  @IsNumber()
-  @Min(1)
-  bidIncrement?: number;
 }
 
 export class PlateAuctionIdParamDto {

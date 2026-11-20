@@ -1,56 +1,81 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
-import { PlateBid, PlateBidDocument } from '../schemas/plate-bid.schema';
-import { PlateBidStatus } from '../types/plate-auction.type';
+import {
+  PlateBid,
+  PlateBidDocument,
+  PlateEscrow,
+  PlateEscrowDocument,
+} from '../schemas/plate-bid.schema';
+import { PlateBidStatus, PlateEscrowStatus } from '../types/plate-auction.type';
 import { MongoEntity } from '@/types/common.type';
 import { EXPORT_SECTION_LIMIT } from '@/common/mongo/account-export';
 
-export type CreatePendingPlateBidInput = {
-  auctionId: string;
-  userId: string;
-  amount: number;
-  idempotencyKey?: string;
-};
+export type BidRow = MongoEntity<PlateBid>;
+export type EscrowRow = MongoEntity<PlateEscrow>;
+
+const oid = (id: string | Types.ObjectId) =>
+  typeof id === 'string' ? new Types.ObjectId(id) : id;
 
 @Injectable()
 export class PlateBidRepository {
   constructor(
     @InjectModel(PlateBid.name)
     private readonly bidModel: Model<PlateBidDocument>,
+    @InjectModel(PlateEscrow.name)
+    private readonly escrowModel: Model<PlateEscrowDocument>,
   ) {}
+
+  // ---------------------------------------------------------------- bids
 
   /**
    * Reserves a bid before any RG moves. The unique idempotencyKey index makes
    * a duplicate submit fail here (E11000) instead of after the debit.
    */
-  async createPending(
-    input: CreatePendingPlateBidInput,
-  ): Promise<PlateBidDocument> {
-    const doc = new this.bidModel({
-      auctionId: input.auctionId,
-      userId: input.userId,
+  async createPending(input: {
+    auctionId: string;
+    userId: string;
+    amount: number;
+    delta: number;
+    idempotencyKey: string;
+  }): Promise<BidRow> {
+    const doc = await this.bidModel.create({
+      auctionId: oid(input.auctionId),
+      userId: oid(input.userId),
       amount: input.amount,
+      delta: input.delta,
       status: PlateBidStatus.PENDING,
       idempotencyKey: input.idempotencyKey,
     });
-    return doc.save();
+    return doc.toObject();
   }
 
-  /** PENDING → ACTIVE once the RG debit for this bid has succeeded. */
-  async markActive(
+  /** PENDING → ACTIVE once the escrow debit and the standing are written. */
+  markActive(
     bidId: string,
-    walletDebitTransactionId: string,
-  ): Promise<MongoEntity<PlateBid> | null> {
+    v: {
+      walletDebitTransactionId: string | null;
+      priceAfter: number;
+      leading: boolean;
+    },
+  ): Promise<BidRow | null> {
     return this.bidModel
       .findOneAndUpdate(
         { _id: bidId, status: PlateBidStatus.PENDING },
         {
-          $set: { status: PlateBidStatus.ACTIVE, walletDebitTransactionId },
+          $set: {
+            status: PlateBidStatus.ACTIVE,
+            priceAfter: v.priceAfter,
+            leading: v.leading,
+            ...(v.walletDebitTransactionId
+              ? { walletDebitTransactionId: v.walletDebitTransactionId }
+              : {}),
+          },
         },
         { returnDocument: 'after' },
       )
-      .lean();
+      .lean<BidRow>()
+      .exec();
   }
 
   /** Drops a reservation whose debit never happened (frees the key for retry). */
@@ -61,107 +86,162 @@ export class PlateBidRepository {
     });
   }
 
-  async findById(id: string): Promise<MongoEntity<PlateBid> | null> {
-    return this.bidModel.findById(id).lean();
+  findByIdempotencyKey(idempotencyKey: string): Promise<BidRow | null> {
+    return this.bidModel.findOne({ idempotencyKey }).lean<BidRow>().exec();
   }
 
-  async findByIdempotencyKey(
-    idempotencyKey: string,
-  ): Promise<MongoEntity<PlateBid> | null> {
-    return this.bidModel.findOne({ idempotencyKey }).lean();
-  }
-
-  async findByAuctionId(
-    auctionId: string,
-    limit = 50,
-  ): Promise<MongoEntity<PlateBid>[]> {
-    return this.bidModel
-      .find({ auctionId })
-      .sort({ createdAt: -1 })
-      .limit(limit)
-      .lean();
-  }
-
-  /** Bids that may still hold escrowed RG (used by the close sweep). */
-  async findUnresolvedByAuctionId(
-    auctionId: string,
-  ): Promise<MongoEntity<PlateBid>[]> {
+  /** STO-25 bid feed: newest first (price after each bid, never a max). */
+  feed(auctionId: string, limit: number): Promise<BidRow[]> {
     return this.bidModel
       .find({
-        auctionId,
-        status: { $in: [PlateBidStatus.PENDING, PlateBidStatus.ACTIVE] },
+        auctionId: oid(auctionId),
+        status: { $ne: PlateBidStatus.PENDING },
       })
-      .lean();
-  }
-
-  async findByUserId(
-    userId: string,
-    limit = 50,
-  ): Promise<MongoEntity<PlateBid>[]> {
-    return this.bidModel
-      .find({ userId, status: { $ne: PlateBidStatus.PENDING } })
       .sort({ createdAt: -1 })
       .limit(limit)
-      .lean();
+      .lean<BidRow[]>()
+      .exec();
   }
 
-  /**
-   * ACTIVE → OUTBID. walletRefundTransactionId is omitted when the bid was
-   * superseded by the same user's raise (its escrow rolled into the new bid).
-   */
-  async markOutbid(
-    bidId: string,
-    walletRefundTransactionId?: string,
-  ): Promise<MongoEntity<PlateBid> | null> {
+  findPending(auctionId: string): Promise<BidRow[]> {
     return this.bidModel
-      .findOneAndUpdate(
-        { _id: bidId, status: PlateBidStatus.ACTIVE },
-        {
-          $set: {
-            status: PlateBidStatus.OUTBID,
-            ...(walletRefundTransactionId ? { walletRefundTransactionId } : {}),
-          },
-        },
-        { returnDocument: 'after' },
-      )
-      .lean();
+      .find({ auctionId: oid(auctionId), status: PlateBidStatus.PENDING })
+      .lean<BidRow[]>()
+      .exec();
   }
 
-  async markWon(bidId: string): Promise<MongoEntity<PlateBid> | null> {
-    return this.bidModel
-      .findOneAndUpdate(
-        { _id: bidId, status: PlateBidStatus.ACTIVE },
+  /** Close: the winner's bid rows WON, everyone else's REFUNDED. */
+  async settle(auctionId: string, winnerId: string | null): Promise<void> {
+    const a = oid(auctionId);
+    const open = { $in: [PlateBidStatus.ACTIVE, PlateBidStatus.PENDING] };
+    if (winnerId) {
+      await this.bidModel.updateMany(
+        { auctionId: a, userId: oid(winnerId), status: open },
         { $set: { status: PlateBidStatus.WON } },
-        { returnDocument: 'after' },
-      )
-      .lean();
+      );
+    }
+    await this.bidModel.updateMany(
+      { auctionId: a, status: open },
+      { $set: { status: PlateBidStatus.REFUNDED } },
+    );
   }
 
-  async markRefunded(
-    bidId: string,
-    walletRefundTransactionId: string,
-  ): Promise<MongoEntity<PlateBid> | null> {
-    return this.bidModel
+  // ------------------------------------------------------------- escrows
+
+  /** Distinct bidders per auction: one escrow row per Captain. */
+  async bidderCounts(
+    auctionIds: Types.ObjectId[],
+  ): Promise<Map<string, number>> {
+    if (auctionIds.length === 0) return new Map();
+    const rows = await this.escrowModel
+      .aggregate<{ _id: Types.ObjectId; n: number }>([
+        { $match: { auctionId: { $in: auctionIds } } },
+        { $group: { _id: '$auctionId', n: { $sum: 1 } } },
+      ])
+      .exec();
+    return new Map(rows.map((r) => [String(r._id), r.n]));
+  }
+
+  findEscrow(auctionId: string, userId: string): Promise<EscrowRow | null> {
+    return this.escrowModel
+      .findOne({ auctionId: oid(auctionId), userId: oid(userId) })
+      .lean<EscrowRow>()
+      .exec();
+  }
+
+  /** The winner's popup was seen: stamps it once; false = no won escrow here. */
+  async markWinSeen(
+    auctionId: string,
+    userId: string,
+    at: Date,
+  ): Promise<boolean> {
+    const filter = {
+      auctionId: oid(auctionId),
+      userId: oid(userId),
+      status: PlateEscrowStatus.WON,
+    };
+    await this.escrowModel
+      .updateOne({ ...filter, winSeenAt: null }, { $set: { winSeenAt: at } })
+      .exec();
+    return (await this.escrowModel.exists(filter).exec()) !== null;
+  }
+
+  activeEscrows(auctionId: string): Promise<EscrowRow[]> {
+    return this.escrowModel
+      .find({ auctionId: oid(auctionId), status: PlateEscrowStatus.ACTIVE })
+      .lean<EscrowRow[]>()
+      .exec();
+  }
+
+  /** Sets a Captain's max; `escrowed` is the RG now held (= max). */
+  async setMax(
+    auctionId: string,
+    userId: string,
+    max: number,
+    setAt: Date,
+  ): Promise<EscrowRow> {
+    const doc = await this.escrowModel
       .findOneAndUpdate(
-        {
-          _id: bidId,
-          status: { $in: [PlateBidStatus.PENDING, PlateBidStatus.ACTIVE] },
-        },
+        { auctionId: oid(auctionId), userId: oid(userId) },
         {
           $set: {
-            status: PlateBidStatus.REFUNDED,
-            walletRefundTransactionId,
+            max,
+            escrowed: max,
+            setAt,
+            status: PlateEscrowStatus.ACTIVE,
           },
         },
+        { upsert: true, returnDocument: 'after' },
+      )
+      .lean<EscrowRow>()
+      .exec();
+    return doc;
+  }
+
+  settleEscrow(
+    escrowId: Types.ObjectId,
+    v: {
+      status: PlateEscrowStatus.WON | PlateEscrowStatus.REFUNDED;
+      paid: number | null;
+      refunded: number;
+      refundTransactionId: string | null;
+    },
+  ): Promise<EscrowRow | null> {
+    return this.escrowModel
+      .findOneAndUpdate(
+        { _id: escrowId, status: PlateEscrowStatus.ACTIVE },
+        { $set: { ...v, escrowed: 0 } },
         { returnDocument: 'after' },
       )
-      .lean();
+      .lean<EscrowRow>()
+      .exec();
   }
+
+  /** STO-26 My bids: newest first. */
+  escrowsOf(userId: string, limit: number): Promise<EscrowRow[]> {
+    return this.escrowModel
+      .find({ userId: oid(userId) })
+      .sort({ updatedAt: -1 })
+      .limit(limit)
+      .lean<EscrowRow[]>()
+      .exec();
+  }
+
+  // -------------------------------------------------------------- export
 
   /** SET-14 export hook: newest first, one past the cap so a cut shows. */
   findForExport(userId: string): Promise<unknown[]> {
     return this.bidModel
-      .find({ userId: new Types.ObjectId(userId) })
+      .find({ userId: oid(userId) })
+      .sort({ _id: -1 })
+      .limit(EXPORT_SECTION_LIMIT + 1)
+      .lean<unknown[]>()
+      .exec();
+  }
+
+  escrowsForExport(userId: string): Promise<unknown[]> {
+    return this.escrowModel
+      .find({ userId: oid(userId) })
       .sort({ _id: -1 })
       .limit(EXPORT_SECTION_LIMIT + 1)
       .lean<unknown[]>()

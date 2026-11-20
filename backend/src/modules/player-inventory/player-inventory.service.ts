@@ -1772,7 +1772,10 @@ export class PlayerInventoryService implements OnModuleInit {
             ? equipped === asset.assetId
             : equipped !== null &&
               Object.values(equipped).includes(asset.assetId);
-        const name = this.catalogName(catalog, field.type, asset.assetId, lang);
+        // Registry plates (M20) carry their own display; no catalog row.
+        const name =
+          asset.display ||
+          this.catalogName(catalog, field.type, asset.assetId, lang);
         items.push({
           itemCode: found?.metaData?.itemCode ?? null,
           assetType: field.type,

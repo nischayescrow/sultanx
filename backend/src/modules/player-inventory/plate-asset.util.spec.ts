@@ -1,9 +1,6 @@
-import {
-  isOwnedPlateValid,
-  isPlayerAssetActive,
-} from './plate-asset.util';
+import { isOwnedPlateValid, isPlayerAssetActive } from './plate-asset.util';
 
-describe('plate-asset.util', () => {
+describe('player-inventory plate-asset.util', () => {
   it('treats missing expiresAt as permanent', () => {
     expect(isPlayerAssetActive({ expiresAt: null })).toBe(true);
     expect(isPlayerAssetActive({})).toBe(true);
