@@ -1,51 +1,59 @@
-export enum PlateAuctionStatus {
-  SCHEDULED = 'scheduled',
-  LIVE = 'live',
-  CLOSED = 'closed',
-  CANCELLED = 'cancelled',
-}
+/** DriftGame plate auction statuses (M20). */
+export const PLATE_AUCTION_STATUSES = [
+  'scheduled',
+  'live',
+  'closed',
+  'cancelled',
+] as const;
+export type PlateAuctionStatus = (typeof PLATE_AUCTION_STATUSES)[number];
 
-export enum PlateAuctionCloseReason {
-  RESERVE_MET = 'reserve_met',
-  RESERVE_NOT_MET = 'reserve_not_met',
-  CANCELLED = 'cancelled',
-}
+/** GCC plate countries (DriftGame `PLATE_COUNTRY_CODES`). */
+export const PLATE_COUNTRIES = ['UAE', 'KSA', 'KWT', 'QAT', 'BHR', 'OMN'];
 
-export enum PlateBidStatus {
-  /** Reserved by DriftGame before the RG debit (bid in flight). */
-  PENDING = 'pending',
-  ACTIVE = 'active',
-  OUTBID = 'outbid',
-  WON = 'won',
-  REFUNDED = 'refunded',
-}
-
-export type PlateAuctionDoc = {
+/** One auction as DriftGame's admin list returns it (`PlateAuctionSummary`). */
+export interface PlateAuctionSummary {
   id: string;
-  plateAssetId: number;
-  seasonId: number;
+  plateKey: string;
+  country: string;
+  code: string;
+  number: string;
+  display: string;
+  /** Rules the auction runs on: `crown` (#13–#15) or `two_digit` (#31). */
+  kind: 'crown' | 'two_digit';
+  crownKind: 'single' | 'two_digit' | 'quad' | 'ramadan' | 'headline' | 'name';
+  batchId: string | null;
   status: PlateAuctionStatus;
-  startsAt: Date;
-  endsAt: Date;
-  reservePrice: number;
+  startsAt: string;
+  endsAt: string;
+  vipUntil: string;
   minBid: number;
   bidIncrement: number;
+  nextMinBid: number;
   currentHighestBid: number;
-  currentHighestBidderId: string | null;
+  leaderName: string | null;
   bidCount: number;
   reserveMet: boolean;
-  winnerUserId: string | null;
+  winnerName: string | null;
   finalPrice: number | null;
-  closeReason?: PlateAuctionCloseReason | null;
-  closeAttempts: number;
-  lastCloseError: string | null;
-  createdAt?: Date;
-  updatedAt?: Date;
-};
+  closeReason: string | null;
+  serverNow: string;
+}
 
-export type PlateAuctionFindAllResType = {
-  data: PlateAuctionDoc[];
-  total: number;
-  page: number;
-  limit: number;
-};
+/** The auction rules from DriftGame config `plates` (Crown + 2-digit batch). */
+export interface PlateAuctionRules {
+  crown: {
+    min_bid: number;
+    step: number;
+    min_hours: number;
+    max_hours: number;
+    anti_snipe_seconds: number;
+    vip_window_hours: number;
+  };
+  two_digit: {
+    batch_size: number;
+    reserve: number;
+    step: number;
+    hours: number;
+    lead_cap: number;
+  };
+}

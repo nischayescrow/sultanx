@@ -1,47 +1,81 @@
-import { PartialType } from '@nestjs/mapped-types';
+import {
+  ArrayMaxSize,
+  ArrayMinSize,
+  IsArray,
+  IsDateString,
+  IsIn,
+  IsInt,
+  IsOptional,
+  IsString,
+  Length,
+  Matches,
+  Max,
+  Min,
+  ValidateNested,
+} from 'class-validator';
 import { Type } from 'class-transformer';
-import { IsDate, IsInt, IsNumber, IsOptional, Min } from 'class-validator';
+import {
+  PLATE_AUCTION_STATUSES,
+  PLATE_COUNTRIES,
+  type PlateAuctionStatus,
+} from '../types/plate-auction.type';
 
-export class CreatePlateAuctionDto {
-  @Type(() => Number)
-  @IsInt()
-  @Min(0)
-  plateAssetId: number;
-
+/** ADM-14 list filter (DriftGame `GET plate-auction/admin`). */
+export class ListPlateAuctionsQueryDto {
   @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  @Min(0)
-  seasonId?: number;
-
-  @IsOptional()
-  @Type(() => Date)
-  @IsDate()
-  startsAt?: Date;
+  @IsIn(PLATE_AUCTION_STATUSES)
+  status?: PlateAuctionStatus;
 
   @IsOptional()
   @Type(() => Number)
   @IsInt()
   @Min(1)
-  durationHours?: number;
-
-  @IsOptional()
-  @Type(() => Number)
-  @IsNumber()
-  @Min(0)
-  reservePrice?: number;
-
-  @IsOptional()
-  @Type(() => Number)
-  @IsNumber()
-  @Min(1)
-  minBid?: number;
-
-  @IsOptional()
-  @Type(() => Number)
-  @IsNumber()
-  @Min(1)
-  bidIncrement?: number;
+  @Max(500)
+  limit?: number;
 }
 
-export class UpdatePlateAuctionDto extends PartialType(CreatePlateAuctionDto) {}
+/** One Crown plate: a GCC country, an optional code letter and 1–5 digits or a 2–12 letter name. */
+export class CrownBatchPlateDto {
+  @IsIn(PLATE_COUNTRIES)
+  country: string;
+
+  @IsOptional()
+  @IsString()
+  @Matches(/^[A-Za-z]?$/)
+  code?: string;
+
+  @IsString()
+  @Matches(/^(\d{1,5}|[A-Za-z]{2,12})$/)
+  number: string;
+}
+
+/**
+ * A Crown batch release (Number Plate Economy #12, #31). DriftGame checks
+ * that every plate is on the Crown list, unowned and not in an auction, the
+ * Crown length (24–72 h) and the 2-digit weekly cap per country.
+ */
+export class CreateCrownBatchDto {
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(50)
+  @ValidateNested({ each: true })
+  @Type(() => CrownBatchPlateDto)
+  plates: CrownBatchPlateDto[];
+
+  @IsOptional()
+  @IsString()
+  @Length(1, 60)
+  batchId?: string;
+
+  @IsOptional()
+  @IsDateString()
+  startsAt?: string;
+
+  /** Crown plates only; a 2-digit batch runs the fixed `plates.two_digit.hours`. */
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(168)
+  durationHours?: number;
+}

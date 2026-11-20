@@ -1,660 +1,438 @@
-import { FiPlus } from "react-icons/fi";
-import { LuRefreshCcw } from "react-icons/lu";
-import { DataGrid, type GridColDef } from "@mui/x-data-grid";
-import Paper from "@mui/material/Paper";
-import Button from "@mui/material/Button";
-import TextField from "@mui/material/TextField";
-import CircularProgress from "@mui/material/CircularProgress";
-import { useEffect, useState } from "react";
-import { Controller, useForm } from "react-hook-form";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Controller, useFieldArray, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import toast from "react-hot-toast";
-import BlockLoader from "../components/common/loader/BlockLoader";
-import MyDialog from "../components/ui/MyDialog";
-import ActionButtons from "../components/ui/ActionButtons";
-import { PaginationOption } from "../components/common/Constants";
-import { FormateDate, CapitalizeIt } from "../utils/helperFunctions";
+import Button from "@mui/material/Button";
+import Chip from "@mui/material/Chip";
+import MenuItem from "@mui/material/MenuItem";
+import Paper from "@mui/material/Paper";
+import TextField from "@mui/material/TextField";
+import ToggleButton from "@mui/material/ToggleButton";
+import ToggleButtonGroup from "@mui/material/ToggleButtonGroup";
+import Dialog from "@mui/material/Dialog";
+import DialogActions from "@mui/material/DialogActions";
+import DialogContent from "@mui/material/DialogContent";
+import DialogTitle from "@mui/material/DialogTitle";
+import { FiPlus, FiX } from "react-icons/fi";
+import { LuRefreshCcw } from "react-icons/lu";
 import {
-  AuctionFormSchema,
-  auctionDefaultValues,
-  toAuctionPayload,
-  toLocalDateTimeInput,
-  type AuctionFormType,
+  CrownBatchFormSchema,
+  PLATE_COUNTRIES,
+  crownKindLabel,
+  emptyPlateLine,
+  isTwoDigitBatch,
+  toBatchPayload,
+  type CrownBatchForm,
 } from "../features/plate-auction/schemas/plate-auction.schema";
-import type { PlateAuctionDoc } from "../features/plate-auction/services/plate-auction.service";
 import {
   cancelAuction,
   closeAuction,
-  createAuction,
-  deleteAuction,
-  fetchAllAuctions,
-  fetchAuctionById,
-  openAuction,
-  updateAuction,
+  fetchAuctionRules,
+  fetchAuctions,
+  scheduleCrownBatch,
+  type AuctionRules,
+  type AuctionStatus,
+  type PlateAuctionRow,
 } from "../features/plate-auction/services/plate-auction.service";
 
-type AuctionAction = "open" | "close" | "cancel";
+/** The board's Duration choices, kept inside the configured Crown length (24–72 h, #14). */
+const DURATIONS = [24, 48, 72];
 
-const actionConfirmText: Record<AuctionAction, string> = {
-  open: "Open this auction now? Players can start bidding immediately.",
-  close:
-    "Close this auction now? If the reserve is met the leading bidder wins the plate lease; otherwise the leading bid is refunded.",
-  cancel:
-    "Cancel this auction? The leading bid is refunded and the auction cannot be reopened.",
+const STATUS: Record<AuctionStatus, { label: string; color: "default" | "info" | "success" | "warning" }> = {
+  scheduled: { label: "Scheduled", color: "info" },
+  live: { label: "Live", color: "success" },
+  closed: { label: "Closed", color: "default" },
+  cancelled: { label: "Cancelled", color: "warning" },
 };
 
+const CLOSE_REASON: Record<string, string> = {
+  reserve_met: "Sold to the top bid",
+  reserve_not_met: "No bids · back to the Crown list",
+  cancelled: "Cancelled · bids refunded",
+};
+
+const rg = (n: number) => `${n.toLocaleString("en-US")} RG`;
+const when = (iso: string | null | undefined) => {
+  const d = iso ? new Date(iso) : null;
+  return d && !Number.isNaN(d.getTime())
+    ? d.toLocaleString("en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })
+    : "—";
+};
+const errorText = (e: unknown) => {
+  const err = e as { response?: { data?: { message?: string | string[] } }; message?: string };
+  const m = err.response?.data?.message ?? err.message ?? "Something went wrong";
+  return Array.isArray(m) ? m.join(", ") : m;
+};
+
+const Kv = ({ k, v }: { k: string; v: string }) => (
+  <div className="flex justify-between gap-4 text-sm border-t border-slate-100 py-1.5">
+    <span className="text-slate-600">{k}</span>
+    <b className="text-right">{v}</b>
+  </div>
+);
+
+/**
+ * ADM-14 Plate auctions (Live ops · Number Plate Economy, M20). Crown plates
+ * are 1-of-1, bid in RG and owned for good by the winner (#12–#17); 2-digit
+ * plates without code A run as weekly batches on their own rules (#31).
+ * DriftGame holds the auctions, the escrow and the grant; this page lists
+ * them, schedules a Crown batch and closes early or cancels.
+ */
 const PlateAuction = () => {
+  const [rows, setRows] = useState<PlateAuctionRow[]>([]);
+  const [rules, setRules] = useState<AuctionRules | null>(null);
   const [loading, setLoading] = useState(true);
-  const [adding, setAdding] = useState(false);
-  const [fetching, setFetching] = useState(false);
-  const [totalRows, setTotalRows] = useState(0);
-  const [paginationModel, setPaginationModel] = useState({
-    page: 0,
-    pageSize: 5,
-  });
-  const [rows, setRows] = useState<PlateAuctionDoc[]>([]);
-  const [pendingAction, setPendingAction] = useState<{
-    id: string;
-    action: AuctionAction;
-  } | null>(null);
-  const [addDialog, setAddDialog] = useState(false);
-  const [editDialog, setEditDialog] = useState<{
-    status: boolean;
-    actionType: "view" | "edit" | "delete" | null;
-    id: string | null;
-  }>({ status: false, actionType: null, id: null });
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [confirm, setConfirm] = useState<"close" | "cancel" | null>(null);
+  const [busy, setBusy] = useState(false);
 
-  const {
-    control: addControl,
-    handleSubmit: addSubmit,
-    reset: addReset,
-    formState: { errors: addError },
-  } = useForm<AuctionFormType>({
-    resolver: zodResolver(AuctionFormSchema),
-    defaultValues: auctionDefaultValues,
-  });
-
-  const {
-    control: editControl,
-    handleSubmit: editSubmit,
-    reset: editReset,
-    formState: { errors: editError },
-  } = useForm<AuctionFormType>({
-    resolver: zodResolver(AuctionFormSchema),
-  });
-
-  const loadRows = async () => {
+  const load = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetchAllAuctions(
-        paginationModel.pageSize,
-        paginationModel.page,
-      );
-      setTotalRows(res.data.total);
-      setRows(res.data.data);
-    } catch (error: any) {
-      toast.error(error.response?.data?.message ?? error.message);
+      const [list, cfg] = await Promise.all([fetchAuctions(), fetchAuctionRules()]);
+      setRows(list.data.data);
+      setRules(cfg.data.data);
+    } catch (e) {
+      toast.error(errorText(e));
     } finally {
-      setTimeout(() => setLoading(false), 300);
+      setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
-    loadRows();
-  }, [paginationModel]);
+    void load();
+  }, [load]);
 
-  useEffect(() => {
-    if (
-      !editDialog.status ||
-      !editDialog.id ||
-      editDialog.actionType !== "edit"
-    )
-      return;
+  const form = useForm<CrownBatchForm>({
+    resolver: zodResolver(CrownBatchFormSchema),
+    defaultValues: { plates: [emptyPlateLine()], startsAt: "", durationHours: 72 },
+  });
+  const { fields, append, remove } = useFieldArray({ control: form.control, name: "plates" });
+  const lines = useWatch({ control: form.control, name: "plates" }) ?? [];
+  const twoDigit = lines.filter((p) => isTwoDigitBatch(p.code ?? "", p.number ?? "")).length;
+  const crown = lines.filter((p) => p.number && !isTwoDigitBatch(p.code ?? "", p.number)).length;
 
-    (async () => {
-      setFetching(true);
-      try {
-        const res = await fetchAuctionById(editDialog.id!);
-        const doc = res.data.data as PlateAuctionDoc;
-        editReset({
-          plateAssetId: doc.plateAssetId,
-          seasonId: doc.seasonId,
-          startsAt: toLocalDateTimeInput(doc.startsAt),
-          // Keep the auction's real length; the backend resets endsAt from it.
-          durationHours: Math.max(
-            1,
-            Math.round(
-              (new Date(doc.endsAt).getTime() -
-                new Date(doc.startsAt).getTime()) /
-                3_600_000,
-            ),
-          ),
-          reservePrice: doc.reservePrice,
-          minBid: doc.minBid,
-          bidIncrement: doc.bidIncrement,
-        });
-      } catch (error: any) {
-        toast.error(error.response?.data?.message ?? error.message);
-      } finally {
-        setFetching(false);
-      }
-    })();
-  }, [editDialog]);
-
-  const openAddDialog = () => {
-    addReset();
-    setAddDialog(true);
-  };
-
-  const closeAddDialog = () => {
-    if (!adding) {
-      setAddDialog(false);
-      addReset();
-    }
-  };
-
-  const closeEditDialog = () => {
-    if (!adding) {
-      setEditDialog({ status: false, actionType: null, id: null });
-    }
-  };
-
-  const runAction = async (id: string, action: AuctionAction) => {
-    setAdding(true);
-    try {
-      if (action === "open") await openAuction(id);
-      else if (action === "close") await closeAuction(id);
-      else await cancelAuction(id);
-      toast.success(
-        `Auction ${action}${action === "open" ? "ed" : action === "close" ? "d" : "led"}`,
-      );
-      setPendingAction(null);
-      loadRows();
-    } catch (error: any) {
-      toast.error(error.response?.data?.message ?? error.message);
-    } finally {
-      setTimeout(() => setAdding(false), 300);
-    }
-  };
-
-  const handleAdd = async (data: AuctionFormType) => {
-    setAdding(true);
-    try {
-      await createAuction(toAuctionPayload(data));
-      toast.success("Auction created");
-      closeAddDialog();
-      await loadRows();
-    } catch (error: any) {
-      toast.error(error.response?.data?.message ?? error.message);
-    } finally {
-      setTimeout(() => setAdding(false), 300);
-    }
-  };
-
-  const handleSave = async (data: AuctionFormType) => {
-    if (!editDialog.id) return;
-    setAdding(true);
-    try {
-      await updateAuction(editDialog.id, toAuctionPayload(data));
-      toast.success("Auction updated");
-      closeEditDialog();
-      await loadRows();
-    } catch (error: any) {
-      toast.error(error.response?.data?.message ?? error.message);
-    } finally {
-      setTimeout(() => setAdding(false), 300);
-    }
-  };
-
-  const handleDelete = async () => {
-    if (!editDialog.id) return;
-    setAdding(true);
-    try {
-      await deleteAuction(editDialog.id);
-      toast.success("Auction deleted");
-      closeEditDialog();
-      await loadRows();
-    } catch (error: any) {
-      toast.error(error.response?.data?.message ?? error.message);
-    } finally {
-      setTimeout(() => setAdding(false), 300);
-    }
-  };
-
-  const columns: GridColDef[] = [
-    { field: "id", headerName: "Id", width: 210 },
-    { field: "plateAssetId", headerName: "Plate", width: 80 },
-    { field: "seasonId", headerName: "Season", width: 80 },
-    {
-      field: "status",
-      headerName: "Status",
-      width: 130,
-      headerAlign: "center",
-      align: "center",
-      renderCell: (p) => {
-        const status = String(p.value ?? "").toLowerCase();
-        const styles: Record<
-          string,
-          { wrap: string; dot: string; label: string }
-        > = {
-          live: {
-            wrap: "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200",
-            dot: "bg-emerald-500 animate-pulse",
-            label: "Live",
-          },
-          scheduled: {
-            wrap: "bg-sky-50 text-sky-700 ring-1 ring-sky-200",
-            dot: "bg-sky-500",
-            label: "Scheduled",
-          },
-          closed: {
-            wrap: "bg-slate-100 text-slate-600 ring-1 ring-slate-200",
-            dot: "bg-slate-400",
-            label: "Closed",
-          },
-          cancelled: {
-            wrap: "bg-red-50 text-red-700 ring-1 ring-red-200",
-            dot: "bg-red-500",
-            label: "Cancelled",
-          },
-        };
-        const style = styles[status] ?? {
-          wrap: "bg-slate-100 text-slate-600 ring-1 ring-slate-200",
-          dot: "bg-slate-400",
-          label: CapitalizeIt(status),
-        };
-
-        return (
-          <div className="w-full h-full flex items-center justify-center">
-            <span
-              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold ${style.wrap}`}
-            >
-              <span
-                className={`inline-block h-1.5 w-1.5 rounded-full ${style.dot}`}
-              />
-              {style.label}
-            </span>
-          </div>
-        );
-      },
-    },
-    { field: "currentHighestBid", headerName: "High Bid", width: 90 },
-    { field: "bidCount", headerName: "Bids", width: 70 },
-    {
-      field: "endsAt",
-      headerName: "Ends",
-      width: 180,
-      renderCell: (p) => FormateDate(p.value, "FULL_DATE_STRING"),
-    },
-    {
-      field: "actions",
-      headerName: "Actions",
-      width: 280,
-      minWidth: 200,
-      sortable: false,
-      filterable: false,
-      headerAlign: "center",
-      align: "center",
-      renderCell: (params) => {
-        const status = String(params.row.status ?? "").toLowerCase();
-        const canOpen = status === "scheduled";
-        const canClose = status === "live";
-        const canCancel = status === "scheduled" || status === "live";
-
-        return (
-          <div className="flex gap-1 items-center justify-center h-full flex-nowrap">
-            {canOpen && (
-              <Button
-                size="small"
-                variant="outlined"
-                sx={{ textTransform: "none", minWidth: 0, px: 1 }}
-                onClick={() =>
-                  setPendingAction({ id: String(params.id), action: "open" })
-                }
-              >
-                Open
-              </Button>
-            )}
-            {canClose && (
-              <Button
-                size="small"
-                variant="outlined"
-                color="warning"
-                sx={{ textTransform: "none", minWidth: 0, px: 1 }}
-                onClick={() =>
-                  setPendingAction({ id: String(params.id), action: "close" })
-                }
-              >
-                Close
-              </Button>
-            )}
-            {canCancel && (
-              <Button
-                size="small"
-                variant="outlined"
-                color="error"
-                sx={{ textTransform: "none", minWidth: 0, px: 1 }}
-                onClick={() =>
-                  setPendingAction({ id: String(params.id), action: "cancel" })
-                }
-              >
-                Cancel
-              </Button>
-            )}
-            <ActionButtons
-              rowId={String(params.id)}
-              method={setEditDialog}
-              fullSize={false}
-            />
-          </div>
-        );
-      },
-    },
-  ];
-
-  const fieldLabels: Record<string, string> = {
-    plateAssetId: "Plate Asset Id",
-    seasonId: "Season Id",
-    durationHours: "Duration Hours",
-    reservePrice: "Reserve Price",
-    minBid: "Min Bid",
-    bidIncrement: "Bid Increment",
-  };
-
-  const renderFormFields = (
-    control: typeof addControl,
-    errors: typeof addError,
-    disabled = false,
-  ) => (
-    <div className="grid grid-cols-2 gap-x-5">
-      {(
-        [
-          "plateAssetId",
-          "seasonId",
-          "durationHours",
-          "reservePrice",
-          "minBid",
-          "bidIncrement",
-        ] as const
-      ).map((name) => (
-        <div key={name} className="flex flex-col">
-          <Controller
-            name={name}
-            control={control}
-            render={({ field: { onChange, value, name: fieldName } }) => (
-              <TextField
-                type="number"
-                fullWidth
-                label={fieldLabels[name]}
-                variant="outlined"
-                name={fieldName}
-                value={value ?? ""}
-                onChange={(e) =>
-                  onChange(
-                    e.target.value === "" ? undefined : Number(e.target.value),
-                  )
-                }
-                disabled={disabled}
-              />
-            )}
-          />
-          <p className="min-h-5 text-sm text-red-600">
-            {errors[name]?.message ?? ""}
-          </p>
-        </div>
-      ))}
-      <div className="flex flex-col col-span-2">
-        <Controller
-          name="startsAt"
-          control={control}
-          render={({ field: { onChange, value, name: fieldName } }) => (
-            <TextField
-              type="datetime-local"
-              fullWidth
-              label="Starts At"
-              variant="outlined"
-              name={fieldName}
-              value={value ?? ""}
-              onChange={(e) => onChange(e.target.value || undefined)}
-              disabled={disabled}
-              helperText="Leave empty to start now"
-              slotProps={{ inputLabel: { shrink: true } }}
-            />
-          )}
-        />
-        <p className="min-h-5 text-sm text-red-600">
-          {errors.startsAt?.message ?? ""}
-        </p>
-      </div>
-    </div>
+  const durations = useMemo(
+    () => DURATIONS.filter((h) => !rules || (h >= rules.crown.min_hours && h <= rules.crown.max_hours)),
+    [rules],
   );
 
+  const selected = rows.find((r) => r.id === selectedId) ?? null;
+  const open = selected && (selected.status === "scheduled" || selected.status === "live");
+
+  const onSchedule = form.handleSubmit(async (data) => {
+    setBusy(true);
+    try {
+      const res = await scheduleCrownBatch(toBatchPayload(data));
+      toast.success(res.data.message);
+      form.reset({ plates: [emptyPlateLine()], startsAt: "", durationHours: data.durationHours });
+      await load();
+    } catch (e) {
+      toast.error(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  });
+
+  const onConfirm = async () => {
+    if (!selected || !confirm) return;
+    setBusy(true);
+    try {
+      const res = confirm === "close" ? await closeAuction(selected.id) : await cancelAuction(selected.id);
+      toast.success(res.data.message);
+      setConfirm(null);
+      await load();
+    } catch (e) {
+      toast.error(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
-    <div className="flex-1 flex flex-col">
+    <div className="flex-1 flex flex-col p-6 gap-4">
       <div
-        className="m-6 p-4 flex items-center justify-between mb-5 rounded-sm"
+        className="p-4 rounded-sm flex flex-wrap justify-between gap-3"
         style={{ boxShadow: "1px 1px 1px 2px rgba(0,0,0,0.1)" }}
       >
         <div>
-          <p className="text-xl font-bold">Plate Auctions</p>
-          <p>Manage plate auctions</p>
+          <p className="text-sm text-slate-500">Live ops · Number Plate Economy</p>
+          <p className="text-xl font-bold">Plate auctions</p>
+          <p className="text-sm text-slate-600">
+            1-of-1 Crown plates, bid in RG. The winner owns the plate for good. Live ops schedules each auction.
+          </p>
         </div>
-        <div className="flex items-center gap-3">
-          <button
-            type="button"
-            className="bg-primary text-center cursor-pointer px-2 py-1 rounded-sm text-white flex items-center gap-1 text-lg"
-            onClick={loadRows}
-          >
-            <LuRefreshCcw />
-            <span>Refresh</span>
-          </button>
+        <div className="flex gap-2 items-start">
+          <Button variant="outlined" startIcon={<LuRefreshCcw />} onClick={() => void load()} disabled={loading}>
+            Refresh
+          </Button>
         </div>
       </div>
 
-      <div className="flex-1 flex flex-col px-6 pb-6">
-        <div className="flex items-center justify-end gap-3 m-4 ms-0">
-          <button
-            type="button"
-            className="bg-primary text-center cursor-pointer h-10 px-3 rounded-sm text-white flex items-center gap-1 shrink-0"
-            onClick={openAddDialog}
-          >
-            <FiPlus />
-            <span>Create Auction</span>
-          </button>
-        </div>
+      <Paper className="p-4 overflow-x-auto">
+        <table className="w-full text-sm" aria-label="Plate auctions">
+          <thead>
+            <tr className="text-left text-slate-500">
+              <th className="py-1 pr-4">Plate</th>
+              <th className="py-1 pr-4">Category</th>
+              <th className="py-1 pr-4">Opens</th>
+              <th className="py-1 pr-4">Closes</th>
+              <th className="py-1 pr-4 text-right">Top bid</th>
+              <th className="py-1 pr-4 text-right">Bids</th>
+              <th className="py-1">Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((a) => (
+              <tr
+                key={a.id}
+                onClick={() => setSelectedId(a.id === selectedId ? null : a.id)}
+                className={`border-t border-slate-100 align-middle cursor-pointer ${
+                  a.id === selectedId ? "bg-amber-50" : "hover:bg-slate-50"
+                }`}
+              >
+                <td className="py-2 pr-4 font-bold whitespace-nowrap" style={{ fontSize: 32 }}>
+                  {a.display || "—"}
+                </td>
+                <td className="py-2 pr-4">
+                  {/* Rows from before M20 (seasonal lease auctions) carry no plate ID. */}
+                  {!a.plateKey ? (
+                    <Chip size="small" variant="outlined" label="Pre-M20 lease auction" />
+                  ) : (
+                    crownKindLabel(a.crownKind, a.code)
+                  )}
+                  {a.kind === "two_digit" && <Chip size="small" label="2-digit batch" sx={{ ml: 1 }} />}
+                </td>
+                <td className="py-2 pr-4 whitespace-nowrap">{when(a.startsAt)}</td>
+                <td className="py-2 pr-4 whitespace-nowrap">{when(a.endsAt)}</td>
+                <td className="py-2 pr-4 text-right whitespace-nowrap">
+                  {a.bidCount ? rg(a.finalPrice ?? a.currentHighestBid) : "—"}
+                </td>
+                <td className="py-2 pr-4 text-right">{a.bidCount}</td>
+                <td className="py-2">
+                  <Chip size="small" label={STATUS[a.status].label} color={STATUS[a.status].color} />
+                </td>
+              </tr>
+            ))}
+            {rows.length === 0 && (
+              <tr>
+                <td colSpan={7} className="py-3 text-slate-500">
+                  {loading ? "Loading…" : "No plate auctions yet."}
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </Paper>
 
-        <div className="relative flex flex-1 border border-slate-200 rounded-sm">
-          {loading ? (
-            <BlockLoader />
-          ) : (
-            <Paper
-              sx={{
-                "&.MuiPaper-root": {
-                  flex: 1,
-                  boxShadow: "1px 1px 1px 2px rgba(0,0,0,0.1)",
-                  maxWidth: "100%",
-                  overflowX: "auto",
-                },
-              }}
-            >
-              <DataGrid
-                rows={rows}
-                rowCount={totalRows}
-                columns={columns}
-                getRowId={(r) => r.id}
-                paginationMode="server"
-                paginationModel={paginationModel}
-                onPaginationModelChange={setPaginationModel}
-                pageSizeOptions={PaginationOption}
-                disableRowSelectionOnClick
-                sx={{ border: 0 }}
+      <div className="flex flex-wrap gap-4 items-start">
+        <Paper className="p-4 flex-[2] min-w-96 flex flex-col gap-3">
+          <div className="flex items-center gap-2">
+            <p className="font-semibold">Schedule · Crown batch</p>
+            <span className="flex-1" />
+            <Chip size="small" color="warning" label={`${lines.length} plate${lines.length === 1 ? "" : "s"}`} />
+          </div>
+
+          {fields.map((f, i) => (
+            <div key={f.id} className="flex flex-wrap gap-2 items-start">
+              <Controller
+                control={form.control}
+                name={`plates.${i}.country`}
+                render={({ field }) => (
+                  <TextField select size="small" label="Country" sx={{ width: 110 }} {...field}>
+                    {PLATE_COUNTRIES.map((c) => (
+                      <MenuItem key={c} value={c}>
+                        {c}
+                      </MenuItem>
+                    ))}
+                  </TextField>
+                )}
               />
+              <Controller
+                control={form.control}
+                name={`plates.${i}.code`}
+                render={({ field, fieldState }) => (
+                  <TextField
+                    size="small"
+                    label="Code"
+                    sx={{ width: 90 }}
+                    slotProps={{ htmlInput: { maxLength: 1 } }}
+                    error={!!fieldState.error}
+                    helperText={fieldState.error?.message}
+                    {...field}
+                  />
+                )}
+              />
+              <Controller
+                control={form.control}
+                name={`plates.${i}.number`}
+                render={({ field, fieldState }) => (
+                  <TextField
+                    size="small"
+                    label="Number or name"
+                    sx={{ width: 200 }}
+                    error={!!fieldState.error}
+                    helperText={fieldState.error?.message}
+                    {...field}
+                  />
+                )}
+              />
+              <span className="text-sm text-slate-500 pt-2 min-w-32">
+                {lines[i]?.number
+                  ? isTwoDigitBatch(lines[i].code ?? "", lines[i].number)
+                    ? "2-digit batch rules"
+                    : "Crown rules"
+                  : ""}
+              </span>
+              {fields.length > 1 && (
+                <Button size="small" color="inherit" onClick={() => remove(i)} aria-label="Remove plate">
+                  <FiX />
+                </Button>
+              )}
+            </div>
+          ))}
+          <div>
+            <Button size="small" startIcon={<FiPlus />} onClick={() => append(emptyPlateLine())} disabled={fields.length >= 50}>
+              Add plate
+            </Button>
+          </div>
+
+          <div className="flex flex-wrap gap-4 items-end">
+            <Controller
+              control={form.control}
+              name="startsAt"
+              render={({ field, fieldState }) => (
+                <TextField
+                  type="datetime-local"
+                  size="small"
+                  label="Opens"
+                  sx={{ width: 240 }}
+                  slotProps={{ inputLabel: { shrink: true } }}
+                  error={!!fieldState.error}
+                  helperText={fieldState.error?.message ?? "Empty = opens now"}
+                  {...field}
+                />
+              )}
+            />
+            <div className="flex flex-col gap-1">
+              <span className="text-xs text-slate-500">Duration (Crown)</span>
+              <Controller
+                control={form.control}
+                name="durationHours"
+                render={({ field }) => (
+                  <ToggleButtonGroup
+                    exclusive
+                    size="small"
+                    aria-label="Duration"
+                    value={field.value}
+                    onChange={(_, v: number | null) => v && field.onChange(v)}
+                  >
+                    {durations.map((h) => (
+                      <ToggleButton key={h} value={h}>
+                        {h} h
+                      </ToggleButton>
+                    ))}
+                  </ToggleButtonGroup>
+                )}
+              />
+            </div>
+          </div>
+
+          {rules && (
+            <div>
+              <Kv k="Reserve and minimum bid" v={`${rg(rules.crown.min_bid)} · +${rg(rules.crown.step)} steps`} />
+              <Kv
+                k="Anti-snipe"
+                v={`+${Math.round(rules.crown.anti_snipe_seconds / 60)} min on late bids`}
+              />
+              <Kv k="Sultan's VIP Circle window" v={`${rules.crown.vip_window_hours} h early bidding`} />
+              <Kv k="Ownership" v="The winner owns the plate for good" />
+              <Kv k="Escrow" v="Bids held; losing bids refunded in full at close" />
+            </div>
+          )}
+        </Paper>
+
+        <div className="flex-1 min-w-80 flex flex-col gap-4">
+          <Paper className="p-4 flex flex-col gap-2" sx={{ border: "1px solid", borderColor: "warning.light" }}>
+            <p className="font-semibold">2-digit batch</p>
+            {rules && (
+              <>
+                <p className="text-sm text-slate-600">
+                  2-digit plates (10–99, not code A) run on their own rules, at most {rules.two_digit.batch_size} per
+                  country a week.
+                </p>
+                <Kv k="Reserve" v={`${rg(rules.two_digit.reserve)} · +${rg(rules.two_digit.step)} steps`} />
+                <Kv k="Length" v={`${rules.two_digit.hours} h (fixed)`} />
+                <Kv k="Leading at once" v={`At most ${rules.two_digit.lead_cap} per Captain`} />
+              </>
+            )}
+            <Kv k="In this batch" v={`${crown} Crown · ${twoDigit} 2-digit`} />
+            <Button variant="contained" onClick={() => void onSchedule()} disabled={busy || !rules}>
+              Schedule auction
+            </Button>
+          </Paper>
+
+          {selected && (
+            <Paper className="p-4 flex flex-col gap-1">
+              <div className="flex items-center gap-2">
+                <p className="font-semibold">Auction · {selected.display || "pre-M20"}</p>
+                <span className="flex-1" />
+                <Chip size="small" label={STATUS[selected.status].label} color={STATUS[selected.status].color} />
+              </div>
+              <Kv
+                k="Rules"
+                v={!selected.plateKey ? "Pre-M20 lease" : selected.kind === "two_digit" ? "2-digit batch" : "Crown"}
+              />
+              <Kv k="Minimum bid" v={`${rg(selected.minBid)} · +${rg(selected.bidIncrement)} steps`} />
+              <Kv k="VIP window until" v={when(selected.vipUntil)} />
+              <Kv k="Reserve met" v={selected.reserveMet ? "Yes" : "No"} />
+              {selected.leaderName !== null && <Kv k="Leading" v={selected.leaderName || "—"} />}
+              {selected.winnerName !== null && <Kv k="Winner" v={selected.winnerName || "—"} />}
+              {selected.finalPrice !== null && <Kv k="Final price" v={rg(selected.finalPrice)} />}
+              {selected.closeReason && <Kv k="Result" v={CLOSE_REASON[selected.closeReason] ?? selected.closeReason} />}
+              {selected.batchId && <Kv k="Batch" v={selected.batchId} />}
+              {open && (
+                <div className="flex flex-wrap items-center gap-2 pt-2">
+                  {/* The game closes live auctions only ("Only live auctions can be closed!"). */}
+                  {selected.status === "live" && (
+                    <Button variant="outlined" onClick={() => setConfirm("close")} disabled={busy}>
+                      Close early
+                    </Button>
+                  )}
+                  <Button variant="outlined" color="error" onClick={() => setConfirm("cancel")} disabled={busy}>
+                    Cancel auction
+                  </Button>
+                  {selected.status === "scheduled" && (
+                    <span className="text-sm text-slate-500">Not open yet: it can be cancelled, not closed early.</span>
+                  )}
+                </div>
+              )}
             </Paper>
           )}
         </div>
       </div>
 
-      <MyDialog
-        onClose={closeAddDialog}
-        open={addDialog}
-        headerText="Create Auction"
-      >
-        <form
-          className="w-lg p-7 bg-white rounded-sm shadow-md"
-          onSubmit={addSubmit(handleAdd)}
-        >
-          {renderFormFields(addControl, addError, adding)}
-          <div className="flex gap-7 pt-2">
-            <Button
-              fullWidth
-              type="button"
-              variant="contained"
-              color="error"
-              onClick={closeAddDialog}
-              disabled={adding}
-            >
-              Cancel
-            </Button>
-            <Button
-              fullWidth
-              type="submit"
-              variant="contained"
-              disabled={adding}
-            >
-              {adding ? (
-                <CircularProgress size={22} color="inherit" />
-              ) : (
-                "Create"
-              )}
-            </Button>
-          </div>
-        </form>
-      </MyDialog>
-
-      <MyDialog
-        onClose={closeEditDialog}
-        open={editDialog.status && editDialog.actionType === "edit"}
-        headerText="Edit Auction"
-      >
-        {fetching ? (
-          <div className="w-lg p-10 flex justify-center">
-            <CircularProgress />
-          </div>
-        ) : (
-          <form
-            className="w-lg p-7 bg-white rounded-sm shadow-md"
-            onSubmit={editSubmit(handleSave)}
+      <Dialog open={!!confirm} onClose={() => setConfirm(null)}>
+        <DialogTitle>{confirm === "close" ? "Close early?" : "Cancel auction?"}</DialogTitle>
+        <DialogContent>
+          <p className="text-sm">
+            {confirm === "close"
+              ? `${selected?.display}: the top bidder wins the plate now and every other bid is refunded in full. With no bids, the plate goes back to the Crown list.`
+              : `${selected?.display}: every bid is refunded in full and the plate goes back to the Crown list.`}
+          </p>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setConfirm(null)}>Back</Button>
+          <Button
+            variant="contained"
+            color={confirm === "cancel" ? "error" : "primary"}
+            onClick={() => void onConfirm()}
+            disabled={busy}
           >
-            {renderFormFields(editControl, editError, adding)}
-            <div className="flex gap-7 pt-2">
-              <Button
-                fullWidth
-                type="button"
-                variant="contained"
-                color="error"
-                onClick={closeEditDialog}
-                disabled={adding}
-              >
-                Cancel
-              </Button>
-              <Button
-                fullWidth
-                type="submit"
-                variant="contained"
-                disabled={adding}
-              >
-                {adding ? (
-                  <CircularProgress size={22} color="inherit" />
-                ) : (
-                  "Save"
-                )}
-              </Button>
-            </div>
-          </form>
-        )}
-      </MyDialog>
-
-      <MyDialog
-        onClose={closeEditDialog}
-        open={editDialog.status && editDialog.actionType === "delete"}
-        headerText="Delete Auction"
-      >
-        <div className="w-md p-7 bg-white rounded-sm shadow-md">
-          <p className="mb-6">
-            Delete this auction? Only scheduled, closed, or cancelled auctions
-            with no bids can be deleted.
-          </p>
-          <div className="flex gap-7">
-            <Button
-              fullWidth
-              type="button"
-              variant="contained"
-              color="error"
-              onClick={closeEditDialog}
-              disabled={adding}
-            >
-              Cancel
-            </Button>
-            <Button
-              fullWidth
-              type="button"
-              variant="contained"
-              disabled={adding}
-              onClick={handleDelete}
-            >
-              {adding ? (
-                <CircularProgress size={22} color="inherit" />
-              ) : (
-                "Delete"
-              )}
-            </Button>
-          </div>
-        </div>
-      </MyDialog>
-
-      <MyDialog
-        onClose={() => !adding && setPendingAction(null)}
-        open={pendingAction !== null}
-        headerText={
-          pendingAction
-            ? `${CapitalizeIt(pendingAction.action)} Auction`
-            : ""
-        }
-      >
-        <div className="w-md p-7 bg-white rounded-sm shadow-md">
-          <p className="mb-6">
-            {pendingAction ? actionConfirmText[pendingAction.action] : ""}
-          </p>
-          <div className="flex gap-7">
-            <Button
-              fullWidth
-              type="button"
-              variant="contained"
-              color="error"
-              onClick={() => setPendingAction(null)}
-              disabled={adding}
-            >
-              Back
-            </Button>
-            <Button
-              fullWidth
-              type="button"
-              variant="contained"
-              disabled={adding}
-              onClick={() =>
-                pendingAction &&
-                runAction(pendingAction.id, pendingAction.action)
-              }
-            >
-              {adding ? (
-                <CircularProgress size={22} color="inherit" />
-              ) : (
-                "Confirm"
-              )}
-            </Button>
-          </div>
-        </div>
-      </MyDialog>
+            {confirm === "close" ? "Close early" : "Cancel auction"}
+          </Button>
+        </DialogActions>
+      </Dialog>
     </div>
   );
 };

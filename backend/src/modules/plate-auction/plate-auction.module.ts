@@ -1,29 +1,14 @@
-import { forwardRef, Module } from '@nestjs/common';
-import { MongooseModule } from '@nestjs/mongoose';
-import { PlateAuction, PlateAuctionSchema } from './schemas/plate-auction.schema';
-import { PlateBid, PlateBidSchema } from './schemas/plate-bid.schema';
-import { PlateAuctionRepository } from './repositories/plate-auction.repository';
-import { PlateBidRepository } from './repositories/plate-bid.repository';
+import { Module } from '@nestjs/common';
 import { PlateAuctionService } from './plate-auction.service';
 import { PlateAuctionController } from './plate-auction.controller';
-import { WalletModule } from '../wallet/wallet.module';
-import { PlateLeaseModule } from '../plate-lease/plate-lease.module';
-import { SeasonModule } from '../season/season.module';
-import { AssetDataModule } from '../asset-data/asset-data.module';
 
+/**
+ * ADM-14 on DriftGame's plate-auction admin API (M20). No own collection:
+ * the old lease-model `plate_auctions` / `plate_bids` schemas are gone, so
+ * the admin no longer rebuilds the pre-M20 unique index on start.
+ */
 @Module({
-  imports: [
-    MongooseModule.forFeature([
-      { name: PlateAuction.name, schema: PlateAuctionSchema },
-      { name: PlateBid.name, schema: PlateBidSchema },
-    ]),
-    forwardRef(() => WalletModule),
-    forwardRef(() => PlateLeaseModule),
-    SeasonModule,
-    forwardRef(() => AssetDataModule),
-  ],
   controllers: [PlateAuctionController],
-  providers: [PlateAuctionRepository, PlateBidRepository, PlateAuctionService],
-  exports: [PlateAuctionService],
+  providers: [PlateAuctionService],
 })
 export class PlateAuctionModule {}
