@@ -24,7 +24,6 @@ import { PlayerInventoryService } from '../player-inventory/player-inventory.ser
 import { PlayerRankService } from '../player-rank/player-rank.service';
 import { RankProgressService } from '../rank-progress/rank-progress.service';
 import { RecentPlayerService } from '../recent-player/recent-player.service';
-import { PlateLeaseService } from '../plate-lease/plate-lease.service';
 import { RedisService } from '../redis/redis.service';
 import { UserAuthProviderService } from '../user-auth-provider/user-auth-provider.service';
 import { BanReason, CreateUserDto, UpdateUserDto } from './dto/create-user.dto';
@@ -84,8 +83,6 @@ export class UserService {
     private readonly carConfigService: CarConfigService,
     private readonly playerRankService: PlayerRankService,
     private readonly redisService: RedisService,
-    @Inject(forwardRef(() => PlateLeaseService))
-    private readonly plateLeaseService: PlateLeaseService,
     private readonly inboxService: InboxService,
     private readonly missionProgressService: MissionProgressService,
     private readonly playerRankStateService: PlayerRankStateService,
@@ -398,9 +395,6 @@ export class UserService {
     this.assertNotSelf(userId, currentAdminId);
     await this.findById(userId);
     await this.assertCanManage(userId, actorRole);
-
-    // Free leased 1-of-1 plates first; revoke also needs the inventory row.
-    await this.plateLeaseService.releaseAllForUser(userId);
 
     // Related data first (some services assert user still exists).
     await Promise.all([

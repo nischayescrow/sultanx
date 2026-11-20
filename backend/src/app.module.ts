@@ -59,7 +59,6 @@ import { SeasonModule } from './modules/season/season.module';
 import { MissionModule } from './modules/mission/mission.module';
 import { CrewModule } from './modules/crew/crew.module';
 import { WalletModule } from './modules/wallet/wallet.module';
-import { PlateLeaseModule } from './modules/plate-lease/plate-lease.module';
 import { PlateAuctionModule } from './modules/plate-auction/plate-auction.module';
 import { NotifModule } from './modules/notif/notif.module';
 import { PlayerReportModule } from './modules/player-report/player-report.module';
@@ -123,7 +122,6 @@ import { SupportModule } from './modules/support/support.module';
     MatchHistoryModule,
     MatchPlayerDataModule,
     WalletModule,
-    PlateLeaseModule,
     PlateAuctionModule,
     AuditModule,
     GameApiModule,

@@ -39,7 +39,7 @@ import {
   MdOutlineFlag,
 } from "react-icons/md";
 import { RiPoliceBadgeFill } from "react-icons/ri";
-import { TbCalendarEvent, TbLicense } from "react-icons/tb";
+import { TbCalendarEvent } from "react-icons/tb";
 import { canAccess, StaffRole, type AdminArea } from "../access/permissions";
 import {
   PUSH_CAMPAIGN_READERS,
@@ -129,7 +129,6 @@ export const NAV_GROUPS: NavGroup[] = [
       { to: "/cars", label: "Cars", icon: IoCarSport, area: "catalog" },
       { to: "/store", label: "Store", icon: FaStore, area: "store" },
       { to: "/plate-auction", label: "Plate Auction", icon: MdGavel, area: "store" },
-      { to: "/plate-lease", label: "Plate Leases", icon: TbLicense, area: "store" },
     ],
   },
   {

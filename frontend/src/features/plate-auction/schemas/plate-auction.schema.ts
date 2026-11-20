@@ -1,70 +1,97 @@
 import * as z from "zod";
-import type { CrownKind } from "../services/plate-auction.service";
+import type { BatchType, CrownBatchPayload, CrownKind, PlateAuctionRow } from "../services/plate-auction.service";
 
 export const PLATE_COUNTRIES = ["UAE", "KSA", "KWT", "QAT", "BHR", "OMN"] as const;
-
-/** One Crown plate line: digits need a code letter (A–Z); a VIP name has no code. */
-export const PlateLineSchema = z
-  .object({
-    country: z.enum(PLATE_COUNTRIES),
-    code: z.string().trim().regex(/^[A-Za-z]?$/, "One letter A–Z"),
-    number: z
-      .string()
-      .trim()
-      .regex(/^(\d{1,5}|[A-Za-z]{2,12})$/, "1–5 digits, or a 2–12 letter name"),
-  })
-  .refine((p) => !/^\d+$/.test(p.number) || p.code.length === 1, {
-    message: "A number plate needs its code letter",
-    path: ["code"],
-  })
-  .refine((p) => /^\d+$/.test(p.number) || p.code.length === 0, {
-    message: "A VIP name has no code letter",
-    path: ["code"],
-  });
-
-export const CrownBatchFormSchema = z.object({
-  plates: z.array(PlateLineSchema).min(1).max(50),
-  /** `datetime-local` value; empty = opens now. */
-  startsAt: z
-    .string()
-    .refine((v) => !v || !Number.isNaN(new Date(v).getTime()), { message: "Invalid date" }),
-  durationHours: z.number().int().min(1).max(168),
-});
-
-export type PlateLine = z.infer<typeof PlateLineSchema>;
-export type CrownBatchForm = z.infer<typeof CrownBatchFormSchema>;
-
-export const emptyPlateLine = (): PlateLine => ({ country: "UAE", code: "", number: "" });
+export const BATCH_TYPES = ["headline", "two_digit"] as const;
+export const BATCH_TYPE_LABEL: Record<BatchType, string> = { headline: "Headline / 1-digit", two_digit: "2-digit" };
 
 /** #31: a 2-digit number (10–99) without code A runs on the 2-digit batch rules (DriftGame `auctionKindOf`). */
 export const isTwoDigitBatch = (code: string, number: string) =>
   /^\d{2}$/.test(number) && number[0] !== "0" && code.toUpperCase() !== "A";
 
-/** The category line, as the app shows it (STO-24 `PlatesModel.Kind`). */
-export const crownKindLabel = (kind: CrownKind, code: string) => {
+export type ParsedPlate = { line: number; text: string; code: string; number: string; error?: string };
+
+/**
+ * The board's plate list: one plate per line, "A 7", "A 1111", "KING". Digits
+ * need their code letter; a VIP name is 2–12 letters with no code. DriftGame
+ * accepts only Crown-list plates (NOT_CROWN otherwise).
+ */
+export const parsePlateLines = (text: string): ParsedPlate[] =>
+  text
+    .split(/\r?\n/)
+    .map((raw, i) => ({ line: i + 1, text: raw.trim().replace(/\s+/g, " ").toUpperCase() }))
+    .filter((l) => l.text.length > 0)
+    .map((l) => {
+      const coded = /^([A-Z]) ?(\d{1,5})$/.exec(l.text);
+      if (coded) return { ...l, code: coded[1], number: coded[2] };
+      if (/^[A-Z]{2,12}$/.test(l.text)) return { ...l, code: "", number: l.text };
+      const error = /^\d{1,5}$/.test(l.text)
+        ? "a number plate needs its code letter (A 7)"
+        : "use a code letter and 1–5 digits (A 7) or a 2–12 letter name (KING)";
+      return { ...l, code: "", number: "", error };
+    });
+
+export const BatchFormSchema = z
+  .object({
+    batchType: z.enum(BATCH_TYPES),
+    country: z.enum(PLATE_COUNTRIES),
+    /** `datetime-local` value; empty = opens now. */
+    startsAt: z.string().refine((v) => !v || !Number.isNaN(new Date(v).getTime()), { message: "Invalid date" }),
+    durationHours: z.number().int().min(1).max(168),
+    platesText: z.string(),
+  })
+  .superRefine((f, ctx) => {
+    const lines = parsePlateLines(f.platesText);
+    const problems: string[] = [];
+    if (lines.length === 0) problems.push("List at least one plate");
+    if (lines.length > 50) problems.push("At most 50 plates in a batch");
+    const seen = new Set<string>();
+    for (const p of lines) {
+      if (p.error) {
+        problems.push(`Line ${p.line} (${p.text}): ${p.error}`);
+        continue;
+      }
+      const key = `${p.code} ${p.number}`;
+      if (seen.has(key)) problems.push(`Line ${p.line} (${p.text}): listed twice`);
+      seen.add(key);
+      const two = isTwoDigitBatch(p.code, p.number);
+      if (f.batchType === "two_digit" && !two)
+        problems.push(`Line ${p.line} (${p.text}): not a 2-digit batch plate (code A 2-digit uses headline rules)`);
+      if (f.batchType === "headline" && two)
+        problems.push(`Line ${p.line} (${p.text}): a 2-digit plate; schedule it as a 2-digit batch`);
+    }
+    if (problems.length) ctx.addIssue({ code: "custom", path: ["platesText"], message: problems.join(" · ") });
+  });
+
+export type BatchForm = z.infer<typeof BatchFormSchema>;
+
+/** The board's Type column: "1-digit", "Repeated digits", "Headline", "Name", "2-digit batch". */
+export const typeLabel = (row: Pick<PlateAuctionRow, "kind" | "crownKind" | "code">) => {
+  if (row.kind === "two_digit") return "2-digit batch";
+  const kind: CrownKind = row.crownKind;
   switch (kind) {
     case "single":
-      return "Single digit";
+      return "1-digit";
     case "two_digit":
-      return code ? `Two digits · code ${code}` : "Two digits";
+      return row.code ? `2-digit · code ${row.code}` : "2-digit";
     case "quad":
-      return "Quad";
+      return "Repeated digits";
     case "ramadan":
-      return "Ramadan headline";
     case "headline":
-      return "Headline number";
+      return "Headline";
     default:
-      return "VIP name";
+      return "Name";
   }
 };
 
-/** The plate as typed, upper case, for the API. */
-export const toBatchPayload = (form: CrownBatchForm) => ({
-  plates: form.plates.map((p) => ({
-    country: p.country,
-    ...(p.code ? { code: p.code.toUpperCase() } : {}),
-    number: p.number.toUpperCase(),
+/** The batch for the API: one country, the parsed plates, the batch type; a 2-digit batch runs its fixed length. */
+export const toBatchPayload = (form: BatchForm): CrownBatchPayload => ({
+  batchType: form.batchType,
+  plates: parsePlateLines(form.platesText).map((p) => ({
+    country: form.country,
+    ...(p.code ? { code: p.code } : {}),
+    number: p.number,
   })),
   ...(form.startsAt ? { startsAt: new Date(form.startsAt).toISOString() } : {}),
-  durationHours: form.durationHours,
+  ...(form.batchType === "headline" ? { durationHours: form.durationHours } : {}),
 });

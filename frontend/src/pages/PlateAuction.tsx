@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Controller, useFieldArray, useForm, useWatch } from "react-hook-form";
+import { Controller, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import toast from "react-hot-toast";
 import Button from "@mui/material/Button";
@@ -13,30 +13,34 @@ import Dialog from "@mui/material/Dialog";
 import DialogActions from "@mui/material/DialogActions";
 import DialogContent from "@mui/material/DialogContent";
 import DialogTitle from "@mui/material/DialogTitle";
-import { FiPlus, FiX } from "react-icons/fi";
 import { LuRefreshCcw } from "react-icons/lu";
 import {
-  CrownBatchFormSchema,
+  BATCH_TYPES,
+  BATCH_TYPE_LABEL,
+  BatchFormSchema,
   PLATE_COUNTRIES,
-  crownKindLabel,
-  emptyPlateLine,
-  isTwoDigitBatch,
+  parsePlateLines,
   toBatchPayload,
-  type CrownBatchForm,
+  typeLabel,
+  type BatchForm,
 } from "../features/plate-auction/schemas/plate-auction.schema";
 import {
   cancelAuction,
   closeAuction,
   fetchAuctionRules,
   fetchAuctions,
+  fetchTwoDigitWeek,
   scheduleCrownBatch,
   type AuctionRules,
   type AuctionStatus,
+  type BatchType,
   type PlateAuctionRow,
+  type TwoDigitWeek,
 } from "../features/plate-auction/services/plate-auction.service";
 
 /** The board's Duration choices, kept inside the configured Crown length (24–72 h, #14). */
 const DURATIONS = [24, 48, 72];
+const HOUR = 3_600_000;
 
 const STATUS: Record<AuctionStatus, { label: string; color: "default" | "info" | "success" | "warning" }> = {
   scheduled: { label: "Scheduled", color: "info" },
@@ -47,15 +51,15 @@ const STATUS: Record<AuctionStatus, { label: string; color: "default" | "info" |
 
 const CLOSE_REASON: Record<string, string> = {
   reserve_met: "Sold to the top bid",
-  reserve_not_met: "No bids · back to the Crown list",
+  reserve_not_met: "No bids · back to the Crown pool",
   cancelled: "Cancelled · bids refunded",
 };
 
 const rg = (n: number) => `${n.toLocaleString("en-US")} RG`;
-const when = (iso: string | null | undefined) => {
-  const d = iso ? new Date(iso) : null;
-  return d && !Number.isNaN(d.getTime())
-    ? d.toLocaleString("en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })
+const when = (d: string | Date | null | undefined) => {
+  const t = d ? new Date(d) : null;
+  return t && !Number.isNaN(t.getTime())
+    ? t.toLocaleString("en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })
     : "—";
 };
 const errorText = (e: unknown) => {
@@ -71,20 +75,40 @@ const Kv = ({ k, v }: { k: string; v: string }) => (
   </div>
 );
 
+const DEFAULTS: BatchForm = { batchType: "headline", country: "UAE", startsAt: "", durationHours: 72, platesText: "" };
+
 /**
  * ADM-14 Plate auctions (Live ops · Number Plate Economy, M20). Crown plates
- * are 1-of-1, bid in RG and owned for good by the winner (#12–#17); 2-digit
- * plates without code A run as weekly batches on their own rules (#31).
- * DriftGame holds the auctions, the escrow and the grant; this page lists
- * them, schedules a Crown batch and closes early or cancels.
+ * only, bid in RG and owned for good by the winner, never re-auctioned
+ * (#11–#17). Live ops releases them in batches: Headline / 1-digit on the
+ * Crown rules, or a 2-digit batch on the #31 rules (Ashish Q24–28). DriftGame
+ * holds the auctions, the escrow and the grant; this page lists them,
+ * schedules a batch and closes early or cancels.
  */
 const PlateAuction = () => {
   const [rows, setRows] = useState<PlateAuctionRow[]>([]);
   const [rules, setRules] = useState<AuctionRules | null>(null);
+  const [week, setWeek] = useState<TwoDigitWeek | null>(null);
   const [loading, setLoading] = useState(true);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<"close" | "cancel" | null>(null);
   const [busy, setBusy] = useState(false);
+
+  const form = useForm<BatchForm>({ resolver: zodResolver(BatchFormSchema), defaultValues: DEFAULTS });
+  const [batchType, country, startsAt, durationHours, platesText] = useWatch({
+    control: form.control,
+    name: ["batchType", "country", "startsAt", "durationHours", "platesText"],
+  });
+  const plates = useMemo(() => parsePlateLines(platesText ?? "").filter((p) => !p.error), [platesText]);
+  const opensIso = startsAt && !Number.isNaN(new Date(startsAt).getTime()) ? new Date(startsAt).toISOString() : "";
+
+  const loadWeek = useCallback(async (c: string, at: string) => {
+    try {
+      setWeek((await fetchTwoDigitWeek(c, at || undefined)).data.data);
+    } catch {
+      setWeek(null);
+    }
+  }, []);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -103,19 +127,18 @@ const PlateAuction = () => {
     void load();
   }, [load]);
 
-  const form = useForm<CrownBatchForm>({
-    resolver: zodResolver(CrownBatchFormSchema),
-    defaultValues: { plates: [emptyPlateLine()], startsAt: "", durationHours: 72 },
-  });
-  const { fields, append, remove } = useFieldArray({ control: form.control, name: "plates" });
-  const lines = useWatch({ control: form.control, name: "plates" }) ?? [];
-  const twoDigit = lines.filter((p) => isTwoDigitBatch(p.code ?? "", p.number ?? "")).length;
-  const crown = lines.filter((p) => p.number && !isTwoDigitBatch(p.code ?? "", p.number)).length;
+  // The Batch summary's "2-digit this week" follows the batch's country and Opens week.
+  useEffect(() => {
+    if (country) void loadWeek(country, opensIso);
+  }, [country, opensIso, loadWeek]);
 
   const durations = useMemo(
     () => DURATIONS.filter((h) => !rules || (h >= rules.crown.min_hours && h <= rules.crown.max_hours)),
     [rules],
   );
+  const hours = batchType === "two_digit" ? (rules?.two_digit.hours ?? 24) : durationHours;
+  const opensAt = opensIso ? new Date(opensIso) : null;
+  const closesAt = opensAt ? new Date(opensAt.getTime() + hours * HOUR) : null;
 
   const selected = rows.find((r) => r.id === selectedId) ?? null;
   const open = selected && (selected.status === "scheduled" || selected.status === "live");
@@ -125,8 +148,8 @@ const PlateAuction = () => {
     try {
       const res = await scheduleCrownBatch(toBatchPayload(data));
       toast.success(res.data.message);
-      form.reset({ plates: [emptyPlateLine()], startsAt: "", durationHours: data.durationHours });
-      await load();
+      form.reset({ ...data, platesText: "" });
+      await Promise.all([load(), loadWeek(data.country, opensIso)]);
     } catch (e) {
       toast.error(errorText(e));
     } finally {
@@ -141,13 +164,15 @@ const PlateAuction = () => {
       const res = confirm === "close" ? await closeAuction(selected.id) : await cancelAuction(selected.id);
       toast.success(res.data.message);
       setConfirm(null);
-      await load();
+      await Promise.all([load(), loadWeek(country, opensIso)]);
     } catch (e) {
       toast.error(errorText(e));
     } finally {
       setBusy(false);
     }
   };
+
+  const inBatch = batchType === "two_digit" ? plates.length : 0;
 
   return (
     <div className="flex-1 flex flex-col p-6 gap-4">
@@ -159,7 +184,8 @@ const PlateAuction = () => {
           <p className="text-sm text-slate-500">Live ops · Number Plate Economy</p>
           <p className="text-xl font-bold">Plate auctions</p>
           <p className="text-sm text-slate-600">
-            1-of-1 Crown plates, bid in RG. The winner owns the plate for good. Live ops schedules each auction.
+            Crown plates only, bid in RG, owned for good by the winner and never re-auctioned. Live-ops releases them in
+            batches (Number Plate Economy #10–19, #31).
           </p>
         </div>
         <div className="flex gap-2 items-start">
@@ -174,7 +200,8 @@ const PlateAuction = () => {
           <thead>
             <tr className="text-left text-slate-500">
               <th className="py-1 pr-4">Plate</th>
-              <th className="py-1 pr-4">Category</th>
+              <th className="py-1 pr-4">Country</th>
+              <th className="py-1 pr-4">Type</th>
               <th className="py-1 pr-4">Opens</th>
               <th className="py-1 pr-4">Closes</th>
               <th className="py-1 pr-4 text-right">Top bid</th>
@@ -194,14 +221,10 @@ const PlateAuction = () => {
                 <td className="py-2 pr-4 font-bold whitespace-nowrap" style={{ fontSize: 32 }}>
                   {a.display || "—"}
                 </td>
+                <td className="py-2 pr-4">{a.country || "—"}</td>
                 <td className="py-2 pr-4">
                   {/* Rows from before M20 (seasonal lease auctions) carry no plate ID. */}
-                  {!a.plateKey ? (
-                    <Chip size="small" variant="outlined" label="Pre-M20 lease auction" />
-                  ) : (
-                    crownKindLabel(a.crownKind, a.code)
-                  )}
-                  {a.kind === "two_digit" && <Chip size="small" label="2-digit batch" sx={{ ml: 1 }} />}
+                  {!a.plateKey ? <Chip size="small" variant="outlined" label="Pre-M20 lease auction" /> : typeLabel(a)}
                 </td>
                 <td className="py-2 pr-4 whitespace-nowrap">{when(a.startsAt)}</td>
                 <td className="py-2 pr-4 whitespace-nowrap">{when(a.endsAt)}</td>
@@ -216,7 +239,7 @@ const PlateAuction = () => {
             ))}
             {rows.length === 0 && (
               <tr>
-                <td colSpan={7} className="py-3 text-slate-500">
+                <td colSpan={8} className="py-3 text-slate-500">
                   {loading ? "Loading…" : "No plate auctions yet."}
                 </td>
               </tr>
@@ -228,76 +251,47 @@ const PlateAuction = () => {
       <div className="flex flex-wrap gap-4 items-start">
         <Paper className="p-4 flex-[2] min-w-96 flex flex-col gap-3">
           <div className="flex items-center gap-2">
-            <p className="font-semibold">Schedule · Crown batch</p>
+            <p className="font-semibold">Schedule a batch</p>
             <span className="flex-1" />
-            <Chip size="small" color="warning" label={`${lines.length} plate${lines.length === 1 ? "" : "s"}`} />
-          </div>
-
-          {fields.map((f, i) => (
-            <div key={f.id} className="flex flex-wrap gap-2 items-start">
-              <Controller
-                control={form.control}
-                name={`plates.${i}.country`}
-                render={({ field }) => (
-                  <TextField select size="small" label="Country" sx={{ width: 110 }} {...field}>
-                    {PLATE_COUNTRIES.map((c) => (
-                      <MenuItem key={c} value={c}>
-                        {c}
-                      </MenuItem>
-                    ))}
-                  </TextField>
-                )}
-              />
-              <Controller
-                control={form.control}
-                name={`plates.${i}.code`}
-                render={({ field, fieldState }) => (
-                  <TextField
-                    size="small"
-                    label="Code"
-                    sx={{ width: 90 }}
-                    slotProps={{ htmlInput: { maxLength: 1 } }}
-                    error={!!fieldState.error}
-                    helperText={fieldState.error?.message}
-                    {...field}
-                  />
-                )}
-              />
-              <Controller
-                control={form.control}
-                name={`plates.${i}.number`}
-                render={({ field, fieldState }) => (
-                  <TextField
-                    size="small"
-                    label="Number or name"
-                    sx={{ width: 200 }}
-                    error={!!fieldState.error}
-                    helperText={fieldState.error?.message}
-                    {...field}
-                  />
-                )}
-              />
-              <span className="text-sm text-slate-500 pt-2 min-w-32">
-                {lines[i]?.number
-                  ? isTwoDigitBatch(lines[i].code ?? "", lines[i].number)
-                    ? "2-digit batch rules"
-                    : "Crown rules"
-                  : ""}
-              </span>
-              {fields.length > 1 && (
-                <Button size="small" color="inherit" onClick={() => remove(i)} aria-label="Remove plate">
-                  <FiX />
-                </Button>
-              )}
-            </div>
-          ))}
-          <div>
-            <Button size="small" startIcon={<FiPlus />} onClick={() => append(emptyPlateLine())} disabled={fields.length >= 50}>
-              Add plate
-            </Button>
+            <Chip size="small" color="warning" label="Crown" />
           </div>
 
           <div className="flex flex-wrap gap-4 items-end">
+            <div className="flex flex-col gap-1">
+              <span className="text-xs text-slate-500">Batch type</span>
+              <Controller
+                control={form.control}
+                name="batchType"
+                render={({ field }) => (
+                  <ToggleButtonGroup
+                    exclusive
+                    size="small"
+                    aria-label="Batch type"
+                    value={field.value}
+                    onChange={(_, v: BatchType | null) => v && field.onChange(v)}
+                  >
+                    {BATCH_TYPES.map((t) => (
+                      <ToggleButton key={t} value={t}>
+                        {BATCH_TYPE_LABEL[t]}
+                      </ToggleButton>
+                    ))}
+                  </ToggleButtonGroup>
+                )}
+              />
+            </div>
+            <Controller
+              control={form.control}
+              name="country"
+              render={({ field }) => (
+                <TextField select size="small" label="Country" sx={{ width: 120 }} {...field}>
+                  {PLATE_COUNTRIES.map((c) => (
+                    <MenuItem key={c} value={c}>
+                      {c}
+                    </MenuItem>
+                  ))}
+                </TextField>
+              )}
+            />
             <Controller
               control={form.control}
               name="startsAt"
@@ -315,60 +309,97 @@ const PlateAuction = () => {
               )}
             />
             <div className="flex flex-col gap-1">
-              <span className="text-xs text-slate-500">Duration (Crown)</span>
-              <Controller
-                control={form.control}
-                name="durationHours"
-                render={({ field }) => (
-                  <ToggleButtonGroup
-                    exclusive
-                    size="small"
-                    aria-label="Duration"
-                    value={field.value}
-                    onChange={(_, v: number | null) => v && field.onChange(v)}
-                  >
-                    {durations.map((h) => (
-                      <ToggleButton key={h} value={h}>
-                        {h} h
-                      </ToggleButton>
-                    ))}
-                  </ToggleButtonGroup>
-                )}
-              />
+              <span className="text-xs text-slate-500">Duration</span>
+              {batchType === "two_digit" ? (
+                <ToggleButtonGroup exclusive size="small" aria-label="Duration" value={hours}>
+                  <ToggleButton value={hours} disabled>
+                    {hours} h (fixed)
+                  </ToggleButton>
+                </ToggleButtonGroup>
+              ) : (
+                <Controller
+                  control={form.control}
+                  name="durationHours"
+                  render={({ field }) => (
+                    <ToggleButtonGroup
+                      exclusive
+                      size="small"
+                      aria-label="Duration"
+                      value={field.value}
+                      onChange={(_, v: number | null) => v && field.onChange(v)}
+                    >
+                      {durations.map((h) => (
+                        <ToggleButton key={h} value={h}>
+                          {h} h
+                        </ToggleButton>
+                      ))}
+                    </ToggleButtonGroup>
+                  )}
+                />
+              )}
             </div>
           </div>
 
+          <Controller
+            control={form.control}
+            name="platesText"
+            render={({ field, fieldState }) => (
+              <TextField
+                multiline
+                minRows={4}
+                label="Plates in this batch (one per line; only Crown-list plates are accepted)"
+                placeholder={"A 7\nA 1111\nA 786\nKING"}
+                error={!!fieldState.error}
+                helperText={fieldState.error?.message}
+                slotProps={{ inputLabel: { shrink: true } }}
+                {...field}
+              />
+            )}
+          />
+
           {rules && (
             <div>
-              <Kv k="Reserve and minimum bid" v={`${rg(rules.crown.min_bid)} · +${rg(rules.crown.step)} steps`} />
               <Kv
-                k="Anti-snipe"
-                v={`+${Math.round(rules.crown.anti_snipe_seconds / 60)} min on late bids`}
+                k="Headline / 1-digit"
+                v={`${rg(rules.crown.min_bid)} start · +${rg(rules.crown.step)} · ${rules.crown.min_hours}–${rules.crown.max_hours} h`}
               />
-              <Kv k="Sultan's VIP Circle window" v={`${rules.crown.vip_window_hours} h early bidding`} />
-              <Kv k="Ownership" v="The winner owns the plate for good" />
-              <Kv k="Escrow" v="Bids held; losing bids refunded in full at close" />
+              <Kv
+                k="2-digit batch (#31)"
+                v={`Up to ${rules.two_digit.batch_size} per country per week · ${rg(rules.two_digit.reserve)} start · +${rg(
+                  rules.two_digit.step,
+                )} · fixed ${rules.two_digit.hours} h · code A 2-digit uses headline rules`}
+              />
+              <Kv
+                k="Max bid · anti-snipe · VIP window"
+                v={`Max bid held in escrow · +${Math.round(rules.crown.anti_snipe_seconds / 60)} min on late bids · VIP ${
+                  rules.crown.vip_window_hours
+                } h early`}
+              />
+              <Kv k="Ownership" v="Permanent · never re-auctioned" />
+              <Kv k="No bids" v="Plate returns to the Crown pool for a later batch" />
             </div>
           )}
         </Paper>
 
         <div className="flex-1 min-w-80 flex flex-col gap-4">
           <Paper className="p-4 flex flex-col gap-2" sx={{ border: "1px solid", borderColor: "warning.light" }}>
-            <p className="font-semibold">2-digit batch</p>
-            {rules && (
-              <>
-                <p className="text-sm text-slate-600">
-                  2-digit plates (10–99, not code A) run on their own rules, at most {rules.two_digit.batch_size} per
-                  country a week.
-                </p>
-                <Kv k="Reserve" v={`${rg(rules.two_digit.reserve)} · +${rg(rules.two_digit.step)} steps`} />
-                <Kv k="Length" v={`${rules.two_digit.hours} h (fixed)`} />
-                <Kv k="Leading at once" v={`At most ${rules.two_digit.lead_cap} per Captain`} />
-              </>
-            )}
-            <Kv k="In this batch" v={`${crown} Crown · ${twoDigit} 2-digit`} />
+            <p className="font-semibold">Batch summary</p>
+            <Kv k="Plates" v={String(plates.length)} />
+            <Kv k="Opens / closes" v={`${opensAt ? when(opensAt) : "Now"} · ${closesAt ? when(closesAt) : `+${hours} h`}`} />
+            <Kv
+              k={`2-digit this week · ${country}`}
+              v={
+                week
+                  ? `${week.count + inBatch} / ${week.cap}${inBatch ? ` (${inBatch} in this batch)` : ""}`
+                  : "—"
+              }
+            />
+            <p className="text-sm text-slate-500">
+              A Captain can lead at most {week?.leadCap ?? rules?.two_digit.lead_cap ?? 3} two-digit auctions at once
+              (server rule).
+            </p>
             <Button variant="contained" onClick={() => void onSchedule()} disabled={busy || !rules}>
-              Schedule auction
+              Schedule batch
             </Button>
           </Paper>
 
@@ -411,8 +442,8 @@ const PlateAuction = () => {
         <DialogContent>
           <p className="text-sm">
             {confirm === "close"
-              ? `${selected?.display}: the top bidder wins the plate now and every other bid is refunded in full. With no bids, the plate goes back to the Crown list.`
-              : `${selected?.display}: every bid is refunded in full and the plate goes back to the Crown list.`}
+              ? `${selected?.display}: the top bidder wins the plate now and every other bid is refunded in full. With no bids, the plate goes back to the Crown pool.`
+              : `${selected?.display}: every bid is refunded in full and the plate goes back to the Crown pool.`}
           </p>
         </DialogContent>
         <DialogActions>

@@ -15,11 +15,12 @@ import { isObjectIdOrHexString } from 'mongoose';
 import {
   CreateCrownBatchDto,
   ListPlateAuctionsQueryDto,
+  TwoDigitWeekQueryDto,
 } from './dto/plate-auction.dto';
 import { PlateAuctionService } from './plate-auction.service';
 import { RequirePermission } from '@/common/access/access.decorators';
 
-/** ADM-14 Plate auctions (M20): list, schedule a Crown batch, close early, cancel. */
+/** ADM-14 Plate auctions (M20): list, the 2-digit week count, schedule a batch, close early, cancel. */
 @RequirePermission('store')
 @Controller('admin/plate-auction')
 export class PlateAuctionController {
@@ -35,6 +36,15 @@ export class PlateAuctionController {
   @HttpCode(HttpStatus.OK)
   rules(@Req() req: Request) {
     return this.plateAuctionService.rules(req.headers.authorization);
+  }
+
+  @Get('two-digit-week')
+  @HttpCode(HttpStatus.OK)
+  twoDigitWeek(@Req() req: Request, @Query() query: TwoDigitWeekQueryDto) {
+    return this.plateAuctionService.twoDigitWeek(
+      query,
+      req.headers.authorization,
+    );
   }
 
   @Post('batch')

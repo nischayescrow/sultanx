@@ -19,7 +19,6 @@ import Mission from "../pages/Mission";
 import Crew from "../pages/Crew";
 import CrewConfig from "../pages/CrewConfig";
 import PlateAuction from "../pages/PlateAuction";
-import PlateLease from "../pages/PlateLease";
 import AuditLog from "../pages/AuditLog";
 import LobbyConfig from "../pages/LobbyConfig";
 import LobbyPopups from "../pages/LobbyPopups";
@@ -210,14 +209,6 @@ const AppRouter = createBrowserRouter([
         element: (
           <DashboardLayout>
             <PlateAuction />
-          </DashboardLayout>
-        ),
-      },
-      {
-        path: "/plate-lease",
-        element: (
-          <DashboardLayout>
-            <PlateLease />
           </DashboardLayout>
         ),
       },
