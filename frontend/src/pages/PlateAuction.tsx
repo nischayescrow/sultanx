@@ -423,13 +423,19 @@ const PlateAuction = () => {
               {selected.closeReason && <Kv k="Result" v={CLOSE_REASON[selected.closeReason] ?? selected.closeReason} />}
               {selected.batchId && <Kv k="Batch" v={selected.batchId} />}
               {open && (
-                <div className="flex gap-2 pt-2">
-                  <Button variant="outlined" onClick={() => setConfirm("close")} disabled={busy}>
-                    Close early
-                  </Button>
+                <div className="flex flex-wrap items-center gap-2 pt-2">
+                  {/* The game closes live auctions only ("Only live auctions can be closed!"). */}
+                  {selected.status === "live" && (
+                    <Button variant="outlined" onClick={() => setConfirm("close")} disabled={busy}>
+                      Close early
+                    </Button>
+                  )}
                   <Button variant="outlined" color="error" onClick={() => setConfirm("cancel")} disabled={busy}>
                     Cancel auction
                   </Button>
+                  {selected.status === "scheduled" && (
+                    <span className="text-sm text-slate-500">Not open yet: it can be cancelled, not closed early.</span>
+                  )}
                 </div>
               )}
             </Paper>

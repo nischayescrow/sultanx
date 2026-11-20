@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { GameApiService } from '@/modules/game-api/game-api.service';
 import type {
   CreateCrownBatchDto,
@@ -12,6 +12,8 @@ import type {
 } from './types/plate-auction.type';
 
 const DEFAULT_LIMIT = 100;
+/** A start this far in the past still counts as "now" (clock drift). */
+const START_GRACE_MS = 60_000;
 
 /**
  * ADM-14 Plate auctions on DriftGame's plate-auction admin API (M20). The
@@ -56,6 +58,18 @@ export class PlateAuctionService {
   }
 
   async createBatch(dto: CreateCrownBatchDto, auth: string | undefined) {
+    // The game accepts a past `startsAt` and creates a "live" auction whose
+    // end has already passed; refuse it here (1 min grace for clock drift).
+    if (
+      dto.startsAt &&
+      Date.parse(dto.startsAt) < Date.now() - START_GRACE_MS
+    ) {
+      throw new BadRequestException({
+        code: 'START_IN_PAST',
+        message:
+          'startsAt is in the past: pick a later time, or leave it out to open now',
+      });
+    }
     const res = await this.game.post<{ data: PlateAuctionSummary[] }>(
       '/plate-auction/admin/batch',
       auth,

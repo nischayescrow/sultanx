@@ -31,12 +31,21 @@ export const parsePlateLines = (text: string): ParsedPlate[] =>
       return { ...l, code: "", number: "", error };
     });
 
+/** A start this far in the past still counts as "now" (clock drift between the browser and the servers). */
+export const START_GRACE_MS = 60_000;
+
 export const BatchFormSchema = z
   .object({
     batchType: z.enum(BATCH_TYPES),
     country: z.enum(PLATE_COUNTRIES),
     /** `datetime-local` value; empty = opens now. */
-    startsAt: z.string().refine((v) => !v || !Number.isNaN(new Date(v).getTime()), { message: "Invalid date" }),
+    startsAt: z
+      .string()
+      .refine((v) => !v || !Number.isNaN(new Date(v).getTime()), { message: "Invalid date" })
+      // The game accepts a past start and creates an auction that is already over (endsAt in the past).
+      .refine((v) => !v || new Date(v).getTime() >= Date.now() - START_GRACE_MS, {
+        message: "In the past: pick a later time, or leave it empty to open now",
+      }),
     durationHours: z.number().int().min(1).max(168),
     platesText: z.string(),
   })

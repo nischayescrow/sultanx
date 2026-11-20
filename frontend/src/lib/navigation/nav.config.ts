@@ -128,7 +128,8 @@ export const NAV_GROUPS: NavGroup[] = [
       { to: "/game-data", label: "Game Data", icon: MdInventory2, area: "catalog" },
       { to: "/cars", label: "Cars", icon: IoCarSport, area: "catalog" },
       { to: "/store", label: "Store", icon: FaStore, area: "store" },
-      { to: "/plate-auction", label: "Plate Auction", icon: MdGavel, area: "store" },
+      // DriftGame `plate-auction/admin` allows ADMIN + LIVE_OPS only (DESIGN has `store` but gets 403).
+      { to: "/plate-auction", label: "Plate Auction", icon: MdGavel, area: "store", roles: [StaffRole.LIVE_OPS] },
     ],
   },
   {
