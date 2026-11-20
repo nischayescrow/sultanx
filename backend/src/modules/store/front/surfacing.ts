@@ -301,6 +301,66 @@ export function soukShared(
   return { shared, backfill };
 }
 
+/**
+ * A player's Souk Today (Store Design #3, Surfacing #11, #16): the Spotlight is
+ * the first unowned entry of its order that isn't the Daily Deal; the shared
+ * six skip owned items and the Spotlight item (8 items plus one Spotlight
+ * slot, never the same item twice), filling from the backfill; at least
+ * `rcMin` RC-priced items stay on the shared six after the swaps.
+ */
+export function playerSouk(input: {
+  shared: readonly string[];
+  backfill: readonly string[];
+  spotlight: readonly string[];
+  owned: ReadonlySet<string>;
+  dealCode: string | null;
+  rcMin: number;
+  item: (code: string) => CatalogItem | null;
+}): { shared: string[]; spotlight: string | null } {
+  const spot =
+    input.spotlight.find(
+      (c) => !input.owned.has(c) && c !== input.dealCode && input.item(c),
+    ) ?? null;
+  const queue = [...input.shared, ...input.backfill].filter(
+    (c, i, all) =>
+      all.indexOf(c) === i &&
+      !input.owned.has(c) &&
+      c !== spot &&
+      Boolean(input.item(c)),
+  );
+  const want = input.shared.length;
+  const out = queue.slice(0, want);
+  const isRc = (c: string) => {
+    const i = input.item(c);
+    return i ? rcPriced(i) : false;
+  };
+  let have = out.filter(isRc).length;
+  for (const c of queue.slice(want)) {
+    if (have >= input.rcMin) break;
+    if (!isRc(c)) continue;
+    for (let k = out.length - 1; k >= 0; k--) {
+      if (out[k] === input.dealCode || isRc(out[k])) continue;
+      out.splice(k, 1, c);
+      have++;
+      break;
+    }
+  }
+  return { shared: out, spotlight: spot };
+}
+
+/** Purchases per item type (For You step 3, Surfacing #15). */
+export function boughtByType(
+  codes: readonly string[],
+  item: (code: string) => CatalogItem | null,
+): Map<string, number> {
+  const m = new Map<string, number>();
+  for (const c of codes) {
+    const t = item(c)?.type as string | null | undefined;
+    if (t) m.set(t, (m.get(t) ?? 0) + 1);
+  }
+  return m;
+}
+
 export type SpotlightTag = 'DEBUT' | 'BACK' | 'EARNED' | 'EVENT' | 'TOP_SELLER';
 
 /**

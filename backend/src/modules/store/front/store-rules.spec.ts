@@ -29,16 +29,19 @@ import { keepSold } from './store-context.service';
 import { AssetType } from '../../assetData/schemas/assetData.schema';
 import {
   EMPTY_STAT,
+  boughtByType,
   featuredSlots,
   forYou,
   pedestals,
   personalPedestals,
+  playerSouk,
   restCandidates,
   soukShared,
   spotlightOrder,
   type ItemStat,
 } from './surfacing';
 import { ownedCodes } from './store-views';
+import { devSalePct } from './store-clock';
 
 const item = (code: string) => catalogItem(code)!;
 const S = STORE_DEFAULTS.surfacing;
@@ -138,6 +141,12 @@ describe('M17 what the store sells (Store Catalog #2, #9; MF4 Day 7)', () => {
     expect(limitedResting(rel, at(8), none).map((r) => r.code)).toContain(
       'EXH-006',
     );
+    // After a Re-Drop week the 60-day rest starts again from that week's end.
+    const back = new Map([['EXH-006', at(100)]]);
+    const again = limitedResting(rel, at(120), none, back).find(
+      (r) => r.code === 'EXH-006',
+    );
+    expect(again?.restedAt.getTime()).toBe(at(107).getTime());
     expect(saleBlock('DAY-999', rel, at(8), none, none)).toBe('NOT_FOR_SALE');
   });
 });
@@ -238,6 +247,15 @@ describe('M17 Discount Engine (DSC-001 / DSC-005)', () => {
     expect(
       dealBlock(i, 25, { ...base, daysSinceDrop: 30, inPool: false }, at(30)),
     ).toMatch(/pool/);
+    // Discount #4: Re-Drops return at full list price
+    expect(
+      dealBlock(
+        i,
+        25,
+        { ...base, daysSinceDrop: 300, returned: true },
+        at(300),
+      ),
+    ).toMatch(/full list price/);
   });
 
   it('Battle Pass Premium, Premium Plus, catch-up and rentals are never discounted', () => {
@@ -455,6 +473,72 @@ describe('M17 Surfacing Engine', () => {
     expect(
       restCandidates(pool, [scores, scores], new Set(['RIM-900']), S),
     ).toEqual([]);
+  });
+});
+
+describe('M17 Souk per player (Store Design #3, Surfacing #11, #15, #16)', () => {
+  // RC-x = RC-priced, RG-x = RG only
+  const fake = (c: string) =>
+    ({
+      code: c,
+      type: c.startsWith('RC') ? 'rim' : 'decal',
+      priceRc: c.startsWith('RC') ? 1000 : null,
+    }) as unknown as CatalogItem;
+
+  it('the Spotlight item never repeats on the shelf; owned items backfill', () => {
+    const r = playerSouk({
+      shared: ['RG-1', 'RC-1', 'RC-2', 'RG-2', 'RG-3', 'RG-4'],
+      backfill: ['RG-5', 'RC-3'],
+      spotlight: ['RG-2', 'RG-9'],
+      owned: new Set(['RG-1']),
+      dealCode: null,
+      rcMin: 2,
+      item: fake,
+    });
+    expect(r.spotlight).toBe('RG-2');
+    expect(r.shared).not.toContain('RG-2');
+    expect(r.shared).not.toContain('RG-1');
+    expect(r.shared).toHaveLength(6);
+  });
+
+  it('keeps 2 RC-priced items after owned swaps; the Daily Deal is never the Spotlight', () => {
+    const r = playerSouk({
+      shared: ['DEAL', 'RC-1', 'RC-2', 'RG-1', 'RG-2', 'RG-3'],
+      backfill: ['RG-4', 'RG-5', 'RC-3'],
+      spotlight: ['DEAL', 'RG-9'],
+      owned: new Set(['RC-1']),
+      dealCode: 'DEAL',
+      rcMin: 2,
+      item: fake,
+    });
+    expect(r.spotlight).toBe('RG-9');
+    expect(r.shared[0]).toBe('DEAL');
+    expect(r.shared.filter((c) => c.startsWith('RC'))).toHaveLength(2);
+    expect(r.shared).toContain('RC-3');
+  });
+
+  it('For You step 3 counts purchases per type', () => {
+    const m = boughtByType(['RC-1', 'RC-2', 'RG-1', 'NOPE'], (c) =>
+      c === 'NOPE' ? null : fake(c),
+    );
+    expect(m.get('rim')).toBe(2);
+    expect(m.get('decal')).toBe(1);
+  });
+});
+
+describe('M17 dev-only sale switch (Play Mode)', () => {
+  it('STORE_DEV_SALE works outside production only, 25–39 %', () => {
+    expect(devSalePct({ STORE_DEV_SALE: '30' } as NodeJS.ProcessEnv)).toBe(30);
+    expect(
+      devSalePct({
+        STORE_DEV_SALE: '30',
+        NODE_ENV: 'production',
+      } as NodeJS.ProcessEnv),
+    ).toBeNull();
+    expect(
+      devSalePct({ STORE_DEV_SALE: '45' } as NodeJS.ProcessEnv),
+    ).toBeNull();
+    expect(devSalePct({} as NodeJS.ProcessEnv)).toBeNull();
   });
 });
 

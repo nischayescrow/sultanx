@@ -212,6 +212,11 @@ describe('M17 store + purchase pipeline (e2e)', () => {
     expect(cat.status).toBe(200);
     const cars = cat.body.data.cars as Card[];
     expect(cars.length).toBeGreaterThan(0);
+    // Featured "Refreshes in": the 3-day strip block's end, not the weekly drop.
+    const ends = Date.parse(cat.body.data.featuredEndsAt as string);
+    const now = Date.parse(cat.body.data.serverTime as string);
+    expect(ends).toBeGreaterThan(now);
+    expect(ends - now).toBeLessThanOrEqual(3 * 24 * 3600 * 1000);
     cars.forEach((c) => {
       expect(mine.has(c.itemCode)).toBe(false);
       // Unreleased cars never show (Night Specter debuts 06 May).

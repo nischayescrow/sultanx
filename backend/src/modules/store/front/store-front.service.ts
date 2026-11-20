@@ -20,6 +20,7 @@ import {
   CATALOG_ORDER,
   IDENTITY_TYPES,
   STORE_ITEMS,
+  dropItemCodes,
   groupOf,
   inDropWindow,
   isReleased,
@@ -33,9 +34,11 @@ import {
   type StoreContext,
 } from './store-context.service';
 import {
+  boughtByType,
   curatedProposals,
   forYou,
   personalPedestals,
+  playerSouk,
   restCandidates,
   type PedestalSlot,
 } from './surfacing';
@@ -204,6 +207,8 @@ export class StoreFrontService {
     if (!ctx.drop) return null;
     const car = storeItem(ctx.drop.drop.cars[0]);
     return {
+      /** Internal drop id (analytics drop_id; never shown in the UI). */
+      id: ctx.drop.drop.id,
       name: ctx.drop.drop.name,
       opensAt: ctx.drop.opensAt.toISOString(),
       endsAt: ctx.drop.endsAt.toISOString(),
@@ -256,7 +261,7 @@ export class StoreFrontService {
           slotTag: PEDESTAL_TAG[ped.slot],
           backfilled: ped.backfilled,
           card: this.card(ctx, p, item, this.catalogTag(ctx, p, item)),
-          testDrive: this.testDrive(item),
+          testDrive: this.testDrive(ctx, item),
         };
       },
     );
@@ -268,8 +273,12 @@ export class StoreFrontService {
     slots: SharedSlots,
   ): StoreCard[] {
     const want = slots.strip.shared.length;
+    // The strip shows other cars than this week's pedestals (Surfacing #2:
+    // 4 pedestals + the strip), and never an owned car.
+    const onPedestal = new Set(slots.pedestals.map((x) => x.code));
     const codes = [...slots.strip.shared, ...slots.strip.backfill].filter(
-      (c) => !p.owned.has(c),
+      (c, i, all) =>
+        all.indexOf(c) === i && !p.owned.has(c) && !onPedestal.has(c),
     );
     return codes
       .slice(0, want)
@@ -277,17 +286,30 @@ export class StoreFrontService {
       .map((i) => this.card(ctx, p, i, this.catalogTag(ctx, p, i)));
   }
 
-  private soukView(ctx: StoreContext, p: Player, slots: SharedSlots) {
+  private soukView(
+    ctx: StoreContext,
+    p: Player,
+    slots: SharedSlots,
+    bought: readonly string[] = [],
+  ) {
     const s = ctx.cfg.surfacing;
     // Shared 6: owned items backfill from the shared order; an owned Daily
-    // Deal shows the next shared item at its normal price (#16).
-    const sharedCodes: string[] = [];
-    const queue = [...slots.souk.shared, ...slots.souk.backfill];
-    for (const c of queue) {
-      if (sharedCodes.length >= slots.souk.shared.length) break;
-      if (!p.owned.has(c) && !sharedCodes.includes(c)) sharedCodes.push(c);
-    }
-    const spotlight = slots.spotlight.find((x) => !p.owned.has(x.code)) ?? null;
+    // Deal shows the next shared item at its normal price (#16). The
+    // Spotlight item never repeats on the shelf, and the shelf keeps its
+    // RC-priced minimum after the swaps (Store Catalog #3).
+    const mine = playerSouk({
+      shared: slots.souk.shared,
+      backfill: slots.souk.backfill,
+      spotlight: slots.spotlight.map((x) => x.code),
+      owned: p.owned,
+      dealCode: ctx.dailyDeal?.code ?? null,
+      rcMin: s.souk_rc_min,
+      item: (c) => storeItem(c) ?? null,
+    });
+    const sharedCodes = mine.shared;
+    const spotlight = mine.spotlight
+      ? (slots.spotlight.find((x) => x.code === mine.spotlight) ?? null)
+      : null;
     const shelfSet = new Set([
       ...sharedCodes,
       ...(spotlight ? [spotlight.code] : []),
@@ -299,7 +321,7 @@ export class StoreFrontService {
       shelf: shelfSet,
       wishlist: p.wishlist,
       views: p.views,
-      boughtByType: new Map(),
+      boughtByType: boughtByType(bought, (c) => storeItem(c) ?? null),
       balances: { rc: p.rc, rg: p.rg },
       count: s.souk_for_you,
       viewDays: s.for_you_view_days,
@@ -343,8 +365,13 @@ export class StoreFrontService {
       id: ctx.sale.id,
       name: ctx.sale.name,
       endsAt: ctx.sale.endsAt.toISOString(),
+      // Only items that carry the sale price now (a Re-Drop item stays at
+      // full price; an owned item never shows).
       items: ctx.sale.codes
-        .filter((c) => !p.owned.has(c))
+        .filter(
+          (c) =>
+            !p.owned.has(c) && ctx.deals.get(c)?.instrument === 'seasonal_sale',
+        )
         .map((c) => storeItem(c))
         .filter((i): i is CatalogItem => Boolean(i))
         .map((i) => this.card(ctx, p, i, 'DEAL')),
@@ -362,10 +389,17 @@ export class StoreFrontService {
     };
   }
 
-  private testDrive(item: CatalogItem) {
-    // Store Catalog #1: every purchasable car offers a Test Drive (once per car);
-    // the session itself comes with G07.
-    return { eligible: item.type === AssetType.CAR_SKIN, available: false };
+  private testDrive(ctx: StoreContext, item: CatalogItem, state = 'buyable') {
+    // Store Catalog #1: every purchasable car offers a Test Drive (once per
+    // car); Limited cars outside their sale window (incl. the Archive) and
+    // owned cars never do. The session itself comes with G07.
+    return {
+      eligible:
+        item.type === AssetType.CAR_SKIN &&
+        state === 'buyable' &&
+        (!item.limited || inDropWindow(ctx.rel, item.code, ctx.now)),
+      available: false,
+    };
   }
 
   // ------------------------------------------------------------- screens
@@ -373,11 +407,13 @@ export class StoreFrontService {
   /** STO-01 Store front (+ Re-Drop band, STO-19). */
   async front(userId: string) {
     const ctx = await this.store.context();
-    const [p, slots] = await Promise.all([
+    const [p, slots, bought] = await Promise.all([
       this.player(userId),
       this.store.slots(ctx),
+      this.repo.purchasedItems(userId),
     ]);
     await Promise.all([
+      this.dropEvents(ctx, userId, false),
       this.countViews(
         userId,
         'pedestals',
@@ -396,7 +432,7 @@ export class StoreFrontService {
           pedestals: this.pedestalView(ctx, p, slots),
           featured: this.stripView(ctx, p, slots),
         },
-        souk: this.soukView(ctx, p, slots),
+        souk: this.soukView(ctx, p, slots, bought),
         sale: this.saleView(ctx, p),
         footer: { nextDrop: this.nextDropView(ctx), auction: null },
         rail: this.rail(ctx),
@@ -408,6 +444,7 @@ export class StoreFrontService {
   async drop(userId: string) {
     const ctx = await this.store.context();
     const p = await this.player(userId);
+    await this.dropEvents(ctx, userId, true);
     return {
       data: {
         serverTime: ctx.now.toISOString(),
@@ -416,6 +453,36 @@ export class StoreFrontService {
         rail: this.rail(ctx),
       },
     };
+  }
+
+  /**
+   * EV-028 drop_event: `golive` once per drop (the first Store read after
+   * 8 PM GST Thursday), `view` per drop page open.
+   */
+  private async dropEvents(ctx: StoreContext, userId: string, view: boolean) {
+    const drop = ctx.drop?.drop;
+    if (!drop) return;
+    const items = dropItemCodes(drop).length;
+    try {
+      const key = `store:drop_live:${drop.id}`;
+      if ((await this.redis.incr(key)) === 1) {
+        await this.redis.pexpire(key, 60 * DAY_MS);
+        this.analytics.emit({
+          name: 'drop_event',
+          userId,
+          params: { action: 'golive', drop_id: drop.id, items },
+        });
+      }
+    } catch (e) {
+      this.logger.warn(`drop_event golive not sent: ${String(e)}`);
+    }
+    if (view) {
+      this.analytics.emit({
+        name: 'drop_event',
+        userId,
+        params: { action: 'view', drop_id: drop.id, items },
+      });
+    }
   }
 
   /** STO-03 Showroom floor (Spotlight Turntable, 1–4 cars). */
@@ -521,6 +588,7 @@ export class StoreFrontService {
         serverTime: ctx.now.toISOString(),
         poolSize: ctx.carPool.length,
         featured,
+        featuredEndsAt: slots.strip.endsAt.toISOString(),
         cars: cars.map((i) => this.card(ctx, p, i, this.catalogTag(ctx, p, i))),
         total: cars.length,
         rail: this.rail(ctx),
@@ -531,9 +599,10 @@ export class StoreFrontService {
   /** STO-09 Souk · Today (shelf, Daily Deal, For You, Spotlight; Sale banner + row). */
   async souk(userId: string) {
     const ctx = await this.store.context();
-    const [p, slots] = await Promise.all([
+    const [p, slots, bought] = await Promise.all([
       this.player(userId),
       this.store.slots(ctx),
+      this.repo.purchasedItems(userId),
     ]);
     await this.countViews(
       userId,
@@ -545,7 +614,7 @@ export class StoreFrontService {
     return {
       data: {
         serverTime: ctx.now.toISOString(),
-        ...this.soukView(ctx, p, slots),
+        ...this.soukView(ctx, p, slots, bought),
         sale: this.saleView(ctx, p),
         rail: this.rail(ctx),
       },
@@ -806,8 +875,11 @@ export class StoreFrontService {
           (v) => v.itemCode === item.code && v.cycle === rest.round,
         )
       : false;
+    // Car Trial #5: Epic+ cars for sale (never owned, Rare or member cars);
+    // Limited only in their window.
     const rentable =
       isCar &&
+      state === 'buyable' &&
       rarityRank(item) >= 3 &&
       (!item.limited ||
         (state === 'buyable' && inDropWindow(ctx.rel, item.code, ctx.now)));
@@ -848,7 +920,7 @@ export class StoreFrontService {
         description: item.description,
         kit: isCar ? kitOf(item) : [],
         balances: { rc: p.rc, rg: p.rg },
-        testDrive: isCar ? this.testDrive(item) : null,
+        testDrive: isCar ? this.testDrive(ctx, item, state) : null,
         rent: isCar
           ? {
               eligible:

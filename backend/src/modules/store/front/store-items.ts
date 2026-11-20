@@ -1,5 +1,9 @@
 import { AssetType } from '../../assetData/schemas/assetData.schema';
-import { CATALOG, type CatalogItem } from '../../catalog/catalog.data';
+import {
+  CATALOG,
+  CATALOG_BY_CODE,
+  type CatalogItem,
+} from '../../catalog/catalog.data';
 import { isSellable } from '../../catalog/catalog.rules';
 import {
   DAY_MS,
@@ -130,6 +134,12 @@ export interface ReleaseIndex {
   launch: Date | null;
 }
 
+/** Every item of a drop: its cars, their kits and the drop's accessories (EV-028 items). */
+export function dropItemCodes(drop: DropDef): string[] {
+  const kit = drop.cars.flatMap((c) => CATALOG_BY_CODE.get(c)?.kit ?? []);
+  return [...new Set([...drop.cars, ...kit, ...drop.accessories])];
+}
+
 export function releaseIndex(drops: readonly DropDef[]): ReleaseIndex {
   const { cars, accessories, launch } = releaseMap(drops);
   return {
@@ -206,6 +216,8 @@ export function limitedResting(
   rel: ReleaseIndex,
   now: Date,
   redropCodes: ReadonlySet<string>,
+  /** Last Re-Drop return per item: the rest restarts when that week ends. */
+  lastReturn: ReadonlyMap<string, Date> = new Map(),
 ): { code: string; restedAt: Date }[] {
   return STORE_ITEMS.filter(
     (item) =>
@@ -213,10 +225,14 @@ export function limitedResting(
       isReleased(rel, item.code, now) &&
       !inDropWindow(rel, item.code, now) &&
       !redropCodes.has(item.code),
-  ).map((item) => ({
-    code: item.code,
-    restedAt: new Date(
-      rel.releasedAt(item.code)!.getTime() + DROP_WINDOW_DAYS * DAY_MS,
-    ),
-  }));
+  ).map((item) => {
+    const windowEnd =
+      rel.releasedAt(item.code)!.getTime() + DROP_WINDOW_DAYS * DAY_MS;
+    const back = lastReturn.get(item.code);
+    const redropEnd = back ? back.getTime() + DROP_WINDOW_DAYS * DAY_MS : 0;
+    return {
+      code: item.code,
+      restedAt: new Date(Math.max(windowEnd, redropEnd)),
+    };
+  });
 }
