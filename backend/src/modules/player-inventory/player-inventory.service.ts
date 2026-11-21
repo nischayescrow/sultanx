@@ -36,6 +36,12 @@ import {
 } from '@/modules/config/keys/plate-tiers.schema';
 import { plateTag } from './plate-tier';
 import { rarityOfDisplay } from '../plates/plate-pricing';
+import {
+  isPreBf9Row,
+  normalizeSlotRequest,
+  slotForClient,
+  type SlotOwnership,
+} from '../car-config/utils/slot-empty.util';
 import { UserService } from '../user/user.service';
 import {
   PlayerAsset,
@@ -459,18 +465,36 @@ export class PlayerInventoryService implements OnModuleInit {
     return this.toAssetRes(car, AssetType.CAR_MODEL, catalog, lang);
   }
 
-  /** Normalizes car-config accessory slots for API responses. */
-  private toThemeLoadout(config?: Partial<CarConfig>): PlayerCarThemeLoadout {
+  /**
+   * Normalizes car-config accessory slots for API responses: -1 = empty,
+   * asset id 0 is a real item (BF9). A 0 on a pre-BF9 row (`preBf9`), or one
+   * the owner does not own, reads as empty.
+   */
+  private toThemeLoadout(
+    config?: Partial<CarConfig>,
+    inventory?: SlotOwnership,
+    preBf9 = false,
+  ): PlayerCarThemeLoadout {
     return {
       eqpDecals: Array.isArray(config?.eqpDecals) ? config.eqpDecals : [],
-      eqpRims: config?.eqpRims ?? 0,
-      eqpExhaustFx: config?.eqpExhaustFx ?? 0,
-      eqpUnderglow: config?.eqpUnderglow ?? 0,
+      eqpRims: slotForClient(config, 'eqpRims', inventory, preBf9),
+      eqpExhaustFx: slotForClient(config, 'eqpExhaustFx', inventory, preBf9),
+      eqpUnderglow: slotForClient(config, 'eqpUnderglow', inventory, preBf9),
       eqpPlateNumber: config?.eqpPlateNumber ?? null,
-      eqpDriftTail: config?.eqpDriftTail ?? 0,
-      eqpEngineSound: config?.eqpEngineSound ?? 0,
-      eqpHornSound: config?.eqpHornSound ?? 0,
-      eqpPlateDecoration: config?.eqpPlateDecoration ?? 0,
+      eqpDriftTail: slotForClient(config, 'eqpDriftTail', inventory, preBf9),
+      eqpEngineSound: slotForClient(
+        config,
+        'eqpEngineSound',
+        inventory,
+        preBf9,
+      ),
+      eqpHornSound: slotForClient(config, 'eqpHornSound', inventory, preBf9),
+      eqpPlateDecoration: slotForClient(
+        config,
+        'eqpPlateDecoration',
+        inventory,
+        preBf9,
+      ),
     };
   }
 
@@ -480,6 +504,7 @@ export class PlayerInventoryService implements OnModuleInit {
     catalog: Map<string, MongoEntity<AssetData>>,
     lang: Language,
     config?: MongoEntity<CarConfig>,
+    inventory?: SlotOwnership,
   ): PlayerCarSkinRes {
     const carAssetId = this.parentCarId(
       catalog,
@@ -490,8 +515,12 @@ export class PlayerInventoryService implements OnModuleInit {
     return {
       ...this.toAssetRes(skin, AssetType.CAR_SKIN, catalog, lang),
       carAssetId,
-      ...this.toThemeLoadout(config),
-      defaultConfig: this.toThemeLoadout(config?.defaultConfig),
+      ...this.toThemeLoadout(config, inventory, isPreBf9Row(config)),
+      defaultConfig: this.toThemeLoadout(
+        config?.defaultConfig,
+        inventory,
+        isPreBf9Row(config),
+      ),
     };
   }
 
@@ -501,12 +530,14 @@ export class PlayerInventoryService implements OnModuleInit {
     catalog: Map<string, MongoEntity<AssetData>>,
     lang: Language,
     config?: MongoEntity<CarConfig>,
+    inventory?: SlotOwnership,
   ): PlayerCarSkinProfileRes {
     const { defaultConfig: _defaultConfig, ...profile } = this.toCarSkinRes(
       skin,
       catalog,
       lang,
       config,
+      inventory,
     );
     return profile;
   }
@@ -576,6 +607,7 @@ export class PlayerInventoryService implements OnModuleInit {
             catalog,
             lang,
             configByTheme.get(`${carAssetId}:${skin.assetId}`),
+            inventory,
           );
         });
 
@@ -760,6 +792,7 @@ export class PlayerInventoryService implements OnModuleInit {
           catalog,
           viewerLang,
           config,
+          inventory,
         );
       }
 
@@ -1000,7 +1033,10 @@ export class PlayerInventoryService implements OnModuleInit {
           : (field.multi
               ? (requested as number[])
               : [requested as number]
-            ).filter((assetId) => assetId > 0);
+            ).filter(
+              // null / [] empty a slot; asset id 0 is a real item (BF9)
+              (assetId) => typeof assetId === 'number' && assetId >= 0,
+            );
 
       if (assetIds.length < 1) continue;
 
@@ -1056,7 +1092,7 @@ export class PlayerInventoryService implements OnModuleInit {
           : field.multi
             ? (requested as number[])
             : [requested as number]
-      ).filter((assetId) => typeof assetId === 'number' && assetId > 0);
+      ).filter((assetId) => typeof assetId === 'number' && assetId >= 0);
 
       this.clearIsNewOnEquip(inventory, field, assetIds, target);
     }
@@ -1172,10 +1208,13 @@ export class PlayerInventoryService implements OnModuleInit {
             findInvetory,
             item.eqpCarSkins,
           );
-          const loadout = this.toCarConfigLoadout({
-            ...item,
-            eqpCarSkins: skinAssetId,
-          });
+          const loadout = normalizeSlotRequest(
+            this.toCarConfigLoadout({
+              ...item,
+              eqpCarSkins: skinAssetId,
+            }),
+            findInvetory,
+          );
 
           await this.assertCarLoadout(findInvetory, carAssetId, loadout);
 
@@ -1447,18 +1486,18 @@ export class PlayerInventoryService implements OnModuleInit {
     return defaultInvPayload;
   }
 
-  /** Zeroed accessory slots for a new car theme template. */
+  /** Empty accessory slots for a new car theme template (null = empty, BF9). */
   private emptyThemeLoadout(): Required<CarThemeLoadoutDto> {
     return {
       eqpDecals: [],
-      eqpRims: 0,
-      eqpExhaustFx: 0,
-      eqpUnderglow: 0,
+      eqpRims: null,
+      eqpExhaustFx: null,
+      eqpUnderglow: null,
       eqpPlateNumber: null,
-      eqpDriftTail: 0,
-      eqpEngineSound: 0,
-      eqpHornSound: 0,
-      eqpPlateDecoration: 0,
+      eqpDriftTail: null,
+      eqpEngineSound: null,
+      eqpHornSound: null,
+      eqpPlateDecoration: null,
     };
   }
 
@@ -1507,7 +1546,7 @@ export class PlayerInventoryService implements OnModuleInit {
       const key = `${carAssetId}:${skinAssetId}`;
       if (byTheme.has(key)) return;
 
-      const themeLoadout = { ...loadout, eqpUnderglow: 0 };
+      const themeLoadout = { ...loadout, eqpUnderglow: null };
       byTheme.set(key, {
         carAssetId,
         skinAssetId,
@@ -1564,7 +1603,7 @@ export class PlayerInventoryService implements OnModuleInit {
         (child) => child.assetType === AssetType.CAR_SKIN,
       )) {
         const carAssetId = skin.metaData?.parentAssetId;
-        const themeLoadout = { ...loadout, eqpUnderglow: 0 };
+        const themeLoadout = { ...loadout, eqpUnderglow: null };
 
         if (comboHasDecals && carAssetId !== undefined && carAssetId !== null) {
           themeLoadout.eqpDecals = buildEquippedDecalsFromTheme(
@@ -1696,7 +1735,7 @@ export class PlayerInventoryService implements OnModuleInit {
       return themes;
     if (themes.some((t) => t.skinAssetId === skin && t.carAssetId === car))
       return themes;
-    const loadout = { ...this.emptyThemeLoadout(), eqpUnderglow: 0 };
+    const loadout = { ...this.emptyThemeLoadout(), eqpUnderglow: null };
     return [
       ...themes,
       {

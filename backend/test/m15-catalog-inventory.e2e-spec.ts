@@ -8,7 +8,7 @@
  *   adds nothing;
  * - level / rank / daily grants land in inventory with their source;
  * - never-sold and hidden flags (catalog, store list);
- * - no route credits RC from a purchase (ledger policy; no IAP route until M18);
+ * - no route credits RC from a purchase (ledger policy; M18 IAP sells RG only);
  * - the default plate is the only plate whose country changes; it starts on
  *   UAE and takes the device region's GCC country (else UAE) until a region
  *   or Captain country is set (Number Plate #3; Ashish §22 #3, 2026-11-17);
@@ -312,14 +312,15 @@ describe('M15 catalog + inventory (e2e)', () => {
         .countDocuments({ userId: oid(fresh) }),
     ).toBe(before);
 
-    // No IAP route yet (M18). M17 adds the RC / RG store purchase
-    // (POST /store/purchase), which only debits: the m17-store e2e checks it.
+    // M18 adds the real-money routes (/iap/packs, /iap/google/verify,
+    // /iap/google/rtdn): RG packs only, never RC (the m18-iap e2e checks the
+    // balances). M17's POST /store/purchase only debits (m17-store e2e).
     const routes = String(
       (
         h.app.getHttpAdapter().getInstance() as { printRoutes: () => string }
       ).printRoutes(),
     );
-    expect(routes).not.toMatch(/iap/i);
+    expect(routes).not.toMatch(/rc[-_]?pack|buy[-_]?rc|coins?[-_]?pack/i);
 
     // The catalog sells no currency, XP or booster.
     const all = await request(h.server)

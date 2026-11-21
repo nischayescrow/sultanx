@@ -52,8 +52,8 @@ import { StoreClock, devSalePct } from './store-clock';
 import { asSold, earnedOverlay, type EarnedOverlay } from './earned-editions';
 
 /**
- * A saved slot row without the codes the store no longer sells (e.g. the BF9
- * hide of id-0 items): `shared` keeps its size, refilled from `backfill` in order.
+ * A saved slot row without the codes the store no longer sells (e.g. an item
+ * taken off sale): `shared` keeps its size, refilled from `backfill` in order.
  */
 export function keepSold(
   shared: readonly string[],
@@ -615,9 +615,8 @@ export class StoreContextService {
     );
     const tags = (spot.meta?.tags ?? {}) as Record<string, SpotlightTag>;
 
-    // A period row written before an item left the store (BF9 hide of id-0
-    // items) still names it: drop such codes and keep the shelf's size from
-    // its backfill.
+    // A period row written before an item left the store still names it:
+    // drop such codes and keep the shelf's size from its backfill.
     const stripRow = keepSold(strip.shared, strip.backfill);
     const soukRow = keepSold(souk.shared, souk.backfill);
     return {

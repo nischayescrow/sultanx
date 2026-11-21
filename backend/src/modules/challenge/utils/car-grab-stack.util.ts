@@ -5,6 +5,7 @@ import {
   buildEquippedDecalsFromTheme,
 } from '@/modules/car-config/utils/decal-placement.util';
 import { EquippedDecal } from '@/modules/car-config/schema/car-config.schema';
+import { EMPTY_SLOT } from '@/modules/car-config/utils/slot-empty.util';
 
 /** Catalog child already localized for the requesting player. */
 export type PromoComboChild = {
@@ -57,7 +58,10 @@ function accessoryField(assetType: AssetType): AccessoryField | undefined {
   return undefined;
 }
 
-/** Equip slots Unity always receives. Missing combo pieces stay 0 or []. */
+/**
+ * Equip slots Unity always receives. Missing combo pieces stay empty: -1
+ * (BF9: asset id 0 is a real item), no plate (null) or [].
+ */
 export function emptyCarGrabLoadout(): Pick<
   CarGrabStackClientItem,
   | 'eqpDecals'
@@ -71,13 +75,13 @@ export function emptyCarGrabLoadout(): Pick<
 > {
   return {
     eqpDecals: [],
-    eqpRims: 0,
-    eqpExhaustFx: 0,
-    eqpUnderglow: 0,
+    eqpRims: EMPTY_SLOT,
+    eqpExhaustFx: EMPTY_SLOT,
+    eqpUnderglow: EMPTY_SLOT,
     eqpPlateNumber: null,
-    eqpDriftTail: 0,
-    eqpEngineSound: 0,
-    eqpHornSound: 0,
+    eqpDriftTail: EMPTY_SLOT,
+    eqpEngineSound: EMPTY_SLOT,
+    eqpHornSound: EMPTY_SLOT,
   };
 }
 
@@ -114,7 +118,10 @@ export function resolvePromoCarFromCombo(input: {
     }
 
     const field = accessoryField(child.assetType);
-    if (!field || loadout[field] !== 0) continue;
+    // the first piece of each slot wins (an asset-0 piece too); a combo
+    // plate is not put on the promo car (as before BF9)
+    if (!field || field === 'eqpPlateNumber' || loadout[field] !== EMPTY_SLOT)
+      continue;
     loadout[field] = child.assetId;
   }
 

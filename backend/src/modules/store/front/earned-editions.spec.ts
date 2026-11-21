@@ -65,16 +65,14 @@ describe('M21 earned_editions config key', () => {
     expect(parse([{ item: 'TRL-005' }]).success).toBe(false);
   });
 
-  it('refuses other categories, never-sold items, TRL-001 (BF9), unknown ids and repeats', () => {
+  it('refuses other categories, never-sold items, unknown ids and repeats; TRL-001 (asset id 0) is allowed since BF9', () => {
     expect(messages([{ item: 'RIM-003', price_rc: 6000 }])[0]).toMatch(
       /not a Drift Trail, Decal or Name Frame/,
     );
     expect(messages([{ item: 'NFR-005', price_rc: 6000 }])[0]).toMatch(
       /never sold in the store/,
     );
-    expect(messages([{ item: 'TRL-001', price_rc: 6000 }])[0]).toMatch(
-      /asset id 0, BF9/,
-    );
+    expect(parse([{ item: 'TRL-001', price_rc: 6000 }]).success).toBe(true);
     expect(messages([{ item: 'TRL-999', price_rc: 6000 }])[0]).toMatch(
       /not in the catalog/,
     );

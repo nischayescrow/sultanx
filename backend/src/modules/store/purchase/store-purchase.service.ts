@@ -37,12 +37,7 @@ import {
 } from '../schemas/store-front.schema';
 import { NEVER_DISCOUNTED_SKU, priceOf, type Deal } from '../front/discount';
 import { DAY_MS } from '../front/store-calendar';
-import {
-  dropItemCodes,
-  notSoldCode,
-  saleBlock,
-  storeItem,
-} from '../front/store-items';
+import { dropItemCodes, saleBlock, storeItem } from '../front/store-items';
 import { StoreContextService } from '../front/store-context.service';
 import { asSold } from '../front/earned-editions';
 import { StoreGrantService } from './store-grant.service';
@@ -440,13 +435,9 @@ export class StorePurchaseService {
   private async priced(userId: string, itemCode: string, currency: Currency) {
     const listed = storeItem(itemCode);
     if (!listed) {
-      const code = notSoldCode(itemCode);
       throw new ForbiddenException({
-        code,
-        message:
-          code === 'NOT_EQUIPPABLE'
-            ? `${itemCode} cannot be equipped yet (asset id 0 on a per-car slot) and is not sold`
-            : `${itemCode} is not sold in the store`,
+        code: 'NOT_FOR_SALE',
+        message: `${itemCode} is not sold in the store`,
       });
     }
     const ctx = await this.store.context();

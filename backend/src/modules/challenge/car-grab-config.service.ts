@@ -24,6 +24,7 @@ import {
   PromoComboChild,
   resolvePromoCarFromCombo,
 } from './utils/car-grab-stack.util';
+import { EMPTY_SLOT } from '../car-config/utils/slot-empty.util';
 
 const FREE_TO_PLAY_IDENTITY = 'FreeToPlay';
 
@@ -133,10 +134,10 @@ export class CarGrabConfigService {
 
       // TEMPORARY (development only, remove before production):
       // Car grab still sends the combo underglow on the theme stack.
-      // Force eqpUnderglow to 0 on every stack item until Unity is ready
-      // to show the real combo underglow.
+      // Force eqpUnderglow empty (-1, BF9) on every stack item until Unity
+      // is ready to show the real combo underglow.
       if (item) {
-        item.eqpUnderglow = 0;
+        item.eqpUnderglow = EMPTY_SLOT;
       }
 
       if (item) resolved.push(item);

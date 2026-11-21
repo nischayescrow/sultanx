@@ -269,7 +269,40 @@ export interface LiveEventEvent {
   };
 }
 
+/** EV-006 `iap_purchase` (M18): a store-validated real-money purchase. */
+export interface IapPurchaseEvent {
+  name: 'iap_purchase';
+  userId: string;
+  params: {
+    /** Play product id, e.g. rg_1999. */
+    sku: string;
+    /** rg_pack / falcon_vault / royal_vault / sultans_circle. */
+    pillar: 'rg_pack';
+    usd: number;
+    rg_granted: number;
+    is_first: boolean;
+    store: 'google_play';
+  };
+}
+
+/** EV-004 `currency_earn`: any RC or RG credit (M18 sends RG from packs). */
+export interface CurrencyEarnEvent {
+  name: 'currency_earn';
+  userId: string;
+  params: {
+    currency: 'rc' | 'rg';
+    /** race_income / contracts / … / vault_claim / pack / refund / other. */
+    source: string;
+    amount: number;
+    balance_after: number;
+    mode: string;
+    ref_id: string;
+  };
+}
+
 export type ServerAnalyticsEvent =
+  | IapPurchaseEvent
+  | CurrencyEarnEvent
   | BpEvent
   | ClubActivityEvent
   | DailyBonusClaimEvent

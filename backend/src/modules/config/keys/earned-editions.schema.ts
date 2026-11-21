@@ -3,7 +3,7 @@ import * as z from 'zod';
 import { AssetType } from '@/modules/assetData/schemas/assetData.schema';
 import { CATALOG_BY_CODE } from '@/modules/catalog/catalog.data';
 import { EARNED_EDITION_RC } from '@/modules/catalog/catalog.rules';
-import { notSoldCode, storeItem } from '@/modules/store/front/store-items';
+import { storeItem } from '@/modules/store/front/store-items';
 
 /**
  * `earned_editions` key (M21 · STO-28; Store Catalog #4, Categories #25,
@@ -18,8 +18,7 @@ import { notSoldCode, storeItem } from '@/modules/store/front/store-items';
  *   never discounted (Discount Engine #1, #3, #5). It keeps its normal rarity
  *   and gets the "Earned" badge (`earnedEdition`, card tag EARNED), the
  *   Spotlight Earned Edition slot and `GET /store/earned`.
- * - Items that are never sold (rewards, kits, Day 7, VIP …) can't be listed;
- *   nor can items the Garage can't equip yet (asset id 0, BF9).
+ * - Items that are never sold (rewards, kits, Day 7, VIP …) can't be listed.
  */
 
 /** Earned Edition categories (Content Plan CNT-17a–c). */
@@ -38,11 +37,7 @@ export function earnedEditionIssue(code: string): string | null {
   if (!item.type || !EARNED_EDITION_TYPES.has(item.type)) {
     return `${code} is not a Drift Trail, Decal or Name Frame (Content Plan CNT-17a–c)`;
   }
-  if (!storeItem(code)) {
-    return notSoldCode(code) === 'NOT_EQUIPPABLE'
-      ? `${code} can't be equipped yet (asset id 0, BF9)`
-      : `${code} is never sold in the store`;
-  }
+  if (!storeItem(code)) return `${code} is never sold in the store`;
   return null;
 }
 

@@ -82,6 +82,7 @@ import { PLATES_DEFAULTS, platesSchema } from './plates.schema';
 import { BOT_SKILL_DEFAULTS, botSkillSchema } from './bot-skill.schema';
 import { MATCHMAKING_DEFAULTS, matchmakingSchema } from './matchmaking.schema';
 import { STORE_DEFAULTS, StoreConfig, storeSchema } from './store.schema';
+import { IAP_DEFAULTS, iapPriceChange, iapSchema } from './iap.schema';
 import {
   EARNED_EDITIONS_DEFAULTS,
   earnedEditionPriceChange,
@@ -434,6 +435,15 @@ export const CONFIG_REGISTRY = {
     approval: earnedEditionPriceChange,
     description:
       'Earned Editions (STO-28): Drift Trail / Decal / Name Frame store items sold RC only at 5,000–10,000 RC, never RG, never discounted, with the Earned badge; empty by default (Store Catalog #4, Categories #25, Tycoon Economy; M21)',
+  }),
+  iap: defineKey({
+    schema: iapSchema,
+    defaults: IAP_DEFAULTS,
+    // Live ops keeps packs and product ids; any change is a price change (LEAD approval).
+    editors: [UserRole.LIVE_OPS],
+    approval: iapPriceChange,
+    description:
+      'Real-money RG packs: the 6-pack ladder ($0.99 Handful 100 … $99.99 Treasury 15,000), bonus % and Popular / Best value flags, Google Play product ids, USD list prices (server only) and the VIP +10 % RG (Currency System › RG Packs; Store Design #4; M18)',
   }),
   live_events: defineKey({
     schema: liveEventsSchema,

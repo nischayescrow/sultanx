@@ -13,6 +13,12 @@
       "body": "{car_name} with its full {kit_count}-item kit is in your garage."
     }
   },
+  "refund": {
+    "rg_pack": {
+      "title": "Royal Gold purchase refunded",
+      "body": "Your {pack_name} purchase was refunded by the store, so {rg} Royal Gold was taken back from your balance."
+    }
+  },
   "subscription_renewal": {
     "vault": {
       "title": "{plan_name} renewed",

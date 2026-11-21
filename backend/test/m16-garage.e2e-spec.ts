@@ -472,11 +472,12 @@ describe('M16 garage + loadout (e2e)', () => {
       .findByUserIdMongoDoc(cap.mongoId);
     const owns = (list: { assetId: number }[] | undefined, v: number) =>
       (list ?? []).some((a) => a.assetId === v);
+    // an empty slot reads -1 (BF9: asset id 0 is a real item)
     expect(after.rims).toBe(
-      owns(inv.ownRims, before.kit.rims) ? before.kit.rims : 0,
+      owns(inv.ownRims, before.kit.rims) ? before.kit.rims : -1,
     );
     expect(after.underglow).toBe(
-      owns(inv.ownUnderglows, before.kit.underglow) ? before.kit.underglow : 0,
+      owns(inv.ownUnderglows, before.kit.underglow) ? before.kit.underglow : -1,
     );
     expect(after.plate.assetId).toBe(BOUGHT_PLATE);
     // Car configs are still one per car.
