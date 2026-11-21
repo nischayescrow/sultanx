@@ -1,0 +1,325 @@
+import { Types } from 'mongoose';
+import { IAP_DEFAULTS } from '../config/keys/iap.schema';
+import { AuthType } from '../user-auth-provider/schemas/user-auth-provider.schema';
+import { InboxMessageType } from '../inbox/types/inbox.types';
+import { LedgerAsset, WalletSource } from '../wallet/types/wallet.type';
+import { IapService, obfuscatedAccountIdFor } from './iap.service';
+import {
+  IapPurchaseStatus,
+  type IapPurchase,
+} from './schemas/iap-purchase.schema';
+import { FakeReceiptValidator } from './validators/fake.validator';
+
+jest.mock('@/common/mongo/transaction.util', () => ({
+  isMongoTransactionsEnabled: jest.fn(() => true),
+  runInMongoTransaction: jest.fn((_c: unknown, fn: (s: unknown) => unknown) =>
+    fn({ id: 'session' }),
+  ),
+}));
+
+const USER = new Types.ObjectId().toHexString();
+const OTHER = new Types.ObjectId().toHexString();
+const PLAYER_ID = '4821937465';
+
+type Row = IapPurchase & { _id: Types.ObjectId };
+
+function setup(opts: { linked?: boolean; rg?: number } = {}) {
+  const rows = new Map<string, Row>();
+  const repo = {
+    findByToken: jest.fn((_p: string, token: string) =>
+      Promise.resolve(rows.get(token) ?? null),
+    ),
+    createPending: jest.fn((d: Record<string, unknown>) => {
+      if (rows.has(d.purchaseToken as string)) return Promise.resolve(null);
+      const row = {
+        ...d,
+        _id: new Types.ObjectId(),
+        userId: new Types.ObjectId(d.userId as string),
+        status: IapPurchaseStatus.PENDING,
+      } as unknown as Row;
+      rows.set(row.purchaseToken, row);
+      return Promise.resolve(row);
+    }),
+    update: jest.fn((id: string, patch: Partial<Row>) => {
+      for (const [k, v] of rows) {
+        if (String(v._id) === id) {
+          const next = { ...v, ...patch };
+          rows.set(k, next);
+          return Promise.resolve(next);
+        }
+      }
+      return Promise.resolve(null);
+    }),
+    findGrantedByTokens: jest.fn((_p: string, tokens: string[]) =>
+      Promise.resolve(
+        tokens
+          .map((t) => rows.get(t))
+          .filter((r) => r?.status === IapPurchaseStatus.GRANTED),
+      ),
+    ),
+    countSettled: jest.fn(() =>
+      Promise.resolve(
+        [...rows.values()].filter((r) => r.status !== IapPurchaseStatus.PENDING)
+          .length,
+      ),
+    ),
+    findUnacknowledged: jest.fn(() => Promise.resolve([])),
+  };
+  const bal = { rc: 340, rg: opts.rg ?? 0 };
+  const keys = new Set<string>();
+  const wallet = {
+    grant: jest.fn(
+      (p: { asset: LedgerAsset; amount: number; idempotencyKey: string }) => {
+        const replay = keys.has(p.idempotencyKey);
+        if (!replay) {
+          keys.add(p.idempotencyKey);
+          if (p.asset === LedgerAsset.RG) bal.rg += p.amount;
+          if (p.asset === LedgerAsset.RC) bal.rc += p.amount;
+        }
+        return Promise.resolve({
+          transactionId: 'tx-' + p.idempotencyKey.slice(-6),
+          idempotentReplay: replay,
+        });
+      },
+    ),
+    debitInSession: jest.fn((p: { amount: number; idempotencyKey: string }) => {
+      if (!keys.has(p.idempotencyKey)) {
+        keys.add(p.idempotencyKey);
+        bal.rg -= p.amount;
+      }
+      return Promise.resolve({ transactionId: 'tx-void' });
+    }),
+    applyDebit: jest.fn(),
+    afterGrantCommit: jest.fn(() => Promise.resolve()),
+    getBalances: jest.fn(() =>
+      Promise.resolve({ data: { totalRc: bal.rc, totalRg: bal.rg } }),
+    ),
+  };
+  const validator = new FakeReceiptValidator(() => true);
+  const providers = {
+    findActiveByUserId: jest.fn(() =>
+      Promise.resolve(
+        opts.linked === false
+          ? [{ authType: AuthType.GUEST }]
+          : [{ authType: AuthType.GUEST }, { authType: AuthType.GOOGLE }],
+      ),
+    ),
+  };
+  const users = {
+    getPlayerIdByUserId: jest.fn(() => Promise.resolve(PLAYER_ID)),
+  };
+  const inbox = {
+    write: jest.fn(() => Promise.resolve({ id: 'm1', created: true })),
+  };
+  const analytics = { emit: jest.fn() };
+  const redis = {
+    tryLock: jest.fn(() => Promise.resolve(true)),
+    unlock: jest.fn(() => Promise.resolve(true)),
+  };
+  const config = { get: jest.fn(() => Promise.resolve(IAP_DEFAULTS)) };
+  const svc = new IapService(
+    {} as never,
+    repo as never,
+    validator,
+    config as never,
+    wallet as never,
+    providers as never,
+    users as never,
+    inbox as never,
+    analytics as never,
+    redis as never,
+  );
+  return { svc, repo, wallet, validator, inbox, analytics, redis, rows, bal };
+}
+
+const buy = (token = 'fake.rg_999.order0001', productId = 'rg_999') => ({
+  productId,
+  purchaseToken: token,
+});
+
+describe('M18 IapService', () => {
+  it('packs: the ladder from config, no price, guest gate flag', async () => {
+    const { svc } = setup({ linked: false });
+    const { data } = await svc.packs(USER);
+    expect(data.accountLinked).toBe(false);
+    expect(data.obfuscatedAccountId).toBeNull();
+    expect(data.packs.map((p) => [p.name, p.rg, p.bonusPct, p.flag])).toEqual([
+      ['Handful', 100, 0, null],
+      ['Pouch', 550, 9, null],
+      ['Sack', 1200, 19, 'popular'],
+      ['Chest', 2600, 29, null],
+      ['Hoard', 7000, 39, null],
+      ['Treasury', 15000, 49, 'best_value'],
+    ]);
+    // RG per $ and USD never reach the client.
+    expect(JSON.stringify(data)).not.toMatch(/usd|per_?\$|9\.99/i);
+    data.packs.forEach((p) => expect(p.vipBonusRg).toBe(0));
+  });
+
+  it('linked Captain gets the billing account hash', async () => {
+    const { svc } = setup();
+    const { data } = await svc.packs(USER);
+    expect(data.obfuscatedAccountId).toBe(obfuscatedAccountIdFor(PLAYER_ID));
+  });
+
+  it('a valid receipt grants the pack RG once through the ledger (source iap); RC untouched', async () => {
+    const { svc, wallet, bal, inbox, analytics } = setup();
+    const res = await svc.verifyGoogle(USER, buy());
+    expect(res.data).toMatchObject({
+      productId: 'rg_999',
+      packId: 'sack',
+      status: IapPurchaseStatus.GRANTED,
+      rgGranted: 1200,
+      replayed: false,
+      balances: { rc: 340, rg: 1200 },
+    });
+    expect(wallet.grant).toHaveBeenCalledWith(
+      expect.objectContaining({
+        asset: LedgerAsset.RG,
+        amount: 1200,
+        source: WalletSource.IAP,
+      }),
+      { id: 'session' },
+    );
+    expect(wallet.afterGrantCommit).toHaveBeenCalledWith(USER, [
+      LedgerAsset.RG,
+    ]);
+    expect(inbox.write).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: InboxMessageType.RECEIPT,
+        template: 'rg_pack',
+      }),
+    );
+    expect(analytics.emit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: 'iap_purchase',
+        params: expect.objectContaining({
+          sku: 'rg_999',
+          pillar: 'rg_pack',
+          usd: 9.99,
+          rg_granted: 1200,
+          is_first: true,
+        }) as unknown,
+      }),
+    );
+
+    const again = await svc.verifyGoogle(USER, buy());
+    expect(again.data).toMatchObject({ replayed: true, rgGranted: 1200 });
+    expect(bal).toEqual({ rc: 340, rg: 1200 });
+    expect(wallet.grant).toHaveBeenCalledTimes(1);
+    wallet.grant.mock.calls.forEach(([p]) =>
+      expect(p.asset).not.toBe(LedgerAsset.RC),
+    );
+  });
+
+  it('acknowledges the purchase on the store after the grant', async () => {
+    const { svc, validator } = setup();
+    await svc.verifyGoogle(USER, buy());
+    expect(validator.acknowledged.has(buy().purchaseToken)).toBe(true);
+  });
+
+  it('an unlinked guest is blocked (403 guest_must_link), nothing granted', async () => {
+    const { svc, wallet } = setup({ linked: false });
+    await expect(svc.verifyGoogle(USER, buy())).rejects.toMatchObject({
+      status: 403,
+      response: { code: 'guest_must_link' },
+    });
+    expect(wallet.grant).not.toHaveBeenCalled();
+  });
+
+  it('invalid / cancelled / pending / test / unknown product: refused, no RG', async () => {
+    const { svc, wallet } = setup();
+    await expect(
+      svc.verifyGoogle(USER, buy('fake.rg_099.order0002', 'rg_999')),
+    ).rejects.toMatchObject({ response: { code: 'purchase_invalid' } });
+    await expect(
+      svc.verifyGoogle(USER, buy('fake-cancelled.rg_999.order0003')),
+    ).rejects.toMatchObject({ response: { code: 'purchase_invalid' } });
+    await expect(
+      svc.verifyGoogle(USER, buy('fake-pending.rg_999.order0004')),
+    ).rejects.toMatchObject({
+      status: 409,
+      response: { code: 'purchase_pending' },
+    });
+    await expect(
+      svc.verifyGoogle(USER, buy('fake-test.rg_999.order0005')),
+    ).rejects.toMatchObject({ response: { code: 'test_purchase_refused' } });
+    await expect(
+      svc.verifyGoogle(USER, buy('fake.rg_0001.order0006', 'rg_0001')),
+    ).rejects.toMatchObject({ response: { code: 'unknown_product' } });
+    expect(wallet.grant).not.toHaveBeenCalled();
+  });
+
+  it('a token used by another Captain is refused (409 token_used)', async () => {
+    const { svc } = setup();
+    await svc.verifyGoogle(USER, buy());
+    await expect(svc.verifyGoogle(OTHER, buy())).rejects.toMatchObject({
+      status: 409,
+      response: { code: 'token_used' },
+    });
+  });
+
+  it('a second verify while one runs answers verify_busy', async () => {
+    const { svc, redis } = setup();
+    redis.tryLock.mockResolvedValueOnce(false);
+    await expect(svc.verifyGoogle(USER, buy())).rejects.toMatchObject({
+      response: { code: 'verify_busy' },
+    });
+  });
+
+  it('a grant that fails leaves the record pending; the retry finishes it once', async () => {
+    const { svc, wallet, rows, bal } = setup();
+    wallet.grant.mockRejectedValueOnce(new Error('mongo down'));
+    await expect(svc.verifyGoogle(USER, buy())).rejects.toMatchObject({
+      status: 500,
+      response: { code: 'grant_failed' },
+    });
+    expect(rows.get(buy().purchaseToken)?.status).toBe(
+      IapPurchaseStatus.PENDING,
+    );
+    const res = await svc.verifyGoogle(USER, buy());
+    expect(res.data).toMatchObject({ replayed: false, rgGranted: 1200 });
+    expect(bal.rg).toBe(1200);
+  });
+
+  it('refund: RG taken back, record refunded, Inbox refund note (NT-018); idempotent', async () => {
+    const { svc, validator, inbox, bal, rows } = setup();
+    await svc.verifyGoogle(USER, buy());
+    validator.voidToken(buy().purchaseToken);
+    expect(await svc.reconcileVoided(new Date(Date.now() - 60_000))).toBe(1);
+    expect(bal).toEqual({ rc: 340, rg: 0 });
+    expect(rows.get(buy().purchaseToken)).toMatchObject({
+      status: IapPurchaseStatus.REFUNDED,
+      clawbackRg: 1200,
+      owedRg: 0,
+    });
+    expect(inbox.write).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: InboxMessageType.REFUND,
+        template: 'rg_pack',
+        vars: { pack_name: { en: 'Sack', ar: null }, rg: 1200 },
+      }),
+    );
+    expect(await svc.voidTokens([buy().purchaseToken])).toBe(0);
+    expect(bal.rg).toBe(0);
+    // A refunded token replays as refunded; nothing granted again.
+    const again = await svc.verifyGoogle(USER, buy());
+    expect(again.data).toMatchObject({
+      status: IapPurchaseStatus.REFUNDED,
+      replayed: true,
+    });
+    expect(bal.rg).toBe(0);
+  });
+
+  it('refund after the RG was spent: takes what is left, never below zero', async () => {
+    const { svc, bal, rows } = setup();
+    await svc.verifyGoogle(USER, buy());
+    bal.rg = 200; // 1,000 RG already spent
+    await svc.voidTokens([buy().purchaseToken]);
+    expect(bal.rg).toBe(0);
+    expect(rows.get(buy().purchaseToken)).toMatchObject({
+      clawbackRg: 200,
+      owedRg: 1000,
+    });
+  });
+});

@@ -37,6 +37,8 @@ const USER_ID_COLLECTIONS = [
   'store_votes',
   'store_rentals',
   'live_event_states',
+  // M18 in-app purchases.
+  'iap_purchases',
 ] as const;
 
 /** Friend requests may store either party as sender/receiver. */

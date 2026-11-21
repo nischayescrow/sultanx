@@ -82,6 +82,7 @@ import { PLATES_DEFAULTS, platesSchema } from './plates.schema';
 import { BOT_SKILL_DEFAULTS, botSkillSchema } from './bot-skill.schema';
 import { MATCHMAKING_DEFAULTS, matchmakingSchema } from './matchmaking.schema';
 import { STORE_DEFAULTS, StoreConfig, storeSchema } from './store.schema';
+import { IAP_DEFAULTS, iapPriceChange, iapSchema } from './iap.schema';
 import {
   LIVE_EVENTS_DEFAULTS,
   liveEventPriceChange,
@@ -420,6 +421,15 @@ export const CONFIG_REGISTRY = {
     approval: storePriceChange,
     description:
       'Store front: weekly drop calendar (Thursday 8 PM GST), Mirage + Curated pedestals per week, Surfacing slot counts and rest rule, Daily Deal depth (20–30 %) and overrides, Seasonal Sales (25–50 %, 3–5 days), monthly Re-Drops, Souk Catalog switch, Top picks per segment (Store Design, Surfacing Engine, Discount Engine; M17)',
+  }),
+  iap: defineKey({
+    schema: iapSchema,
+    defaults: IAP_DEFAULTS,
+    // Live ops keeps packs and product ids; any change is a price change (LEAD approval).
+    editors: [UserRole.LIVE_OPS],
+    approval: iapPriceChange,
+    description:
+      'Real-money RG packs: the 6-pack ladder ($0.99 Handful 100 … $99.99 Treasury 15,000), bonus % and Popular / Best value flags, Google Play product ids, USD list prices (server only) and the VIP +10 % RG (Currency System › RG Packs; Store Design #4; M18)',
   }),
   live_events: defineKey({
     schema: liveEventsSchema,

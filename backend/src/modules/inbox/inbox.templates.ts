@@ -21,6 +21,12 @@ export const INBOX_TEMPLATES: Readonly<
     battle_pass_premium: { vars: [] },
     member_car: { vars: ['car_name', 'kit_count'] },
   },
+  // M18: an RG pack refunded / charged back on the store (inbox type
+  // `refund` → NT-018, Notifications B6). Draft copy; no Copy-sheet row yet
+  // (Ashish).
+  [InboxMessageType.REFUND]: {
+    rg_pack: { vars: ['pack_name', 'rg'] },
+  },
   [InboxMessageType.SUBSCRIPTION_RENEWAL]: {
     vault: { vars: ['plan_name'] },
   },
