@@ -30,6 +30,12 @@ import {
 import { STICKER_SLOTS } from './starter-loadout';
 import { isVipOnlyItem } from './vip-items';
 import {
+  isPreBf9Row,
+  readSlot,
+  slotForClient,
+  type PerCarSlotField,
+} from '../car-config/utils/slot-empty.util';
+import {
   DecalZone,
   GarageCarSlot,
   GarageDecalDto,
@@ -268,7 +274,7 @@ export class GarageEquipService {
         doc,
         skin,
         slot as GarageCarSlot,
-        assetId ?? 0,
+        assetId ?? null,
       );
     }
     const res = await this.loadout(userId);
@@ -361,7 +367,8 @@ export class GarageEquipService {
   /**
    * `POST /inventory/user/restore-kit`: one free tap returns the car to its
    * store-preview state (Car Instance & Kit #8): the factory kit slots and
-   * decals come back. The plate is not part of a kit (#9) and stays.
+   * decals come back. The plate is not part of a kit (#9) and stays. A kit
+   * slot is empty when null (BF9); a kit item with asset id 0 comes back.
    */
   async restoreKit(userId: string, carSkinAssetId?: number) {
     const doc = await this.inventory.findByUserIdMongoDoc(userId);
@@ -373,9 +380,14 @@ export class GarageEquipService {
     for (const slot of GARAGE_CAR_SLOTS) {
       if (slot === 'plate') continue;
       const { car, own } = CAR_SLOT[slot];
-      const id = Number((kit as Record<string, unknown>)[car] ?? 0);
+      const id = readSlot(
+        kit,
+        car as PerCarSlotField,
+        doc,
+        isPreBf9Row(config),
+      );
       (patch as Record<string, unknown>)[car] =
-        id > 0 && this.owns(doc, own, id) ? id : 0;
+        id !== null && this.owns(doc, own, id) ? id : null;
     }
     patch.eqpDecals = (kit.eqpDecals ?? []).filter((d) =>
       this.owns(doc, 'ownDecals', d.decalAssetId),
@@ -442,20 +454,16 @@ export class GarageEquipService {
     assetId: number | null,
   ) {
     const def = CAR_SLOT[slot];
-    // Plates: no plate is null (the shared default 4235 shows), so a plate
-    // whose asset id is 0 is a plate like any other. The other slots keep
-    // 0 = empty (open item 9).
+    // null empties a slot (no plate: the shared default 4235 shows). Asset
+    // id 0 is a real item on every slot (plates since M16, the rest since
+    // BF9). An older build empties a per-car slot with 0: a 0 the player
+    // does not own is that.
     const plate = slot === 'plate';
-    const id: number | null = plate
-      ? assetId === null || assetId === DEFAULT_PLATE_ASSET_ID
-        ? null
-        : assetId
-      : (assetId ?? 0);
-    if (
-      id !== null &&
-      (plate ? id >= 0 : id > 0) &&
-      !this.owns(doc, def.own, id)
-    ) {
+    let id: number | null =
+      plate && assetId === DEFAULT_PLATE_ASSET_ID ? null : assetId;
+    if (id !== null && id < 0) id = null;
+    if (!plate && id === 0 && !this.owns(doc, def.own, 0)) id = null;
+    if (id !== null && !this.owns(doc, def.own, id)) {
       throw this.notOwned(def.type, id);
     }
     const carAssetId = await this.carModelOf(skin);
@@ -572,7 +580,12 @@ export class GarageEquipService {
     return 0;
   }
 
-  private toSlots(config?: Partial<CarConfig>): GarageSlotsRes {
+  /** Slots as the client reads them: an asset id, or -1 when empty (BF9). */
+  private toSlots(
+    config?: Partial<CarConfig>,
+    doc?: MongoEntity<PlayerInventory>,
+    preBf9 = false,
+  ): GarageSlotsRes {
     const decals: GarageDecalRes[] = (config?.eqpDecals ?? [])
       .filter((d) => LOCATION_ZONE.has(d.location))
       .map((d) => ({
@@ -586,13 +599,13 @@ export class GarageEquipService {
         flipped: d.flipped ?? d.radius < 0,
       }));
     return {
-      rims: config?.eqpRims ?? 0,
-      underglow: config?.eqpUnderglow ?? 0,
-      exhaust: config?.eqpExhaustFx ?? 0,
-      trail: config?.eqpDriftTail ?? 0,
-      plateDeco: config?.eqpPlateDecoration ?? 0,
-      engine: config?.eqpEngineSound ?? 0,
-      horn: config?.eqpHornSound ?? 0,
+      rims: slotForClient(config, 'eqpRims', doc, preBf9),
+      underglow: slotForClient(config, 'eqpUnderglow', doc, preBf9),
+      exhaust: slotForClient(config, 'eqpExhaustFx', doc, preBf9),
+      trail: slotForClient(config, 'eqpDriftTail', doc, preBf9),
+      plateDeco: slotForClient(config, 'eqpPlateDecoration', doc, preBf9),
+      engine: slotForClient(config, 'eqpEngineSound', doc, preBf9),
+      horn: slotForClient(config, 'eqpHornSound', doc, preBf9),
       decals,
     };
   }
@@ -638,7 +651,7 @@ export class GarageEquipService {
         carSkinAssetId: skin,
         carModelAssetId: carAssetId,
         itemCode: catalogItemByRef(AssetType.CAR_SKIN, skin)?.code ?? null,
-        ...this.toSlots(config),
+        ...this.toSlots(config, doc, isPreBf9Row(config)),
         plate: {
           assetId: owned && plateId !== null ? plateId : DEFAULT_PLATE_ASSET_ID,
           isDefault: !owned,
@@ -646,7 +659,7 @@ export class GarageEquipService {
           country: plate?.country ?? null,
           tier: plateTag(display, plateTiers, { isDefault: !owned }),
         },
-        kit: this.toSlots(config?.defaultConfig),
+        kit: this.toSlots(config?.defaultConfig, doc, isPreBf9Row(config)),
       });
     }
 

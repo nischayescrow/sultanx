@@ -9,6 +9,7 @@ import {
 import { EquippedPlayerEmotesDto } from './create-player-inventory.dto';
 import { EquippedDecalDto } from '@/modules/car-config/dto/create-car-config.dto';
 
+/** Per-car slots: `null` or -1 empties a slot; asset id 0 is a real item (BF9). */
 export class UpdateCarConfigByUserItemDto {
   @IsOptional()
   @IsNumber()
@@ -23,8 +24,8 @@ export class UpdateCarConfigByUserItemDto {
 
   @IsOptional()
   @IsNumber()
-  @Min(0)
-  eqpRims?: number;
+  @Min(-1)
+  eqpRims?: number | null;
 
   @IsNumber()
   @Min(0)
@@ -32,13 +33,13 @@ export class UpdateCarConfigByUserItemDto {
 
   @IsOptional()
   @IsNumber()
-  @Min(0)
-  eqpExhaustFx?: number;
+  @Min(-1)
+  eqpExhaustFx?: number | null;
 
   @IsOptional()
   @IsNumber()
-  @Min(0)
-  eqpUnderglow?: number;
+  @Min(-1)
+  eqpUnderglow?: number | null;
 
   @IsOptional()
   @IsNumber()
@@ -47,23 +48,23 @@ export class UpdateCarConfigByUserItemDto {
 
   @IsOptional()
   @IsNumber()
-  @Min(0)
-  eqpDriftTail?: number;
+  @Min(-1)
+  eqpDriftTail?: number | null;
 
   @IsOptional()
   @IsNumber()
-  @Min(0)
-  eqpEngineSound?: number;
+  @Min(-1)
+  eqpEngineSound?: number | null;
 
   @IsOptional()
   @IsNumber()
-  @Min(0)
-  eqpHornSound?: number;
+  @Min(-1)
+  eqpHornSound?: number | null;
 
   @IsOptional()
   @IsNumber()
-  @Min(0)
-  eqpPlateDecoration?: number;
+  @Min(-1)
+  eqpPlateDecoration?: number | null;
 }
 
 export class UpdatePlayerInvByUserDto {

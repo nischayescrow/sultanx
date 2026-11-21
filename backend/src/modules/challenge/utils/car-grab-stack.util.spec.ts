@@ -17,7 +17,7 @@ function child(
 }
 
 describe('resolvePromoCarFromCombo', () => {
-  it('fills missing accessories with 0 and an empty decal list', () => {
+  it('fills missing accessories with -1 (empty, BF9) and an empty decal list', () => {
     const item = resolvePromoCarFromCombo({
       children: [
         child({
@@ -51,12 +51,12 @@ describe('resolvePromoCarFromCombo', () => {
       carAssetRarity: 'epic',
       eqpDecals: [],
       eqpRims: 7,
-      eqpExhaustFx: 0,
-      eqpUnderglow: 0,
+      eqpExhaustFx: -1,
+      eqpUnderglow: -1,
       eqpPlateNumber: null,
-      eqpDriftTail: 0,
-      eqpEngineSound: 0,
-      eqpHornSound: 0,
+      eqpDriftTail: -1,
+      eqpEngineSound: -1,
+      eqpHornSound: -1,
     });
   });
 
@@ -76,6 +76,20 @@ describe('resolvePromoCarFromCombo', () => {
     expect(item.skinAssetId).toBe(0);
     expect(item.skinAssetName).toBe('');
     expect(item.carAssetId).toBe(0);
+  });
+
+  it('keeps an asset-0 accessory (BF9: 0 is a real item, TRL-001 Sand Scratch)', () => {
+    const item = resolvePromoCarFromCombo({
+      children: [
+        child({ assetType: AssetType.DRIFT_TRAIL, assetId: 0 }),
+        child({ assetType: AssetType.DRIFT_TRAIL, assetId: 4 }),
+      ],
+      carModel: null,
+      decalGeometry: [],
+    });
+
+    expect(item.eqpDriftTail).toBe(0);
+    expect(item.eqpRims).toBe(-1);
   });
 
   it('places decals on the car default geometry in side order', () => {

@@ -46,36 +46,43 @@ export class EquippedDecal {
   flipped?: boolean;
 }
 
+/**
+ * Per-car slots (BF9): `null` = empty (the stock look), any number is an
+ * asset id, and asset id 0 is a real item (TRL-001 Sand Scratch, UGL-001
+ * White Glow …). Rows written before BF9 stored 0 for empty and carry no
+ * `slotEmptyNull` mark: the API reads such a 0 as empty, and the migration
+ * `20261121090000-bf9SlotNullEmpty` turns those into null (`readSlot`).
+ */
 @Schema({ _id: false })
 export class CarThemeLoadout {
   @Prop({ type: [EquippedDecal], required: false, default: [] })
   eqpDecals: EquippedDecal[];
 
-  @Prop({ type: Number, required: false, default: 0 })
-  eqpRims: number;
+  @Prop({ type: Number, required: false, default: null })
+  eqpRims: number | null;
 
-  @Prop({ type: Number, required: false, default: 0 })
-  eqpExhaustFx: number;
+  @Prop({ type: Number, required: false, default: null })
+  eqpExhaustFx: number | null;
 
-  @Prop({ type: Number, required: false, default: 0 })
-  eqpUnderglow: number;
+  @Prop({ type: Number, required: false, default: null })
+  eqpUnderglow: number | null;
 
   /** The plate's asset id; null = no plate (the shared default 4235 shows). */
   @Prop({ type: Number, required: false, default: null })
   eqpPlateNumber: number | null;
 
-  @Prop({ type: Number, required: false, default: 0 })
-  eqpDriftTail: number;
+  @Prop({ type: Number, required: false, default: null })
+  eqpDriftTail: number | null;
 
-  @Prop({ type: Number, required: false, default: 0 })
-  eqpEngineSound: number;
+  @Prop({ type: Number, required: false, default: null })
+  eqpEngineSound: number | null;
 
-  @Prop({ type: Number, required: false, default: 0 })
-  eqpHornSound: number;
+  @Prop({ type: Number, required: false, default: null })
+  eqpHornSound: number | null;
 
   /** Number Plate Decoration (PDC-###), 1 per car + apply-all (M16). */
-  @Prop({ type: Number, required: false, default: 0 })
-  eqpPlateDecoration: number;
+  @Prop({ type: Number, required: false, default: null })
+  eqpPlateDecoration: number | null;
 }
 
 @Schema({
@@ -100,39 +107,48 @@ export class CarConfig {
   @Prop({ type: Number, required: true })
   skinAssetId: number;
 
-  // 0 and [] mean an empty slot (never null on numeric equip fields)
+  // null and [] mean an empty slot (BF9: asset id 0 is a real item)
   @Prop({ type: [EquippedDecal], required: false, default: [] })
   eqpDecals: EquippedDecal[];
 
-  @Prop({ type: Number, required: false, default: 0 })
-  eqpRims: number;
+  @Prop({ type: Number, required: false, default: null })
+  eqpRims: number | null;
 
-  @Prop({ type: Number, required: false, default: 0 })
-  eqpExhaustFx: number;
+  @Prop({ type: Number, required: false, default: null })
+  eqpExhaustFx: number | null;
 
-  @Prop({ type: Number, required: false, default: 0 })
-  eqpUnderglow: number;
+  @Prop({ type: Number, required: false, default: null })
+  eqpUnderglow: number | null;
 
   /** The plate's asset id; null = no plate (the shared default 4235 shows). */
   @Prop({ type: Number, required: false, default: null })
   eqpPlateNumber: number | null;
 
-  @Prop({ type: Number, required: false, default: 0 })
-  eqpDriftTail: number;
+  @Prop({ type: Number, required: false, default: null })
+  eqpDriftTail: number | null;
 
-  @Prop({ type: Number, required: false, default: 0 })
-  eqpEngineSound: number;
+  @Prop({ type: Number, required: false, default: null })
+  eqpEngineSound: number | null;
 
-  @Prop({ type: Number, required: false, default: 0 })
-  eqpHornSound: number;
+  @Prop({ type: Number, required: false, default: null })
+  eqpHornSound: number | null;
 
   /** Number Plate Decoration (PDC-###), 1 per car + apply-all (M16). */
-  @Prop({ type: Number, required: false, default: 0 })
-  eqpPlateDecoration: number;
+  @Prop({ type: Number, required: false, default: null })
+  eqpPlateDecoration: number | null;
 
   /** Immutable reset target supplied by the theme/combo at grant time. */
   @Prop({ type: CarThemeLoadout, required: true, default: () => ({}) })
   defaultConfig: CarThemeLoadout;
+
+  /**
+   * BF9: this row (and its `defaultConfig`) stores an empty per-car slot as
+   * null, so a 0 is asset 0. Absent on rows written before BF9, where a 0 is
+   * an empty slot; the BF9 API reads those so and marks a row when it writes
+   * it, and `20261121090000-bf9SlotNullEmpty` converts the rest.
+   */
+  @Prop({ type: Boolean, required: false })
+  slotEmptyNull?: boolean;
 
   createdAt?: Date;
   updatedAt?: Date;

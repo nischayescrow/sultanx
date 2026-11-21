@@ -54,6 +54,7 @@ export class EquippedDecalDto {
   flipped?: boolean;
 }
 
+/** Per-car slots: `null` or -1 empties a slot; asset id 0 is a real item (BF9). */
 export class CarThemeLoadoutDto {
   @IsOptional()
   @IsArray()
@@ -63,18 +64,18 @@ export class CarThemeLoadoutDto {
 
   @IsOptional()
   @IsNumber()
-  @Min(0)
-  eqpRims?: number;
+  @Min(-1)
+  eqpRims?: number | null;
 
   @IsOptional()
   @IsNumber()
-  @Min(0)
-  eqpExhaustFx?: number;
+  @Min(-1)
+  eqpExhaustFx?: number | null;
 
   @IsOptional()
   @IsNumber()
-  @Min(0)
-  eqpUnderglow?: number;
+  @Min(-1)
+  eqpUnderglow?: number | null;
 
   @IsOptional()
   @IsNumber()
@@ -83,24 +84,24 @@ export class CarThemeLoadoutDto {
 
   @IsOptional()
   @IsNumber()
-  @Min(0)
-  eqpDriftTail?: number;
+  @Min(-1)
+  eqpDriftTail?: number | null;
 
   @IsOptional()
   @IsNumber()
-  @Min(0)
-  eqpEngineSound?: number;
+  @Min(-1)
+  eqpEngineSound?: number | null;
 
   @IsOptional()
   @IsNumber()
-  @Min(0)
-  eqpHornSound?: number;
+  @Min(-1)
+  eqpHornSound?: number | null;
 
   /** Number Plate Decoration (PDC-###; M16). */
   @IsOptional()
   @IsNumber()
-  @Min(0)
-  eqpPlateDecoration?: number;
+  @Min(-1)
+  eqpPlateDecoration?: number | null;
 }
 
 export class CreateCarConfigDto {
@@ -126,8 +127,8 @@ export class CreateCarConfigDto {
 
   @IsOptional()
   @IsNumber()
-  @Min(0)
-  eqpRims?: number;
+  @Min(-1)
+  eqpRims?: number | null;
 
   @IsOptional()
   @IsNumber()
@@ -136,13 +137,13 @@ export class CreateCarConfigDto {
 
   @IsOptional()
   @IsNumber()
-  @Min(0)
-  eqpExhaustFx?: number;
+  @Min(-1)
+  eqpExhaustFx?: number | null;
 
   @IsOptional()
   @IsNumber()
-  @Min(0)
-  eqpUnderglow?: number;
+  @Min(-1)
+  eqpUnderglow?: number | null;
 
   @IsOptional()
   @IsNumber()
@@ -151,24 +152,24 @@ export class CreateCarConfigDto {
 
   @IsOptional()
   @IsNumber()
-  @Min(0)
-  eqpDriftTail?: number;
+  @Min(-1)
+  eqpDriftTail?: number | null;
 
   @IsOptional()
   @IsNumber()
-  @Min(0)
-  eqpEngineSound?: number;
+  @Min(-1)
+  eqpEngineSound?: number | null;
 
   @IsOptional()
   @IsNumber()
-  @Min(0)
-  eqpHornSound?: number;
+  @Min(-1)
+  eqpHornSound?: number | null;
 
   /** Number Plate Decoration (PDC-###; M16). */
   @IsOptional()
   @IsNumber()
-  @Min(0)
-  eqpPlateDecoration?: number;
+  @Min(-1)
+  eqpPlateDecoration?: number | null;
 
   @IsOptional()
   @ValidateNested()

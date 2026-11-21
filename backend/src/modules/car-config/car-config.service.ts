@@ -25,6 +25,11 @@ import { AssetDataService } from '../assetData/assetData.service';
 import { AssetType } from '../assetData/schemas/assetData.schema';
 import { ClientSession, Types } from 'mongoose';
 import { isOwnedPlateValid } from '../player-inventory/plate-asset.util';
+import {
+  bf9RowUpgrade,
+  normalizeSlotRequest,
+  toStoredSlot,
+} from './utils/slot-empty.util';
 
 const THEME_LOADOUT_KEYS = [
   'eqpDecals',
@@ -135,6 +140,7 @@ export class CarConfigService {
         skinAssetId,
         ...loadout,
         defaultConfig: { ...loadout, eqpDecals: [...loadout.eqpDecals] },
+        slotEmptyNull: true, // BF9: null = empty on this row
       } as CreateCarConfigDto,
       session,
     );
@@ -149,20 +155,23 @@ export class CarConfigService {
     ]);
   }
 
-  /** Fills missing per-car accessory slots with empty defaults. */
+  /**
+   * Fills missing per-car accessory slots with empty defaults: null (BF9:
+   * asset id 0 is a real item, so a kit's 0 is kept; a negative id is empty).
+   */
   private normalizeLoadout(
     loadout?: CarThemeLoadoutDto,
   ): Required<CarThemeLoadoutDto> {
     return {
       eqpDecals: loadout?.eqpDecals ?? [],
-      eqpRims: loadout?.eqpRims ?? 0,
-      eqpExhaustFx: loadout?.eqpExhaustFx ?? 0,
-      eqpUnderglow: loadout?.eqpUnderglow ?? 0,
+      eqpRims: toStoredSlot(loadout?.eqpRims),
+      eqpExhaustFx: toStoredSlot(loadout?.eqpExhaustFx),
+      eqpUnderglow: toStoredSlot(loadout?.eqpUnderglow),
       eqpPlateNumber: loadout?.eqpPlateNumber ?? null,
-      eqpDriftTail: loadout?.eqpDriftTail ?? 0,
-      eqpEngineSound: loadout?.eqpEngineSound ?? 0,
-      eqpHornSound: loadout?.eqpHornSound ?? 0,
-      eqpPlateDecoration: loadout?.eqpPlateDecoration ?? 0,
+      eqpDriftTail: toStoredSlot(loadout?.eqpDriftTail),
+      eqpEngineSound: toStoredSlot(loadout?.eqpEngineSound),
+      eqpHornSound: toStoredSlot(loadout?.eqpHornSound),
+      eqpPlateDecoration: toStoredSlot(loadout?.eqpPlateDecoration),
     };
   }
 
@@ -256,8 +265,8 @@ export class CarConfigService {
       );
       // Combo packs may include an underglow the player owns. A new theme
       // still starts unequipped, including the reset snapshot.
-      current.eqpUnderglow = 0;
-      defaultConfig.eqpUnderglow = 0;
+      current.eqpUnderglow = null;
+      defaultConfig.eqpUnderglow = null;
       const payload: CreateCarConfigDto = {
         ...createDto,
         ...current,
@@ -266,7 +275,11 @@ export class CarConfigService {
       };
 
       try {
-        const created = await this.carConfigRepo.create(payload);
+        // BF9: empty slots on this row are null (0 is asset 0)
+        const created = await this.carConfigRepo.create({
+          ...payload,
+          slotEmptyNull: true,
+        } as CreateCarConfigDto);
         await this.writeThroughConfig(created, createCarConfigDto.userId);
         return created;
       } catch (error) {
@@ -296,8 +309,9 @@ export class CarConfigService {
 
   /**
    * Every requested slot must hold an asset the player owns, and car-bound
-   * assets (car skins) must belong to the car being configured. `0` and `[]`
-   * clear a slot, so they skip validation.
+   * assets (car skins) must belong to the car being configured. `null` and
+   * `[]` clear a slot, so they skip validation; asset id 0 is a real item
+   * (plates since M16, every per-car slot since BF9) and is checked.
    */
   private async validateLoadout(
     inventory: MongoEntity<PlayerInventory>,
@@ -323,12 +337,7 @@ export class CarConfigService {
           : (field.multi
               ? (requested as number[])
               : [requested as number]
-            ).filter((assetId) =>
-              // a plate's asset id can be 0 (no plate is null)
-              field.type === AssetType.NUMBER_PLATE_NUMBER
-                ? assetId !== null && assetId >= 0
-                : assetId > 0,
-            );
+            ).filter((assetId) => typeof assetId === 'number' && assetId >= 0);
 
       if (assetIds.length < 1) continue;
 
@@ -409,6 +418,9 @@ export class CarConfigService {
         );
       }
 
+      // BF9: null / -1 empty a slot, and so does a 0 the player does not own
+      // (an older build); asset id 0 is a real item otherwise
+      normalizeSlotRequest(updateCarConfigDto, inventory);
       await this.validateLoadout(inventory, carAssetId, updateCarConfigDto);
 
       const carConfigs = await this.findByUserId(userId);
@@ -464,9 +476,14 @@ export class CarConfigService {
         return { status: true };
       }
 
+      // BF9: a row written before BF9 (0 = empty) is turned into the BF9 form
+      // (null = empty, marked) by the same write
       const updated = await this.carConfigRepo.updateById(
         String(updatedConfig._id),
-        loadout,
+        {
+          ...loadout,
+          ...bf9RowUpgrade(updatedConfig, loadout),
+        },
       );
 
       await this.writeThroughConfig(updated, userId);
