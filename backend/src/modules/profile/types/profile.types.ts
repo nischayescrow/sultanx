@@ -51,6 +51,12 @@ export type ProfileView = {
   live_status: number;
   /** Your relation to this Captain (Friend R10); null on your own profile. */
   relation: FriendRelation | null;
+  /**
+   * Recently renamed (Profile #19; M21): the ↺ next to the name for 7 days
+   * after a switch or rename; `previous` is shown on tap ("Previously: …").
+   * Null otherwise, and never for a name removed by moderation.
+   */
+  renamed: { previous: string; at: string } | null;
 };
 
 export type ProfileStatsView = {

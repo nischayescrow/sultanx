@@ -1,4 +1,10 @@
-import { forwardRef, Inject, Injectable, Logger } from '@nestjs/common';
+import {
+  forwardRef,
+  Inject,
+  Injectable,
+  Logger,
+  Optional,
+} from '@nestjs/common';
 import type { MongoEntity } from '@/types/common.type';
 import { WalletService } from '../wallet/wallet.service';
 import { LedgerAsset, WalletSource } from '../wallet/types/wallet.type';
@@ -10,6 +16,8 @@ import { GameDataSource } from '../gameData/schemas/gameData.schema';
 import { PlayerInventoryService } from '../player-inventory/player-inventory.service';
 import { FIELD_BY_TYPE } from '../player-inventory/inventory.fields';
 import { catalogItemByRef } from '../catalog/catalog.data';
+import { RenameCardStack } from '../rename-card/rename-card-stack.service';
+import { RenameCardSource } from '../rename-card/schemas/rename-card-credit.schema';
 import type { PlayerAsset } from '../player-inventory/schema/player-inventory.schema';
 import {
   RewardGrantRepository,
@@ -74,6 +82,9 @@ export type RewardGrantResult = {
   } | null;
 };
 
+/** Rename Card item ids (Categories #20, Utility `RNC`): the M21 stack, not an inventory asset. */
+const RENAME_CARD_PREFIX = 'RNC-';
+
 /**
  * Shared payout for the MF5 reward services (achievement tiers, rank
  * promotion RC, rank-up items, season trails, mission RC).
@@ -94,6 +105,7 @@ export class RewardGrantService {
     private readonly gameDataTrxn: GameDataTrxnService,
     @Inject(forwardRef(() => PlayerInventoryService))
     private readonly inventory: PlayerInventoryService,
+    @Optional() private readonly renameCards?: RenameCardStack,
   ) {}
 
   async grant(spec: RewardGrantSpec): Promise<RewardGrantResult> {
@@ -201,6 +213,23 @@ export class RewardGrantService {
   ): Promise<NonNullable<RewardGrantRow['item']>> {
     const { itemCode } = row.item!;
     const userId = String(row.userId);
+    if (itemCode.startsWith(RENAME_CARD_PREFIX) && this.renameCards) {
+      // M21 (Maulik §40): a Rename Card (Level 12, Battle Pass, prizes) goes
+      // on the RNC-001 stack with its audit row; the grant key makes a retry
+      // add nothing.
+      await this.renameCards.add({
+        userId,
+        qty: 1,
+        source: RenameCardSource.REWARD,
+        ref: `grant:${row.grantKey}`,
+      });
+      return {
+        itemCode,
+        status: RewardGrantItemStatus.GRANTED,
+        assetType: null,
+        assetId: null,
+      };
+    }
     let asset: MongoEntity<AssetData> | null =
       (await this.assetData.findActiveByItemCodes([itemCode]))[0] ??
       (fallback ? await fallback() : null);

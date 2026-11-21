@@ -83,6 +83,11 @@ import { BOT_SKILL_DEFAULTS, botSkillSchema } from './bot-skill.schema';
 import { MATCHMAKING_DEFAULTS, matchmakingSchema } from './matchmaking.schema';
 import { STORE_DEFAULTS, StoreConfig, storeSchema } from './store.schema';
 import {
+  EARNED_EDITIONS_DEFAULTS,
+  earnedEditionPriceChange,
+  earnedEditionsSchema,
+} from './earned-editions.schema';
+import {
   LIVE_EVENTS_DEFAULTS,
   liveEventPriceChange,
   liveEventsSchema,
@@ -420,6 +425,15 @@ export const CONFIG_REGISTRY = {
     approval: storePriceChange,
     description:
       'Store front: weekly drop calendar (Thursday 8 PM GST), Mirage + Curated pedestals per week, Surfacing slot counts and rest rule, Daily Deal depth (20–30 %) and overrides, Seasonal Sales (25–50 %, 3–5 days), monthly Re-Drops, Souk Catalog switch, Top picks per segment (Store Design, Surfacing Engine, Discount Engine; M17)',
+  }),
+  earned_editions: defineKey({
+    schema: earnedEditionsSchema,
+    defaults: EARNED_EDITIONS_DEFAULTS,
+    // Live ops lists the season's items (roster SX-093 is Ashish's); prices need LEAD approval.
+    editors: [UserRole.LIVE_OPS],
+    approval: earnedEditionPriceChange,
+    description:
+      'Earned Editions (STO-28): Drift Trail / Decal / Name Frame store items sold RC only at 5,000–10,000 RC, never RG, never discounted, with the Earned badge; empty by default (Store Catalog #4, Categories #25, Tycoon Economy; M21)',
   }),
   live_events: defineKey({
     schema: liveEventsSchema,

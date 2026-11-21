@@ -198,3 +198,18 @@ export class ContentQueryDto {
   @IsEnum(Language)
   lang?: Language;
 }
+
+/** M21 · ADM-18b Remove Username (Customer Support #9). */
+export class RemoveUsernameDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  note?: string;
+}
+
+/** M21 · ADM-21b Grant Rename Card: one key per click (a retry is one grant). */
+export class GrantRenameCardDto {
+  @IsString()
+  @Matches(/^[A-Za-z0-9:_.-]{8,100}$/)
+  idempotencyKey: string;
+}

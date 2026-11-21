@@ -140,7 +140,10 @@ export class PlayerReportRepository {
   /** Open → `status`; null when the case is not open any more. */
   async close(
     caseId: string,
-    status: ReportCaseStatus.DISMISSED | ReportCaseStatus.SUSPENDED,
+    status:
+      | ReportCaseStatus.DISMISSED
+      | ReportCaseStatus.SUSPENDED
+      | ReportCaseStatus.NAME_REMOVED,
     reviewerId: string,
     note: string | null,
     now: Date,

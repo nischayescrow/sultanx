@@ -16,6 +16,7 @@ import { ProfileController } from './profile.controller';
 import { ProfileService } from './profile.service';
 import { PlayerBlockModule } from '../player-block/player-block.module';
 import { FriendsModule } from '../friend-req/friends.module';
+import { RenameCardCreditsModule } from '../rename-card/rename-card-credits.module';
 
 /** Profile read model, Statistics and Match History (M09). */
 @Module({
@@ -35,6 +36,7 @@ import { FriendsModule } from '../friend-req/friends.module';
     forwardRef(() => MatchPlayerDataModule),
     forwardRef(() => RewardGrantModule),
     forwardRef(() => FriendsModule),
+    RenameCardCreditsModule,
   ],
   controllers: [ProfileController],
   providers: [ProfileService],

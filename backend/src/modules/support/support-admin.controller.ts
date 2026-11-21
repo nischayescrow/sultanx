@@ -17,11 +17,14 @@ import { AdminOnly, AdminRead } from '@/common/decorators/admin-only.decorator';
 import { UserRole } from '../user/schemas/user.schema';
 import { SupportService } from './support.service';
 import { SuspensionService } from './suspension.service';
+import { SupportRenameService } from './support-rename.service';
 import {
   AdminReplyDto,
   AdminTicketQueryDto,
   AppealDecisionDto,
   BanPlayerDto,
+  GrantRenameCardDto,
+  RemoveUsernameDto,
   SuspendCaseDto,
 } from './dto/support.dto';
 import { AttachmentKind } from './types/support.types';
@@ -35,6 +38,7 @@ export class SupportAdminController {
   constructor(
     private readonly support: SupportService,
     private readonly suspensions: SuspensionService,
+    private readonly renames: SupportRenameService,
   ) {}
 
   private uid(req: FastifyRequest): string {
@@ -108,6 +112,53 @@ export class SupportAdminController {
     @Body() body: AppealDecisionDto,
   ) {
     return this.support.decideAppeal(ticketNo, this.uid(req), body);
+  }
+
+  /** M21 ADM-21b: the ticket Captain's Rename Cards (the "Rename Cards" row). */
+  @AdminRead(UserRole.SUPPORT)
+  @Get('tickets/:ticketNo/rename-cards')
+  async ticketRenameCards(@Param('ticketNo') ticketNo: string) {
+    return {
+      data: {
+        ticket_no: ticketNo,
+        rename_cards: await this.renames.cardsOfTicket(ticketNo),
+      },
+    };
+  }
+
+  /** M21 ADM-21b Grant Rename Card (Customer Support #9: support's only grant). */
+  @AdminOnly(UserRole.SUPPORT)
+  @Post('tickets/:ticketNo/rename-card')
+  @HttpCode(HttpStatus.OK)
+  grantRenameCard(
+    @Req() req: FastifyRequest,
+    @Param('ticketNo') ticketNo: string,
+    @Body() body: GrantRenameCardDto,
+  ) {
+    return this.renames.grantFromTicket(
+      ticketNo,
+      this.uid(req),
+      body.idempotencyKey,
+    );
+  }
+
+  /**
+   * M21 ADM-18b Remove Username (Offensive Username/Profile): generated name,
+   * one free Rename Card, case closed as Name removed.
+   */
+  @AdminOnly(UserRole.SUPPORT)
+  @Post('report-cases/:caseId/remove-username')
+  @HttpCode(HttpStatus.OK)
+  removeUsername(
+    @Req() req: FastifyRequest,
+    @Param('caseId') caseId: string,
+    @Body() body: RemoveUsernameDto,
+  ) {
+    return this.renames.removeUsernameFromCase(
+      caseId,
+      this.uid(req),
+      body.note?.trim() || null,
+    );
   }
 
   /** ADM-18b Suspend: closes the report case and suspends the account. */

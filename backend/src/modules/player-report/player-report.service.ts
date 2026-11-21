@@ -186,6 +186,32 @@ export class PlayerReportService {
     return { reportedId: String(done.reportedId), reason: done.reason };
   }
 
+  /**
+   * M21 ADM-18b Remove Username, case side: Open → Name removed. The rename
+   * and the free card live in the support module (`SupportRenameService`).
+   */
+  async closeAsNameRemoved(
+    caseId: string,
+    reviewerId: string,
+    note: string | null,
+  ): Promise<void> {
+    const done = await this.repo.close(
+      caseId,
+      ReportCaseStatus.NAME_REMOVED,
+      reviewerId,
+      note,
+      this.clock.now(),
+    );
+    if (!done) {
+      const exists = await this.repo.findCase(caseId);
+      if (!exists) throw this.caseNotFound();
+      throw new BadRequestException({
+        code: CASE_NOT_OPEN,
+        message: 'This case is already closed.',
+      });
+    }
+  }
+
   /** Reported account + reason + report count of an open case (ADM-18b). */
   async openCase(
     caseId: string,

@@ -241,6 +241,14 @@ export class PlayerInventory {
   @Prop({ type: VipRevert, required: false, default: undefined })
   vipRevert?: VipRevert;
 
+  /**
+   * Rename Cards held: the RNC-001 consumable stack, the only count (Categories
+   * #20 "Consumable, held in inventory"; Maulik §38/§40, M21). Written only by
+   * `RenameCardStack` (+ its audit row); no default, so a missing field is 0.
+   */
+  @Prop({ type: Number, required: false, min: 0, default: undefined })
+  renameCards?: number;
+
   createdAt: Date;
   updatedAt: Date;
 }

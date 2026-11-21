@@ -105,6 +105,8 @@ import {
   plateCountryFromRegion,
 } from './plate-country';
 import { LevelRewardService } from '../reward-grant/level-reward.service';
+import { RenameCardStack } from '../rename-card/rename-card-stack.service';
+import { RenameCardSource } from '../rename-card/schemas/rename-card-credit.schema';
 import {
   DEFAULT_PLATE_ASSET_ID,
   PLATE_COUNTRIES,
@@ -1656,6 +1658,7 @@ export class PlayerInventoryService implements OnModuleInit {
             JobName.CREATE_DEFAULT_ASSET_TRXNS,
             { userId },
           );
+          await this.grantStarterRenameCard(userId);
 
           return existing as unknown as PlayerInventoryDocument;
         }
@@ -1665,6 +1668,7 @@ export class PlayerInventoryService implements OnModuleInit {
       await this.writeThroughCanonicalInventory(createdInventory);
       // L1 level reward (now a Decal): granted once with the starter loadout.
       await this.grantStartLevelReward(userId);
+      await this.grantStarterRenameCard(userId);
 
       return createdInventory;
     } catch (error) {
@@ -1718,6 +1722,28 @@ export class PlayerInventoryService implements OnModuleInit {
     } catch (error) {
       this.logger.error(
         `L1 reward grant failed userId=${userId}: ${String(error)}`,
+      );
+    }
+  }
+
+  /**
+   * The starter Rename Card (Authentication #17 "every account starts with one
+   * free Rename Card"; M21, Maulik §40): a stack of 1 with its audit row
+   * (`starter:<userId>`, so a second call adds nothing). Never blocks sign-up.
+   */
+  async grantStarterRenameCard(userId: string): Promise<void> {
+    try {
+      // Looked up at run time, like the level rewards above.
+      const stack = this.moduleRef.get(RenameCardStack, { strict: false });
+      await stack.add({
+        userId,
+        qty: 1,
+        source: RenameCardSource.STARTER,
+        ref: `starter:${userId}`,
+      });
+    } catch (error) {
+      this.logger.error(
+        `starter Rename Card failed userId=${userId}: ${String(error)}`,
       );
     }
   }

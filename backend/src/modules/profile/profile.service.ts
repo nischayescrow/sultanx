@@ -7,6 +7,7 @@ import {
   NotFoundException,
   forwardRef,
 } from '@nestjs/common';
+import { Types } from 'mongoose';
 import { AssetDataService } from '../assetData/assetData.service';
 import { AssetType } from '../assetData/schemas/assetData.schema';
 import { ClockService } from '../clock/clock.service';
@@ -20,7 +21,6 @@ import { MatchPlayerDataService } from '../match-player-data/match-player-data.s
 import type { ProfileMatchRow } from '../match-player-data/types/match-player-data.types';
 import { PlayerInventoryService } from '../player-inventory/player-inventory.service';
 import { PlayerRankStateService } from '../player-rank-state/player-rank-state.service';
-import { RewardGrantService } from '../reward-grant/reward-grant.service';
 import { levelProgress } from '../playerlevel/level-curve';
 import { UserAccStatus } from '../user/schemas/user.schema';
 import { UserService } from '../user/user.service';
@@ -40,17 +40,13 @@ import {
   ProfileView,
 } from './types/profile.types';
 import { PlayerBlockService } from '../player-block/player-block.service';
+import { RenameCardStack } from '../rename-card/rename-card-stack.service';
 
 /** SOC-04: unknown, malformed, suspended or deleted ids all read 'Profile unavailable'. */
 export const PROFILE_UNAVAILABLE = 'PROFILE_UNAVAILABLE';
 
 /** The deprecated legacy history route stays owner-only; others read `/profile/:playerId/history`. */
 export const HISTORY_OWNER_ONLY = 'HISTORY_OWNER_ONLY';
-
-/** Rename Card item ids (Categories #20, Utility `RNC`). */
-export const RENAME_CARD_PREFIX = 'RNC-';
-/** Every account starts with one free Rename Card (Authentication #17). */
-export const FREE_RENAME_CARDS = 1;
 
 /** Username length (Garage #10 / INV-07 live checks: 3–16 characters; M16). */
 export const USERNAME_MIN = 3;
@@ -125,11 +121,10 @@ export class ProfileService {
     private readonly gameSettings: GameSettingService,
     private readonly config: RemoteConfigService,
     private readonly clock: ClockService,
-    @Inject(forwardRef(() => RewardGrantService))
-    private readonly grants: RewardGrantService,
     private readonly blocks: PlayerBlockService,
     @Inject(forwardRef(() => FriendsService))
     private readonly friends: FriendsService,
+    private readonly renameCardStack: RenameCardStack,
   ) {}
 
   /** Mongo id of an active, visible Captain with this 10-digit Player ID, else SOC-04. */
@@ -162,7 +157,7 @@ export class ProfileService {
     if (!user?.playerId) throw this.unavailable();
 
     const titleId = inv?.eqpTitle ?? null;
-    const [titles, crew, rankView, fortune, renameCards, relation] =
+    const [titles, crew, rankView, fortune, renameCards, relation, renamed] =
       await Promise.all([
         titleId != null
           ? this.assets.fetchAssets(
@@ -178,6 +173,8 @@ export class ProfileService {
         isSelf
           ? Promise.resolve(null)
           : this.friends.relationTo(viewerId, userId),
+        // Profile #19 ↺ (M21)
+        this.users.recentRenames([userId], this.clock.now()),
       ]);
 
     const titleName = titles ? [...titles.values()][0]?.assetName : undefined;
@@ -233,21 +230,19 @@ export class ProfileService {
         },
         live_status: user.liveStatus,
         relation,
+        renamed: renamed.get(userId) ?? null,
       },
     };
   }
 
   /**
-   * Rename Cards held (SOC-02a Aa badge): the free card + every Rename Card
-   * granted (Player Level 12, prizes, support) − renames made. Read from the
-   * grant and name-history records until the M21 inventory item holds them.
+   * Rename Cards held (SOC-02a Aa badge, INV-07, STO-27): the RNC-001 stack on
+   * the player inventory, the one count (Maulik §38/§40, M21). The starter
+   * card, Level 12 / Battle Pass / prize grants, STO-27 packs, Support and
+   * the moderation card add to it; each rename takes one.
    */
   async renameCards(userId: string): Promise<number> {
-    const [granted, used] = await Promise.all([
-      this.grants.countItems(userId, RENAME_CARD_PREFIX),
-      this.users.countRenames(userId),
-    ]);
-    return Math.max(0, FREE_RENAME_CARDS + granted - used);
+    return this.renameCardStack.count(userId);
   }
 
   /**
@@ -280,13 +275,24 @@ export class ProfileService {
         message: 'This username is taken. Try another one.',
       });
     }
-    if ((await this.renameCards(userId)) < 1) {
+    // The card goes first (atomic: two renames on one card → one wins); a
+    // failed name write gives it back.
+    const ref = `rename:${userId}:${new Types.ObjectId().toHexString()}`;
+    if (!(await this.renameCardStack.spend(userId, ref))) {
       throw new ConflictException({
         code: NO_RENAME_CARD,
         message: 'You have no Rename Cards left.',
       });
     }
-    const res = await this.users.renameUser(userId, user.firstName, name);
+    let res: Awaited<ReturnType<UserService['renameUser']>>;
+    try {
+      res = await this.nameWrite(() =>
+        this.users.renameUser(userId, user.firstName, name),
+      );
+    } catch (error) {
+      await this.renameCardStack.undo(ref);
+      throw error;
+    }
     const renameCards = await this.renameCards(userId);
     return { ...res, data: { ...res.data, rename_cards: renameCards } };
   }
@@ -331,6 +337,8 @@ export class ProfileService {
     const seen = new Set([active.toLowerCase()]);
     const saved: string[] = [];
     for (const row of rows) {
+      // A name removed by moderation (M21, ADM-18b) never returns to My names.
+      if (row.kind === 'removed') continue;
       const key = (row.name ?? '').toLowerCase();
       if (!key || seen.has(key)) continue;
       seen.add(key);
@@ -386,9 +394,29 @@ export class ProfileService {
         message: 'This username is taken. Try another one.',
       });
     }
-    const res = await this.users.switchUsername(userId, data.active, pick);
+    const res = await this.nameWrite(() =>
+      this.users.switchUsername(userId, data.active, pick),
+    );
     const names = await this.myNames(userId);
     return { ...res, data: { ...res.data, my_names: names.data } };
+  }
+
+  /**
+   * M21: the unique Username index settles two Captains taking one name at
+   * the same moment; the loser gets the normal "taken" answer.
+   */
+  private async nameWrite<T>(write: () => Promise<T>): Promise<T> {
+    try {
+      return await write();
+    } catch (error) {
+      if ((error as { code?: number } | null)?.code === 11000) {
+        throw new ConflictException({
+          code: USERNAME_TAKEN,
+          message: 'This username is taken. Try another one.',
+        });
+      }
+      throw error;
+    }
   }
 
   /** `GET /profile/:playerId/stats`: public, read-only, ranked (matchmaking) matches only. */

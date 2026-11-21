@@ -13,6 +13,11 @@ export type FriendCard = {
   level: number;
   rank: { rank_id: number; name: string; sub_tier: number };
   crew_tag: string | null;
+  /**
+   * Friend #36 / Profile #19 (M21): the name left in the last 7 days, for the
+   * "<old> is now <new>" line and the ↺; null otherwise (no push).
+   */
+  renamed: { previous: string; at: string } | null;
 };
 
 /** What the Add friend button shows for this player (R10, SOC-09f/h). */

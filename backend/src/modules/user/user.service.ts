@@ -87,6 +87,9 @@ import { availabilityOf, MODE_UNAVAILABLE } from '../config/mode-gate.service';
 import { pickText } from '../config/keys/localized-text';
 import { GameModeCode } from '../gamemode/types/game-mode-code';
 
+/** Recently renamed ↺ / "<old> is now <new>" window (Profile #19, Friend #36). */
+export const RECENT_RENAME_MS = 7 * 24 * 60 * 60 * 1000;
+
 /** Named purge steps for resume-on-retry account deletion. */
 export const USER_PURGE_STEPS = [
   'achievement-progress',
@@ -124,6 +127,7 @@ export const USER_PURGE_STEPS = [
   'reward-grant',
   'store',
   'plates',
+  'rename-cards',
   'user-auth-provider',
   'leaderboard-unhide',
   'user',
@@ -900,8 +904,41 @@ export class UserService {
    * that uses the card), then the new one is set. Returns the client payload.
    */
   async renameUser(id: string, oldName: string | null, newName: string) {
-    await this.nameHistoryRepo.record(id, oldName ?? '', new Date());
-    return this.updateUserProfile(id, { firstName: newName }, true);
+    return this.changeName(id, oldName, newName);
+  }
+
+  /**
+   * M21 · Remove Username (Customer Support #9, ADM-18b): the offensive name
+   * is kept as `removed` (no card used, never back in My names, blocked for
+   * everyone) and the given new name is set.
+   */
+  async removeUsername(id: string, oldName: string | null, newName: string) {
+    return this.changeName(id, oldName, newName, 'removed');
+  }
+
+  /**
+   * Writes the name history row, then the new name. When the name write fails
+   * (e.g. the unique Username index, M21) the history row is taken back, so
+   * no card is used for a rename that didn't happen.
+   */
+  private async changeName(
+    id: string,
+    oldName: string | null,
+    newName: string,
+    kind?: 'switch' | 'removed',
+  ) {
+    const rowId = await this.nameHistoryRepo.record(
+      id,
+      oldName ?? '',
+      new Date(),
+      kind,
+    );
+    try {
+      return await this.updateUserProfile(id, { firstName: newName }, true);
+    } catch (error) {
+      await this.nameHistoryRepo.remove(rowId).catch(() => undefined);
+      throw error;
+    }
   }
 
   /** Renames this player made (old Usernames kept in the name history). */
@@ -915,13 +952,29 @@ export class UserService {
    * name becomes active.
    */
   async switchUsername(id: string, oldName: string | null, newName: string) {
-    await this.nameHistoryRepo.record(id, oldName ?? '', new Date(), 'switch');
-    return this.updateUserProfile(id, { firstName: newName }, true);
+    return this.changeName(id, oldName, newName, 'switch');
   }
 
   /** Name history rows, newest first (My names; M16 INV-07). */
   async nameHistory(userId: string) {
     return this.nameHistoryRepo.recent(userId);
+  }
+
+  /**
+   * Recently renamed (Profile #19, Friend #36; M21): per player, the name
+   * left in the last 7 days and when; players with no change are left out.
+   */
+  async recentRenames(
+    userIds: string[],
+    now: Date,
+  ): Promise<Map<string, { previous: string; at: string }>> {
+    const since = new Date(now.getTime() - RECENT_RENAME_MS);
+    const rows = await this.nameHistoryRepo.latestChanges(userIds, since);
+    const out = new Map<string, { previous: string; at: string }>();
+    for (const [id, r] of rows) {
+      out.set(id, { previous: r.name, at: r.changedAt.toISOString() });
+    }
+    return out;
   }
 
   /** Last free My names switch, or null (Auth #23 cooldown). */
@@ -1740,6 +1793,8 @@ export class UserService {
       hook('store'),
       // M20: owned plates retired (registry owner link cleared; never resold).
       hook('plates'),
+      // M21: Rename Card credits (packs, support, moderation).
+      hook('rename-cards'),
     ];
 
     const remainingChildren = childSteps.filter((s) => !done.has(s.id));

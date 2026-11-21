@@ -8,6 +8,8 @@ import { NotifModule } from '../notif/notif.module';
 import { PlayerReportModule } from '../player-report/player-report.module';
 import { RedisModule } from '../redis/redis.module';
 import { UserModule } from '../user/user.module';
+import { ProfileModule } from '../profile/profile.module';
+import { RenameCardCreditsModule } from '../rename-card/rename-card-credits.module';
 import {
   SupportTicket,
   SupportTicketSchema,
@@ -25,6 +27,7 @@ import { SupportRepository } from './repositories/support.repository';
 import { SuspensionRepository } from './repositories/suspension.repository';
 import { SupportService } from './support.service';
 import { SuspensionService } from './suspension.service';
+import { SupportRenameService } from './support-rename.service';
 import { SupportContentService } from './support-content.service';
 import { SuspensionExpiryService } from './jobs/suspension-expiry.service';
 import { SupportController } from './support.controller';
@@ -43,6 +46,8 @@ import { SupportAdminController } from './support-admin.controller';
     forwardRef(() => UserModule),
     forwardRef(() => PlayerReportModule),
     forwardRef(() => NotifModule),
+    forwardRef(() => ProfileModule),
+    RenameCardCreditsModule,
     DeleteAccReqModule,
     RedisModule,
     RemoteConfigModule,
@@ -54,6 +59,7 @@ import { SupportAdminController } from './support-admin.controller';
     SuspensionRepository,
     SupportService,
     SuspensionService,
+    SupportRenameService,
     SupportContentService,
     SuspensionExpiryService,
   ],

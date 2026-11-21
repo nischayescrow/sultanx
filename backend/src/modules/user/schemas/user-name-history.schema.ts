@@ -2,6 +2,13 @@ import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument, SchemaTypes, Types } from 'mongoose';
 
 /**
+ * How a player left a name: `card` (a Rename Card; also every pre-M16 row),
+ * `switch` (a free My names switch, Auth #23) or `removed` (removed by
+ * moderation, Customer Support #9; M21).
+ */
+export type UserNameHistoryKind = 'card' | 'switch' | 'removed';
+
+/**
  * Every previous Username of a player (Authentication AU-R18): kept forever,
  * never issued to another player. Checked on sign-up and rename.
  */
@@ -21,11 +28,12 @@ export class UserNameHistory {
   changedAt: Date;
 
   /**
-   * How the player left this name: `card` (a Rename Card, uses the card;
-   * also every pre-M16 row) or `switch` (a free My names switch, Auth #23).
+   * How the player left this name (`UserNameHistoryKind`). Only `card` rows
+   * (and rows without a kind) use a Rename Card. A `removed` name never
+   * returns to My names and stays blocked for its owner too (M21).
    */
   @Prop({ type: String, required: false, default: undefined })
-  kind?: 'card' | 'switch';
+  kind?: UserNameHistoryKind;
 }
 
 export type UserNameHistoryDocument = HydratedDocument<UserNameHistory>;

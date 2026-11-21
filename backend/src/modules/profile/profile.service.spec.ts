@@ -10,6 +10,7 @@ describe('ProfileService (M09 read model)', () => {
     findStatusByPlayerId: jest.fn(),
     findLeanById: jest.fn(),
     countRenames: jest.fn(),
+    recentRenames: jest.fn(),
     isUsernameTakenBy: jest.fn(),
     renameUser: jest.fn(),
   };
@@ -23,8 +24,12 @@ describe('ProfileService (M09 read model)', () => {
   const gameModes = { findByIdentity: jest.fn() };
   const gameSettings = { getUserLang: jest.fn() };
   const config = { getActive: jest.fn() };
-  const clock = { seasonBounds: jest.fn(), seasonIndex: jest.fn() };
-  const grants = { countItems: jest.fn() };
+  const clock = {
+    seasonBounds: jest.fn(),
+    seasonIndex: jest.fn(),
+    now: jest.fn(),
+  };
+  const stack = { count: jest.fn(), spend: jest.fn(), undo: jest.fn() };
   const blocks = { isBlockedBy: jest.fn() };
   const friends = { relationTo: jest.fn() };
 
@@ -45,10 +50,12 @@ describe('ProfileService (M09 read model)', () => {
       gameSettings as never,
       config as never,
       clock as never,
-      grants as never,
       blocks as never,
       friends as never,
+      stack as never,
     );
+    stack.count.mockResolvedValue(1);
+    stack.spend.mockResolvedValue(true);
     blocks.isBlockedBy.mockResolvedValue(false);
     users.findStatusByPlayerId.mockImplementation((pid: string) =>
       Promise.resolve(
@@ -99,8 +106,8 @@ describe('ProfileService (M09 read model)', () => {
     wallet.getFortune.mockResolvedValue(18420);
     gameSettings.getUserLang.mockResolvedValue('en');
     gameModes.findByIdentity.mockResolvedValue({ _id: 'mode1' });
-    grants.countItems.mockResolvedValue(0);
-    users.countRenames.mockResolvedValue(0);
+    users.recentRenames.mockResolvedValue(new Map());
+    clock.now.mockReturnValue(new Date('2026-11-21T12:00:00Z'));
   });
 
   describe('SOC-04 Profile unavailable', () => {
@@ -152,23 +159,34 @@ describe('ProfileService (M09 read model)', () => {
       balances: { rc: 2450, rg: 160 },
       rename_cards: 1,
       car: { car_id: 5, skin_id: 9 },
+      renamed: null,
     });
   });
 
-  it('Rename Cards: the free card + RNC grants − renames made, never below 0', async () => {
-    grants.countItems.mockResolvedValue(1); // Player Level 12
-    users.countRenames.mockResolvedValue(1);
-    expect(
-      (await service.getProfile(SELF, '4829105736')).data.rename_cards,
-    ).toBe(1);
-    expect(grants.countItems).toHaveBeenCalledWith(SELF, 'RNC-');
-    expect(users.countRenames).toHaveBeenCalledWith(SELF);
+  it('M21 Profile #19: the ↺ with the previous name for 7 days after a change', async () => {
+    users.recentRenames.mockResolvedValue(
+      new Map([
+        [OTHER, { previous: 'OldName7', at: '2026-11-19T08:00:00.000Z' }],
+      ]),
+    );
+    const { data } = await service.getProfile(SELF, '3170582941');
+    expect(users.recentRenames).toHaveBeenCalledWith(
+      [OTHER],
+      new Date('2026-11-21T12:00:00Z'),
+    );
+    expect(data.renamed).toEqual({
+      previous: 'OldName7',
+      at: '2026-11-19T08:00:00.000Z',
+    });
+  });
 
-    grants.countItems.mockResolvedValue(0);
-    users.countRenames.mockResolvedValue(3);
+  it('M21 (Maulik §40): Rename Cards held = the RNC-001 stack, the one count', async () => {
+    stack.count.mockResolvedValue(4);
     expect(
       (await service.getProfile(SELF, '4829105736')).data.rename_cards,
-    ).toBe(0);
+    ).toBe(4);
+    expect(stack.count).toHaveBeenCalledWith(SELF);
+    expect(await service.renameCards(SELF)).toBe(4);
   });
 
   describe('STO-27 rename (Authentication #17-18)', () => {
@@ -219,9 +237,19 @@ describe('ProfileService (M09 read model)', () => {
       users.isUsernameTakenBy.mockResolvedValue(true);
       expect(await fail('Zain_Khalil')).toBe('USERNAME_TAKEN');
       users.isUsernameTakenBy.mockResolvedValue(false);
-      users.countRenames.mockResolvedValue(1); // the free card is used
+      expect(stack.spend).not.toHaveBeenCalled();
+      stack.spend.mockResolvedValue(false); // no card on the stack
       expect(await fail('Falcon7')).toBe('NO_RENAME_CARD');
       expect(users.renameUser).not.toHaveBeenCalled();
+      expect(stack.undo).not.toHaveBeenCalled();
+    });
+
+    it('a name write that fails gives the card back (taken in between)', async () => {
+      users.renameUser.mockRejectedValue({ code: 11000 });
+      expect(await fail('Falcon7')).toBe('USERNAME_TAKEN');
+      const ref = stack.spend.mock.calls[0][1] as string;
+      expect(ref).toMatch(new RegExp(`^rename:${SELF}:[0-9a-f]{24}$`));
+      expect(stack.undo).toHaveBeenCalledWith(ref);
     });
 
     it('a generated Guest# name sent back is unchanged, not invalid', async () => {
@@ -231,9 +259,12 @@ describe('ProfileService (M09 read model)', () => {
     });
 
     it('a rename uses one card and returns the client payload with the cards left', async () => {
-      users.countRenames.mockResolvedValueOnce(0).mockResolvedValueOnce(1);
+      stack.count.mockResolvedValue(0); // after the card is used
       const res = await service.rename(SELF, 'Falcon7');
       expect(users.isUsernameTakenBy).toHaveBeenCalledWith('Falcon7', SELF);
+      expect(stack.spend).toHaveBeenCalledTimes(1);
+      expect(stack.spend.mock.calls[0][0]).toBe(SELF);
+      expect(stack.undo).not.toHaveBeenCalled();
       expect(res.data).toMatchObject({
         first_name: 'Falcon7',
         rename_cards: 0,
@@ -265,9 +296,10 @@ describe('ProfileService (M09 read model)', () => {
     });
 
     it('reads only: no card check, nothing written', async () => {
-      users.countRenames.mockResolvedValue(1); // no card left: still checkable
+      stack.count.mockResolvedValue(0); // no card left: still checkable
       expect((await check('Falcon7')).available).toBe(true);
       expect(users.renameUser).not.toHaveBeenCalled();
+      expect(stack.spend).not.toHaveBeenCalled();
     });
   });
 
@@ -277,7 +309,7 @@ describe('ProfileService (M09 read model)', () => {
     expect(data.fortune).toBe(18420);
     expect(data.balances).toBeNull();
     expect(data.rename_cards).toBeNull();
-    expect(grants.countItems).not.toHaveBeenCalled();
+    expect(stack.count).not.toHaveBeenCalled();
   });
 
   it.each(['none', 'pending_out', 'pending_in', 'friends'])(
