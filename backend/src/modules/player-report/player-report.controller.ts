@@ -19,8 +19,8 @@ type Payload = Record<string, unknown>;
  * ADM-18 Reports (M10): the moderation queue lives in DriftGame
  * (`/reports/admin`), so every route forwards with the staff member's own
  * token. DriftGame allows Support and Admin and writes the audit row.
- * Decisions: Dismiss, and Suspend (M13: DriftGame's `/support/admin`
- * route); Remove Username comes with M21 (user, 2026-10-26).
+ * Decisions: Dismiss, Suspend (M13) and Remove Username (M21), the last two
+ * on DriftGame's `/support/admin` routes.
  */
 @RequirePermission('players')
 @Controller('admin/reports')
@@ -82,6 +82,25 @@ export class PlayerReportController {
           : {}),
         ...(typeof body?.note === 'string' ? { note: body.note } : {}),
       },
+    );
+  }
+
+  /**
+   * M21 ADM-18b Remove Username (Offensive Username/Profile cases only): the
+   * game gives the Captain a generated name and one free Rename Card, and
+   * closes the case as `name_removed` (Customer Support #9).
+   */
+  @Post(':caseId/remove-username')
+  @HttpCode(HttpStatus.OK)
+  removeUsername(
+    @Req() req: Request,
+    @Param('caseId') caseId: string,
+    @Body() body: Payload,
+  ) {
+    return this.game.post(
+      `/support/admin/report-cases/${encodeURIComponent(caseId)}/remove-username`,
+      req.headers.authorization,
+      typeof body?.note === 'string' ? { note: body.note } : {},
     );
   }
 }

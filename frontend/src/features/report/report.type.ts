@@ -1,7 +1,15 @@
 /** ADM-18 Reports (M10): shapes of DriftGame's `/reports/admin` API. */
 export type ReportReason = "harassment" | "offensive_profile" | "cheating";
-/** `suspended`: closed by ADM-18b Suspend (M13). */
-export type ReportCaseStatus = "open" | "dismissed" | "suspended";
+/** `suspended`: closed by ADM-18b Suspend (M13); `name_removed`: closed by Remove Username (M21). */
+export type ReportCaseStatus = "open" | "dismissed" | "suspended" | "name_removed";
+
+/** Case state labels (queue chip, Status filter, closed banner). */
+export const CASE_STATUS_LABELS: Record<ReportCaseStatus, string> = {
+  open: "open",
+  dismissed: "dismissed",
+  suspended: "suspended",
+  name_removed: "name removed",
+};
 
 export type ReportPlayerRef = { player_id: string | null; username: string | null };
 

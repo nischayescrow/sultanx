@@ -86,6 +86,34 @@ export class SupportController {
     );
   }
 
+  /** M21 ADM-21b "Rename Cards": the cards the ticket's Captain holds. */
+  @Get('tickets/:ticketNo/rename-cards')
+  renameCards(@Req() req: Request, @Param('ticketNo') ticketNo: string) {
+    return this.game.get(
+      `/support/admin/tickets/${encodeURIComponent(ticketNo)}/rename-cards`,
+      req.headers.authorization,
+    );
+  }
+
+  /**
+   * M21 ADM-21b Grant Rename Card `{ idempotencyKey }`: one card per click,
+   * a retry with the same key grants nothing more (Customer Support #9:
+   * support's only grant).
+   */
+  @Post('tickets/:ticketNo/rename-card')
+  @HttpCode(HttpStatus.OK)
+  grantRenameCard(
+    @Req() req: Request,
+    @Param('ticketNo') ticketNo: string,
+    @Body() body: Payload,
+  ) {
+    return this.game.post(
+      `/support/admin/tickets/${encodeURIComponent(ticketNo)}/rename-card`,
+      req.headers.authorization,
+      { idempotencyKey: body?.idempotencyKey },
+    );
+  }
+
   /** ADM-20 appeal queue: `status`, `page`, `limit`. */
   @Get('appeals')
   appeals(@Req() req: Request, @Query() query: Payload) {

@@ -11,6 +11,7 @@ import toast from "react-hot-toast";
 import { PaginationOption } from "../components/common/Constants";
 import MyDialog from "../components/ui/MyDialog";
 import { httpStatus } from "../features/game-config/datetime";
+import { ConfirmDialog } from "../features/notif/components/NotifUi";
 import {
   apiError,
   formatPushDate,
@@ -19,7 +20,9 @@ import { ageOf } from "../features/report/report.type";
 import {
   fetchTicket,
   fetchTicketAttachment,
+  fetchTicketRenameCards,
   fetchTickets,
+  grantTicketRenameCard,
   replyToTicket,
 } from "../features/support/services/support.service";
 import {
@@ -218,6 +221,39 @@ const Ticket = ({ ticketNo, onBack }: { ticketNo: string; onBack: () => void }) 
   const [status, setStatus] = useState<"in_review" | "resolved">("in_review");
   const [saving, setSaving] = useState(false);
   const [reload, setReload] = useState(0);
+  // M21 ADM-21b Compensation: the Captain's Rename Cards, and one grant key per click.
+  const [cards, setCards] = useState<number | null>(null);
+  const [grantKey, setGrantKey] = useState<string | null>(null);
+  const [granting, setGranting] = useState(false);
+
+  useEffect(() => {
+    let live = true;
+    fetchTicketRenameCards(ticketNo)
+      .then((res) => live && setCards(res.data.data.rename_cards))
+      .catch(() => live && setCards(null));
+    return () => {
+      live = false;
+    };
+  }, [ticketNo]);
+
+  /** The key stays the same while this click's dialog is open, so a retry after an error grants once. */
+  const startGrant = () =>
+    setGrantKey(`adm21b:${Date.now().toString(36)}:${Math.random().toString(36).slice(2, 10)}`);
+
+  const grant = async () => {
+    if (!grantKey) return;
+    setGranting(true);
+    try {
+      const res = await grantTicketRenameCard(ticketNo, grantKey);
+      setCards(res.data.data.rename_cards);
+      toast.success(res.data.data.granted ? "Rename Card granted" : "Already granted for this click");
+      setGrantKey(null);
+    } catch (error) {
+      toast.error(apiError(error));
+    } finally {
+      setGranting(false);
+    }
+  };
 
   useEffect(() => {
     let live = true;
@@ -405,8 +441,11 @@ const Ticket = ({ ticketNo, onBack }: { ticketNo: string; onBack: () => void }) 
           </Paper>
           <Paper className="p-4 flex flex-col gap-2">
             <span className="font-semibold">Compensation</span>
-            <Kv label="Rename Cards">—</Kv>
-            <Button variant="outlined" disabled sx={{ alignSelf: "flex-start" }}>Grant Rename Card (With M21)</Button>
+            <Kv label="Rename Cards">{cards ?? "—"}</Kv>
+            <Button variant="outlined" sx={{ alignSelf: "flex-start" }}
+              disabled={!ticket.player.player_id || granting} onClick={startGrant}>
+              Grant Rename Card
+            </Button>
           </Paper>
           {ticket.player.player_id && (
             <Link className="text-sm text-blue-700 hover:underline"
@@ -416,6 +455,11 @@ const Ticket = ({ ticketNo, onBack }: { ticketNo: string; onBack: () => void }) 
           )}
         </div>
       </div>
+      <ConfirmDialog open={grantKey !== null} busy={granting} confirmLabel="Grant"
+        title={`Grant Rename Card · ${ticket.ticket_no}`}
+        onClose={() => setGrantKey(null)} onConfirm={() => void grant()}>
+        {playerName(ticket.player)} gets one Rename Card. Rename Cards are support's only grant (no RC or RG).
+      </ConfirmDialog>
       <MyDialog open={log !== null} onClose={() => setLog(null)} headerText={`${ticket.ticket_no} · client log`}>
         <div className="w-[min(900px,92vw)] p-6">
           <pre className="text-xs bg-slate-50 border border-slate-200 rounded-md p-3 overflow-auto max-h-[70vh] whitespace-pre-wrap">

@@ -19,10 +19,12 @@ import {
   dismissReportCase,
   fetchReportCase,
   fetchReportCases,
+  removeUsernameFromCase,
   suspendReportCase,
 } from "../features/report/services/report.service";
 import {
   ageOf,
+  CASE_STATUS_LABELS,
   caseLabel,
   REASON_LABELS,
   SURFACE_LABELS,
@@ -38,7 +40,7 @@ const REASON_FILTERS: { value: "" | ReportReason; label: string }[] = [
   { value: "cheating", label: REASON_LABELS.cheating },
 ];
 
-const STATUS_FILTERS = ["", "open", "dismissed", "suspended"];
+const STATUS_FILTERS = ["", "open", "dismissed", "suspended", "name_removed"];
 
 const playerName = (p: { username: string | null; player_id: string | null }) =>
   p.username ?? p.player_id ?? "Deleted account";
@@ -63,9 +65,10 @@ const queueOf = (params: URLSearchParams) => {
  * Moderation): the three fixed reasons from profiles, chat and Crews, human
  * review only, no auto-ban (Friend System R26–R29). The case opens on the
  * same page (`?case=<id>`); the queue's filters and page stay in the URL too,
- * so going back returns to the same view. Decisions: Dismiss and Suspend
- * (M13: the account is blocked, APP-12 at launch, one appeal); Remove
- * Username waits for M21 (user, 2026-10-26).
+ * so going back returns to the same view. Decisions: Dismiss, Suspend
+ * (M13: the account is blocked, APP-12 at launch, one appeal) and Remove
+ * Username (M21, Offensive Username/Profile only: a generated name and one
+ * free Rename Card, Customer Support #9).
  */
 const Reports = () => {
   const [params, setParams] = useSearchParams();
@@ -143,7 +146,8 @@ const ReportQueue = ({ params, setParams, onOpen }: {
     {
       field: "status", headerName: "Status", width: 120,
       renderCell: (p) => (
-        <Chip size="small" label={p.row.status} color={p.row.status === "open" ? "warning" : "default"} />
+        <Chip size="small" label={CASE_STATUS_LABELS[p.row.status] ?? p.row.status}
+          color={p.row.status === "open" ? "warning" : "default"} />
       ),
     },
   ];
@@ -172,6 +176,7 @@ const ReportQueue = ({ params, setParams, onOpen }: {
           <MenuItem value="open">open</MenuItem>
           <MenuItem value="dismissed">dismissed</MenuItem>
           <MenuItem value="suspended">suspended</MenuItem>
+          <MenuItem value="name_removed">{CASE_STATUS_LABELS.name_removed}</MenuItem>
         </TextField>
       </div>
       <Paper sx={{ height: 560 }}>
@@ -197,8 +202,8 @@ const OUTCOMES: { key: Outcome; title: string; sub: string; ready: boolean }[] =
   {
     key: "rename",
     title: "Remove Username or Crew name",
-    sub: "For Offensive Username/Profile. The player gets one free Rename Card. (With M21)",
-    ready: false,
+    sub: "For Offensive Username/Profile. The player gets one free Rename Card.",
+    ready: true,
   },
   {
     key: "suspend",
@@ -241,7 +246,11 @@ const ReportCase = ({ caseId, onBack }: { caseId: string; onBack: () => void }) 
   const apply = async () => {
     setSaving(true);
     try {
-      if (outcome === "suspend") {
+      if (outcome === "rename") {
+        const res = await removeUsernameFromCase(caseId, note);
+        setReload((n) => n + 1);
+        toast.success(`Username removed. New name: ${res.data.data.username}`);
+      } else if (outcome === "suspend") {
         await suspendReportCase(caseId, {
           permanent,
           ...(permanent ? {} : { duration_days: Number(days) }),
@@ -260,7 +269,9 @@ const ReportCase = ({ caseId, onBack }: { caseId: string; onBack: () => void }) 
       toast.error(
         code === "ACCOUNT_NOT_ACTIVE"
           ? "This account is already blocked (banned, being deleted or staff), so a suspension isn't needed."
-          : apiError(error),
+          : code === "REASON_NOT_OFFENSIVE"
+            ? "Remove Username is only for Offensive Username/Profile reports."
+            : apiError(error),
       );
       // Closed, removed or already suspended meanwhile (e.g. another reviewer): show where it stands now.
       const status = httpStatus(error);
@@ -283,6 +294,10 @@ const ReportCase = ({ caseId, onBack }: { caseId: string; onBack: () => void }) 
 
   const open = kase.status === "open";
   const suspend = outcome === "suspend";
+  const rename = outcome === "rename";
+  // The game removes a name only on an Offensive Username/Profile case.
+  const allowed = (o: (typeof OUTCOMES)[number]) =>
+    o.ready && (o.key !== "rename" || kase.reason === "offensive_profile");
   const ready = !suspend || permanent || daysOk(days);
   return (
     <div className="flex-1 flex flex-col p-6 gap-4">
@@ -340,12 +355,12 @@ const ReportCase = ({ caseId, onBack }: { caseId: string; onBack: () => void }) 
               <button
                 key={o.key}
                 type="button"
-                disabled={!o.ready || !open}
+                disabled={!allowed(o) || !open}
                 aria-pressed={o.key === outcome && open}
                 onClick={() => setOutcome(o.key)}
                 className={`text-left rounded-md border p-3 flex flex-col gap-1 ${
                   o.key === outcome && open ? "border-blue-600 bg-blue-50" : "border-slate-200"
-                } ${!o.ready ? "opacity-50 cursor-not-allowed" : ""}`}
+                } ${!allowed(o) ? "opacity-50 cursor-not-allowed" : ""}`}
               >
                 <span className="font-semibold">{o.title}</span>
                 <span className="text-sm text-slate-500">{o.sub}</span>
@@ -375,7 +390,12 @@ const ReportCase = ({ caseId, onBack }: { caseId: string; onBack: () => void }) 
               </Button>
             ) : (
               <Alert severity="success">
-                {kase.status === "suspended" ? "Suspended" : "Dismissed"} {formatPushDate(kase.reviewed_at)}.
+                {kase.status === "suspended"
+                  ? "Suspended"
+                  : kase.status === "name_removed"
+                    ? "Name removed"
+                    : "Dismissed"}{" "}
+                {formatPushDate(kase.reviewed_at)}.
               </Alert>
             )}
           </Paper>
@@ -388,10 +408,16 @@ const ReportCase = ({ caseId, onBack }: { caseId: string; onBack: () => void }) 
           </Paper>
         </div>
       </div>
-      <ConfirmDialog open={confirming} busy={saving} confirmLabel={suspend ? "Suspend" : "Dismiss"}
-        title={`${suspend ? "Suspend" : "Dismiss"} ${caseLabel(kase.case_id)}`}
+      <ConfirmDialog open={confirming} busy={saving}
+        confirmLabel={rename ? "Remove Username" : suspend ? "Suspend" : "Dismiss"}
+        title={`${rename ? "Remove Username" : suspend ? "Suspend" : "Dismiss"} ${caseLabel(kase.case_id)}`}
         onClose={() => setConfirming(false)} onConfirm={() => void apply()}>
-        {suspend ? (
+        {rename ? (
+          <>
+            {playerName(kase.reported)} gets a generated name and one free Rename Card to choose a new one.
+            The old name is blocked for everyone. The case closes as name removed.
+          </>
+        ) : suspend ? (
           <>
             {playerName(kase.reported)} is signed out and sees the Suspension Screen at launch
             ({permanent ? "permanent" : `${days} day${days === "1" ? "" : "s"}`}), with one appeal. The case
