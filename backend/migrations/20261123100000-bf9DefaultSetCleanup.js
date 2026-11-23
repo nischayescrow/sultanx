@@ -30,9 +30,22 @@
  * first copy wins, so a second `up` keeps the original). `up` is idempotent:
  * a second run finds nothing to change.
  *
+ * Hardened (2026-11-23 merge review):
+ * - The catalog (item code → asset) must load, or `up` and the dry run stop:
+ *   without it, code-only purchase / reward evidence would be ignored and
+ *   those rows removed. Run from backend/ (src/ must exist).
+ * - Each inventory is read just before it is planned and written with an
+ *   optimistic lock (the written fields must still hold the planned-from
+ *   values); a purchase, grant or equip made during the run makes the write
+ *   miss, and the inventory is read and planned again. Car rows follow the
+ *   final inventory plan, are locked the same way, and a delete is skipped
+ *   when the player owns that car again by then. `conflicts` in the log
+ *   counts the re-plans.
+ *
  * `down`: puts every backed-up inventory field and car-config row back as it
- * was before `up` (deleted rows are re-inserted) and drops the backup. Changes
- * players made to those fields after `up` are lost (dev only).
+ * was before `up` (deleted rows are re-inserted; fields that did not exist
+ * are removed again) and drops the backup. Changes players made to those
+ * fields after `up` are lost (dev only).
  *
  * Dry run (read only, counts + sample): node --env-file=.env scripts/bf9-default-set-cleanup-dryrun.mjs
  * Afterwards clear the Redis copies: node --env-file=.env scripts/bf9-default-set-clear-cache.mjs --yes
@@ -133,30 +146,165 @@ const GDS_REWARD = 2;
 
 const key = (type, id) => `${type}:${id}`;
 
-function loadCatalog() {
+const CATALOG_FILE = path.join(
+  __dirname,
+  '..',
+  'src',
+  'modules',
+  'catalog',
+  'data',
+  'catalog.items.json',
+);
+
+/**
+ * Item code → `type:assetId`. Fails loudly: without the catalog, Store orders
+ * and reward grants that carry only an item code would not count as evidence
+ * and those bought / earned rows would be removed. Run from the repo checkout
+ * (backend/, where src/ exists), never from a dist-only deploy folder.
+ */
+function loadCatalog(file = CATALOG_FILE) {
+  let json;
   try {
-    const file = path.join(
-      __dirname,
-      '..',
-      'src',
-      'modules',
-      'catalog',
-      'data',
-      'catalog.items.json',
+    json = require(file);
+  } catch (error) {
+    throw new Error(
+      `${TAG}: cannot read the catalog at ${file} (${error?.message ?? error}); run from backend/ where src/ exists`,
     );
-    const json = require(file);
-    const items = Array.isArray(json) ? json : json.items;
-    const byCode = new Map();
-    const byKey = new Map();
-    for (const it of items ?? []) {
-      if (!it.type || it.assetId === null || it.assetId === undefined) continue;
-      byCode.set(it.code, key(it.type, it.assetId));
-      byKey.set(key(it.type, it.assetId), it.code);
-    }
-    return { byCode, byKey };
-  } catch {
-    return { byCode: new Map(), byKey: new Map() };
   }
+  const items = Array.isArray(json) ? json : json?.items;
+  const byCode = new Map();
+  const byKey = new Map();
+  for (const it of Array.isArray(items) ? items : []) {
+    if (!it.type || it.assetId === null || it.assetId === undefined) continue;
+    byCode.set(it.code, key(it.type, it.assetId));
+    byKey.set(key(it.type, it.assetId), it.code);
+  }
+  if (byCode.size === 0) {
+    throw new Error(`${TAG}: the catalog at ${file} has no items with an asset id`);
+  }
+  return { byCode, byKey };
+}
+
+/** Value at a dotted path (`defaultConfig.eqpRims`). */
+function getPath(doc, p) {
+  return p.split('.').reduce((o, k) => (o == null ? undefined : o[k]), doc);
+}
+
+/**
+ * Optimistic lock: matches the document only while every field we are about
+ * to write still holds the value we planned from. A player who buys, earns,
+ * equips or customizes during the run makes the write miss; the caller then
+ * reads the document again and plans once more, so nothing they did is lost.
+ */
+function unchangedFilter(id, doc, fields) {
+  const filter = { _id: id };
+  for (const f of fields) {
+    const v = getPath(doc, f);
+    filter[f] = v === undefined ? { $exists: false } : v;
+  }
+  return filter;
+}
+
+/** Re-plans after a concurrent change at most this many times per document. */
+const MAX_ATTEMPTS = 5;
+
+/**
+ * Removes / grants / re-equips one inventory. The backup row is written first
+ * (first copy wins across runs); if the guarded write misses, a backup row
+ * written by this attempt is taken back so the retry stores the fresh state.
+ * Returns the final plan (null when the inventory is gone).
+ */
+async function applyInventory(invColl, backup, inv, ctx, stats) {
+  for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt += 1) {
+    const p = planInventory(inv, ctx);
+    if (p.removedRows.some((r) => TIMED_SOURCES.has(r.source))) {
+      throw new Error(`${TAG}: refusing to remove a rental / test-drive row (${p.userId})`);
+    }
+    if (!p.set) return { plan: p, inv };
+    const fields = Object.keys(p.set);
+    const before = {};
+    const missing = [];
+    for (const f of fields) {
+      if (inv[f] === undefined) missing.push(f);
+      else before[f] = inv[f];
+    }
+    const b = await backup.updateOne(
+      { _id: `inv:${inv._id}` },
+      {
+        $setOnInsert: {
+          kind: 'inventory',
+          userId: inv.userId,
+          inventoryId: inv._id,
+          before,
+          missing,
+          at: ctx.now,
+        },
+      },
+      { upsert: true },
+    );
+    const res = await invColl.updateOne(unchangedFilter(inv._id, inv, fields), {
+      $set: p.set,
+    });
+    if (res.matchedCount === 1) return { plan: p, inv: { ...inv, ...p.set } };
+
+    stats.conflicts += 1;
+    if (b.upsertedId) await backup.deleteOne({ _id: `inv:${inv._id}` });
+    inv = await invColl.findOne({ _id: inv._id });
+    if (!inv) return null;
+  }
+  throw new Error(`${TAG}: inventory ${inv._id} kept changing during the run; run up again`);
+}
+
+/**
+ * Fixes or deletes one car-config row against the final inventory plan.
+ * A delete matches only the exact row we planned from, and is skipped when
+ * the player owns the car again by now (bought / rented during the run).
+ */
+async function applyConfig(ccColl, invColl, backup, cfg, inv, removed, ctx, stats) {
+  for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt += 1) {
+    let ownsSkin = (inv.ownCarSkins ?? []).some((r) => r.assetId === cfg.skinAssetId);
+    let c = planConfig(cfg, removed, ownsSkin);
+    if (c?.action === 'delete') {
+      ownsSkin =
+        (await invColl.countDocuments({
+          _id: inv._id,
+          'ownCarSkins.assetId': cfg.skinAssetId,
+        })) > 0;
+      if (ownsSkin) c = planConfig(cfg, removed, true);
+    }
+    if (!c) return;
+    const b = await backup.updateOne(
+      { _id: `cc:${cfg._id}` },
+      {
+        $setOnInsert: {
+          kind: 'car-config',
+          action: c.action,
+          userId: cfg.userId,
+          before: cfg,
+          at: ctx.now,
+        },
+      },
+      { upsert: true },
+    );
+    const res =
+      c.action === 'delete'
+        ? await ccColl.deleteOne(cfg)
+        : await ccColl.updateOne(unchangedFilter(cfg._id, cfg, Object.keys(c.set)), {
+            $set: c.set,
+          });
+    const hit = c.action === 'delete' ? res.deletedCount === 1 : res.matchedCount === 1;
+    if (hit) {
+      if (c.action === 'delete') stats.ccDeleted += 1;
+      else stats.ccUpdated += 1;
+      return;
+    }
+
+    stats.conflicts += 1;
+    if (b.upsertedId) await backup.deleteOne({ _id: `cc:${cfg._id}` });
+    cfg = await ccColl.findOne({ _id: cfg._id });
+    if (!cfg) return;
+  }
+  throw new Error(`${TAG}: car-config ${cfg._id} kept changing during the run; run up again`);
 }
 
 /** The live-ops default set: gameData source 0 rows + combo children (+ car models). */
@@ -618,66 +766,45 @@ module.exports = {
   plan,
   planInventory,
   planConfig,
+  loadCatalog,
+  unchangedFilter,
+  applyInventory,
+  applyConfig,
   KEEP,
 
+  /**
+   * Safe to run while players are online: every write is guarded
+   * (unchangedFilter) and re-planned on a concurrent change. A maintenance
+   * window is still the safer choice for prod.
+   */
   async up(db) {
     const ctx = await context(db);
     const backup = db.collection(BACKUP);
     const invColl = db.collection(INV);
     const ccColl = db.collection(CC);
-    const done = { inventories: 0, rowsRemoved: 0, ccUpdated: 0, ccDeleted: 0 };
-    for (const inv of await invColl.find({}).toArray()) {
-      const p = planInventory(inv, ctx);
-      if (p.removedRows.some((r) => TIMED_SOURCES.has(r.source))) {
-        throw new Error(`${TAG}: refusing to remove a rental / test-drive row (${p.userId})`);
+    const done = {
+      inventories: 0,
+      rowsRemoved: 0,
+      ccUpdated: 0,
+      ccDeleted: 0,
+      conflicts: 0,
+    };
+    // Ids only: each inventory is read fresh just before it is planned.
+    const ids = await invColl.find({}, { projection: { _id: 1 } }).toArray();
+    for (const { _id } of ids) {
+      const inv = await invColl.findOne({ _id });
+      if (!inv) continue;
+      // Inventory first, so the car rows follow its final plan.
+      const result = await applyInventory(invColl, backup, inv, ctx, done);
+      if (!result) continue;
+      const { plan: p, inv: after } = result;
+      if (p.set) {
+        done.inventories += 1;
+        done.rowsRemoved += p.removedRows.length;
       }
-      const ownsAfter = new Set(
-        ((p.set?.ownCarSkins ?? inv.ownCarSkins) || []).map((r) => r.assetId),
-      );
       for (const cfg of await ccColl.find({ userId: inv.userId }).toArray()) {
-        const c = planConfig(cfg, p.removed, ownsAfter.has(cfg.skinAssetId));
-        if (!c) continue;
-        await backup.updateOne(
-          { _id: `cc:${cfg._id}` },
-          {
-            $setOnInsert: {
-              kind: 'car-config',
-              action: c.action,
-              userId: inv.userId,
-              before: cfg,
-              at: ctx.now,
-            },
-          },
-          { upsert: true },
-        );
-        if (c.action === 'delete') {
-          await ccColl.deleteOne({ _id: cfg._id });
-          done.ccDeleted += 1;
-        } else {
-          await ccColl.updateOne({ _id: cfg._id }, { $set: c.set });
-          done.ccUpdated += 1;
-        }
+        await applyConfig(ccColl, invColl, backup, cfg, after, p.removed, ctx, done);
       }
-      if (!p.set) continue;
-      const before = Object.fromEntries(
-        Object.keys(p.set).map((f) => [f, inv[f] === undefined ? null : inv[f]]),
-      );
-      await backup.updateOne(
-        { _id: `inv:${inv._id}` },
-        {
-          $setOnInsert: {
-            kind: 'inventory',
-            userId: inv.userId,
-            inventoryId: inv._id,
-            before,
-            at: ctx.now,
-          },
-        },
-        { upsert: true },
-      );
-      await invColl.updateOne({ _id: inv._id }, { $set: p.set });
-      done.inventories += 1;
-      done.rowsRemoved += p.removedRows.length;
     }
     console.log(`${TAG} up: ${JSON.stringify(done)}`);
   },
@@ -689,7 +816,16 @@ module.exports = {
     const done = { inventories: 0, ccRestored: 0, ccReinserted: 0 };
     for (const b of await backup.find({}).toArray()) {
       if (b.kind === 'inventory') {
-        await invColl.updateOne({ _id: b.inventoryId }, { $set: b.before });
+        // Fields that did not exist before `up` are removed again (older
+        // backups have no `missing` and stored null for them).
+        const update = {};
+        if (Object.keys(b.before ?? {}).length) update.$set = b.before;
+        if (b.missing?.length) {
+          update.$unset = Object.fromEntries(b.missing.map((f) => [f, '']));
+        }
+        if (Object.keys(update).length) {
+          await invColl.updateOne({ _id: b.inventoryId }, update);
+        }
         done.inventories += 1;
       } else if (b.kind === 'car-config') {
         if (b.action === 'delete') {
