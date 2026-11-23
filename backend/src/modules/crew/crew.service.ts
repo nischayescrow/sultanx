@@ -67,6 +67,18 @@ export function removedCrewName(crewCode: string): string {
   return `Crew ${crewCode}`;
 }
 
+/**
+ * The "Crew {crew ID}" names moderation gives out (any case, after spaces are
+ * collapsed). Players can't pick one: a crew holding another crew's fallback
+ * name would make Remove Crew name on that crew fail (CREW_ID_NAME_TAKEN) and
+ * would pass as that crew.
+ */
+const RESERVED_CREW_NAME = /^crew cr-\d+$/i;
+
+export function isReservedCrewName(name: string): boolean {
+  return RESERVED_CREW_NAME.test(name.trim().replace(/\s+/g, ' '));
+}
+
 @Injectable()
 export class CrewService {
   private readonly logger = new Logger(CrewService.name);
@@ -106,6 +118,7 @@ export class CrewService {
     const nameLower = name.toLowerCase();
     const tag = dto.tag.toUpperCase();
     this.assertName(name, rules);
+    await this.assertNotReserved(userId, name);
     this.assertTag(tag, rules);
     await this.assertCleanWords(userId, name, tag);
     // Every Crew starts with Rukn; season emblems are earned (R13).
@@ -285,6 +298,7 @@ export class CrewService {
     if (dto.name !== undefined) {
       const name = dto.name.trim().replace(/\s+/g, ' ');
       this.assertName(name, rules);
+      await this.assertNotReserved(userId, name);
       await this.assertCleanWords(userId, name);
       const nameLower = name.toLowerCase();
       if (await this.crewNameUnavailable(nameLower, crewId)) {
@@ -907,6 +921,7 @@ export class CrewService {
     const rules = await this.activeRules();
     try {
       this.assertName(name, rules);
+      await this.assertNotReserved(userId, name);
       await this.assertCleanWords(userId, name);
     } catch (error) {
       if (!(error instanceof HttpException)) throw error;
@@ -938,6 +953,13 @@ export class CrewService {
       throw new BadRequestException(
         `Crew name must be ${rules.nameMinLength}-${rules.nameMaxLength} characters`,
       );
+    }
+  }
+
+  /** "Crew CR-12345" is moderation's fallback name (removedCrewName). */
+  private async assertNotReserved(userId: string, name: string) {
+    if (isReservedCrewName(name)) {
+      throw await this.localizedBadRequest(userId, 'common.CrewNameReserved');
     }
   }
 
