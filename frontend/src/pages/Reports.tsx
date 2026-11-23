@@ -19,6 +19,7 @@ import {
   dismissReportCase,
   fetchReportCase,
   fetchReportCases,
+  removeCrewNameFromCase,
   removeUsernameFromCase,
   suspendReportCase,
 } from "../features/report/services/report.service";
@@ -26,10 +27,12 @@ import {
   ageOf,
   CASE_STATUS_LABELS,
   caseLabel,
+  isCrewReason,
   REASON_LABELS,
   SURFACE_LABELS,
   type ReportCaseDetail,
   type ReportCaseRow,
+  type ReportCrewRef,
   type ReportReason,
 } from "../features/report/report.type";
 
@@ -38,12 +41,26 @@ const REASON_FILTERS: { value: "" | ReportReason; label: string }[] = [
   { value: "harassment", label: REASON_LABELS.harassment },
   { value: "offensive_profile", label: REASON_LABELS.offensive_profile },
   { value: "cheating", label: REASON_LABELS.cheating },
+  // M21 round 2: crew reports (SOC-14c).
+  { value: "offensive_crew_name", label: `Crew · ${REASON_LABELS.offensive_crew_name}` },
+  { value: "impersonation", label: `Crew · ${REASON_LABELS.impersonation}` },
+  { value: "spam_advertising", label: `Crew · ${REASON_LABELS.spam_advertising}` },
 ];
 
 const STATUS_FILTERS = ["", "open", "dismissed", "suspended", "name_removed"];
 
 const playerName = (p: { username: string | null; player_id: string | null }) =>
   p.username ?? p.player_id ?? "Deleted account";
+
+/** M21 round 2: a crew case names the crew ("Name [TAG]"); a disbanded crew has no name any more. */
+const crewName = (c: ReportCrewRef | null) =>
+  c?.name ? `${c.name}${c.tag ? ` [${c.tag}]` : ""}` : "Disbanded crew";
+
+/** Queue "Reported" cell: the Captain, or the crew with its Crew ID. */
+const subjectLabel = (row: ReportCaseRow) =>
+  row.target === "crew"
+    ? `Crew · ${crewName(row.crew)} · ${row.crew?.crew_id ?? "—"}`
+    : `${playerName(row.reported)} · ${row.reported.player_id ?? "—"}`;
 
 /** Queue view from the URL; anything unknown falls back to the default (open, page 1, 20). */
 const queueOf = (params: URLSearchParams) => {
@@ -135,7 +152,7 @@ const ReportQueue = ({ params, setParams, onOpen }: {
     { field: "reason", headerName: "Reason", width: 240, valueGetter: (_v, row) => REASON_LABELS[row.reason] },
     {
       field: "reported", headerName: "Reported", flex: 1, minWidth: 200,
-      valueGetter: (_v, row) => `${playerName(row.reported)} · ${row.reported.player_id ?? "—"}`,
+      valueGetter: (_v, row) => subjectLabel(row),
     },
     { field: "reports", headerName: "Reports", width: 100, align: "right", headerAlign: "right" },
     {
@@ -197,12 +214,14 @@ const ReportQueue = ({ params, setParams, onOpen }: {
 
 type Outcome = "dismiss" | "rename" | "suspend";
 
-const OUTCOMES: { key: Outcome; title: string; sub: string; ready: boolean }[] = [
+const OUTCOMES: { key: Outcome; title: string; sub: string; crewSub?: string; ready: boolean }[] = [
   { key: "dismiss", title: "Dismiss", sub: "No action.", ready: true },
   {
     key: "rename",
     title: "Remove Username or Crew name",
     sub: "For Offensive Username/Profile. The player gets one free Rename Card.",
+    crewSub:
+      "For crew reports. The crew becomes \"Crew {crew ID}\"; the old name is blocked; the Leader can rename once for free.",
     ready: true,
   },
   {
@@ -246,7 +265,11 @@ const ReportCase = ({ caseId, onBack }: { caseId: string; onBack: () => void }) 
   const apply = async () => {
     setSaving(true);
     try {
-      if (outcome === "rename") {
+      if (outcome === "rename" && kase?.target === "crew") {
+        const res = await removeCrewNameFromCase(caseId, note);
+        setReload((n) => n + 1);
+        toast.success(`Crew name removed. New name: ${res.data.data.name}`);
+      } else if (outcome === "rename") {
         const res = await removeUsernameFromCase(caseId, note);
         setReload((n) => n + 1);
         toast.success(`Username removed. New name: ${res.data.data.username}`);
@@ -270,8 +293,14 @@ const ReportCase = ({ caseId, onBack }: { caseId: string; onBack: () => void }) 
         code === "ACCOUNT_NOT_ACTIVE"
           ? "This account is already blocked (banned, being deleted or staff), so a suspension isn't needed."
           : code === "REASON_NOT_OFFENSIVE"
-            ? "Remove Username is only for Offensive Username/Profile reports."
-            : apiError(error),
+            ? kase?.target === "crew"
+              ? "Remove Crew name is only for crew reports (Offensive Crew name, Impersonation, Spam / advertising)."
+              : "Remove Username is only for Offensive Username/Profile reports."
+            : code === "CASE_IS_CREW"
+              ? "This is a crew report: Dismiss or Remove Crew name."
+              : code === "CASE_NOT_CREW"
+                ? "This report is about a Captain, not a crew."
+                : apiError(error),
       );
       // Closed, removed or already suspended meanwhile (e.g. another reviewer): show where it stands now.
       const status = httpStatus(error);
@@ -295,9 +324,16 @@ const ReportCase = ({ caseId, onBack }: { caseId: string; onBack: () => void }) 
   const open = kase.status === "open";
   const suspend = outcome === "suspend";
   const rename = outcome === "rename";
-  // The game removes a name only on an Offensive Username/Profile case.
+  const crew = kase.target === "crew";
+  // Who the decision is about: the Captain, or the crew (M21 round 2).
+  const subject = crew ? crewName(kase.crew) : playerName(kase.reported);
+  const renameLabel = crew ? "Remove Crew name" : "Remove Username";
+  // The game removes a Username only on an Offensive Username/Profile case and a Crew name on any crew
+  // reason (Ashish 2026-11-23); a crew has no account to suspend.
   const allowed = (o: (typeof OUTCOMES)[number]) =>
-    o.ready && (o.key !== "rename" || kase.reason === "offensive_profile");
+    o.ready &&
+    (o.key !== "rename" || (crew ? isCrewReason(kase.reason) : kase.reason === "offensive_profile")) &&
+    (o.key !== "suspend" || !crew);
   const ready = !suspend || permanent || daysOk(days);
   return (
     <div className="flex-1 flex flex-col p-6 gap-4">
@@ -309,7 +345,11 @@ const ReportCase = ({ caseId, onBack }: { caseId: string; onBack: () => void }) 
           {caseLabel(kase.case_id)} · {REASON_LABELS[kase.reason]}
         </p>
         <p>
-          Reported player {playerName(kase.reported)} · Player ID {kase.reported.player_id ?? "—"} ·{" "}
+          {crew ? (
+            <>Reported crew {crewName(kase.crew)} · Crew ID {kase.crew?.crew_id ?? "—"} · </>
+          ) : (
+            <>Reported player {playerName(kase.reported)} · Player ID {kase.reported.player_id ?? "—"} · </>
+          )}
           {kase.reports.length} reports
         </p>
       </div>
@@ -363,7 +403,7 @@ const ReportCase = ({ caseId, onBack }: { caseId: string; onBack: () => void }) 
                 } ${!allowed(o) ? "opacity-50 cursor-not-allowed" : ""}`}
               >
                 <span className="font-semibold">{o.title}</span>
-                <span className="text-sm text-slate-500">{o.sub}</span>
+                <span className="text-sm text-slate-500">{crew && o.crewSub ? o.crewSub : o.sub}</span>
               </button>
             ))}
             <div className="flex gap-2">
@@ -409,13 +449,19 @@ const ReportCase = ({ caseId, onBack }: { caseId: string; onBack: () => void }) 
         </div>
       </div>
       <ConfirmDialog open={confirming} busy={saving}
-        confirmLabel={rename ? "Remove Username" : suspend ? "Suspend" : "Dismiss"}
-        title={`${rename ? "Remove Username" : suspend ? "Suspend" : "Dismiss"} ${caseLabel(kase.case_id)}`}
+        confirmLabel={rename ? renameLabel : suspend ? "Suspend" : "Dismiss"}
+        title={`${rename ? renameLabel : suspend ? "Suspend" : "Dismiss"} ${caseLabel(kase.case_id)}`}
         onClose={() => setConfirming(false)} onConfirm={() => void apply()}>
-        {rename ? (
+        {rename && crew ? (
           <>
-            {playerName(kase.reported)} gets a generated name and one free Rename Card to choose a new one.
-            The old name is blocked for everyone. The case closes as name removed.
+            {subject} becomes "Crew {kase.crew?.crew_id ?? "{crew ID}"}". The old name is blocked for everyone,
+            this crew included. The Leader gets a notice and can rename the crew once for free. The case closes
+            as name removed.
+          </>
+        ) : rename ? (
+          <>
+            {playerName(kase.reported)} gets a generated name, a notice and one free Rename Card to choose a
+            new one. The old name is blocked for everyone. The case closes as name removed.
           </>
         ) : suspend ? (
           <>
@@ -425,7 +471,7 @@ const ReportCase = ({ caseId, onBack }: { caseId: string; onBack: () => void }) 
           </>
         ) : (
           <>
-            The case closes with no action against {playerName(kase.reported)}. A dismissed case can't be
+            The case closes with no action against {subject}. A dismissed case can't be
             reopened here.
           </>
         )}

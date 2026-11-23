@@ -36,3 +36,13 @@ export const removeUsernameFromCase = (caseId: string, note: string) =>
     `/admin/reports/${encodeURIComponent(caseId)}/remove-username`,
     note.trim() ? { note: note.trim() } : {},
   );
+
+/**
+ * M21 round 2 · ADM-18b Remove Crew name (crew case, crew reasons only): the crew becomes
+ * "Crew {crew ID}", the old name is blocked for everyone, the case closes as `name_removed`.
+ */
+export const removeCrewNameFromCase = (caseId: string, note: string) =>
+  api.post<{ data: { case_id: string; crew_id: string; name: string } }>(
+    `/admin/reports/${encodeURIComponent(caseId)}/remove-crew-name`,
+    note.trim() ? { note: note.trim() } : {},
+  );

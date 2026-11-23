@@ -86,6 +86,25 @@ export class PlayerReportController {
   }
 
   /**
+   * M21 round 2 · ADM-18b Remove Crew name (crew case; the crew
+   * reasons only: Offensive Crew name, Impersonation, Spam / advertising): the game renames the crew "Crew {crew ID}", blocks
+   * the old name for everyone and closes the case as `name_removed`.
+   */
+  @Post(':caseId/remove-crew-name')
+  @HttpCode(HttpStatus.OK)
+  removeCrewName(
+    @Req() req: Request,
+    @Param('caseId') caseId: string,
+    @Body() body: Payload,
+  ) {
+    return this.game.post(
+      `/support/admin/report-cases/${encodeURIComponent(caseId)}/remove-crew-name`,
+      req.headers.authorization,
+      typeof body?.note === 'string' ? { note: body.note } : {},
+    );
+  }
+
+  /**
    * M21 ADM-18b Remove Username (Offensive Username/Profile cases only): the
    * game gives the Captain a generated name and one free Rename Card, and
    * closes the case as `name_removed` (Customer Support #9).
