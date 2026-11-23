@@ -86,8 +86,8 @@ export class PlayerReportController {
   }
 
   /**
-   * M21 round 2 · ADM-18b Remove Crew name (crew case, Offensive
-   * Username/Profile only): the game renames the crew "Crew {crew ID}", blocks
+   * M21 round 2 · ADM-18b Remove Crew name (crew case; the crew
+   * reasons only: Offensive Crew name, Impersonation, Spam / advertising): the game renames the crew "Crew {crew ID}", blocks
    * the old name for everyone and closes the case as `name_removed`.
    */
   @Post(':caseId/remove-crew-name')

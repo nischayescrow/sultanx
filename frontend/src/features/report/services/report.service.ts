@@ -38,7 +38,7 @@ export const removeUsernameFromCase = (caseId: string, note: string) =>
   );
 
 /**
- * M21 round 2 · ADM-18b Remove Crew name (crew case, Offensive Username/Profile): the crew becomes
+ * M21 round 2 · ADM-18b Remove Crew name (crew case, crew reasons only): the crew becomes
  * "Crew {crew ID}", the old name is blocked for everyone, the case closes as `name_removed`.
  */
 export const removeCrewNameFromCase = (caseId: string, note: string) =>
