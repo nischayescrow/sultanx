@@ -1,8 +1,5 @@
 import { LocalizedText } from '@/modules/localization/schema/localizedText.schema';
-import {
-  ChallengeMetric,
-  ChallengeStatus,
-} from '../schemas/challenge.schema';
+import { ChallengeMetric, ChallengeStatus } from '../schemas/challenge.schema';
 
 /** English-only list row. */
 export type ChallengeDoc = {

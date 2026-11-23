@@ -11,10 +11,7 @@ import {
   AssetDataDoc,
   AssetDataFullDoc,
 } from '../asset-data/types/assetData.type';
-import {
-  AssetRarity,
-  AssetType,
-} from '../asset-data/schemas/assetData.schema';
+import { AssetRarity, AssetType } from '../asset-data/schemas/assetData.schema';
 import { DailyRewardService } from '../daily-reward/daily-reward.service';
 import { PlayerlevelService } from '../playerlevel/playerlevel.service';
 import { PlayerRankService } from '../player-rank/player-rank.service';

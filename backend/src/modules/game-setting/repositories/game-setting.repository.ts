@@ -1,11 +1,11 @@
-import {
-  BadRequestException,
-  Injectable,
-} from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { isObjectIdOrHexString, Model, Types } from 'mongoose';
 import { Language } from '@/types/common.type';
-import { GameSetting, GameSettingDocument } from '../schemas/game-setting.schema';
+import {
+  GameSetting,
+  GameSettingDocument,
+} from '../schemas/game-setting.schema';
 import { CreateGameSettingDto } from '../dto/create-game-setting.dto';
 
 @Injectable()

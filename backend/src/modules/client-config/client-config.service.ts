@@ -127,7 +127,8 @@ export class ClientConfigService {
     const oldVersion = current.clientBuildVersion;
     const oldUpdateRequired = Boolean(current.updateRequired);
     const oldMaintenanceStatus = current.underMaintenance.currentStatus;
-    const oldMessage = (current.underMaintenance.message as LocalizedTextType).en;
+    const oldMessage = (current.underMaintenance.message as LocalizedTextType)
+      .en;
 
     if (dto.clientBuildVersion !== undefined) {
       const duplicate = await this.clientConfigRepo.findByBuildVer(
@@ -148,7 +149,7 @@ export class ClientConfigService {
 
     if (dto.underMaintenance !== undefined) {
       const { message, ...rest } = dto.underMaintenance;
-      
+
       const underMaintenance: UnderMaintenancePayload = {
         currentStatus:
           rest.currentStatus ?? current.underMaintenance.currentStatus,
@@ -171,15 +172,15 @@ export class ClientConfigService {
       await this.invalidateCaches(configId, updated.clientBuildVersion);
     }
 
-    const newMessage = (updated.underMaintenance.message as LocalizedTextType).en;
+    const newMessage = (updated.underMaintenance.message as LocalizedTextType)
+      .en;
     const updateRequiredChanged =
       Boolean(updated.updateRequired) !== oldUpdateRequired;
     const maintenanceChanged =
       updated.underMaintenance.currentStatus !== oldMaintenanceStatus;
     const messageChanged = newMessage !== oldMessage;
     const hasActiveBroadcastState =
-      Boolean(updated.updateRequired) ||
-      updated.underMaintenance.currentStatus;
+      Boolean(updated.updateRequired) || updated.underMaintenance.currentStatus;
 
     const configChanged =
       updateRequiredChanged ||
@@ -263,8 +264,7 @@ export class ClientConfigService {
 
   private shouldBroadcastConfig(config: MongoEntity<ClientConfig>): boolean {
     return (
-      Boolean(config.updateRequired) ||
-      config.underMaintenance.currentStatus
+      Boolean(config.updateRequired) || config.underMaintenance.currentStatus
     );
   }
 

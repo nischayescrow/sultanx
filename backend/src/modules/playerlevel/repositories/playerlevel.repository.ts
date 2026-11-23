@@ -1,7 +1,4 @@
-import {
-  BadRequestException,
-  Injectable,
-} from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { throwNotFoundException } from '@/utils/notFoundException';
 import { InjectModel } from '@nestjs/mongoose';
 import { isValidObjectId, Model, Types } from 'mongoose';
@@ -52,9 +49,7 @@ export class PlayerLevelRepository {
     return playerLevel;
   }
 
-  async findByLevelNo(
-    level: number,
-  ): Promise<MongoEntity<PlayerLevel> | null> {
+  async findByLevelNo(level: number): Promise<MongoEntity<PlayerLevel> | null> {
     return this.playerLevelModel.findOne({ level }).lean();
   }
 
@@ -95,9 +90,7 @@ export class PlayerLevelRepository {
       : {
           $or: [
             { 'displayName.en': { $regex: escapedText, $options: 'i' } },
-            ...(Number.isFinite(numericLevel)
-              ? [{ level: numericLevel }]
-              : []),
+            ...(Number.isFinite(numericLevel) ? [{ level: numericLevel }] : []),
           ],
         };
 

@@ -1,11 +1,5 @@
 import { Type } from 'class-transformer';
-import {
-  IsArray,
-  IsEnum,
-  IsInt,
-  IsOptional,
-  Min,
-} from 'class-validator';
+import { IsArray, IsEnum, IsInt, IsOptional, Min } from 'class-validator';
 import { CrewConfigStatus } from '../schemas/crew-config.schema';
 
 export class CreateCrewConfigDto {

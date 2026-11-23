@@ -75,4 +75,6 @@ export class CreateCarGrabConfigDto {
   stack?: CarGrabStackEntryDto[];
 }
 
-export class UpdateCarGrabConfigDto extends PartialType(CreateCarGrabConfigDto) {}
+export class UpdateCarGrabConfigDto extends PartialType(
+  CreateCarGrabConfigDto,
+) {}

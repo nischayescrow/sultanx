@@ -10,19 +10,13 @@ import { GamemodeService } from '../gamemode/gamemode.service';
 import { LocalizationService } from '../localization/localization.service';
 import { RedisService } from '../redis/redis.service';
 import { ScoreConfigService } from '../score-config/score-config.service';
-import {
-  CreateChallengeDto,
-  UpdateChallengeDto,
-} from './dto/challenge.dto';
+import { CreateChallengeDto, UpdateChallengeDto } from './dto/challenge.dto';
 import {
   CreateChallengeDocDto,
   UpdateChallengeDocDto,
 } from './dto/challengeDoc.dto';
 import { ChallengeRepository } from './repositories/challenge.repository';
-import {
-  Challenge,
-  ChallengeStatus,
-} from './schemas/challenge.schema';
+import { Challenge, ChallengeStatus } from './schemas/challenge.schema';
 import {
   ChallengeDoc,
   ChallengeFindAllResType,

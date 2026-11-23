@@ -12,10 +12,7 @@ import {
   Query,
 } from '@nestjs/common';
 import { isObjectIdOrHexString } from 'mongoose';
-import {
-  CreateChallengeDto,
-  UpdateChallengeDto,
-} from './dto/challenge.dto';
+import { CreateChallengeDto, UpdateChallengeDto } from './dto/challenge.dto';
 import { ChallengeService } from './challenge.service';
 import { RequirePermission } from '@/common/access/access.decorators';
 
@@ -63,10 +60,7 @@ export class ChallengeController {
 
   @Patch('update/:id')
   @HttpCode(HttpStatus.OK)
-  updateById(
-    @Param('id') id: string,
-    @Body() updateDto: UpdateChallengeDto,
-  ) {
+  updateById(@Param('id') id: string, @Body() updateDto: UpdateChallengeDto) {
     if (!isObjectIdOrHexString(id)) {
       throw new BadRequestException('Invalid challenge id!');
     }

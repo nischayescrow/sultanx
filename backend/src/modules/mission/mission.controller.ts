@@ -57,10 +57,7 @@ export class MissionController {
 
   @Patch('update/:id')
   @HttpCode(HttpStatus.OK)
-  updateById(
-    @Param('id') id: string,
-    @Body() updateDto: UpdateMissionDto,
-  ) {
+  updateById(@Param('id') id: string, @Body() updateDto: UpdateMissionDto) {
     if (!isObjectIdOrHexString(id)) {
       throw new BadRequestException('Invalid mission id!');
     }

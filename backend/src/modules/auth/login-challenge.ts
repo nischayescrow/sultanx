@@ -25,7 +25,7 @@ export function readChallenge(
 ): string | null {
   const [body, sig] = token.split('.');
   if (!body || !sig || !safeEqual(sig, mac(body, keyMaterial))) return null;
-  
+
   try {
     const claims = JSON.parse(Buffer.from(body, 'base64url').toString()) as {
       u?: string;

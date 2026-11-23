@@ -143,7 +143,11 @@ export class CarGrabConfigRepository {
       }
 
       const updated = await this.carGrabConfigModel
-        .findByIdAndUpdate(id, { $set: updatePayload }, { returnDocument: 'after' })
+        .findByIdAndUpdate(
+          id,
+          { $set: updatePayload },
+          { returnDocument: 'after' },
+        )
         .lean();
 
       if (!updated) throwNotFoundException('Car grab config not found!', id);

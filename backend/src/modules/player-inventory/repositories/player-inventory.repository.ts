@@ -22,9 +22,7 @@ export class PlayerInventoryRepository {
     return result.deletedCount ?? 0;
   }
 
-  async findByUserId(
-    userId: string,
-  ): Promise<Record<string, unknown> | null> {
+  async findByUserId(userId: string): Promise<Record<string, unknown> | null> {
     if (!isValidObjectId(userId)) {
       throw new BadRequestException('Invalid user id!');
     }

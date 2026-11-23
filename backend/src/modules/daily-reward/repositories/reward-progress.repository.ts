@@ -1,7 +1,4 @@
-import {
-  BadRequestException,
-  Injectable,
-} from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { throwNotFoundException } from '@/utils/notFoundException';
 import { InjectModel } from '@nestjs/mongoose';
 import { isValidObjectId, Model } from 'mongoose';
@@ -75,9 +72,13 @@ export class RewardProgressRepository {
     data: Partial<RewardProgressPayload>,
   ): Promise<MongoEntity<RewardProgress>> {
     const rewardProgress = await this.rewardProgressModel
-      .findByIdAndUpdate(id, { $set: removeUndefined(data) }, {
-        returnDocument: 'after',
-      })
+      .findByIdAndUpdate(
+        id,
+        { $set: removeUndefined(data) },
+        {
+          returnDocument: 'after',
+        },
+      )
       .lean();
 
     if (!rewardProgress) {

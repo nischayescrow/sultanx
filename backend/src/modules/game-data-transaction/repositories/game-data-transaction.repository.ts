@@ -1,7 +1,4 @@
-import {
-  BadRequestException,
-  Injectable,
-} from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { throwNotFoundException } from '@/utils/notFoundException';
 import { InjectModel } from '@nestjs/mongoose';
 import { isValidObjectId, Model, Types } from 'mongoose';
@@ -148,10 +145,7 @@ export class GameDataTrxnRepository {
       $set: removeUndefined(data),
     };
 
-    if (
-      data.assetType !== undefined &&
-      data.assetType !== AssetType.CURRENCY
-    ) {
+    if (data.assetType !== undefined && data.assetType !== AssetType.CURRENCY) {
       update.$unset = { currencyType: 1 };
     }
 
@@ -174,7 +168,9 @@ export class GameDataTrxnRepository {
       throw new BadRequestException('Invalid game data transaction id!');
     }
 
-    const transaction = await this.gameDataTrxnModel.findByIdAndDelete(id).lean();
+    const transaction = await this.gameDataTrxnModel
+      .findByIdAndDelete(id)
+      .lean();
 
     if (!transaction) {
       throwNotFoundException('Game data transaction not found!', id);

@@ -244,7 +244,9 @@ export class CrewService {
     }
 
     if (membership.role === CrewRole.LEADER) {
-      throw new BadRequestException('Transfer leadership before removing the leader');
+      throw new BadRequestException(
+        'Transfer leadership before removing the leader',
+      );
     }
     await this.crewMemberService.removeMember(targetId);
     await this.crewJoinRequestService.deleteByUserId(targetId);
@@ -313,7 +315,10 @@ export class CrewService {
   }
 
   private assertName(name: string, rules: CrewConfigView) {
-    if (name.length < rules.nameMinLength || name.length > rules.nameMaxLength) {
+    if (
+      name.length < rules.nameMinLength ||
+      name.length > rules.nameMaxLength
+    ) {
       throw new BadRequestException(
         `Crew name must be ${rules.nameMinLength}-${rules.nameMaxLength} characters`,
       );

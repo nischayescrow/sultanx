@@ -202,8 +202,9 @@ export class DriftDuelRankXpConfig {
   disconnectGraceSeconds: number;
 }
 
-export const DriftDuelRankXpConfigSchema =
-  SchemaFactory.createForClass(DriftDuelRankXpConfig);
+export const DriftDuelRankXpConfigSchema = SchemaFactory.createForClass(
+  DriftDuelRankXpConfig,
+);
 
 @Schema({ _id: false })
 export class EliminationPlacementXp {
@@ -214,8 +215,9 @@ export class EliminationPlacementXp {
   xp: number;
 }
 
-export const EliminationPlacementXpSchema =
-  SchemaFactory.createForClass(EliminationPlacementXp);
+export const EliminationPlacementXpSchema = SchemaFactory.createForClass(
+  EliminationPlacementXp,
+);
 
 @Schema({ _id: false })
 export class EliminationRankXpConfig {
@@ -281,8 +283,9 @@ export class EliminationRankXpConfig {
   disconnectGraceSeconds: number;
 }
 
-export const EliminationRankXpConfigSchema =
-  SchemaFactory.createForClass(EliminationRankXpConfig);
+export const EliminationRankXpConfigSchema = SchemaFactory.createForClass(
+  EliminationRankXpConfig,
+);
 
 @Schema({ _id: false })
 export class RankInputCaps {

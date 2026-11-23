@@ -164,8 +164,15 @@ export class LeaderboardRepository {
           ...(text !== undefined &&
             !isValidObjectId(text) && {
               $or: [
-                { 'user.firstName': { $regex: escapeRegex(text), $options: 'i' } },
-                { 'user.lastName': { $regex: escapeRegex(text), $options: 'i' } },
+                {
+                  'user.firstName': {
+                    $regex: escapeRegex(text),
+                    $options: 'i',
+                  },
+                },
+                {
+                  'user.lastName': { $regex: escapeRegex(text), $options: 'i' },
+                },
               ],
             }),
         },

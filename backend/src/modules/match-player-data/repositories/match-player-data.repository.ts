@@ -1,7 +1,4 @@
-import {
-  BadRequestException,
-  Injectable,
-} from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { throwNotFoundException } from '@/utils/notFoundException';
 import { InjectModel } from '@nestjs/mongoose';
 import { isValidObjectId, Model, Types } from 'mongoose';
@@ -307,8 +304,15 @@ export class MatchPlayerDataRepository {
             !isValidObjectId(text) && {
               $or: [
                 { 'mt.roomId': { $regex: escapeRegex(text), $options: 'i' } },
-                { 'user.firstName': { $regex: escapeRegex(text), $options: 'i' } },
-                { 'user.lastName': { $regex: escapeRegex(text), $options: 'i' } },
+                {
+                  'user.firstName': {
+                    $regex: escapeRegex(text),
+                    $options: 'i',
+                  },
+                },
+                {
+                  'user.lastName': { $regex: escapeRegex(text), $options: 'i' },
+                },
               ],
             }),
         },

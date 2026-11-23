@@ -11,9 +11,7 @@ import { Mission, MissionSchema } from './schemas/mission.schema';
 
 @Module({
   imports: [
-    MongooseModule.forFeature([
-      { name: Mission.name, schema: MissionSchema },
-    ]),
+    MongooseModule.forFeature([{ name: Mission.name, schema: MissionSchema }]),
     SeasonModule,
     GameDataModule,
     RedisModule,

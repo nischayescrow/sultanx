@@ -94,7 +94,8 @@ export class GameDataRepository {
     }
 
     if (filters.source !== undefined) and.push({ source: filters.source });
-    if (filters.isActive !== undefined) and.push({ isActive: filters.isActive });
+    if (filters.isActive !== undefined)
+      and.push({ isActive: filters.isActive });
 
     if (filters.assetRefIds !== undefined) {
       and.push({

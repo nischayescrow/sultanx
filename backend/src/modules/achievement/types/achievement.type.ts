@@ -36,10 +36,7 @@ export const ACHIEVEMENT_TASK_ORDER_BY_MODE: Record<
   AchievementModeIdentity,
   AchievementTaskKey[]
 > = {
-  DriftDual: [
-    AchievementTaskKey.WIN_DUELS,
-    AchievementTaskKey.WIN_IN_ROW,
-  ],
+  DriftDual: [AchievementTaskKey.WIN_DUELS, AchievementTaskKey.WIN_IN_ROW],
   Eliminate: [
     AchievementTaskKey.WIN_ELIMINATION,
     AchievementTaskKey.STAY_TOP_2,

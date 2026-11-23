@@ -61,7 +61,8 @@ export class SearchMissionQueryDto {
 
   @IsOptional()
   @Transform(({ value }) => {
-    if (value === undefined || value === '' || value === 'all') return undefined;
+    if (value === undefined || value === '' || value === 'all')
+      return undefined;
     return value === 'true' || value === true;
   })
   @IsBoolean()

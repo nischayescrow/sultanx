@@ -83,9 +83,7 @@ export class CrewConfigRepository {
     id: string,
     patch: Partial<CrewConfig>,
   ): Promise<MongoEntity<CrewConfig> | null> {
-    return this.configModel
-      .findByIdAndUpdate(id, patch, { new: true })
-      .lean();
+    return this.configModel.findByIdAndUpdate(id, patch, { new: true }).lean();
   }
 
   async deactivateOthers(exceptId: string): Promise<void> {

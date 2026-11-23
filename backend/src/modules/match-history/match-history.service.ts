@@ -113,7 +113,11 @@ export class MatchHistoryService {
     limit = 10,
     page = 0,
   ): Promise<MatchHistoryFindAllResType> {
-    const matches = await this.matchHistoryRepo.search(text.trim(), limit, page);
+    const matches = await this.matchHistoryRepo.search(
+      text.trim(),
+      limit,
+      page,
+    );
 
     return {
       data: matches.data.map((match) => this.toDocument(match)),
@@ -130,7 +134,9 @@ export class MatchHistoryService {
       throwNotFoundException('Game mode do not found!', dto.gameMode);
     }
 
-    const existing = await this.matchHistoryRepo.findByRoomId(dto.roomId.trim());
+    const existing = await this.matchHistoryRepo.findByRoomId(
+      dto.roomId.trim(),
+    );
 
     if (existing) {
       throw new BadRequestException('Match with room id already exist!');
