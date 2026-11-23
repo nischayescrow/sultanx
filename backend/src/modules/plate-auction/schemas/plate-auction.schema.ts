@@ -95,10 +95,6 @@ export class PlateAuction {
   @Prop({ type: Date, default: null })
   endingNotifiedAt: Date | null;
 
-  /** Captains who tapped Remind me on an upcoming auction (STO-24). */
-  @Prop({ type: [SchemaTypes.ObjectId], default: [] })
-  reminders: Types.ObjectId[];
-
   /** Failed close attempts; the cron stops at maxCloseAttempts. */
   @Prop({ type: Number, default: 0, min: 0 })
   closeAttempts: number;

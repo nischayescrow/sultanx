@@ -59,6 +59,7 @@ import {
   type CardTag,
   type StoreCard,
 } from './store-views';
+import { asSold } from './earned-editions';
 
 export type CatalogSort =
   'top' | 'price_desc' | 'price_asc' | 'rarity_desc' | 'rarity_asc';
@@ -185,7 +186,7 @@ export class StoreFrontService {
     tag: CardTag,
   ): StoreCard {
     return toCard(
-      item,
+      asSold(ctx.earned, item),
       ctx.deals.get(item.code) ?? null,
       tag,
       p.wishlist.some((w) => w.code === item.code),
@@ -911,11 +912,11 @@ export class StoreFrontService {
     return { data: { itemCode: code, voted: true, created } };
   }
 
-  /** STO-28 Earned Editions: RC-only prestige line (roster SX-093 not authored yet). */
+  /** STO-28 Earned Editions: RC-only prestige line (catalog flag or the live-ops `earned_editions` rows; roster SX-093 not authored yet). */
   async earned(userId: string) {
     const ctx = await this.store.context();
     const p = await this.player(userId);
-    const items = STORE_ITEMS.filter(
+    const items = STORE_ITEMS.map((i) => asSold(ctx.earned, i)).filter(
       (i) =>
         i.earnedEdition &&
         isReleased(ctx.rel, i.code, ctx.now) &&
@@ -936,8 +937,9 @@ export class StoreFrontService {
    * free rental of this car. Records the view (For You, interest).
    */
   async detail(userId: string, code: string, surface?: string) {
-    const item = this.item(code);
+    const listed = this.item(code);
     const ctx = await this.store.context();
+    const item = asSold(ctx.earned, listed);
     const p = await this.player(userId);
     const resting = new Set(ctx.resting.keys());
     const block = saleBlock(

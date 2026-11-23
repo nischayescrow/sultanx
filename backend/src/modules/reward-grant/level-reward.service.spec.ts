@@ -68,7 +68,11 @@ class MemoryGrantRepo {
   }
 }
 
-function setup(catalog: Record<string, { assetType: AssetType; assetId: number }> = {}, owned: number[] = []) {
+function setup(
+  catalog: Record<string, { assetType: AssetType; assetId: number }> = {},
+  owned: number[] = [],
+  renameCards?: { add: jest.Mock },
+) {
   const repo = new MemoryGrantRepo();
   const ledger = new Map<string, Record<string, unknown>>();
   const wallet = {
@@ -97,6 +101,7 @@ function setup(catalog: Record<string, { assetType: AssetType; assetId: number }
     assetData as never,
     gameDataTrxn as never,
     inventory as never,
+    renameCards as never,
   );
   let table = structuredClone(LEVEL_REWARDS_DEFAULTS);
   const config = {
@@ -157,6 +162,24 @@ describe('LevelRewardService (Level Rewards R9; M08 B4)', () => {
       expect.objectContaining({ assetId: 901, quantity: 1, isConsumable: true }),
     ]);
     expect(grant.rc).toMatchObject({ base: 50 });
+  });
+
+  it('M21 (Maulik §40): L12 RNC-001 goes on the Rename Card stack with its grant-key audit ref, no inventory write', async () => {
+    const stack = { add: jest.fn(async () => true) };
+    const t = setup({}, [], stack);
+    const grant = await t.levels.grantLevel(USER, 12);
+    expect(grant.item).toMatchObject({ itemCode: 'RNC-001', status: RewardGrantItemStatus.GRANTED });
+    expect(stack.add).toHaveBeenCalledTimes(1);
+    expect(stack.add).toHaveBeenCalledWith({
+      userId: USER,
+      qty: 1,
+      source: 'reward',
+      ref: `grant:${grant.grantKey}`,
+    });
+    expect(t.gameDataTrxn.grantInventoryCredits).not.toHaveBeenCalled();
+    // A retry of the same level is one grant: the stack is not called again.
+    await t.levels.grantLevel(USER, 12);
+    expect(stack.add).toHaveBeenCalledTimes(1);
   });
 
   it('a real item ID set in ADM-49 is granted to inventory', async () => {

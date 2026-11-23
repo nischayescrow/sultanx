@@ -118,7 +118,20 @@ export class PlatesRepository {
     return res.modifiedCount;
   }
 
-  /** Player first names for the Holders wall. */
+  /**
+   * Drop Day feed (round 2): the latest Edition copies sold in a drop, newest
+   * first. Rows of deleted accounts (no owner) are left out.
+   */
+  recentDropBuys(dropId: string, limit: number): Promise<PlateRow[]> {
+    return this.plates
+      .find({ dropId, ownerId: { $type: 'objectId' } })
+      .sort({ acquiredAt: -1 })
+      .limit(limit)
+      .lean<PlateRow[]>()
+      .exec();
+  }
+
+  /** Captain Usernames (stored in `users.firstName`) for the Holders wall and the ticker. */
   async names(ids: Types.ObjectId[]): Promise<Map<string, string>> {
     if (ids.length === 0) return new Map();
     const rows = await this.connection

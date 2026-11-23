@@ -40,6 +40,7 @@ import { NEVER_DISCOUNTED_SKU, priceOf, type Deal } from '../front/discount';
 import { DAY_MS } from '../front/store-calendar';
 import { dropItemCodes, saleBlock, storeItem } from '../front/store-items';
 import { StoreContextService } from '../front/store-context.service';
+import { asSold } from '../front/earned-editions';
 import { StoreGrantService } from './store-grant.service';
 
 export type Currency = 'RC' | 'RG';
@@ -95,14 +96,15 @@ const KEY = /^[A-Za-z0-9:_.-]{8,100}$/;
 const QUOTE_TTL_S = 600;
 
 /** EV-005 sink per item group (Analytics). */
-function sinkOf(code: string | null, sku: string): string {
+function sinkOf(code: string | null, sku: string, earned = false): string {
   if (sku.startsWith('rental:')) return 'rental';
+  if (sku.startsWith('rename:')) return 'rename_card';
   if (sku.startsWith('bp:'))
     return sku.includes('catch_up') ? 'bp_catchup' : 'bp_premium';
   if (!code) return 'other';
   const item = CATALOG_BY_CODE.get(code);
   if (!item) return 'other';
-  if (item.earnedEdition) return 'earned_edition';
+  if (earned || item.earnedEdition) return 'earned_edition';
   if (item.type === AssetType.CAR_SKIN) return 'car';
   return 'accessory';
 }
@@ -416,7 +418,11 @@ export class StorePurchaseService {
       userId: draft.userId,
       params: {
         currency: draft.currency,
-        sink: sinkOf(draft.itemCode, draft.sku),
+        sink: sinkOf(
+          draft.itemCode,
+          draft.sku,
+          draft.meta?.earnedEdition === true,
+        ),
         item_id: draft.itemCode ?? draft.sku,
         rarity: item?.rarity ?? '',
         amount: draft.price,
@@ -432,14 +438,16 @@ export class StorePurchaseService {
 
   /** The server price for one item and currency now (STO-11). */
   private async priced(userId: string, itemCode: string, currency: Currency) {
-    const item = storeItem(itemCode);
-    if (!item) {
+    const listed = storeItem(itemCode);
+    if (!listed) {
       throw new ForbiddenException({
         code: 'NOT_FOR_SALE',
         message: `${itemCode} is not sold in the store`,
       });
     }
     const ctx = await this.store.context();
+    // M21 · STO-28: a live-ops Earned Edition sells RC only at its row's price.
+    const item = asSold(ctx.earned, listed);
     const resting = new Set(ctx.resting.keys());
     const block = saleBlock(
       item.code,
@@ -593,6 +601,7 @@ export class StorePurchaseService {
         listPrice: list,
         price,
         deal,
+        ...(item.earnedEdition ? { meta: { earnedEdition: true } } : {}),
       },
       (session) => this.grants.grant(userId, item, at, session, geometry),
     );

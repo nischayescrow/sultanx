@@ -6,6 +6,8 @@ import { PlateBidStatus, PlateEscrowStatus } from '../types/plate-auction.type';
  * One bid action (a plain bid or a Max bid) and the bid feed row (STO-25).
  * `amount` is the Captain's max after this action; `delta` the RG this
  * action moved into escrow; `priceAfter` the auction price it left.
+ * `autoUserId` / `autoPrice`: the other Captain's auto-bid (Max bid) this
+ * action set off and the price it reached; the feed shows it as its own row.
  */
 @Schema({
   collection: 'plate_bids',
@@ -30,6 +32,12 @@ export class PlateBid {
   /** This Captain led after the action. */
   @Prop({ type: Boolean, default: false })
   leading: boolean;
+
+  @Prop({ type: SchemaTypes.ObjectId, ref: 'User', default: null })
+  autoUserId?: Types.ObjectId | null;
+
+  @Prop({ type: Number, default: 0, min: 0 })
+  autoPrice?: number;
 
   @Prop({
     type: String,

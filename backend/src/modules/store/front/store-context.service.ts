@@ -52,6 +52,7 @@ import {
   type SpotlightTag,
 } from './surfacing';
 import { StoreClock, devSalePct } from './store-clock';
+import { asSold, earnedOverlay, type EarnedOverlay } from './earned-editions';
 
 /**
  * A saved slot row without the codes the store no longer sells (e.g. an item
@@ -95,6 +96,8 @@ export interface StoreContext {
   carPool: CatalogItem[];
   soukPool: CatalogItem[];
   stickerPool: CatalogItem[];
+  /** M21 · live-ops Earned Editions (`earned_editions`): RC only, never discounted. */
+  earned: EarnedOverlay;
   deals: Map<string, Deal>;
   sale: { id: string; name: string; endsAt: Date; codes: string[] } | null;
   dailyDeal: { code: string; deal: Deal } | null;
@@ -145,6 +148,7 @@ export class StoreContextService {
   async context(): Promise<StoreContext> {
     const now = this.clock.now();
     const cfg = await this.config.get('store');
+    const earned = earnedOverlay(await this.config.get('earned_editions'));
     const rel = releaseIndex(cfg.drops);
     await this.applyRedrops(cfg.redrops, now, rel, cfg.surfacing.rest_min_days);
 
@@ -196,7 +200,7 @@ export class StoreContextService {
       (i) =>
         (groupOf(i) === 'accessories' || groupOf(i) === 'identity') &&
         sellable(i),
-    );
+    ).map((i) => asSold(earned, i));
     const stickerPool = STORE_ITEMS.filter(
       (i) => groupOf(i) === 'sticker' && sellable(i),
     );
@@ -243,6 +247,7 @@ export class StoreContextService {
       carPool,
       soukPool,
       stickerPool,
+      earned,
       deals: new Map(),
       sale: null,
       dailyDeal: null,
@@ -267,9 +272,10 @@ export class StoreContextService {
       returned: returned.has(item.code) || redropCodes.has(item.code),
     });
     // Discount #4: a Re-Drop item is never discounted, even by a deal row
-    // written before it returned.
+    // written before it returned. Nor is an Earned Edition (#5), even one
+    // listed after its deal row was written.
     const fullPrice = (code: string) =>
-      returned.has(code) || redropCodes.has(code);
+      returned.has(code) || redropCodes.has(code) || earned.has(code);
     const rgCatalog = [...carPool, ...soukPool, ...stickerPool].filter(
       (i) => i.priceRg !== null,
     ).length;
@@ -327,7 +333,12 @@ export class StoreContextService {
           endsAt,
         });
       }
-      ctx.sale = { id: live.id, name: live.name, endsAt, codes: row.shared };
+      ctx.sale = {
+        id: live.id,
+        name: live.name,
+        endsAt,
+        codes: row.shared.filter((c) => !earned.has(c)),
+      };
     } else {
       const pct = devSalePct();
       if (pct !== null) {

@@ -185,3 +185,18 @@ export class User {
 
 export type UserDocument = HydratedDocument<User>;
 export const UserSchema = SchemaFactory.createForClass(User);
+
+/**
+ * M21 · Username is unique, ignoring case (Authentication data model: a DB
+ * constraint; the same check as rename / sign-up). Existing databases get it
+ * from migration `m21UsernameUnique` after its duplicate check.
+ */
+UserSchema.index(
+  { firstName: 1 },
+  {
+    name: 'firstName_unique_ci',
+    unique: true,
+    collation: { locale: 'en', strength: 2 },
+    partialFilterExpression: { firstName: { $type: 'string' } },
+  },
+);

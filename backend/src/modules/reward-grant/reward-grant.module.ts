@@ -24,6 +24,7 @@ import { LevelRewardService } from './level-reward.service';
 import { RewardGrantController } from './reward-grant.controller';
 import { UserModule } from '../user/user.module';
 import { AccountPurgeModule } from '../account-purge/account-purge.module';
+import { RenameCardCreditsModule } from '../rename-card/rename-card-credits.module';
 import { AccountPurgeRegistry } from '../account-purge/account-purge.registry';
 
 /**
@@ -49,6 +50,7 @@ import { AccountPurgeRegistry } from '../account-purge/account-purge.registry';
     AnalyticsModule,
     forwardRef(() => UserModule),
     AccountPurgeModule,
+    RenameCardCreditsModule,
   ],
   controllers: [RewardGrantController],
   providers: [

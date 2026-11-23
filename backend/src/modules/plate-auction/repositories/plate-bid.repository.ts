@@ -57,6 +57,7 @@ export class PlateBidRepository {
       walletDebitTransactionId: string | null;
       priceAfter: number;
       leading: boolean;
+      auto?: { userId: string; price: number } | null;
     },
   ): Promise<BidRow | null> {
     return this.bidModel
@@ -67,6 +68,9 @@ export class PlateBidRepository {
             status: PlateBidStatus.ACTIVE,
             priceAfter: v.priceAfter,
             leading: v.leading,
+            ...(v.auto
+              ? { autoUserId: oid(v.auto.userId), autoPrice: v.auto.price }
+              : {}),
             ...(v.walletDebitTransactionId
               ? { walletDebitTransactionId: v.walletDebitTransactionId }
               : {}),
@@ -90,7 +94,7 @@ export class PlateBidRepository {
     return this.bidModel.findOne({ idempotencyKey }).lean<BidRow>().exec();
   }
 
-  /** STO-25 bid feed: newest first (price after each bid, never a max). */
+  /** STO-25 bid feed: newest first (one row per bid action). */
   feed(auctionId: string, limit: number): Promise<BidRow[]> {
     return this.bidModel
       .find({

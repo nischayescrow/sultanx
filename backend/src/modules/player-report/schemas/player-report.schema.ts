@@ -33,6 +33,8 @@ export enum ReportCaseStatus {
   OPEN = 'open',
   DISMISSED = 'dismissed',
   SUSPENDED = 'suspended',
+  /** M21 · ADM-18b Remove Username (Customer Support #9). */
+  NAME_REMOVED = 'name_removed',
 }
 
 /**

@@ -70,6 +70,8 @@ export type PlateAuctionSummary = {
   winnerName: string | null;
   finalPrice: number | null;
   closeReason: PlateAuctionCloseReason | null;
+  /** The Captain set Remind me on this upcoming auction (STO-24, round 2). */
+  reminded: boolean;
   serverNow: Date;
 };
 

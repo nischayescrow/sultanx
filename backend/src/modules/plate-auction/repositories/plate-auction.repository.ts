@@ -182,14 +182,6 @@ export class PlateAuctionRepository {
       .exec();
   }
 
-  async addReminder(id: string, userId: string): Promise<boolean> {
-    const res = await this.auctionModel.updateOne(
-      { _id: id, status: PlateAuctionStatus.SCHEDULED },
-      { $addToSet: { reminders: new Types.ObjectId(userId) } },
-    );
-    return res.matchedCount > 0;
-  }
-
   recordCloseFailure(id: string, message: string): Promise<AuctionRow | null> {
     return this.auctionModel
       .findOneAndUpdate(

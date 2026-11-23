@@ -4,7 +4,11 @@ import {
   InboxMessageType,
   type InboxWriteInput,
 } from '@/modules/inbox/types/inbox.types';
-import { findNt } from './notif.catalog';
+import {
+  CROWN_AUCTION_REMINDER_NT,
+  PLATE_DROP_REMINDER_NT,
+  findNt,
+} from './notif.catalog';
 import { NotifSendService, type SendRequest } from './notif-send.service';
 import { NotifSourcesRepository } from './repositories/notif-sources.repository';
 
@@ -147,6 +151,60 @@ export class NotifTriggerService {
         variant: 'A',
         triggerRef: `rental:${e.rentalId}`,
         vars: { car_name: e.carName, hours_left: e.hoursLeft, car: e.carCode },
+      });
+    });
+  }
+
+  /**
+   * NT-035 Drop Day reminder (Number Plate Economy #34): one push when a drop
+   * the Captain set Remind me on opens. In quiet hours the send service shifts
+   * it to the end of the window; it is dropped once the drop has closed.
+   */
+  async plateDropReminder(e: {
+    userId: string;
+    dropId: string;
+    plateCount: number;
+    endsAt: Date;
+  }): Promise<void> {
+    await this.safe(PLATE_DROP_REMINDER_NT, async () => {
+      await this.push({
+        userId: e.userId,
+        nt: PLATE_DROP_REMINDER_NT,
+        variant: 'A',
+        triggerRef: `drop:${e.dropId}`,
+        vars: { count: e.plateCount },
+        expiresAt: e.endsAt.toISOString(),
+      });
+    });
+  }
+
+  /**
+   * NT-036 Crown auction reminder (Number Plate Economy #34): one push when
+   * an auction the Captain set Remind me on opens. In quiet hours the send
+   * service shifts it to the end of the window; it is dropped once the
+   * auction has ended.
+   */
+  async crownAuctionReminder(e: {
+    userId: string;
+    auctionId: string;
+    plate: string;
+    hours: number;
+    startRg: number;
+    endsAt: Date;
+  }): Promise<void> {
+    await this.safe(CROWN_AUCTION_REMINDER_NT, async () => {
+      await this.push({
+        userId: e.userId,
+        nt: CROWN_AUCTION_REMINDER_NT,
+        variant: 'A',
+        triggerRef: `auction:${e.auctionId}`,
+        vars: {
+          plate_number: e.plate,
+          hours: e.hours,
+          start_rg: e.startRg.toLocaleString('en-US'),
+          id: e.auctionId,
+        },
+        expiresAt: e.endsAt.toISOString(),
       });
     });
   }

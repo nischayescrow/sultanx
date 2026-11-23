@@ -52,6 +52,7 @@ import { LiveEventsModule } from '../live-events/live-events.module';
 import { RewardGrantModule } from '../reward-grant/reward-grant.module';
 import { StoreModule } from '../store/store.module';
 import { PlatesModule } from '../plates/plates.module';
+import { RenameCardCreditsModule } from '../rename-card/rename-card-credits.module';
 
 describe('UserService', () => {
   let service: UserService;
@@ -351,6 +352,7 @@ describe('UserService', () => {
         rewardGrantService: { deleteByUserId: ok() },
         storeFrontRepo: { deleteByUserId: ok() },
         platesService: { purge: ok() },
+        renameCredits: { deleteByUserId: ok() },
         userAuthProviderService: { deleteByUserId: ok() },
         userRepo: {
           delete: ok(),
@@ -379,6 +381,7 @@ describe('UserService', () => {
         new RewardGrantModule(registry, d('rewardGrantService')),
         new StoreModule(registry, d('storeFrontRepo')),
         new PlatesModule(registry, d('platesService')),
+        new RenameCardCreditsModule(registry, d('renameCredits')),
       ]) {
         mod.onModuleInit();
       }
@@ -482,6 +485,7 @@ describe('UserService', () => {
         ['missionTrxnService', 'deleteByUserId'],
         ['dataExportService', 'deleteByUserId'],
         ['nameHistoryRepo', 'deleteByUserId'],
+        ['renameCredits', 'deleteByUserId'],
       ]) {
         expect(deps[dep][fn]).toHaveBeenCalledWith(USER_ID);
       }

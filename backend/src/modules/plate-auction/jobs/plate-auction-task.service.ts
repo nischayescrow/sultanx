@@ -9,9 +9,9 @@ export class PlateAuctionTaskService {
   constructor(private readonly plateAuctionService: PlateAuctionService) {}
 
   /**
-   * Opens scheduled auctions whose startsAt has passed, then closes ended
-   * live auctions. The steps are isolated so a failure in one never skips
-   * the other.
+   * Opens scheduled auctions whose startsAt has passed, sends the Remind me
+   * pushes for the ones that opened, then closes ended live auctions. The
+   * steps are isolated so a failure in one never skips the others.
    */
   @Cron('* * * * *', { timeZone: 'Asia/Riyadh' })
   async syncAuctionLifecycle() {
@@ -24,6 +24,19 @@ export class PlateAuctionTaskService {
     } catch (error) {
       this.logger.error(
         'Plate auction open sync failed',
+        error instanceof Error ? error.stack : String(error),
+      );
+    }
+
+    try {
+      const sent = await this.plateAuctionService.sendDueAuctionReminders();
+
+      if (sent > 0) {
+        this.logger.log(`Plate auction reminders: sent=${sent}`);
+      }
+    } catch (error) {
+      this.logger.error(
+        'Plate auction reminder sweep failed',
         error instanceof Error ? error.stack : String(error),
       );
     }

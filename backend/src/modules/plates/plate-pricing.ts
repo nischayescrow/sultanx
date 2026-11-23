@@ -1,6 +1,10 @@
 import type { PlateTiersConfig } from '../config/keys/plate-tiers.schema';
 import type { PlatesConfig } from '../config/keys/plates.schema';
-import { plateTag, type PlateTag } from '../player-inventory/plate-tier';
+import {
+  plateTag,
+  splitPlate,
+  type PlateTag,
+} from '../player-inventory/plate-tier';
 import type { PlateIdView } from './plate-id';
 
 /** Number Plate Economy #21: every plate ID sits in exactly one segment. */
@@ -60,6 +64,22 @@ export function rarityOf(p: PlateIdView, tag: PlateTag | null): PlateRarity {
   if (!isShopClass(tag)) return 'common';
   const seal = SEAL[tag];
   return p.code === 'A' ? UP[seal] : seal;
+}
+
+/**
+ * The rarity seal of an owned plate from its display (Garage, Maulik §36 4b):
+ * the class from the Plate Tiers sheet, code A one step up, Crown = Royal.
+ * An Edition copy ("A 007 · #23/100") takes its plate's class; the shared
+ * default plate is Common.
+ */
+export function rarityOfDisplay(
+  display: string | null | undefined,
+  tiers: PlateTiersConfig,
+  opts: { isDefault?: boolean } = {},
+): PlateRarity {
+  const plate = (display ?? '').split('·')[0].trim();
+  const tag = plateTag(plate, tiers, opts);
+  return rarityOf({ code: splitPlate(plate).code } as PlateIdView, tag);
 }
 
 export interface PlatePrice {

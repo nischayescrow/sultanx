@@ -15,6 +15,7 @@ import { UserRole } from '@/modules/user/schemas/user.schema';
 import {
   CreateCrownBatchDto,
   PlateAuctionIdParamDto,
+  TwoDigitWeekQueryDto,
 } from './dto/plate-auction.dto';
 import { PlateAuctionService } from './plate-auction.service';
 import { PlateAuctionStatus } from './types/plate-auction.type';
@@ -38,6 +39,14 @@ export class PlateAuctionAdminController {
       ? (status as PlateAuctionStatus)
       : null;
     return this.plateAuctionService.adminList(s, Number(limit) || 100);
+  }
+
+  /** ADM-14 Batch summary: "2-digit this week · UAE  N / 20" (#31). */
+  @AdminOnly(UserRole.LIVE_OPS)
+  @Get('two-digit-week')
+  @HttpCode(HttpStatus.OK)
+  twoDigitWeek(@Query() q: TwoDigitWeekQueryDto) {
+    return this.plateAuctionService.adminTwoDigitWeek(q.country, q.at);
   }
 
   /** #12, #31: a Crown release batch (2-digit rules applied per plate). */

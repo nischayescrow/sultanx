@@ -40,10 +40,11 @@ export class FriendCardService {
     if (ids.length === 0) return out;
 
     const lang = await this.gameSettings.getUserLang(viewerId);
-    const [profiles, tags, subTiers] = await Promise.all([
+    const [profiles, tags, subTiers, renamed] = await Promise.all([
       this.users.getProfilesByMongoUserId(ids, lang),
       this.crewTags(ids),
       this.subTiers(ids),
+      this.users.recentRenames(ids, new Date()),
     ]);
 
     for (const id of ids) {
@@ -68,6 +69,7 @@ export class FriendCardService {
                 : defaultSubTierForRank(p.rank_id),
           },
           crew_tag: tags.get(id) ?? null,
+          renamed: renamed.get(id) ?? null,
         },
       });
     }

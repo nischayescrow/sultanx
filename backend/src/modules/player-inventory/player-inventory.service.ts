@@ -35,6 +35,7 @@ import {
   PlateTiersConfig,
 } from '@/modules/config/keys/plate-tiers.schema';
 import { plateTag } from './plate-tier';
+import { rarityOfDisplay } from '../plates/plate-pricing';
 import {
   isPreBf9Row,
   normalizeSlotRequest,
@@ -110,6 +111,8 @@ import {
   plateCountryFromRegion,
 } from './plate-country';
 import { LevelRewardService } from '../reward-grant/level-reward.service';
+import { RenameCardStack } from '../rename-card/rename-card-stack.service';
+import { RenameCardSource } from '../rename-card/schemas/rename-card-credit.schema';
 import {
   DEFAULT_PLATE_ASSET_ID,
   PLATE_COUNTRIES,
@@ -437,6 +440,8 @@ export class PlayerInventoryService implements OnModuleInit {
       ...(asset.source ? { source: asset.source } : {}),
       ...(asset.acquiredAt ? { acquiredAt: asset.acquiredAt } : {}),
       ...(asset.country !== undefined ? { country: asset.country } : {}),
+      // Registry plates (M20): their plate text; they have no catalog row.
+      ...(asset.display ? { display: asset.display } : {}),
     };
   }
 
@@ -1694,6 +1699,7 @@ export class PlayerInventoryService implements OnModuleInit {
             JobName.CREATE_DEFAULT_ASSET_TRXNS,
             { userId },
           );
+          await this.grantStarterRenameCard(userId);
 
           return existing as unknown as PlayerInventoryDocument;
         }
@@ -1703,6 +1709,7 @@ export class PlayerInventoryService implements OnModuleInit {
       await this.writeThroughCanonicalInventory(createdInventory);
       // L1 level reward (now a Decal): granted once with the starter loadout.
       await this.grantStartLevelReward(userId);
+      await this.grantStarterRenameCard(userId);
 
       return createdInventory;
     } catch (error) {
@@ -1756,6 +1763,28 @@ export class PlayerInventoryService implements OnModuleInit {
     } catch (error) {
       this.logger.error(
         `L1 reward grant failed userId=${userId}: ${String(error)}`,
+      );
+    }
+  }
+
+  /**
+   * The starter Rename Card (Authentication #17 "every account starts with one
+   * free Rename Card"; M21, Maulik §40): a stack of 1 with its audit row
+   * (`starter:<userId>`, so a second call adds nothing). Never blocks sign-up.
+   */
+  async grantStarterRenameCard(userId: string): Promise<void> {
+    try {
+      // Looked up at run time, like the level rewards above.
+      const stack = this.moduleRef.get(RenameCardStack, { strict: false });
+      await stack.add({
+        userId,
+        qty: 1,
+        source: RenameCardSource.STARTER,
+        ref: `starter:${userId}`,
+      });
+    } catch (error) {
+      this.logger.error(
+        `starter Rename Card failed userId=${userId}: ${String(error)}`,
       );
     }
   }
@@ -1815,12 +1844,23 @@ export class PlayerInventoryService implements OnModuleInit {
         const name =
           asset.display ||
           this.catalogName(catalog, field.type, asset.assetId, lang);
+        const isPlate = field.type === AssetType.NUMBER_PLATE_NUMBER;
         items.push({
           itemCode: found?.metaData?.itemCode ?? null,
           assetType: field.type,
           assetId: asset.assetId,
           name,
-          rarity: found?.rarity ?? null,
+          // A plate with no catalog rarity (registry plates) takes its Plate
+          // Tiers seal from its class (§36 4b: V 8 is Crown → Royal).
+          rarity:
+            found?.rarity ??
+            (isPlate
+              ? rarityOfDisplay(
+                  this.plateDisplay(found, name, asset.assetId),
+                  plateTiers,
+                  { isDefault: asset.assetId === DEFAULT_PLATE_ASSET_ID },
+                )
+              : null),
           source: asset.source ?? 'legacy',
           acquiredAt: asset.acquiredAt ?? null,
           isNew: Boolean(asset.isNew),
