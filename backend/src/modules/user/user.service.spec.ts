@@ -23,7 +23,11 @@ const autoMock = () =>
 
 describe('UserService', () => {
   let service: UserService;
-  let userRepo: { findById: jest.Mock; update: jest.Mock };
+  let userRepo: {
+    findById: jest.Mock;
+    update: jest.Mock;
+    isFirstNameTaken: jest.Mock;
+  };
   let redis: { del: jest.Mock; delLangKeys: jest.Mock };
   let leaderboard: { setEligibleForUser: jest.Mock };
   let support: { activeSuspension: jest.Mock };
@@ -46,6 +50,7 @@ describe('UserService', () => {
         role,
         accStatus: data.accStatus ?? UserAccStatus.ACTIVE,
       })),
+      isFirstNameTaken: jest.fn().mockResolvedValue(false),
     };
     redis = { del: jest.fn(), delLangKeys: jest.fn() };
     leaderboard = { setEligibleForUser: jest.fn() };
@@ -81,6 +86,43 @@ describe('UserService', () => {
       accStatus?: UserAccStatus;
       bannedAt?: Date | null;
     };
+
+  describe('updateById: unique Username (M21)', () => {
+    it('a name another account uses is a 409 USERNAME_TAKEN, before any ban or write', async () => {
+      userRepo.isFirstNameTaken.mockResolvedValue(true);
+
+      await expect(
+        service.updateById(USER_ID, {
+          firstName: ' Falcon7 ',
+          accStatus: UserAccStatus.BLOCKED,
+          ban_reason: 'cheating',
+        }),
+      ).rejects.toMatchObject({
+        status: 409,
+        response: { code: 'USERNAME_TAKEN' },
+      });
+
+      expect(userRepo.isFirstNameTaken).toHaveBeenCalledWith(
+        'Falcon7',
+        USER_ID,
+      );
+      expect(gameApi.post).not.toHaveBeenCalled();
+      expect(userRepo.update).not.toHaveBeenCalled();
+    });
+
+    it('a name taken between the check and the write (E11000) is a 409 too', async () => {
+      userRepo.update.mockRejectedValue(
+        Object.assign(new Error('E11000'), {
+          code: 11000,
+          keyPattern: { firstName: 1 },
+        }),
+      );
+
+      await expect(
+        service.updateById(USER_ID, { firstName: 'Falcon7' }),
+      ).rejects.toMatchObject({ status: 409 });
+    });
+  });
 
   describe('updateById: bannedAt (M13)', () => {
     it('block on a Captain needs a reason category (Customer Support rule 17)', async () => {

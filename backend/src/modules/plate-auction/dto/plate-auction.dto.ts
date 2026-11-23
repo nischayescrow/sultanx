@@ -34,6 +34,17 @@ export class ListPlateAuctionsQueryDto {
   limit?: number;
 }
 
+/** ADM-14 Batch summary: the 2-digit count for one country's week (#31). */
+export class TwoDigitWeekQueryDto {
+  @IsIn(PLATE_COUNTRIES)
+  country: string;
+
+  /** Any moment in the week (the batch's Opens); default now. */
+  @IsOptional()
+  @IsDateString()
+  at?: string;
+}
+
 /** One Crown plate: a GCC country, an optional code letter and 1–5 digits or a 2–12 letter name. */
 export class CrownBatchPlateDto {
   @IsIn(PLATE_COUNTRIES)
@@ -61,6 +72,11 @@ export class CreateCrownBatchDto {
   @ValidateNested({ each: true })
   @Type(() => CrownBatchPlateDto)
   plates: CrownBatchPlateDto[];
+
+  /** ADM-14 batch type: Headline / 1-digit (Crown rules) or the #31 2-digit batch; DriftGame checks every plate fits. */
+  @IsOptional()
+  @IsIn(['headline', 'two_digit'])
+  batchType?: 'headline' | 'two_digit';
 
   @IsOptional()
   @IsString()

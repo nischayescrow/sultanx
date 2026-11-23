@@ -39,7 +39,7 @@ import {
   MdOutlineFlag,
 } from "react-icons/md";
 import { RiPoliceBadgeFill } from "react-icons/ri";
-import { TbCalendarEvent, TbLicense } from "react-icons/tb";
+import { TbCalendarEvent } from "react-icons/tb";
 import { canAccess, StaffRole, type AdminArea } from "../access/permissions";
 import {
   PUSH_CAMPAIGN_READERS,
@@ -130,7 +130,6 @@ export const NAV_GROUPS: NavGroup[] = [
       { to: "/store", label: "Store", icon: FaStore, area: "store" },
       // DriftGame `plate-auction/admin` allows ADMIN + LIVE_OPS only (DESIGN has `store` but gets 403).
       { to: "/plate-auction", label: "Plate Auction", icon: MdGavel, area: "store", roles: [StaffRole.LIVE_OPS] },
-      { to: "/plate-lease", label: "Plate Leases", icon: TbLicense, area: "store" },
     ],
   },
   {

@@ -3,10 +3,12 @@ import { GameApiService } from '@/modules/game-api/game-api.service';
 import type {
   CreateCrownBatchDto,
   ListPlateAuctionsQueryDto,
+  TwoDigitWeekQueryDto,
 } from './dto/plate-auction.dto';
 import type {
   PlateAuctionRules,
   PlateAuctionSummary,
+  TwoDigitWeek,
 } from './types/plate-auction.type';
 
 const DEFAULT_LIMIT = 100;
@@ -42,6 +44,17 @@ export class PlateAuctionService {
     }>('/config/admin/plates', auth);
     const { crown, two_digit } = res.data.active.payload;
     return { data: { crown, two_digit, version: res.data.active.version } };
+  }
+
+  /** Batch summary: 2-digit auctions in the country's week vs the cap (#31). */
+  async twoDigitWeek(query: TwoDigitWeekQueryDto, auth: string | undefined) {
+    const params = new URLSearchParams({ country: query.country });
+    if (query.at) params.set('at', query.at);
+    const res = await this.game.get<{ data: TwoDigitWeek }>(
+      `/plate-auction/admin/two-digit-week?${params.toString()}`,
+      auth,
+    );
+    return { data: res.data };
   }
 
   async createBatch(dto: CreateCrownBatchDto, auth: string | undefined) {

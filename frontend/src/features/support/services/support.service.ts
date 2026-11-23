@@ -103,6 +103,19 @@ export const fetchTicketAttachment = (ticketNo: string, kind: "screenshot" | "lo
 export const replyToTicket = (ticketNo: string, body: { text: string; status: Exclude<TicketStatus, "open"> }) =>
   api.post<{ data: TicketDetail }>(`/admin/support/tickets/${encodeURIComponent(ticketNo)}/reply`, body);
 
+/** M21 ADM-21b "Rename Cards": cards held by the ticket's Captain (null when the ticket is gone). */
+export const fetchTicketRenameCards = (ticketNo: string) =>
+  api.get<{ data: { ticket_no: string; rename_cards: number | null } }>(
+    `/admin/support/tickets/${encodeURIComponent(ticketNo)}/rename-cards`,
+  );
+
+/** M21 ADM-21b Grant Rename Card: one card per click; a retry with the same key grants nothing more. */
+export const grantTicketRenameCard = (ticketNo: string, idempotencyKey: string) =>
+  api.post<{ data: { ticket_no: string; granted: boolean; rename_cards: number } }>(
+    `/admin/support/tickets/${encodeURIComponent(ticketNo)}/rename-card`,
+    { idempotencyKey },
+  );
+
 export const fetchAppeals = (params: { status?: string; page: number; limit: number }) =>
   api.get<{ data: AppealRow[]; total: number }>("/admin/support/appeals", { params });
 

@@ -26,3 +26,13 @@ export const dismissReportCase = (caseId: string, note: string) =>
     `/admin/reports/${encodeURIComponent(caseId)}/dismiss`,
     note.trim() ? { note: note.trim() } : {},
   );
+
+/**
+ * M21 ADM-18b Remove Username (Offensive Username/Profile only): a generated
+ * name, one free Rename Card, the case closes as `name_removed`.
+ */
+export const removeUsernameFromCase = (caseId: string, note: string) =>
+  api.post<{ data: { case_id: string; username: string; rename_cards: number } }>(
+    `/admin/reports/${encodeURIComponent(caseId)}/remove-username`,
+    note.trim() ? { note: note.trim() } : {},
+  );

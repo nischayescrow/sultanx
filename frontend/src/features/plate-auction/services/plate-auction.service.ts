@@ -45,7 +45,20 @@ export type AuctionRules = {
   version: number;
 };
 
+export type BatchType = "headline" | "two_digit";
+
+/** DriftGame `two-digit-week` (#31): 2-digit auctions in the country's week (Monday 00:00 GST), the cap and the lead cap. */
+export type TwoDigitWeek = {
+  country: string;
+  weekStart: string;
+  weekEnd: string;
+  count: number;
+  cap: number;
+  leadCap: number;
+};
+
 export type CrownBatchPayload = {
+  batchType?: BatchType;
   plates: { country: string; code?: string; number: string }[];
   startsAt?: string;
   durationHours?: number;
@@ -55,6 +68,12 @@ export const fetchAuctions = (limit = 200) =>
   api.get<{ data: PlateAuctionRow[]; total: number }>(`/admin/plate-auction/findall?limit=${limit}`);
 
 export const fetchAuctionRules = () => api.get<{ data: AuctionRules }>(`/admin/plate-auction/rules`);
+
+export const fetchTwoDigitWeek = (country: string, at?: string) => {
+  const q = new URLSearchParams({ country });
+  if (at) q.set("at", at);
+  return api.get<{ data: TwoDigitWeek }>(`/admin/plate-auction/two-digit-week?${q.toString()}`);
+};
 
 export const scheduleCrownBatch = (data: CrownBatchPayload) =>
   api.post<{ message: string; data: PlateAuctionRow[] }>(`/admin/plate-auction/batch`, data);

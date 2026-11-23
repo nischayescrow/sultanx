@@ -40,6 +40,16 @@ export interface PlateAuctionSummary {
 }
 
 /** The auction rules from DriftGame config `plates` (Crown + 2-digit batch). */
+/** DriftGame `GET plate-auction/admin/two-digit-week` (#31, week = Monday 00:00 GST). */
+export interface TwoDigitWeek {
+  country: string;
+  weekStart: string;
+  weekEnd: string;
+  count: number;
+  cap: number;
+  leadCap: number;
+}
+
 export interface PlateAuctionRules {
   crown: {
     min_bid: number;
