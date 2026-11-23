@@ -2,8 +2,16 @@ import { AssetType } from '@/modules/assetData/schemas/assetData.schema';
 import { MongoEntity } from '@/types/common.type';
 import { AssetData } from '@/modules/assetData/schemas/assetData.schema';
 import { UpdatePlayerInventoryDto } from './dto/create-player-inventory.dto';
+
+type Bf9Migration = { KEEP: Set<string> };
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const bf9 = require('../../../migrations/20261123100000-bf9DefaultSetCleanup.js') as Bf9Migration;
 import {
+  applyStarterKit,
   applyStarterLoadout,
+  STARTER_CARS,
+  starterCarModelId,
+  starterOwnedKeys,
   STARTER_ITEM_CODES,
   STARTER_LOADOUT_CODES,
   STARTER_STICKER_CODES,
@@ -126,5 +134,44 @@ describe('starter loadout (M06, Garage Starter Loadout)', () => {
     expect(applied).toEqual([]);
     // Only the shared default plate is added.
     expect(payload).toEqual({ ownPlateNumbers: [defaultPlateAsset()] });
+  });
+
+  describe('BF9 §39 default set = starter list', () => {
+    it('the starter car is CAR-001 on model MDL-001 (asset 0)', () => {
+      expect(STARTER_CARS.map((c) => c.code)).toEqual(['CAR-001']);
+      expect(starterCarModelId(STARTER_CARS[0])).toBe(0);
+    });
+
+    it('adds the CAR-001 Common kit (K1 / K2, source kit) only when CAR-001 is owned', () => {
+      const none = {} as UpdatePlayerInventoryDto;
+      expect(applyStarterKit(none)).toEqual([]);
+      expect(none).toEqual({});
+
+      const payload = {
+        ownCarSkins: [{ assetId: 0, isNew: false }],
+        ownRims: [{ assetId: 3, isNew: false, source: 'store' }],
+      } as unknown as UpdatePlayerInventoryDto;
+      expect(applyStarterKit(payload)).toEqual(['CAR-001-K1', 'CAR-001-K2']);
+      expect(payload.ownRims).toEqual([
+        { assetId: 3, isNew: false, source: 'store' },
+        { assetId: 5011, isNew: false, source: 'kit' },
+      ]);
+      expect(payload.ownUnderglows).toEqual([{ assetId: 5012, isNew: false, source: 'kit' }]);
+      // Twice = no duplicates; markDefaultSources keeps `kit`.
+      expect(applyStarterKit(payload)).toEqual([]);
+      markDefaultSources(payload);
+      expect(payload.ownUnderglows).toEqual([{ assetId: 5012, isNew: false, source: 'kit' }]);
+    });
+
+    it('never owns a paid asset-0 accessory (rim 0, UGL-001, exhaust 0 …)', () => {
+      const keys = starterOwnedKeys();
+      for (const paid of ['rim:0', 'neon_underglow:0', 'exhaust_fx:0', 'engine_sound:0', 'horn_sound:0', 'decal:0']) {
+        expect(keys.has(paid)).toBe(false);
+      }
+    });
+
+    it('the cleanup migration keeps exactly what a new account owns', () => {
+      expect([...bf9.KEEP].sort()).toEqual([...starterOwnedKeys()].sort());
+    });
   });
 });
