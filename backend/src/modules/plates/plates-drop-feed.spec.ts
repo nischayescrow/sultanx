@@ -479,4 +479,24 @@ describe('PlatesService · Drop Day feed + Remind me (M20 round 2)', () => {
       expect(reminders.rows.map((r) => String(r.userId))).toEqual([B]);
     });
   });
+
+  describe('Drop Day schedule (Maulik §42.2)', () => {
+    it('drops carry the weekly slot from config: Sunday 8 PM GST by default', async () => {
+      expect((await service.drops(A)).schedule).toEqual({
+        weekday: 0,
+        hourGst: 20,
+      });
+    });
+
+    it('live ops moves Drop Day: the schedule follows config', async () => {
+      jest.spyOn(service, 'platesConfig').mockResolvedValueOnce({
+        ...PLATES_DEFAULTS,
+        drop_day: { weekday: 5, hour_gst: 21, window_hours: 48 },
+      });
+      expect((await service.drops(A)).schedule).toEqual({
+        weekday: 5,
+        hourGst: 21,
+      });
+    });
+  });
 });

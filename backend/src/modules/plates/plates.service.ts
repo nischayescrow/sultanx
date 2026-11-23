@@ -558,12 +558,15 @@ export class PlatesService {
 
   /**
    * STO-23b: the open (or next) Plate Drop Day with each plate's ladder;
-   * `reminded` is the Captain's Remind me on an upcoming drop.
+   * `reminded` is the Captain's Remind me on an upcoming drop. `schedule` is
+   * the weekly Drop Day slot from config (`plates.drop_day`, GST), for the
+   * "WEEKLY · EVERY SUNDAY 8 PM GST" header (Maulik §42.2: live ops can move
+   * it).
    */
   async drops(userId: string) {
     const now = this.clock.now();
     const rows = await this.repo.findCurrentDrops(now);
-    const [owned, reminded, tiers] = await Promise.all([
+    const [owned, reminded, tiers, cfg] = await Promise.all([
       this.repo.findByOwner(userId),
       this.reminders.remindedIds(
         userId,
@@ -571,10 +574,15 @@ export class PlatesService {
         rows.filter((d) => now < d.startsAt).map((d) => String(d._id)),
       ),
       this.tiersConfig(),
+      this.platesConfig(),
     ]);
     const mine = new Set(owned.map((r) => r.key));
     return {
       serverNow: now,
+      schedule: {
+        weekday: cfg.drop_day.weekday,
+        hourGst: cfg.drop_day.hour_gst,
+      },
       drops: rows.map((d) => this.dropView(d, now, mine, tiers, reminded)),
     };
   }

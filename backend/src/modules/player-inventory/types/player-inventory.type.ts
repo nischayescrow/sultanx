@@ -37,6 +37,8 @@ export interface PlayerAssetRes {
   acquiredAt?: Date;
   /** Number plates: GCC country (null on the default plate until picked). */
   country?: string | null;
+  /** Registry plates (M20): the plate text, code + number ("A 786"). */
+  display?: string;
   /** Build photos: their pack id and name (PHO-001 Desert Pack …). */
   packCode?: string;
   packName?: string;

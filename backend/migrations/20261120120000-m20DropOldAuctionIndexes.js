@@ -13,7 +13,8 @@
  *   build them again once the M20 code is deployed. Order on any DB: deploy
  *   the M20 code, then `migrate:up`.
  *
- * Dry run (read only): node --env-file=.env scripts/m20-old-auction-indexes-dryrun.mjs
+ * Dry run (read only): node --env-file=.env scripts/m20-drop-old-auction-indexes.mjs
+ * (dev only; `--apply` drops, Maulik §42.6)
  *
  * `up` can run any number of times. `down` does nothing: no code uses the
  * old indexes, and building them again would block M20 auctions.

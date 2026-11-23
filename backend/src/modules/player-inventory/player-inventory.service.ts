@@ -440,6 +440,8 @@ export class PlayerInventoryService implements OnModuleInit {
       ...(asset.source ? { source: asset.source } : {}),
       ...(asset.acquiredAt ? { acquiredAt: asset.acquiredAt } : {}),
       ...(asset.country !== undefined ? { country: asset.country } : {}),
+      // Registry plates (M20): their plate text; they have no catalog row.
+      ...(asset.display ? { display: asset.display } : {}),
     };
   }
 
