@@ -3,7 +3,10 @@
 export type CaptainReportReason = "harassment" | "offensive_profile" | "cheating";
 /** M21 round 2: the crew's own reasons (SOC-14c; Ashish 2026-11-23). */
 export type CrewReportReason = "offensive_crew_name" | "impersonation" | "spam_advertising";
-/** A case's reason: a Captain reason on a Captain case, a crew reason on a crew case. */
+/**
+ * A case's reason. A Captain case has a Captain reason. A crew case (SOC-14c) has a crew reason, or
+ * Harassment / Cheating, where only Dismiss applies.
+ */
 export type ReportReason = CaptainReportReason | CrewReportReason;
 /**
  * `suspended`: closed by ADM-18b Suspend (M13); `name_removed`: closed by Remove Username (M21) or, on a
@@ -65,6 +68,9 @@ export const REASON_LABELS: Record<ReportReason, string> = {
   impersonation: "Impersonation",
   spam_advertising: "Spam / advertising",
 };
+
+/** The Captain reasons (Friend System R27): the only ones Users → Block accepts as a ban reason. */
+export const CAPTAIN_REASONS: readonly CaptainReportReason[] = ["harassment", "offensive_profile", "cheating"];
 
 /** The crew reasons, in SOC-14c order (Offensive Crew name is the default). */
 export const CREW_REASONS: readonly CrewReportReason[] = ["offensive_crew_name", "impersonation", "spam_advertising"];

@@ -328,11 +328,14 @@ const ReportCase = ({ caseId, onBack }: { caseId: string; onBack: () => void }) 
   // Who the decision is about: the Captain, or the crew (M21 round 2).
   const subject = crew ? crewName(kase.crew) : playerName(kase.reported);
   const renameLabel = crew ? "Remove Crew name" : "Remove Username";
+  // A disbanded crew has no name left to remove (the game answers 404 "Crew not found"): Dismiss only.
+  const disbanded = crew && !kase.crew?.name;
   // The game removes a Username only on an Offensive Username/Profile case and a Crew name on any crew
   // reason (Ashish 2026-11-23); a crew has no account to suspend.
   const allowed = (o: (typeof OUTCOMES)[number]) =>
     o.ready &&
-    (o.key !== "rename" || (crew ? isCrewReason(kase.reason) : kase.reason === "offensive_profile")) &&
+    (o.key !== "rename" ||
+      (crew ? isCrewReason(kase.reason) && !disbanded : kase.reason === "offensive_profile")) &&
     (o.key !== "suspend" || !crew);
   const ready = !suspend || permanent || daysOk(days);
   return (
@@ -391,6 +394,9 @@ const ReportCase = ({ caseId, onBack }: { caseId: string; onBack: () => void }) 
         <div className="w-full lg:w-[380px] flex flex-col gap-4">
           <Paper className="p-4 flex flex-col gap-3">
             <span className="font-semibold">Decision</span>
+            {disbanded && open && (
+              <Alert severity="info">This crew has been disbanded, so there is no name to remove. Dismiss the case.</Alert>
+            )}
             {OUTCOMES.map((o) => (
               <button
                 key={o.key}

@@ -40,7 +40,7 @@ import {
 } from "../features/user/schemas/user.schema";
 import { FaCircle } from "react-icons/fa";
 import { PaginationOption } from "../components/common/Constants";
-import { REASON_LABELS } from "../features/report/report.type";
+import { CAPTAIN_REASONS, REASON_LABELS } from "../features/report/report.type";
 
 const Users = () => {
   let debounceTimerRef = useRef<number | null>(null);
@@ -856,11 +856,8 @@ const Users = () => {
                           onChange={onChange}
                           disabled={adding}
                         >
-                          {(
-                            Object.keys(REASON_LABELS) as Array<
-                              keyof typeof REASON_LABELS
-                            >
-                          ).map((reason) => (
+                          {/* Captain reasons only: crew reasons (M21 round 2) aren't ban reasons. */}
+                          {CAPTAIN_REASONS.map((reason) => (
                             <MenuItem key={reason} value={reason}>
                               {REASON_LABELS[reason]}
                             </MenuItem>
