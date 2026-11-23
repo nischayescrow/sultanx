@@ -13,6 +13,16 @@ import { RedisService } from '../../redis/redis.service';
 import { WalletService } from '../../wallet/wallet.service';
 import { StoreFrontRepository } from '../repositories/store-front.repository';
 import { StoreRentalService } from '../rental/store-rental.service';
+import {
+  StoreTestDriveService,
+  type TestDriveState,
+} from '../rental/store-test-drive.service';
+import {
+  canRent,
+  canTestDrive,
+  rentPrices,
+} from '../rental/rental-rules';
+import { StoreRentalStatus } from '../schemas/store-front.schema';
 import { DAY_MS } from './store-calendar';
 import { priceOf } from './discount';
 import {
@@ -43,7 +53,6 @@ import {
   type PedestalSlot,
 } from './surfacing';
 import {
-  RENTAL_PRICES,
   kitOf,
   ownedCodes,
   toCard,
@@ -86,6 +95,13 @@ const MOST_WANTED_TOP = 3;
  * never show (Store Catalog #2); every slot backfills per player
  * (Surfacing #10, #12, #16). Prices are the server's (with live deals).
  */
+/** G07 per-Captain trial state for some cars. */
+interface Trial {
+  td: Map<string, TestDriveState>;
+  rented: Set<string>;
+  cards: Set<string>;
+}
+
 @Injectable()
 export class StoreFrontService {
   private readonly logger = new Logger(StoreFrontService.name);
@@ -98,7 +114,42 @@ export class StoreFrontService {
     private readonly rentals: StoreRentalService,
     private readonly redis: RedisService,
     private readonly analytics: ServerAnalyticsService,
+    private readonly testDrives: StoreTestDriveService,
   ) {}
+
+  /**
+   * G07: the Captain's Test Drive state for some cars, the cars they rent
+   * now, and the pedestal cars that get the NT-014 card.
+   */
+  private async trial(
+    userId: string,
+    codes: readonly string[],
+  ): Promise<Trial> {
+    const now = Date.now();
+    const [states, rows, cards] = await Promise.all([
+      Promise.all(
+        codes.map(
+          async (c) => [c, await this.testDrives.stateOf(userId, c)] as const,
+        ),
+      ),
+      this.repo.rentalsOf(userId),
+      this.testDrives.cardCars(userId, codes),
+    ]);
+    return {
+      td: new Map(states),
+      rented: new Set(
+        rows
+          .filter(
+            (r) =>
+              r.status === StoreRentalStatus.ACTIVE &&
+              r.endsAt &&
+              new Date(r.endsAt).getTime() > now,
+          )
+          .map((r) => r.carCode),
+      ),
+      cards: new Set(cards),
+    };
+  }
 
   // ------------------------------------------------------------- shared
 
@@ -252,16 +303,36 @@ export class StoreFrontService {
     };
   }
 
-  private pedestalView(ctx: StoreContext, p: Player, slots: SharedSlots) {
+  /** The pedestal cars this Captain sees (owned ones replaced). */
+  private pedestalCodes(p: Player, slots: SharedSlots): string[] {
+    return personalPedestals(slots.pedestals, slots.carRank, p.owned).map(
+      (x) => x.code,
+    );
+  }
+
+  private pedestalView(
+    ctx: StoreContext,
+    p: Player,
+    slots: SharedSlots,
+    trial?: Trial,
+  ) {
     return personalPedestals(slots.pedestals, slots.carRank, p.owned).map(
       (ped) => {
         const item = storeItem(ped.code)!;
+        const td = this.testDrive(
+          ctx,
+          item,
+          trial?.rented.has(item.code) ? 'rented' : 'buyable',
+          trial?.td.get(item.code),
+        );
         return {
           slot: ped.slot,
           slotTag: PEDESTAL_TAG[ped.slot],
           backfilled: ped.backfilled,
           card: this.card(ctx, p, item, this.catalogTag(ctx, p, item)),
-          testDrive: this.testDrive(ctx, item),
+          testDrive: td,
+          // NT-014: the Test Drive card on the pedestal car (Ashish 2026-10-22)
+          testDriveCard: td.available && Boolean(trial?.cards.has(item.code)),
         };
       },
     );
@@ -389,16 +460,30 @@ export class StoreFrontService {
     };
   }
 
-  private testDrive(ctx: StoreContext, item: CatalogItem, state = 'buyable') {
-    // Store Catalog #1: every purchasable car offers a Test Drive (once per
-    // car); Limited cars outside their sale window (incl. the Archive) and
-    // owned cars never do. The session itself comes with G07.
+  private testDrive(
+    ctx: StoreContext,
+    item: CatalogItem,
+    state = 'buyable',
+    td?: TestDriveState,
+  ) {
+    // Store Catalog #1: every purchasable car offers a Test Drive; Limited
+    // cars outside their sale window (incl. the Archive), owned and rented
+    // cars never do. G07 (Ashish 2026-10-22): a per-car budget counted while
+    // driving; `remainingS` shows on the Store, `available` while some is left.
+    const block = saleBlock(
+      item.code,
+      ctx.rel,
+      ctx.now,
+      new Set(ctx.resting.keys()),
+      ctx.redropCodes,
+    );
+    const eligible = state === 'buyable' && canTestDrive(item, block);
     return {
-      eligible:
-        item.type === AssetType.CAR_SKIN &&
-        state === 'buyable' &&
-        (!item.limited || inDropWindow(ctx.rel, item.code, ctx.now)),
-      available: false,
+      eligible,
+      available: eligible && (td ? td.remainingS > 0 : true),
+      budgetS: td?.budgetS ?? null,
+      usedS: td?.usedS ?? null,
+      remainingS: td?.remainingS ?? null,
     };
   }
 
@@ -429,7 +514,12 @@ export class StoreFrontService {
         drop: this.dropView(ctx, p),
         redrop: this.redropView(ctx, p),
         showroom: {
-          pedestals: this.pedestalView(ctx, p, slots),
+          pedestals: this.pedestalView(
+            ctx,
+            p,
+            slots,
+            await this.trial(userId, this.pedestalCodes(p, slots)),
+          ),
           featured: this.stripView(ctx, p, slots),
         },
         souk: this.soukView(ctx, p, slots, bought),
@@ -503,7 +593,12 @@ export class StoreFrontService {
       data: {
         serverTime: ctx.now.toISOString(),
         weekEndsAt: ctx.weekEnd.toISOString(),
-        pedestals: this.pedestalView(ctx, p, slots),
+        pedestals: this.pedestalView(
+          ctx,
+          p,
+          slots,
+          await this.trial(userId, this.pedestalCodes(p, slots)),
+        ),
         rail: this.rail(ctx),
       },
     };
@@ -875,15 +970,24 @@ export class StoreFrontService {
           (v) => v.itemCode === item.code && v.cycle === rest.round,
         )
       : false;
-    // Car Trial #5: Epic+ cars for sale (never owned, Rare or member cars);
-    // Limited only in their window.
+    // Car Trial #4–#5: Epic+ RG cars on sale, or resting in the Archive
+    // (never Limited outside its sale window, Rare, member or owned cars).
     const rentable =
-      isCar &&
-      state === 'buyable' &&
-      rarityRank(item) >= 3 &&
-      (!item.limited ||
-        (state === 'buyable' && inDropWindow(ctx.rel, item.code, ctx.now)));
-    const daily = isCar ? await this.rentals.ofCar(userId, item.code) : null;
+      isCar && state !== 'owned' && canRent(item, block);
+    const daily = isCar
+      ? await this.rentals.ofCar(userId, item.code, 'daily')
+      : null;
+    const paid = isCar
+      ? await this.rentals.ofCar(userId, item.code, 'paid')
+      : null;
+    const rented = paid?.state === 'active' || daily?.state === 'active';
+    const td = isCar
+      ? await this.testDrives.stateOf(userId, item.code)
+      : undefined;
+    const history = isCar
+      ? await this.repo.paidRentalsOf(userId, item.code)
+      : { count: 0, rg: 0 };
+    const rentCfg = isCar ? await this.store.rentals() : null;
 
     if (state !== 'owned') {
       await Promise.all([
@@ -920,14 +1024,21 @@ export class StoreFrontService {
         description: item.description,
         kit: isCar ? kitOf(item) : [],
         balances: { rc: p.rc, rg: p.rg },
-        testDrive: isCar ? this.testDrive(ctx, item, state) : null,
+        testDrive: isCar
+          ? this.testDrive(ctx, item, rented ? 'rented' : state, td)
+          : null,
         rent: isCar
           ? {
-              eligible:
-                rentable ||
-                (state === 'resting' && rarityRank(item) >= 3 && !item.limited),
-              available: false,
-              prices: RENTAL_PRICES[item.rarity ?? ''] ?? null,
+              eligible: rentable,
+              available: rentable,
+              /** RG per term (admin `store.rentals.prices`; never discounted). */
+              prices: rentCfg ? rentPrices(rentCfg, item) : null,
+              /** STO-05b: the paid rental running now (else the last one). */
+              rental: paid,
+              /** Car Trial #10: this Captain's paid rentals of the car so far. */
+              history,
+              /** STO-08 at the 3rd rental: 'Rented 3× for … RG'. */
+              nudge: history.count === 2,
             }
           : null,
         dailyRental: daily,

@@ -16,16 +16,33 @@ import type { FastifyRequest } from 'fastify';
 import { AdminOnly, AdminRead } from '@/common/decorators/admin-only.decorator';
 import { UserRole } from '../user/schemas/user.schema';
 import {
+  CAR_CODE,
   ITEM_CODE,
   StoreDetailQueryDto,
   StoreListQueryDto,
   StorePurchaseDto,
   StoreQuoteDto,
+  StoreRentDto,
   StoreRestDto,
+  StoreTestDriveBeatDto,
+  StoreTestDriveStartDto,
 } from './dto/store-front.dto';
 import { StoreFrontService } from './front/store-front.service';
 import { StorePurchaseService } from './purchase/store-purchase.service';
 import { StoreRentalService } from './rental/store-rental.service';
+import { StoreRentService } from './rental/store-rent.service';
+import { StoreTestDriveService } from './rental/store-test-drive.service';
+
+const SESSION = /^[0-9a-f-]{36}$/;
+const sessionId = (raw: string) => {
+  if (!SESSION.test(raw)) {
+    throw new BadRequestException({
+      code: 'BAD_SESSION_ID',
+      message: 'Expected a test drive session id',
+    });
+  }
+  return raw;
+};
 
 const code = (raw: string) => {
   if (!ITEM_CODE.test(raw)) {
@@ -47,6 +64,8 @@ export class StoreFrontController {
     private readonly front: StoreFrontService,
     private readonly purchase: StorePurchaseService,
     private readonly rentals: StoreRentalService,
+    private readonly rent: StoreRentService,
+    private readonly testDrives: StoreTestDriveService,
   ) {}
 
   @Get('front')
@@ -150,14 +169,69 @@ export class StoreFrontController {
   }
 
   @Get('rentals')
-  getRentals(@Req() req: FastifyRequest) {
+  async getRentals(@Req() req: FastifyRequest) {
+    // a term that ran out a moment ago ends before the list is read
+    await this.rent.expireDue(req.user);
     return this.rentals.list(req.user);
   }
 
+  /** G07 STO-07: rent a car for 1 / 3 / 7 days (RG, never discounted). */
+  @Post('rentals')
+  @HttpCode(HttpStatus.OK)
+  rentCar(@Req() req: FastifyRequest, @Body() body: StoreRentDto) {
+    return this.rent.rent(req.user, body);
+  }
+
+  /** Day 5 rental: the first drive starts the timer and puts the car in. */
   @Post('rentals/:id/start')
   @HttpCode(HttpStatus.OK)
   startRental(@Req() req: FastifyRequest, @Param('id') id: string) {
-    return this.rentals.start(req.user, id);
+    return this.rent.startDaily(req.user, id);
+  }
+
+  /** INV-02: the rental-ended notice was shown. */
+  @Post('rentals/:id/seen')
+  @HttpCode(HttpStatus.OK)
+  rentalSeen(@Req() req: FastifyRequest, @Param('id') id: string) {
+    return this.rent.seen(req.user, id);
+  }
+
+  /** G07 STO-06: open a Test Drive (Training with that car). */
+  @Post('test-drives')
+  @HttpCode(HttpStatus.OK)
+  startTestDrive(
+    @Req() req: FastifyRequest,
+    @Body() body: StoreTestDriveStartDto,
+  ) {
+    return this.testDrives.start(req.user, body.carCode);
+  }
+
+  @Post('test-drives/:sessionId/beat')
+  @HttpCode(HttpStatus.OK)
+  beatTestDrive(
+    @Req() req: FastifyRequest,
+    @Param('sessionId') raw: string,
+    @Body() body: StoreTestDriveBeatDto,
+  ) {
+    return this.testDrives.beat(req.user, sessionId(raw), body.drivenS);
+  }
+
+  @Post('test-drives/:sessionId/end')
+  @HttpCode(HttpStatus.OK)
+  endTestDrive(
+    @Req() req: FastifyRequest,
+    @Param('sessionId') raw: string,
+    @Body() body: StoreTestDriveBeatDto,
+  ) {
+    return this.testDrives.end(req.user, sessionId(raw), body.drivenS);
+  }
+
+  /** NT-014: the Test Drive card was shown on the Store pedestal car. */
+  @Post('test-drives/card/:code')
+  @HttpCode(HttpStatus.OK)
+  testDriveCard(@Req() req: FastifyRequest, @Param('code') raw: string) {
+    if (!CAR_CODE.test(raw)) code('bad');
+    return this.testDrives.cardShown(req.user, raw);
   }
 
   // ------------------------------------------------- live ops (no ADM UI yet: M26)

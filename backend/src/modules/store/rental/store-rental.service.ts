@@ -1,9 +1,4 @@
-import {
-  ConflictException,
-  Injectable,
-  Logger,
-  NotFoundException,
-} from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { CATALOG_BY_CODE } from '../../catalog/catalog.data';
 import { ServerAnalyticsService } from '../../analytics/server-analytics.service';
 import type {
@@ -25,8 +20,16 @@ export interface RentalView {
   useBy: string;
   startedAt: string | null;
   endsAt: string | null;
-  /** granted (not driven yet) · active · expired · converted (bought). */
-  state: 'granted' | 'active' | 'expired' | 'converted';
+  /**
+   * granted (not driven yet) · active · expired · converted (bought) ·
+   * replaced (a new rental of the car took over; Car Trial #6, #12).
+   */
+  state: 'granted' | 'active' | 'expired' | 'converted' | 'replaced';
+  /** G07 paid: term in days, RG paid, n-th paid rental of this car. */
+  days: number | null;
+  priceRg: number | null;
+  rentalN: number | null;
+  endedAt: string | null;
 }
 
 /**
@@ -35,7 +38,8 @@ export interface RentalView {
  * on first drive and must start before the Monday reset (`useBy`); it never
  * stacks with or extends a paid rental; at expiry the car shows 'Make it
  * yours' (+ 'Rent it' where rentable). Buying the car converts the rental
- * (Car Trial #9). Paid 1 / 3 / 7-day rentals and the drive come with G07.
+ * (Car Trial #9). G07: paid 1 / 3 / 7-day rentals, the drive (timed car
+ * instance) and the end are `StoreRentService` (store module).
  */
 @Injectable()
 export class StoreRentalService implements DailyRentalGranter {
@@ -83,7 +87,9 @@ export class StoreRentalService implements DailyRentalGranter {
     const useBy = new Date(row.useBy);
     let state: RentalView['state'];
     if (row.status === StoreRentalStatus.CONVERTED) state = 'converted';
-    else if (row.status === StoreRentalStatus.ACTIVE) {
+    else if (row.status === StoreRentalStatus.ENDED) {
+      state = row.endReason === 'replaced' ? 'replaced' : 'expired';
+    } else if (row.status === StoreRentalStatus.ACTIVE) {
       state = ends && ends.getTime() > now.getTime() ? 'active' : 'expired';
     } else state = useBy.getTime() > now.getTime() ? 'granted' : 'expired';
     return {
@@ -95,83 +101,63 @@ export class StoreRentalService implements DailyRentalGranter {
       startedAt: row.startedAt ? new Date(row.startedAt).toISOString() : null,
       endsAt: ends ? ends.toISOString() : null,
       state,
+      days: row.days ?? null,
+      priceRg: row.priceRg ?? null,
+      rentalN: row.n ?? null,
+      endedAt: row.endedAt ? new Date(row.endedAt).toISOString() : null,
     };
   }
 
-  /** GET /store/rentals: this Captain's rentals that are not over. */
-  async list(
-    userId: string,
-  ): Promise<{ data: RentalView[]; serverTime: string }> {
+  /**
+   * GET /store/rentals: this Captain's rentals that are not over (`data`),
+   * and the ones that ran out in the last 7 days and were not acknowledged
+   * yet (`ended`: the INV-02 rental-ended notice; Car Trial #8, #12).
+   */
+  async list(userId: string): Promise<{
+    data: RentalView[];
+    ended: RentalView[];
+    serverTime: string;
+  }> {
     const now = this.clock.now();
     const rows = await this.repo.rentalsOf(userId);
+    const recent = now.getTime() - 7 * 86_400_000;
     return {
       data: rows
         .map((r) => this.view(r, now))
         .filter((v) => v.state === 'granted' || v.state === 'active'),
+      ended: rows
+        .filter(
+          (r) =>
+            r.status === StoreRentalStatus.ENDED &&
+            r.endReason === 'expired' &&
+            !r.seenAt &&
+            r.endedAt &&
+            new Date(r.endedAt).getTime() >= recent,
+        )
+        .map((r) => this.view(r, now)),
       serverTime: now.toISOString(),
     };
   }
 
-  /** The latest rental of a car for this player (car detail STO-05c). */
-  async ofCar(userId: string, carCode: string): Promise<RentalView | null> {
-    const now = this.clock.now();
-    const row = (await this.repo.rentalsOf(userId)).find(
-      (r) => r.carCode === carCode,
-    );
-    return row ? this.view(row, now) : null;
-  }
-
   /**
-   * POST /store/rentals/:id/start — the first drive starts the timer (Car
-   * Trial #12). Refused after `useBy`, and while a paid rental of the same
-   * car runs (never stacks).
+   * The rental of a car shown on its detail (STO-05b / 05c): a running one
+   * first, else the newest.
    */
-  async start(userId: string, rentalId: string): Promise<{ data: RentalView }> {
+  async ofCar(
+    userId: string,
+    carCode: string,
+    kind?: 'daily' | 'paid',
+  ): Promise<RentalView | null> {
     const now = this.clock.now();
-    const row = await this.repo.findRental(rentalId, userId);
-    if (!row)
-      throw new NotFoundException({
-        code: 'RENTAL_NOT_FOUND',
-        message: 'Rental not found',
-      });
-    const v = this.view(row, now);
-    if (v.state === 'active') return { data: v };
-    if (v.state !== 'granted') {
-      throw new ConflictException({
-        code: 'RENTAL_ENDED',
-        message: 'This rental has ended',
-      });
-    }
-    const paid = (await this.repo.rentalsOf(userId)).some(
-      (r) =>
-        r.kind === 'paid' &&
-        r.carCode === row.carCode &&
-        this.view(r, now).state === 'active',
+    const rows = (await this.repo.rentalsOf(userId)).filter(
+      (r) => r.carCode === carCode && (!kind || r.kind === kind),
     );
-    if (paid) {
-      throw new ConflictException({
-        code: 'RENTAL_PAID_ACTIVE',
-        message: 'A paid rental of this car is running',
-      });
-    }
-    const started = await this.repo.startRental(
-      row._id,
-      now,
-      new Date(now.getTime() + row.minutes * 60_000),
+    const views = rows.map((r) => this.view(r, now));
+    return (
+      views.find((v) => v.state === 'active') ??
+      views.find((v) => v.state === 'granted') ??
+      views[0] ??
+      null
     );
-    const out = started ?? (await this.repo.findRental(rentalId, userId))!;
-    this.analytics.emit({
-      name: 'rental_event',
-      userId,
-      params: {
-        action: 'start',
-        car_model: CATALOG_BY_CODE.get(row.carCode)?.modelCode ?? '',
-        days: 0,
-        rg: 0,
-        rental_n: 1,
-        kind: row.kind,
-      },
-    });
-    return { data: this.view(out, now) };
   }
 }

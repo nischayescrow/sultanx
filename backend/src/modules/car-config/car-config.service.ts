@@ -497,6 +497,49 @@ export class CarConfigService {
     }
   }
 
+  /**
+   * G07: a rental / test drive ends (Car Trial #8): the car's own config and
+   * its placements go; the rented kit items it lent leave any other car of
+   * the Captain (their slot empties). Owned accessories stay owned.
+   */
+  async removeTimedCar(
+    userId: string,
+    carAssetId: number,
+    skinAssetId: number,
+    deleteConfig: boolean,
+    lent: readonly { slot: string; assetId: number }[],
+  ): Promise<void> {
+    if (deleteConfig) {
+      const doc = await this.carConfigRepo.findByUserCarSkin(
+        userId,
+        carAssetId,
+        skinAssetId,
+        { _id: 1 },
+      );
+      if (doc) {
+        await this.carConfigRepo.deleteOne(userId, carAssetId, skinAssetId);
+        await this.redisService.del(`carConfigData:${String(doc._id)}`);
+      }
+    }
+    const bySlot = new Map<string, number[]>();
+    for (const l of lent) {
+      bySlot.set(l.slot, [...(bySlot.get(l.slot) ?? []), l.assetId]);
+    }
+    let cleared = 0;
+    for (const [slot, ids] of bySlot) {
+      cleared += await this.carConfigRepo.clearItems(userId, slot, ids);
+    }
+    if (cleared > 0) {
+      const docs = await this.carConfigRepo.findByUserId(userId, { _id: 1 });
+      await Promise.all(
+        docs.map((d) =>
+          this.redisService.del(`carConfigData:${String(d._id)}`),
+        ),
+      );
+    }
+    await this.refreshUserCache(userId);
+  }
+
   /** Removes all car configs for account deletion or reset flows. */
   async deleteByUserId(userId: string): Promise<{ ok: boolean }> {
     try {

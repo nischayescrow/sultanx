@@ -18,6 +18,8 @@ import {
   StoreRentalSchema,
   StoreSlot,
   StoreSlotSchema,
+  StoreTestDrive,
+  StoreTestDriveSchema,
   StoreVote,
   StoreVoteSchema,
 } from './schemas/store-front.schema';
@@ -41,6 +43,7 @@ import { StoreRentalService } from './rental/store-rental.service';
       { name: StoreArchive.name, schema: StoreArchiveSchema },
       { name: StoreVote.name, schema: StoreVoteSchema },
       { name: StoreRental.name, schema: StoreRentalSchema },
+      { name: StoreTestDrive.name, schema: StoreTestDriveSchema },
     ]),
     ClockModule,
     AnalyticsModule,
