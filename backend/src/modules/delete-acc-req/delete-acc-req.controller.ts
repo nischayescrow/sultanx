@@ -70,7 +70,10 @@ export class DeleteAccReqController {
     @Param('id') id: string,
     @Body() updateDeleteAccReqDto: UpdateDeleteAccReqDto,
   ) {
-    return this.deleteAccReqService.updateById(id.trim(), updateDeleteAccReqDto);
+    return this.deleteAccReqService.updateById(
+      id.trim(),
+      updateDeleteAccReqDto,
+    );
   }
 
   @Delete('delete/:id')

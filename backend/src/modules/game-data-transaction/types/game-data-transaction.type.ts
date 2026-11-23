@@ -1,6 +1,10 @@
 import { Types } from 'mongoose';
 import { LocalizedTextType } from '../../localization/types/localized.type';
-import { AssetRarity, AssetType, CurrencyType } from '../../asset-data/schemas/assetData.schema';
+import {
+  AssetRarity,
+  AssetType,
+  CurrencyType,
+} from '../../asset-data/schemas/assetData.schema';
 import { GameDataSource } from '../../game-data/schemas/gameData.schema';
 import { GameDataTrxnType } from '../schemas/game-data-transaction.schema';
 

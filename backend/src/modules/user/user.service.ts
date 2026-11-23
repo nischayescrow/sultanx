@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   forwardRef,
   Inject,
@@ -89,6 +90,14 @@ export class UserService {
     private readonly supportService: SupportService,
     private readonly gameApi: GameApiService,
   ) {}
+
+  /** M21: a Username is unique ignoring case (`firstName_unique_ci`); 409 instead of a 500 from the index. */
+  private async assertFirstNameFree(name: unknown, exceptId?: string) {
+    if (typeof name !== 'string') return;
+    if (await this.userRepo.isFirstNameTaken(name.trim(), exceptId)) {
+      throw usernameTaken(name);
+    }
+  }
 
   private assertNotSelf(targetUserId: string, currentAdminId?: string) {
     if (currentAdminId && targetUserId === currentAdminId) {
@@ -208,6 +217,7 @@ export class UserService {
     ) {
       throw new ForbiddenException('Only an admin can create staff accounts!');
     }
+    await this.assertFirstNameFree(dto.firstName);
 
     let created: Awaited<ReturnType<UserRepository['create']>> | null = null;
 
@@ -230,6 +240,8 @@ export class UserService {
         if (error?.code === 11000 && error?.keyPattern?.playerId) {
           continue;
         }
+        // Taken between the check above and this write.
+        if (isFirstNameDuplicate(error)) throw usernameTaken(dto.firstName);
         throw error;
       }
     }
@@ -287,6 +299,8 @@ export class UserService {
     this.assertNotSelf(userId, currentAdminId);
     const target = await this.userRepo.findById(userId);
     await this.assertCanManage(userId, actorRole);
+    // Before the ban below, so a taken name never leaves a half-applied edit.
+    await this.assertFirstNameFree(dto.firstName, userId);
 
     const { ban_reason: banReason, ban_note: banNote, ...fields } = dto;
     const payload: UpdateUserDto & Pick<UserPayload, 'bannedAt'> = {
@@ -325,7 +339,13 @@ export class UserService {
       payload.liveStatus = UserLiveStatus.OFFLINE;
     }
 
-    const updated = await this.userRepo.update(userId, payload);
+    let updated: Awaited<ReturnType<UserRepository['update']>>;
+    try {
+      updated = await this.userRepo.update(userId, payload);
+    } catch (error: unknown) {
+      if (isFirstNameDuplicate(error)) throw usernameTaken(dto.firstName);
+      throw error;
+    }
 
     // Always clear userData caches after Mongo write so user backend never
     // serves a stale ACTIVE profile (especially right after block).
@@ -609,6 +629,21 @@ export class UserService {
       totalTickets: user.totalTickets ?? 0,
     };
   }
+}
+
+/** Same code as DriftGame's rename (`USERNAME_TAKEN`). */
+function usernameTaken(name: unknown): ConflictException {
+  const shown = typeof name === 'string' ? name.trim() : '';
+  return new ConflictException({
+    code: 'USERNAME_TAKEN',
+    message: `The name "${shown}" is already used by another account (names are unique, ignoring case).`,
+  });
+}
+
+/** E11000 from the unique Username index (a name taken between the check and the write). */
+function isFirstNameDuplicate(error: unknown): boolean {
+  const e = error as { code?: number; keyPattern?: Record<string, unknown> };
+  return e?.code === 11000 && e.keyPattern?.firstName !== undefined;
 }
 
 /** Users unblock on a player who is still suspended (M13): the ban is gone, the suspension stays. */

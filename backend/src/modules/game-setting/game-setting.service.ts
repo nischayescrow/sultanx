@@ -27,7 +27,8 @@ export class GameSettingService {
     const normalizedUserId = userId.trim();
     await this.userService.findById(normalizedUserId);
 
-    const findSetting = await this.gameSettingRepo.findByUserId(normalizedUserId);
+    const findSetting =
+      await this.gameSettingRepo.findByUserId(normalizedUserId);
 
     if (findSetting) {
       throw new BadRequestException('Game setting already exists!');
@@ -77,7 +78,9 @@ export class GameSettingService {
     };
   }
 
-  async findLanguagesByUserIds(userIds: string[]): Promise<Map<string, Language>> {
+  async findLanguagesByUserIds(
+    userIds: string[],
+  ): Promise<Map<string, Language>> {
     const rows = await this.gameSettingRepo.findLanguagesByUserIds(userIds);
     return new Map(rows.map((row) => [row.userId, row.language]));
   }

@@ -1,8 +1,4 @@
-import {
-  forwardRef,
-  Inject,
-  Injectable,
-} from '@nestjs/common';
+import { forwardRef, Inject, Injectable } from '@nestjs/common';
 import { throwNotFoundException } from '@/utils/notFoundException';
 import { isValidObjectId, Types } from 'mongoose';
 import { MongoEntity } from '@/types/common.type';

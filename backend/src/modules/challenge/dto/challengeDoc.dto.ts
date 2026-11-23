@@ -1,10 +1,7 @@
 import { PartialType } from '@nestjs/mapped-types';
 import { Types } from 'mongoose';
 import { LocalizedText } from '@/modules/localization/schema/localizedText.schema';
-import {
-  ChallengeMetric,
-  ChallengeStatus,
-} from '../schemas/challenge.schema';
+import { ChallengeMetric, ChallengeStatus } from '../schemas/challenge.schema';
 
 export class CreateChallengeDocDto {
   code: string;

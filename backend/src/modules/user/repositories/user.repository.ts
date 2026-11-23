@@ -8,6 +8,7 @@ import { CreateUserDto, UpdateUserDto } from '../dto/create-user.dto';
 import {
   STAFF_ROLES,
   User,
+  USERNAME_COLLATION,
   UserAccStatus,
   UserDocument,
   UserRole,
@@ -183,6 +184,19 @@ export class UserRepository {
 
   async hasAdmin(): Promise<boolean> {
     return !!(await this.userModel.exists({ role: UserRole.ADMIN }));
+  }
+
+  /** Another account already uses this Username, ignoring case (the `firstName_unique_ci` rule). */
+  async isFirstNameTaken(name: string, exceptId?: string): Promise<boolean> {
+    const query: Record<string, unknown> = { firstName: name };
+    if (exceptId && isValidObjectId(exceptId)) {
+      query._id = { $ne: new Types.ObjectId(exceptId) };
+    }
+    const row = await this.userModel
+      .findOne(query, { _id: 1 })
+      .collation(USERNAME_COLLATION)
+      .lean();
+    return row !== null;
   }
 
   async findExistingIds(ids: string[]): Promise<string[]> {

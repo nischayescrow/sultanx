@@ -42,11 +42,7 @@ export class StoreRepository {
     return store;
   }
 
-  async findAll(
-    limit = 10,
-    page = 0,
-    all = false,
-  ): Promise<StoreListResult> {
+  async findAll(limit = 10, page = 0, all = false): Promise<StoreListResult> {
     const pipeline = this.buildListPipeline();
 
     if (!all) {
@@ -61,11 +57,7 @@ export class StoreRepository {
     return { data, total: totalResult };
   }
 
-  async search(
-    text: string,
-    limit = 10,
-    page = 0,
-  ): Promise<StoreListResult> {
+  async search(text: string, limit = 10, page = 0): Promise<StoreListResult> {
     const escapedText = text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const matchOr: Record<string, unknown>[] = [
       { assetName: { $regex: escapedText, $options: 'i' } },

@@ -22,7 +22,6 @@ import {
   Transmission,
 } from '../schemas/game-setting.schema';
 
-
 export class GamePlaySettingDto {
   @IsNotEmpty()
   @IsEnum(SpeedUnit)

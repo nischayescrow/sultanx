@@ -27,8 +27,10 @@ export interface GameDataPayload {
   isActive: boolean;
 }
 
-export interface GameDataFullDoc
-  extends Omit<GameDataPayload, 'assetRefId' | 'metaData' | 'comboItems'> {
+export interface GameDataFullDoc extends Omit<
+  GameDataPayload,
+  'assetRefId' | 'metaData' | 'comboItems'
+> {
   id: string;
   assetRefId: string;
   assetData: AssetDataFullDoc;

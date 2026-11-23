@@ -392,7 +392,9 @@ export class ScoreConfigService {
   async getDeleteStatus(id: string) {
     const configId = id.trim();
     const config = await this.scoreConfigRepo.findById(configId);
-    const gameMode = await this.gameModeService.findById(String(config.gameMode));
+    const gameMode = await this.gameModeService.findById(
+      String(config.gameMode),
+    );
     const isActive = config.status === ScoreConfigStatus.ACTIVE;
 
     return {

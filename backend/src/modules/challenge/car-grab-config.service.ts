@@ -48,10 +48,7 @@ export class CarGrabConfigService {
     return { data: await this.toFullDocument(doc) };
   }
 
-  async findAll(
-    limit = 10,
-    page = 0,
-  ): Promise<CarGrabConfigFindAllResType> {
+  async findAll(limit = 10, page = 0): Promise<CarGrabConfigFindAllResType> {
     const result = await this.carGrabConfigRepo.findAll(limit, page);
     return {
       data: await Promise.all(
@@ -121,10 +118,7 @@ export class CarGrabConfigService {
       await this.gameModeService.findById(dto.gameMode);
     }
 
-    if (
-      dto.gameMode !== undefined ||
-      dto.configVersion !== undefined
-    ) {
+    if (dto.gameMode !== undefined || dto.configVersion !== undefined) {
       await this.assertUniqueVersion(gameMode, configVersion, configId);
     }
 

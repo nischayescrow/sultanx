@@ -11,10 +11,7 @@ import {
   Matches,
   Min,
 } from 'class-validator';
-import {
-  ChallengeMetric,
-  ChallengeStatus,
-} from '../schemas/challenge.schema';
+import { ChallengeMetric, ChallengeStatus } from '../schemas/challenge.schema';
 
 export class CreateChallengeDto {
   @IsNotEmpty()

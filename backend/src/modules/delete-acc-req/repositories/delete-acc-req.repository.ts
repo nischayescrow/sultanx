@@ -1,7 +1,4 @@
-import {
-  BadRequestException,
-  Injectable,
-} from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { throwNotFoundException } from '@/utils/notFoundException';
 import { InjectModel } from '@nestjs/mongoose';
 import { isValidObjectId, Model, Types } from 'mongoose';
@@ -156,7 +153,11 @@ export class DeleteAccReqRepository {
     data: Partial<DeleteAccReqPayload>,
   ): Promise<MongoEntity<DeleteAccReq>> {
     const request = await this.deleteAccReqModel
-      .findByIdAndUpdate(id, { $set: removeUndefined(data) }, { returnDocument: 'after' })
+      .findByIdAndUpdate(
+        id,
+        { $set: removeUndefined(data) },
+        { returnDocument: 'after' },
+      )
       .lean();
 
     if (!request) {

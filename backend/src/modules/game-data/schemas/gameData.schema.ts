@@ -59,7 +59,4 @@ export const GameDataSchema = SchemaFactory.createForClass(GameData);
 GameDataSchema.index({ assetRefId: 1 }, { name: 'assetRefId_1' });
 
 /** Default starter catalog: source + isActive filter. */
-GameDataSchema.index(
-  { source: 1, isActive: 1 },
-  { name: 'source_isActive' },
-);
+GameDataSchema.index({ source: 1, isActive: 1 }, { name: 'source_isActive' });

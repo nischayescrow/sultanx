@@ -1,5 +1,8 @@
 import { Types } from 'mongoose';
-import { DeleteAccReq, DeleteAccReqStatus } from '../schemas/delete-acc-req.schema';
+import {
+  DeleteAccReq,
+  DeleteAccReqStatus,
+} from '../schemas/delete-acc-req.schema';
 
 export interface DeleteAccReqDoc {
   id: string;

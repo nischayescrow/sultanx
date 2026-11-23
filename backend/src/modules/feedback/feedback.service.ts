@@ -11,7 +11,10 @@ import { FeedabackQuestionTypes } from '../feedback-question/schemas/feedbackQue
 import { FeedbackQuestionService } from '../feedback-question/feedback-question.service';
 import { RedisService } from '../redis/redis.service';
 import { UserService } from '../user/user.service';
-import { CreateFeedbackDto, UpdateFeedbackDto } from './dto/create-feedback.dto';
+import {
+  CreateFeedbackDto,
+  UpdateFeedbackDto,
+} from './dto/create-feedback.dto';
 import { FeedbackRepository } from './repositories/feedback.repository';
 import { Feedback } from './schemas/feedback.schema';
 import {
@@ -36,7 +39,9 @@ export class FeedbackService {
   async findById(id: string): Promise<{ data: FeedbackFullDoc }> {
     const feedbackId = id.trim();
     let feedback: MongoEntity<Feedback> | null = null;
-    const cached = await this.redisService.get(`userFeedbackData:${feedbackId}`);
+    const cached = await this.redisService.get(
+      `userFeedbackData:${feedbackId}`,
+    );
 
     if (cached) {
       return { data: JSON.parse(cached) as FeedbackFullDoc };
@@ -70,7 +75,10 @@ export class FeedbackService {
       feedbacks.map((feedback) => this.toFullDocument(feedback, false)),
     );
 
-    await this.redisService.set(`userFeedbackData:user:${normalizedUserId}`, data);
+    await this.redisService.set(
+      `userFeedbackData:user:${normalizedUserId}`,
+      data,
+    );
 
     return { data };
   }
@@ -174,10 +182,7 @@ export class FeedbackService {
   private async toEnglishDocument(
     feedback: MongoEntity<Feedback>,
   ): Promise<FeedbackDoc> {
-    const userName = await this.resolveUserName(
-      String(feedback.userId),
-      false,
-    );
+    const userName = await this.resolveUserName(String(feedback.userId), false);
 
     return {
       id: String(feedback._id),
@@ -259,7 +264,9 @@ export class FeedbackService {
     questions: Record<string, string>,
   ): Promise<FeedbackQuestionItem[]> {
     const fullQuestions = await this.expandQuestionsFull(questions);
-    return fullQuestions.map((question) => this.toEnglishQuestionItem(question));
+    return fullQuestions.map((question) =>
+      this.toEnglishQuestionItem(question),
+    );
   }
 
   private toEnglishQuestionItem(

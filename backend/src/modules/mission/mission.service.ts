@@ -6,10 +6,7 @@ import { LocalizationService } from '../localization/localization.service';
 import { RedisService } from '../redis/redis.service';
 import { SeasonService } from '../season/season.service';
 import { CreateMissionDto, UpdateMissionDto } from './dto/mission.dto';
-import {
-  CreateMissionDocDto,
-  UpdateMissionDocDto,
-} from './dto/missionDoc.dto';
+import { CreateMissionDocDto, UpdateMissionDocDto } from './dto/missionDoc.dto';
 import { MissionRepository } from './repositories/mission.repository';
 import type { MissionSearchFilters } from './repositories/mission.repository';
 import { Mission } from './schemas/mission.schema';
@@ -224,10 +221,7 @@ export class MissionService {
       payload.missionId = cleaned.missionId;
     }
 
-    if (
-      cleaned.missionId !== undefined ||
-      cleaned.seasonId !== undefined
-    ) {
+    if (cleaned.missionId !== undefined || cleaned.seasonId !== undefined) {
       const seasonId = cleaned.seasonId ?? current.seasonId;
       const missionId = cleaned.missionId ?? current.missionId;
       const existing = await this.missionRepo.findBySeasonAndMissionId(
@@ -248,7 +242,8 @@ export class MissionService {
     if (cleaned.mode !== undefined) payload.mode = cleaned.mode;
     if (cleaned.matchType !== undefined) payload.matchType = cleaned.matchType;
     if (cleaned.target !== undefined) payload.target = cleaned.target;
-    if (cleaned.difficulty !== undefined) payload.difficulty = cleaned.difficulty;
+    if (cleaned.difficulty !== undefined)
+      payload.difficulty = cleaned.difficulty;
     if (cleaned.isActive !== undefined) payload.isActive = cleaned.isActive;
 
     if (cleaned.missionText !== undefined) {

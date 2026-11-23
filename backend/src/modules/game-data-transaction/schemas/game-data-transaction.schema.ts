@@ -75,7 +75,4 @@ export type GameDataTrxnDocument = HydratedDocument<GameDataTrxn>;
 export const GameDataTrxnSchema = SchemaFactory.createForClass(GameDataTrxn);
 
 /** Account purge + history by user; prefix for source filters. */
-GameDataTrxnSchema.index(
-  { userId: 1, source: 1 },
-  { name: 'userId_source' },
-);
+GameDataTrxnSchema.index({ userId: 1, source: 1 }, { name: 'userId_source' });

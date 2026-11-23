@@ -12,7 +12,9 @@ export enum LeaderboardPeriod {
 }
 
 export type LeaderboardSortField =
-  'dailyRankXp' | 'weeklyRankXp' | 'seasonRankXp';
+  | 'dailyRankXp'
+  | 'weeklyRankXp'
+  | 'seasonRankXp';
 
 export type LeaderboardScope = 'global' | 'friends';
 

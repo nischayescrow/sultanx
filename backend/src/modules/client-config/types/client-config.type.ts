@@ -21,8 +21,10 @@ export interface ClientConfigFullDoc {
   updatedAt: Date;
 }
 
-export interface ClientConfigDoc
-  extends Omit<ClientConfigFullDoc, 'underMaintenance'> {
+export interface ClientConfigDoc extends Omit<
+  ClientConfigFullDoc,
+  'underMaintenance'
+> {
   underMaintenance: {
     currentStatus: boolean;
     upcomingStatus: boolean;

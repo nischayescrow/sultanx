@@ -30,9 +30,7 @@ export class ScoreConfigRepository {
     const doc = new this.scoreConfigModel({
       ...data,
       gameMode: new Types.ObjectId(data.gameMode),
-      challenges: (data.challenges ?? []).map(
-        (id) => new Types.ObjectId(id),
-      ),
+      challenges: (data.challenges ?? []).map((id) => new Types.ObjectId(id)),
     });
     return doc.save();
   }

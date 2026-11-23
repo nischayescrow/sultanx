@@ -7,10 +7,7 @@ import { RedisModule } from '../redis/redis.module';
 import { ScoreConfigController } from './score-config.controller';
 import { ScoreConfigRepository } from './repositories/score-config.repository';
 import { ScoreConfigService } from './score-config.service';
-import {
-  ScoreConfig,
-  ScoreConfigSchema,
-} from './schemas/score-config.schema';
+import { ScoreConfig, ScoreConfigSchema } from './schemas/score-config.schema';
 
 @Module({
   imports: [

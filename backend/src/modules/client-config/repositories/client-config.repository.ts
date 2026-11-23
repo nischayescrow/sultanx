@@ -1,7 +1,4 @@
-import {
-  BadRequestException,
-  Injectable,
-} from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { throwNotFoundException } from '@/utils/notFoundException';
 import { InjectModel } from '@nestjs/mongoose';
 import { isValidObjectId, Model, Types } from 'mongoose';
@@ -45,7 +42,9 @@ export class ClientConfigRepository {
   async findByBuildVer(
     version: number,
   ): Promise<MongoEntity<ClientConfig> | null> {
-    return this.clientConfigModel.findOne({ clientBuildVersion: version }).lean();
+    return this.clientConfigModel
+      .findOne({ clientBuildVersion: version })
+      .lean();
   }
 
   async findAll(limit = 10, page = 0): Promise<ClientConfigListResult> {

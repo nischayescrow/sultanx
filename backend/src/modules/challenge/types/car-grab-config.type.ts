@@ -39,7 +39,10 @@ export type CarGrabConfigDoc = {
 };
 
 /** Full localized document for findById. */
-export type CarGrabConfigFullDoc = Omit<CarGrabConfigDoc, 'announcementText'> & {
+export type CarGrabConfigFullDoc = Omit<
+  CarGrabConfigDoc,
+  'announcementText'
+> & {
   announcementText?: LocalizedText | null;
 };
 

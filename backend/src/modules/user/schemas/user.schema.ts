@@ -152,3 +152,15 @@ export class User {
 
 export type UserDocument = HydratedDocument<User>;
 export const UserSchema = SchemaFactory.createForClass(User);
+
+/** Same as DriftGame (M21 `m21UsernameUnique`): one Username per account, ignoring case. */
+export const USERNAME_COLLATION = { locale: 'en', strength: 2 };
+UserSchema.index(
+  { firstName: 1 },
+  {
+    name: 'firstName_unique_ci',
+    unique: true,
+    collation: USERNAME_COLLATION,
+    partialFilterExpression: { firstName: { $type: 'string' } },
+  },
+);

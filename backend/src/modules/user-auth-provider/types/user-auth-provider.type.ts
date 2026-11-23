@@ -19,10 +19,5 @@ export interface UserAuthProviderDoc {
 
 export type UserAuthProviderPayload = Pick<
   MongoEntity<UserAuthProvider>,
-  | 'userId'
-  | 'authType'
-  | 'authId'
-  | 'metaData'
-  | 'linkedAt'
-  | 'status'
+  'userId' | 'authType' | 'authId' | 'metaData' | 'linkedAt' | 'status'
 >;
