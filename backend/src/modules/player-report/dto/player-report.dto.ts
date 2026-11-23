@@ -1,7 +1,9 @@
 import { Type } from 'class-transformer';
 import {
   IsEnum,
+  IsIn,
   IsInt,
+  IsMongoId,
   IsOptional,
   IsString,
   Matches,
@@ -11,7 +13,10 @@ import {
 } from 'class-validator';
 import {
   ReportCaseStatus,
+  CASE_REASONS,
+  CREW_REPORT_CHOICES,
   ReportReason,
+  type CaseReason,
   ReportSurface,
 } from '../schemas/player-report.schema';
 
@@ -27,6 +32,20 @@ export class CreateReportDto {
   surface: ReportSurface;
 }
 
+/**
+ * `POST /reports/crew` (M21 round 2, SOC-14c; Crew System R18). The crew id
+ * is the one the crew calls use (`GET /crew/:id`); the reasons are the SOC-14c
+ * rows (Harassment · Offensive Crew name · Impersonation · Spam / advertising ·
+ * Cheating).
+ */
+export class CreateCrewReportDto {
+  @IsMongoId({ message: 'crew_id must be a crew id' })
+  crew_id: string;
+
+  @IsIn(CREW_REPORT_CHOICES)
+  reason: CaseReason;
+}
+
 /** `GET /reports/admin` (ADM-18a). */
 export class ReportCaseQueryDto {
   @IsOptional()
@@ -34,8 +53,8 @@ export class ReportCaseQueryDto {
   status?: ReportCaseStatus;
 
   @IsOptional()
-  @IsEnum(ReportReason)
-  reason?: ReportReason;
+  @IsIn([...CASE_REASONS])
+  reason?: CaseReason;
 
   @IsOptional()
   @Type(() => Number)

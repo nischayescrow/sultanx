@@ -2,6 +2,7 @@ import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
+  HttpException,
   Inject,
   Injectable,
   Logger,
@@ -9,6 +10,7 @@ import {
   forwardRef,
 } from '@nestjs/common';
 import { randomInt } from 'crypto';
+import { Types } from 'mongoose';
 import { CrewRepository } from './repositories/crew.repository';
 import { CreateCrewDto, CrewMemberAction, UpdateCrewDto } from './dto/crew.dto';
 import {
@@ -20,6 +22,7 @@ import {
   CrewEmblemView,
   CrewEmblems,
   CrewJoinState,
+  CrewNameRemoved,
   CrewSearchResult,
   CrewSeasonSummary,
 } from './types/crew.type';
@@ -51,11 +54,18 @@ import {
 } from '../config/keys/crew.schema';
 import { chatWordFilter } from '../crew-chat/filter/chat-filter';
 import { CrewChatService } from '../crew-chat/crew-chat.service';
+import { CASE_REASON_LABELS } from '../player-report/types/player-report.types';
+import type { CaseReason } from '../player-report/schemas/player-report.schema';
 
 const SEARCH_LIMIT = 100;
 const TIER_NAMES = ['I', 'II', 'III', 'IV', 'V'];
 /** Default emblem Rukn (Crew System R13). */
 const RUKN_EMBLEM = crewEmblemNumber(CREW_DEFAULT_EMBLEM);
+
+/** M21 round 2: the name a crew gets when moderation removes its name. */
+export function removedCrewName(crewCode: string): string {
+  return `Crew ${crewCode}`;
+}
 
 @Injectable()
 export class CrewService {
@@ -103,7 +113,7 @@ export class CrewService {
       throw await this.localizedBadRequest(userId, 'common.CrewEmblemNotOwned');
     }
 
-    if (await this.crewRepo.nameTaken(nameLower)) {
+    if (await this.crewNameUnavailable(nameLower)) {
       const lang = await this.gameSettingService.getUserLang(userId);
       throw new BadRequestException(
         this.localService.translateByI18('common.CrewNameTaken', lang),
@@ -260,7 +270,16 @@ export class CrewService {
 
     const rules = await this.activeRules();
     const patch: Partial<
-      Pick<Crew, 'name' | 'nameLower' | 'tag' | 'emblemId' | 'visibility'>
+      Pick<
+        Crew,
+        | 'name'
+        | 'nameLower'
+        | 'tag'
+        | 'emblemId'
+        | 'visibility'
+        | 'nameRemovedReason'
+        | 'nameRemovedAt'
+      >
     > = {};
 
     if (dto.name !== undefined) {
@@ -268,11 +287,15 @@ export class CrewService {
       this.assertName(name, rules);
       await this.assertCleanWords(userId, name);
       const nameLower = name.toLowerCase();
-      if (await this.crewRepo.nameTaken(nameLower, crewId)) {
+      if (await this.crewNameUnavailable(nameLower, crewId)) {
         throw new ConflictException('Crew name is already taken');
       }
       patch.name = name;
       patch.nameLower = nameLower;
+      // M21 round 2: the Leader picked a name, so the removed-name state ends
+      // (the free rename after a removal is one time; renames stay free).
+      patch.nameRemovedReason = null;
+      patch.nameRemovedAt = null;
     }
 
     if (dto.tag !== undefined) {
@@ -311,6 +334,67 @@ export class CrewService {
         lang,
       ),
     };
+  }
+
+  /**
+   * M21 round 2 · ADM-18b Remove Crew name (Ashish 2026-11-23 #1; the Crew
+   * System rule is still to be written). The crew becomes "Crew {crew ID}"
+   * and its old name is blocked for everyone, this crew included. Tag,
+   * emblem and members stay. On a crew whose name was already removed it
+   * changes nothing (`changed: false`). `reason` (the case reason) is kept
+   * for the Leader's SOC-12r banner until a new name is picked.
+   */
+  async removeName(
+    crewId: string,
+    staffId: string,
+    ref: string | null = null,
+    reason: string | null = null,
+  ) {
+    if (!Types.ObjectId.isValid(crewId)) {
+      throw new NotFoundException('Crew not found');
+    }
+    const crew = await this.findCrewOrThrow(crewId);
+    const name = removedCrewName(crew.crewCode);
+    const nameLower = name.toLowerCase();
+    const result = {
+      crewId,
+      crewCode: crew.crewCode,
+      /** The Leader gets NT-038 (Ashish 2026-11-23). */
+      leaderId: crew.leaderId ? String(crew.leaderId) : null,
+      oldName: crew.name,
+      name,
+      changed: false,
+    };
+    if (crew.nameLower === nameLower) return { ...result, oldName: null };
+    if (await this.crewRepo.nameTaken(nameLower, crewId)) {
+      throw new ConflictException('CREW_ID_NAME_TAKEN');
+    }
+
+    const blockId = await this.crewRepo.blockName({
+      crewId,
+      name: crew.name,
+      nameLower: crew.nameLower,
+      removedBy: staffId,
+      ref,
+    });
+    try {
+      const updated = await this.crewRepo.updateById(crewId, {
+        name,
+        nameLower,
+        nameRemovedReason: reason,
+        nameRemovedAt: new Date(),
+      });
+      if (!updated) throw new NotFoundException('Crew not found');
+    } catch (error) {
+      // The crew kept its name, so it must not stay blocked.
+      if (blockId) {
+        await this.crewRepo.unblockName(blockId).catch(() => undefined);
+      }
+      throw error;
+    }
+
+    await this.deleteCrewCache(crewId);
+    return { ...result, changed: true };
   }
 
   /** Disband (SOC-14d): only the Leader as the last member (R17). */
@@ -504,6 +588,11 @@ export class CrewService {
 
   async findRecord(id: string) {
     return await this.crewRepo.findById(id);
+  }
+
+  /** The Captain's crew id, or null (M21 round 2: no report on your own crew). */
+  async crewIdOf(userId: string): Promise<string | null> {
+    return this.crewMemberService.findCrewIdByUserId(userId);
   }
 
   async incrementMemberCount(crewId: string) {
@@ -800,6 +889,47 @@ export class CrewService {
     return rules;
   }
 
+  /** Taken by another crew, or removed by moderation (M21 round 2). */
+  private async crewNameUnavailable(nameLower: string, exceptCrewId?: string) {
+    return (
+      (await this.crewRepo.nameTaken(nameLower, exceptCrewId)) ||
+      (await this.crewRepo.nameBlocked(nameLower))
+    );
+  }
+
+  /**
+   * M21 round 2 · SOC-12q / 12r "Name available": the same checks as Create
+   * crew and rename (length, word filter, taken or blocked, capitals do not
+   * count). The caller's own crew name counts as free. Save checks again.
+   */
+  async checkName(userId: string, raw: string) {
+    const name = (raw ?? '').trim().replace(/\s+/g, ' ');
+    const rules = await this.activeRules();
+    try {
+      this.assertName(name, rules);
+      await this.assertCleanWords(userId, name);
+    } catch (error) {
+      if (!(error instanceof HttpException)) throw error;
+      return { data: { available: false, message: error.message } };
+    }
+    const myCrewId = await this.crewMemberService.findCrewIdByUserId(userId);
+    if (
+      await this.crewNameUnavailable(name.toLowerCase(), myCrewId ?? undefined)
+    ) {
+      const lang = await this.gameSettingService.getUserLang(userId);
+      return {
+        data: {
+          available: false,
+          message: this.localService.translateByI18(
+            'common.CrewNameTaken',
+            lang,
+          ),
+        },
+      };
+    }
+    return { data: { available: true, message: null } };
+  }
+
   private assertName(name: string, rules: CrewConfigView) {
     if (
       name.length < rules.nameMinLength ||
@@ -927,6 +1057,17 @@ export class CrewService {
         .length,
       maxOfficers: rules?.maxOfficers ?? 0,
       members: slots,
+      nameRemoved: this.nameRemovedOf(doc),
+    };
+  }
+
+  /** M21 round 2 · the removed-name state with the reason's English name. */
+  private nameRemovedOf(doc: MongoEntity<Crew>): CrewNameRemoved | null {
+    if (!doc.nameRemovedAt) return null;
+    const reason = doc.nameRemovedReason ?? '';
+    return {
+      reason,
+      reasonLabel: CASE_REASON_LABELS[reason as CaseReason] ?? reason,
     };
   }
 
@@ -1001,6 +1142,8 @@ export class CrewService {
       crewExp: cached.crewExp ?? 0,
       myRole,
       members,
+      // The reason is moderation detail: only the crew's own members see it.
+      nameRemoved: myRole !== null ? (cached.nameRemoved ?? null) : null,
     };
   }
 

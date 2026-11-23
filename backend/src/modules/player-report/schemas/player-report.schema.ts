@@ -9,6 +9,43 @@ export enum ReportReason {
 }
 
 /**
+ * M21 round 2 · the crew's own reason list (Ashish 2026-11-23, M21 follow-up
+ * #3; Crew System rule still to be written): SOC-14c Report crew and the
+ * reasons for removing a crew name. Offensive Crew name is the default.
+ */
+export enum CrewReportReason {
+  OFFENSIVE_CREW_NAME = 'offensive_crew_name',
+  IMPERSONATION = 'impersonation',
+  SPAM_ADVERTISING = 'spam_advertising',
+}
+
+/** A case's reason: a Captain reason on a Captain case, a crew reason on a crew case. */
+export type CaseReason = ReportReason | CrewReportReason;
+
+/** Every stored case / report reason (the schema enum, the ADM-18a filter). */
+export const CASE_REASONS: readonly CaseReason[] = [
+  ...Object.values(ReportReason),
+  ...Object.values(CrewReportReason),
+];
+
+/**
+ * SOC-14c Report crew rows, in board order (canvas 6, 2026-11-23): the crew's
+ * own reasons plus Harassment and Cheating, unchanged from the standard list.
+ * Remove Crew name stays for the crew's own reasons (isCrewReason).
+ */
+export const CREW_REPORT_CHOICES: readonly CaseReason[] = [
+  ReportReason.HARASSMENT,
+  CrewReportReason.OFFENSIVE_CREW_NAME,
+  CrewReportReason.IMPERSONATION,
+  CrewReportReason.SPAM_ADVERTISING,
+  ReportReason.CHEATING,
+];
+
+export function isCrewReason(reason: string): reason is CrewReportReason {
+  return (Object.values(CrewReportReason) as string[]).includes(reason);
+}
+
+/**
  * Where the Mini-Card was opened (Friend System R26; ADM-18 "From" / "Where").
  * `chat` and `crew` arrive with M11.
  */
@@ -26,6 +63,15 @@ export enum ReportSurface {
 }
 
 /**
+ * What a case is about (M21 round 2): a Captain (Friend System R26, SOC-10a)
+ * or a Crew (Crew System R18 "Report a Crew", SOC-14c; name, tag or emblem).
+ */
+export enum ReportTarget {
+  PLAYER = 'player',
+  CREW = 'crew',
+}
+
+/**
  * Case states: Open, Dismissed and Suspended (M13 ADM-18b Suspend). Other
  * case states and Remove Username stay GDD gaps (M21, user 2026-10-26).
  */
@@ -33,7 +79,10 @@ export enum ReportCaseStatus {
   OPEN = 'open',
   DISMISSED = 'dismissed',
   SUSPENDED = 'suspended',
-  /** M21 · ADM-18b Remove Username (Customer Support #9). */
+  /**
+   * M21 · ADM-18b Remove Username (Customer Support #9), or Remove Crew name
+   * on a crew case (round 2).
+   */
   NAME_REMOVED = 'name_removed',
 }
 
@@ -44,11 +93,23 @@ export enum ReportCaseStatus {
  */
 @Schema({ collection: 'report_cases', timestamps: true })
 export class ReportCase {
+  /**
+   * The reported Captain. On a crew case it holds the crew id (the same as
+   * `crewId`), so the one-open-case-per-reason index covers crews too.
+   */
   @Prop({ type: SchemaTypes.ObjectId, ref: 'User', required: true })
   reportedId: Types.ObjectId;
 
-  @Prop({ type: String, enum: ReportReason, required: true })
-  reason: ReportReason;
+  /** M21 round 2: a Captain (default; every older case) or a Crew. */
+  @Prop({ type: String, enum: ReportTarget, default: ReportTarget.PLAYER })
+  target: ReportTarget;
+
+  /** The reported crew on a crew case; null on a Captain case. */
+  @Prop({ type: SchemaTypes.ObjectId, ref: 'Crew', default: null })
+  crewId: Types.ObjectId | null;
+
+  @Prop({ type: String, enum: [...CASE_REASONS], required: true })
+  reason: CaseReason;
 
   @Prop({
     type: String,
@@ -111,11 +172,16 @@ export class PlayerReport {
   @Prop({ type: SchemaTypes.ObjectId, ref: 'User', required: true })
   reporterId: Types.ObjectId;
 
+  /** The reported Captain, or the crew id on a crew report (as the case). */
   @Prop({ type: SchemaTypes.ObjectId, ref: 'User', required: true })
   reportedId: Types.ObjectId;
 
-  @Prop({ type: String, enum: ReportReason, required: true })
-  reason: ReportReason;
+  /** The reported crew on a crew report (M21 round 2); null otherwise. */
+  @Prop({ type: SchemaTypes.ObjectId, ref: 'Crew', default: null })
+  crewId: Types.ObjectId | null;
+
+  @Prop({ type: String, enum: [...CASE_REASONS], required: true })
+  reason: CaseReason;
 
   @Prop({ type: String, enum: ReportSurface, required: true })
   surface: ReportSurface;

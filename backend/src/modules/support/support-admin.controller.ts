@@ -161,6 +161,26 @@ export class SupportAdminController {
     );
   }
 
+  /**
+   * M21 round 2 · ADM-18b Remove Crew name (crew case, Offensive
+   * Username/Profile): "Crew {crew ID}", old name blocked, case closed as
+   * Name removed.
+   */
+  @AdminOnly(UserRole.SUPPORT)
+  @Post('report-cases/:caseId/remove-crew-name')
+  @HttpCode(HttpStatus.OK)
+  removeCrewName(
+    @Req() req: FastifyRequest,
+    @Param('caseId') caseId: string,
+    @Body() body: RemoveUsernameDto,
+  ) {
+    return this.renames.removeCrewNameFromCase(
+      caseId,
+      this.uid(req),
+      body.note?.trim() || null,
+    );
+  }
+
   /** ADM-18b Suspend: closes the report case and suspends the account. */
   @AdminOnly(UserRole.SUPPORT)
   @Post('report-cases/:caseId/suspend')

@@ -160,6 +160,7 @@ describe('M21 Rename Card (e2e)', () => {
           'wallet_transactions',
           'rename_card_credits',
           'user_name_history',
+          'inbox_messages',
         ].map((c) => db.collection(c).deleteMany({ userId: { $in: ids } })),
         db
           .collection('player_reports')
@@ -456,6 +457,12 @@ describe('M21 Rename Card (e2e)', () => {
         .collection('report_cases')
         .findOne({ _id: new Types.ObjectId(caseId) });
       expect(kase?.status).toBe('name_removed');
+      // NT-037 (Ashish 2026-11-23): the Captain's Inbox row, reason by name.
+      const inbox = await call(target, 'get', '/v1/notif/inbox');
+      expect(JSON.stringify(inbox.body)).toContain('username_moderated');
+      expect(JSON.stringify(inbox.body)).toContain(
+        'reason: Offensive Username or profile',
+      );
 
       const names = await call(target, 'get', '/profile/names');
       expect(names.body.data.active).toBe(res.body.data.username);

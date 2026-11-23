@@ -7,15 +7,21 @@ import {
 } from '@nestjs/common';
 import { UserService } from '../user/user.service';
 import { ClockService } from '../clock/clock.service';
+import { CrewService } from '../crew/crew.service';
+import { MongoEntity } from '@/types/common.type';
 import { PlayerReportRepository } from './repositories/player-report.repository';
 import {
+  CaseReason,
+  ReportCase,
   ReportCaseStatus,
   ReportReason,
   ReportSurface,
+  ReportTarget,
 } from './schemas/player-report.schema';
 import {
   ReportCaseDetail,
   ReportCaseRow,
+  ReportCrewRef,
   ReportPlayerRef,
 } from './types/player-report.types';
 
@@ -23,6 +29,17 @@ export const REPORT_SELF = 'REPORT_SELF';
 export const PLAYER_NOT_FOUND = 'PLAYER_NOT_FOUND';
 export const CASE_NOT_FOUND = 'CASE_NOT_FOUND';
 export const CASE_NOT_OPEN = 'CASE_NOT_OPEN';
+export const CREW_NOT_FOUND = 'CREW_NOT_FOUND';
+export const REPORT_OWN_CREW = 'REPORT_OWN_CREW';
+/** A Captain action (Suspend, Remove Username) on a crew case. */
+export const CASE_IS_CREW = 'CASE_IS_CREW';
+/** A crew action (Remove Crew name) on a Captain case. */
+export const CASE_NOT_CREW = 'CASE_NOT_CREW';
+
+/** Older cases have no `target`: they are all Captain cases. */
+function isCrewCase(kase: Pick<ReportCase, 'target'>): boolean {
+  return kase.target === ReportTarget.CREW;
+}
 
 /**
  * Player reports → moderation queue (Friend System R26–R29, SOC-10, ADM-18).
@@ -36,6 +53,8 @@ export class PlayerReportService {
     @Inject(forwardRef(() => UserService))
     private readonly users: UserService,
     private readonly clock: ClockService,
+    @Inject(forwardRef(() => CrewService))
+    private readonly crews: CrewService,
   ) {}
 
   /** `POST /reports`. A repeat report on the same open case is accepted and not counted again. */
@@ -73,10 +92,56 @@ export class PlayerReportService {
     return { data: { case_id: String(kase._id), counted } };
   }
 
+  /**
+   * `POST /reports/crew` (M21 round 2): SOC-14c Send report. Crew System R18
+   * "Report a Crew": name, tag or emblem through the standard Report flow, so
+   * the same queue, one open case per crew and reason; the reasons are the
+   * SOC-14c rows (CREW_REPORT_CHOICES: the crew's own list, Ashish
+   * 2026-11-23, plus Harassment and Cheating). As with REPORT_SELF, a member
+   * cannot report their own crew.
+   */
+  async submitCrew(
+    reporterId: string,
+    crewId: string,
+    reason: CaseReason,
+  ): Promise<{ data: { case_id: string; counted: boolean } }> {
+    const crew = await this.crews.findRecord(crewId);
+    if (!crew) {
+      throw new NotFoundException({
+        code: CREW_NOT_FOUND,
+        message: 'No crew found.',
+      });
+    }
+    if ((await this.crews.crewIdOf(reporterId)) === crewId) {
+      throw new BadRequestException({
+        code: REPORT_OWN_CREW,
+        message: 'You cannot report your own crew.',
+      });
+    }
+
+    const now = this.clock.now();
+    const kase = await this.repo.openCase(
+      crewId,
+      reason,
+      now,
+      ReportTarget.CREW,
+    );
+    const counted = await this.repo.addReport({
+      caseId: String(kase._id),
+      reporterId,
+      reportedId: crewId,
+      crewId,
+      reason,
+      surface: ReportSurface.CREW,
+      now,
+    });
+    return { data: { case_id: String(kase._id), counted } };
+  }
+
   /** ADM-18a: the queue, oldest first. */
   async listCases(args: {
     status?: ReportCaseStatus;
-    reason?: ReportReason;
+    reason?: CaseReason;
     page: number;
     limit: number;
   }): Promise<{ data: ReportCaseRow[]; total: number; open: number }> {
@@ -86,15 +151,18 @@ export class PlayerReportService {
       skip: (args.page - 1) * args.limit,
       limit: args.limit,
     });
-    const [players, open] = await Promise.all([
-      this.playerRefs(rows.map((r) => String(r.reportedId))),
+    const [players, crews, open] = await Promise.all([
+      this.playerRefs(
+        rows.filter((r) => !isCrewCase(r)).map((r) => String(r.reportedId)),
+      ),
+      this.crewRefs(rows.filter(isCrewCase).map((r) => String(r.reportedId))),
       this.repo.countOpenCases(),
     ]);
     return {
       data: rows.map((r) => ({
         case_id: String(r._id),
         reason: r.reason,
-        reported: players.get(String(r.reportedId)) ?? this.unknownRef(),
+        ...this.subject(r, players, crews),
         reports: r.reportCount,
         surfaces: r.surfaces ?? [],
         oldest_at: r.firstReportedAt.toISOString(),
@@ -111,18 +179,25 @@ export class PlayerReportService {
     const kase = await this.repo.findCase(caseId);
     if (!kase) throw this.caseNotFound();
     const reports = await this.repo.reportsOfCase(caseId);
+    const crewCase = isCrewCase(kase);
     const ids = [
-      String(kase.reportedId),
+      ...(crewCase ? [] : [String(kase.reportedId)]),
       ...reports.map((r) => String(r.reporterId)),
       ...(kase.reviewedBy ? [String(kase.reviewedBy)] : []),
     ];
-    const players = await this.playerRefs(ids);
+    const [players, crews] = await Promise.all([
+      this.playerRefs(ids),
+      this.crewRefs(crewCase ? [String(kase.reportedId)] : []),
+    ]);
+    const subject = this.subject(kase, players, crews);
     return {
       data: {
         case_id: String(kase._id),
         reason: kase.reason,
         status: kase.status,
-        reported: players.get(String(kase.reportedId)) ?? this.unknownRef(),
+        target: subject.target,
+        reported: subject.reported,
+        crew: subject.crew,
         reports: reports.map((r) => ({
           reporter: players.get(String(r.reporterId)) ?? this.unknownRef(),
           surface: r.surface,
@@ -183,7 +258,11 @@ export class PlayerReportService {
         message: 'This case is already closed.',
       });
     }
-    return { reportedId: String(done.reportedId), reason: done.reason };
+    // Only Captain cases reach Suspend (openCase refuses crew cases first).
+    return {
+      reportedId: String(done.reportedId),
+      reason: done.reason as ReportReason,
+    };
   }
 
   /**
@@ -212,10 +291,42 @@ export class PlayerReportService {
     }
   }
 
-  /** Reported account + reason + report count of an open case (ADM-18b). */
+  /**
+   * Reported account + reason of an open Captain case (ADM-18b Suspend and
+   * Remove Username). A crew case is refused: there is no account to act on.
+   */
   async openCase(
     caseId: string,
   ): Promise<{ reportedId: string; reason: ReportReason }> {
+    const kase = await this.findOpenCase(caseId);
+    if (isCrewCase(kase)) {
+      throw new BadRequestException({
+        code: CASE_IS_CREW,
+        message: 'This is a crew report: Dismiss or Remove Crew name.',
+      });
+    }
+    // A Captain case holds a Captain reason (submit takes ReportReason only).
+    return {
+      reportedId: String(kase.reportedId),
+      reason: kase.reason as ReportReason,
+    };
+  }
+
+  /** Reported crew + reason of an open crew case (ADM-18b Remove Crew name). */
+  async openCrewCase(
+    caseId: string,
+  ): Promise<{ crewId: string; reason: CaseReason }> {
+    const kase = await this.findOpenCase(caseId);
+    if (!isCrewCase(kase)) {
+      throw new BadRequestException({
+        code: CASE_NOT_CREW,
+        message: 'This report is about a Captain, not a crew.',
+      });
+    }
+    return { crewId: String(kase.reportedId), reason: kase.reason };
+  }
+
+  private async findOpenCase(caseId: string): Promise<MongoEntity<ReportCase>> {
     const kase = await this.repo.findCase(caseId);
     if (!kase) throw this.caseNotFound();
     if (kase.status !== ReportCaseStatus.OPEN) {
@@ -224,7 +335,7 @@ export class PlayerReportService {
         message: 'This case is already closed.',
       });
     }
-    return { reportedId: String(kase.reportedId), reason: kase.reason };
+    return kase;
   }
 
   /** ADM-20 linked flags: the case behind a suspension. */
@@ -254,6 +365,44 @@ export class PlayerReportService {
       map.set(userId, { player_id: card.id, username: card.first_name });
     }
     return map;
+  }
+
+  /** Crew ID, name and tag per crew id (M21 round 2); a disbanded crew is missing. */
+  private async crewRefs(
+    crewIds: string[],
+  ): Promise<Map<string, ReportCrewRef>> {
+    const unique = [...new Set(crewIds)];
+    const map = new Map<string, ReportCrewRef>();
+    if (unique.length === 0) return map;
+    for (const card of await this.crews.findCardsByIds(unique)) {
+      map.set(card.id, {
+        crew_id: card.crewCode,
+        name: card.name,
+        tag: card.tag,
+      });
+    }
+    return map;
+  }
+
+  /** Who a case is about: a Captain, or a crew (M21 round 2). */
+  private subject(
+    kase: MongoEntity<ReportCase>,
+    players: Map<string, ReportPlayerRef>,
+    crews: Map<string, ReportCrewRef>,
+  ): Pick<ReportCaseRow, 'target' | 'reported' | 'crew'> {
+    const id = String(kase.reportedId);
+    if (isCrewCase(kase)) {
+      return {
+        target: ReportTarget.CREW,
+        reported: this.unknownRef(),
+        crew: crews.get(id) ?? { crew_id: null, name: null, tag: null },
+      };
+    }
+    return {
+      target: ReportTarget.PLAYER,
+      reported: players.get(id) ?? this.unknownRef(),
+      crew: null,
+    };
   }
 
   private unknownRef(): ReportPlayerRef {

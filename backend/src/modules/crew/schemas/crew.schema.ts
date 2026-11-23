@@ -103,6 +103,17 @@ export class Crew {
   @Prop({ type: Number, default: 0, min: 0 })
   crewExp: number;
 
+  /**
+   * M21 round 2 · set when moderation removes the crew name (ADM-18b): the
+   * case reason. Cleared when the Leader picks a new name (SOC-12r / 12s,
+   * the lobby dot). Null on every other crew.
+   */
+  @Prop({ type: String, default: null })
+  nameRemovedReason?: string | null;
+
+  @Prop({ type: Date, default: null })
+  nameRemovedAt?: Date | null;
+
   createdAt?: Date;
   updatedAt?: Date;
 }

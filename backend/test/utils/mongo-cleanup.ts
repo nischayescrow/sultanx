@@ -41,6 +41,9 @@ const USER_ID_COLLECTIONS = [
   'live_event_states',
   // M18 in-app purchases.
   'iap_purchases',
+  // M21 Rename Card ledger (every new guest gets the starter card) and saved names.
+  'rename_card_credits',
+  'user_name_history',
 ] as const;
 
 /** Friend requests may store either party as sender/receiver. */

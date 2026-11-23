@@ -8,6 +8,10 @@ import {
   CrewEarnedEmblem,
   CrewVisibility,
 } from '../schemas/crew.schema';
+import {
+  CrewNameBlock,
+  CrewNameBlockDocument,
+} from '../schemas/crew-name-block.schema';
 
 export type CreateCrewRecord = {
   name: string;
@@ -25,6 +29,8 @@ export class CrewRepository {
   constructor(
     @InjectModel(Crew.name)
     private readonly crewModel: Model<CrewDocument>,
+    @InjectModel(CrewNameBlock.name)
+    private readonly nameBlockModel: Model<CrewNameBlockDocument>,
   ) {}
 
   async create(data: CreateCrewRecord): Promise<CrewDocument> {
@@ -55,6 +61,43 @@ export class CrewRepository {
       .select({ _id: 1 })
       .lean();
     return !!doc;
+  }
+
+  /** A name removed by moderation (M21 round 2): blocked for every crew. */
+  async nameBlocked(nameLower: string): Promise<boolean> {
+    return (await this.nameBlockModel.exists({ nameLower })) !== null;
+  }
+
+  /**
+   * Blocks a removed crew name. Returns the new row id, or `null` when the
+   * name was already blocked (nothing written).
+   */
+  async blockName(row: {
+    crewId: string;
+    name: string;
+    nameLower: string;
+    removedBy: string;
+    ref: string | null;
+  }): Promise<string | null> {
+    const res = await this.nameBlockModel.updateOne(
+      { nameLower: row.nameLower },
+      {
+        $setOnInsert: {
+          name: row.name,
+          nameLower: row.nameLower,
+          crewId: new Types.ObjectId(row.crewId),
+          removedBy: new Types.ObjectId(row.removedBy),
+          ref: row.ref,
+        },
+      },
+      { upsert: true },
+    );
+    return res.upsertedId ? String(res.upsertedId) : null;
+  }
+
+  /** Takes back a block row whose crew rename did not happen. */
+  async unblockName(id: string): Promise<void> {
+    await this.nameBlockModel.deleteOne({ _id: new Types.ObjectId(id) });
   }
 
   async tagTaken(tag: string, exceptId?: string): Promise<boolean> {
@@ -109,7 +152,16 @@ export class CrewRepository {
   async updateById(
     id: string,
     patch: Partial<
-      Pick<Crew, 'name' | 'nameLower' | 'tag' | 'emblemId' | 'visibility'>
+      Pick<
+        Crew,
+        | 'name'
+        | 'nameLower'
+        | 'tag'
+        | 'emblemId'
+        | 'visibility'
+        | 'nameRemovedReason'
+        | 'nameRemovedAt'
+      >
     >,
   ): Promise<MongoEntity<Crew> | null> {
     return await this.crewModel

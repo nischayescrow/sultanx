@@ -15,6 +15,7 @@ import { AdminOnly, AdminRead } from '@/common/decorators/admin-only.decorator';
 import { UserRole } from '../user/schemas/user.schema';
 import { PlayerReportService } from './player-report.service';
 import {
+  CreateCrewReportDto,
   CreateReportDto,
   DismissReportCaseDto,
   ReportCaseQueryDto,
@@ -35,6 +36,17 @@ export class PlayerReportController {
       body.reason,
       body.surface,
     );
+  }
+
+  /**
+   * M21 round 2 · SOC-14c Send report on a crew (Crew System R18): the same
+   * queue (ADM-18a), as a crew case.
+   */
+  @Post('crew')
+  @HttpCode(HttpStatus.OK)
+  createCrew(@Req() req: FastifyRequest, @Body() body: CreateCrewReportDto) {
+    if (!req.user) throw new UnauthorizedException();
+    return this.reports.submitCrew(req.user, body.crew_id, body.reason);
   }
 
   /** ADM-18a Reports queue (Support + Admin). */

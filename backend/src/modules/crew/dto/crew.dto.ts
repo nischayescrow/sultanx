@@ -100,6 +100,13 @@ export class CrewInviteTargetsQueryDto {
   tab: 'friends' | 'recent';
 }
 
+/** `GET /crew/name-check?name=` (M21 round 2, SOC-12q / 12r "Name available"). */
+export class CrewNameCheckQueryDto {
+  @IsString()
+  @MaxLength(CREW_NAME_SAFETY_MAX)
+  name: string;
+}
+
 export class SearchCrewQueryDto {
   @IsOptional()
   @IsString()

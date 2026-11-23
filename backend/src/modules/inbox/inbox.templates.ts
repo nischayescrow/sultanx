@@ -76,6 +76,13 @@ export const INBOX_TEMPLATES: Readonly<
   [InboxMessageType.BP_GRACE]: {
     default: { vars: ['season_no'] },
   },
+  // M21 round 2 · NT-037 / NT-038 (Ashish 2026-11-23; Copy rows to follow).
+  [InboxMessageType.USERNAME_MODERATED]: {
+    default: { vars: ['category'] },
+  },
+  [InboxMessageType.CREW_NAME_MODERATED]: {
+    default: { vars: ['category'] },
+  },
 };
 
 export const DEFAULT_TEMPLATE = 'default';

@@ -47,9 +47,10 @@ export interface NotifCatalogItem {
 }
 
 /**
- * Notifications › Catalog + Copy + Triggers (35 types; NT-009 removed,
+ * Notifications › Catalog + Copy + Triggers (37 types; NT-009 removed,
  * NT-033/034 added; NT-035/036 added by hand from the drive GDD until the
- * accepted `gdd_txt` has them). Generated from
+ * accepted `gdd_txt` has them; NT-037/038 added by hand from Ashish's M21
+ * follow-up (2026-11-23) until the GDD has them). Generated from
  * `docs/gdd_txt/Sultan_X_Notifications.txt`; regenerate from the GDD rather
  * than editing copy by hand.
  * Flags from the Guardrails/Rules sheets: daily = NT-001/002/004;
@@ -1059,11 +1060,73 @@ export const NOTIF_CATALOG: readonly NotifCatalogItem[] = [
       },
     ],
   },
+  // M21 round 2 (Ashish 2026-11-23): "Account category" is not one of the six
+  // categories, so System until he answers; no CTA or tone given yet.
+  {
+    id: 'NT-037',
+    name: 'Username changed by moderation',
+    category: NotifCategory.SYSTEM,
+    channel: 'Push + Inbox',
+    push: true,
+    inbox: true,
+    local: false,
+    inApp: false,
+    priority: 'P0',
+    deeplink: 'inbox',
+    trigger: 'Event: ADM-18b Remove Username',
+    source: 'Backend event',
+    variables: ['category'],
+    daily: false,
+    expiring: false,
+    capExempt: false,
+    variants: [
+      {
+        variant: 'A',
+        label: null,
+        title: 'Username changed by moderation',
+        body: 'Your Username was changed by moderation · reason: {category} · you can pick a new one with a Rename Card.',
+        cta: '',
+        tone: '',
+      },
+    ],
+  },
+  {
+    id: 'NT-038',
+    name: 'Crew name changed by moderation',
+    category: NotifCategory.SYSTEM,
+    channel: 'Push + Inbox',
+    push: true,
+    inbox: true,
+    local: false,
+    inApp: false,
+    priority: 'P0',
+    deeplink: 'crew',
+    trigger: 'Event: ADM-18b Remove Crew name (to the crew Leader only)',
+    source: 'Backend event',
+    variables: ['category'],
+    daily: false,
+    expiring: false,
+    capExempt: false,
+    variants: [
+      {
+        variant: 'A',
+        label: null,
+        title: 'Crew name changed by moderation',
+        body: 'Your Crew name was changed by moderation · reason: {category} · you can rename the crew once for free.',
+        cta: '',
+        tone: '',
+      },
+    ],
+  },
 ];
 
 /** "Remind me" pushes (Number Plate Economy #34): one push when the drop / auction opens. */
 export const PLATE_DROP_REMINDER_NT = 'NT-035';
 export const CROWN_AUCTION_REMINDER_NT = 'NT-036';
+
+/** M21 round 2 · moderation renames (ADM-18b): the Captain / the crew Leader. */
+export const USERNAME_MODERATED_NT = 'NT-037';
+export const CREW_NAME_MODERATED_NT = 'NT-038';
 
 const BY_ID = new Map(NOTIF_CATALOG.map((item) => [item.id, item]));
 

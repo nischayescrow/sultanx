@@ -7,8 +7,9 @@ import {
   ReportCase,
   ReportCaseDocument,
   ReportCaseStatus,
-  ReportReason,
+  CaseReason,
   ReportSurface,
+  ReportTarget,
 } from '../schemas/player-report.schema';
 import { MongoEntity } from '@/types/common.type';
 
@@ -29,22 +30,35 @@ export class PlayerReportRepository {
     private readonly reports: Model<PlayerReportDocument>,
   ) {}
 
-  /** The open case for this Captain and reason, created on first report. */
+  /**
+   * The open case for this Captain (or crew, `target` CREW: `reportedId` is
+   * the crew id) and reason, created on first report.
+   */
   async openCase(
     reportedId: string,
-    reason: ReportReason,
+    reason: CaseReason,
     now: Date,
+    target: ReportTarget = ReportTarget.PLAYER,
   ): Promise<MongoEntity<ReportCase>> {
     const filter = {
       reportedId: new Types.ObjectId(reportedId),
       reason,
       status: ReportCaseStatus.OPEN,
     };
+    const crewId =
+      target === ReportTarget.CREW ? new Types.ObjectId(reportedId) : null;
     try {
       return await this.cases
         .findOneAndUpdate(
           filter,
-          { $setOnInsert: { firstReportedAt: now, lastReportedAt: now } },
+          {
+            $setOnInsert: {
+              target,
+              crewId,
+              firstReportedAt: now,
+              lastReportedAt: now,
+            },
+          },
           { upsert: true, returnDocument: 'after' },
         )
         .lean()
@@ -61,7 +75,9 @@ export class PlayerReportRepository {
     caseId: string;
     reporterId: string;
     reportedId: string;
-    reason: ReportReason;
+    /** Set on a crew report (M21 round 2): the same id as `reportedId`. */
+    crewId?: string | null;
+    reason: CaseReason;
     surface: ReportSurface;
     now: Date;
   }): Promise<boolean> {
@@ -70,6 +86,7 @@ export class PlayerReportRepository {
         caseId: new Types.ObjectId(args.caseId),
         reporterId: new Types.ObjectId(args.reporterId),
         reportedId: new Types.ObjectId(args.reportedId),
+        crewId: args.crewId ? new Types.ObjectId(args.crewId) : null,
         reason: args.reason,
         surface: args.surface,
       });
@@ -90,7 +107,7 @@ export class PlayerReportRepository {
 
   async listCases(args: {
     status?: ReportCaseStatus;
-    reason?: ReportReason;
+    reason?: CaseReason;
     skip: number;
     limit: number;
   }): Promise<{ rows: MongoEntity<ReportCase>[]; total: number }> {
