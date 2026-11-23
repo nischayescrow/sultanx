@@ -1,6 +1,10 @@
 import { forwardRef, Module, OnModuleInit } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { Crew, CrewSchema } from './schemas/crew.schema';
+import {
+  CrewNameBlock,
+  CrewNameBlockSchema,
+} from './schemas/crew-name-block.schema';
 import { CrewRepository } from './repositories/crew.repository';
 import { CrewService } from './crew.service';
 import { CrewController } from './crew.controller';
@@ -20,7 +24,10 @@ import { AccountPurgeRegistry } from '../account-purge/account-purge.registry';
 
 @Module({
   imports: [
-    MongooseModule.forFeature([{ name: Crew.name, schema: CrewSchema }]),
+    MongooseModule.forFeature([
+      { name: Crew.name, schema: CrewSchema },
+      { name: CrewNameBlock.name, schema: CrewNameBlockSchema },
+    ]),
     forwardRef(() => CrewMemberModule),
     forwardRef(() => CrewJoinRequestModule),
     forwardRef(() => CrewSeasonScoreModule),

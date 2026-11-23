@@ -42,6 +42,8 @@ export type CrewDetail = {
   crewExp: number;
   myRole: CrewRole | null;
   members: CrewDetailMember[];
+  /** M21 round 2 · null unless moderation removed the name and no new one is picked yet. */
+  nameRemoved: CrewNameRemoved | null;
 };
 
 /** Season score rules and progress for the Members and Progress tabs. */
@@ -67,6 +69,16 @@ export type CachedCrewMember = {
   role: CrewRole;
 };
 
+/**
+ * M21 round 2 · the crew's name was removed by moderation and the Leader has
+ * not picked a new one yet (SOC-12r banner, SOC-12s badge, lobby dot).
+ * `reason` is the case reason id, `reasonLabel` its English name.
+ */
+export type CrewNameRemoved = {
+  reason: string;
+  reasonLabel: string;
+};
+
 /** Stable crew card plus membership. Season and member profiles are not stored. */
 export type CachedCrewDetail = {
   id: string;
@@ -82,6 +94,8 @@ export type CachedCrewDetail = {
   officerCount: number;
   maxOfficers: number;
   members: CachedCrewMember[];
+  /** M21 round 2; older cache entries may not have it. */
+  nameRemoved?: CrewNameRemoved | null;
 };
 
 /** Directory button on the crew search screen. */

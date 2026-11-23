@@ -53,7 +53,8 @@ describe('crew field query helpers', () => {
   it('lists every client crew response key', () => {
     expect(CREW_CLIENT_RES_KEYS).toContain('crewCode');
     expect(CREW_CLIENT_RES_KEYS).toContain('members');
-    expect(CREW_CLIENT_RES_KEYS).toHaveLength(19);
+    expect(CREW_CLIENT_RES_KEYS).toContain('nameRemoved');
+    expect(CREW_CLIENT_RES_KEYS).toHaveLength(20);
   });
 
   it('accepts the M11 keys standing and crewExp (no 400)', () => {

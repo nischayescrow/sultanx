@@ -1,4 +1,8 @@
-import { ReportReason } from '../player-report/schemas/player-report.schema';
+import { InboxMessageType } from '../inbox/types/inbox.types';
+import {
+  CrewReportReason,
+  ReportReason,
+} from '../player-report/schemas/player-report.schema';
 import { RenameCardSource } from '../rename-card/schemas/rename-card-credit.schema';
 import { AuthType } from '../user-auth-provider/schemas/user-auth-provider.schema';
 import {
@@ -13,12 +17,18 @@ describe('M21 · Rename Cards on the staff side (Customer Support #9)', () => {
   const STAFF = '64b000000000000000000009';
   const tickets = { findByNo: jest.fn() };
   const stack = { add: jest.fn(), undo: jest.fn(), count: jest.fn() };
-  const reports = { openCase: jest.fn(), closeAsNameRemoved: jest.fn() };
+  const reports = {
+    openCase: jest.fn(),
+    openCrewCase: jest.fn(),
+    closeAsNameRemoved: jest.fn(),
+  };
   const users = { findLeanById: jest.fn(), removeUsername: jest.fn() };
   const auth = {
     getUserProviderTypes: jest.fn(),
     generateUniqueUserName: jest.fn(),
   };
+  const crews = { removeName: jest.fn() };
+  const notif = { writeInbox: jest.fn(), push: jest.fn() };
   let service: SupportRenameService;
 
   beforeEach(() => {
@@ -29,7 +39,11 @@ describe('M21 · Rename Cards on the staff side (Customer Support #9)', () => {
       reports as never,
       users as never,
       auth as never,
+      crews as never,
+      notif as never,
     );
+    notif.writeInbox.mockResolvedValue(undefined);
+    notif.push.mockResolvedValue(undefined);
     reports.openCase.mockResolvedValue({
       reportedId: PLAYER,
       reason: ReportReason.OFFENSIVE_PROFILE,
@@ -55,6 +69,32 @@ describe('M21 · Rename Cards on the staff side (Customer Support #9)', () => {
       ).rejects.toMatchObject({ response: { code: REASON_NOT_OFFENSIVE } });
       expect(stack.add).not.toHaveBeenCalled();
       expect(users.removeUsername).not.toHaveBeenCalled();
+      expect(notif.writeInbox).not.toHaveBeenCalled();
+    });
+
+    it('NT-037 to the Captain: Inbox + push, reason by name', async () => {
+      await service.removeUsernameFromCase(CASE, STAFF, null);
+      const vars = { category: 'Offensive Username or profile' };
+      expect(notif.writeInbox).toHaveBeenCalledWith({
+        userId: PLAYER,
+        type: InboxMessageType.USERNAME_MODERATED,
+        sourceRef: `moderation:${CASE}`,
+        vars,
+      });
+      expect(notif.push).toHaveBeenCalledWith({
+        userId: PLAYER,
+        nt: 'NT-037',
+        variant: 'A',
+        triggerRef: `moderation:${CASE}`,
+        vars,
+      });
+    });
+
+    it('a failed notice does not undo the removal', async () => {
+      notif.writeInbox.mockRejectedValue(new Error('inbox down'));
+      const res = await service.removeUsernameFromCase(CASE, STAFF, null);
+      expect(res.data.username).toBe('Player#1234567');
+      expect(stack.undo).not.toHaveBeenCalled();
     });
 
     it('generated name + 1 free card + case closed as Name removed', async () => {
@@ -146,6 +186,109 @@ describe('M21 · Rename Cards on the staff side (Customer Support #9)', () => {
         service.grantFromTicket('SX-0', STAFF, 'click-0001'),
       ).rejects.toMatchObject({ response: { code: TICKET_NOT_FOUND } });
       expect(stack.add).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('M21 round 2 · ADM-18b Remove Crew name', () => {
+    const CREW = '64b0000000000000000000c1';
+    const LEADER = '64b0000000000000000000a1';
+    const removed = {
+      crewId: CREW,
+      crewCode: 'CR-48213',
+      leaderId: LEADER,
+      oldName: 'Bad Name',
+      name: 'Crew CR-48213',
+      changed: true,
+    };
+
+    beforeEach(() => {
+      reports.openCrewCase.mockResolvedValue({
+        crewId: CREW,
+        reason: CrewReportReason.OFFENSIVE_CREW_NAME,
+      });
+      reports.closeAsNameRemoved.mockResolvedValue(undefined);
+      crews.removeName.mockResolvedValue(removed);
+    });
+
+    it('renames the crew, blocks the old name and closes the case', async () => {
+      const res = await service.removeCrewNameFromCase(CASE, STAFF, 'slur');
+      expect(crews.removeName).toHaveBeenCalledWith(
+        CREW,
+        STAFF,
+        `moderation:${CASE}`,
+        CrewReportReason.OFFENSIVE_CREW_NAME,
+      );
+      expect(reports.closeAsNameRemoved).toHaveBeenCalledWith(
+        CASE,
+        STAFF,
+        'slur',
+      );
+      expect(res.data).toEqual({
+        case_id: CASE,
+        crew_id: 'CR-48213',
+        name: 'Crew CR-48213',
+      });
+      expect(stack.add).not.toHaveBeenCalled();
+    });
+
+    it('NT-038 to the Leader only, with the crew reason', async () => {
+      reports.openCrewCase.mockResolvedValue({
+        crewId: CREW,
+        reason: CrewReportReason.SPAM_ADVERTISING,
+      });
+      await service.removeCrewNameFromCase(CASE, STAFF, null);
+      const vars = { category: 'Spam / advertising' };
+      expect(notif.writeInbox).toHaveBeenCalledTimes(1);
+      expect(notif.writeInbox).toHaveBeenCalledWith({
+        userId: LEADER,
+        type: InboxMessageType.CREW_NAME_MODERATED,
+        sourceRef: `moderation:${CASE}`,
+        vars,
+      });
+      expect(notif.push).toHaveBeenCalledWith({
+        userId: LEADER,
+        nt: 'NT-038',
+        variant: 'A',
+        triggerRef: `moderation:${CASE}`,
+        vars,
+      });
+    });
+
+    it.each([
+      CrewReportReason.OFFENSIVE_CREW_NAME,
+      CrewReportReason.IMPERSONATION,
+      CrewReportReason.SPAM_ADVERTISING,
+    ])('any crew reason removes the name (%s)', async (reason) => {
+      reports.openCrewCase.mockResolvedValue({ crewId: CREW, reason });
+      await service.removeCrewNameFromCase(CASE, STAFF, null);
+      expect(crews.removeName).toHaveBeenCalled();
+    });
+
+    it('a Harassment crew case (SOC-14c row 1) is refused', async () => {
+      reports.openCrewCase.mockResolvedValue({
+        crewId: CREW,
+        reason: ReportReason.HARASSMENT,
+      });
+      await expect(
+        service.removeCrewNameFromCase(CASE, STAFF, null),
+      ).rejects.toMatchObject({ response: { code: REASON_NOT_OFFENSIVE } });
+      expect(crews.removeName).not.toHaveBeenCalled();
+    });
+
+    it('a second staff at once: nothing changed, the closed case answers', async () => {
+      crews.removeName.mockResolvedValue({ ...removed, changed: false });
+      reports.closeAsNameRemoved.mockRejectedValue(new Error('CASE_NOT_OPEN'));
+      await expect(
+        service.removeCrewNameFromCase(CASE, STAFF, null),
+      ).rejects.toThrow('CASE_NOT_OPEN');
+      expect(notif.writeInbox).not.toHaveBeenCalled();
+    });
+
+    it('the name is gone but the case could not close: still a success', async () => {
+      reports.closeAsNameRemoved.mockRejectedValue(new Error('race'));
+      await expect(
+        service.removeCrewNameFromCase(CASE, STAFF, null),
+      ).resolves.toMatchObject({ data: { name: 'Crew CR-48213' } });
     });
   });
 });

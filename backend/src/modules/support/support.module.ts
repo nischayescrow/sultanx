@@ -9,6 +9,7 @@ import { PlayerReportModule } from '../player-report/player-report.module';
 import { RedisModule } from '../redis/redis.module';
 import { UserModule } from '../user/user.module';
 import { ProfileModule } from '../profile/profile.module';
+import { CrewModule } from '../crew/crew.module';
 import { RenameCardCreditsModule } from '../rename-card/rename-card-credits.module';
 import {
   SupportTicket,
@@ -47,6 +48,7 @@ import { SupportAdminController } from './support-admin.controller';
     forwardRef(() => PlayerReportModule),
     forwardRef(() => NotifModule),
     forwardRef(() => ProfileModule),
+    forwardRef(() => CrewModule),
     RenameCardCreditsModule,
     DeleteAccReqModule,
     RedisModule,

@@ -10,6 +10,9 @@ import { CHAT_FILTER_DEFAULTS } from '../config/keys/chat-filter.schema';
 describe('CrewService', () => {
   const crewRepo = {
     nameTaken: jest.fn(),
+    nameBlocked: jest.fn().mockResolvedValue(false),
+    blockName: jest.fn(),
+    unblockName: jest.fn().mockResolvedValue(undefined),
     tagTaken: jest.fn(),
     codeTaken: jest.fn(),
     create: jest.fn(),
@@ -1084,6 +1087,230 @@ describe('CrewService', () => {
         expect(crewMemberService.removeMember).toHaveBeenCalledWith('user-1');
         expect(crewRepo.deleteById).not.toHaveBeenCalled();
       });
+    });
+  });
+
+  describe('M21 round 2 · Remove Crew name (ADM-18b)', () => {
+    const id = '64b000000000000000000001';
+    const reported = {
+      ...crewCard,
+      _id: id,
+      name: 'Bad Name',
+      nameLower: 'bad name',
+    };
+
+    beforeEach(() => {
+      crewRepo.findById.mockResolvedValue(reported);
+      crewRepo.nameTaken.mockResolvedValue(false);
+      crewRepo.nameBlocked.mockResolvedValue(false);
+      crewRepo.blockName.mockResolvedValue('blk-1');
+      crewRepo.updateById.mockResolvedValue({ ...reported });
+    });
+
+    it('renames the crew to "Crew {crew ID}" and blocks the old name', async () => {
+      const result = await service.removeName(
+        id,
+        'staff-1',
+        'moderation:case-1',
+        'offensive_crew_name',
+      );
+
+      expect(crewRepo.blockName).toHaveBeenCalledWith({
+        crewId: id,
+        name: 'Bad Name',
+        nameLower: 'bad name',
+        removedBy: 'staff-1',
+        ref: 'moderation:case-1',
+      });
+      expect(crewRepo.updateById).toHaveBeenCalledWith(id, {
+        name: 'Crew CR-48213',
+        nameLower: 'crew cr-48213',
+        nameRemovedReason: 'offensive_crew_name',
+        nameRemovedAt: expect.any(Date),
+      });
+      expect(redisService.del).toHaveBeenCalledWith(`crewData:${id}`);
+      expect(result).toEqual({
+        crewId: id,
+        crewCode: 'CR-48213',
+        leaderId: 'user-1',
+        oldName: 'Bad Name',
+        name: 'Crew CR-48213',
+        changed: true,
+      });
+    });
+
+    it('changes nothing when the name was already removed', async () => {
+      crewRepo.findById.mockResolvedValue({
+        ...reported,
+        name: 'Crew CR-48213',
+        nameLower: 'crew cr-48213',
+      });
+
+      const result = await service.removeName(id, 'staff-1');
+
+      expect(result).toEqual(
+        expect.objectContaining({ changed: false, oldName: null }),
+      );
+      expect(crewRepo.blockName).not.toHaveBeenCalled();
+      expect(crewRepo.updateById).not.toHaveBeenCalled();
+    });
+
+    it('takes the block back when the rename fails', async () => {
+      crewRepo.updateById.mockRejectedValue(new Error('write failed'));
+
+      await expect(service.removeName(id, 'staff-1')).rejects.toThrow(
+        'write failed',
+      );
+      expect(crewRepo.unblockName).toHaveBeenCalledWith('blk-1');
+    });
+
+    it('refuses when another crew already has the "Crew {crew ID}" name', async () => {
+      crewRepo.nameTaken.mockResolvedValue(true);
+
+      await expect(service.removeName(id, 'staff-1')).rejects.toBeInstanceOf(
+        ConflictException,
+      );
+      expect(crewRepo.blockName).not.toHaveBeenCalled();
+    });
+
+    it('answers 404 for a crew id that is not an ObjectId', async () => {
+      await expect(
+        service.removeName('crew-1', 'staff-1'),
+      ).rejects.toMatchObject({ status: 404 });
+      expect(crewRepo.findById).not.toHaveBeenCalled();
+    });
+
+    it('refuses a blocked name when creating a crew', async () => {
+      crewMemberService.findCrewIdByUserId.mockResolvedValue(null);
+      crewRepo.nameBlocked.mockResolvedValue(true);
+
+      await expect(
+        service.create('user-1', {
+          name: 'bad NAME',
+          tag: 'BADN',
+          emblemId: 1,
+          visibility: CrewVisibility.PUBLIC,
+        }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(crewRepo.nameBlocked).toHaveBeenCalledWith('bad name');
+      expect(localService.translateByI18).toHaveBeenCalledWith(
+        'common.CrewNameTaken',
+        Language.ENGLISH,
+      );
+      expect(crewRepo.create).not.toHaveBeenCalled();
+    });
+
+    it('a new name from the Leader ends the removed-name state', async () => {
+      asRoles({ 'user-1': CrewRole.LEADER });
+      crewRepo.nameTaken.mockResolvedValue(false);
+      crewRepo.updateById.mockResolvedValue({
+        ...crewCard,
+        name: 'Oasis Riders',
+      });
+
+      await service.update('user-1', 'crew-1', { name: 'Oasis Riders' });
+
+      expect(crewRepo.updateById).toHaveBeenCalledWith(
+        'crew-1',
+        expect.objectContaining({
+          name: 'Oasis Riders',
+          nameRemovedReason: null,
+          nameRemovedAt: null,
+        }),
+      );
+    });
+
+    it('other card changes keep the removed-name state', async () => {
+      asRoles({ 'user-1': CrewRole.LEADER });
+      crewRepo.updateById.mockResolvedValue({ ...crewCard });
+
+      await service.update('user-1', 'crew-1', {
+        visibility: CrewVisibility.PRIVATE,
+      });
+
+      expect(crewRepo.updateById).toHaveBeenCalledWith('crew-1', {
+        visibility: CrewVisibility.PRIVATE,
+      });
+    });
+
+    it('the removed-name state reaches the crew members only (SOC-12r / 12s)', async () => {
+      const removed = { reason: 'impersonation', reasonLabel: 'Impersonation' };
+      const cached = {
+        members: [{ userId: 'user-1', role: CrewRole.LEADER }],
+        nameRemoved: removed,
+      };
+      const summary = { rank: null, score: 0, gapToAbove: null, above: null };
+      const view = (viewer: string) =>
+        (
+          service as unknown as {
+            toViewerDetail: (
+              c: unknown,
+              v: string,
+              p: Map<string, unknown>,
+              s: unknown,
+            ) => { nameRemoved: unknown };
+          }
+        ).toViewerDetail(cached, viewer, new Map(), summary).nameRemoved;
+      expect(view('user-1')).toEqual(removed);
+      expect(view('user-9')).toBeNull();
+    });
+
+    describe('name check (SOC-12q / 12r)', () => {
+      beforeEach(() => {
+        crewMemberService.findCrewIdByUserId.mockResolvedValue('crew-1');
+        crewRepo.nameTaken.mockResolvedValue(false);
+        crewRepo.nameBlocked.mockResolvedValue(false);
+      });
+
+      it('a free name is available; the own crew is left out', async () => {
+        await expect(
+          service.checkName('user-1', '  Oasis   Riders '),
+        ).resolves.toEqual({ data: { available: true, message: null } });
+        expect(crewRepo.nameTaken).toHaveBeenCalledWith(
+          'oasis riders',
+          'crew-1',
+        );
+      });
+
+      it('a taken or blocked name is not (capitals do not count)', async () => {
+        crewRepo.nameBlocked.mockResolvedValue(true);
+        const res = await service.checkName('user-1', 'BAD name');
+        expect(res.data.available).toBe(false);
+        expect(crewRepo.nameBlocked).toHaveBeenCalledWith('bad name');
+        expect(localService.translateByI18).toHaveBeenCalledWith(
+          'common.CrewNameTaken',
+          Language.ENGLISH,
+        );
+      });
+
+      it('a name outside the length rules is not, with the rule as the message', async () => {
+        // The rules mock allows 1-20 characters.
+        const res = await service.checkName('user-1', 'A'.repeat(21));
+        expect(res.data.available).toBe(false);
+        expect(res.data.message).toMatch(
+          /^Crew name must be \d+-\d+ characters$/,
+        );
+        expect(crewRepo.nameTaken).not.toHaveBeenCalled();
+      });
+
+      it('works without a crew too', async () => {
+        crewMemberService.findCrewIdByUserId.mockResolvedValue(null);
+        await service.checkName('user-1', 'Oasis Riders');
+        expect(crewRepo.nameTaken).toHaveBeenCalledWith(
+          'oasis riders',
+          undefined,
+        );
+      });
+    });
+
+    it('refuses a blocked name on rename, for the crew it came from too', async () => {
+      asRoles({ 'user-1': CrewRole.LEADER });
+      crewRepo.nameBlocked.mockResolvedValue(true);
+
+      await expect(
+        service.update('user-1', 'crew-1', { name: 'Bad Name' }),
+      ).rejects.toBeInstanceOf(ConflictException);
+      expect(crewRepo.updateById).not.toHaveBeenCalled();
     });
   });
 });

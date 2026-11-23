@@ -18,6 +18,7 @@ import { CrewService } from './crew.service';
 import {
   CreateCrewDto,
   CrewFieldsQueryDto,
+  CrewNameCheckQueryDto,
   CrewInviteTargetsQueryDto,
   CrewLeaderboardQueryDto,
   SearchCrewQueryDto,
@@ -56,6 +57,18 @@ export class CrewController {
   emblems(@Req() req: FastifyRequest) {
     this.assertUser(req);
     return this.crewService.getEmblems(req.user);
+  }
+
+  /**
+   * M21 round 2 · SOC-12q / 12r "Name available": the Create crew name rules,
+   * the word filter, and taken or blocked names (capitals do not count); the
+   * caller's own crew name counts as free. Save checks again.
+   */
+  @Get('name-check')
+  @HttpCode(HttpStatus.OK)
+  nameCheck(@Req() req: FastifyRequest, @Query() query: CrewNameCheckQueryDto) {
+    this.assertUser(req);
+    return this.crewService.checkName(req.user, query.name);
   }
 
   /** Public crew directory. `q` matches name or tag. At most 100 rows. */

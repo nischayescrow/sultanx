@@ -11,6 +11,7 @@ import { PlayerReportService } from './player-report.service';
 import { PlayerReportController } from './player-report.controller';
 import { UserModule } from '../user/user.module';
 import { ClockModule } from '../clock/clock.module';
+import { CrewModule } from '../crew/crew.module';
 
 @Module({
   imports: [
@@ -20,6 +21,7 @@ import { ClockModule } from '../clock/clock.module';
     ]),
     forwardRef(() => UserModule),
     ClockModule,
+    forwardRef(() => CrewModule),
   ],
   controllers: [PlayerReportController],
   providers: [PlayerReportService, PlayerReportRepository],
