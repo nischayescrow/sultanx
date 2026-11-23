@@ -216,12 +216,27 @@ export interface WishlistEvent {
   };
 }
 
-/** EV-016 `rental_event`: start / expire / convert. */
+/** EV-015 `test_drive`: a Test Drive starts / ends (G07; per drive). */
+export interface TestDriveEvent {
+  name: 'test_drive';
+  userId: string;
+  params: {
+    action: 'start' | 'end';
+    car_model: string;
+    car_theme: string;
+    /** Driven seconds of this drive (0 at start). */
+    duration_s: number;
+    /** The car's whole budget is used. */
+    completed: boolean;
+  };
+}
+
+/** EV-016 `rental_event`: start / expire / convert / nudge_3rd (G07). */
 export interface RentalEvent {
   name: 'rental_event';
   userId: string;
   params: {
-    action: 'grant' | 'start' | 'expire' | 'convert';
+    action: 'grant' | 'start' | 'expire' | 'convert' | 'nudge_3rd';
     car_model: string;
     days: number;
     rg: number;
@@ -317,6 +332,7 @@ export type ServerAnalyticsEvent =
   | ItemViewEvent
   | WishlistEvent
   | RentalEvent
+  | TestDriveEvent
   | RedropVoteEvent
   | ReminderSetEvent
   | LiveEventEvent;

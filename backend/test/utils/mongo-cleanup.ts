@@ -36,6 +36,8 @@ const USER_ID_COLLECTIONS = [
   'store_players',
   'store_votes',
   'store_rentals',
+  // G07 Test Drives.
+  'store_test_drives',
   'live_event_states',
   // M18 in-app purchases.
   'iap_purchases',
@@ -68,8 +70,7 @@ export class E2eMongoCleanup {
 
   constructor(runId?: string) {
     this.runId =
-      runId ??
-      `e2e-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      runId ?? `e2e-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     this.authIdPrefix = `e2e-dg-${this.runId}`;
     this.roomIdPrefix = `e2e-room-${this.runId}`;
   }
@@ -198,9 +199,11 @@ export class E2eMongoCleanup {
 
       // Orphan guest providers by authId prefix (if user already gone)
       try {
-        const res = await connection.collection('userAuthProviders').deleteMany({
-          authId: { $regex: `^${escapeRegex(this.authIdPrefix)}` },
-        });
+        const res = await connection
+          .collection('userAuthProviders')
+          .deleteMany({
+            authId: { $regex: `^${escapeRegex(this.authIdPrefix)}` },
+          });
         docs += res.deletedCount ?? 0;
       } catch {
         // ignore
@@ -213,7 +216,9 @@ export class E2eMongoCleanup {
           redis.del(`sessions:${userId}`).catch(() => undefined),
           redis.del(`userData:${userId}:canonical`).catch(() => undefined),
           redis.delPattern(`userData:${userId}:*`).catch(() => undefined),
-          redis.delPattern(`playerRankState:${userId}:*`).catch(() => undefined),
+          redis
+            .delPattern(`playerRankState:${userId}:*`)
+            .catch(() => undefined),
           redis.del(`userFeedbackData:user:${userId}`).catch(() => undefined),
         ]);
       }

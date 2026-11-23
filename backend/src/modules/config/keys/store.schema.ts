@@ -32,6 +32,7 @@ import {
  *   hides bundle cards (M24 LIV-05).
  * - `top_picks`: Catalog 'Top picks' order per player segment (Surfacing #30;
  *   ranking signals still open, Surfacing OI 4).
+ * - `rentals`: Test Drive budget, rental prices, NT-015 lead time (G07).
  */
 
 const CAR = /^CAR-\d{3}$/;
@@ -115,6 +116,50 @@ const saleSchema = z
     });
   });
 
+/** One rarity's rental prices in RG: 1 / 3 / 7 real-time days (Car Trial #6). */
+const rentPricesSchema = z
+  .strictObject({
+    d1: z.number().int().min(1).max(100_000),
+    d3: z.number().int().min(1).max(100_000),
+    d7: z.number().int().min(1).max(100_000),
+  })
+  .refine((p) => p.d1 < p.d3 && p.d3 < p.d7, {
+    message: 'a longer term costs more (d1 < d3 < d7)',
+  });
+
+/**
+ * `rentals` (G07 · Car Trial & Rental):
+ * - `test_drive_minutes`: the free Test Drive budget per car, counted only
+ *   while driving, split over any number of drives (Ashish 2026-10-22, O1).
+ * - `prices`: RG per term and rarity (Rental Prices sheet; ≈ 5 / 12 / 20–22 %
+ *   of the list price). Rentals are never discounted (Discount Engine #5).
+ *   Rare cars are never rented (Car Trial #4), so only Epic+ rows exist.
+ * - `expiring_hours`: NT-015 'Keep your build' lead time: 7-day rentals
+ *   `long`, 1- and 3-day rentals `short` (Notifications NT-015).
+ */
+const rentalsSchema = z.strictObject({
+  test_drive_minutes: z.number().int().min(1).max(60),
+  prices: z.strictObject({
+    epic: rentPricesSchema,
+    legendary: rentPricesSchema,
+    royal: rentPricesSchema,
+  }),
+  expiring_hours: z.strictObject({
+    long: z.number().int().min(1).max(72),
+    short: z.number().int().min(1).max(24),
+  }),
+});
+
+export const RENTALS_DEFAULTS: z.infer<typeof rentalsSchema> = {
+  test_drive_minutes: 10,
+  prices: {
+    epic: { d1: 150, d3: 360, d7: 650 },
+    legendary: { d1: 300, d3: 720, d7: 1300 },
+    royal: { d1: 500, d3: 1200, d7: 2100 },
+  },
+  expiring_hours: { long: 24, short: 6 },
+};
+
 const redropSchema = z.strictObject({
   id: z.string().regex(/^RD-\d{4}-\d{2}$/, 'expected RD-YYYY-MM'),
   name: z.string().min(1).max(40),
@@ -180,6 +225,8 @@ export const storeSchema = z
     souk_catalog_enabled: z.boolean(),
     /** Paused for launch (Discount Engine #5); a saved payload without it reads off. */
     bundles_enabled: z.boolean().default(false),
+    /** G07; a saved payload without it reads the GDD defaults. */
+    rentals: rentalsSchema.default(RENTALS_DEFAULTS),
     top_picks: z
       .array(
         z.strictObject({
@@ -312,5 +359,6 @@ export const STORE_DEFAULTS: StoreConfig = {
   redrops: [],
   souk_catalog_enabled: true,
   bundles_enabled: false,
+  rentals: RENTALS_DEFAULTS,
   top_picks: [],
 };

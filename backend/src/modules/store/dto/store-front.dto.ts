@@ -3,11 +3,14 @@ import {
   ArrayMinSize,
   IsArray,
   IsIn,
+  IsInt,
   IsOptional,
   IsString,
   IsUUID,
   Matches,
+  Max,
   MaxLength,
+  Min,
 } from 'class-validator';
 
 /** Permanent catalog item id (PREFIX-###, STK-S##). */
@@ -37,6 +40,45 @@ export class StorePurchaseDto extends StoreQuoteDto {
   @IsOptional()
   @IsUUID()
   quoteId?: string;
+}
+
+/** Store car id (CAR-###). */
+export const CAR_CODE = /^CAR-\d{3}$/;
+
+/**
+ * G07 `POST /store/rentals` (STO-07): the car, the term and the client's
+ * idempotency key — never a price (Rental Prices are the server's).
+ */
+export class StoreRentDto {
+  @IsString()
+  @Matches(CAR_CODE)
+  carCode: string;
+
+  @IsInt()
+  @IsIn([1, 3, 7])
+  days: number;
+
+  @IsString()
+  @Matches(PURCHASE_KEY)
+  idempotencyKey: string;
+}
+
+/** G07 `POST /store/test-drives` (STO-06): open a Test Drive of a car. */
+export class StoreTestDriveStartDto {
+  @IsString()
+  @Matches(CAR_CODE)
+  carCode: string;
+}
+
+/**
+ * G07 Test Drive report: seconds driven since the last report (the server
+ * clamps it to the wall-clock time between reports and to the budget left).
+ */
+export class StoreTestDriveBeatDto {
+  @IsInt()
+  @Min(0)
+  @Max(3600)
+  drivenS: number;
 }
 
 /** List filters (Catalog, Souk Catalog, Stickers, Archive). */

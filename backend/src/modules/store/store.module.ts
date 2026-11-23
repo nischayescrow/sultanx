@@ -26,6 +26,11 @@ import { StorePurchaseService } from './purchase/store-purchase.service';
 import { M17BattlePassPurchase } from './purchase/battle-pass-purchase.adapter';
 import { StoreFrontController } from './store-front.controller';
 import { StoreRentalJob } from './rental/store-rental.job';
+import { TimedCarService } from './rental/timed-car.service';
+import { StoreRentService } from './rental/store-rent.service';
+import { StoreTestDriveService } from './rental/store-test-drive.service';
+import { NotifModule } from '../notif/notif.module';
+import { ClockModule } from '../clock/clock.module';
 
 /**
  * Store: the legacy `/store/list` (kept) and M17 · Store front and RC/RG
@@ -49,6 +54,9 @@ import { StoreRentalJob } from './rental/store-rental.job';
     forwardRef(() => UserModule),
     AnalyticsModule,
     AccountPurgeModule,
+    ClockModule,
+    // G07: NT-015 rental notice (Inbox + push)
+    forwardRef(() => NotifModule),
   ],
   controllers: [StoreController, StoreFrontController],
   providers: [
@@ -60,6 +68,9 @@ import { StoreRentalJob } from './rental/store-rental.job';
     StorePurchaseService,
     M17BattlePassPurchase,
     StoreRentalJob,
+    TimedCarService,
+    StoreRentService,
+    StoreTestDriveService,
   ],
   // StoreGrantService: M24 Event Sets grant their items inside spend()'s apply (one transaction; Kanak §34)
   exports: [
@@ -75,7 +86,7 @@ export class StoreModule implements OnModuleInit {
     private readonly repo: StoreFrontRepository,
   ) {}
 
-  /** Account deletion: wishlist, views, votes, rentals (orders stay with the ledger, Legal #3). */
+  /** Account deletion: wishlist, views, votes, rentals, test drives (orders stay with the ledger, Legal #3). */
   onModuleInit() {
     this.purge.register('store', ({ userId }) =>
       this.repo.deleteByUserId(userId),

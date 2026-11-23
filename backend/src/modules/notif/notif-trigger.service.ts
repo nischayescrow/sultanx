@@ -127,6 +127,35 @@ export class NotifTriggerService {
   }
 
   /**
+   * NT-015 'Keep your build' (G07): a paid rental ends soon (7-day T-24h,
+   * 1/3-day T-6h). Inbox (90 days) + push; once per rental (`rental:<id>`).
+   */
+  async rentalExpiring(e: {
+    userId: string;
+    rentalId: string;
+    carCode: string;
+    carName: string;
+    hoursLeft: number;
+  }): Promise<void> {
+    await this.safe('NT-015', async () => {
+      await this.writeInbox({
+        userId: e.userId,
+        type: InboxMessageType.RENTAL_EXPIRING,
+        sourceRef: `rental:${e.rentalId}`,
+        vars: { car_name: e.carName, hours_left: e.hoursLeft },
+        deeplink: `sultanx://garage/rental/${e.carCode}`,
+      });
+      await this.push({
+        userId: e.userId,
+        nt: 'NT-015',
+        variant: 'A',
+        triggerRef: `rental:${e.rentalId}`,
+        vars: { car_name: e.carName, hours_left: e.hoursLeft, car: e.carCode },
+      });
+    });
+  }
+
+  /**
    * NT-035 Drop Day reminder (Number Plate Economy #34): one push when a drop
    * the Captain set Remind me on opens. In quiet hours the send service shifts
    * it to the end of the window; it is dropped once the drop has closed.
