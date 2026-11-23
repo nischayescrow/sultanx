@@ -85,6 +85,7 @@ export interface OwnedItemsRes {
   };
 }
 
+/** Per-car slots: -1 = empty, asset id 0 is a real item (BF9). */
 export interface PlayerCarThemeLoadout {
   eqpDecals: EquippedDecal[];
   eqpRims: number;
@@ -154,7 +155,7 @@ export interface GarageDecalRes {
   flipped: boolean;
 }
 
-/** Per-car accessory slots; 0 = empty (stock look). */
+/** Per-car accessory slots; -1 = empty (stock look), 0 is a real item (BF9). */
 export interface GarageSlotsRes {
   rims: number;
   underglow: number;

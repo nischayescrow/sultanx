@@ -442,40 +442,142 @@ describe('M17 store + purchase pipeline (e2e)', () => {
     expect(kit.status).toBe(400);
   });
 
-  it('id-0 per-car items (hidden until BF9) are on no surface and cannot be bought', async () => {
+  it('BF9: id-0 per-car items are on sale; Sand Scratch (TRL-001, asset 0) buys, equips as 0, unequips to empty (-1)', async () => {
     const ID0 = ['ENG-001', 'EXH-001', 'HRN-001', 'TRL-001', 'UGL-001'];
-    const pages = [
-      '/store/front',
-      '/store/souk',
-      '/store/souk/accessories',
-      '/store/archive?space=items',
-      '/store/wishlist',
-    ];
-    for (const url of pages) {
-      const res = await call(rich, 'get', url);
-      expect(res.status).toBe(200);
-      const text = JSON.stringify(res.body);
-      for (const code of ID0) expect(text).not.toContain(`"${code}"`);
-    }
     for (const code of ID0) {
       const detail = await call(rich, 'get', `/store/item/${code}`);
-      expect(detail.status).toBe(404);
+      expect(detail.status).toBe(200);
     }
-    const before = await balances(rich);
-    const quote = await call(rich, 'post', '/store/quote', {
+    const trails = await call(
+      rich,
+      'get',
+      '/store/souk/accessories?type=drift_trail',
+    );
+    expect(trails.status).toBe(200);
+    expect(JSON.stringify(trails.body)).toContain('"TRL-001"');
+
+    const s = await guest('m17-bf9');
+    const price = catalogItem('TRL-001')!.priceRc!;
+    await credit(s, 'RC', price);
+    const quote = await call(s, 'post', '/store/quote', {
       itemCode: 'TRL-001',
       currency: 'RC',
     });
-    expect(quote.status).toBe(403);
-    expect(JSON.stringify(quote.body)).toContain('NOT_EQUIPPABLE');
-    const buy = await call(rich, 'post', '/store/purchase', {
-      itemCode: 'UGL-001',
+    expect(quote.status).toBe(200);
+    const buy = await call(s, 'post', '/store/purchase', {
+      itemCode: 'TRL-001',
       currency: 'RC',
-      idempotencyKey: key('id0'),
+      idempotencyKey: key('bf9'),
+      quoteId: quote.body.data.quoteId,
     });
-    expect(buy.status).toBe(403);
-    expect(JSON.stringify(buy.body)).toContain('NOT_EQUIPPABLE');
-    expect(await balances(rich)).toEqual(before);
+    expect(buy.status).toBe(200);
+    expect(buy.body.data.granted[0]).toMatchObject({
+      itemCode: 'TRL-001',
+      assetId: 0,
+    });
+
+    const selected = (l: {
+      selectedCar: { carSkinAssetId: number };
+      cars: { carSkinAssetId: number; trail: number; underglow: number }[];
+    }) =>
+      l.cars.find((c) => c.carSkinAssetId === l.selectedCar.carSkinAssetId)!;
+    const equip = await call(s, 'patch', '/inventory/user/equip', {
+      slot: 'trail',
+      assetId: 0,
+    });
+    expect(equip.status).toBe(200);
+    expect(selected(equip.body.data).trail).toBe(0);
+    const re = await call(s, 'get', '/inventory/user/loadout');
+    expect(selected(re.body.data).trail).toBe(0);
+    // the legacy inventory read (race / profile) says 0 too
+    const inv = await call(s, 'get', '/inventory/user');
+    const skin = (
+      inv.body.data.owned_carSkins as {
+        assetId: number;
+        eqpDriftTail: number;
+      }[]
+    ).find((c) => c.assetId === re.body.data.selectedCar.carSkinAssetId)!;
+    expect(skin.eqpDriftTail).toBe(0);
+
+    const off = await call(s, 'patch', '/inventory/user/equip', {
+      slot: 'trail',
+      assetId: null,
+    });
+    expect(off.status).toBe(200);
+    expect(selected(off.body.data).trail).toBe(-1);
+    const cfg = await h.connection.collection('car-configs').findOne({
+      userId: new Types.ObjectId(s.mongoId),
+      skinAssetId: re.body.data.selectedCar.carSkinAssetId,
+    });
+    expect(cfg?.eqpDriftTail).toBeNull();
+
+    // legacy PATCH /inventory/user/update: 0 equips the owned asset 0, -1 empties
+    const carSkin = re.body.data.selectedCar.carSkinAssetId as number;
+    const legacyOn = await call(s, 'patch', '/inventory/user/update', {
+      car_configs: [{ eqpCarSkins: carSkin, eqpDriftTail: 0 }],
+    });
+    expect(legacyOn.status).toBe(200);
+    expect(
+      selected((await call(s, 'get', '/inventory/user/loadout')).body.data)
+        .trail,
+    ).toBe(0);
+    const legacyOff = await call(s, 'patch', '/inventory/user/update', {
+      car_configs: [{ eqpCarSkins: carSkin, eqpDriftTail: -1 }],
+    });
+    expect(legacyOff.status).toBe(200);
+    expect(
+      selected((await call(s, 'get', '/inventory/user/loadout')).body.data)
+        .trail,
+    ).toBe(-1);
+    // an older build's 0 for "empty" on a slot whose asset 0 is not owned
+    const oldBuild = await call(s, 'patch', '/inventory/user/equip', {
+      slot: 'underglow',
+      assetId: 0,
+    });
+    expect(oldBuild.status).toBe(200);
+    expect(selected(oldBuild.body.data).underglow).toBe(-1);
+  });
+
+  it('BF9: a pre-BF9 row (0 = empty, no mark) reads as empty; the next write converts and marks it', async () => {
+    const s = await guest('m17-bf9-old');
+    const l = (await call(s, 'get', '/inventory/user/loadout')).body.data;
+    const skin = l.selectedCar.carSkinAssetId as number;
+    const where = { userId: new Types.ObjectId(s.mongoId), skinAssetId: skin };
+    const configs = h.connection.collection('car-configs');
+    await configs.updateOne(where, {
+      $set: {
+        eqpDriftTail: 0,
+        eqpUnderglow: 0,
+        'defaultConfig.eqpHornSound': 0,
+      },
+      $unset: { slotEmptyNull: '' },
+    });
+    await h.redis.del(`carConfigData:user:${s.mongoId}`);
+    type Car = {
+      carSkinAssetId: number;
+      trail: number;
+      underglow: number;
+      kit: { horn: number };
+    };
+    const res = await call(s, 'get', '/inventory/user/loadout');
+    const c = (res.body.data.cars as Car[]).find(
+      (x) => x.carSkinAssetId === skin,
+    )!;
+    expect(c.trail).toBe(-1);
+    expect(c.underglow).toBe(-1);
+    expect(c.kit.horn).toBe(-1);
+
+    // the next write (any slot) turns the row's 0s into null and marks it
+    const write = await call(s, 'patch', '/inventory/user/equip', {
+      slot: 'exhaust',
+      assetId: null,
+    });
+    expect(write.status).toBe(200);
+    const row = await configs.findOne(where);
+    expect(row?.slotEmptyNull).toBe(true);
+    expect(row?.eqpDriftTail).toBeNull();
+    expect(row?.eqpUnderglow).toBeNull();
+    expect(row?.defaultConfig?.eqpHornSound).toBeNull();
   });
 
   it('bundles: paused by default (client config says so) and refused; with the switch on a set buys in one transaction', async () => {

@@ -32,14 +32,14 @@ Example:
   "selectedCar": { "carSkinAssetId": 0, "carModelAssetId": 0 },
   "identity": { "character": 0, "photo": null, "photoFrame": null, "nameFrame": 10, "title": 46 },
   "cars": [{ "carSkinAssetId": 0, "carModelAssetId": 0, "itemCode": "CAR-001",
-    "rims": 3, "underglow": 2, "exhaust": 0, "trail": 0, "plateDeco": 0, "engine": 0, "horn": 0,
+    "rims": 3, "underglow": 2, "exhaust": -1, "trail": -1, "plateDeco": -1, "engine": -1, "horn": -1,
     "decals": [{ "zone": "sideL", "decalAssetId": 1, "x": 0.2, "y": 0.75, "scale": 1.4, "radius": 0, "angle": 0, "flipped": false }],
     "plate": { "assetId": 4235, "isDefault": true, "display": "4235", "country": "UAE" },
-    "kit": { "rims": 5011, "underglow": 5012, "exhaust": 0, "trail": 0, "plateDeco": 0, "engine": 0, "horn": 0, "decals": [] } }],
+    "kit": { "rims": 5011, "underglow": 5012, "exhaust": -1, "trail": -1, "plateDeco": -1, "engine": -1, "horn": -1, "decals": [] } }],
   "stickers": { "owned": ["STK-S01", "STK-S02"], "equipped": ["STK-S01", "STK-S02", null, null, null] },
   "vipActive": false } }
 ```
-- Per-car slots: `0` = empty (stock look). **Known clash (flagged):** six store accessories kept the legacy asset id 0 in M15 (UGL-001, EXH-001, TRL-001, ENG-001, HRN-001, DEC-001), so on a car slot they read as empty. Decals are not affected (`decalAssetId` 0 is DEC-001).
+- Per-car slots: `-1` = empty (stock look); `0` is the item with asset id 0 (TRL-001, UGL-001, EXH-001, ENG-001, HRN-001). Changed in BF9 (was 0 = empty): `bf9-slot-empty-client-changes.md`. Decals were never affected (`decalAssetId` 0 is DEC-001).
 - `plate`: the plate shown on that car; an empty slot shows the shared default 4235 (`isDefault: true`, `display` "4235", its country from `PATCH /inventory/user/plate-country`). A bought plate's `country` is fixed.
 - `decals`: zones `front`, `sideL`, `sideR`, `back`; `x` / `y` 0.0–1.0 inside the zone (0.5 / 0.5 = its default centre); `scale` 0.5–1.5. `radius` / `angle` stay for the legacy painter (`SideDecalManager`); `radius` = the car model's default zone size × `scale` when the car row has one.
 

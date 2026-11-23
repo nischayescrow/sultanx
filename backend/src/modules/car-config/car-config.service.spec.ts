@@ -77,28 +77,29 @@ describe('CarConfigService theme configs', () => {
       skinAssetId: 9,
       eqpRims: 3,
       eqpDecals: [{ decalAssetId: 4, location: 3, radius: 0.5, angle: 15 }],
-      eqpExhaustFx: 0,
-      eqpUnderglow: 0,
+      eqpExhaustFx: null,
+      eqpUnderglow: null,
       eqpPlateNumber: null,
-      eqpDriftTail: 0,
-      eqpEngineSound: 0,
-      eqpHornSound: 0,
-      eqpPlateDecoration: 0,
+      eqpDriftTail: null,
+      eqpEngineSound: null,
+      eqpHornSound: null,
+      eqpPlateDecoration: null,
       defaultConfig: {
         eqpRims: 3,
         eqpDecals: [{ decalAssetId: 4, location: 3, radius: 0.5, angle: 15 }],
-        eqpExhaustFx: 0,
-        eqpUnderglow: 0,
+        eqpExhaustFx: null,
+        eqpUnderglow: null,
         eqpPlateNumber: null,
-        eqpDriftTail: 0,
-        eqpEngineSound: 0,
-        eqpHornSound: 0,
-        eqpPlateDecoration: 0,
+        eqpDriftTail: null,
+        eqpEngineSound: null,
+        eqpHornSound: null,
+        eqpPlateDecoration: null,
       },
+      slotEmptyNull: true,
     });
   });
 
-  it('stores eqpUnderglow as 0 even when the combo supplies an underglow id', async () => {
+  it('stores eqpUnderglow empty (null) even when the combo supplies an underglow id', async () => {
     await service.create({
       userId,
       carAssetId: 5,
@@ -113,10 +114,10 @@ describe('CarConfigService theme configs', () => {
 
     expect(repo.create).toHaveBeenCalledWith(
       expect.objectContaining({
-        eqpUnderglow: 0,
+        eqpUnderglow: null,
         eqpRims: 3,
         defaultConfig: expect.objectContaining({
-          eqpUnderglow: 0,
+          eqpUnderglow: null,
           eqpRims: 3,
         }),
       }),
@@ -142,6 +143,7 @@ describe('CarConfigService theme configs', () => {
       carAssetId: 5,
       skinAssetId: 9,
       defaultConfig: {},
+      slotEmptyNull: true,
     };
     repo.findByUserId.mockResolvedValue([config]);
 
@@ -167,6 +169,7 @@ describe('CarConfigService theme configs', () => {
       carAssetId: 5,
       skinAssetId: 9,
       defaultConfig: {},
+      slotEmptyNull: true,
     };
     const placement = {
       decalAssetId: 4,
@@ -190,6 +193,131 @@ describe('CarConfigService theme configs', () => {
     // Decal System #16: a positive radius reads as not flipped (the legacy sign)
     expect(repo.updateById).toHaveBeenCalledWith('config-id', {
       eqpDecals: [{ ...placement, flipped: false }],
+    });
+  });
+
+  describe('BF9: asset id 0 is a real item, null / -1 = empty', () => {
+    const config = {
+      _id: 'config-id',
+      userId,
+      carAssetId: 5,
+      skinAssetId: 9,
+      defaultConfig: {},
+      slotEmptyNull: true,
+    };
+    const ownsTrail0 = {
+      userId,
+      eqpGlobalSkin: 9,
+      ownCarSkins: [{ assetId: 9, isNew: false }],
+      ownDriftTails: [{ assetId: 0, isNew: false }],
+      ownUnderglows: [{ assetId: 4, isNew: false }],
+    };
+
+    beforeEach(() => repo.findByUserId.mockResolvedValue([config]));
+
+    it('equips an owned asset 0 as 0', async () => {
+      inventoryService.findByUserIdMongoDoc.mockResolvedValue(ownsTrail0);
+      await service.updateByCarAssetId(userId, 5, {
+        eqpCarSkins: 9,
+        eqpDriftTail: 0,
+      });
+      expect(repo.updateById).toHaveBeenCalledWith('config-id', {
+        eqpDriftTail: 0,
+      });
+    });
+
+    it('empties a slot with null or -1', async () => {
+      inventoryService.findByUserIdMongoDoc.mockResolvedValue(ownsTrail0);
+      await service.updateByCarAssetId(userId, 5, {
+        eqpCarSkins: 9,
+        eqpDriftTail: null,
+        eqpUnderglow: -1,
+      });
+      expect(repo.updateById).toHaveBeenCalledWith('config-id', {
+        eqpDriftTail: null,
+        eqpUnderglow: null,
+      });
+    });
+
+    it('reads a 0 the player does not own as an older build emptying the slot', async () => {
+      inventoryService.findByUserIdMongoDoc.mockResolvedValue(ownsTrail0);
+      await service.updateByCarAssetId(userId, 5, {
+        eqpCarSkins: 9,
+        eqpUnderglow: 0,
+      });
+      expect(repo.updateById).toHaveBeenCalledWith('config-id', {
+        eqpUnderglow: null,
+      });
+    });
+
+    it('still refuses an unowned item other than 0', async () => {
+      inventoryService.findByUserIdMongoDoc.mockResolvedValue(ownsTrail0);
+      await expect(
+        service.updateByCarAssetId(userId, 5, {
+          eqpCarSkins: 9,
+          eqpDriftTail: 3,
+        }),
+      ).rejects.toThrow(/do not own/);
+      expect(repo.updateById).not.toHaveBeenCalled();
+    });
+
+    it('checks ownership of decal asset 0 (DEC-001)', async () => {
+      inventoryService.findByUserIdMongoDoc.mockResolvedValue(ownsTrail0);
+      await expect(
+        service.updateByCarAssetId(userId, 5, {
+          eqpCarSkins: 9,
+          eqpDecals: [{ decalAssetId: 0, location: 2, radius: 1, angle: 0 }],
+        }),
+      ).rejects.toThrow(/do not own/);
+    });
+
+    it('the kit install keeps a kit item with asset id 0 and leaves the rest empty', async () => {
+      const createInSession = jest.fn().mockResolvedValue(true);
+      (repo as unknown as Record<string, jest.Mock>).createInSession =
+        createInSession;
+      await service.createKitConfigInSession(
+        userId,
+        5,
+        9,
+        { eqpDriftTail: 0, eqpRims: 5011, eqpDecals: [] },
+        null,
+      );
+      const row = createInSession.mock.calls[0][0];
+      expect(row.eqpDriftTail).toBe(0);
+      expect(row.defaultConfig.eqpDriftTail).toBe(0);
+      expect(row.eqpRims).toBe(5011);
+      expect(row.eqpUnderglow).toBeNull();
+      expect(row.defaultConfig.eqpHornSound).toBeNull();
+      expect(row.slotEmptyNull).toBe(true);
+    });
+
+    it('a write to a pre-BF9 row (0 = empty, no mark) turns its other 0s into null and marks it', async () => {
+      repo.findByUserId.mockResolvedValue([
+        {
+          _id: 'config-id',
+          userId,
+          carAssetId: 5,
+          skinAssetId: 9,
+          eqpRims: 0,
+          eqpUnderglow: 4,
+          eqpDriftTail: 0,
+          eqpHornSound: 0,
+          defaultConfig: { eqpRims: 0, eqpExhaustFx: 0, eqpUnderglow: 4 },
+        },
+      ]);
+      inventoryService.findByUserIdMongoDoc.mockResolvedValue(ownsTrail0);
+      await service.updateByCarAssetId(userId, 5, {
+        eqpCarSkins: 9,
+        eqpDriftTail: 0,
+      });
+      expect(repo.updateById).toHaveBeenCalledWith('config-id', {
+        eqpDriftTail: 0,
+        eqpRims: null,
+        eqpHornSound: null,
+        'defaultConfig.eqpRims': null,
+        'defaultConfig.eqpExhaustFx': null,
+        slotEmptyNull: true,
+      });
     });
   });
 });

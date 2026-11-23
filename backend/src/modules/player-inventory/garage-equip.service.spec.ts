@@ -301,6 +301,124 @@ describe('GarageEquipService (M16)', () => {
     });
   });
 
+  describe('BF9: per-car asset id 0 is a real item, empty = null (sent as -1)', () => {
+    const trail0 = { ownDriftTails: [{ assetId: 0 }, { assetId: 4 }] };
+
+    it('equips an owned asset 0 (TRL-001 Sand Scratch) and reads it back as 0', async () => {
+      const { svc, carConfigs } = make({ doc: trail0 });
+      await svc.equip(USER, { slot: 'trail', assetId: 0 });
+      expect(carConfigs.updateByCarAssetId).toHaveBeenCalledWith(USER, 0, {
+        eqpCarSkins: 0,
+        eqpDriftTail: 0,
+      });
+      carConfigs.findByUserId.mockResolvedValue({
+        data: [
+          {
+            carAssetId: 0,
+            skinAssetId: 0,
+            eqpDriftTail: 0,
+            slotEmptyNull: true,
+          },
+        ],
+      });
+      const { data } = await svc.loadout(USER);
+      const car0 = data.cars.find((c) => c.carSkinAssetId === 0)!;
+      expect(car0.trail).toBe(0);
+      expect(car0.underglow).toBe(-1);
+    });
+
+    it('unequip stores null and reads back -1 (empty), not asset 0', async () => {
+      const { svc, carConfigs } = make({ doc: trail0 });
+      await svc.equip(USER, { slot: 'trail', assetId: null });
+      expect(carConfigs.updateByCarAssetId).toHaveBeenCalledWith(USER, 0, {
+        eqpCarSkins: 0,
+        eqpDriftTail: null,
+      });
+      carConfigs.findByUserId.mockResolvedValue({
+        data: [{ carAssetId: 0, skinAssetId: 0, eqpDriftTail: null }],
+      });
+      const { data } = await svc.loadout(USER);
+      expect(data.cars.find((c) => c.carSkinAssetId === 0)!.trail).toBe(-1);
+    });
+
+    it('an older build sending 0 for "empty" (asset 0 not owned) empties the slot', async () => {
+      const { svc, carConfigs } = make();
+      await svc.equip(USER, { slot: 'underglow', assetId: 0 });
+      expect(carConfigs.updateByCarAssetId).toHaveBeenCalledWith(USER, 0, {
+        eqpCarSkins: 0,
+        eqpUnderglow: null,
+      });
+    });
+
+    it('equip-all with null empties the slot on every car', async () => {
+      const { svc, carConfigs } = make({ doc: trail0 });
+      await svc.equipAllCars(USER, { slot: 'trail', assetId: null });
+      expect(carConfigs.updateByCarAssetId).toHaveBeenCalledTimes(2);
+      for (const call of carConfigs.updateByCarAssetId.mock.calls) {
+        expect(call[2]).toMatchObject({ eqpDriftTail: null });
+      }
+      await svc.equipAllCars(USER, { slot: 'trail', assetId: 0 });
+      expect(carConfigs.updateByCarAssetId).toHaveBeenLastCalledWith(USER, 0, {
+        eqpCarSkins: 1,
+        eqpDriftTail: 0,
+      });
+    });
+
+    it('a pre-BF9 row (0 = empty, no mark) reads its 0s as empty, owned asset 0 or not', async () => {
+      const { svc, carConfigs } = make({
+        doc: { ownUnderglows: [{ assetId: 0 }] },
+      });
+      carConfigs.findByUserId.mockResolvedValue({
+        data: [
+          {
+            carAssetId: 0,
+            skinAssetId: 0,
+            eqpRims: 3,
+            eqpDriftTail: 0,
+            eqpUnderglow: 0,
+            defaultConfig: { eqpRims: 0, eqpDriftTail: 0 },
+          },
+        ],
+      });
+      const { data } = await svc.loadout(USER);
+      const car0 = data.cars.find((c) => c.carSkinAssetId === 0)!;
+      expect(car0).toMatchObject({ rims: 3, trail: -1, underglow: -1 });
+      expect(car0.kit).toMatchObject({ rims: -1, trail: -1, horn: -1 });
+      // a car with no config row: every slot empty
+      const car1 = data.cars.find((c) => c.carSkinAssetId === 1)!;
+      expect(car1).toMatchObject({ rims: -1, trail: -1, plateDeco: -1 });
+    });
+
+    it('reset to factory brings back a kit item with asset id 0 and empties null kit slots', async () => {
+      const { svc, carConfigs } = make({ doc: trail0 });
+      carConfigs.findByUserId.mockResolvedValue({
+        data: [
+          {
+            carAssetId: 0,
+            skinAssetId: 0,
+            eqpDriftTail: 4,
+            eqpRims: 3,
+            defaultConfig: { eqpDriftTail: 0, eqpRims: null, eqpDecals: [] },
+            slotEmptyNull: true,
+          },
+        ],
+      });
+      await svc.restoreKit(USER, 0);
+      expect(carConfigs.updateByCarAssetId).toHaveBeenCalledWith(
+        USER,
+        0,
+        expect.objectContaining({
+          eqpCarSkins: 0,
+          eqpDriftTail: 0,
+          eqpRims: null,
+          eqpUnderglow: null,
+          eqpHornSound: null,
+          eqpDecals: [],
+        }),
+      );
+    });
+  });
+
   it('decal zones map onto the stored sides (no Top zone)', () => {
     expect(ZONE_LOCATION).toEqual({
       front: DecalLocation.FRONT,

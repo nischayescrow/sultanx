@@ -203,18 +203,18 @@ describe('M17 purchase pipeline (P6.7)', () => {
     expect(on.wallet.debitInSession).toHaveBeenCalledTimes(1);
   });
 
-  it('refuses an id-0 per-car item (hidden until BF9) with NOT_EQUIPPABLE before any write', async () => {
+  it('refuses a code the store does not sell with NOT_FOR_SALE before any write', async () => {
     const { svc, repo, wallet } = setup();
-    await expect(svc.quote(USER, 'TRL-001', 'RC')).rejects.toMatchObject({
-      response: { code: 'NOT_EQUIPPABLE' },
+    await expect(svc.quote(USER, 'CAR-001-K1', 'RC')).rejects.toMatchObject({
+      response: { code: 'NOT_FOR_SALE' },
     });
     await expect(
       svc.buyItem(USER, {
-        itemCode: 'UGL-001',
+        itemCode: 'CAR-001-K1',
         currency: 'RC',
-        idempotencyKey: 'key-id0-0001',
+        idempotencyKey: 'key-kit-0001',
       }),
-    ).rejects.toMatchObject({ response: { code: 'NOT_EQUIPPABLE' } });
+    ).rejects.toMatchObject({ response: { code: 'NOT_FOR_SALE' } });
     expect(repo.insertOrder).not.toHaveBeenCalled();
     expect(wallet.debitInSession).not.toHaveBeenCalled();
   });

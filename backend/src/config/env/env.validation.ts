@@ -105,6 +105,21 @@ const EnvSchema = z.object({
   // A/B test (EL-R15). Set 'false' at global launch.
   SOFT_LAUNCH: z.enum(['true', 'false']).optional().default('false'),
 
+  // #M18 in-app purchases (Google Play). `fake` accepts made-up tokens and is
+  // refused unless NODE_ENV is development or test (the server won't start).
+  IAP_VALIDATOR: z.enum(['google', 'fake']).optional().default('google'),
+  // Play app id + service-account key (file path or JSON). Unset = purchases 503.
+  GOOGLE_PLAY_PACKAGE_NAME: z.string().optional(),
+  GOOGLE_PLAY_SERVICE_ACCOUNT: z.string().optional(),
+  // 'true' accepts licence-tester purchases (dev / staging only).
+  IAP_ALLOW_TEST_PURCHASES: z
+    .enum(['true', 'false'])
+    .optional()
+    .default('false'),
+  // Play RTDN Pub/Sub push: OIDC audience + sender. Unset = /iap/google/rtdn is 404.
+  IAP_RTDN_AUDIENCE: z.string().optional(),
+  IAP_RTDN_SERVICE_ACCOUNT_EMAIL: z.string().optional(),
+
   // #HTTP API rate limiting (Nest Throttler)
   THROTTLE_SHORT_TTL_MS: z.string().min(1, 'Throttle short ttl is required!'),
   THROTTLE_SHORT_LIMIT: z.string().min(1, 'Throttle short limit is required!'),
