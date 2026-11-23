@@ -1,5 +1,9 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
-import { CrewService } from './crew.service';
+import {
+  CrewService,
+  isReservedCrewName,
+  removedCrewName,
+} from './crew.service';
 import { CrewVisibility } from './schemas/crew.schema';
 import { CrewMemberAction } from './dto/crew.dto';
 import { CrewRole } from '../crew-member/schemas/crew-member.schema';
@@ -1311,6 +1315,56 @@ describe('CrewService', () => {
         service.update('user-1', 'crew-1', { name: 'Bad Name' }),
       ).rejects.toBeInstanceOf(ConflictException);
       expect(crewRepo.updateById).not.toHaveBeenCalled();
+    });
+
+    describe('"Crew {crew ID}" names are reserved for moderation', () => {
+      it('matches the fallback name in any case and spacing only', () => {
+        expect(isReservedCrewName(removedCrewName('CR-48213'))).toBe(true);
+        expect(isReservedCrewName('  crew   cr-10000 ')).toBe(true);
+        expect(isReservedCrewName('CREW CR-7')).toBe(true);
+        expect(isReservedCrewName('Crew CR-48213 X')).toBe(false);
+        expect(isReservedCrewName('Crew Riders')).toBe(false);
+        expect(isReservedCrewName('CR-48213')).toBe(false);
+      });
+
+      it('refuses one when creating a crew', async () => {
+        crewMemberService.findCrewIdByUserId.mockResolvedValue(null);
+
+        await expect(
+          service.create('user-1', {
+            name: 'Crew CR-55555',
+            tag: 'SQAT',
+            emblemId: 1,
+            visibility: CrewVisibility.PUBLIC,
+          }),
+        ).rejects.toBeInstanceOf(BadRequestException);
+        expect(localService.translateByI18).toHaveBeenCalledWith(
+          'common.CrewNameReserved',
+          Language.ENGLISH,
+        );
+        expect(crewRepo.create).not.toHaveBeenCalled();
+      });
+
+      it('refuses one on rename', async () => {
+        asRoles({ 'user-1': CrewRole.LEADER });
+
+        await expect(
+          service.update('user-1', 'crew-1', { name: 'crew cr-55555' }),
+        ).rejects.toBeInstanceOf(BadRequestException);
+        expect(crewRepo.updateById).not.toHaveBeenCalled();
+      });
+
+      it('name check says it is not available', async () => {
+        crewMemberService.findCrewIdByUserId.mockResolvedValue(null);
+
+        const res = await service.checkName('user-1', 'Crew CR-55555');
+        expect(res.data.available).toBe(false);
+        expect(localService.translateByI18).toHaveBeenCalledWith(
+          'common.CrewNameReserved',
+          Language.ENGLISH,
+        );
+        expect(crewRepo.nameTaken).not.toHaveBeenCalled();
+      });
     });
   });
 });

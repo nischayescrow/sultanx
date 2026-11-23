@@ -92,6 +92,7 @@
   "CrewInviteReceived": "تلقيت دعوة للانضمام إلى {name}",
   "CrewInviteNotFound": "الدعوة غير موجودة",
   "CrewNameTaken": "اسم الطاقم هذا مستخدم بالفعل",
+  "CrewNameReserved": "اسم الطاقم هذا محجوز. اختر اسماً آخر",
   "CrewMemberActionRequired": "اختر لاعباً وإجراءً",
   "CrewUpdateOneChange": "حدّث الطاقم أو عضواً، وليس الاثنين معاً",
   "CrewPlayerNotFound": "اللاعب غير موجود",

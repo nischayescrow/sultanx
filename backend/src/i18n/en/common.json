@@ -92,6 +92,7 @@
   "CrewInviteReceived": "You received an invitation to join {name}",
   "CrewInviteNotFound": "Invitation not found",
   "CrewNameTaken": "This crew name is already taken",
+  "CrewNameReserved": "This crew name is reserved. Choose another name",
   "CrewMemberActionRequired": "Choose a player and an action",
   "CrewUpdateOneChange": "Update the crew or a member, not both",
   "CrewPlayerNotFound": "Player not found",
