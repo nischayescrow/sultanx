@@ -2,7 +2,10 @@ import { Injectable, Logger } from '@nestjs/common';
 import { AssetType } from '../../assetData/schemas/assetData.schema';
 import type { CatalogItem } from '../../catalog/catalog.data';
 import { RemoteConfigService } from '../../config/config.service';
-import type { StoreConfig } from '../../config/keys/store.schema';
+import {
+  RENTALS_DEFAULTS,
+  type StoreConfig,
+} from '../../config/keys/store.schema';
 import {
   StoreFrontRepository,
   type StoreSlotRow,
@@ -127,6 +130,12 @@ export class StoreContextService {
   async bundlesEnabled(): Promise<boolean> {
     const cfg = await this.config.get('store');
     return cfg.bundles_enabled === true;
+  }
+
+  /** G07: Test Drive budget, rental prices, NT-015 lead time (GDD defaults when unset). */
+  async rentals(): Promise<StoreConfig['rentals']> {
+    const cfg = await this.config.get('store');
+    return cfg.rentals ?? RENTALS_DEFAULTS;
   }
 
   stat(ctx: StoreContext, code: string): ItemStat {

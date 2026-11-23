@@ -171,6 +171,43 @@ export class CarConfigRepository {
     return true;
   }
 
+  /** G07: a rented / test-driven car's config goes with it (Car Trial #8). */
+  async deleteOne(
+    userId: string,
+    carAssetId: number,
+    skinAssetId: number,
+  ): Promise<boolean> {
+    const res = await this.carConfigModel.deleteOne({
+      userId,
+      carAssetId,
+      skinAssetId,
+    });
+    return res.deletedCount > 0;
+  }
+
+  /**
+   * G07: a rented car's kit item left on another car (it leaves the account
+   * at expiry): that slot is emptied (null, BF9); decals leave their zone.
+   */
+  async clearItems(
+    userId: string,
+    slot: string,
+    assetIds: readonly number[],
+  ): Promise<number> {
+    if (!assetIds.length) return 0;
+    const res =
+      slot === 'eqpDecals'
+        ? await this.carConfigModel.updateMany(
+            { userId, 'eqpDecals.decalAssetId': { $in: [...assetIds] } },
+            { $pull: { eqpDecals: { decalAssetId: { $in: [...assetIds] } } } },
+          )
+        : await this.carConfigModel.updateMany(
+            { userId, [slot]: { $in: [...assetIds] } },
+            { $set: { [slot]: null } },
+          );
+    return res.modifiedCount;
+  }
+
   /** Deletes all car configs belonging to a user. */
   async deleteByUserId(userId: string): Promise<void> {
     if (!userId || !Types.ObjectId.isValid(userId)) {

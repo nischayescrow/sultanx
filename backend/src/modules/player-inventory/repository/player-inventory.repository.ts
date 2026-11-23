@@ -343,6 +343,59 @@ export class PlayerInventoryRepository {
     return res.modifiedCount > 0;
   }
 
+  /**
+   * G07: a timed row (a rented / test-driven car, its kit) becomes a
+   * permanent one (buying the car, Car Trial #9). True when one was turned.
+   */
+  async claimTimedRow(
+    userId: string,
+    field: string,
+    assetId: number,
+    timedSources: readonly string[],
+    set: { source: string; acquiredAt: Date },
+    session: ClientSession | null,
+  ): Promise<boolean> {
+    const res = await this.playerInventoryModel.updateOne(
+      {
+        userId: new Types.ObjectId(userId),
+        [field]: {
+          $elemMatch: { assetId, source: { $in: [...timedSources] } },
+        },
+      },
+      {
+        $set: {
+          [`${field}.$.source`]: set.source,
+          [`${field}.$.acquiredAt`]: set.acquiredAt,
+          [`${field}.$.isNew`]: true,
+        },
+      },
+      { session: session ?? undefined },
+    );
+    return res.modifiedCount > 0;
+  }
+
+  /** G07: removes the timed rows a rental / test drive added (its source only). */
+  async pullTimedRows(
+    userId: string,
+    rows: readonly { field: string; assetId: number }[],
+    source: string,
+  ): Promise<number> {
+    const pull: Record<string, unknown> = {};
+    for (const r of rows) {
+      const ids = (
+        (pull[r.field] as { assetId: { $in: number[] } } | undefined)?.assetId
+          .$in ?? []
+      ).concat(r.assetId);
+      pull[r.field] = { assetId: { $in: ids }, source };
+    }
+    if (!Object.keys(pull).length) return 0;
+    const res = await this.playerInventoryModel.updateOne(
+      { userId: new Types.ObjectId(userId) },
+      { $pull: pull },
+    );
+    return res.modifiedCount;
+  }
+
   /** M17: one sticker by STK code (atomic guard). True when added. */
   async pushStickerIfAbsent(
     userId: string,

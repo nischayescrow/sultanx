@@ -115,16 +115,29 @@ export function toCard(
   };
 }
 
+/** Owned-row source of a rented car and its kit (G07; Car Trial #7). */
+export const RENTAL_SOURCE = 'rental';
+/** Owned-row source of a car on a Test Drive (G07; Car Trial #1). */
+export const TEST_DRIVE_SOURCE = 'test_drive';
+/** G07 timed rows: a car held for a rental / Test Drive is not owned. */
+export const TIMED_SOURCES: readonly string[] = [
+  RENTAL_SOURCE,
+  TEST_DRIVE_SOURCE,
+];
+
 /**
  * Item ids the player owns (Store Catalog #2: owned items never show), from
- * the inventory document: every typed owned list + sticker codes.
+ * the inventory document: every typed owned list + sticker codes. Rented /
+ * test-driven rows (G07) are not owned: the car stays buyable (Car Trial #9).
  */
 export function ownedCodes(doc: Record<string, unknown> | null): Set<string> {
   const out = new Set<string>();
   if (!doc) return out;
   for (const field of INVENTORY_FIELDS) {
-    const list = doc[field.own] as { assetId: number }[] | undefined;
+    const list = doc[field.own] as
+      { assetId: number; source?: string }[] | undefined;
     for (const row of list ?? []) {
+      if (TIMED_SOURCES.includes(row.source ?? '')) continue;
       const item = catalogItemByRef(field.type, row.assetId);
       if (item) out.add(item.code);
     }

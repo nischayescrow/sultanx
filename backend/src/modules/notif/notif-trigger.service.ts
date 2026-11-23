@@ -122,6 +122,35 @@ export class NotifTriggerService {
     });
   }
 
+  /**
+   * NT-015 'Keep your build' (G07): a paid rental ends soon (7-day T-24h,
+   * 1/3-day T-6h). Inbox (90 days) + push; once per rental (`rental:<id>`).
+   */
+  async rentalExpiring(e: {
+    userId: string;
+    rentalId: string;
+    carCode: string;
+    carName: string;
+    hoursLeft: number;
+  }): Promise<void> {
+    await this.safe('NT-015', async () => {
+      await this.writeInbox({
+        userId: e.userId,
+        type: InboxMessageType.RENTAL_EXPIRING,
+        sourceRef: `rental:${e.rentalId}`,
+        vars: { car_name: e.carName, hours_left: e.hoursLeft },
+        deeplink: `sultanx://garage/rental/${e.carCode}`,
+      });
+      await this.push({
+        userId: e.userId,
+        nt: 'NT-015',
+        variant: 'A',
+        triggerRef: `rental:${e.rentalId}`,
+        vars: { car_name: e.carName, hours_left: e.hoursLeft, car: e.carCode },
+      });
+    });
+  }
+
   /** Queues a push when the type has GDD copy; types without copy wait for it. */
   async push(req: SendRequest): Promise<void> {
     const item = findNt(req.nt);

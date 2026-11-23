@@ -17,7 +17,7 @@ import { buildEquippedDecalsFromTheme } from '../../car-config/utils/decal-place
 import { FIELD_BY_TYPE } from '../../player-inventory/inventory.fields';
 import { PlayerInventoryService } from '../../player-inventory/player-inventory.service';
 import type { StoreOrderGrantItem } from '../schemas/store-front.schema';
-import { ownedCodes } from '../front/store-views';
+import { TIMED_SOURCES, ownedCodes } from '../front/store-views';
 
 /** Ownership record source of store purchases (Garage #5; M15). */
 export const STORE_SOURCE = 'store';
@@ -44,6 +44,8 @@ export type DecalGeometry = { location: number; radius: number; angle: number };
  *   and the factory reset (Car Instance & Kit #1, #5, #7, #8). The plate is
  *   never in a kit (#9).
  * An already owned item aborts with 409 ALREADY_OWNED (Store Catalog #2).
+ * G07: a car held for a rental / Test Drive is converted (its rows become
+ * `store` / `kit`, its config and customization stay; Car Trial #9).
  */
 @Injectable()
 export class StoreGrantService {
@@ -136,12 +138,24 @@ export class StoreGrantService {
       source,
       acquiredAt: at,
     });
-    const added = await this.inventory.pushOwnedIfAbsent(
-      userId,
-      field.own,
-      row(item.assetId, STORE_SOURCE),
-      session,
-    );
+    // G07: a rented / test-driven row becomes the bought one (Car Trial #9:
+    // buying mid-term converts; the car config, i.e. the customization, stays).
+    const claim = (own: string, assetId: number, source: string) =>
+      this.inventory.claimTimedRow(
+        userId,
+        own,
+        assetId,
+        TIMED_SOURCES,
+        { source, acquiredAt: at },
+        session,
+      );
+    const added =
+      (await this.inventory.pushOwnedIfAbsent(
+        userId,
+        field.own,
+        row(item.assetId, STORE_SOURCE),
+        session,
+      )) || (await claim(field.own, item.assetId, STORE_SOURCE));
     if (!added) throw owned(`${item.code} is already owned`);
     const granted: StoreOrderGrantItem[] = [
       {
@@ -163,23 +177,28 @@ export class StoreGrantService {
         message: `${item.code} has no car model`,
       });
     }
-    await this.inventory.pushOwnedIfAbsent(
-      userId,
-      'ownCars',
-      row(model.assetId, STORE_SOURCE),
-      session,
-    );
+    if (
+      !(await this.inventory.pushOwnedIfAbsent(
+        userId,
+        'ownCars',
+        row(model.assetId, STORE_SOURCE),
+        session,
+      ))
+    ) {
+      await claim('ownCars', model.assetId, STORE_SOURCE);
+    }
     for (const code of item.kit ?? []) {
       const k = CATALOG_BY_CODE.get(code);
       if (!k?.type || k.assetId === null) continue;
       const kf = FIELD_BY_TYPE.get(k.type);
       if (!kf) continue;
-      const kitAdded = await this.inventory.pushOwnedIfAbsent(
-        userId,
-        kf.own,
-        row(k.assetId, KIT_SOURCE),
-        session,
-      );
+      const kitAdded =
+        (await this.inventory.pushOwnedIfAbsent(
+          userId,
+          kf.own,
+          row(k.assetId, KIT_SOURCE),
+          session,
+        )) || (await claim(kf.own, k.assetId, KIT_SOURCE));
       if (kitAdded)
         granted.push({
           itemCode: k.code,

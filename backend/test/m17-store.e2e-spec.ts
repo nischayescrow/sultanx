@@ -660,6 +660,18 @@ describe('M17 store + purchase pipeline (e2e)', () => {
       idempotencyKey: `daily_rental:${cap.mongoId}:e2e`,
       claimId: 'e2e',
     };
+    // G07: a Day 5 rental of an owned car can't start: the dev default set
+    // may own the drop car, so the guest drops it first
+    await h.connection.collection('player-inventory').updateOne(
+      { userId: new Types.ObjectId(cap.mongoId) },
+      {
+        $pull: {
+          ownCarSkins: { assetId: catalogItem('CAR-013')!.assetId! },
+        },
+      },
+    );
+    await h.redis.del(`playerInventoryData:user:mongo:${cap.mongoId}`);
+    await h.redis.delLangKeys(`playerInventoryData:user:${cap.mongoId}`);
     const a = await rentals.grant(grant);
     const b = await rentals.grant(grant);
     expect(b.rentalId).toBe(a.rentalId);

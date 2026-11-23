@@ -2016,6 +2016,34 @@ export class PlayerInventoryService implements OnModuleInit {
     );
   }
 
+  /** G07: a rented / test-driven row becomes permanent (buy mid-term, Car Trial #9). */
+  claimTimedRow(
+    userId: string,
+    field: string,
+    assetId: number,
+    timedSources: readonly string[],
+    set: { source: string; acquiredAt: Date },
+    session: ClientSession | null,
+  ): Promise<boolean> {
+    return this.playerInventoryRepo.claimTimedRow(
+      userId,
+      field,
+      assetId,
+      timedSources,
+      set,
+      session,
+    );
+  }
+
+  /** G07: the rows a rental / test drive added leave again (Car Trial #8). */
+  pullTimedRows(
+    userId: string,
+    rows: readonly { field: string; assetId: number }[],
+    source: string,
+  ): Promise<number> {
+    return this.playerInventoryRepo.pullTimedRows(userId, rows, source);
+  }
+
   /** M17 purchase grant: one sticker by STK code (true = added). */
   pushStickerIfAbsent(
     userId: string,

@@ -33,6 +33,7 @@ import {
 } from '../repositories/store-front.repository';
 import {
   StoreOrderStatus,
+  StoreRentalStatus,
   type StoreOrderGrantItem,
 } from '../schemas/store-front.schema';
 import { NEVER_DISCOUNTED_SKU, priceOf, type Deal } from '../front/discount';
@@ -95,6 +96,7 @@ const QUOTE_TTL_S = 600;
 
 /** EV-005 sink per item group (Analytics). */
 function sinkOf(code: string | null, sku: string): string {
+  if (sku.startsWith('rental:')) return 'rental';
   if (sku.startsWith('bp:'))
     return sku.includes('catch_up') ? 'bp_catchup' : 'bp_premium';
   if (!code) return 'other';
@@ -191,9 +193,12 @@ export class StorePurchaseService {
         draft.currency as LedgerAsset,
       ]);
       this.emitSpend(draft, result.order);
-      await this.emitAcquired(draft).catch((e: unknown) =>
-        this.logger.warn(`car_acquired / drop_event not sent: ${String(e)}`),
-      );
+      // a rental (G07) acquires nothing: no car_acquired / first_sale
+      if (draft.kind !== 'rental') {
+        await this.emitAcquired(draft).catch((e: unknown) =>
+          this.logger.warn(`car_acquired / drop_event not sent: ${String(e)}`),
+        );
+      }
     }
     return result;
   }
@@ -601,18 +606,26 @@ export class StorePurchaseService {
         );
       await this.repo.incPurchase(item.code, ctx.cycle).catch(() => undefined);
       if (isCar) {
+        const running = (await this.repo.rentalsOf(userId)).filter(
+          (r) =>
+            r.carCode === item.code &&
+            (r.status === StoreRentalStatus.GRANTED ||
+              r.status === StoreRentalStatus.ACTIVE),
+        );
         const converted = await this.repo.convertRentals(userId, item.code, at);
         if (converted > 0) {
+          // Car Trial #9: a mid-term buy converts the rental (fees not credited)
+          const paid = running.find((r) => r.kind === 'paid');
           this.analytics.emit({
             name: 'rental_event',
             userId,
             params: {
               action: 'convert',
               car_model: item.modelCode ?? '',
-              days: 0,
-              rg: 0,
-              rental_n: converted,
-              kind: 'daily',
+              days: paid?.days ?? 0,
+              rg: paid?.priceRg ?? 0,
+              rental_n: paid?.n ?? converted,
+              kind: paid ? 'paid' : 'daily',
             },
           });
         }

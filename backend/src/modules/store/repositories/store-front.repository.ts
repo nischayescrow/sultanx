@@ -19,11 +19,14 @@ import {
   StoreRentalStatus,
   StoreSlot,
   StoreSlotDocument,
+  StoreTestDrive,
+  StoreTestDriveDocument,
   StoreVote,
   StoreVoteDocument,
 } from '../schemas/store-front.schema';
 
 export type StoreOrderRow = StoreOrder & { _id: Types.ObjectId };
+export type StoreTestDriveRow = StoreTestDrive & { _id: Types.ObjectId };
 export type StoreSlotRow = StoreSlot & { _id: Types.ObjectId };
 export type StoreArchiveRow = StoreArchive & { _id: Types.ObjectId };
 export type StoreRentalRow = StoreRental & { _id: Types.ObjectId };
@@ -57,6 +60,8 @@ export class StoreFrontRepository {
     private readonly votes: Model<StoreVoteDocument>,
     @InjectModel(StoreRental.name)
     private readonly rentals: Model<StoreRentalDocument>,
+    @InjectModel(StoreTestDrive.name)
+    private readonly testDrives: Model<StoreTestDriveDocument>,
   ) {}
 
   // ---------------------------------------------------------------- orders
@@ -404,6 +409,25 @@ export class StoreFrontRepository {
     for (const r of rows) {
       if (rounds.get(r._id.c) === r._id.r) out.set(r._id.c, r.n);
     }
+    // G07: each paid rental of a resting car is a vote of its round (Surfacing #24)
+    const rented = await this.rentals.aggregate<{
+      _id: { c: string; r: number };
+      n: number;
+    }>([
+      {
+        $match: {
+          carCode: { $in: [...rounds.keys()] },
+          kind: 'paid',
+          voteCycle: { $ne: null },
+        },
+      },
+      { $group: { _id: { c: '$carCode', r: '$voteCycle' }, n: { $sum: 1 } } },
+    ]);
+    for (const r of rented) {
+      if (rounds.get(r._id.c) === r._id.r) {
+        out.set(r._id.c, (out.get(r._id.c) ?? 0) + r.n);
+      }
+    }
     return out;
   }
 
@@ -474,14 +498,286 @@ export class StoreFrontRepository {
     return res.modifiedCount;
   }
 
+  /** G07 paid rental row, on the purchase transaction's session. */
+  async insertRental(
+    row: Omit<StoreRental, 'userId'> & { userId: string },
+    session: ClientSession | null,
+  ): Promise<StoreRentalRow> {
+    const [doc] = await this.rentals.create(
+      [{ ...row, userId: oid(row.userId) }],
+      { session: session ?? undefined },
+    );
+    return doc.toObject();
+  }
+
+  /**
+   * G07: a new rental of the car replaces the running one (Car Trial #6
+   * "renting again resets the term"; #12 the Day 5 rental never stacks).
+   * Returns the replaced rows (their owned rows pass to the new rental).
+   */
+  async replaceActiveRentals(
+    userId: string,
+    carCode: string,
+    at: Date,
+    session: ClientSession | null,
+  ): Promise<StoreRentalRow[]> {
+    const rows = await this.rentals
+      .find({
+        userId: oid(userId),
+        carCode,
+        status: StoreRentalStatus.ACTIVE,
+      })
+      .session(session)
+      .lean<StoreRentalRow[]>();
+    if (!rows.length) return [];
+    await this.rentals.updateMany(
+      { _id: { $in: rows.map((r) => r._id) } },
+      {
+        $set: {
+          status: StoreRentalStatus.ENDED,
+          endedAt: at,
+          endReason: 'replaced',
+          seenAt: at,
+        },
+      },
+      { session: session ?? undefined },
+    );
+    return rows;
+  }
+
+  /** G07: the owned rows / config a started rental made (Day 5 start). */
+  async setRentalInstance(
+    id: Types.ObjectId,
+    rows: { field: string; assetId: number }[],
+    madeConfig: boolean,
+  ): Promise<void> {
+    await this.rentals.updateOne({ _id: id }, { $set: { rows, madeConfig } });
+  }
+
+  /** G07 sweep: running rentals whose term is over. */
+  async dueRentals(now: Date, limit = 200): Promise<StoreRentalRow[]> {
+    return this.rentals
+      .find({ status: StoreRentalStatus.ACTIVE, endsAt: { $lte: now } })
+      .sort({ endsAt: 1 })
+      .limit(limit)
+      .lean<StoreRentalRow[]>();
+  }
+
+  /** G07: claims the end once (the sweep and a read can race). */
+  async markRentalEnded(
+    id: Types.ObjectId,
+    at: Date,
+    reason: 'expired' | 'replaced',
+  ): Promise<boolean> {
+    const res = await this.rentals.updateOne(
+      { _id: id, status: StoreRentalStatus.ACTIVE },
+      {
+        $set: {
+          status: StoreRentalStatus.ENDED,
+          endedAt: at,
+          endReason: reason,
+        },
+      },
+    );
+    return res.modifiedCount > 0;
+  }
+
+  /** NT-015: running paid rentals ending within `withinMs`, not told yet. */
+  async rentalsEndingSoon(
+    now: Date,
+    withinMs: number,
+  ): Promise<StoreRentalRow[]> {
+    return this.rentals
+      .find({
+        kind: 'paid',
+        status: StoreRentalStatus.ACTIVE,
+        notifiedAt: null,
+        endsAt: { $gt: now, $lte: new Date(now.getTime() + withinMs) },
+      })
+      .limit(500)
+      .lean<StoreRentalRow[]>();
+  }
+
+  async markRentalNotified(id: Types.ObjectId, at: Date): Promise<boolean> {
+    const res = await this.rentals.updateOne(
+      { _id: id, notifiedAt: null },
+      { $set: { notifiedAt: at } },
+    );
+    return res.modifiedCount > 0;
+  }
+
+  /** INV-02 rental-ended notice: read once. */
+  async markRentalSeen(id: string, userId: string, at: Date): Promise<boolean> {
+    if (!Types.ObjectId.isValid(id)) return false;
+    const res = await this.rentals.updateOne(
+      { _id: oid(id), userId: oid(userId), seenAt: null },
+      { $set: { seenAt: at } },
+    );
+    return res.modifiedCount > 0;
+  }
+
+  /** Car Trial #10: this Captain's paid rentals of a car (count, RG paid). */
+  async paidRentalsOf(
+    userId: string,
+    carCode: string,
+    session: ClientSession | null = null,
+  ): Promise<{ count: number; rg: number }> {
+    const rows = await this.rentals
+      .find({ userId: oid(userId), carCode, kind: 'paid' })
+      .select({ priceRg: 1 })
+      .session(session)
+      .lean<{ priceRg: number | null }[]>();
+    return {
+      count: rows.length,
+      rg: rows.reduce((s, r) => s + (r.priceRg ?? 0), 0),
+    };
+  }
+
+  // ------------------------------------------------------------ test drives
+
+  async testDriveOf(
+    userId: string,
+    carCode: string,
+  ): Promise<StoreTestDriveRow | null> {
+    return this.testDrives
+      .findOne({ userId: oid(userId), carCode })
+      .lean<StoreTestDriveRow>();
+  }
+
+  async testDrivesOf(userId: string): Promise<StoreTestDriveRow[]> {
+    return this.testDrives
+      .find({ userId: oid(userId) })
+      .lean<StoreTestDriveRow[]>();
+  }
+
+  async testDriveBySession(
+    userId: string,
+    sessionId: string,
+  ): Promise<StoreTestDriveRow | null> {
+    return this.testDrives
+      .findOne({ userId: oid(userId), sessionId })
+      .lean<StoreTestDriveRow>();
+  }
+
+  async testDriveByLastSession(
+    userId: string,
+    sessionId: string,
+  ): Promise<StoreTestDriveRow | null> {
+    return this.testDrives
+      .findOne({ userId: oid(userId), lastSessionId: sessionId })
+      .lean<StoreTestDriveRow>();
+  }
+
+  /** G07: the paid rental a purchase made (key `paid:<user>:<idempotency key>`). */
+  async rentalByKey(key: string): Promise<StoreRentalRow | null> {
+    return this.rentals.findOne({ key }).lean<StoreRentalRow>();
+  }
+
+  /**
+   * Opens a drive: only when none is in progress (`sessionId` null), so two
+   * taps never open two. Null when one is already open.
+   */
+  async openTestDrive(
+    userId: string,
+    carCode: string,
+    set: {
+      sessionId: string;
+      startedAt: Date;
+      rows: { field: string; assetId: number }[];
+      madeConfig: boolean;
+      prevSkin: number | null;
+      prevCar: number | null;
+    },
+  ): Promise<StoreTestDriveRow | null> {
+    try {
+      return await this.testDrives
+        .findOneAndUpdate(
+          { userId: oid(userId), carCode, sessionId: null },
+          {
+            $set: { ...set, beatAt: set.startedAt, sessionS: 0 },
+            $inc: { drives: 1 },
+          },
+          { upsert: true, returnDocument: 'after' },
+        )
+        .lean<StoreTestDriveRow>();
+    } catch (e) {
+      if (isDuplicateKey(e)) return null;
+      throw e;
+    }
+  }
+
+  /** A heartbeat: adds driven seconds (already clamped by the caller). */
+  async beatTestDrive(
+    id: Types.ObjectId,
+    sessionId: string,
+    addS: number,
+    at: Date,
+  ): Promise<StoreTestDriveRow | null> {
+    return this.testDrives
+      .findOneAndUpdate(
+        { _id: id, sessionId },
+        { $inc: { usedS: addS, sessionS: addS }, $set: { beatAt: at } },
+        { returnDocument: 'after' },
+      )
+      .lean<StoreTestDriveRow>();
+  }
+
+  /** Closes the drive once (the end call and the sweep can race). */
+  async closeTestDrive(
+    id: Types.ObjectId,
+    sessionId: string,
+  ): Promise<StoreTestDriveRow | null> {
+    return this.testDrives
+      .findOneAndUpdate(
+        { _id: id, sessionId },
+        {
+          $set: {
+            sessionId: null,
+            lastSessionId: sessionId,
+            startedAt: null,
+            beatAt: null,
+            sessionS: 0,
+            rows: [],
+            madeConfig: false,
+            prevSkin: null,
+            prevCar: null,
+          },
+        },
+        { returnDocument: 'before' },
+      )
+      .lean<StoreTestDriveRow>();
+  }
+
+  /** Drives whose client went quiet before `before` (app closed mid-drive). */
+  async staleTestDrives(before: Date): Promise<StoreTestDriveRow[]> {
+    return this.testDrives
+      .find({ sessionId: { $ne: null }, beatAt: { $lte: before } })
+      .limit(200)
+      .lean<StoreTestDriveRow[]>();
+  }
+
+  /** NT-014 card shown on the Store pedestal (14-day cap). */
+  async markTestDriveCard(
+    userId: string,
+    carCode: string,
+    at: Date,
+  ): Promise<void> {
+    await this.testDrives.updateOne(
+      { userId: oid(userId), carCode },
+      { $set: { cardAt: at } },
+      { upsert: true },
+    );
+  }
+
   // ----------------------------------------------------------- account purge
 
   async deleteByUserId(userId: string): Promise<number> {
-    const [p, v, r] = await Promise.all([
+    const [p, v, r, t] = await Promise.all([
       this.players.deleteMany({ userId: oid(userId) }),
       this.votes.deleteMany({ userId: oid(userId) }),
       this.rentals.deleteMany({ userId: oid(userId) }),
+      this.testDrives.deleteMany({ userId: oid(userId) }),
     ]);
-    return p.deletedCount + v.deletedCount + r.deletedCount;
+    return p.deletedCount + v.deletedCount + r.deletedCount + t.deletedCount;
   }
 }
