@@ -5,15 +5,11 @@ import {
 } from '@nestjs/common';
 import type { ClientSession } from 'mongoose';
 import { AssetType } from '../../assetData/schemas/assetData.schema';
-import {
-  CATALOG_BY_CODE,
-  type CatalogItem,
-  type KitSlot,
-} from '../../catalog/catalog.data';
+import { CATALOG_BY_CODE, type CatalogItem } from '../../catalog/catalog.data';
 import { CarService } from '../../car/car.service';
 import { CarConfigService } from '../../car-config/car-config.service';
 import type { CarThemeLoadoutDto } from '../../car-config/dto/create-car-config.dto';
-import { buildEquippedDecalsFromTheme } from '../../car-config/utils/decal-placement.util';
+import { kitLoadoutOf } from '../../car-config/utils/kit-loadout.util';
 import { FIELD_BY_TYPE } from '../../player-inventory/inventory.fields';
 import { PlayerInventoryService } from '../../player-inventory/player-inventory.service';
 import type { StoreOrderGrantItem } from '../schemas/store-front.schema';
@@ -23,16 +19,6 @@ import { TIMED_SOURCES, ownedCodes } from '../front/store-views';
 export const STORE_SOURCE = 'store';
 /** Kit items: 'kit — theme name' (Car Instance & Kit #7). */
 export const KIT_SOURCE = 'kit';
-
-const KIT_FIELD: Readonly<Record<KitSlot, keyof CarThemeLoadoutDto | null>> = {
-  rims: 'eqpRims',
-  underglow: 'eqpUnderglow',
-  exhaust: 'eqpExhaustFx',
-  engine: 'eqpEngineSound',
-  horn: 'eqpHornSound',
-  trail: 'eqpDriftTail',
-  decal: null,
-};
 
 export type DecalGeometry = { location: number; radius: number; angle: number };
 
@@ -73,19 +59,7 @@ export class StoreGrantService {
     car: CatalogItem,
     geometry: readonly DecalGeometry[],
   ): CarThemeLoadoutDto {
-    const loadout: Record<string, unknown> = { eqpDecals: [] };
-    const decals: number[] = [];
-    for (const code of car.kit ?? []) {
-      const k = CATALOG_BY_CODE.get(code);
-      if (!k?.kitSlot || k.assetId === null) continue;
-      const field = KIT_FIELD[k.kitSlot];
-      if (field) loadout[field] = k.assetId;
-      else decals.push(k.assetId);
-    }
-    if (decals.length) {
-      loadout.eqpDecals = buildEquippedDecalsFromTheme(decals, geometry);
-    }
-    return loadout;
+    return kitLoadoutOf(car, geometry);
   }
 
   async grant(

@@ -57,6 +57,7 @@ import { WalletModule } from './modules/wallet/wallet.module';
 import { PlateAuctionModule } from './modules/plate-auction/plate-auction.module';
 import { PlatesModule } from './modules/plates/plates.module';
 import { RenameCardModule } from './modules/rename-card/rename-card.module';
+import { QaTestAccountModule } from './modules/qa-test-account/qa-test-account.module';
 // FUTURE: re-enable mission stack when battle-pass work resumes
 // import { MissionModule } from './modules/mission/mission.module';
 // import { MissionProgressModule } from './modules/mission-progress/mission-progress.module';
@@ -204,6 +205,7 @@ import { SupportModule } from './modules/support/support.module';
     PlateAuctionModule,
     PlatesModule,
     RenameCardModule,
+    QaTestAccountModule,
     // FUTURE: mission / mission-progress / mission-progress-transactions
     // MissionModule,
     // MissionProgressModule,

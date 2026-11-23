@@ -26,8 +26,16 @@ import { GameDataService } from '../gameData/gameData.service';
 import { GameDataSource } from '../gameData/schemas/gameData.schema';
 import { UserService } from '../user/user.service';
 import { AssetDataService } from '../assetData/assetData.service';
-import { STARTER_LOADOUT_CODES } from '../player-inventory/starter-loadout';
-import { catalogItemByRef, defaultPlateRow } from '../catalog/catalog.data';
+import {
+  STARTER_CARS,
+  STARTER_LOADOUT_CODES,
+} from '../player-inventory/starter-loadout';
+import {
+  catalogItemByRef,
+  defaultPlateRow,
+  virtualAssetRow,
+} from '../catalog/catalog.data';
+import { kitItemsOf } from '../car-config/utils/kit-loadout.util';
 
 import { Types } from 'mongoose';
 
@@ -313,7 +321,8 @@ export class GameDataTrxnService {
   }
 
   /**
-   * Seeds audit rows for default starter assets without re-granting inventory.
+   * Seeds audit rows for the starter assets (BF9 §39: starter list + starter
+   * car kit + default plate) without re-granting inventory.
    * Idempotent: skips when the user already has any DEFAULT_SYSTEM rows.
    * Uses a short Redis lock so concurrent queue retries cannot double-insert.
    */
@@ -363,56 +372,20 @@ export class GameDataTrxnService {
           return { status: true };
         }
 
-        const defaultAssetArr = await this.gameDataService.getAllDefaultAsset();
-
-        await Promise.all(
-          defaultAssetArr.map(async (asset) => {
-            const trxnPayload: CreateGameDataTrxnDto = {
-              userId,
-              source: GameDataSource.DEFAULT_SYSTEM,
-              assetName: asset.assetRefId.assetName,
-              assetType: asset.assetRefId.assetType,
-              assetId: asset.assetRefId.assetId,
-              assetDescription:
-                asset.assetRefId.description !== null
-                  ? asset.assetRefId.description
-                  : undefined,
-              quantity: asset.quantity,
-              transactionType: GameDataTrxnType.CREDIT,
-              isConsumable: asset.isConsumable,
-              isTradable: asset.isTradable,
-              expiresAt: asset.expiresAt,
-            };
-
-            if (asset.assetRefId.currencyType !== undefined) {
-              trxnPayload.currencyType = asset.assetRefId.currencyType;
-            }
-
-            if (asset.assetRefId.rarity !== undefined) {
-              trxnPayload.rarity = asset.assetRefId.rarity;
-            }
-
-            await this.gameDataTrxnRepo.create(trxnPayload);
-          }),
+        // BF9 §39: the default set is the starter list only (Garage ›
+        // Starter Loadout "Default set rule"), plus the starter car's kit
+        // (CAR-001-K1 / K2, kit-only items with inactive asset rows) and the
+        // shared default plate 4235. The live-ops default set is not granted.
+        const starterRows = await this.assetDataService.findActiveByItemCodes(
+          STARTER_LOADOUT_CODES,
         );
-
-        // Starter loadout items (catalog only, no gameData row) get the same record.
-        const defaultKeys = new Set(
-          defaultAssetArr.map(
-            (asset) =>
-              `${asset.assetRefId.assetType}:${asset.assetRefId.assetId}`,
-          ),
-        );
-        const starterRows = (
-          await this.assetDataService.findActiveByItemCodes(
-            STARTER_LOADOUT_CODES,
-          )
-        ).filter((row) => !defaultKeys.has(`${row.assetType}:${row.assetId}`));
-        // The shared default plate 4235 (M15) has no catalog item id.
-        const plate = defaultPlateRow();
-        if (!defaultKeys.has(`${plate.assetType}:${plate.assetId}`)) {
-          starterRows.push(plate);
+        for (const car of STARTER_CARS) {
+          for (const kit of kitItemsOf(car)) {
+            const row = virtualAssetRow(kit);
+            if (row) starterRows.push(row);
+          }
         }
+        starterRows.push(defaultPlateRow());
 
         await Promise.all(
           starterRows.map((row) =>

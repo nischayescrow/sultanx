@@ -2,6 +2,7 @@ import { defaultPlateAsset } from './starter-loadout';
 import { Test, TestingModule } from '@nestjs/testing';
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { PlayerInventoryService } from './player-inventory.service';
+import { UpdatePlayerInventoryDto } from './dto/create-player-inventory.dto';
 import { PlayerInventoryRepository } from './repository/player-inventory.repository';
 import { UserService } from '../user/user.service';
 import { AssetDataService } from '../assetData/assetData.service';
@@ -140,6 +141,7 @@ describe('PlayerInventoryService', () => {
     create: jest.Mock;
     delete: jest.Mock;
     deleteByUserId: jest.Mock;
+    pushOwnedIfAbsent: jest.Mock;
   };
   let redis: {
     get: jest.Mock;
@@ -159,6 +161,8 @@ describe('PlayerInventoryService', () => {
   let carConfigService: {
     findByUserId: jest.Mock;
     create: jest.Mock;
+    createKitConfigInSession: jest.Mock;
+    refreshUserCache: jest.Mock;
     updateByCarAssetId: jest.Mock;
   };
   let carService: { findAll: jest.Mock };
@@ -178,6 +182,7 @@ describe('PlayerInventoryService', () => {
       create: jest.fn().mockResolvedValue(baseInventory()),
       delete: jest.fn().mockResolvedValue(baseInventory()),
       deleteByUserId: jest.fn().mockResolvedValue({ deletedCount: 1 }),
+      pushOwnedIfAbsent: jest.fn().mockResolvedValue(true),
     };
 
     redis = {
@@ -221,6 +226,8 @@ describe('PlayerInventoryService', () => {
         ],
       }),
       create: jest.fn().mockResolvedValue({}),
+      createKitConfigInSession: jest.fn().mockResolvedValue(true),
+      refreshUserCache: jest.fn().mockResolvedValue(undefined),
       updateByCarAssetId: jest.fn().mockResolvedValue({ status: true }),
     };
 
@@ -829,7 +836,110 @@ describe('PlayerInventoryService', () => {
     });
   });
 
-  describe('createDefaultInvPayload', () => {
+  describe('createDefaultInvPayload (BF9 §39: starter list only)', () => {
+    const starterRows = [
+      {
+        assetType: AssetType.CAR_SKIN,
+        assetId: 0,
+        metaData: { itemCode: 'CAR-001', parentAssetId: 0 },
+      },
+      { assetType: AssetType.CHARACTER, assetId: 0, metaData: { itemCode: 'CHR-001' } },
+      { assetType: AssetType.NAME_FRAME, assetId: 10, metaData: { itemCode: 'NFR-S01' } },
+      { assetType: AssetType.PLAYER_TITLE, assetId: 46, metaData: { itemCode: 'TTL-S01' } },
+    ];
+
+    beforeEach(() => {
+      assetData.findActiveByItemCodes.mockResolvedValue(starterRows);
+      // A live-ops default set full of paid items: never granted.
+      gameData.getAllDefaultAsset.mockResolvedValue([
+        { assetRefId: { assetType: AssetType.RIM, assetId: 0, assetName: { en: 'x' } } },
+        {
+          assetRefId: {
+            assetType: AssetType.NEON_UNDERGLOW,
+            assetId: 0,
+            assetName: { en: 'x' },
+          },
+        },
+      ]);
+    });
+
+    it('owns the starter list + CAR-001 Common kit only, never the live-ops default set', async () => {
+      const payload = await service.createDefaultInvPayload(false);
+
+      expect(gameData.getAllDefaultAsset).not.toHaveBeenCalled();
+      expect(assetData.findActiveByItemCodes).toHaveBeenCalledWith(
+        expect.arrayContaining(['CAR-001', 'CHR-001', 'NFR-S01', 'TTL-S01']),
+      );
+      expect(bare(payload.ownCharacters)).toEqual([{ assetId: 0, isNew: false }]);
+      expect(bare(payload.ownCarSkins)).toEqual([{ assetId: 0, isNew: false }]);
+      expect(bare(payload.ownCars)).toEqual([{ assetId: 0, isNew: false }]);
+      expect(bare(payload.ownNameFrames)).toEqual([{ assetId: 10, isNew: false }]);
+      expect(bare(payload.ownTitles)).toEqual([{ assetId: 46, isNew: false }]);
+      // CAR-001-K1 Stallion Standard Rims (5011), CAR-001-K2 Underglow (5012).
+      expect(payload.ownRims).toEqual([{ assetId: 5011, isNew: false, source: 'kit' }]);
+      expect(payload.ownUnderglows).toEqual([
+        { assetId: 5012, isNew: false, source: 'kit' },
+      ]);
+      expect(payload.ownPlateNumbers).toEqual([defaultPlateAsset()]);
+      for (const own of [
+        'ownAvatars',
+        'ownAvatarFrames',
+        'ownPlayerEmotes',
+        'ownVictorySprays',
+        'ownCompanions',
+        'ownDecals',
+        'ownExhaustFx',
+        'ownEngineSounds',
+        'ownHornSounds',
+      ] as const) {
+        expect(payload[own]).toEqual([]);
+      }
+      expect(payload.eqpCharacter).toBe(0);
+      expect(payload.eqpNameFrame).toBe(10);
+      expect(payload.eqpTitle).toBe(46);
+      expect(payload.eqpGlobalSkin).toBe(0);
+      expect(payload.eqpCar).toBe(0);
+      expect(payload.eqpAvatar).toBeUndefined();
+      expect(payload.eqpPlayerEmotes).toBeUndefined();
+    });
+
+    it('caches the starter template under its own key and serves it from cache', async () => {
+      await service.createDefaultInvPayload(false);
+      expect(redis.set).toHaveBeenCalledWith(
+        'playerInventoryData:starterInventory',
+        expect.any(Object),
+      );
+
+      redis.get.mockResolvedValue(
+        JSON.stringify({ ownCharacters: [{ assetId: 9, isNew: false }] }),
+      );
+      const cached = await service.createDefaultInvPayload(true);
+      expect(redis.get).toHaveBeenCalledWith('playerInventoryData:starterInventory');
+      expect(bare(cached.ownCharacters)).toEqual([{ assetId: 9, isNew: false }]);
+    });
+
+    it('creates every owned list empty (plate 4235 only) when no starter row is in the catalog', async () => {
+      assetData.findActiveByItemCodes.mockResolvedValue([]);
+
+      const payload = await service.createDefaultInvPayload(false);
+
+      expect(payload.ownCharacters).toEqual([]);
+      expect(payload.ownRims).toEqual([]);
+      expect(payload.ownUnderglows).toEqual([]);
+      // The shared default plate 4235 is always granted.
+      expect(payload.ownPlateNumbers).toEqual([defaultPlateAsset()]);
+      expect(payload.eqpCharacter).toBeUndefined();
+    });
+  });
+
+  describe('liveOpsDefaultPayload (QA grant all only, BF9 §39)', () => {
+    const liveOps = () =>
+      (
+        service as unknown as {
+          liveOpsDefaultPayload(): Promise<UpdatePlayerInventoryDto>;
+        }
+      ).liveOpsDefaultPayload();
+
     const defaultAsset = (assetType: AssetType, assetId: number) => ({
       assetRefId: { assetType, assetId, assetName: { en: 'x' } },
     });
@@ -855,46 +965,8 @@ describe('PlayerInventoryService', () => {
       ]);
     });
 
-    it('grants and equips the starter frame + title over the default pick (M06, A4)', async () => {
-      assetData.findActiveByItemCodes.mockResolvedValue([
-        {
-          assetType: AssetType.NAME_FRAME,
-          assetId: 10,
-          metaData: { itemCode: 'NFR-S01', hidden: true },
-        },
-        {
-          assetType: AssetType.PLAYER_TITLE,
-          assetId: 46,
-          metaData: { itemCode: 'TTL-S01', hidden: true },
-        },
-      ]);
-
-      const payload = await service.createDefaultInvPayload(false);
-
-      expect(assetData.findActiveByItemCodes).toHaveBeenCalledWith(
-        expect.arrayContaining(['NFR-S01', 'TTL-S01']),
-      );
-      expect(bare(payload.ownNameFrames)).toEqual([
-        { assetId: 1, isNew: false },
-        { assetId: 10, isNew: false },
-      ]);
-      expect(payload.eqpNameFrame).toBe(10);
-      expect(bare(payload.ownTitles)).toEqual([
-        { assetId: 2, isNew: false },
-        { assetId: 46, isNew: false },
-      ]);
-      expect(payload.eqpTitle).toBe(46);
-    });
-
-    it('keeps the default pick when the starter rows are not in the catalog', async () => {
-      const payload = await service.createDefaultInvPayload(false);
-
-      expect(payload.eqpNameFrame).toBe(1);
-      expect(payload.eqpTitle).toBe(2);
-    });
-
     it('routes each default asset to its owned array, sorted by assetId', async () => {
-      const payload = await service.createDefaultInvPayload(false);
+      const payload = await liveOps();
 
       expect(bare(payload.ownCharacters)).toEqual([
         { assetId: 1, isNew: false },
@@ -905,7 +977,7 @@ describe('PlayerInventoryService', () => {
     });
 
     it('ignores asset types that are not inventory categories', async () => {
-      const payload = await service.createDefaultInvPayload(false);
+      const payload = await liveOps();
 
       expect(Object.values(payload).flat()).not.toContainEqual(
         expect.objectContaining({ assetType: AssetType.CURRENCY }),
@@ -913,7 +985,7 @@ describe('PlayerInventoryService', () => {
     });
 
     it('equips all default global slots that support defaultEquip', async () => {
-      const payload = await service.createDefaultInvPayload(false);
+      const payload = await liveOps();
 
       expect(payload.eqpCharacter).toBe(1);
       expect(payload.eqpAvatar).toBe(1);
@@ -926,7 +998,7 @@ describe('PlayerInventoryService', () => {
     });
 
     it('fills all five emote slots from the five default emotes', async () => {
-      const payload = await service.createDefaultInvPayload(false);
+      const payload = await liveOps();
 
       expect(bare(payload.ownPlayerEmotes)).toEqual([
         { assetId: 1, isNew: false },
@@ -947,29 +1019,18 @@ describe('PlayerInventoryService', () => {
     it('creates every owned array even when there are no defaults', async () => {
       gameData.getAllDefaultAsset.mockResolvedValue([]);
 
-      const payload = await service.createDefaultInvPayload(false);
+      const payload = await liveOps();
 
       expect(bare(payload.ownCharacters)).toEqual([]);
       expect(bare(payload.ownVictorySprays)).toEqual([]);
-      // M15: only the shared default plate 4235 (country not picked yet).
-      expect(payload.ownPlateNumbers).toEqual([defaultPlateAsset()]);
+      // The plate 4235 comes with the starter list, not the live-ops set.
+      expect(payload.ownPlateNumbers).toEqual([]);
       expect(payload.eqpCharacter).toBeUndefined();
       expect(payload.eqpPlayerEmotes).toBeUndefined();
     });
 
-    it('returns the cached default payload when fromCache is true', async () => {
-      redis.get.mockResolvedValue(
-        JSON.stringify({ ownCharacters: [{ assetId: 9, isNew: false }] }),
-      );
-
-      const payload = await service.createDefaultInvPayload(true);
-
-      expect(bare(payload.ownCharacters)).toEqual([{ assetId: 9, isNew: false }]);
-      expect(gameData.getAllDefaultAsset).not.toHaveBeenCalled();
-    });
-
     it('loads default assets with comboItems included', async () => {
-      await service.createDefaultInvPayload(false);
+      await liveOps();
 
       expect(gameData.getAllDefaultAsset).toHaveBeenCalledWith(undefined, true);
     });
@@ -1042,7 +1103,7 @@ describe('PlayerInventoryService', () => {
         ]),
       );
 
-      const payload = await service.createDefaultInvPayload(false);
+      const payload = await liveOps();
 
       expect(bare(payload.ownCharacters)).toEqual([{ assetId: 1, isNew: false }]);
       expect(bare(payload.ownRims)).toEqual([{ assetId: 3, isNew: false }]);
@@ -1113,7 +1174,7 @@ describe('PlayerInventoryService', () => {
         ]),
       );
 
-      const payload = await service.createDefaultInvPayload(false);
+      const payload = await liveOps();
 
       expect(bare(payload.ownCarSkins)).toEqual([
         { assetId: 9, isNew: false },
@@ -1169,7 +1230,7 @@ describe('PlayerInventoryService', () => {
         ]),
       );
 
-      const payload = await service.createDefaultInvPayload(false);
+      const payload = await liveOps();
 
       expect(payload.ownCarSkins?.map((skin) => skin.assetId)).toEqual([9, 21]);
       expect(payload.eqpGlobalSkin).toBe(9);
@@ -1177,7 +1238,7 @@ describe('PlayerInventoryService', () => {
     });
 
     it('leaves eqpGlobalSkin unset when no default skins are granted', async () => {
-      const payload = await service.createDefaultInvPayload(false);
+      const payload = await liveOps();
 
       expect(bare(payload.ownCarSkins)).toEqual([]);
       expect(payload.eqpGlobalSkin).toBeUndefined();
@@ -1311,190 +1372,73 @@ describe('PlayerInventoryService', () => {
   });
 
   describe('create', () => {
-    it('creates inventory, car configs, and default asset job', async () => {
+    const starterRows = [
+      {
+        assetType: AssetType.CAR_SKIN,
+        assetId: 0,
+        metaData: { itemCode: 'CAR-001', parentAssetId: 0 },
+      },
+      { assetType: AssetType.CHARACTER, assetId: 0, metaData: { itemCode: 'CHR-001' } },
+    ];
+
+    it('creates the starter inventory, the CAR-001 config with its kit installed, and the audit job (BF9 §39)', async () => {
       repo.findByUserId.mockRejectedValue(new NotFoundException());
-      const skinRef = 'aaaaaaaaaaaaaaaaaaaaaaaa';
-      const rimRef = 'bbbbbbbbbbbbbbbbbbbbbbbb';
+      assetData.findActiveByItemCodes.mockResolvedValue(starterRows);
       gameData.getAllDefaultAsset.mockResolvedValue([
-        {
-          assetRefId: {
-            assetType: AssetType.CAR_MODEL,
-            assetId: 5,
-            assetName: { en: 'x' },
-          },
-        },
-        {
-          assetRefId: {
-            assetType: AssetType.COMBO,
-            assetId: 50,
-            assetName: { en: 'starter theme' },
-          },
-          comboItems: [
-            { assetRefId: skinRef, quantity: 1 },
-            { assetRefId: rimRef, quantity: 1 },
-          ],
-        },
+        { assetRefId: { assetType: AssetType.RIM, assetId: 0, assetName: { en: 'x' } } },
       ]);
-      assetData.fetchFullDocsByMongoIds.mockResolvedValue(
-        new Map([
-          [
-            skinRef,
-            {
-              assetType: AssetType.CAR_SKIN,
-              assetId: 9,
-              metaData: { parentAssetId: 5 },
-            },
-          ],
-          [rimRef, { assetType: AssetType.RIM, assetId: 3 }],
-        ]),
-      );
 
       const created = await service.create(USER_ID);
 
+      expect(gameData.getAllDefaultAsset).not.toHaveBeenCalled();
       expect(repo.create).toHaveBeenCalledWith(
         expect.objectContaining({
           userId: USER_ID,
-          ownCars: [expect.objectContaining({ assetId: 5, isNew: false })],
+          ownCars: [expect.objectContaining({ assetId: 0, isNew: false })],
+          ownRims: [expect.objectContaining({ assetId: 5011, source: 'kit' })],
+          ownUnderglows: [expect.objectContaining({ assetId: 5012, source: 'kit' })],
         }),
       );
-      expect(carConfigService.create).toHaveBeenCalledWith({
-        userId: USER_ID,
-        carAssetId: 5,
-        skinAssetId: 9,
-        eqpDecals: [],
-        eqpRims: 3,
-        eqpExhaustFx: null,
-        eqpUnderglow: null,
-        eqpPlateNumber: null,
-        eqpDriftTail: null,
-        eqpEngineSound: null,
-        eqpHornSound: null,
-        eqpPlateDecoration: null,
-        defaultConfig: {
+      // Kit path keeps the kit underglow (plain create() would null it).
+      expect(carConfigService.create).not.toHaveBeenCalled();
+      expect(carConfigService.createKitConfigInSession).toHaveBeenCalledWith(
+        USER_ID,
+        0,
+        0,
+        {
           eqpDecals: [],
-          eqpRims: 3,
+          eqpRims: 5011,
           eqpExhaustFx: null,
-          eqpUnderglow: null,
+          eqpUnderglow: 5012,
           eqpPlateNumber: null,
           eqpDriftTail: null,
           eqpEngineSound: null,
           eqpHornSound: null,
           eqpPlateDecoration: null,
         },
-      });
+        null,
+      );
+      expect(carConfigService.refreshUserCache).toHaveBeenCalledWith(USER_ID);
       expect(queueService.addJob).toHaveBeenCalled();
       expect(created._id).toBe(INVENTORY_ID);
     });
 
-    it('seeds legendary combo themes with car defaultDecalGeometry', async () => {
-      repo.findByUserId.mockRejectedValue(new NotFoundException());
-      const skinRef = 'aaaaaaaaaaaaaaaaaaaaaaaa';
-      const rimRef = 'bbbbbbbbbbbbbbbbbbbbbbbb';
-      const decalRefs = [
-        'cccccccccccccccccccccccc',
-        'dddddddddddddddddddddddd',
-        'eeeeeeeeeeeeeeeeeeeeeeee',
-        'ffffffffffffffffffffffff',
-        '111111111111111111111111',
-      ];
-      const defaultDecalGeometry = [
-        { location: DecalLocation.FRONT, radius: 0.5, angle: 15 },
-        { location: DecalLocation.REAR, radius: 0.5, angle: 0 },
-        { location: DecalLocation.LEFT, radius: 0.5, angle: 0 },
-        { location: DecalLocation.RIGHT, radius: 0.5, angle: 0 },
-        { location: DecalLocation.TOP, radius: 0.5, angle: 0 },
-      ];
-      const expectedEqpDecals = [
-        { decalAssetId: 0, location: DecalLocation.FRONT, radius: 0.5, angle: 15 },
-        { decalAssetId: 1, location: DecalLocation.REAR, radius: 0.5, angle: 0 },
-        { decalAssetId: 2, location: DecalLocation.LEFT, radius: 0.5, angle: 0 },
-        { decalAssetId: 3, location: DecalLocation.RIGHT, radius: 0.5, angle: 0 },
-        { decalAssetId: 4, location: DecalLocation.TOP, radius: 0.5, angle: 0 },
-      ];
-
-      gameData.getAllDefaultAsset.mockResolvedValue([
-        {
-          assetRefId: {
-            assetType: AssetType.CAR_MODEL,
-            assetId: 5,
-            assetName: { en: 'x' },
-          },
-        },
-        {
-          assetRefId: {
-            assetType: AssetType.COMBO,
-            assetId: 50,
-            assetName: { en: 'legendary theme' },
-          },
-          comboItems: [
-            { assetRefId: skinRef, quantity: 1 },
-            { assetRefId: rimRef, quantity: 1 },
-            ...decalRefs.map((assetRefId) => ({ assetRefId, quantity: 1 })),
-          ],
-        },
-      ]);
-      assetData.fetchFullDocsByMongoIds.mockResolvedValue(
-        new Map([
-          [
-            skinRef,
-            {
-              assetType: AssetType.CAR_SKIN,
-              assetId: 9,
-              metaData: { parentAssetId: 5 },
-            },
-          ],
-          [rimRef, { assetType: AssetType.RIM, assetId: 3 }],
-          ...decalRefs.map((ref, index) => [
-            ref,
-            { assetType: AssetType.DECAL, assetId: index },
-          ]),
-        ]),
+    it('rejects when the user already has inventory', async () => {
+      await expect(service.create(USER_ID)).rejects.toThrow(
+        BadRequestException,
       );
-      carService.findAll.mockResolvedValue({
-        data: [{ assetId: 5, defaultDecalGeometry }],
-      });
-
-      await service.create(USER_ID);
-
-      expect(carConfigService.create).toHaveBeenCalledWith({
-        userId: USER_ID,
-        carAssetId: 5,
-        skinAssetId: 9,
-        eqpDecals: expectedEqpDecals,
-        eqpRims: 3,
-        eqpExhaustFx: null,
-        eqpUnderglow: null,
-        eqpPlateNumber: null,
-        eqpDriftTail: null,
-        eqpEngineSound: null,
-        eqpHornSound: null,
-        eqpPlateDecoration: null,
-        defaultConfig: {
-          eqpDecals: expectedEqpDecals,
-          eqpRims: 3,
-          eqpExhaustFx: null,
-          eqpUnderglow: null,
-          eqpPlateNumber: null,
-          eqpDriftTail: null,
-          eqpEngineSound: null,
-          eqpHornSound: null,
-          eqpPlateDecoration: null,
-        },
-      });
+      expect(repo.create).not.toHaveBeenCalled();
     });
+  });
 
-    it('seeds combo themes with underglow owned but eqpUnderglow left empty', async () => {
-      repo.findByUserId.mockRejectedValue(new NotFoundException());
+  describe('grantLiveOpsDefaultSet (QA grant all, BF9 §39)', () => {
+    it('adds every live-ops default item the account lacks with source qa, and the combo car rows', async () => {
       const skinRef = 'aaaaaaaaaaaaaaaaaaaaaaaa';
       const rimRef = 'bbbbbbbbbbbbbbbbbbbbbbbb';
       const underglowRef = 'cccccccccccccccccccccccc';
       gameData.getAllDefaultAsset.mockResolvedValue([
         {
-          assetRefId: {
-            assetType: AssetType.CAR_MODEL,
-            assetId: 5,
-            assetName: { en: 'x' },
-          },
+          assetRefId: { assetType: AssetType.CAR_MODEL, assetId: 5, assetName: { en: 'x' } },
         },
         {
           assetRefId: {
@@ -1513,46 +1457,36 @@ describe('PlayerInventoryService', () => {
         new Map([
           [
             skinRef,
-            {
-              assetType: AssetType.CAR_SKIN,
-              assetId: 9,
-              metaData: { parentAssetId: 5 },
-            },
+            { assetType: AssetType.CAR_SKIN, assetId: 9, metaData: { parentAssetId: 5 } },
           ],
           [rimRef, { assetType: AssetType.RIM, assetId: 3 }],
-          [
-            underglowRef,
-            { assetType: AssetType.NEON_UNDERGLOW, assetId: 1401 },
-          ],
+          [underglowRef, { assetType: AssetType.NEON_UNDERGLOW, assetId: 1401 }],
         ]),
       );
-
-      await service.create(USER_ID);
-
-      expect(repo.create).toHaveBeenCalledWith(
-        expect.objectContaining({
-          ownUnderglows: [expect.objectContaining({ assetId: 1401, isNew: false })],
-        }),
+      // The rim is already owned (bought): left alone.
+      repo.pushOwnedIfAbsent.mockImplementation(
+        async (_u: string, field: string) => field !== 'ownRims',
       );
-      expect(carConfigService.create).toHaveBeenCalledWith(
-        expect.objectContaining({
-          carAssetId: 5,
-          skinAssetId: 9,
-          eqpRims: 3,
-          eqpUnderglow: null,
-          defaultConfig: expect.objectContaining({
-            eqpRims: 3,
-            eqpUnderglow: null,
-          }),
-        }),
-      );
-    });
+      const at = new Date('2026-11-23T00:00:00Z');
 
-    it('rejects when the user already has inventory', async () => {
-      await expect(service.create(USER_ID)).rejects.toThrow(
-        BadRequestException,
+      const result = await service.grantLiveOpsDefaultSet(USER_ID, at);
+
+      expect(repo.pushOwnedIfAbsent).toHaveBeenCalledWith(
+        USER_ID,
+        'ownUnderglows',
+        { assetId: 1401, isNew: true, source: 'qa', acquiredAt: at },
+        null,
       );
-      expect(repo.create).not.toHaveBeenCalled();
+      expect(result.added).toEqual({ ownCars: 1, ownCarSkins: 1, ownUnderglows: 1 });
+      expect(carConfigService.createKitConfigInSession).toHaveBeenCalledWith(
+        USER_ID,
+        5,
+        9,
+        expect.objectContaining({ eqpRims: 3, eqpUnderglow: null }),
+        null,
+      );
+      expect(result.cars).toBe(1);
+      expect(carConfigService.refreshUserCache).toHaveBeenCalledWith(USER_ID);
     });
   });
 

@@ -5,10 +5,13 @@ import {
 import { MongoEntity } from '@/types/common.type';
 import {
   CATALOG,
+  CATALOG_BY_CODE,
   DEFAULT_PLATE_ASSET_ID,
   STARTER_CATALOG_CODES,
   catalogItem,
+  type CatalogItem,
 } from '@/modules/catalog/catalog.data';
+import { kitItemsOf } from '@/modules/car-config/utils/kit-loadout.util';
 import { UpdatePlayerInventoryDto } from './dto/create-player-inventory.dto';
 import { FIELD_BY_TYPE } from './inventory.fields';
 import { PlayerAsset } from './schema/player-inventory.schema';
@@ -22,11 +25,23 @@ import { FALLBACK_PLATE_COUNTRY, PLATE_COUNTRY_FROM } from './plate-country';
  * default plate 4235 and the L1 level reward (granted through the level
  * reward ledger, PlayerInventoryService.create). Granted once at account
  * creation; existing accounts get it from migration 20261116130000-m15Catalog.
+ *
+ * BF9 §39 (Garage › Starter Loadout "Default set rule"; Ashish 2026-11-23):
+ * the starter list is the whole default set. Paid catalog items are never in
+ * it, and the live-ops default set (`gameData` source DEFAULT_SYSTEM) is not
+ * granted to normal accounts (QA "grant all" on dev / staging test accounts
+ * only). CAR-001 comes with its Common kit (CAR-001-K1 Rims, CAR-001-K2 Neon
+ * Underglow: kit-only items, source `kit`) pre-installed; every other car
+ * slot starts on stock (null).
  */
 export const OWNERSHIP_SOURCE = {
   STARTER: 'starter',
   DEFAULT: 'default',
   MIGRATION: 'migration',
+  /** Kit items of a themed car ('kit — theme name', Car Instance & Kit #7). */
+  KIT: 'kit',
+  /** QA "grant all" on a dev / staging test account (BF9 §39). */
+  QA: 'qa',
 } as const;
 
 /** Catalog starter items held in the typed inventory lists (not stickers). */
@@ -85,6 +100,68 @@ export function starterStickerGrants(at: Date) {
  * item master). Stickers live in `stickerCodes`.
  */
 export const STARTER_LOADOUT_CODES: readonly string[] = [...STARTER_ITEM_CODES];
+
+/** Starter themed cars (CAR-001 Stallion Standard). */
+export const STARTER_CARS: readonly CatalogItem[] = STARTER_ITEM_CODES.map(
+  (code) => catalogItem(code),
+).filter(
+  (item): item is CatalogItem =>
+    item?.type === AssetType.CAR_SKIN && item.assetId !== null,
+);
+
+/** Asset id of the model a starter car belongs to (MDL-001 for CAR-001). */
+export function starterCarModelId(car: CatalogItem): number | null {
+  const model = car.modelCode ? CATALOG_BY_CODE.get(car.modelCode) : undefined;
+  return model?.assetId ?? null;
+}
+
+/**
+ * Adds the kit items of every starter car the payload owns (CAR-001 Common
+ * kit: K1 Rims + K2 Neon Underglow), account-wide with source `kit` (Car
+ * Instance & Kit #5, #7). Returns the kit item codes added.
+ */
+export function applyStarterKit(payload: UpdatePlayerInventoryDto): string[] {
+  const doc = payload as unknown as InventoryPayload;
+  const added: string[] = [];
+  const skins = (doc.ownCarSkins as PlayerAsset[] | undefined) ?? [];
+  for (const car of STARTER_CARS) {
+    if (!skins.some((row) => row.assetId === car.assetId)) continue;
+    for (const kit of kitItemsOf(car)) {
+      const field = FIELD_BY_TYPE.get(kit.type!);
+      if (!field) continue;
+      const owned = (doc[field.own] as PlayerAsset[] | undefined) ?? [];
+      if (!owned.some((row) => row.assetId === kit.assetId)) {
+        owned.push({
+          assetId: kit.assetId!,
+          isNew: false,
+          source: OWNERSHIP_SOURCE.KIT,
+        });
+        owned.sort((a, b) => a.assetId - b.assetId);
+        added.push(kit.code);
+      }
+      doc[field.own] = owned;
+    }
+  }
+  return added;
+}
+
+/** `type:assetId` of every item a new account owns (the whole default set). */
+export function starterOwnedKeys(): Set<string> {
+  const keys = new Set<string>();
+  for (const code of STARTER_ITEM_CODES) {
+    const item = catalogItem(code);
+    if (item?.type && item.assetId !== null) {
+      keys.add(`${item.type}:${item.assetId}`);
+    }
+  }
+  for (const car of STARTER_CARS) {
+    const model = starterCarModelId(car);
+    if (model !== null) keys.add(`${AssetType.CAR_MODEL}:${model}`);
+    for (const kit of kitItemsOf(car)) keys.add(`${kit.type}:${kit.assetId}`);
+  }
+  keys.add(`${AssetType.NUMBER_PLATE_NUMBER}:${DEFAULT_PLATE_ASSET_ID}`);
+  return keys;
+}
 
 /**
  * The shared default plate 4235. It starts on UAE (the fallback) marked
