@@ -35,6 +35,7 @@ import {
   PlateTiersConfig,
 } from '@/modules/config/keys/plate-tiers.schema';
 import { plateTag } from './plate-tier';
+import { earnedCodes } from '../store/front/earned-editions';
 import { rarityOfDisplay } from '../plates/plate-pricing';
 import {
   isPreBf9Row,
@@ -1790,6 +1791,20 @@ export class PlayerInventoryService implements OnModuleInit {
   }
 
   /**
+   * BF10 (read side only): the live-ops Earned Edition roster (M21
+   * `earned_editions`) as item ids; none when config can't be read.
+   */
+  async earnedEditionCodes(): Promise<ReadonlySet<string>> {
+    try {
+      const config = this.moduleRef.get(RemoteConfigService, { strict: false });
+      return earnedCodes(await config.get('earned_editions'));
+    } catch (error) {
+      this.logger.warn(`earned_editions config unavailable: ${String(error)}`);
+      return new Set<string>();
+    }
+  }
+
+  /**
    * The `plate_tiers` config (Crown + Heritage lists for the plate tag,
    * Number Plate Economy #29); the GDD defaults when config can't be read.
    */
@@ -1810,10 +1825,11 @@ export class PlayerInventoryService implements OnModuleInit {
    * Plates carry their tag (`tier`), worked out by the server.
    */
   async findOwnedItems(userId: string): Promise<{ data: OwnedItemsRes }> {
-    const [doc, lang, plateTiers] = await Promise.all([
+    const [doc, lang, plateTiers, earned] = await Promise.all([
       this.findByUserIdMongoDoc(userId),
       this.gameSettingService.getUserLang(userId),
       this.plateTierConfig(),
+      this.earnedEditionCodes(),
     ]);
     const stickerCodes = doc.stickerCodes ?? [];
     const stickerRefs = stickerCodes
@@ -1845,8 +1861,9 @@ export class PlayerInventoryService implements OnModuleInit {
           asset.display ||
           this.catalogName(catalog, field.type, asset.assetId, lang);
         const isPlate = field.type === AssetType.NUMBER_PLATE_NUMBER;
+        const itemCode = found?.metaData?.itemCode ?? null;
         items.push({
-          itemCode: found?.metaData?.itemCode ?? null,
+          itemCode,
           assetType: field.type,
           assetId: asset.assetId,
           name,
@@ -1865,7 +1882,10 @@ export class PlayerInventoryService implements OnModuleInit {
           acquiredAt: asset.acquiredAt ?? null,
           isNew: Boolean(asset.isNew),
           equipped: Boolean(field.eqp) && isEquipped,
-          earnedEdition: Boolean(found?.metaData?.earnedEdition),
+          // The catalog flag or the live-ops roster (BF10; the Garage's Earned tag)
+          earnedEdition:
+            Boolean(found?.metaData?.earnedEdition) ||
+            (itemCode !== null && earned.has(itemCode)),
           ...this.photoPackFields(field.type, asset.assetId),
           ...(field.type === AssetType.NUMBER_PLATE_NUMBER
             ? {
