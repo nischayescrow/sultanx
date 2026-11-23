@@ -1,6 +1,14 @@
 /** ADM-18 Reports (M10): shapes of DriftGame's `/reports/admin` API. */
-export type ReportReason = "harassment" | "offensive_profile" | "cheating";
-/** `suspended`: closed by ADM-18b Suspend (M13); `name_removed`: closed by Remove Username (M21). */
+/** The Captain reasons (Friend System R27, SOC-10a). */
+export type CaptainReportReason = "harassment" | "offensive_profile" | "cheating";
+/** M21 round 2: the crew's own reasons (SOC-14c; Ashish 2026-11-23). */
+export type CrewReportReason = "offensive_crew_name" | "impersonation" | "spam_advertising";
+/** A case's reason: a Captain reason on a Captain case, a crew reason on a crew case. */
+export type ReportReason = CaptainReportReason | CrewReportReason;
+/**
+ * `suspended`: closed by ADM-18b Suspend (M13); `name_removed`: closed by Remove Username (M21) or, on a
+ * crew case, Remove Crew name (M21 round 2).
+ */
 export type ReportCaseStatus = "open" | "dismissed" | "suspended" | "name_removed";
 
 /** Case state labels (queue chip, Status filter, closed banner). */
@@ -13,10 +21,20 @@ export const CASE_STATUS_LABELS: Record<ReportCaseStatus, string> = {
 
 export type ReportPlayerRef = { player_id: string | null; username: string | null };
 
+/** M21 round 2: a case is about a Captain or, from SOC-14c Report crew (Crew System R18), a crew. */
+export type ReportTarget = "player" | "crew";
+
+/** The reported crew; `crew_id` is the Crew ID Captains see. All null once the crew is disbanded. */
+export type ReportCrewRef = { crew_id: string | null; name: string | null; tag: string | null };
+
 export type ReportCaseRow = {
   case_id: string;
   reason: ReportReason;
+  target: ReportTarget;
+  /** All null on a crew case. */
   reported: ReportPlayerRef;
+  /** Null on a Captain case. */
+  crew: ReportCrewRef | null;
   reports: number;
   surfaces: string[];
   oldest_at: string;
@@ -28,7 +46,9 @@ export type ReportCaseDetail = {
   case_id: string;
   reason: ReportReason;
   status: ReportCaseStatus;
+  target: ReportTarget;
   reported: ReportPlayerRef;
+  crew: ReportCrewRef | null;
   reports: { reporter: ReportPlayerRef; surface: string; created_at: string }[];
   oldest_at: string;
   latest_at: string;
@@ -36,12 +56,21 @@ export type ReportCaseDetail = {
   note: string | null;
 };
 
-/** The three fixed reasons (Friend System R27), as the game app shows them. */
+/** The reasons as the game app shows them: Captain (Friend System R27), then crew (M21 round 2). */
 export const REASON_LABELS: Record<ReportReason, string> = {
   harassment: "Harassment",
   offensive_profile: "Offensive Username or profile",
   cheating: "Cheating",
+  offensive_crew_name: "Offensive Crew name",
+  impersonation: "Impersonation",
+  spam_advertising: "Spam / advertising",
 };
+
+/** The crew reasons, in SOC-14c order (Offensive Crew name is the default). */
+export const CREW_REASONS: readonly CrewReportReason[] = ["offensive_crew_name", "impersonation", "spam_advertising"];
+
+export const isCrewReason = (r: ReportReason): r is CrewReportReason =>
+  (CREW_REASONS as readonly string[]).includes(r);
 
 /** Where the report was sent from (Friend System R26). */
 export const SURFACE_LABELS: Record<string, string> = {
