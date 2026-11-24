@@ -8,7 +8,11 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
+import { ModuleRef } from '@nestjs/core';
+import { RemoteConfigService } from '../config/config.service';
+import { garageBlankArtView, starterArt } from '../config/keys/starter.schema';
 import { PlayerInventoryService } from './player-inventory.service';
 import { VipStatusService } from './vip-status.service';
 import { CarConfigService } from '../car-config/car-config.service';
@@ -198,7 +202,20 @@ export class GarageEquipService {
     @Inject(forwardRef(() => CarService))
     private readonly cars: CarService,
     private readonly vip: VipStatusService,
+    @Optional() private readonly moduleRef?: ModuleRef,
   ) {}
+
+  /** BF11: the `starter` placeholder art (defaults when config can't be read). */
+  private starterConfig() {
+    let config: RemoteConfigService | null = null;
+    try {
+      config =
+        this.moduleRef?.get(RemoteConfigService, { strict: false }) ?? null;
+    } catch {
+      config = null;
+    }
+    return starterArt(config);
+  }
 
   // ------------------------------------------------------------------ read
 
@@ -695,9 +712,10 @@ export class GarageEquipService {
       });
     }
 
-    const stickers = await this.inventory.findStickerLoadout(
-      String(doc.userId),
-    );
+    const [stickers, starter] = await Promise.all([
+      this.inventory.findStickerLoadout(String(doc.userId)),
+      this.starterConfig(),
+    ]);
 
     return {
       selectedCar: {
@@ -711,6 +729,7 @@ export class GarageEquipService {
         nameFrame: doc.eqpNameFrame ?? null,
         title: doc.eqpTitle ?? null,
       },
+      blankArt: garageBlankArtView(starter),
       cars,
       stickers: stickers.data,
       vipActive,

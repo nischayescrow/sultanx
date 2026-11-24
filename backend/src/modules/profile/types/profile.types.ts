@@ -1,4 +1,5 @@
 import type { FriendRelation } from '../../friend-req/types/friends.types';
+import type { BlankArtView } from '../../config/keys/starter.schema';
 
 /** Modes with Statistics (Stats & History rule #1). */
 export type ProfileStatsMode = 'duel' | 'elimination';
@@ -27,6 +28,11 @@ export type ProfileView = {
   photo_id: number;
   photo_frame_id: number;
   name_frame_id: number;
+  /**
+   * BF11: the default blank image (admin config `starter`) a -1 photo / photo
+   * frame shows: art keys, not items (Garage System › Starter Loadout).
+   */
+  blank_art: BlankArtView;
   title: { id: number; name: string } | null;
   crew: { id: string; tag: string; name: string } | null;
   level: {

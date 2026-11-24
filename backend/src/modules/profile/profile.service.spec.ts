@@ -381,6 +381,33 @@ describe('ProfileService (M09 read model)', () => {
     expect([data.photo_id, data.photo_frame_id, data.name_frame_id]).toEqual([0, 0, 0]);
   });
 
+  describe('BF11: the blank photo / frame placeholder (admin config `starter`)', () => {
+    const cfg = config as unknown as { get?: jest.Mock };
+    afterEach(() => delete cfg.get);
+
+    it('no photo / frame: ids stay -1 and the read carries the default placeholder art keys', async () => {
+      inventory.findByUserIdMongoDoc.mockResolvedValue({ eqpNameFrame: 10, eqpTitle: 46 });
+      cfg.get = jest.fn().mockRejectedValue(new Error('config down'));
+      const { data } = await service.getProfile(SELF, '3170582941');
+      expect([data.photo_id, data.photo_frame_id]).toEqual([-1, -1]);
+      expect(data.blank_art).toEqual({ photo: 'grey_photo', photo_frame: 'plain_frame' });
+    });
+
+    it('an admin change is what the read sends', async () => {
+      cfg.get = jest.fn().mockResolvedValue({ blank_photo: 'grey_photo_v2', blank_frame: 'plain_frame_v2' });
+      const { data } = await service.getProfile(SELF, '4829105736');
+      expect(cfg.get).toHaveBeenCalledWith('starter');
+      expect(data.blank_art).toEqual({ photo: 'grey_photo_v2', photo_frame: 'plain_frame_v2' });
+    });
+
+    it('owned photo 0 / frame 0 stay real items next to the placeholder', async () => {
+      inventory.findByUserIdMongoDoc.mockResolvedValue({ eqpAvatar: 0, eqpAvatarFrame: 0, eqpNameFrame: 10 });
+      const { data } = await service.getProfile(SELF, '3170582941');
+      expect([data.photo_id, data.photo_frame_id]).toEqual([0, 0]);
+      expect(data.blank_art.photo).toBe('grey_photo');
+    });
+  });
+
   it('stats read matchmaking rows only and filter the season window', async () => {
     const inS1 = {
       position: 1,
