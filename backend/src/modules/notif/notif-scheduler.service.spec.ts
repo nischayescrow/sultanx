@@ -140,3 +140,92 @@ describe('NT-031 Treasury Statement (B7)', () => {
     expect(inbox.write).not.toHaveBeenCalled();
   });
 });
+
+describe('M22 NT-012 wishlist check (Maulik s49: 19:30 local, restock at once)', () => {
+  const A = '64b0000000000000000000a1'; // Asia/Riyadh (UTC+3)
+  const B = '64b0000000000000000000b2'; // Europe/London (UTC+0 in November)
+  function setup(redrop: string | null = null) {
+    const claimed = new Set<string>();
+    const marks = {
+      claim: jest.fn((k: string) => {
+        if (claimed.has(k)) return Promise.resolve(false);
+        claimed.add(k);
+        return Promise.resolve(true);
+      }),
+    };
+    const profiles = {
+      zonesOf: jest.fn().mockResolvedValue(['Asia/Riyadh', 'Europe/London']),
+      findByUsers: jest.fn().mockResolvedValue([
+        { userId: A, tzName: 'Asia/Riyadh' },
+        { userId: B, tzName: 'Europe/London' },
+      ]),
+    };
+    let now = new Date(0);
+    const clock = { now: () => now };
+    const service = new NotifSchedulerService(
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      marks as never,
+      {} as never,
+      profiles as never,
+      {} as never,
+      {} as never,
+      clock as never,
+      {} as never,
+    );
+    const w = {
+      page: jest.fn((after: string | null) =>
+        Promise.resolve(after ? [] : [A, B]),
+      ),
+      check: jest.fn().mockResolvedValue(1),
+      restockId: jest.fn().mockResolvedValue(redrop),
+    };
+    service.setWishlistCheck(w);
+    return { service, w, at: (iso: string) => (now = new Date(iso)) };
+  }
+
+  it("each Captain's own 19:30: Riyadh first, London three hours later, once a day", async () => {
+    const { service, w, at } = setup();
+    at('2026-11-24T16:20:00Z'); // 19:20 Riyadh
+    await service.wishlist();
+    expect(w.check).not.toHaveBeenCalled();
+    at('2026-11-24T16:35:00Z'); // 19:35 Riyadh, 16:35 London
+    await service.wishlist();
+    expect(w.check.mock.calls).toEqual([[[A], 'daily']]);
+    at('2026-11-24T16:50:00Z');
+    await service.wishlist();
+    expect(w.check).toHaveBeenCalledTimes(1);
+    at('2026-11-24T19:35:00Z'); // 19:35 London
+    await service.wishlist();
+    expect(w.check.mock.calls[1]).toEqual([[B], 'daily']);
+    at('2026-11-25T16:35:00Z'); // next local day, Riyadh again
+    await service.wishlist();
+    expect(w.check.mock.calls[2]).toEqual([[A], 'daily']);
+  });
+
+  it('after the window (quiet hours from 23:00) a missed day is skipped', async () => {
+    const { service, w, at } = setup();
+    at('2026-11-24T20:10:00Z'); // 23:10 Riyadh, 20:10 London
+    await service.wishlist();
+    expect(w.check.mock.calls).toEqual([[[B], 'daily']]);
+  });
+
+  it('a Re-Drop: restock check at once for every wisher, once per Re-Drop', async () => {
+    const { service, w, at } = setup('RD-02');
+    at('2026-11-24T02:00:00Z'); // 05:00 Riyadh: the send policy defers it past quiet hours
+    await service.wishlist();
+    expect(w.check.mock.calls).toEqual([[[A, B], 'restock']]);
+    await service.wishlist();
+    expect(w.check).toHaveBeenCalledTimes(1);
+  });
+
+  it('no check registered → nothing', async () => {
+    const { service, w, at } = setup('RD-02');
+    service.setWishlistCheck(null);
+    at('2026-11-24T16:35:00Z');
+    await service.wishlist();
+    expect(w.restockId).not.toHaveBeenCalled();
+  });
+});

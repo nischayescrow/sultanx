@@ -35,7 +35,6 @@ import {
   WishlistNoticeSchema,
 } from './schemas/wishlist-notice.schema';
 import { WishlistNoticeService } from './front/wishlist-notice.service';
-import { WishlistNoticeJob } from './front/wishlist-notice.job';
 import { ClockModule } from '../clock/clock.module';
 
 /**
@@ -82,7 +81,6 @@ import { ClockModule } from '../clock/clock.module';
     StoreRentService,
     StoreTestDriveService,
     WishlistNoticeService,
-    WishlistNoticeJob,
   ],
   // StoreGrantService: M24 Event Sets grant their items inside spend()'s apply (one transaction; Kanak §34)
   exports: [

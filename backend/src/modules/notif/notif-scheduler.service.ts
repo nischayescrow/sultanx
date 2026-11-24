@@ -51,19 +51,37 @@ const LATEST_ZONE = 'Etc/GMT+12';
 const SERVER_ZONE = 'Asia/Riyadh';
 
 /**
+ * M22 NT-012 wishlist check, registered by the Store (no Store import here).
+ * `page` lists Captains with a wishlist in id order; `check` runs the
+ * check for them ('daily' = every trigger, 'restock' = back in stock only);
+ * `restockId` is the live Re-Drop id, if any.
+ */
+export interface WishlistCheck {
+  page(after: string | null, limit: number): Promise<string[]>;
+  check(userIds: string[], mode: 'daily' | 'restock'): Promise<number>;
+  restockId(): Promise<string | null>;
+}
+
+/** NT-012 affordability check: 19:30 local, until quiet hours start (23:00). */
+export const WISH_CHECK_SLOT = '19:30';
+const WISH_CHECK_WINDOW = 3.5 * HOUR;
+
+/**
  * The 15-minute scheduler (Architecture "Scheduler"): local-time buckets by
  * device zone, idempotent per date key (run markers + the send_log claim
  * key), so a missed tick is picked up by the next one. Runs:
  * admin campaigns; NT-008 season ending (T-7d / T-24h, 12:00 local);
  * NT-018 auction closes in 1 hour; NT-031 Treasury Statement; NT-033 Monday
  * payday (first 10:00–21:00 window after the Riyadh reset); NT-034 season
- * results (Inbox, season day 1); the daily stale-token sweep.
+ * results (Inbox, season day 1); NT-012 wishlist (19:30 local, restock at
+ * once); the daily stale-token sweep.
  * `NOTIF_SCHEDULER=off` disables the tick (tests drive `tick()` directly).
  */
 @Injectable()
 export class NotifSchedulerService implements OnModuleInit {
   private readonly logger = new Logger(NotifSchedulerService.name);
   private running = false;
+  private wishlistCheck: WishlistCheck | null = null;
 
   constructor(
     private readonly queue: NotifQueueService,
@@ -101,6 +119,7 @@ export class NotifSchedulerService implements OnModuleInit {
       await this.safe('NT-031', () => this.treasury());
       await this.safe('NT-033', () => this.payday());
       await this.safe('NT-034', () => this.seasonResults());
+      await this.safe('NT-012', () => this.wishlist());
       await this.safe('tokens', () => this.tokenSweep());
     } finally {
       this.running = false;
@@ -436,6 +455,43 @@ export class NotifSchedulerService implements OnModuleInit {
     );
   }
 
+  // ── NT-012: wishlist (Notifications: "On restock event; affordability check daily 19:30 local") ──
+
+  /** The Store registers its check here (M22). */
+  setWishlistCheck(check: WishlistCheck | null): void {
+    this.wishlistCheck = check;
+  }
+
+  async wishlist(): Promise<void> {
+    const w = this.wishlistCheck;
+    if (!w) return;
+    const now = this.clock.now();
+    // Restock: at once, once per Re-Drop; quiet hours / Ramadan defer it in
+    // the send policy like every other push.
+    const redrop = await w.restockId();
+    if (redrop && (await this.marks.claim(`nt012:restock:${redrop}`, now))) {
+      let after: string | null = null;
+      for (;;) {
+        const page = await w.page(after, PAGE);
+        if (page.length === 0) break;
+        after = page[page.length - 1];
+        await w.check(page, 'restock');
+        if (page.length < PAGE) break;
+      }
+    }
+    // Affordability (and the sale / restock catch-up): each zone's own 19:30.
+    await this.localBuckets(
+      (zone) => `nt012:${localClock(now, zone).date}`,
+      NOTIF_FALLBACK_TZ,
+      (zone) => localInstant(localClock(now, zone).date, WISH_CHECK_SLOT, zone),
+      WISH_CHECK_WINDOW,
+      (after, limit) => w.page(after, limit),
+      async (userIds) => {
+        await w.check(userIds, 'daily');
+      },
+    );
+  }
+
   // ── NT-034: season results (Inbox only, season day 1) ──
 
   async seasonResults(): Promise<void> {
@@ -546,10 +602,10 @@ export class NotifSchedulerService implements OnModuleInit {
   /**
    * Local-time buckets: for each zone whose target matured within `window`,
    * claims `${key}:${zone}` once and hands the zone's Captains (paged from
-   * `pageOf`) to `run`.
+   * `pageOf`) to `run`. `key` may depend on the zone (a per-local-date key).
    */
   private async localBuckets(
-    key: string,
+    key: string | ((zone: string) => string),
     fallback: string,
     targetOf: (zone: string) => Date,
     window: number,
@@ -564,7 +620,8 @@ export class NotifSchedulerService implements OnModuleInit {
     for (const zone of zones) {
       const t = targetOf(zone);
       if (now < t || now.getTime() - t.getTime() > window) continue;
-      if (await this.marks.claim(`${key}:${zone}`, now)) due.add(zone);
+      const k = typeof key === 'function' ? key(zone) : key;
+      if (await this.marks.claim(`${k}:${zone}`, now)) due.add(zone);
     }
     if (due.size === 0) return;
     let after: string | null = null;

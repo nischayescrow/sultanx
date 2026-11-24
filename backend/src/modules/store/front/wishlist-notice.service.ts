@@ -1,14 +1,24 @@
-import { Inject, Injectable, Logger, forwardRef } from '@nestjs/common';
+import {
+  Inject,
+  Injectable,
+  Logger,
+  OnModuleInit,
+  forwardRef,
+} from '@nestjs/common';
 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
 import { Connection, Model, Types } from 'mongoose';
 import { ClockService } from '@/modules/clock/clock.service';
 import { NotifTriggerService } from '@/modules/notif/notif-trigger.service';
 import {
+  NotifSchedulerService,
+  type WishlistCheck,
+} from '@/modules/notif/notif-scheduler.service';
+import {
   WishlistNotice,
   WishlistNoticeDocument,
 } from '../schemas/wishlist-notice.schema';
 import { WeeklyIncomeService } from '../../wallet/weekly-income.service';
-import { StoreContextService } from './store-context.service';
+import { StoreContextService, type StoreContext } from './store-context.service';
 import { StoreFrontService } from './store-front.service';
 import type { Deal } from './discount';
 import { saleBlock, storeItem } from './store-items';
@@ -21,6 +31,7 @@ import {
   wishPushCopy,
   type WishDeal,
   type WishItemState,
+  type WishNoticeKind,
 } from './wishlist-notice';
 
 /** What the daily check knows about one item today. */
@@ -31,7 +42,6 @@ export interface WishStoreState {
   deal?: WishDeal | null;
 }
 
-const PAGE = 200;
 
 export interface WishNoticeView {
   kind: string;
@@ -55,14 +65,15 @@ export interface WishNoticeView {
 }
 
 /**
- * M22 NT-012 sender + the ECO-05e/f/g in-app card. The daily check runs once
- * per Riyadh day from 19:30 (Notifications NT-012 "affordability check daily
- * 19:30 local"; the send service still applies each Captain's quiet hours and
- * caps). The push goes through `NotifTriggerService.push` (dedupe on
+ * M22 NT-012 sender + the ECO-05e/f/g in-app card. Timing is M07's: the
+ * notif scheduler runs this check at each Captain's own 19:30 local
+ * (Notifications "affordability check daily 19:30 local", Maulik s49) and at
+ * once on a Re-Drop (restock); the send service applies quiet hours, Ramadan
+ * mode and caps. The push goes through `NotifTriggerService.push` (dedupe on
  * user + NT + trigger_ref).
  */
 @Injectable()
-export class WishlistNoticeService {
+export class WishlistNoticeService implements OnModuleInit, WishlistCheck {
   private readonly logger = new Logger(WishlistNoticeService.name);
 
   constructor(
@@ -76,48 +87,62 @@ export class WishlistNoticeService {
     private readonly income: WeeklyIncomeService,
     @Inject(forwardRef(() => NotifTriggerService))
     private readonly notif: NotifTriggerService,
+    @Inject(forwardRef(() => NotifSchedulerService))
+    private readonly scheduler: NotifSchedulerService,
   ) {}
 
-  /** The whole daily pass; returns the pushes queued. */
-  async run(): Promise<number> {
+  onModuleInit(): void {
+    this.scheduler.setWishlistCheck(this);
+  }
+
+  /** Captains with a wishlist, in userId order (the scheduler pages them). */
+  async page(after: string | null, limit: number): Promise<string[]> {
+    const rows: { userId: Types.ObjectId }[] = (await this.db
+      .collection('store_players')
+      .find(
+        {
+          'wishlist.0': { $exists: true },
+          ...(after ? { userId: { $gt: new Types.ObjectId(after) } } : {}),
+        },
+        { projection: { _id: 0, userId: 1 } },
+      )
+      .sort({ userId: 1 })
+      .limit(limit)
+      .toArray()) as never;
+    return rows.map((r) => String(r.userId));
+  }
+
+  /** The live Re-Drop id (restock trigger), if any. */
+  async restockId(): Promise<string | null> {
+    return (await this.store.context()).redrop?.redrop.id ?? null;
+  }
+
+  /** The check for these Captains; returns the pushes queued. */
+  async check(userIds: string[], mode: 'daily' | 'restock'): Promise<number> {
     const ctx = await this.store.context();
-    const resting = new Set(ctx.resting.keys());
-    const redropId = ctx.redrop?.redrop.id ?? null;
+    const stateOf = this.stateFor(ctx);
+    const only = mode === 'restock' ? 'stock' : undefined;
     let sent = 0;
-    let after: Types.ObjectId | null = null;
-    for (;;) {
-      const rows: { _id: Types.ObjectId; userId: Types.ObjectId }[] =
-        await this.db
-          .collection('store_players')
-          .find(
-            {
-              'wishlist.0': { $exists: true },
-              ...(after ? { _id: { $gt: after } } : {}),
-            },
-            { projection: { userId: 1 } },
-          )
-          .sort({ _id: 1 })
-          .limit(PAGE)
-          .toArray() as never;
-      if (rows.length === 0) break;
-      after = rows[rows.length - 1]._id;
-      for (const r of rows) {
-        try {
-          if (await this.checkOne(String(r.userId), ctx.now, (code) => ({
-            sellable:
-              saleBlock(code, ctx.rel, ctx.now, resting, ctx.redropCodes) ===
-              null,
-            redropId: redropId && ctx.redropCodes.has(code) ? redropId : null,
-            deal: dealOf(ctx.deals.get(code)),
-          })))
-            sent++;
-        } catch (err) {
-          this.logger.warn(`NT-012 check failed for one Captain: ${String(err)}`);
-        }
+    for (const userId of userIds) {
+      try {
+        if (await this.checkOne(userId, ctx.now, stateOf, only)) sent++;
+      } catch (err) {
+        this.logger.warn(`NT-012 check failed for one Captain: ${String(err)}`);
       }
-      if (rows.length < PAGE) break;
     }
     return sent;
+  }
+
+  /** What the store says about each item today (sellable, Re-Drop, RG deal). */
+  stateFor(ctx: StoreContext): (code: string) => WishStoreState {
+    const resting = new Set(ctx.resting.keys());
+    const redropId = ctx.redrop?.redrop.id ?? null;
+    return (code) => ({
+      sellable:
+        saleBlock(code, ctx.rel, ctx.now, resting, ctx.redropCodes) === null,
+      redropId: redropId && ctx.redropCodes.has(code) ? redropId : null,
+      deal: dealOf(ctx.deals.get(code)),
+    });
   }
 
   /** One Captain: pick at most one notice, push it, store the card. */
@@ -125,6 +150,7 @@ export class WishlistNoticeService {
     userId: string,
     now: Date,
     stateOf: (code: string) => WishStoreState,
+    only?: WishNoticeKind,
   ): Promise<boolean> {
     const p = await this.front.wishState(userId);
     const uid = new Types.ObjectId(userId);
@@ -154,7 +180,9 @@ export class WishlistNoticeService {
         { userId: uid },
         { $pullAll: { sent: clear } },
       );
-    const pick = pickNotice(candidates);
+    const pick = pickNotice(
+      only ? candidates.filter((c) => c.kind === only) : candidates,
+    );
     const weekKey = this.clock.weekKey(now);
     if (!pick || !canSendThisWeek(doc?.weekKey ?? null, weekKey)) return false;
 

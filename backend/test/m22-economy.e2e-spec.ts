@@ -9,12 +9,18 @@
  *   ceil(RC to go ÷ economy.regular_rc_per_day); once the price is covered the
  *   daily check sends ONE NT-012 and the ECO-05e card comes back from
  *   GET /store/wishlist/notice until it is dismissed; a second check sends
- *   nothing.
+ *   nothing. On sale (Ashish Q6): an RG discount → the ECO-05g card.
+ * - NT-012 timing (Maulik §49): the scheduler runs the check at each
+ *   Captain's own 19:30 local (Riyadh / London), max one wishlist push a
+ *   week, and a push in quiet hours is deferred to 09:00 local. Fake days in
+ *   November 2025; the scheduler only sees this suite's Captains.
  *
  * The fake week is March 2025 (no live rows that old). NT-033 is captured at
  * `NotifSendService.sendMany` (nothing is checked or sent for anyone);
  * NT-012 at `NotifSendService.enqueue` (the trigger's catalog check runs for
- * real; nothing is queued). Every row this suite adds is deleted.
+ * real; nothing is queued; the quiet-hours case runs the real send policy
+ * once and its deferred re-queue is captured too). Every row this suite adds
+ * is deleted, plus its `nt012:2025-11-*` scheduler marks.
  *
  * Run: npm run test:e2e -- --runInBand --testPathPatterns=m22-economy
  */
@@ -38,6 +44,8 @@ import {
   type SendRequest,
 } from '../src/modules/notif/notif-send.service';
 import { NotifSchedulerService } from '../src/modules/notif/notif-scheduler.service';
+import { NotifProfileRepository } from '../src/modules/notif/repositories/notif-profile.repository';
+import { SendOutcome } from '../src/modules/notif/types/notif.types';
 import { StoreContextService } from '../src/modules/store/front/store-context.service';
 import { WishlistNoticeService } from '../src/modules/store/front/wishlist-notice.service';
 import {
@@ -60,6 +68,7 @@ describe('M22 Economy UX · payday + wishlist notice (e2e)', () => {
   let clock: ClockService;
   let batched: SendRequest[];
   let enqueued: SendRequest[];
+  let realSendMany: NotifSendService['sendMany'];
   const users: GuestSession[] = [];
   const prevTx = process.env.MONGO_TRANSACTIONS;
 
@@ -103,6 +112,7 @@ describe('M22 Economy UX · payday + wishlist notice (e2e)', () => {
     wallet = h.app.get(WalletService);
     clock = h.app.get(ClockService);
     const send = h.app.get(NotifSendService);
+    realSendMany = send.sendMany.bind(send);
     batched = [];
     enqueued = [];
     jest.spyOn(send, 'sendMany').mockImplementation(async (reqs) => {
@@ -132,10 +142,14 @@ describe('M22 Economy UX · payday + wishlist notice (e2e)', () => {
           'store_players',
           'notif_send_log',
           'userAuthProviders',
+          'notif_profiles',
         ].map((c) => db.collection(c).deleteMany({ userId: { $in: ids } })),
         db
           .collection('notif_sched_marks')
           .deleteMany({ key: { $regex: `^nt033:${LAST_WEEK}:` } }),
+        db
+          .collection('notif_sched_marks')
+          .deleteMany({ key: { $regex: '^nt012:2025-11-' } }),
       ]);
     } finally {
       await closeHarness(h);
@@ -363,5 +377,88 @@ describe('M22 Economy UX · payday + wishlist notice (e2e)', () => {
       .delete(`/store/wishlist/${item!.code}`)
       .set(h.authHeader(s.accessToken));
     expect(del.status).toBe(200);
+  });
+
+  it("NT-012 at each Captain's own 19:30 (Riyadh, London); one wishlist push a week; quiet hours defer it", async () => {
+    const [item, item2] = STORE_ITEMS.filter(
+      (i) => i.priceRc !== null && i.priceRc > 400,
+    );
+    expect(item2).toBeDefined();
+    const need = item.priceRc! + item2.priceRc! + 100;
+    const profiles = h.app.get(NotifProfileRepository);
+    const riyadh = await captain('m22-riyadh');
+    const london = await captain('m22-london');
+    for (const [s, tz] of [
+      [riyadh, 'Asia/Riyadh'],
+      [london, 'Europe/London'],
+    ] as const) {
+      await profiles.patch(s.mongoId, { tzName: tz }, new Date());
+      expect((await call(s, 'put', `/store/wishlist/${item.code}`)).status).toBe(200);
+      await credit(s, need, WalletSource.ADMIN);
+    }
+
+    // The scheduler sees only these two Captains; both items count as on sale.
+    const ours = [riyadh.mongoId, london.mongoId].sort();
+    const notices = h.app.get(WishlistNoticeService);
+    jest
+      .spyOn(notices, 'page')
+      .mockImplementation(async (after) => (after ? [] : ours));
+    jest.spyOn(notices, 'restockId').mockResolvedValue(null);
+    jest.spyOn(notices, 'stateFor').mockReturnValue((code) => ({
+      sellable: code === item.code || code === item2.code,
+      redropId: null,
+      deal: null,
+    }));
+    const check = jest.spyOn(notices, 'check');
+    let t = new Date('2025-11-11T16:20:00.000Z'); // 19:20 Riyadh
+    jest.spyOn(clock, 'now').mockImplementation(() => t);
+    const scheduler = h.app.get(NotifSchedulerService);
+    const pushes = (s: GuestSession) =>
+      enqueued.filter((r) => r.userId === s.mongoId && r.nt === 'NT-012');
+
+    await scheduler.wishlist();
+    expect(check).not.toHaveBeenCalled();
+
+    t = new Date('2025-11-11T16:35:00.000Z'); // 19:35 Riyadh, 16:35 London
+    await scheduler.wishlist();
+    expect(pushes(riyadh)).toHaveLength(1);
+    expect(pushes(riyadh)[0].triggerRef).toBe(`wish:afford:${item.code}`);
+    expect(pushes(london)).toHaveLength(0);
+
+    t = new Date('2025-11-11T19:35:00.000Z'); // 19:35 London (GMT)
+    await scheduler.wishlist();
+    expect(pushes(london)).toHaveLength(1);
+    expect(pushes(riyadh)).toHaveLength(1);
+
+    // Next day: a second affordable wish, the check runs at 19:30 again,
+    // but the week already had its wishlist push.
+    expect((await call(riyadh, 'put', `/store/wishlist/${item2.code}`)).status).toBe(200);
+    t = new Date('2025-11-12T16:35:00.000Z');
+    check.mockClear();
+    await scheduler.wishlist();
+    expect(check).toHaveBeenCalledWith([riyadh.mongoId], 'daily');
+    expect(pushes(riyadh)).toHaveLength(1);
+
+    // Quiet hours (02:00 Riyadh): the real send policy defers it to 09:00 local.
+    t = new Date('2025-11-12T23:00:00.000Z');
+    const req = pushes(riyadh)[0];
+    const [res] = await realSendMany([req]);
+    expect(res.outcome).toBe(SendOutcome.DEFERRED);
+    const log = await h.connection
+      .collection('notif_send_log')
+      .findOne({ userId: uid(riyadh), nt: 'NT-012', outcome: SendOutcome.DEFERRED });
+    expect(log?.deferredUntil?.toISOString()).toBe('2025-11-13T06:00:00.000Z');
+    expect(pushes(riyadh)).toHaveLength(2); // the deferred re-queue (captured)
+
+    for (const [s, code] of [
+      [riyadh, item.code],
+      [riyadh, item2.code],
+      [london, item.code],
+    ] as const) {
+      const del = await request(h.server)
+        .delete(`/store/wishlist/${code}`)
+        .set(h.authHeader(s.accessToken));
+      expect(del.status).toBe(200);
+    }
   });
 });
