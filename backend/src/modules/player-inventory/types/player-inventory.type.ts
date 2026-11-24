@@ -198,6 +198,12 @@ export interface GarageLoadoutRes {
     nameFrame: number | null;
     title: number | null;
   };
+  /**
+   * BF11: the default blank image (admin config `starter`) an empty (null)
+   * photo / photo frame shows: art keys, never items or grid cards (Garage
+   * System › Starter Loadout).
+   */
+  blankArt: { photo: string; photoFrame: string };
   cars: GarageCarLoadoutRes[];
   stickers: { owned: string[]; equipped: (string | null)[] };
   vipActive: boolean;

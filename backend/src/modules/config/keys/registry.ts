@@ -93,6 +93,7 @@ import {
   liveEventPriceChange,
   liveEventsSchema,
 } from './live-events.schema';
+import { STARTER_DEFAULTS, starterSchema } from './starter.schema';
 
 export interface ConfigKeyDef<S extends z.ZodType = z.ZodType> {
   schema: S;
@@ -454,6 +455,14 @@ export const CONFIG_REGISTRY = {
     approval: (next, current) => liveEventPriceChange(next, current),
     description:
       'Live Events: one record per event from the 4 templates (cultural + 7-day login calendar, LXP Boost weekend, limited-time store offer / Event Set, event missions); max 1 cultural + 1 boost live at once; Event Sets paused at launch (Live Events; Discount Engine; M24)',
+  }),
+  starter: defineKey({
+    schema: starterSchema,
+    defaults: STARTER_DEFAULTS,
+    // Design sets the Starter Loadout art; no admin board yet (Ashish §38).
+    editors: [UserRole.DESIGN],
+    description:
+      'Starter Loadout placeholders: the default blank image (art key) an empty Photo / Photo Frame slot shows, grey photo + plain frame; not an item, never in inventory or the Garage grid (Garage System › Starter Loadout, Equip Slots; BF11)',
   }),
 } as const;
 

@@ -1,5 +1,8 @@
-import { forwardRef, Inject, Injectable } from '@nestjs/common';
+import { forwardRef, Inject, Injectable, Optional } from '@nestjs/common';
+import { ModuleRef } from '@nestjs/core';
 import { UserService } from '../user/user.service';
+import { RemoteConfigService } from '../config/config.service';
+import { blankArtView, starterArt } from '../config/keys/starter.schema';
 import { GameSettingService } from '../game-setting/game-setting.service';
 import { PlayerRankStateService } from '../player-rank-state/player-rank-state.service';
 import { defaultSubTierForRank } from '../player-rank-state/types/player-rank-state.type';
@@ -22,7 +25,20 @@ export class FriendCardService {
     private readonly crewMembers: CrewMemberService,
     @Inject(forwardRef(() => CrewService))
     private readonly crews: CrewService,
+    @Optional() private readonly moduleRef?: ModuleRef,
   ) {}
+
+  /** BF11: the `starter` placeholder art (defaults when config can't be read). */
+  private starterConfig() {
+    let config: RemoteConfigService | null = null;
+    try {
+      config =
+        this.moduleRef?.get(RemoteConfigService, { strict: false }) ?? null;
+    } catch {
+      config = null;
+    }
+    return starterArt(config);
+  }
 
   /**
    * Cards keyed by Mongo user id, in the viewer's language. Ids with no
@@ -40,12 +56,14 @@ export class FriendCardService {
     if (ids.length === 0) return out;
 
     const lang = await this.gameSettings.getUserLang(viewerId);
-    const [profiles, tags, subTiers, renamed] = await Promise.all([
+    const [profiles, tags, subTiers, renamed, starter] = await Promise.all([
       this.users.getProfilesByMongoUserId(ids, lang),
       this.crewTags(ids),
       this.subTiers(ids),
       this.users.recentRenames(ids, new Date()),
+      this.starterConfig(),
     ]);
+    const blankArt = blankArtView(starter);
 
     for (const id of ids) {
       const p = profiles.get(id);
@@ -60,6 +78,8 @@ export class FriendCardService {
           photo_id: p.photo_id ?? p.avatar_id ?? -1,
           photo_frame_id: p.photo_frame_id ?? p.equipped_avatarFrame ?? -1,
           name_frame_id: p.name_frame_id ?? p.equipped_nameFrame ?? -1,
+          // BF11: what a -1 photo / photo frame shows (not an item)
+          blank_art: { ...blankArt },
           level: p.level ?? 1,
           rank: {
             rank_id: p.rank_id,

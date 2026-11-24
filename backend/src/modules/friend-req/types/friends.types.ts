@@ -1,3 +1,5 @@
+import type { BlankArtView } from '../../config/keys/starter.schema';
+
 /**
  * M10 Friends suite read models (SOC-09, SET-13). Every list row uses the same
  * mini-profile: Friend System R3 / R13 / R18 (Username, avatar, rank badge,
@@ -7,9 +9,15 @@ export type FriendCard = {
   /** 10-digit Player ID. */
   player_id: string;
   username: string;
+  /** Equipped photo / photo frame / name frame asset ids; -1 = none (BF10; 0 is a real item). */
   photo_id: number;
   photo_frame_id: number;
   name_frame_id: number;
+  /**
+   * BF11: the default blank image (admin config `starter`) a -1 photo / photo
+   * frame shows: art keys, not items (Garage System › Starter Loadout).
+   */
+  blank_art: BlankArtView;
   level: number;
   rank: { rank_id: number; name: string; sub_tier: number };
   crew_tag: string | null;
