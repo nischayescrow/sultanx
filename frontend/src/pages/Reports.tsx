@@ -84,8 +84,8 @@ const queueOf = (params: URLSearchParams) => {
  * same page (`?case=<id>`); the queue's filters and page stay in the URL too,
  * so going back returns to the same view. Decisions: Dismiss, Suspend
  * (M13: the account is blocked, APP-12 at launch, one appeal) and Remove
- * Username (M21, Offensive Username/Profile only: a generated name and one
- * free Rename Card, Customer Support #9).
+ * Username (M21, Offensive Username/Profile only: a generated name, no free
+ * Rename Card, Customer Support #9).
  */
 const Reports = () => {
   const [params, setParams] = useSearchParams();
@@ -219,7 +219,7 @@ const OUTCOMES: { key: Outcome; title: string; sub: string; crewSub?: string; re
   {
     key: "rename",
     title: "Remove Username or Crew name",
-    sub: "For Offensive Username/Profile. The player gets one free Rename Card.",
+    sub: "For Offensive Username/Profile. The player gets a generated name.",
     crewSub:
       "For crew reports. The crew becomes \"Crew {crew ID}\"; the old name is blocked; the Leader can rename once for free.",
     ready: true,
@@ -466,8 +466,8 @@ const ReportCase = ({ caseId, onBack }: { caseId: string; onBack: () => void }) 
           </>
         ) : rename ? (
           <>
-            {playerName(kase.reported)} gets a generated name, a notice and one free Rename Card to choose a
-            new one. The old name is blocked for everyone. The case closes as name removed.
+            {playerName(kase.reported)} gets a generated name and a notice; a new name needs a Rename Card.
+            The old name is blocked for everyone. The case closes as name removed.
           </>
         ) : suspend ? (
           <>
