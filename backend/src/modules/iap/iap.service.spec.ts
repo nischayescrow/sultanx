@@ -64,6 +64,16 @@ function setup(opts: { linked?: boolean; rg?: number } = {}) {
       ),
     ),
     findUnacknowledged: jest.fn(() => Promise.resolve([])),
+    findRefundedSince: jest.fn((userId: string, since: Date) =>
+      Promise.resolve(
+        [...rows.values()].filter(
+          (r) =>
+            String(r.userId) === userId &&
+            r.status === IapPurchaseStatus.REFUNDED &&
+            r.refundedAt! >= since,
+        ),
+      ),
+    ),
   };
   const bal = { rc: 340, rg: opts.rg ?? 0 };
   const keys = new Set<string>();
@@ -82,13 +92,21 @@ function setup(opts: { linked?: boolean; rg?: number } = {}) {
         });
       },
     ),
-    debitInSession: jest.fn((p: { amount: number; idempotencyKey: string }) => {
+    // M18b: a refund takes the full RG; the balance may go below zero.
+    clawbackRg: jest.fn((p: { amount: number; idempotencyKey: string }) => {
       if (!keys.has(p.idempotencyKey)) {
         keys.add(p.idempotencyKey);
         bal.rg -= p.amount;
       }
-      return Promise.resolve({ transactionId: 'tx-void' });
+      return Promise.resolve({
+        transactionId: 'tx-void',
+        balanceAfter: bal.rg,
+      });
     }),
+    findTransactionByIdempotencyKey: jest.fn((k: string) =>
+      Promise.resolve(keys.has(k) ? { balanceAfter: bal.rg } : null),
+    ),
+    debitInSession: jest.fn(),
     applyDebit: jest.fn(),
     afterGrantCommit: jest.fn(() => Promise.resolve()),
     getBalances: jest.fn(() =>
@@ -117,6 +135,15 @@ function setup(opts: { linked?: boolean; rg?: number } = {}) {
     unlock: jest.fn(() => Promise.resolve(true)),
   };
   const config = { get: jest.fn(() => Promise.resolve(IAP_DEFAULTS)) };
+  const flags = new Map<string, { refunds90d: number; status: string }>();
+  const reviewFlags = {
+    flag: jest.fn((f: { userId: string; refunds90d: number }) => {
+      const before = flags.get(f.userId) ?? null;
+      flags.set(f.userId, { refunds90d: f.refunds90d, status: 'open' });
+      return Promise.resolve(before);
+    }),
+  };
+  const audit = { record: jest.fn(() => Promise.resolve()) };
   const svc = new IapService(
     {} as never,
     repo as never,
@@ -128,8 +155,23 @@ function setup(opts: { linked?: boolean; rg?: number } = {}) {
     inbox as never,
     analytics as never,
     redis as never,
+    reviewFlags as never,
+    audit as never,
   );
-  return { svc, repo, wallet, validator, inbox, analytics, redis, rows, bal };
+  return {
+    svc,
+    repo,
+    wallet,
+    validator,
+    inbox,
+    analytics,
+    redis,
+    rows,
+    bal,
+    flags,
+    reviewFlags,
+    audit,
+  };
 }
 
 const buy = (token = 'fake.rg_999.order0001', productId = 'rg_999') => ({
@@ -184,10 +226,21 @@ describe('M18 IapService', () => {
     expect(wallet.afterGrantCommit).toHaveBeenCalledWith(USER, [
       LedgerAsset.RG,
     ]);
+    // M18b: Ashish 2026-11-23 #3 receipt variables.
     expect(inbox.write).toHaveBeenCalledWith(
       expect.objectContaining({
         type: InboxMessageType.RECEIPT,
         template: 'rg_pack',
+        vars: {
+          pack_name: { en: 'Sack', ar: null },
+          rg_amount: '1,200',
+          bonus_rg: '0',
+          price: '$9.99',
+          store: 'Google Play',
+          order_id: 'FAKE.order0001',
+          date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/) as unknown,
+          balance_rg: '1,200',
+        },
       }),
     );
     expect(analytics.emit).toHaveBeenCalledWith(
@@ -291,13 +344,19 @@ describe('M18 IapService', () => {
     expect(rows.get(buy().purchaseToken)).toMatchObject({
       status: IapPurchaseStatus.REFUNDED,
       clawbackRg: 1200,
-      owedRg: 0,
     });
+    expect(rows.get(buy().purchaseToken)?.owedRg).toBeUndefined();
     expect(inbox.write).toHaveBeenCalledWith(
       expect.objectContaining({
         type: InboxMessageType.REFUND,
         template: 'rg_pack',
-        vars: { pack_name: { en: 'Sack', ar: null }, rg: 1200 },
+        vars: {
+          store: 'Google Play',
+          pack_name: { en: 'Sack', ar: null },
+          rg_amount: '1,200',
+          balance_rg: '0',
+          order_id: 'FAKE.order0001',
+        },
       }),
     );
     expect(await svc.voidTokens([buy().purchaseToken])).toBe(0);
@@ -311,15 +370,80 @@ describe('M18 IapService', () => {
     expect(bal.rg).toBe(0);
   });
 
-  it('refund after the RG was spent: takes what is left, never below zero', async () => {
-    const { svc, bal, rows } = setup();
+  it('M18b: refund after the RG was spent takes the full RG; the balance goes negative (Ashish 2026-11-23)', async () => {
+    const { svc, bal, rows, inbox, wallet } = setup();
     await svc.verifyGoogle(USER, buy());
-    bal.rg = 200; // 1,000 RG already spent
+    bal.rg = 200; // 1,000 RG already spent (the items stay)
     await svc.voidTokens([buy().purchaseToken]);
-    expect(bal.rg).toBe(0);
+    expect(bal.rg).toBe(-1000);
+    expect(wallet.clawbackRg).toHaveBeenCalledWith(
+      expect.objectContaining({
+        amount: 1200,
+        source: WalletSource.IAP,
+        referenceType: 'iap_refund',
+      }),
+      { id: 'session' },
+    );
     expect(rows.get(buy().purchaseToken)).toMatchObject({
-      clawbackRg: 200,
-      owedRg: 1000,
+      status: IapPurchaseStatus.REFUNDED,
+      clawbackRg: 1200,
     });
+    expect(inbox.write).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: InboxMessageType.REFUND,
+        template: 'rg_pack_negative',
+        vars: expect.objectContaining({
+          rg_amount: '1,200',
+          balance_rg: '-1,000',
+        }) as unknown,
+      }),
+    );
+    // The next pack fills the gap first: a normal credit on a negative balance.
+    const next = await svc.verifyGoogle(USER, buy('fake.rg_999.order0009'));
+    expect(next.data.balances.rg).toBe(200);
+    expect(bal).toEqual({ rc: 340, rg: 200 });
+  });
+
+  it('M18b: 2 refunds in 90 days flag the account for review (flag + audit row); 1 does not', async () => {
+    const { svc, audit, reviewFlags, flags } = setup();
+    await svc.verifyGoogle(USER, buy('fake.rg_099.order0101', 'rg_099'));
+    await svc.verifyGoogle(USER, buy('fake.rg_099.order0102', 'rg_099'));
+    await svc.verifyGoogle(USER, buy('fake.rg_099.order0103', 'rg_099'));
+    await svc.voidTokens(['fake.rg_099.order0101']);
+    expect(reviewFlags.flag).not.toHaveBeenCalled();
+    expect(audit.record).not.toHaveBeenCalled();
+
+    await svc.voidTokens(['fake.rg_099.order0102']);
+    expect(flags.get(USER)).toEqual({ refunds90d: 2, status: 'open' });
+    expect(audit.record).toHaveBeenCalledTimes(1);
+    expect(audit.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        target: `iap_review:${USER}`,
+        before: null,
+        after: expect.objectContaining({
+          status: 'open',
+          refunds_90d: 2,
+        }) as unknown,
+      }),
+    );
+
+    // A third refund: the count grows, another audit row.
+    await svc.voidTokens(['fake.rg_099.order0103']);
+    expect(flags.get(USER)?.refunds90d).toBe(3);
+    expect(audit.record).toHaveBeenCalledTimes(2);
+  });
+
+  it('M18b: refunds more than 90 days apart do not flag', async () => {
+    const { svc, rows, reviewFlags } = setup();
+    await svc.verifyGoogle(USER, buy('fake.rg_099.order0201', 'rg_099'));
+    await svc.verifyGoogle(USER, buy('fake.rg_099.order0202', 'rg_099'));
+    await svc.voidTokens(['fake.rg_099.order0201']);
+    const old = rows.get('fake.rg_099.order0201')!;
+    rows.set('fake.rg_099.order0201', {
+      ...old,
+      refundedAt: new Date(Date.now() - 91 * 24 * 60 * 60 * 1000),
+    });
+    await svc.voidTokens(['fake.rg_099.order0202']);
+    expect(reviewFlags.flag).not.toHaveBeenCalled();
   });
 });

@@ -143,13 +143,14 @@ Response:
 ## 3. Refunds (server only)
 
 A refunded or charged-back pack (Play RTDN push `POST /iap/google/rtdn`, plus a daily voided-purchases job) takes the RG
-back, as much as is left (balances never go negative), and writes an Inbox message of type `refund` (NT-018, kept for
-the life of the account). The client only refreshes balances / the Inbox as usual.
+back and writes an Inbox message of type `refund` (NT-018, kept for the life of the account). The client only refreshes
+balances / the Inbox as usual. **M18b:** the full RG is taken back, so the balance can go negative, and RG spends answer
+`RG_NEGATIVE` until the next pack fills it: see `m18b-rg-refunds-client-changes.md`.
 
 ## 4. Inbox
 
 - Grant → `receipt` / `rg_pack` (NT-030) "Royal Gold pack credited".
-- Refund → `refund` / `rg_pack` (NT-018) with vars `pack_name`, `rg` (draft copy: Ashish).
+- Refund → `refund` / `rg_pack` (NT-018). M18b: Ashish's copy and vars, receipt vars too (`m18b-rg-refunds-client-changes.md` §3).
 
 ## 5. Dev only
 

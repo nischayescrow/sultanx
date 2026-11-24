@@ -1,4 +1,5 @@
 import {
+  OrderPrice,
   ReceiptValidator,
   ReceiptValidatorError,
   ValidatedPurchase,
@@ -25,6 +26,8 @@ const TOKEN =
 export class FakeReceiptValidator implements ReceiptValidator {
   readonly name = 'fake' as const;
   private readonly voided = new Map<string, Date>();
+  /** orderId → productId of the fake orders validated here (`orderPrice`). */
+  private readonly orders = new Map<string, string>();
   readonly acknowledged = new Set<string>();
 
   constructor(private readonly allowed: () => boolean) {}
@@ -38,6 +41,7 @@ export class FakeReceiptValidator implements ReceiptValidator {
       if (!m || m[2] !== productId) {
         throw new ReceiptValidatorError('invalid_token', 'Unknown fake token');
       }
+      this.orders.set(`FAKE.${m[3]}`, productId);
       return {
         productId,
         orderId: `FAKE.${m[3]}`,
@@ -72,6 +76,16 @@ export class FakeReceiptValidator implements ReceiptValidator {
           kind: 'product' as const,
         })),
     );
+  }
+
+  /** USD from the product id (`rg_999` → $9.99), like the store would show it. */
+  orderPrice(orderId: string): Promise<OrderPrice | null> {
+    return this.run(() => {
+      const cents = /^rg_(\d+)$/.exec(this.orders.get(orderId) ?? '');
+      return cents
+        ? { currencyCode: 'USD', amount: Number(cents[1]) / 100 }
+        : null;
+    });
   }
 
   /** Marks a token refunded on the "store" (tests, local Play Mode). */

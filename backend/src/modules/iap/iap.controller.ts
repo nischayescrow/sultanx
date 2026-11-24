@@ -1,16 +1,21 @@
 import {
   Body,
   Controller,
+  DefaultValuePipe,
   Get,
   Headers,
   HttpCode,
   HttpStatus,
+  ParseIntPipe,
   Post,
+  Query,
   Req,
 } from '@nestjs/common';
 import type { FastifyRequest } from 'fastify';
 import { SkipThrottle } from '@nestjs/throttler';
 import { Public } from '@/common/decorators/public.decorator';
+import { AdminRead } from '@/common/decorators/admin-only.decorator';
+import { UserRole } from '../user/schemas/user.schema';
 import { IapVerifyDto } from './dto/iap.dto';
 import { IapService } from './iap.service';
 import { IapRtdnService } from './iap-rtdn.service';
@@ -38,6 +43,20 @@ export class IapController {
   @HttpCode(HttpStatus.OK)
   verifyGoogle(@Req() req: FastifyRequest, @Body() dto: IapVerifyDto) {
     return this.iap.verifyGoogle(req.user, dto);
+  }
+
+  /**
+   * M18b: Captains flagged for human review (2+ RG pack refunds in 90 days;
+   * Ashish 2026-11-23). Support + Admin, read only; no admin screen yet
+   * (not in the GDD).
+   */
+  @AdminRead(UserRole.SUPPORT)
+  @Get('admin/review-flags')
+  reviewFlags(
+    @Query('limit', new DefaultValuePipe(50), ParseIntPipe) limit: number,
+    @Query('page', new DefaultValuePipe(0), ParseIntPipe) page: number,
+  ) {
+    return this.iap.reviewFlagList(limit, page);
   }
 
   /**

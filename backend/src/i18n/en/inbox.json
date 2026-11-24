@@ -15,8 +15,12 @@
   },
   "refund": {
     "rg_pack": {
-      "title": "Royal Gold purchase refunded",
-      "body": "Your {pack_name} purchase was refunded by the store, so {rg} Royal Gold was taken back from your balance."
+      "title": "Purchase refunded",
+      "body": "{store} refunded your {pack_name}. {rg_amount} RG has been removed from your balance."
+    },
+    "rg_pack_negative": {
+      "title": "Purchase refunded",
+      "body": "{store} refunded your {pack_name}. {rg_amount} RG has been removed from your balance. Your balance is now {balance_rg} RG. Your next Royal Gold purchase covers this first."
     }
   },
   "subscription_renewal": {

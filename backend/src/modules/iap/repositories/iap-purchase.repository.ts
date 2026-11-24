@@ -92,6 +92,21 @@ export class IapPurchaseRepository {
     });
   }
 
+  /** M18b review flag: this Captain's refunded purchases since `since`. */
+  async findRefundedSince(
+    userId: string,
+    since: Date,
+  ): Promise<IapPurchaseRow[]> {
+    return this.model
+      .find({
+        userId: new Types.ObjectId(userId),
+        status: IapPurchaseStatus.REFUNDED,
+        refundedAt: { $gte: since },
+      })
+      .sort({ refundedAt: 1 })
+      .lean<IapPurchaseRow[]>();
+  }
+
   /** Granted but not acknowledged on the store yet (acknowledge retry). */
   async findUnacknowledged(limit: number): Promise<IapPurchaseRow[]> {
     return this.model

@@ -39,8 +39,9 @@ const USER_ID_COLLECTIONS = [
   // G07 Test Drives.
   'store_test_drives',
   'live_event_states',
-  // M18 in-app purchases.
+  // M18 in-app purchases; M18b review flags.
   'iap_purchases',
+  'iap_review_flags',
   // M21 Rename Card ledger (every new guest gets the starter card) and saved names.
   'rename_card_credits',
   'user_name_history',

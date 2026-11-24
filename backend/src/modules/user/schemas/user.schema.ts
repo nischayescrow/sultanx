@@ -129,8 +129,12 @@ export class User {
   @Prop({ type: Number, default: 0, min: 0 })
   totalRc: number;
 
-  /** Royal Gold — premium currency (plate auctions, IAP). */
-  @Prop({ type: Number, default: 0, min: 0 })
+  /**
+   * Royal Gold — premium currency (plate auctions, IAP). May be negative
+   * after an RG pack refund (M18b, Ashish 2026-11-23): every RG spend is then
+   * refused until the next pack fills the gap.
+   */
+  @Prop({ type: Number, default: 0 })
   totalRg: number;
 
   @Prop({ type: Number, default: 0 })

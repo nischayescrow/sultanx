@@ -79,11 +79,17 @@ export class IapPurchase {
   @Prop({ type: Date, required: false, default: undefined })
   refundedAt?: Date;
 
-  /** RG taken back on the refund (capped at the balance: balances never go negative). */
+  /**
+   * RG taken back on the refund: the pack's full RG (M18b, Ashish
+   * 2026-11-23), even when it was spent, so the RG balance may go negative.
+   */
   @Prop({ type: Number, required: false, default: undefined })
   clawbackRg?: number;
 
-  /** RG already spent when the refund came (not taken back; support / anti-fraud follow-up). */
+  /**
+   * M18 only (refunds capped at the balance): RG that was not taken back.
+   * M18b no longer writes it (old rows only).
+   */
   @Prop({ type: Number, required: false, default: undefined })
   owedRg?: number;
 

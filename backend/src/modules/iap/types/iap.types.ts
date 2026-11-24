@@ -84,3 +84,15 @@ export interface PubSubPushBody {
   };
   subscription?: string;
 }
+
+/** M18b · `GET /iap/admin/review-flags`: a Captain flagged for human review (2+ refunds in 90 days). */
+export interface IapReviewFlagView {
+  userId: string;
+  playerId: string | null;
+  status: string;
+  reason: string;
+  refunds90d: number;
+  purchaseIds: string[];
+  flaggedAt: string;
+  lastRefundAt: string;
+}
