@@ -164,6 +164,44 @@ describe('GarageEquipService (M16)', () => {
     expect((await plate()).tier).toBe('Crown');
   });
 
+  it("selectedPlate: the plate on the selected car, as that Captain's Garage shows it (Profile #7)", async () => {
+    const { svc, carConfigs, assetData, doc } = make({
+      doc: {
+        eqpGlobalSkin: 1,
+        ownPlateNumbers: [{ assetId: 4235 }, { assetId: 77, country: 'KSA' }],
+      },
+    });
+    assetData.fetchFullDocs.mockResolvedValue(
+      new Map([
+        [
+          `${AssetType.NUMBER_PLATE_NUMBER}:77`,
+          { assetName: { en: 'B 1971' } },
+        ],
+      ]),
+    );
+    carConfigs.findByUserId.mockResolvedValue({
+      data: [
+        { carAssetId: 0, skinAssetId: 0, eqpPlateNumber: null },
+        { carAssetId: 0, skinAssetId: 1, eqpPlateNumber: 77 },
+      ],
+    });
+    expect(await svc.selectedPlate(USER, doc as never)).toMatchObject({
+      assetId: 77,
+      isDefault: false,
+      display: 'B 1971',
+      country: 'KSA',
+    });
+    // another skin of the same car with no plate: the shared default
+    expect(
+      await svc.selectedPlate(USER, { ...doc, eqpGlobalSkin: 0 } as never),
+    ).toMatchObject({ assetId: 4235, isDefault: true });
+    // no car selected / no inventory: none
+    expect(
+      await svc.selectedPlate(USER, { ...doc, eqpGlobalSkin: null } as never),
+    ).toBeNull();
+    expect(await svc.selectedPlate(USER, null)).toBeNull();
+  });
+
   it('an unowned plate 0 is refused like any other', async () => {
     const { svc } = make();
     await expect(

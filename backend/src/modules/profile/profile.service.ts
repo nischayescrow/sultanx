@@ -19,6 +19,7 @@ import { FriendsService } from '../friend-req/friends.service';
 import { GamemodeService } from '../gamemode/gamemode.service';
 import { MatchPlayerDataService } from '../match-player-data/match-player-data.service';
 import type { ProfileMatchRow } from '../match-player-data/types/match-player-data.types';
+import { GarageEquipService } from '../player-inventory/garage-equip.service';
 import { PlayerInventoryService } from '../player-inventory/player-inventory.service';
 import { PlayerRankStateService } from '../player-rank-state/player-rank-state.service';
 import { levelProgress } from '../playerlevel/level-curve';
@@ -125,6 +126,8 @@ export class ProfileService {
     @Inject(forwardRef(() => FriendsService))
     private readonly friends: FriendsService,
     private readonly renameCardStack: RenameCardStack,
+    @Inject(forwardRef(() => GarageEquipService))
+    private readonly garage: GarageEquipService,
   ) {}
 
   /** Mongo id of an active, visible Captain with this 10-digit Player ID, else SOC-04. */
@@ -157,25 +160,35 @@ export class ProfileService {
     if (!user?.playerId) throw this.unavailable();
 
     const titleId = inv?.eqpTitle ?? null;
-    const [titles, crew, rankView, fortune, renameCards, relation, renamed] =
-      await Promise.all([
-        titleId != null
-          ? this.assets.fetchAssets(
-              [{ assetType: AssetType.PLAYER_TITLE, assetId: titleId }],
-              lang,
-            )
-          : Promise.resolve(null),
-        this.crewOf(userId),
-        this.rankState.getClientViewForUser(userId, viewerId),
-        this.wallet.getFortune(userId),
-        isSelf ? this.renameCards(userId) : Promise.resolve(null),
-        // SOC-01 Add friend button (Friend R10): the viewer's relation to this Captain
-        isSelf
-          ? Promise.resolve(null)
-          : this.friends.relationTo(viewerId, userId),
-        // Profile #19 ↺ (M21)
-        this.users.recentRenames([userId], this.clock.now()),
-      ]);
+    const [
+      titles,
+      crew,
+      rankView,
+      fortune,
+      renameCards,
+      relation,
+      renamed,
+      plate,
+    ] = await Promise.all([
+      titleId != null
+        ? this.assets.fetchAssets(
+            [{ assetType: AssetType.PLAYER_TITLE, assetId: titleId }],
+            lang,
+          )
+        : Promise.resolve(null),
+      this.crewOf(userId),
+      this.rankState.getClientViewForUser(userId, viewerId),
+      this.wallet.getFortune(userId),
+      isSelf ? this.renameCards(userId) : Promise.resolve(null),
+      // SOC-01 Add friend button (Friend R10): the viewer's relation to this Captain
+      isSelf
+        ? Promise.resolve(null)
+        : this.friends.relationTo(viewerId, userId),
+      // Profile #19 ↺ (M21)
+      this.users.recentRenames([userId], this.clock.now()),
+      // Profile #7: the plate on that car (Kanak 2026-11-24: another Captain's car showed the viewer's number)
+      this.garage.selectedPlate(userId, inv).catch(() => null),
+    ]);
 
     const titleName = titles ? [...titles.values()][0]?.assetName : undefined;
     const rankNo = rankView.player.rank;
@@ -228,6 +241,13 @@ export class ProfileService {
         car: {
           car_id: inv?.eqpCar ?? null,
           skin_id: inv?.eqpGlobalSkin ?? null,
+          plate: plate
+            ? {
+                display: plate.display,
+                country: plate.country,
+                is_default: plate.isDefault,
+              }
+            : null,
         },
         live_status: user.liveStatus,
         relation,
