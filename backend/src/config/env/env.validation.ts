@@ -170,7 +170,8 @@ const CheckedEnvSchema = EnvSchema.superRefine((env, ctx) => {
     ctx.addIssue({
       code: 'custom',
       path: ['GA4_IOS_API_SECRET'],
-      message: 'set both GA4_IOS_FIREBASE_APP_ID and GA4_IOS_API_SECRET, or neither',
+      message:
+        'set both GA4_IOS_FIREBASE_APP_ID and GA4_IOS_API_SECRET, or neither',
     });
   }
 });
