@@ -61,9 +61,12 @@ import {
   UnknownGarageFieldError,
 } from './inventory.fields';
 import {
+  applyStarterKit,
   applyStarterLoadout,
   markDefaultSources,
   OWNERSHIP_SOURCE,
+  STARTER_CARS,
+  starterCarModelId,
   stampAcquired,
   starterStickerGrants,
   STARTER_LOADOUT_CODES,
@@ -98,6 +101,7 @@ import {
 } from '../assetData/schemas/assetData.schema';
 import { CarConfig } from '../car-config/schema/car-config.schema';
 import { buildEquippedDecalsFromTheme } from '../car-config/utils/decal-placement.util';
+import { kitLoadoutOf } from '../car-config/utils/kit-loadout.util';
 import { DecalGeometry } from '../car/schemas/car.schema';
 import { CarService } from '../car/car.service';
 import { QueueService } from '@/modules/queue/queue.service';
@@ -157,6 +161,13 @@ type InventoryFields = Record<string, unknown>;
 type InventoryUpdate = Record<string, unknown>;
 
 type DefaultCarThemeConfig = Omit<CreateCarConfigDto, 'userId'>;
+
+/**
+ * New-account templates (starter list only, BF9 §39). New key names, so a
+ * cached pre-BF9 template (the whole live-ops set) is never read again.
+ */
+const STARTER_INVENTORY_KEY = 'playerInventoryData:starterInventory';
+const STARTER_THEMES_KEY = 'playerInventoryData:starterCarThemes';
 
 @Injectable()
 export class PlayerInventoryService implements OnModuleInit {
@@ -1308,22 +1319,53 @@ export class PlayerInventoryService implements OnModuleInit {
     }
   }
 
-  /** Builds default owned/equipped arrays from catalog default GameData (cached). */
+  /**
+   * New-account inventory: the starter list only (Garage › Starter Loadout
+   * "Default set rule"; BF9 §39, Ashish 2026-11-23): CHR-001, CAR-001 with
+   * its model and Common kit (K1 Rims + K2 Neon Underglow, source `kit`),
+   * NFR-S01 / TTL-S01 equipped and the default plate 4235. Stickers and the
+   * free Rename Card are granted in `create`. Paid catalog items are never
+   * part of it; the live-ops default set is QA only (`grantLiveOpsDefaultSet`).
+   */
   async createDefaultInvPayload(
     fromCache: boolean = true,
   ): Promise<UpdatePlayerInventoryDto> {
-    //Get data from redis if exist
     if (fromCache) {
-      const getDataFromRedis = await this.redisService.get(
-        `playerInventoryData:defaultInventory`,
-      );
-
-      if (getDataFromRedis) {
-        const data: UpdatePlayerInventoryDto = JSON.parse(getDataFromRedis);
-        return data;
-      }
+      const cached = await this.redisService.get(STARTER_INVENTORY_KEY);
+      if (cached) return JSON.parse(cached) as UpdatePlayerInventoryDto;
     }
 
+    const payload: UpdatePlayerInventoryDto = {};
+    const fields = payload as InventoryFields;
+    for (const field of INVENTORY_FIELDS) {
+      fields[field.own] = [] as PlayerAssetDto[];
+    }
+
+    const starterRows = await this.assetDataService.findActiveByItemCodes(
+      STARTER_LOADOUT_CODES,
+    );
+    const applied = applyStarterLoadout(payload, starterRows);
+    applyStarterKit(payload);
+    markDefaultSources(payload);
+    const missing = STARTER_LOADOUT_CODES.filter(
+      (code) => !applied.includes(code),
+    );
+    if (missing.length) {
+      this.logger.warn(
+        `Starter loadout items missing from the catalog: ${missing.join(', ')}`,
+      );
+    }
+
+    await this.redisService.set(STARTER_INVENTORY_KEY, payload);
+    return payload;
+  }
+
+  /**
+   * The live-ops default set (`gameData` source DEFAULT_SYSTEM, combos
+   * expanded one level): owned lists only. Not granted to normal accounts
+   * since BF9 §39; QA "grant all" uses it on dev / staging test accounts.
+   */
+  private async liveOpsDefaultPayload(): Promise<UpdatePlayerInventoryDto> {
     const defaultAssets = await this.gameDataService.getAllDefaultAsset(
       undefined,
       true,
@@ -1465,27 +1507,6 @@ export class PlayerInventoryService implements OnModuleInit {
       }
     }
 
-    // Starter loadout (NFR-S01, TTL-S01 …): granted and equipped on new accounts.
-    const starterRows = await this.assetDataService.findActiveByItemCodes(
-      STARTER_LOADOUT_CODES,
-    );
-    const applied = applyStarterLoadout(defaultInvPayload, starterRows);
-    markDefaultSources(defaultInvPayload);
-    const missing = STARTER_LOADOUT_CODES.filter(
-      (code) => !applied.includes(code),
-    );
-    if (missing.length) {
-      this.logger.warn(
-        `Starter loadout items missing from the catalog: ${missing.join(', ')}`,
-      );
-    }
-
-    // Store in Redis using CACHE_TTL default from RedisService.
-    await this.redisService.set(
-      `playerInventoryData:defaultInventory`,
-      defaultInvPayload,
-    );
-
     return defaultInvPayload;
   }
 
@@ -1504,18 +1525,51 @@ export class PlayerInventoryService implements OnModuleInit {
     };
   }
 
-  /** Derives starter car-config rows from default combos/skins (cached). */
+  /**
+   * New-account car-config rows: one per starter car (CAR-001) with its kit
+   * pre-installed as both the loadout and the factory kit (Restore factory
+   * kit installs K1 / K2; Car Instance & Kit #5, #8). Other slots are null
+   * (stock, BF9). Cached.
+   */
   private async createDefaultCarThemePayloads(
     fromCache = true,
   ): Promise<DefaultCarThemeConfig[]> {
-    const cacheKey = 'playerInventoryData:defaultCarThemes';
     if (fromCache) {
-      const cached = await this.redisService.get(cacheKey);
-      if (cached) {
-        return JSON.parse(cached) as DefaultCarThemeConfig[];
-      }
+      const cached = await this.redisService.get(STARTER_THEMES_KEY);
+      if (cached) return JSON.parse(cached) as DefaultCarThemeConfig[];
     }
 
+    const needsGeometry = STARTER_CARS.some((car) =>
+      (car.kit ?? []).some((code) => catalogItem(code)?.kitSlot === 'decal'),
+    );
+    const cars = needsGeometry ? (await this.carService.findAll()).data : [];
+    const themes: DefaultCarThemeConfig[] = [];
+    for (const car of STARTER_CARS) {
+      const carAssetId = starterCarModelId(car);
+      if (carAssetId === null) continue;
+      const geometry =
+        cars.find((c) => c.assetId === carAssetId)?.defaultDecalGeometry ?? [];
+      const loadout = {
+        ...this.emptyThemeLoadout(),
+        ...kitLoadoutOf(car, geometry),
+      } as Required<CarThemeLoadoutDto>;
+      themes.push({
+        carAssetId,
+        skinAssetId: car.assetId!,
+        ...loadout,
+        defaultConfig: { ...loadout, eqpDecals: [...loadout.eqpDecals] },
+      });
+    }
+
+    await this.redisService.set(STARTER_THEMES_KEY, themes);
+    return themes;
+  }
+
+  /**
+   * Car-config rows of the live-ops default set (combos / skins). QA "grant
+   * all" only since BF9 §39.
+   */
+  private async liveOpsDefaultThemes(): Promise<DefaultCarThemeConfig[]> {
     const defaultAssets = await this.gameDataService.getAllDefaultAsset(
       undefined,
       true,
@@ -1619,9 +1673,7 @@ export class PlayerInventoryService implements OnModuleInit {
       }
     }
 
-    const themes = [...byTheme.values()];
-    await this.redisService.set(cacheKey, themes);
-    return themes;
+    return [...byTheme.values()];
   }
 
   /** Creates inventory, default themes, and queues default asset audit trxns. */
@@ -1661,16 +1713,7 @@ export class PlayerInventoryService implements OnModuleInit {
             stickerGrants: starterStickerGrants(now),
             userId,
           } as never),
-          carThemes.length > 0
-            ? Promise.all(
-                carThemes.map((theme) =>
-                  this.carConfigService.create({
-                    userId,
-                    ...theme,
-                  }),
-                ),
-              )
-            : Promise.resolve(),
+          this.createStarterThemes(userId, carThemes),
           this.queueService.addJob(
             QueueName.GAME_DATA_TRXN,
             JobName.CREATE_DEFAULT_ASSET_TRXNS,
@@ -1685,16 +1728,7 @@ export class PlayerInventoryService implements OnModuleInit {
           await this.writeThroughCanonicalInventory(existing);
 
           // Idempotent follow-up in case the winner crashed mid-create.
-          if (defaultCarThemes.length > 0) {
-            await Promise.all(
-              defaultCarThemes.map((theme) =>
-                this.carConfigService.create({
-                  userId,
-                  ...theme,
-                }),
-              ),
-            );
-          }
+          await this.createStarterThemes(userId, carThemes);
           await this.queueService.addJob(
             QueueName.GAME_DATA_TRXN,
             JobName.CREATE_DEFAULT_ASSET_TRXNS,
@@ -1717,6 +1751,79 @@ export class PlayerInventoryService implements OnModuleInit {
       this.logger.error(`create failed userId=${userId}: ${error}`);
       throw error;
     }
+  }
+
+  /**
+   * Starter car-config rows, kit pre-installed (M17 kit path: unlike
+   * `CarConfigService.create` it keeps the kit underglow). Idempotent: an
+   * existing row is left as it is.
+   */
+  private async createStarterThemes(
+    userId: string,
+    themes: DefaultCarThemeConfig[],
+  ): Promise<void> {
+    if (!themes.length) return;
+    for (const { carAssetId, skinAssetId, defaultConfig } of themes) {
+      if (skinAssetId === undefined || skinAssetId === null) continue;
+      await this.carConfigService.createKitConfigInSession(
+        userId,
+        carAssetId,
+        skinAssetId,
+        defaultConfig ?? {},
+        null,
+      );
+    }
+    await this.carConfigService.refreshUserCache(userId);
+  }
+
+  /**
+   * QA "grant all" (BF9 §39): adds every item of the live-ops default set
+   * the account does not own yet (source `qa`) and a car-config row for each
+   * default car. The caller (`QaTestAccountService`) checks the environment
+   * and the test-account flag first. Nothing already owned changes.
+   * Returns how many rows were added per owned list and the new car rows.
+   */
+  async grantLiveOpsDefaultSet(
+    userId: string,
+    at: Date = new Date(),
+  ): Promise<{ added: Record<string, number>; cars: number }> {
+    const [payload, themes] = await Promise.all([
+      this.liveOpsDefaultPayload(),
+      this.liveOpsDefaultThemes(),
+    ]);
+    const fields = payload as InventoryFields;
+    const added: Record<string, number> = {};
+    for (const field of INVENTORY_FIELDS) {
+      for (const row of (fields[field.own] as PlayerAssetDto[]) ?? []) {
+        const pushed = await this.playerInventoryRepo.pushOwnedIfAbsent(
+          userId,
+          field.own,
+          {
+            assetId: row.assetId,
+            isNew: true,
+            source: OWNERSHIP_SOURCE.QA,
+            acquiredAt: at,
+          },
+          null,
+        );
+        if (pushed) added[field.own] = (added[field.own] ?? 0) + 1;
+      }
+    }
+    let cars = 0;
+    for (const { carAssetId, skinAssetId, defaultConfig } of themes) {
+      if (skinAssetId === undefined || skinAssetId === null) continue;
+      const created = await this.carConfigService.createKitConfigInSession(
+        userId,
+        carAssetId,
+        skinAssetId,
+        { ...(defaultConfig ?? {}), eqpUnderglow: null },
+        null,
+      );
+      if (created) cars += 1;
+    }
+    await this.refreshCaches(userId);
+    await this.carConfigService.refreshUserCache(userId);
+    return { added, cars };
   }
 
   /**

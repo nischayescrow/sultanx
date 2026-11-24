@@ -157,6 +157,14 @@ export class User {
   tutorialProgress: number;
 
   /**
+   * QA test account (BF9 §39): may use QA "grant all" on dev / staging only.
+   * Set only by staff (ADMIN route `admin/qa/test-accounts/:userId`, audit
+   * row); the player can never set it and it never comes from live-ops.
+   */
+  @Prop({ type: Boolean, default: false })
+  isTestAccount: boolean;
+
+  /**
    * Finished matches in any mode, counted once per matchId at server settle.
    * Quits and disconnects do not count (Module_Plan M02 A1).
    */
