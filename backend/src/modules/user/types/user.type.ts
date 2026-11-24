@@ -69,6 +69,13 @@ export interface UserWithEqpInvDocType {
   picture: string | null;
   avatar_id: number;
   live_status: UserLiveStatus;
+  /**
+   * BF10: the UI 2 identity ids, -1 = none (0 is a real item: photo 0, PFR-001). The legacy fields above keep 0 for
+   * "none" because the legacy UI indexes its art lists with them.
+   */
+  photo_id?: number;
+  photo_frame_id?: number;
+  name_frame_id?: number;
 }
 
 /** Snapshot fields that can appear in friend:presence:changed.friend patches. */

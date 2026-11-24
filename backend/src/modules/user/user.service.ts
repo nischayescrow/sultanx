@@ -775,6 +775,10 @@ export class UserService {
         picture: user.picture,
         avatar_id: inventory?.eqpAvatar ?? 0,
         live_status: user.liveStatus,
+        // BF10: UI 2 ids (friend cards), -1 = none
+        photo_id: inventory?.eqpAvatar ?? -1,
+        photo_frame_id: inventory?.eqpAvatarFrame ?? -1,
+        name_frame_id: inventory?.eqpNameFrame ?? -1,
       });
     }
 

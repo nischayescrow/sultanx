@@ -56,9 +56,10 @@ export class FriendCardService {
         card: {
           player_id: p.id,
           username: p.first_name,
-          photo_id: p.avatar_id ?? 0,
-          photo_frame_id: p.equipped_avatarFrame ?? 0,
-          name_frame_id: p.equipped_nameFrame ?? 0,
+          // BF10: -1 = none (0 is a real item); a profile without the UI 2 ids falls back to the legacy ones
+          photo_id: p.photo_id ?? p.avatar_id ?? -1,
+          photo_frame_id: p.photo_frame_id ?? p.equipped_avatarFrame ?? -1,
+          name_frame_id: p.name_frame_id ?? p.equipped_nameFrame ?? -1,
           level: p.level ?? 1,
           rank: {
             rank_id: p.rank_id,
