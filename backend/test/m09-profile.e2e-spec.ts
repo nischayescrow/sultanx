@@ -203,6 +203,27 @@ describe('M09 Profile read model (e2e)', () => {
     expect(res.body.data.rename_cards).toBeNull();
   });
 
+  it("another Captain's CAR view: their selected car's plate, as their Garage shows it (Profile #7)", async () => {
+    const loadout = (await get(me, '/inventory/user/loadout').expect(200)).body
+      .data;
+    const selected = loadout.cars.find(
+      (c: { carSkinAssetId: number }) =>
+        c.carSkinAssetId === loadout.selectedCar.carSkinAssetId,
+    );
+    const car = (await get(other, `/profile/${me.playerId}`).expect(200)).body
+      .data.car;
+    expect(car.skin_id).toBe(loadout.selectedCar.carSkinAssetId);
+    expect(car.plate).toEqual(
+      selected
+        ? {
+            display: selected.plate.display,
+            country: selected.plate.country,
+            is_default: selected.plate.isDefault,
+          }
+        : null,
+    );
+  });
+
   it('Rename Cards (owner only): the free card + RNC grants − renames made', async () => {
     const cards = async () =>
       (await get(me, `/profile/${me.playerId}`).expect(200)).body.data

@@ -32,6 +32,7 @@ describe('ProfileService (M09 read model)', () => {
   const stack = { count: jest.fn(), spend: jest.fn(), undo: jest.fn() };
   const blocks = { isBlockedBy: jest.fn() };
   const friends = { relationTo: jest.fn() };
+  const garage = { selectedPlate: jest.fn() };
 
   let service: ProfileService;
 
@@ -53,6 +54,7 @@ describe('ProfileService (M09 read model)', () => {
       blocks as never,
       friends as never,
       stack as never,
+      garage as never,
     );
     stack.count.mockResolvedValue(1);
     stack.spend.mockResolvedValue(true);
@@ -108,6 +110,7 @@ describe('ProfileService (M09 read model)', () => {
     gameModes.findByIdentity.mockResolvedValue({ _id: 'mode1' });
     users.recentRenames.mockResolvedValue(new Map());
     clock.now.mockReturnValue(new Date('2026-11-21T12:00:00Z'));
+    garage.selectedPlate.mockResolvedValue(null);
   });
 
   describe('SOC-04 Profile unavailable', () => {
@@ -161,6 +164,38 @@ describe('ProfileService (M09 read model)', () => {
       car: { car_id: 5, skin_id: 9 },
       renamed: null,
     });
+  });
+
+  it("Profile #7: another Captain's car carries their plate, not the viewer's (Kanak 2026-11-24)", async () => {
+    garage.selectedPlate.mockImplementation((userId: string) =>
+      Promise.resolve(
+        userId === OTHER
+          ? {
+              assetId: 12,
+              isDefault: false,
+              display: 'A 786',
+              country: 'KSA',
+              tier: 'Crown',
+            }
+          : null,
+      ),
+    );
+    const { data } = await service.getProfile(SELF, '3170582941');
+    expect(garage.selectedPlate).toHaveBeenCalledWith(
+      OTHER,
+      expect.objectContaining({ eqpCar: 5, eqpGlobalSkin: 9 }),
+    );
+    expect(data.car).toEqual({
+      car_id: 5,
+      skin_id: 9,
+      plate: { display: 'A 786', country: 'KSA', is_default: false },
+    });
+
+    // a failed plate read still shows the profile (no plate: the client paints the default)
+    garage.selectedPlate.mockRejectedValue(new Error('down'));
+    expect(
+      (await service.getProfile(SELF, '3170582941')).data.car.plate,
+    ).toBeNull();
   });
 
   it('M21 Profile #19: the ↺ with the previous name for 7 days after a change', async () => {

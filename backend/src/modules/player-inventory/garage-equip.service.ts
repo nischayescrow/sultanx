@@ -610,12 +610,32 @@ export class GarageEquipService {
     };
   }
 
-  private async toLoadout(
+  /**
+   * The plate on a Captain's selected car (Player Profile #7: another
+   * Captain's CAR view shows their car as their Garage shows it), from the
+   * inventory doc the caller already read; null with no car selected.
+   */
+  async selectedPlate(
+    userId: string,
+    doc: MongoEntity<PlayerInventory> | null,
+  ): Promise<GarageCarLoadoutRes['plate'] | null> {
+    const skin = doc?.eqpGlobalSkin ?? null;
+    if (!doc || skin === null || skin < 0) return null;
+    const carAssetId =
+      doc.eqpCar ??
+      (await this.assetData.getParentAssetId(AssetType.CAR_SKIN, skin)) ??
+      null;
+    const configs = (await this.carConfigs.findByUserId(userId)).data;
+    const config = configs.find(
+      (c) => c.carAssetId === carAssetId && c.skinAssetId === skin,
+    );
+    return (await this.plates(doc))(config);
+  }
+
+  /** The plate a car-config row shows: its owned plate, else the shared default 4235. */
+  private async plates(
     doc: MongoEntity<PlayerInventory>,
-    configs: MongoEntity<CarConfig>[],
-    vipActive: boolean,
-  ): Promise<GarageLoadoutRes> {
-    const skins = (doc.ownCarSkins ?? []).map((s) => s.assetId);
+  ): Promise<(config?: CarConfig) => GarageCarLoadoutRes['plate']> {
     const plates = new Map(
       (doc.ownPlateNumbers ?? []).map((p) => [p.assetId, p]),
     );
@@ -627,15 +647,7 @@ export class GarageEquipService {
     );
     const defaultPlate = plates.get(DEFAULT_PLATE_ASSET_ID);
     const plateTiers = await this.inventory.plateTierConfig();
-
-    const cars: GarageCarLoadoutRes[] = [];
-    for (const skin of skins) {
-      const carAssetId =
-        (await this.assetData.getParentAssetId(AssetType.CAR_SKIN, skin)) ??
-        null;
-      const config = configs.find(
-        (c) => c.carAssetId === carAssetId && c.skinAssetId === skin,
-      );
+    return (config) => {
       const plateId = config?.eqpPlateNumber ?? null;
       const owned =
         plateId !== null && plateId >= 0 ? plates.get(plateId) : undefined;
@@ -647,18 +659,38 @@ export class GarageEquipService {
       const display = owned
         ? owned.display || names.en || String(plateId)
         : CATALOG.defaultPlate.displayNumber;
+      return {
+        assetId: owned && plateId !== null ? plateId : DEFAULT_PLATE_ASSET_ID,
+        isDefault: !owned,
+        display,
+        country: plate?.country ?? null,
+        tier: plateTag(display, plateTiers, { isDefault: !owned }),
+      };
+    };
+  }
+
+  private async toLoadout(
+    doc: MongoEntity<PlayerInventory>,
+    configs: MongoEntity<CarConfig>[],
+    vipActive: boolean,
+  ): Promise<GarageLoadoutRes> {
+    const skins = (doc.ownCarSkins ?? []).map((s) => s.assetId);
+    const plateOf = await this.plates(doc);
+
+    const cars: GarageCarLoadoutRes[] = [];
+    for (const skin of skins) {
+      const carAssetId =
+        (await this.assetData.getParentAssetId(AssetType.CAR_SKIN, skin)) ??
+        null;
+      const config = configs.find(
+        (c) => c.carAssetId === carAssetId && c.skinAssetId === skin,
+      );
       cars.push({
         carSkinAssetId: skin,
         carModelAssetId: carAssetId,
         itemCode: catalogItemByRef(AssetType.CAR_SKIN, skin)?.code ?? null,
         ...this.toSlots(config, doc, isPreBf9Row(config)),
-        plate: {
-          assetId: owned && plateId !== null ? plateId : DEFAULT_PLATE_ASSET_ID,
-          isDefault: !owned,
-          display,
-          country: plate?.country ?? null,
-          tier: plateTag(display, plateTiers, { isDefault: !owned }),
-        },
+        plate: plateOf(config),
         kit: this.toSlots(config?.defaultConfig, doc, isPreBf9Row(config)),
       });
     }
