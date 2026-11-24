@@ -47,10 +47,7 @@ describe('GET /config/experiments (e2e)', () => {
     const active = await h.app.get(RemoteConfigService).getActive('ab');
     const softLaunch = h.app.get(AbService).softLaunch();
     expect(res.body.data).toEqual(
-      assignUser(active.payload, active.version, mongoId, {
-        minor: null,
-        softLaunch,
-      }),
+      assignUser(active.payload, active.version, mongoId, { softLaunch }),
     );
     expect(res.body.data.registry_version).toBeGreaterThanOrEqual(1);
     expect(typeof res.body.data.holdout).toBe('boolean');

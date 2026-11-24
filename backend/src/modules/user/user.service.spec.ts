@@ -53,6 +53,7 @@ import { RewardGrantModule } from '../reward-grant/reward-grant.module';
 import { StoreModule } from '../store/store.module';
 import { PlatesModule } from '../plates/plates.module';
 import { RenameCardCreditsModule } from '../rename-card/rename-card-credits.module';
+import { AnalyticsModule } from '../analytics/analytics.module';
 
 describe('UserService', () => {
   let service: UserService;
@@ -353,6 +354,8 @@ describe('UserService', () => {
         storeFrontRepo: { deleteByUserId: ok() },
         platesService: { purge: ok() },
         renameCredits: { deleteByUserId: ok() },
+        analyticsIdentity: { deleteByUserId: ok() },
+        wishNotices: { deleteByUserId: ok() },
         userAuthProviderService: { deleteByUserId: ok() },
         userRepo: {
           delete: ok(),
@@ -379,9 +382,10 @@ describe('UserService', () => {
         new BattlePassModule(registry, d('battlePassService')),
         new LiveEventsModule(registry, d('liveEventsService')),
         new RewardGrantModule(registry, d('rewardGrantService')),
-        new StoreModule(registry, d('storeFrontRepo')),
+        new StoreModule(registry, d('storeFrontRepo'), d('wishNotices')),
         new PlatesModule(registry, d('platesService')),
         new RenameCardCreditsModule(registry, d('renameCredits')),
+        new AnalyticsModule(registry, d('analyticsIdentity')),
       ]) {
         mod.onModuleInit();
       }
@@ -486,6 +490,8 @@ describe('UserService', () => {
         ['dataExportService', 'deleteByUserId'],
         ['nameHistoryRepo', 'deleteByUserId'],
         ['renameCredits', 'deleteByUserId'],
+        ['analyticsIdentity', 'deleteByUserId'],
+        ['wishNotices', 'deleteByUserId'],
       ]) {
         expect(deps[dep][fn]).toHaveBeenCalledWith(USER_ID);
       }

@@ -1,0 +1,495 @@
+import { AssetType } from '@/modules/assetData/schemas/assetData.schema';
+import { sinkOf } from '@/modules/store/purchase/store-purchase.service';
+import type { ServerAnalyticsEvent } from '../types/analytics-event.types';
+import {
+  ANALYTICS_ITEM_CATEGORIES,
+  EV004_SOURCES,
+  EV005_SINKS,
+  GA4_EVENT_SPECS,
+  GA4_MAX_STRING,
+  toGa4Event,
+  type Ga4MapIssue,
+} from './ga4-mappers';
+
+const U = '65a1b2c3d4e5f60718293a4b';
+
+/** One sample per server event, as the emitting module sends it. */
+const SAMPLES: Record<ServerAnalyticsEvent['name'], ServerAnalyticsEvent> = {
+  iap_purchase: {
+    name: 'iap_purchase',
+    userId: U,
+    params: {
+      sku: 'rg_1999',
+      pillar: 'rg_pack',
+      usd: 19.99,
+      rg_granted: 2200,
+      is_first: true,
+      store: 'google_play',
+    },
+  },
+  currency_earn: {
+    name: 'currency_earn',
+    userId: U,
+    params: {
+      currency: 'rg',
+      source: 'pack',
+      amount: 2200,
+      balance_after: 2350,
+      mode: '',
+      ref_id: 'GPA.123',
+    },
+  },
+  currency_spend: {
+    name: 'currency_spend',
+    userId: U,
+    params: {
+      currency: 'RC',
+      sink: 'plate_shop',
+      item_id: 'plate:AE-12345',
+      rarity: 'rare',
+      amount: 7500,
+      balance_after: 300,
+      deal_id: '',
+      instrument: '',
+      discount_pct: 0,
+    },
+  },
+  bp_event: {
+    name: 'bp_event',
+    userId: U,
+    params: {
+      action: 'catchup_buy',
+      pass_id: 'S1',
+      tier: 12,
+      rg_spent: 275,
+      pack: 'pack5_275',
+    },
+  },
+  club_activity: {
+    name: 'club_activity',
+    userId: U,
+    params: {
+      action: 'challenge_win',
+      challenge_id: 'CH-08',
+      position: 1,
+      rc: 30,
+      room_type: 'matchmaking',
+    },
+  },
+  daily_bonus_claim: {
+    name: 'daily_bonus_claim',
+    userId: U,
+    params: { day_index: 3, reward_type: 'rc', rc: 300 },
+  },
+  rc_daily_alert: {
+    name: 'rc_daily_alert',
+    userId: U,
+    params: {
+      day_key: '2026-11-24',
+      rc_today: 2100,
+      threshold: 2000,
+      source: 'race_income',
+    },
+  },
+  achievement_unlock: {
+    name: 'achievement_unlock',
+    userId: U,
+    params: { ach_id: 'ACH-004', tier: 2, title_id: 'faris_al_sahra' },
+  },
+  mission_event: {
+    name: 'mission_event',
+    userId: U,
+    params: {
+      action: 'completed',
+      mission_id: 'MS-12',
+      cadence: 'event',
+      difficulty: null,
+      rc: 70,
+    },
+  },
+  level_up: {
+    name: 'level_up',
+    userId: U,
+    params: { level: 4, lxp_total: 1800 },
+  },
+  match_end: {
+    name: 'match_end',
+    userId: U,
+    params: {
+      mode: 'elimination',
+      room_type: 'matchmaking',
+      result: 'pos_3',
+      position: 3,
+      drift_pts: 14000,
+      longest_drift_s: 18,
+      peak_speed_kmh: 182,
+      rank_xp_delta: 12,
+      rc_earned: 38,
+      duration_s: 240,
+      streak: 2,
+      first_of_day: false,
+    },
+  },
+  car_acquired: {
+    name: 'car_acquired',
+    userId: U,
+    params: {
+      car_model: 'falcon',
+      car_theme: 'night',
+      rarity: 'epic',
+      source: 'buy',
+      kit_items: 4,
+      rc_price: 0,
+      rg_price: 1200,
+    },
+  },
+  drop_event: {
+    name: 'drop_event',
+    userId: U,
+    params: { action: 'view', drop_id: 's1w3_night_falcon', items: 3 },
+  },
+  item_view: {
+    name: 'item_view',
+    userId: U,
+    params: {
+      item_id: 'RIM-004',
+      category: 'rim',
+      rarity: 'rare',
+      price: 450,
+      currency: 'RG',
+      surface: 'souk',
+      pedestal: false,
+    },
+  },
+  wishlist_add: {
+    name: 'wishlist_add',
+    userId: U,
+    params: { item_id: 'RIM-004', action: 'add', price: 450, eta_days: 3 },
+  },
+  test_drive: {
+    name: 'test_drive',
+    userId: U,
+    params: {
+      action: 'end',
+      car_model: 'falcon',
+      car_theme: 'night',
+      duration_s: 600,
+      completed: true,
+    },
+  },
+  rental_event: {
+    name: 'rental_event',
+    userId: U,
+    params: {
+      action: 'convert',
+      car_model: 'falcon',
+      days: 3,
+      rg: 180,
+      rental_n: 2,
+      kind: 'paid',
+    },
+  },
+  redrop_vote: {
+    name: 'redrop_vote',
+    userId: U,
+    params: { item_id: 'CAR-011', votes_total: 4 },
+  },
+  reminder_set: {
+    name: 'reminder_set',
+    userId: U,
+    params: { target: 'auction', target_id: 'AUC-7', action: 'set' },
+  },
+  live_event: {
+    name: 'live_event',
+    userId: U,
+    params: {
+      action: 'set_buy',
+      event_id: 'eid_2026',
+      template: 'festival',
+      bundle_id: 'B1',
+      rg: 500,
+    },
+  },
+};
+
+const EXPECTED: Record<ServerAnalyticsEvent['name'], Record<string, unknown>> =
+  {
+    iap_purchase: {
+      sku: 'rg_1999',
+      pillar: 'rg_pack',
+      usd: 19.99,
+      rg_granted: 2200,
+      is_first: 1,
+      store: 'google_play',
+    },
+    // mode '' is left out (client convention).
+    currency_earn: {
+      currency: 'rg',
+      source: 'pack',
+      amount: 2200,
+      balance_after: 2350,
+      ref_id: 'GPA.123',
+    },
+    // RC → rc; empty deal fields left out.
+    currency_spend: {
+      currency: 'rc',
+      sink: 'plate_shop',
+      item_id: 'plate:AE-12345',
+      rarity: 'rare',
+      amount: 7500,
+      balance_after: 300,
+      discount_pct: 0,
+    },
+    bp_event: {
+      action: 'catchup_buy',
+      pass_id: 'S1',
+      tier: 12,
+      rg_spent: 275,
+      pack: 'pack5_275',
+    },
+    club_activity: {
+      action: 'challenge_win',
+      challenge_id: 'CH-08',
+      position: 1,
+      rc: 30,
+      room_type: 'matchmaking',
+    },
+    daily_bonus_claim: { day_index: 3, reward_type: 'rc', rc: 300 },
+    rc_daily_alert: {
+      day_key: '2026-11-24',
+      rc_today: 2100,
+      threshold: 2000,
+      source: 'race_income',
+    },
+    achievement_unlock: {
+      ach_id: 'ACH-004',
+      tier: 2,
+      title_id: 'faris_al_sahra',
+    },
+    // difficulty null (event missions) is left out.
+    mission_event: {
+      action: 'completed',
+      mission_id: 'MS-12',
+      cadence: 'event',
+      rc: 70,
+    },
+    level_up: { level: 4, lxp_total: 1800 },
+    match_end: {
+      mode: 'elimination',
+      room_type: 'matchmaking',
+      result: 'pos_3',
+      position: 3,
+      drift_pts: 14000,
+      longest_drift_s: 18,
+      peak_speed_kmh: 182,
+      rank_xp_delta: 12,
+      rc_earned: 38,
+      duration_s: 240,
+      streak: 2,
+      first_of_day: 0,
+    },
+    car_acquired: {
+      car_model: 'falcon',
+      car_theme: 'night',
+      rarity: 'epic',
+      source: 'buy',
+      kit_items: 4,
+      rc_price: 0,
+      rg_price: 1200,
+    },
+    drop_event: { action: 'view', drop_id: 's1w3_night_falcon', items: 3 },
+    item_view: {
+      item_id: 'RIM-004',
+      category: 'rim',
+      rarity: 'rare',
+      price: 450,
+      currency: 'rg',
+      surface: 'souk',
+      pedestal: 0,
+    },
+    wishlist_add: {
+      item_id: 'RIM-004',
+      action: 'add',
+      price: 450,
+      eta_days: 3,
+    },
+    test_drive: {
+      action: 'end',
+      car_model: 'falcon',
+      car_theme: 'night',
+      duration_s: 600,
+      completed: 1,
+    },
+    rental_event: {
+      action: 'convert',
+      car_model: 'falcon',
+      days: 3,
+      rg: 180,
+      rental_n: 2,
+      kind: 'paid',
+    },
+    redrop_vote: { item_id: 'CAR-011', votes_total: 4 },
+    reminder_set: { target: 'auction', target_id: 'AUC-7', action: 'set' },
+    live_event: {
+      action: 'set_buy',
+      event_id: 'eid_2026',
+      template: 'festival',
+      bundle_id: 'B1',
+      rg: 500,
+    },
+  };
+
+/** No PII may reach GA4: no account id, email, name or device id in params. */
+function assertNoPii(params: Record<string, unknown>) {
+  for (const [k, v] of Object.entries(params)) {
+    expect(k).not.toMatch(/email|phone|name$|device_id|user_id|ip$/);
+    expect(String(v)).not.toContain('@');
+    expect(String(v)).not.toBe(U);
+  }
+}
+
+describe('GA4 event mappers (M25, Analytics Events sheet)', () => {
+  it('has a spec for every server event', () => {
+    for (const name of Object.keys(SAMPLES)) {
+      expect(GA4_EVENT_SPECS[name as keyof typeof SAMPLES]).toBeDefined();
+    }
+  });
+
+  it.each(Object.keys(SAMPLES) as (keyof typeof SAMPLES)[])(
+    '%s: params, types and enums as the GDD; no PII',
+    (name) => {
+      const issues: Ga4MapIssue[] = [];
+      const out = toGa4Event(SAMPLES[name], issues);
+      expect(out).toEqual({ name, params: EXPECTED[name] });
+      expect(issues).toEqual([]);
+      expect(name.length).toBeLessThanOrEqual(40);
+      for (const [k, v] of Object.entries(out!.params)) {
+        expect(k.length).toBeLessThanOrEqual(40);
+        expect(['string', 'number']).toContain(typeof v);
+      }
+      assertNoPii(out!.params);
+    },
+  );
+
+  it('EV-004: no referral source; an unknown source goes out as other', () => {
+    expect(EV004_SOURCES).not.toContain('referral');
+    const issues: Ga4MapIssue[] = [];
+    const out = toGa4Event(
+      {
+        ...SAMPLES.currency_earn,
+        params: { ...SAMPLES.currency_earn.params, source: 'referral' },
+      } as ServerAnalyticsEvent,
+      issues,
+    );
+    expect(out!.params.source).toBe('other');
+    expect(issues).toEqual([
+      {
+        event: 'currency_earn',
+        param: 'source',
+        kind: 'enum_other',
+        value: 'referral',
+      },
+    ]);
+  });
+
+  it('EV-005: plate_shop is a sink, the old plate_lease is not', () => {
+    expect(EV005_SINKS).toContain('plate_shop');
+    expect(EV005_SINKS).not.toContain('plate_lease');
+    const out = toGa4Event({
+      ...SAMPLES.currency_spend,
+      params: { ...SAMPLES.currency_spend.params, sink: 'plate_lease' },
+    } as ServerAnalyticsEvent);
+    expect(out!.params.sink).toBe('other');
+  });
+
+  it('item categories drop emote / stamp / companion (GDD 2026-11-13)', () => {
+    for (const cut of [
+      AssetType.EMOTE,
+      AssetType.POST_MATCH_STAMP,
+      AssetType.COMPANION,
+    ]) {
+      expect(ANALYTICS_ITEM_CATEGORIES).not.toContain(cut);
+      const out = toGa4Event({
+        ...SAMPLES.item_view,
+        params: { ...SAMPLES.item_view.params, category: cut },
+      } as ServerAnalyticsEvent);
+      expect(out!.params.category).toBe('other');
+    }
+    expect(ANALYTICS_ITEM_CATEGORIES).toEqual(
+      expect.arrayContaining(['sticker', 'rim', 'car_skin', 'plate_decoration']),
+    );
+  });
+
+  it('drops params that are not in the spec (no PII by accident)', () => {
+    const issues: Ga4MapIssue[] = [];
+    const out = toGa4Event(
+      {
+        ...SAMPLES.level_up,
+        params: {
+          ...SAMPLES.level_up.params,
+          email: 'a@b.co',
+          username: 'Captain',
+        },
+      } as unknown as ServerAnalyticsEvent,
+      issues,
+    );
+    expect(out!.params).toEqual(EXPECTED.level_up);
+    expect(issues.map((i) => i.kind)).toEqual([
+      'unknown_param',
+      'unknown_param',
+    ]);
+  });
+
+  it('an event without a spec keeps primitives but never PII keys or emails', () => {
+    const issues: Ga4MapIssue[] = [];
+    const out = toGa4Event(
+      {
+        name: 'subscription_state',
+        userId: U,
+        params: {
+          sku: 'royal_vault',
+          state: 'renew',
+          cycle_n: 3,
+          co_hold: true,
+          email: 'x@y.com',
+          display_name: 'Falcon',
+          note: 'mail me at x@y.com',
+          device_id: 'abc',
+        },
+      } as unknown as ServerAnalyticsEvent,
+      issues,
+    );
+    expect(out!.params).toEqual({
+      sku: 'royal_vault',
+      state: 'renew',
+      cycle_n: 3,
+      co_hold: 1,
+    });
+    expect(issues.filter((i) => i.kind === 'pii').map((i) => i.param)).toEqual(
+      ['email', 'display_name', 'note', 'device_id'],
+    );
+  });
+
+  it('cuts long strings to 100 chars and refuses bad names', () => {
+    const out = toGa4Event({
+      ...SAMPLES.redrop_vote,
+      params: { item_id: 'x'.repeat(150), votes_total: 1 },
+    } as ServerAnalyticsEvent);
+    expect(String(out!.params.item_id)).toHaveLength(GA4_MAX_STRING);
+    expect(
+      toGa4Event({ ...SAMPLES.level_up, name: 'Bad-Name' } as never),
+    ).toBeNull();
+  });
+
+  it('EV-005 sink of a store order: plates are plate_shop, every sink is in the enum', () => {
+    expect(sinkOf(null, 'plate:DXB-7')).toBe('plate_shop');
+    expect(sinkOf(null, 'plate_edition:drop-1:12')).toBe('plate_shop');
+    expect(sinkOf(null, 'rental:CAR-013')).toBe('rental');
+    expect(sinkOf(null, 'rename:card')).toBe('rename_card');
+    expect(sinkOf(null, 'bp:premium')).toBe('bp_premium');
+    expect(sinkOf(null, 'bp:catch_up')).toBe('bp_catchup');
+    for (const sku of ['plate:a', 'rental:b', 'rename:c', 'bp:d', 'x']) {
+      expect(EV005_SINKS).toContain(sinkOf(null, sku));
+    }
+  });
+});

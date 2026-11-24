@@ -128,6 +128,7 @@ export const USER_PURGE_STEPS = [
   'store',
   'plates',
   'rename-cards',
+  'analytics',
   'user-auth-provider',
   'leaderboard-unhide',
   'user',
@@ -1795,6 +1796,8 @@ export class UserService {
       hook('plates'),
       // M21: Rename Card credits (packs, support, moderation).
       hook('rename-cards'),
+      // M25: GA4 instance IDs + install attribution.
+      hook('analytics'),
     ];
 
     const remainingChildren = childSteps.filter((s) => !done.has(s.id));

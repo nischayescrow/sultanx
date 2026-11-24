@@ -120,6 +120,16 @@ const EnvSchema = z.object({
   IAP_RTDN_AUDIENCE: z.string().optional(),
   IAP_RTDN_SERVICE_ACCOUNT_EMAIL: z.string().optional(),
 
+  // #M25 analytics transport (Nischay Q8). `log` (default): events go to the
+  // server log only. `ga4`: also to GA4 by Measurement Protocol, one app
+  // stream per platform; the Android pair is required, the iOS pair optional
+  // (unset = iOS players' events stay in the log). Never log the secrets.
+  ANALYTICS_SINK: z.enum(['log', 'ga4']).optional().default('log'),
+  GA4_ANDROID_FIREBASE_APP_ID: z.string().optional(),
+  GA4_ANDROID_API_SECRET: z.string().optional(),
+  GA4_IOS_FIREBASE_APP_ID: z.string().optional(),
+  GA4_IOS_API_SECRET: z.string().optional(),
+
   // #HTTP API rate limiting (Nest Throttler)
   THROTTLE_SHORT_TTL_MS: z.string().min(1, 'Throttle short ttl is required!'),
   THROTTLE_SHORT_LIMIT: z.string().min(1, 'Throttle short limit is required!'),
@@ -135,6 +145,32 @@ const CheckedEnvSchema = EnvSchema.superRefine((env, ctx) => {
       code: 'custom',
       path: ['TRUST_PROXY'],
       message: 'HTTPS_ONLY=true needs TRUST_PROXY (the TLS proxy hop or IPs)',
+    });
+  }
+  // ANALYTICS_SINK=ga4 needs the Android stream (fail closed: no start).
+  if (env.ANALYTICS_SINK === 'ga4') {
+    for (const key of [
+      'GA4_ANDROID_FIREBASE_APP_ID',
+      'GA4_ANDROID_API_SECRET',
+    ] as const) {
+      if (!env[key]?.trim()) {
+        ctx.addIssue({
+          code: 'custom',
+          path: [key],
+          message: `ANALYTICS_SINK=ga4 needs ${key}`,
+        });
+      }
+    }
+  }
+  // An iOS pair is both or neither.
+  if (
+    Boolean(env.GA4_IOS_FIREBASE_APP_ID?.trim()) !==
+    Boolean(env.GA4_IOS_API_SECRET?.trim())
+  ) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['GA4_IOS_API_SECRET'],
+      message: 'set both GA4_IOS_FIREBASE_APP_ID and GA4_IOS_API_SECRET, or neither',
     });
   }
 });

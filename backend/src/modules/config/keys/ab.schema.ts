@@ -48,11 +48,6 @@ export const AB_EXCLUSIVE_LAYERS: ReadonlySet<AbLayer> = new Set([
   'LY-06',
 ]);
 
-/** Store, offers & pricing: minor-flagged accounts never enter (Compliance). */
-export const AB_MINOR_EXCLUDED_LAYERS: ReadonlySet<AbLayer> = new Set([
-  'LY-03',
-]);
-
 /** Experiment registry states (Data Model); only running/paused assign units. */
 export const AB_STATES = [
   'draft',
@@ -82,7 +77,20 @@ export const AB_TARGET_KEYS = {
   lobby: { schema: lobbySchema, defaults: LOBBY_DEFAULTS },
   club_car_grab: { schema: carGrabSchema, defaults: CAR_GRAB_DEFAULTS },
   flags: { schema: flagsSchema, defaults: {} as Record<string, boolean> },
+  /**
+   * M25 EX-026 "Souk Catalog tab" (LY-03): only the Catalog switch. No price
+   * or other `store` field is targetable (A/B R4, LC-R2). Applied per player
+   * by the Store front (`AbService.paramFor`); the live `store` key stays the
+   * default for everyone else.
+   */
+  store: {
+    schema: z.strictObject({ souk_catalog_enabled: z.boolean() }),
+    defaults: { souk_catalog_enabled: true },
+  },
 } as const;
+
+/** EX-026: the per-player Souk Catalog switch (Store Design #24). */
+export const AB_SOUK_CATALOG_PARAM = 'store.souk_catalog_enabled';
 
 /** Client-only display params (FTUE, UI copy): `client.<path>`. */
 export const AB_CLIENT_NAMESPACE = 'client';

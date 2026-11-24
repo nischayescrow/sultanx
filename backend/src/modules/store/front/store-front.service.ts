@@ -8,6 +8,8 @@ import {
 import { AssetType } from '../../assetData/schemas/assetData.schema';
 import { CATALOG_BY_CODE, type CatalogItem } from '../../catalog/catalog.data';
 import { ServerAnalyticsService } from '../../analytics/server-analytics.service';
+import { AbService } from '../../config/ab.service';
+import { AB_SOUK_CATALOG_PARAM } from '../../config/keys/ab.schema';
 import { PlayerInventoryService } from '../../player-inventory/player-inventory.service';
 import { RedisService } from '../../redis/redis.service';
 import { WalletService } from '../../wallet/wallet.service';
@@ -115,7 +117,25 @@ export class StoreFrontService {
     private readonly analytics: ServerAnalyticsService,
     private readonly testDrives: StoreTestDriveService,
     private readonly income: WeeklyIncomeService,
+    private readonly ab: AbService,
   ) {}
+
+  /**
+   * The store context as this Captain sees it: M25 EX-026 may switch the
+   * Souk Catalog tab off (or on) for players in its variant. Everyone else,
+   * the control arm, a paused test and a registry read failure get the live
+   * `store.souk_catalog_enabled` (default on, Maulik Q7c).
+   */
+  private async playerContext(userId: string): Promise<StoreContext> {
+    const [ctx, catalog] = await Promise.all([
+      this.store.context(),
+      this.ab.paramFor(userId, AB_SOUK_CATALOG_PARAM),
+    ]);
+    if (typeof catalog !== 'boolean' || catalog === ctx.cfg.souk_catalog_enabled) {
+      return ctx;
+    }
+    return { ...ctx, cfg: { ...ctx.cfg, souk_catalog_enabled: catalog } };
+  }
 
   /**
    * G07: the Captain's Test Drive state for some cars, the cars they rent
@@ -499,7 +519,7 @@ export class StoreFrontService {
 
   /** STO-01 Store front (+ Re-Drop band, STO-19). */
   async front(userId: string) {
-    const ctx = await this.store.context();
+    const ctx = await this.playerContext(userId);
     const [p, slots, bought] = await Promise.all([
       this.player(userId),
       this.store.slots(ctx),
@@ -540,7 +560,7 @@ export class StoreFrontService {
 
   /** STO-02 Drop page + next-drop teaser. */
   async drop(userId: string) {
-    const ctx = await this.store.context();
+    const ctx = await this.playerContext(userId);
     const p = await this.player(userId);
     await this.dropEvents(ctx, userId, true);
     return {
@@ -585,7 +605,7 @@ export class StoreFrontService {
 
   /** STO-03 Showroom floor (Spotlight Turntable, 1–4 cars). */
   async showroom(userId: string) {
-    const ctx = await this.store.context();
+    const ctx = await this.playerContext(userId);
     const [p, slots] = await Promise.all([
       this.player(userId),
       this.store.slots(ctx),
@@ -657,7 +677,7 @@ export class StoreFrontService {
    * default 'Top picks' = config ranking, else interest (Surfacing #30).
    */
   async catalog(userId: string, q: ListQuery) {
-    const ctx = await this.store.context();
+    const ctx = await this.playerContext(userId);
     const [p, slots] = await Promise.all([
       this.player(userId),
       this.store.slots(ctx),
@@ -701,7 +721,7 @@ export class StoreFrontService {
 
   /** STO-09 Souk · Today (shelf, Daily Deal, For You, Spotlight; Sale banner + row). */
   async souk(userId: string) {
-    const ctx = await this.store.context();
+    const ctx = await this.playerContext(userId);
     const [p, slots, bought] = await Promise.all([
       this.player(userId),
       this.store.slots(ctx),
@@ -737,7 +757,7 @@ export class StoreFrontService {
         message: 'accessories or identity',
       });
     }
-    const ctx = await this.store.context();
+    const ctx = await this.playerContext(userId);
     if (!ctx.cfg.souk_catalog_enabled) {
       return {
         data: {
@@ -781,7 +801,7 @@ export class StoreFrontService {
 
   /** STO-30 Stickers: every sticker for sale in one grid (no side list). */
   async stickers(userId: string, q: ListQuery) {
-    const ctx = await this.store.context();
+    const ctx = await this.playerContext(userId);
     const p = await this.player(userId);
     const top = (a: CatalogItem, b: CatalogItem) =>
       rarityRank(a) - rarityRank(b) ||
@@ -811,7 +831,7 @@ export class StoreFrontService {
    * (top-voted; counts never shown) or RE-DROP READY (rested 60+ days).
    */
   async archive(userId: string, space: string, q: ListQuery) {
-    const ctx = await this.store.context();
+    const ctx = await this.playerContext(userId);
     const p = await this.player(userId);
     const cars = space === 'cars';
     const rows = [...ctx.resting.entries()]
@@ -898,7 +918,7 @@ export class StoreFrontService {
 
   /** POST /store/archive/:code/vote — free, one per item per player (Store Design #12). */
   async vote(userId: string, code: string) {
-    const ctx = await this.store.context();
+    const ctx = await this.playerContext(userId);
     const rest = ctx.resting.get(code);
     if (!rest)
       throw new ConflictException({
@@ -921,7 +941,7 @@ export class StoreFrontService {
 
   /** STO-28 Earned Editions: RC-only prestige line (catalog flag or the live-ops `earned_editions` rows; roster SX-093 not authored yet). */
   async earned(userId: string) {
-    const ctx = await this.store.context();
+    const ctx = await this.playerContext(userId);
     const p = await this.player(userId);
     const items = STORE_ITEMS.map((i) => asSold(ctx.earned, i)).filter(
       (i) =>
@@ -945,7 +965,7 @@ export class StoreFrontService {
    */
   async detail(userId: string, code: string, surface?: string) {
     const listed = this.item(code);
-    const ctx = await this.store.context();
+    const ctx = await this.playerContext(userId);
     const item = asSold(ctx.earned, listed);
     const p = await this.player(userId);
     const resting = new Set(ctx.resting.keys());
@@ -1080,7 +1100,7 @@ export class StoreFrontService {
    * (`wish`), soonest first, plus the income the days use and the balance.
    */
   async wishlist(userId: string) {
-    const ctx = await this.store.context();
+    const ctx = await this.playerContext(userId);
     const [p, rate] = await Promise.all([
       this.player(userId),
       this.income.rate(),
@@ -1119,7 +1139,7 @@ export class StoreFrontService {
 
   async setWish(userId: string, code: string, on: boolean) {
     const item = this.item(code);
-    const ctx = await this.store.context();
+    const ctx = await this.playerContext(userId);
     const changed = on
       ? await this.repo.addWish(userId, item.code, ctx.now)
       : await this.repo.removeWish(userId, item.code);

@@ -57,13 +57,13 @@ export class RemoteConfigController {
   /**
    * The signed-in user's A/B variants and params (P1 T37; A/B API
    * `/v1/exp/config`). Assignment is server-side; nothing the client sends
-   * changes it. No age flag exists yet, so LY-03 tests exclude everyone.
+   * changes it. No age or minor flag (Legal #8, M25 Q6).
    */
   @Get('experiments')
   async getExperiments(
     @Req() req: FastifyRequest,
   ): Promise<{ data: AbUserAssignments }> {
     if (!req.user) throw new UnauthorizedException();
-    return { data: await this.ab.assignmentsFor(req.user, { minor: null }) };
+    return { data: await this.ab.assignmentsFor(req.user) };
   }
 }
