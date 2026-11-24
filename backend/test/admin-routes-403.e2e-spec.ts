@@ -89,6 +89,8 @@ const SUPPORT_ROUTES = [
   'POST /support/admin/appeals/:ticketNo/decision',
   'POST /support/admin/report-cases/:caseId/suspend',
   'GET /support/admin/players/:playerId/suspensions',
+  // M18b: Captains flagged for review (2+ RG pack refunds in 90 days).
+  'GET /iap/admin/review-flags',
 ];
 
 /** MARKETING 4, VIEWER 5, LEAD 6 (the notif read roles). */

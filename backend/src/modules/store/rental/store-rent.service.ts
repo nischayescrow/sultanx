@@ -15,6 +15,7 @@ import { ServerAnalyticsService } from '../../analytics/server-analytics.service
 import { ClockService } from '../../clock/clock.service';
 import { NotifTriggerService } from '../../notif/notif-trigger.service';
 import { WalletService } from '../../wallet/wallet.service';
+import { insufficientBalanceError } from '../../wallet/rg-negative';
 import {
   StoreFrontRepository,
   type StoreRentalRow,
@@ -147,13 +148,16 @@ export class StoreRentService {
     }
     const { data: bal } = await this.wallet.getBalances(userId);
     if (bal.totalRg < price) {
-      throw new BadRequestException({
-        code: 'insufficient_rg',
-        message: 'Insufficient RG balance!',
-        price,
-        balance: bal.totalRg,
-        short: price - bal.totalRg,
-      });
+      throw insufficientBalanceError(
+        'RG',
+        bal.totalRg,
+        'Insufficient RG balance!',
+        {
+          price,
+          balance: bal.totalRg,
+          short: price - bal.totalRg,
+        },
+      );
     }
 
     const now = this.clock.now();

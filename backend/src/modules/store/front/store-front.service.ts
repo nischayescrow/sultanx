@@ -131,7 +131,10 @@ export class StoreFrontService {
       this.store.context(),
       this.ab.paramFor(userId, AB_SOUK_CATALOG_PARAM),
     ]);
-    if (typeof catalog !== 'boolean' || catalog === ctx.cfg.souk_catalog_enabled) {
+    if (
+      typeof catalog !== 'boolean' ||
+      catalog === ctx.cfg.souk_catalog_enabled
+    ) {
       return ctx;
     }
     return { ...ctx, cfg: { ...ctx.cfg, souk_catalog_enabled: catalog } };

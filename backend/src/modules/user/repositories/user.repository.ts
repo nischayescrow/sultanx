@@ -608,6 +608,7 @@ export class UserRepository {
     currency: 'RC' | 'RG' | 'LXP',
     delta: number,
     session?: ClientSession,
+    opts: { allowNegative?: boolean } = {},
   ): Promise<{ balanceBefore: number; balanceAfter: number } | null> {
     const field = UserRepository.walletField(currency);
     const filter: Record<string, unknown> = { _id: id };
@@ -627,7 +628,10 @@ export class UserRepository {
       };
     }
 
-    if (delta < 0) {
+    // A debit needs the full amount on the balance. Only an RG pack refund
+    // (M18b) may take RG below zero; a negative balance then refuses every
+    // debit until a credit fills it.
+    if (delta < 0 && !opts.allowNegative) {
       filter[field] = { $gte: -delta };
     }
 

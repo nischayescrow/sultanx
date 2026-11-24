@@ -17,15 +17,23 @@ export const INBOX_TEMPLATES: Readonly<
   Partial<Record<InboxMessageType, Readonly<Record<string, InboxTemplateDef>>>>
 > = {
   [InboxMessageType.RECEIPT]: {
+    // M18b: the IAP writer also sends Ashish's 2026-11-23 #3 receipt
+    // variables (pack_name, rg_amount, bonus_rg, price, store, order_id,
+    // date, balance_rg); the copy text is still the M18 draft (no GDD line
+    // yet), so none is required here.
     rg_pack: { vars: [] },
     battle_pass_premium: { vars: [] },
     member_car: { vars: ['car_name', 'kit_count'] },
   },
   // M18: an RG pack refunded / charged back on the store (inbox type
-  // `refund` → NT-018, Notifications B6). Draft copy; no Copy-sheet row yet
-  // (Ashish).
+  // `refund` → NT-018, Notifications B6). M18b: copy from Ashish 2026-11-23
+  // #2 (no GDD line yet); `rg_pack_negative` adds the line for a balance
+  // below zero.
   [InboxMessageType.REFUND]: {
-    rg_pack: { vars: ['pack_name', 'rg'] },
+    rg_pack: { vars: ['store', 'pack_name', 'rg_amount', 'balance_rg'] },
+    rg_pack_negative: {
+      vars: ['store', 'pack_name', 'rg_amount', 'balance_rg'],
+    },
   },
   [InboxMessageType.SUBSCRIPTION_RENEWAL]: {
     vault: { vars: ['plan_name'] },

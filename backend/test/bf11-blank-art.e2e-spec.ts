@@ -1,0 +1,231 @@
+/**
+ * BF11 · Empty photo / photo frame placeholder (Garage System › Starter
+ * Loadout + Equip Slots, GDD 2026-11-24) against the development Mongo and
+ * Redis:
+ * - a new guest owns no photo / photo frame: GET /profile/:id sends -1 for
+ *   both plus `blank_art` (the default grey photo + plain frame art keys);
+ *   GET /inventory/user/loadout keeps the slots null and sends `blankArt`;
+ *   another guest's friend card (GET /friends/search) carries `blank_art`;
+ * - the starter name frame / title are real equipped items (NFR-S01 /
+ *   TTL-S01), owned and listed in GET /inventory/user/items; the placeholder
+ *   is never an owned row;
+ * - a config change is what the reads send (the `starter` key is stubbed on
+ *   the config read, as in the M21 / daily-reward e2e, so the dev config is
+ *   not changed);
+ * - the config API validates the key: a good payload passes, an item id, a
+ *   URL or an unknown field is refused (validate only, nothing written).
+ * Guests are `bf11-*`; users and inventories are removed by the harness.
+ *
+ * Run: npm run test:e2e -- --runInBand --testPathPatterns=bf11-blank-art --testPathIgnorePatterns=prod-live-api
+ */
+import request from 'supertest';
+import { Types } from 'mongoose';
+import {
+  closeHarness,
+  createE2eHarness,
+  type E2eHarness,
+  type GuestSession,
+} from './utils/e2e-harness';
+import { RemoteConfigService } from '../src/modules/config/config.service';
+import {
+  STARTER_DEFAULTS,
+  type StarterConfig,
+} from '../src/modules/config/keys/starter.schema';
+import { UserRole } from '../src/modules/user/schemas/user.schema';
+import { catalogItem } from '../src/modules/catalog/catalog.data';
+
+const NFR_S01 = catalogItem('NFR-S01')!.assetId!;
+const TTL_S01 = catalogItem('TTL-S01')!.assetId!;
+
+describe('BF11 blank photo / frame placeholder (e2e)', () => {
+  let h: E2eHarness;
+  let captain: GuestSession;
+  let other: GuestSession;
+  let design: GuestSession;
+  let starter: StarterConfig = STARTER_DEFAULTS;
+  let configSpy: jest.SpyInstance | undefined;
+
+  const get = (s: GuestSession, url: string) =>
+    request(h.server).get(url).set(h.authHeader(s.accessToken));
+
+  beforeAll(async () => {
+    h = await createE2eHarness();
+    captain = await h.auth('bf11-captain');
+    other = await h.auth('bf11-other');
+    design = await h.auth('bf11-design');
+    await h.connection
+      .collection('users')
+      .updateOne(
+        { _id: new Types.ObjectId(design.mongoId) },
+        { $set: { role: UserRole.DESIGN } },
+      );
+    const config = h.app.get(RemoteConfigService);
+    const real = config.get.bind(config) as (key: string) => Promise<unknown>;
+    configSpy = jest
+      .spyOn(config, 'get')
+      .mockImplementation((async (key: string) =>
+        key === 'starter' ? starter : real(key)) as typeof config.get);
+  }, 180000);
+
+  afterAll(async () => {
+    configSpy?.mockRestore();
+    await closeHarness(h);
+  }, 180000);
+
+  afterEach(() => {
+    starter = STARTER_DEFAULTS;
+  });
+
+  it('a guest with no photo / frame: profile -1 ids + the default placeholder', async () => {
+    const res = await get(captain, `/profile/${captain.playerId}`);
+    expect(res.status).toBe(200);
+    const d = res.body.data;
+    expect([d.photo_id, d.photo_frame_id]).toEqual([-1, -1]);
+    expect(d.name_frame_id).toBe(NFR_S01);
+    expect(d.title?.id).toBe(TTL_S01);
+    expect(d.blank_art).toEqual({
+      photo: 'grey_photo',
+      photo_frame: 'plain_frame',
+    });
+    // another Captain's profile (the Mini-Card / SOC-03 read) carries it too
+    const theirs = await get(other, `/profile/${captain.playerId}`);
+    expect(theirs.status).toBe(200);
+    expect(theirs.body.data.blank_art).toEqual(d.blank_art);
+  });
+
+  it('the Garage loadout keeps the slots null and sends blankArt', async () => {
+    const res = await get(captain, '/inventory/user/loadout');
+    expect(res.status).toBe(200);
+    const d = res.body.data;
+    expect(d.identity.photo).toBeNull();
+    expect(d.identity.photoFrame).toBeNull();
+    expect(d.identity.nameFrame).toBe(NFR_S01);
+    expect(d.identity.title).toBe(TTL_S01);
+    expect(d.blankArt).toEqual({
+      photo: 'grey_photo',
+      photoFrame: 'plain_frame',
+    });
+  });
+
+  it('a friend card (search) carries blank_art next to the -1 ids', async () => {
+    const res = await get(other, `/friends/search?q=${captain.playerId}`);
+    expect(res.status).toBe(200);
+    const card = res.body.data.player;
+    expect(card.player_id).toBe(captain.playerId);
+    expect([card.photo_id, card.photo_frame_id]).toEqual([-1, -1]);
+    expect(card.blank_art).toEqual({
+      photo: 'grey_photo',
+      photo_frame: 'plain_frame',
+    });
+  });
+
+  it('the starter name frame / title are owned items; the placeholder is never an owned row', async () => {
+    const res = await get(captain, '/inventory/user/items');
+    expect(res.status).toBe(200);
+    const items = res.body.data.items as {
+      itemCode: string | null;
+      assetType: string;
+      assetId: number | null;
+      equipped: boolean;
+    }[];
+    expect(items).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          itemCode: 'NFR-S01',
+          assetType: 'name_frame',
+          equipped: true,
+        }),
+        expect.objectContaining({
+          itemCode: 'TTL-S01',
+          assetType: 'player_title',
+          equipped: true,
+        }),
+      ]),
+    );
+    expect(
+      items.filter(
+        (i) => i.assetType === 'photo' || i.assetType === 'photo_frame',
+      ),
+    ).toEqual([]);
+    const text = JSON.stringify(items);
+    expect(text).not.toContain('grey_photo');
+    expect(text).not.toContain('plain_frame');
+  });
+
+  it('a config change is what the profile, loadout and friend-card reads send', async () => {
+    starter = { blank_photo: 'grey_photo_v2', blank_frame: 'plain_frame_v2' };
+    const [profile, loadout, search] = await Promise.all([
+      get(captain, `/profile/${captain.playerId}`),
+      get(captain, '/inventory/user/loadout'),
+      get(other, `/friends/search?q=${captain.playerId}`),
+    ]);
+    expect(profile.body.data.blank_art).toEqual({
+      photo: 'grey_photo_v2',
+      photo_frame: 'plain_frame_v2',
+    });
+    expect(loadout.body.data.blankArt).toEqual({
+      photo: 'grey_photo_v2',
+      photoFrame: 'plain_frame_v2',
+    });
+    expect(search.body.data.player.blank_art).toEqual({
+      photo: 'grey_photo_v2',
+      photo_frame: 'plain_frame_v2',
+    });
+    // the ids never change with the art
+    expect(profile.body.data.photo_id).toBe(-1);
+  });
+
+  describe('config API (validate only, nothing written)', () => {
+    const validate = (s: GuestSession, payload: unknown) =>
+      request(h.server)
+        .post('/config/admin/starter/validate')
+        .send({ payload })
+        .set(h.authHeader(s.accessToken));
+
+    it('Design validates a good payload', async () => {
+      const res = await validate(design, {
+        blank_photo: 'grey_photo_v2',
+        blank_frame: 'plain_frame',
+      });
+      expect(res.status).toBe(200);
+      expect(res.body.data).toMatchObject({
+        valid: true,
+        approval_required: null,
+      });
+    });
+
+    it.each([
+      [
+        'an item id',
+        { blank_photo: 3, blank_frame: 'plain_frame' },
+        'blank_photo',
+      ],
+      [
+        'a URL',
+        {
+          blank_photo: 'https://cdn.example/a.png',
+          blank_frame: 'plain_frame',
+        },
+        'blank_photo',
+      ],
+      [
+        'an empty frame',
+        { blank_photo: 'grey_photo', blank_frame: '' },
+        'blank_frame',
+      ],
+      ['an unknown field', { ...STARTER_DEFAULTS, item_code: 'PHO-000' }, ''],
+    ])('refuses %s', async (_label, payload, path) => {
+      const res = await validate(design, payload);
+      expect(res.status).toBe(200);
+      expect(res.body.data.valid).toBe(false);
+      expect(res.body.data.issues).toEqual(
+        expect.arrayContaining([expect.objectContaining({ path })]),
+      );
+    });
+
+    it('a player can not read or write it', async () => {
+      const res = await validate(captain, STARTER_DEFAULTS);
+      expect(res.status).toBe(403);
+    });
+  });
+});

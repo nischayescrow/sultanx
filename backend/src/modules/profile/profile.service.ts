@@ -12,6 +12,7 @@ import { AssetDataService } from '../assetData/assetData.service';
 import { AssetType } from '../assetData/schemas/assetData.schema';
 import { ClockService } from '../clock/clock.service';
 import { RemoteConfigService } from '../config/config.service';
+import { blankArtView, starterArt } from '../config/keys/starter.schema';
 import { CrewService } from '../crew/crew.service';
 import { CrewMemberService } from '../crew-member/crew-member.service';
 import { GameSettingService } from '../game-setting/game-setting.service';
@@ -169,6 +170,7 @@ export class ProfileService {
       relation,
       renamed,
       plate,
+      starter,
     ] = await Promise.all([
       titleId != null
         ? this.assets.fetchAssets(
@@ -188,6 +190,8 @@ export class ProfileService {
       this.users.recentRenames([userId], this.clock.now()),
       // Profile #7: the plate on that car (Kanak 2026-11-24: another Captain's car showed the viewer's number)
       this.garage.selectedPlate(userId, inv).catch(() => null),
+      // BF11: the placeholder a -1 photo / photo frame shows (Garage › Starter Loadout)
+      starterArt(this.config),
     ]);
 
     const titleName = titles ? [...titles.values()][0]?.assetName : undefined;
@@ -210,6 +214,7 @@ export class ProfileService {
         photo_id: inv?.eqpAvatar ?? -1,
         photo_frame_id: inv?.eqpAvatarFrame ?? -1,
         name_frame_id: inv?.eqpNameFrame ?? -1,
+        blank_art: blankArtView(starter),
         title:
           titleId != null
             ? {

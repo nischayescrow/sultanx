@@ -46,6 +46,7 @@ import { LedgerQueryDto, WalletTransactionsQueryDto } from './dto/wallet.dto';
 import type { AdminCreditBody } from './dto/admin-credit.schema';
 import { AdminAuditService } from '../admin-audit/admin-audit.service';
 import { assertCreditAllowed } from './ledger-policy';
+import { rgNegativeError } from './rg-negative';
 
 /** Assets projected onto `users` (RXP is applied by the rank engine, BPXP per pass in P5). */
 const PROJECTED: ReadonlySet<LedgerAsset> = new Set([
@@ -214,6 +215,7 @@ export class WalletService {
 
     if (!balanceChange) {
       if (direction === WalletTrxnDirection.DEBIT) {
+        await this.assertRgNotNegative(params);
         throw new BadRequestException(
           `Insufficient ${params.currency} balance!`,
         );
@@ -281,6 +283,7 @@ export class WalletService {
 
           if (!balanceChange) {
             if (direction === WalletTrxnDirection.DEBIT) {
+              await this.assertRgNotNegative(params);
               throw new BadRequestException(
                 `Insufficient ${params.currency} balance!`,
               );
@@ -364,6 +367,7 @@ export class WalletService {
       session,
     );
     if (!change) {
+      await this.assertRgNotNegative(params);
       throw new BadRequestException({
         code: params.currency === 'RC' ? 'insufficient_rc' : 'insufficient_rg',
         message: `Insufficient ${params.currency} balance!`,
@@ -386,6 +390,107 @@ export class WalletService {
       session,
     );
     return this.toApplyResult(row, false);
+  }
+
+  /**
+   * M18b · An RG pack refund (Ashish 2026-11-23): takes the pack's full RG
+   * back even when some of it was spent, so the RG balance may go negative
+   * (items already bought stay). Only for source `iap` / reference
+   * `iap_refund`; every other debit needs the full amount on the balance,
+   * and a negative RG balance refuses them all (`RG_NEGATIVE`) until a credit
+   * fills it. Idempotent by key. With `session` it joins the caller's
+   * transaction (the caller then calls `afterGrantCommit`).
+   */
+  async clawbackRg(
+    params: WalletApplyParams,
+    session?: ClientSession,
+  ): Promise<WalletApplyResult> {
+    this.assertValidAmount(params.amount);
+    if (
+      params.currency !== WalletCurrency.RG ||
+      params.source !== WalletSource.IAP ||
+      params.referenceType !== 'iap_refund' ||
+      !params.idempotencyKey
+    ) {
+      throw new InternalServerErrorException({
+        code: 'CLAWBACK_NOT_ALLOWED',
+        message: 'Only an RG pack refund may take RG below zero',
+      });
+    }
+    const existing = await this.walletTrxnRepo.findByIdempotencyKey(
+      params.idempotencyKey,
+      session,
+    );
+    if (existing) {
+      this.assertReplayOwner(existing, params.userId);
+      return this.toApplyResult(existing, true);
+    }
+    const change = await this.userService.adjustWalletCurrency(
+      params.userId,
+      params.currency,
+      -params.amount,
+      session,
+      { allowNegative: true },
+    );
+    if (!change) throw new NotFoundException('User do not found!');
+    const row = {
+      userId: params.userId,
+      currency: params.currency,
+      direction: WalletTrxnDirection.DEBIT,
+      amount: params.amount,
+      balanceBefore: change.balanceBefore,
+      balanceAfter: change.balanceAfter,
+      source: params.source,
+      referenceType: params.referenceType,
+      referenceId: params.referenceId,
+      idempotencyKey: params.idempotencyKey,
+      meta: params.meta,
+    };
+    if (session) {
+      return this.toApplyResult(
+        await this.walletTrxnRepo.create(row, session),
+        false,
+      );
+    }
+    try {
+      return this.toApplyResult(await this.walletTrxnRepo.create(row), false);
+    } catch (error) {
+      // No transaction (local only): give the RG back, keep the key's row if it won.
+      await this.userService.adjustWalletCurrency(
+        params.userId,
+        params.currency,
+        params.amount,
+      );
+      if (this.isDuplicateIdempotencyError(error)) {
+        const won = await this.walletTrxnRepo.findByIdempotencyKey(
+          params.idempotencyKey,
+        );
+        if (won) {
+          this.assertReplayOwner(won, params.userId);
+          return this.toApplyResult(won, true);
+        }
+      }
+      this.logger.error(`RG clawback failed: ${String(error)}`);
+      throw new InternalServerErrorException(
+        'Wallet transaction could not be recorded!',
+      );
+    }
+  }
+
+  /**
+   * M18b: a debit the balance did not cover, while the RG balance is below
+   * zero, is refused as `RG_NEGATIVE` (one rule for every RG spend: Store,
+   * rentals, Battle Pass, Plates, Rename Cards, Event Sets, auction bids).
+   */
+  private async assertRgNotNegative(params: WalletApplyParams): Promise<void> {
+    if (params.currency !== WalletCurrency.RG) return;
+    let rg: number;
+    try {
+      rg = (await this.userService.getWalletBalances(params.userId)).totalRg;
+    } catch {
+      return;
+    }
+    if (rg < 0) throw rgNegativeError(rg);
   }
 
   /** Ledger row recorded under an idempotency key, if any (reconciliation). */

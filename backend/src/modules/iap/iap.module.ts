@@ -16,8 +16,13 @@ import {
   IapRtdnEvent,
   IapRtdnEventSchema,
 } from './schemas/iap-rtdn-event.schema';
+import {
+  IapReviewFlag,
+  IapReviewFlagSchema,
+} from './schemas/iap-review-flag.schema';
 import { IapPurchaseRepository } from './repositories/iap-purchase.repository';
 import { IapRtdnEventRepository } from './repositories/iap-rtdn-event.repository';
+import { IapReviewFlagRepository } from './repositories/iap-review-flag.repository';
 import { RECEIPT_VALIDATOR } from './validators/receipt-validator';
 import { createReceiptValidator } from './validators/validator.factory';
 
@@ -31,6 +36,7 @@ import { createReceiptValidator } from './validators/validator.factory';
     MongooseModule.forFeature([
       { name: IapPurchase.name, schema: IapPurchaseSchema },
       { name: IapRtdnEvent.name, schema: IapRtdnEventSchema },
+      { name: IapReviewFlag.name, schema: IapReviewFlagSchema },
     ]),
     RemoteConfigModule,
     forwardRef(() => WalletModule),
@@ -47,6 +53,7 @@ import { createReceiptValidator } from './validators/validator.factory';
     IapVoidedJob,
     IapPurchaseRepository,
     IapRtdnEventRepository,
+    IapReviewFlagRepository,
     {
       // IAP_VALIDATOR=fake (local / tests) is refused outside NODE_ENV
       // development / test: the server does not start (fail closed).
