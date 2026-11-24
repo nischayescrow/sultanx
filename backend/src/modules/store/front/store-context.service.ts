@@ -1,4 +1,9 @@
-import { Injectable, Logger } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  Logger,
+  type OnModuleInit,
+} from '@nestjs/common';
 import { AssetType } from '../../assetData/schemas/assetData.schema';
 import type { CatalogItem } from '../../catalog/catalog.data';
 import { RemoteConfigService } from '../../config/config.service';
@@ -52,7 +57,13 @@ import {
   type SpotlightTag,
 } from './surfacing';
 import { StoreClock, devSalePct } from './store-clock';
-import { asSold, earnedOverlay, type EarnedOverlay } from './earned-editions';
+import {
+  asSold,
+  earnedCodes,
+  earnedDealIssues,
+  earnedOverlay,
+  type EarnedOverlay,
+} from './earned-editions';
 
 /**
  * A saved slot row without the codes the store no longer sells (e.g. an item
@@ -120,7 +131,7 @@ export interface SharedSlots {
 }
 
 @Injectable()
-export class StoreContextService {
+export class StoreContextService implements OnModuleInit {
   private readonly logger = new Logger(StoreContextService.name);
 
   constructor(
@@ -128,6 +139,22 @@ export class StoreContextService {
     private readonly config: RemoteConfigService,
     private readonly clock: StoreClock,
   ) {}
+
+  onModuleInit(): void {
+    // BF10 (Kanak M21 #9): a Daily Deal / Seasonal Sale pick can't be an Earned
+    // Edition (RC only, never discounted); the store schema can't see the roster.
+    this.config.registerGuard('store', async (next, _current, at) => {
+      const earned = earnedCodes(await this.config.get('earned_editions'));
+      const issues = earnedDealIssues(next, earned, this.clock.dayKey(at), at);
+      if (issues.length > 0) {
+        throw new BadRequestException({
+          message: 'Invalid payload for config "store"',
+          code: 'CONFIG_INVALID',
+          issues,
+        });
+      }
+    });
+  }
 
   /** Live-ops bundle switch (`store.bundles_enabled`; paused for launch, Discount Engine #5). */
   async bundlesEnabled(): Promise<boolean> {
