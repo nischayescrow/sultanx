@@ -106,8 +106,8 @@ export class PlayerReportController {
 
   /**
    * M21 ADM-18b Remove Username (Offensive Username/Profile cases only): the
-   * game gives the Captain a generated name and one free Rename Card, and
-   * closes the case as `name_removed` (Customer Support #9).
+   * game gives the Captain a generated name (no free Rename Card) and closes
+   * the case as `name_removed` (Customer Support #9).
    */
   @Post(':caseId/remove-username')
   @HttpCode(HttpStatus.OK)
