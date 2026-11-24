@@ -93,6 +93,34 @@ export class AnalyticsUserRepository {
       .lean<AnalyticsUserRow>();
   }
 
+  /**
+   * EV-039 once-rule: adds the exposure only if this experiment is not on the
+   * row yet (creates the row when the client has not reported). True when
+   * this call added it.
+   */
+  async addExposure(
+    userId: string,
+    e: { expId: string; variant: string; at: Date },
+  ): Promise<boolean> {
+    const uid = new Types.ObjectId(userId);
+    try {
+      const res = await this.model.updateOne(
+        { userId: uid, 'exposures.expId': { $ne: e.expId } },
+        {
+          $push: { exposures: e },
+          $setOnInsert: { uaSource: null, uaSourceAt: null, instances: [] },
+        },
+        { upsert: true },
+      );
+      return res.modifiedCount > 0 || res.upsertedCount > 0;
+    } catch (err) {
+      // The row exists and already holds this experiment: the upsert hit the
+      // unique userId index. Exposed before.
+      if ((err as { code?: number }).code === 11000) return false;
+      throw err;
+    }
+  }
+
   deleteByUserId(userId: string): Promise<{ deletedCount: number }> {
     return this.model.deleteMany({ userId: new Types.ObjectId(userId) });
   }

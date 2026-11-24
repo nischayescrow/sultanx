@@ -12,6 +12,11 @@
  *   a Captain without an instance ID is never sent (log only);
  * - EX-026 Souk Catalog (LY-03): the B variant turns the Souk Catalog off
  *   for that Captain only, stable across calls; others keep it on.
+ * - M25 round 2: the raw `utm_source` maps to `ua_source` (unknown =
+ *   organic), set once; one match and one daily claim each send exactly one
+ *   RC `currency_earn` (Q11); EV-039 exposure once per experiment with the
+ *   `ab_group` and `is_test_account` user properties; account purge removes
+ *   the exposure rows and drops the Captain's queued events (Nischay Q4).
  * The `ab` and `store` config reads are stubbed in-process (no config write
  * to the shared dev DB). Guests and every row the run wrote are removed;
  * the bought item's purchase counters are taken back.
@@ -59,6 +64,8 @@ import {
   AuthType,
 } from '../src/modules/user-auth-provider/schemas/user-auth-provider.schema';
 import { ServerAnalyticsService } from '../src/modules/analytics/server-analytics.service';
+import { AnalyticsExposureService } from '../src/modules/analytics/analytics-exposure.service';
+import { AccountPurgeRegistry } from '../src/modules/account-purge/account-purge.registry';
 import {
   GA4_MP_URL,
   Ga4Transport,
@@ -189,7 +196,12 @@ describe('M25 analytics transport + EX-026 (e2e, fake GA4 sink)', () => {
   const scoring = new ScoringService();
   const clock = { value: T0 };
   const sent: { url: string; body: Mp }[] = [];
-  const records: { name: string; userId: string; at: string }[] = [];
+  const records: {
+    name: string;
+    userId: string;
+    at: string;
+    params: Record<string, unknown>;
+  }[] = [];
   const guests: GuestSession[] = [];
   const matchIds: string[] = [];
   const bought: string[] = [];
@@ -456,7 +468,12 @@ describe('M25 analytics transport + EX-026 (e2e, fake GA4 sink)', () => {
       return Promise.resolve({ status: 204 });
     };
     h.app.get(ServerAnalyticsService).registerSink((r) => {
-      records.push({ name: r.name, userId: r.userId, at: r.at });
+      records.push({
+        name: r.name,
+        userId: r.userId,
+        at: r.at,
+        params: { ...(r.params as Record<string, unknown>) },
+      });
     });
     jest
       .spyOn(h.app.get(ClockService), 'now')
@@ -641,6 +658,7 @@ describe('M25 analytics transport + EX-026 (e2e, fake GA4 sink)', () => {
     expect(buy.body.app_instance_id).toBe(INSTANCE.p);
     expect(buy.body.user_properties).toEqual({
       ua_source: { value: 'creator_x' },
+      is_test_account: { value: 'false' },
     });
     expect(buy.e.params).toMatchObject({
       sku: 'rg_999',
@@ -721,6 +739,25 @@ describe('M25 analytics transport + EX-026 (e2e, fake GA4 sink)', () => {
     expect(
       records.filter((r) => r.name === 'match_end' && r.userId === Q.mongoId),
     ).toHaveLength(1);
+    // Q11: exactly one RC currency_earn for the match per Captain
+    // (race_income). Other RC credits the match unlocks (a milestone reward)
+    // are separate grants with their own source.
+    for (const s of [P, Q]) {
+      const rc = records.filter(
+        (r) =>
+          r.name === 'currency_earn' &&
+          r.userId === s.mongoId &&
+          r.params.currency === 'rc' &&
+          r.params.source === 'race_income' &&
+          Date.parse(r.at) >= from,
+      );
+      expect(rc).toHaveLength(1);
+      expect(rc[0].params.amount).toBeGreaterThan(0);
+    }
+    const [rcSent] = eventsOf(P, 'currency_earn').filter(
+      (x) => x.e.params.source === 'race_income',
+    );
+    expect(rcSent.e.params.balance_after).toBeGreaterThan(0);
     // Q never sent an instance ID: logged only, never posted to GA4.
     expect(sentTo(Q)).toHaveLength(0);
     expect(transport.stats().noInstanceId).toBeGreaterThan(skippedBefore);
@@ -792,5 +829,130 @@ describe('M25 analytics transport + EX-026 (e2e, fake GA4 sink)', () => {
     expect(paused.body.data.enabled).toBe(true);
     abSpy.mockRestore();
     abSpy = null;
+  });
+
+  it('utm_source maps to ua_source (unknown = organic), set once', async () => {
+    const U = await guest('pc2_m25-utm');
+    const first = await report(U, {
+      app_instance_id: 'e2e25uuuuuuuuuuuuuuuuuuuuuuuuuuu',
+      platform: 0,
+      utm_source: 'META',
+    });
+    expect(first.status).toBe(200);
+    expect(first.body.data).toEqual({ ua_source: 'meta', ua_source_set: true });
+    const later = await report(U, {
+      app_instance_id: 'e2e25uuuuuuuuuuuuuuuuuuuuuuuuuuu',
+      platform: 0,
+      utm_source: 'creator_x',
+    });
+    expect(later.body.data).toEqual({
+      ua_source: 'meta',
+      ua_source_set: false,
+    });
+    const V = await guest('pc2_m25-utm2');
+    const unknown = await report(V, {
+      app_instance_id: 'e2e25vvvvvvvvvvvvvvvvvvvvvvvvvvv',
+      platform: 0,
+      utm_source: 'google-play',
+    });
+    expect(unknown.body.data).toEqual({
+      ua_source: 'organic',
+      ua_source_set: true,
+    });
+    expect(
+      (
+        await report(V, {
+          app_instance_id: 'e2e25vvvvvvvvvvvvvvvvvvvvvvvvvvv',
+          platform: 0,
+          utm_source: 'x'.repeat(101),
+        })
+      ).status,
+    ).toBe(400);
+    const row = await h.connection
+      .collection('analytics_users')
+      .findOne({ userId: new Types.ObjectId(U.mongoId) });
+    expect(row?.uaSource).toBe('meta');
+    // The raw referrer value is never stored.
+    expect(JSON.stringify(row)).not.toContain('META');
+  });
+
+  it('a daily claim sends exactly one RC currency_earn (daily_bonus) and one daily_bonus_claim', async () => {
+    const D = await guest('pc2_m25-daily');
+    const from = clock.value.getTime();
+    const res = await call(D, 'post', '/reward/claim', {});
+    expect(res.status).toBe(200);
+    const again = await call(D, 'post', '/reward/claim', {});
+    expect(again.status).toBeLessThan(500);
+    const mine = records.filter(
+      (r) => r.userId === D.mongoId && Date.parse(r.at) >= from,
+    );
+    const rc = mine.filter(
+      (r) => r.name === 'currency_earn' && r.params.currency === 'rc',
+    );
+    const claims = mine.filter((r) => r.name === 'daily_bonus_claim');
+    expect(claims).toHaveLength(1);
+    const claimedRc = Number(claims[0].params.rc ?? 0);
+    expect(rc).toHaveLength(claimedRc > 0 ? 1 : 0);
+    if (claimedRc > 0) {
+      expect(rc[0].params).toMatchObject({
+        source: 'daily_bonus',
+        amount: claimedRc,
+      });
+    }
+  });
+
+  it('EV-039: one exposure per experiment; ab_group + is_test_account user properties; purge drops rows and queued events', async () => {
+    const E = await guest('pc2_m25-exp');
+    await report(E, {
+      app_instance_id: 'e2e25eeeeeeeeeeeeeeeeeeeeeeeeeee',
+      platform: 0,
+    });
+    await h.connection
+      .collection('users')
+      .updateOne(
+        { _id: new Types.ObjectId(E.mongoId) },
+        { $set: { isTestAccount: true } },
+      );
+    const exposures = h.app.get(AnalyticsExposureService);
+    expect(await exposures.exposeOnce(E.mongoId, 'EX-036', 'B')).toBe(true);
+    expect(await exposures.exposeOnce(E.mongoId, 'EX-036', 'B')).toBe(false);
+    expect(await exposures.exposeOnce(E.mongoId, 'EX-037', 'C')).toBe(true);
+    await drain();
+
+    const sentExp = eventsOf(E, 'experiment_exposure');
+    expect(sentExp.map((x) => x.e.params)).toEqual([
+      { exp_id: 'EX-036', variant: 'B', exposure_n: 1 },
+      { exp_id: 'EX-037', variant: 'C', exposure_n: 1 },
+    ]);
+    const mine = sentTo(E);
+    expect(mine[mine.length - 1].body.user_properties).toMatchObject({
+      ab_group: { value: 'EX-036:B,EX-037:C' },
+      is_test_account: { value: 'true' },
+    });
+
+    // Purge: queued events are dropped, the exposure rows go with the row.
+    const analytics = h.app.get(ServerAnalyticsService);
+    analytics.emit({
+      name: 'level_up',
+      userId: E.mongoId,
+      params: { level: 2, lxp_total: 200 },
+    });
+    const before = sentTo(E).length;
+    await h.app
+      .get(AccountPurgeRegistry)
+      .run('analytics', { userId: E.mongoId } as never);
+    analytics.emit({
+      name: 'level_up',
+      userId: E.mongoId,
+      params: { level: 3, lxp_total: 300 },
+    });
+    await drain();
+    expect(sentTo(E)).toHaveLength(before);
+    expect(transport.stats().droppedPurged).toBeGreaterThanOrEqual(2);
+    expect(
+      await h.connection
+        .collection('analytics_users')
+        .countDocuments({ userId: new Types.ObjectId(E.mongoId) }),
+    ).toBe(0);
   });
 });

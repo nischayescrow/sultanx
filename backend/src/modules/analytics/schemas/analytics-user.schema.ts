@@ -30,6 +30,25 @@ export class AnalyticsInstance {
 const AnalyticsInstanceSchema = SchemaFactory.createForClass(AnalyticsInstance);
 
 /**
+ * EV-039: one experiment this Captain was exposed to (once per experiment,
+ * at its exposure point). Feeds the `ab_group` user property; removed with
+ * the row on account deletion (A/B Compliance: erasure removes exposures).
+ */
+@Schema({ _id: false })
+export class AnalyticsExposure {
+  @Prop({ type: String, required: true })
+  expId: string;
+
+  @Prop({ type: String, required: true })
+  variant: string;
+
+  @Prop({ type: Date, required: true })
+  at: Date;
+}
+
+const AnalyticsExposureSchema = SchemaFactory.createForClass(AnalyticsExposure);
+
+/**
  * M25: per-Captain analytics identity. No PII: the GA4 instance ID is the
  * only device-side identifier kept (brief rule). Removed on account deletion.
  */
@@ -48,6 +67,10 @@ export class AnalyticsUser {
   /** Newest first, at most ANALYTICS_MAX_INSTANCES. */
   @Prop({ type: [AnalyticsInstanceSchema], default: [] })
   instances: AnalyticsInstance[];
+
+  /** Oldest first; one row per experiment (EV-039 once-rule). */
+  @Prop({ type: [AnalyticsExposureSchema], default: [] })
+  exposures: AnalyticsExposure[];
 }
 
 export type AnalyticsUserDocument = HydratedDocument<AnalyticsUser>;

@@ -1,6 +1,10 @@
 import { Injectable } from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { Model, Types } from 'mongoose';
 import { ClockService } from '@/modules/clock/clock.service';
-import type { DevicePlatform } from '@/modules/user/schemas/user.schema';
+import { RemoteConfigService } from '@/modules/config/config.service';
+import { mapUtmSource } from '@/modules/config/keys/analytics-attribution.schema';
+import { User, type DevicePlatform } from '@/modules/user/schemas/user.schema';
 import { AnalyticsUserRepository } from './repositories/analytics-user.repository';
 import type { UaSource } from './schemas/analytics-user.schema';
 
@@ -9,12 +13,43 @@ export interface AnalyticsIdentity {
   appInstanceId: string;
   platform: DevicePlatform;
   uaSource: UaSource | null;
+  /** User property `ab_group`: "EX-031:B,EX-036:A" (EV-039 exposures). */
+  abGroup: string | null;
+  /**
+   * User property `is_test_account` (Analytics #34). Read from the user's
+   * test flag if present (today `users.isTestAccount`; PC-1 M26c owns it).
+   */
+  isTestAccount: boolean;
+}
+
+/** GA4 caps a user property value at 36 characters. */
+export const GA4_USER_PROP_MAX = 36;
+
+/**
+ * `ab_group` from the exposures (oldest first): `EXP:VARIANT` joined by
+ * commas; when longer than GA4 allows, the newest that fit are kept.
+ */
+export function abGroupOf(
+  exposures: readonly { expId: string; variant: string }[] | undefined,
+): string | null {
+  const parts: string[] = [];
+  let len = 0;
+  for (const e of [...(exposures ?? [])].reverse()) {
+    const p = `${e.expId}:${e.variant}`;
+    const next = len + p.length + (parts.length ? 1 : 0);
+    if (next > GA4_USER_PROP_MAX) break;
+    parts.unshift(p);
+    len = next;
+  }
+  return parts.length ? parts.join(',') : null;
 }
 
 export interface AnalyticsClientReport {
   app_instance_id: string;
   platform: DevicePlatform;
   ua_source?: UaSource;
+  /** Raw Play referrer value; mapped to `ua_source` (unknown → organic). */
+  utm_source?: string;
 }
 
 export interface AnalyticsClientReportResult {
@@ -42,13 +77,28 @@ export class AnalyticsIdentityService {
   constructor(
     private readonly repo: AnalyticsUserRepository,
     private readonly clock: ClockService,
+    @InjectModel(User.name) private readonly users: Model<User>,
+    private readonly config: RemoteConfigService,
   ) {}
+
+  /** `ua_source` of a report: the mapped raw referrer, else the sent value. */
+  private async uaSourceOf(
+    body: AnalyticsClientReport,
+  ): Promise<UaSource | null> {
+    if (body.utm_source !== undefined) {
+      return mapUtmSource(
+        body.utm_source,
+        await this.config.get('analytics_attribution'),
+      );
+    }
+    return body.ua_source ?? null;
+  }
 
   async report(
     userId: string,
     body: AnalyticsClientReport,
   ): Promise<AnalyticsClientReportResult> {
-    const uaSource = body.ua_source ?? null;
+    const uaSource = await this.uaSourceOf(body);
     const before = await this.repo.report(userId, {
       appInstanceId: body.app_instance_id,
       platform: body.platform,
@@ -75,6 +125,8 @@ export class AnalyticsIdentityService {
           appInstanceId: newest.appInstanceId,
           platform: newest.platform,
           uaSource: row?.uaSource ?? null,
+          abGroup: abGroupOf(row?.exposures),
+          isTestAccount: await this.testFlag(userId),
         }
       : null;
     if (this.cache.size >= CACHE_MAX) {
@@ -83,6 +135,20 @@ export class AnalyticsIdentityService {
     }
     this.cache.set(userId, { at: now, value });
     return value;
+  }
+
+  /** Drops the cached identity (a new exposure changes `ab_group`). */
+  forget(userId: string): void {
+    this.cache.delete(userId);
+  }
+
+  /** Analytics #34 stub until M26c: false when the flag is absent. */
+  private async testFlag(userId: string): Promise<boolean> {
+    if (!Types.ObjectId.isValid(userId)) return false;
+    const u = await this.users
+      .findById(userId, { isTestAccount: 1 })
+      .lean<{ isTestAccount?: boolean }>();
+    return u?.isTestAccount === true;
   }
 
   /** Account deletion (`analytics` purge step). */

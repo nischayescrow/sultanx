@@ -7,6 +7,8 @@ import {
   EV005_SINKS,
   GA4_EVENT_SPECS,
   GA4_MAX_STRING,
+  itemCategorySlug,
+  normalizeSubStatus,
   toGa4Event,
   type Ga4MapIssue,
 } from './ga4-mappers';
@@ -210,6 +212,11 @@ const SAMPLES: Record<ServerAnalyticsEvent['name'], ServerAnalyticsEvent> = {
       rg: 500,
     },
   },
+  experiment_exposure: {
+    name: 'experiment_exposure',
+    userId: U,
+    params: { exp_id: 'EX-036', variant: 'B', exposure_n: 1 },
+  },
 };
 
 const EXPECTED: Record<ServerAnalyticsEvent['name'], Record<string, unknown>> =
@@ -300,7 +307,7 @@ const EXPECTED: Record<ServerAnalyticsEvent['name'], Record<string, unknown>> =
     drop_event: { action: 'view', drop_id: 's1w3_night_falcon', items: 3 },
     item_view: {
       item_id: 'RIM-004',
-      category: 'rim',
+      category: 'rims',
       rarity: 'rare',
       price: 450,
       currency: 'rg',
@@ -337,6 +344,7 @@ const EXPECTED: Record<ServerAnalyticsEvent['name'], Record<string, unknown>> =
       bundle_id: 'B1',
       rg: 500,
     },
+    experiment_exposure: { exp_id: 'EX-036', variant: 'B', exposure_n: 1 },
   };
 
 /** No PII may reach GA4: no account id, email, name or device id in params. */
@@ -407,17 +415,45 @@ describe('GA4 event mappers (M25, Analytics Events sheet)', () => {
       AssetType.EMOTE,
       AssetType.POST_MATCH_STAMP,
       AssetType.COMPANION,
+      AssetType.NAME_CARD,
+      AssetType.CAR_MODEL,
+      'nonsense',
     ]) {
-      expect(ANALYTICS_ITEM_CATEGORIES).not.toContain(cut);
       const out = toGa4Event({
         ...SAMPLES.item_view,
         params: { ...SAMPLES.item_view.params, category: cut },
       } as ServerAnalyticsEvent);
       expect(out!.params.category).toBe('other');
     }
-    expect(ANALYTICS_ITEM_CATEGORIES).toEqual(
-      expect.arrayContaining(['sticker', 'rim', 'car_skin', 'plate_decoration']),
+  });
+
+  it('EV-013 / EV-018 category = the GDD sub-category slug (5 · 17)', () => {
+    expect(ANALYTICS_ITEM_CATEGORIES).toHaveLength(17);
+    expect(itemCategorySlug(AssetType.RIM)).toBe('rims');
+    expect(itemCategorySlug(AssetType.DECAL)).toBe('decals');
+    expect(itemCategorySlug(AssetType.PLATE_DECORATION)).toBe(
+      'number_plate_decoration',
     );
+    expect(itemCategorySlug(AssetType.ENGINE_SOUND)).toBe('engine_sound_pack');
+    expect(itemCategorySlug(AssetType.CAR_SKIN)).toBe('car');
+    expect(itemCategorySlug(AssetType.STICKER)).toBe('sticker_animated');
+    expect(itemCategorySlug('rims')).toBe('rims');
+    expect(itemCategorySlug(undefined)).toBe('other');
+  });
+
+  it('Server #13: VIP pillar is `vip`; old circle values are aliases', () => {
+    for (const old of ['sultans_circle', 'circle', 'SULTANS_CIRCLE']) {
+      const out = toGa4Event({
+        ...SAMPLES.iap_purchase,
+        params: { ...SAMPLES.iap_purchase.params, pillar: old },
+      } as unknown as ServerAnalyticsEvent);
+      expect(out!.params.pillar).toBe('vip');
+    }
+    expect(normalizeSubStatus('circle')).toBe('vip');
+    expect(normalizeSubStatus('circle+royal')).toBe('vip+royal');
+    expect(normalizeSubStatus('sultans_circle')).toBe('vip');
+    expect(normalizeSubStatus('royal')).toBe('royal');
+    expect(normalizeSubStatus('gold')).toBeNull();
   });
 
   it('drops params that are not in the spec (no PII by accident)', () => {
