@@ -10,6 +10,8 @@ import { RemoteConfigService } from '@/modules/config/config.service';
 import { InboxService } from '@/modules/inbox/inbox.service';
 import { InboxMessageType } from '@/modules/inbox/types/inbox.types';
 import { indexAt } from '@/modules/config/prosperity.service';
+import { PROSPERITY_SOURCES } from '@/modules/config/keys/prosperity.schema';
+import { regularAt } from '@/modules/wallet/regular-captain';
 import {
   NOTIF_FALLBACK_TZ,
   addDays,
@@ -477,10 +479,12 @@ export class NotifSchedulerService implements OnModuleInit {
 
   async treasury(): Promise<void> {
     const now = this.clock.now();
-    const [prosperity, calendar] = await Promise.all([
+    const [prosperity, calendar, economy] = await Promise.all([
       this.config.get('prosperity'),
       this.config.get('season_calendar'),
+      this.config.get('economy'),
     ]);
+    const perDay = economy?.regular_rc_per_day;
     const changes = prosperity.changes;
     for (let i = 0; i < changes.length; i++) {
       const change = changes[i];
@@ -492,6 +496,9 @@ export class NotifSchedulerService implements OnModuleInit {
       const key = `nt031:${change.effective_from}`;
       if (await this.marks.has(key)) continue;
       const seasonNo = this.clock.seasonIndex(calendar.seasons, new Date(from));
+      const appliesTo = (prosperity.applies_to ?? PROSPERITY_SOURCES).join(',');
+      const regBefore = regularAt(before, perDay);
+      const regAfter = regularAt(change.index, perDay);
       let after: string | null = null;
       for (;;) {
         const ids = await this.sources.activeSince(
@@ -511,6 +518,14 @@ export class NotifSchedulerService implements OnModuleInit {
               from: before,
               to: change.index,
               emergency: change.emergency,
+              // M22 ECO-06 read fields: the reason disclosed with a hotfix,
+              // the sources the Index applies to, the Regular Captain example.
+              disclosure: change.disclosure ?? null,
+              applies_to: appliesTo,
+              reg_day_from: regBefore.day,
+              reg_day_to: regAfter.day,
+              reg_week_from: regBefore.week,
+              reg_week_to: regAfter.week,
             },
             text: { en: change.statement.en, ar: change.statement.ar },
           });

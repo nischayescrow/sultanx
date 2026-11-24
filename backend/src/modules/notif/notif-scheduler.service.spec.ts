@@ -105,6 +105,27 @@ describe('NT-031 Treasury Statement (B7)', () => {
     expect(marks.claim).toHaveBeenCalledWith('nt031:2026-11-04T09:59:00.000Z', now);
   });
 
+  it('M22 ECO-06 read fields: sources, Regular Captain day/week, hotfix disclosure', async () => {
+    const now = new Date('2026-11-04T10:00:00Z');
+    const { service, inbox } = setup(
+      [change(1.05, '2026-10-01T00:00:00.000Z'), change(1, '2026-11-04T09:59:00.000Z', true)],
+      now,
+    );
+    await service.treasury();
+    expect(inbox.write.mock.calls[0][0].vars).toEqual({
+      season_no: 2,
+      from: 1.05,
+      to: 1,
+      emergency: true,
+      disclosure: { en: 'hotfix', ar: null },
+      applies_to: 'match,mission,daily_bonus,club_challenge,milestone',
+      reg_day_from: 315,
+      reg_day_to: 300,
+      reg_week_from: 2_205,
+      reg_week_to: 2_100,
+    });
+  });
+
   it('no statement for a future change, old history or an unchanged index', async () => {
     const now = new Date('2026-11-04T10:00:00Z');
     const { service, inbox } = setup(
