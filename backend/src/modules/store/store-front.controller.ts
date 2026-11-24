@@ -32,6 +32,7 @@ import { StorePurchaseService } from './purchase/store-purchase.service';
 import { StoreRentalService } from './rental/store-rental.service';
 import { StoreRentService } from './rental/store-rent.service';
 import { StoreTestDriveService } from './rental/store-test-drive.service';
+import { WishlistNoticeService } from './front/wishlist-notice.service';
 
 const SESSION = /^[0-9a-f-]{36}$/;
 const sessionId = (raw: string) => {
@@ -66,6 +67,7 @@ export class StoreFrontController {
     private readonly rentals: StoreRentalService,
     private readonly rent: StoreRentService,
     private readonly testDrives: StoreTestDriveService,
+    private readonly wishNotices: WishlistNoticeService,
   ) {}
 
   @Get('front')
@@ -156,6 +158,18 @@ export class StoreFrontController {
   @Get('wishlist')
   getWishlist(@Req() req: FastifyRequest) {
     return this.front.wishlist(req.user);
+  }
+
+  /** M22 ECO-05e/f/g: the in-app wishlist notice card (null when none). */
+  @Get('wishlist/notice')
+  getWishNotice(@Req() req: FastifyRequest) {
+    return this.wishNotices.current(req.user);
+  }
+
+  @Post('wishlist/notice/dismiss')
+  @HttpCode(HttpStatus.OK)
+  dismissWishNotice(@Req() req: FastifyRequest) {
+    return this.wishNotices.dismiss(req.user);
   }
 
   @Put('wishlist/:code')
