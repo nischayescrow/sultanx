@@ -119,10 +119,10 @@ describe('NT-031 Treasury Statement (B7)', () => {
       emergency: true,
       disclosure: { en: 'hotfix', ar: null },
       applies_to: 'match,mission,daily_bonus,club_challenge,milestone',
-      reg_day_from: 315,
-      reg_day_to: 300,
-      reg_week_from: 2_205,
-      reg_week_to: 2_100,
+      reg_day_from: 336,
+      reg_day_to: 320,
+      reg_week_from: 2_352,
+      reg_week_to: 2_240,
     });
   });
 
