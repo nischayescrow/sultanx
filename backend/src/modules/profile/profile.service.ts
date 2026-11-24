@@ -193,9 +193,10 @@ export class ProfileService {
         username: user.firstName,
         is_self: isSelf,
         character_id: inv?.eqpCharacter ?? null,
-        photo_id: inv?.eqpAvatar ?? 0,
-        photo_frame_id: inv?.eqpAvatarFrame ?? 0,
-        name_frame_id: inv?.eqpNameFrame ?? 0,
+        // BF10: an empty slot is -1 (0 is a real item: photo 0, PFR-001 Bronze Plate), as BF9 did for car slots
+        photo_id: inv?.eqpAvatar ?? -1,
+        photo_frame_id: inv?.eqpAvatarFrame ?? -1,
+        name_frame_id: inv?.eqpNameFrame ?? -1,
         title:
           titleId != null
             ? {

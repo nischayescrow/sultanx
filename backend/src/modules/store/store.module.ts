@@ -30,6 +30,11 @@ import { TimedCarService } from './rental/timed-car.service';
 import { StoreRentService } from './rental/store-rent.service';
 import { StoreTestDriveService } from './rental/store-test-drive.service';
 import { NotifModule } from '../notif/notif.module';
+import {
+  WishlistNotice,
+  WishlistNoticeSchema,
+} from './schemas/wishlist-notice.schema';
+import { WishlistNoticeService } from './front/wishlist-notice.service';
 import { ClockModule } from '../clock/clock.module';
 
 /**
@@ -39,7 +44,11 @@ import { ClockModule } from '../clock/clock.module';
  */
 @Module({
   imports: [
-    MongooseModule.forFeature([{ name: Store.name, schema: StoreSchema }]),
+    MongooseModule.forFeature([
+      { name: Store.name, schema: StoreSchema },
+      // M22 NT-012 wishlist notice state + the ECO-05e/f/g card
+      { name: WishlistNotice.name, schema: WishlistNoticeSchema },
+    ]),
     GameDataModule,
     GameSettingModule,
     forwardRef(() => RedisModule),
@@ -71,6 +80,7 @@ import { ClockModule } from '../clock/clock.module';
     TimedCarService,
     StoreRentService,
     StoreTestDriveService,
+    WishlistNoticeService,
   ],
   // StoreGrantService: M24 Event Sets grant their items inside spend()'s apply (one transaction; Kanak §34)
   exports: [
@@ -84,12 +94,17 @@ export class StoreModule implements OnModuleInit {
   constructor(
     private readonly purge: AccountPurgeRegistry,
     private readonly repo: StoreFrontRepository,
+    private readonly wishNotices: WishlistNoticeService,
   ) {}
 
   /** Account deletion: wishlist, views, votes, rentals, test drives (orders stay with the ledger, Legal #3). */
   onModuleInit() {
+    // M22: plus the NT-012 wishlist notice state (same step id, never renamed)
     this.purge.register('store', ({ userId }) =>
-      this.repo.deleteByUserId(userId),
+      Promise.all([
+        this.repo.deleteByUserId(userId),
+        this.wishNotices.deleteByUserId(userId),
+      ]),
     );
   }
 }

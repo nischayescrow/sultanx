@@ -125,6 +125,12 @@ function fcmTransport(): FcmTransport {
     TestDeviceRepository,
     SchedMarkRepository,
   ],
-  exports: [NotifService, NotifTriggerService, NotifSendService],
+  // M22: the Store registers the NT-012 wishlist check on the scheduler.
+  exports: [
+    NotifService,
+    NotifTriggerService,
+    NotifSendService,
+    NotifSchedulerService,
+  ],
 })
 export class NotifModule {}

@@ -337,6 +337,15 @@ describe('ProfileService (M09 read model)', () => {
     expect(assets.fetchAssets).not.toHaveBeenCalled();
   });
 
+  it('BF10: an empty photo / photo frame / name frame is -1; asset 0 stays a real item (photo 0, PFR-001)', async () => {
+    inventory.findByUserIdMongoDoc.mockResolvedValue({ eqpAvatar: null, eqpNameFrame: 10 });
+    let { data } = await service.getProfile(SELF, '3170582941');
+    expect([data.photo_id, data.photo_frame_id, data.name_frame_id]).toEqual([-1, -1, 10]);
+    inventory.findByUserIdMongoDoc.mockResolvedValue({ eqpAvatar: 0, eqpAvatarFrame: 0, eqpNameFrame: 0 });
+    ({ data } = await service.getProfile(SELF, '3170582941'));
+    expect([data.photo_id, data.photo_frame_id, data.name_frame_id]).toEqual([0, 0, 0]);
+  });
+
   it('stats read matchmaking rows only and filter the season window', async () => {
     const inS1 = {
       position: 1,

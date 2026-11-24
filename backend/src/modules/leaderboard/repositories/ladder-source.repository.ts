@@ -289,9 +289,10 @@ export class LadderSourceRepository {
         playerId: user ? String(user.playerId ?? '') : '',
         name: user ? String(user.firstName ?? '') : '',
         deleted: !user,
-        photoId: Number(inv?.eqpAvatar ?? 0),
-        photoFrameId: Number(inv?.eqpAvatarFrame ?? 0),
-        nameFrameId: Number(inv?.eqpNameFrame ?? 0),
+        // BF10: an empty slot is -1 (0 is a real item)
+        photoId: Number(inv?.eqpAvatar ?? -1),
+        photoFrameId: Number(inv?.eqpAvatarFrame ?? -1),
+        nameFrameId: Number(inv?.eqpNameFrame ?? -1),
         titleId: inv?.eqpTitle != null ? Number(inv.eqpTitle) : null,
         crewTag: crewId ? (tagByCrew.get(crewId) ?? null) || null : null,
         liveStatus: Number(user?.liveStatus ?? 0),

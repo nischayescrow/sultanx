@@ -11,17 +11,14 @@ import { ServerAnalyticsService } from '../../analytics/server-analytics.service
 import { PlayerInventoryService } from '../../player-inventory/player-inventory.service';
 import { RedisService } from '../../redis/redis.service';
 import { WalletService } from '../../wallet/wallet.service';
+import { WeeklyIncomeService } from '../../wallet/weekly-income.service';
 import { StoreFrontRepository } from '../repositories/store-front.repository';
 import { StoreRentalService } from '../rental/store-rental.service';
 import {
   StoreTestDriveService,
   type TestDriveState,
 } from '../rental/store-test-drive.service';
-import {
-  canRent,
-  canTestDrive,
-  rentPrices,
-} from '../rental/rental-rules';
+import { canRent, canTestDrive, rentPrices } from '../rental/rental-rules';
 import { StoreRentalStatus } from '../schemas/store-front.schema';
 import { DAY_MS } from './store-calendar';
 import { priceOf } from './discount';
@@ -60,6 +57,7 @@ import {
   type StoreCard,
 } from './store-views';
 import { asSold } from './earned-editions';
+import { soonestFirst, wishEta } from './wishlist-eta';
 
 export type CatalogSort =
   'top' | 'price_desc' | 'price_asc' | 'rarity_desc' | 'rarity_asc';
@@ -116,6 +114,7 @@ export class StoreFrontService {
     private readonly redis: RedisService,
     private readonly analytics: ServerAnalyticsService,
     private readonly testDrives: StoreTestDriveService,
+    private readonly income: WeeklyIncomeService,
   ) {}
 
   /**
@@ -153,6 +152,14 @@ export class StoreFrontService {
   }
 
   // ------------------------------------------------------------- shared
+
+  /** M22 NT-012 daily check: owned codes, RC balance and the wishlist (read only). */
+  async wishState(
+    userId: string,
+  ): Promise<Pick<Player, 'owned' | 'rc' | 'wishlist'>> {
+    const p = await this.player(userId);
+    return { owned: p.owned, rc: p.rc, wishlist: p.wishlist };
+  }
 
   private async player(userId: string): Promise<Player> {
     const [inv, bal, sp] = await Promise.all([
@@ -966,6 +973,11 @@ export class StoreFrontService {
       });
     }
     const isCar = item.type === AssetType.CAR_SKIN;
+    // ECO-05: the Regular Captain rate the wishbox days use (only while wishlisted)
+    const wished =
+      !owned && p.wishlist.some((w) => w.code === item.code)
+        ? await this.income.rate()
+        : null;
     const rest = ctx.resting.get(item.code);
     const voted = rest
       ? (await this.repo.votedBy(userId)).some(
@@ -974,8 +986,7 @@ export class StoreFrontService {
       : false;
     // Car Trial #4–#5: Epic+ RG cars on sale, or resting in the Archive
     // (never Limited outside its sale window, Rare, member or owned cars).
-    const rentable =
-      isCar && state !== 'owned' && canRent(item, block);
+    const rentable = isCar && state !== 'owned' && canRent(item, block);
     const daily = isCar
       ? await this.rentals.ofCar(userId, item.code, 'daily')
       : null;
@@ -1026,6 +1037,18 @@ export class StoreFrontService {
         description: item.description,
         kit: isCar ? kitOf(item) : [],
         balances: { rc: p.rc, rg: p.rg },
+        /** ECO-05 (M22): the wishbox progress, only while the item is on the Wishlist. */
+        wish: wished
+          ? {
+              ...wishEta(
+                item.priceRc,
+                p.rc,
+                wished.per_day,
+                state === 'resting',
+              ),
+              income: wished,
+            }
+          : null,
         testDrive: isCar
           ? this.testDrive(ctx, item, rented ? 'rented' : state, td)
           : null,
@@ -1052,14 +1075,45 @@ export class StoreFrontService {
 
   // ------------------------------------------------------------ wishlist
 
+  /**
+   * ECO-04a Wishlist (M22): each card with its server-computed progress
+   * (`wish`), soonest first, plus the income the days use and the balance.
+   */
   async wishlist(userId: string) {
     const ctx = await this.store.context();
-    const p = await this.player(userId);
+    const [p, rate] = await Promise.all([
+      this.player(userId),
+      this.income.rate(),
+    ]);
+    const resting = new Set(ctx.resting.keys());
+    const rows = p.wishlist
+      .map((w) => ({ w, i: storeItem(w.code) }))
+      .filter(
+        (r): r is { w: { code: string; at: Date }; i: CatalogItem } =>
+          Boolean(r.i) && !p.owned.has(r.i!.code),
+      )
+      .map(({ w, i }) => {
+        const card = this.card(ctx, p, i, null);
+        const block = saleBlock(
+          i.code,
+          ctx.rel,
+          ctx.now,
+          resting,
+          ctx.redropCodes,
+        );
+        const wish = wishEta(
+          card.priceRc,
+          p.rc,
+          rate.per_day,
+          block === 'RESTING' || block === 'LIMITED_ENDED',
+        );
+        return { card: { ...card, wish }, wish, at: w.at };
+      })
+      .sort(soonestFirst);
     return {
-      data: p.wishlist
-        .map((w) => storeItem(w.code))
-        .filter((i): i is CatalogItem => Boolean(i) && !p.owned.has(i!.code))
-        .map((i) => this.card(ctx, p, i, null)),
+      data: rows.map((r) => r.card),
+      income: rate,
+      balance: { rc: p.rc },
     };
   }
 
@@ -1073,6 +1127,7 @@ export class StoreFrontService {
       await this.repo
         .incStat(item.code, 'wishlists', on ? 1 : -1)
         .catch(() => undefined);
+      const eta = on ? await this.etaDays(userId, item.priceRc) : 0;
       this.analytics.emit({
         name: 'wishlist_add',
         userId,
@@ -1080,11 +1135,23 @@ export class StoreFrontService {
           item_id: item.code,
           action: on ? 'add' : 'remove',
           price: item.priceRg ?? item.priceRc ?? 0,
-          eta_days: 0,
+          eta_days: eta,
         },
       });
     }
     return { data: { itemCode: item.code, wishlisted: on, changed } };
+  }
+
+  /** EV wishlist_add `eta_days` at the Regular Captain rate (0 = affordable or RG only). */
+  private async etaDays(userId: string, priceRc: number | null) {
+    if (priceRc === null) return 0;
+    const [bal, rate] = await Promise.all([
+      this.wallet.getBalances(userId),
+      this.income.rate(),
+    ]);
+    return (
+      wishEta(priceRc, bal.data.totalRc, rate.per_day, false).eta_days ?? 0
+    );
   }
 
   // --------------------------------------------------------------- admin
