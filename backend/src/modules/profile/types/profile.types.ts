@@ -23,6 +23,7 @@ export type ProfileView = {
   username: string;
   is_self: boolean;
   character_id: number | null;
+  /** Equipped photo / photo frame / name frame asset ids; -1 = none (BF10; 0 is a real item). */
   photo_id: number;
   photo_frame_id: number;
   name_frame_id: number;
