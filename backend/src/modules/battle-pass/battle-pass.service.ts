@@ -11,6 +11,7 @@ import {
 import { RemoteConfigService } from '../config/config.service';
 import { ClockService } from '../clock/clock.service';
 import { WalletService } from '../wallet/wallet.service';
+import { insufficientBalanceError } from '../wallet/rg-negative';
 import { LedgerAsset, WalletSource } from '../wallet/types/wallet.type';
 import { RewardGrantService } from '../reward-grant/reward-grant.service';
 import { RewardGrantKind } from '../reward-grant/schemas/reward-grant.schema';
@@ -729,11 +730,10 @@ export class BattlePassService {
         message: 'Link your account to buy',
       });
     }
-    if ((await this.rgBalance(userId)) < rg) {
-      throw new BadRequestException({
-        code: 'insufficient_rg',
-        message: `Needs ${rg} RG`,
-      });
+    const balance = await this.rgBalance(userId);
+    if (balance < rg) {
+      // M18b: below zero (a refunded pack) → RG_NEGATIVE.
+      throw insufficientBalanceError('RG', balance, `Needs ${rg} RG`);
     }
   }
 

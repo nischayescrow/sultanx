@@ -33,11 +33,15 @@ export class WalletTransaction {
   @Prop({ type: Number, required: true, min: 1 })
   amount: number;
 
-  /** Projected balance before/after; null for RXP/BPXP (no projection on users). */
-  @Prop({ type: Number, required: false, min: 0, default: null })
+  /**
+   * Projected balance before/after; null for RXP/BPXP (no projection on
+   * users). RG may be below zero after a pack refund (M18b), so the refund
+   * row and the next credit can carry a negative balance.
+   */
+  @Prop({ type: Number, required: false, default: null })
   balanceBefore: number | null;
 
-  @Prop({ type: Number, required: false, min: 0, default: null })
+  @Prop({ type: Number, required: false, default: null })
   balanceAfter: number | null;
 
   @Prop({ type: String, enum: WalletSource, required: true, index: true })

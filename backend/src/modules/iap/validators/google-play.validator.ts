@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { GoogleAuth } from 'google-auth-library';
 import {
+  OrderPrice,
   ReceiptValidator,
   ReceiptValidatorError,
   ValidatedPurchase,
@@ -31,6 +32,11 @@ interface VoidedPurchaseList {
     /** 0 = one-time product, 1 = subscription. */
     kind?: number;
   }[];
+}
+
+/** orders resource (Play Developer API v3 Orders API): what the buyer paid. */
+interface PlayOrder {
+  total?: { currencyCode?: string; units?: string; nanos?: number };
 }
 
 /**
@@ -94,6 +100,18 @@ export class GooglePlayValidator implements ReceiptValidator {
       voidedAt: new Date(Number(v.voidedTimeMillis ?? Date.now())),
       kind: v.kind === 1 ? 'subscription' : 'product',
     }));
+  }
+
+  async orderPrice(orderId: string): Promise<OrderPrice | null> {
+    const o = await this.request<PlayOrder>(
+      `/orders/${encodeURIComponent(orderId)}`,
+    );
+    const t = o.total;
+    if (!t?.currencyCode) return null;
+    return {
+      currencyCode: t.currencyCode,
+      amount: Number(t.units ?? 0) + (t.nanos ?? 0) / 1e9,
+    };
   }
 
   private async request<T>(path: string, method = 'GET'): Promise<T> {

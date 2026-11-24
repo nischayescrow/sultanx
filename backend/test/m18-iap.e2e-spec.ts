@@ -295,17 +295,17 @@ describe('M18 IAP RG packs (e2e, fake validator)', () => {
     const row = await h.connection
       .collection('iap_purchases')
       .findOne({ purchaseToken: t });
-    expect(row).toMatchObject({
-      status: 'refunded',
-      clawbackRg: 550,
-      owedRg: 0,
-    });
+    expect(row).toMatchObject({ status: 'refunded', clawbackRg: 550 });
     const note = await h.connection.collection('inbox_messages').findOne({
       userId: new Types.ObjectId(other.mongoId),
       type: 'refund',
     });
     expect(note).toMatchObject({ nt: 'NT-018', template: 'rg_pack' });
-    expect(note?.vars).toMatchObject({ rg: 550 });
+    // M18b copy variables (Ashish 2026-11-23).
+    expect(note?.vars).toMatchObject({
+      store: 'Google Play',
+      rg_amount: '550',
+    });
 
     expect((await rtdn(`${RUN}-m1`, t)).status).toBe(204);
     expect((await rtdn(`${RUN}-m2`, t)).status).toBe(204);

@@ -21,6 +21,11 @@ import { ServerAnalyticsService } from '../../analytics/server-analytics.service
 import { RedisService } from '../../redis/redis.service';
 import { WalletService } from '../../wallet/wallet.service';
 import {
+  insufficientBalanceError,
+  isRgNegativeError,
+  rgNegativeError,
+} from '../../wallet/rg-negative';
+import {
   LedgerAsset,
   WalletCurrency,
   WalletSource,
@@ -177,6 +182,14 @@ export class StorePurchaseService {
 
     const prior = await this.repo.findOrder(draft.userId, draft.key);
     if (prior) return this.replay(prior, draft);
+
+    // M18b: while the RG balance is below zero (a refunded pack), every RG
+    // spend is refused before anything is written; RC spends go on. The
+    // ledger debit refuses it too (the floor check), with the same code.
+    if (draft.currency === 'RG') {
+      const { data: bal } = await this.wallet.getBalances(draft.userId);
+      if (bal.totalRg < 0) throw rgNegativeError(bal.totalRg);
+    }
 
     // Bundles are paused for launch (Discount Engine #5, DSC-002 / DSC-004):
     // nothing is charged while live ops keeps the switch off.
@@ -373,6 +386,7 @@ export class StorePurchaseService {
       debit = await this.wallet.applyDebit(this.debitParams(draft, orderId));
     } catch (e) {
       await this.repo.deleteOrder(orderId);
+      if (isRgNegativeError(e)) throw e;
       if (e instanceof HttpException && e.getStatus() === 400) {
         throw new BadRequestException({
           code: draft.currency === 'RC' ? 'insufficient_rc' : 'insufficient_rg',
@@ -572,13 +586,12 @@ export class StorePurchaseService {
     const { data: bal } = await this.wallet.getBalances(userId);
     const balance = body.currency === 'RC' ? bal.totalRc : bal.totalRg;
     if (balance < price) {
-      throw new BadRequestException({
-        code: body.currency === 'RC' ? 'insufficient_rc' : 'insufficient_rg',
-        message: `Insufficient ${body.currency} balance!`,
-        price,
+      throw insufficientBalanceError(
+        body.currency,
         balance,
-        short: price - balance,
-      });
+        `Insufficient ${body.currency} balance!`,
+        { price, balance, short: price - balance },
+      );
     }
 
     const isCar = item.type === AssetType.CAR_SKIN;

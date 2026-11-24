@@ -24,6 +24,7 @@ import { Language } from '../game-setting/schemas/game-setting.schema';
 import { InboxService } from '../inbox/inbox.service';
 import { InboxMessageType } from '../inbox/types/inbox.types';
 import { ServerAnalyticsService } from '../analytics/server-analytics.service';
+import { AdminAuditService } from '../admin-audit/admin-audit.service';
 import { RedisService } from '../redis/redis.service';
 import { UserAuthProviderService } from '../user-auth-provider/user-auth-provider.service';
 import { AuthType } from '../user-auth-provider/schemas/user-auth-provider.schema';
@@ -40,21 +41,36 @@ import {
   type IapPurchaseRow,
 } from './repositories/iap-purchase.repository';
 import { IapPlatform, IapPurchaseStatus } from './schemas/iap-purchase.schema';
+import { IapReviewFlagRepository } from './repositories/iap-review-flag.repository';
+import { IapReviewFlagStatus } from './schemas/iap-review-flag.schema';
 import {
   RECEIPT_VALIDATOR,
   ReceiptValidatorError,
+  formatOrderPrice,
   type ReceiptValidator,
   type ValidatedPurchase,
 } from './validators/receipt-validator';
 import type {
   IapPackView,
   IapPacksView,
+  IapReviewFlagView,
   IapVerifyView,
 } from './types/iap.types';
 
 const VERIFY_LOCK_TTL_MS = 30_000;
 /** Play keeps voided purchases for 30 days. */
 export const VOIDED_LOOKBACK_MS = 30 * 24 * 60 * 60 * 1000;
+/** M18b (Ashish 2026-11-23): 2 or more refunds in 90 days → human review. */
+export const REVIEW_REFUNDS = 2;
+export const REVIEW_WINDOW_MS = 90 * 24 * 60 * 60 * 1000;
+
+/** `{store}` in the receipt / refund copy (Ashish 2026-11-23: App Store / Google Play). */
+export const STORE_NAME: Record<IapPlatform, string> = {
+  [IapPlatform.GOOGLE]: 'Google Play',
+};
+
+/** RG amounts in Inbox copy: Western digits with thousands separators ("1,200", "-250"). */
+export const rgText = (n: number) => n.toLocaleString('en-US');
 
 /** Error codes the client branches on (STO-14 states; client note §3). */
 export enum IapErrorCode {
@@ -129,9 +145,11 @@ export function vipBonusOf(rg: number, pct: number): number {
  *   and the record update in one Mongo transaction when transactions are on.
  *   RC is never credited (the ledger refuses RC from `iap`: SEV-1).
  * - Guests must link first (Authentication; M02 `accountLinked`).
- * - Refunds / chargebacks (voided purchases, RTDN) take the RG back (as much
- *   as is left: balances never go negative) and write the Inbox note
- *   (type `refund` → NT-018).
+ * - Refunds / chargebacks (voided purchases, RTDN) take the pack's full RG
+ *   back, even when it was spent: the RG balance may go negative, items
+ *   bought stay, every RG spend is refused (`RG_NEGATIVE`) until the next
+ *   pack fills the gap (M18b, Ashish 2026-11-23). Inbox note type `refund`
+ *   (NT-018); 2+ refunds in 90 days flag the account for human review.
  */
 @Injectable()
 export class IapService {
@@ -148,6 +166,8 @@ export class IapService {
     private readonly inbox: InboxService,
     private readonly analytics: ServerAnalyticsService,
     private readonly redis: RedisService,
+    private readonly reviewFlags: IapReviewFlagRepository,
+    private readonly audit: AdminAuditService,
   ) {}
 
   // ------------------------------------------------------------- STO-14
@@ -330,29 +350,36 @@ export class IapService {
     }
   }
 
-  /** NT-030 receipt + EV-006 / EV-004; best effort, after the commit. */
+  /** NT-030 receipt (M18b copy variables) + EV-006 / EV-004; best effort, after the commit. */
   private async afterGrant(
     userId: string,
     p: IapPurchaseRow,
     cfg: IapConfig,
   ): Promise<void> {
     const rgGranted = p.rg + p.vipBonusRg;
+    const balanceAfter = await this.balanceAfterGrant(userId, p);
     await this.inbox
       .write({
         userId,
         type: InboxMessageType.RECEIPT,
         sourceRef: `iap:${String(p._id)}`,
         template: 'rg_pack',
+        // Ashish 2026-11-23 #3: the receipt copy variables.
+        vars: {
+          pack_name: this.packName(cfg, p),
+          rg_amount: rgText(rgGranted),
+          bonus_rg: rgText(p.vipBonusRg),
+          price: await this.priceText(p),
+          store: STORE_NAME[p.platform],
+          order_id: p.orderId ?? null,
+          // UTC instant; the client shows it in the device's local time.
+          date: (p.grantedAt ?? new Date()).toISOString(),
+          balance_rg: rgText(balanceAfter),
+        },
       })
       .catch((e: unknown) =>
         this.logger.warn(`iap receipt inbox not written: ${String(e)}`),
       );
-    let balanceAfter = 0;
-    try {
-      balanceAfter = (await this.wallet.getBalances(userId)).data.totalRg;
-    } catch {
-      /* analytics only */
-    }
     this.analytics.emit({
       name: 'iap_purchase',
       userId,
@@ -377,6 +404,36 @@ export class IapService {
         ref_id: String(p._id),
       },
     });
+  }
+
+  /** RG balance right after this purchase's credit (its ledger row), else the current one. */
+  private async balanceAfterGrant(
+    userId: string,
+    p: IapPurchaseRow,
+  ): Promise<number> {
+    try {
+      const row = await this.wallet.findTransactionByIdempotencyKey(
+        `iap:google:${tokenHash(p.purchaseToken)}`,
+      );
+      if (row) return row.balanceAfter;
+      return (await this.wallet.getBalances(userId)).data.totalRg;
+    } catch {
+      return 0;
+    }
+  }
+
+  /** `{price}`: what the buyer paid, in local currency as the store shows it; null when the store does not say. */
+  private async priceText(p: IapPurchaseRow): Promise<string | null> {
+    if (!p.orderId) return null;
+    try {
+      const price = await this.validator.orderPrice(p.orderId);
+      return price ? formatOrderPrice(price) : null;
+    } catch (error) {
+      this.logger.warn(
+        `iap order price unavailable record=${String(p._id)}: ${String(error)}`,
+      );
+      return null;
+    }
   }
 
   private async validate(dto: IapVerifyDto): Promise<ValidatedPurchase> {
@@ -478,8 +535,9 @@ export class IapService {
 
   /**
    * Takes back the RG of refunded one-time purchases (voided list or RTDN):
-   * as much as is left (balances never go negative; the rest is recorded as
-   * `owedRg`), record → REFUNDED, Inbox `refund` note. Idempotent.
+   * the pack's full RG, even when spent (M18b: the RG balance may go
+   * negative; items bought stay), record → REFUNDED, Inbox `refund` note,
+   * review flag on the 2nd refund in 90 days. Idempotent.
    */
   async voidTokens(purchaseTokens: string[]): Promise<number> {
     const rows = await this.repo.findGrantedByTokens(
@@ -507,10 +565,8 @@ export class IapService {
       if (!fresh || fresh.status !== IapPurchaseStatus.GRANTED) return false;
       const userId = String(fresh.userId);
       const recordId = String(fresh._id);
-      const granted = fresh.rg + fresh.vipBonusRg;
-      const balance = (await this.wallet.getBalances(userId)).data.totalRg;
-      const clawbackRg = Math.min(granted, Math.max(balance, 0));
-      const owedRg = granted - clawbackRg;
+      // M18b (Ashish 2026-11-23 #1): the full RG, also when it was spent.
+      const clawbackRg = fresh.rg + fresh.vipBonusRg;
       const debit = {
         userId,
         currency: WalletCurrency.RG,
@@ -521,52 +577,57 @@ export class IapService {
         idempotencyKey: `iap:void:google:${tokenHash(fresh.purchaseToken)}`,
         meta: { productId: fresh.productId, orderId: fresh.orderId ?? null },
       };
+      const refundedAt = new Date();
       const patch = {
         status: IapPurchaseStatus.REFUNDED,
-        refundedAt: new Date(),
+        refundedAt,
         clawbackRg,
-        owedRg,
       };
 
+      let balanceAfter: number | null = null;
       if (isMongoTransactionsEnabled()) {
-        await runInMongoTransaction(this.connection, async (s) => {
-          if (clawbackRg > 0) await this.wallet.debitInSession(debit, s);
-          await this.repo.update(recordId, patch, s);
-        });
+        balanceAfter = await runInMongoTransaction(
+          this.connection,
+          async (s) => {
+            const res =
+              clawbackRg > 0 ? await this.wallet.clawbackRg(debit, s) : null;
+            await this.repo.update(recordId, patch, s);
+            return res ? res.balanceAfter : null;
+          },
+        );
         await this.wallet.afterGrantCommit(userId, [LedgerAsset.RG]);
       } else {
-        if (clawbackRg > 0) await this.wallet.applyDebit(debit);
+        if (clawbackRg > 0) {
+          balanceAfter = (await this.wallet.clawbackRg(debit)).balanceAfter;
+        }
         await this.repo.update(recordId, patch);
       }
+      balanceAfter ??= (await this.wallet.getBalances(userId)).data.totalRg;
       this.logger.warn(
-        `iap refunded record=${recordId} user=${userId} clawback=${clawbackRg} owed=${owedRg}`,
+        `iap refunded record=${recordId} user=${userId} clawback=${clawbackRg} balance=${balanceAfter}`,
       );
 
       const cfg = await this.config.get('iap');
-      const pack = this.packOf(cfg, fresh);
+      // Ashish 2026-11-23 #2: the refund copy; below zero adds the "covers
+      // this first" line (variant `rg_pack_negative`).
       await this.inbox
         .write({
           userId,
           type: InboxMessageType.REFUND,
           sourceRef: `iap:${recordId}`,
-          template: 'rg_pack',
+          template: balanceAfter < 0 ? 'rg_pack_negative' : 'rg_pack',
           vars: {
-            pack_name: pack
-              ? { en: pack.name.en, ar: pack.name.ar }
-              : fresh.productId,
-            rg: clawbackRg,
+            store: STORE_NAME[fresh.platform],
+            pack_name: this.packName(cfg, fresh),
+            rg_amount: rgText(clawbackRg),
+            balance_rg: rgText(balanceAfter),
+            order_id: fresh.orderId ?? null,
           },
         })
         .catch((e: unknown) =>
           this.logger.warn(`iap refund inbox not written: ${String(e)}`),
         );
       if (clawbackRg > 0) {
-        let balanceAfter = 0;
-        try {
-          balanceAfter = (await this.wallet.getBalances(userId)).data.totalRg;
-        } catch {
-          /* analytics only */
-        }
         this.analytics.emit({
           name: 'currency_spend',
           userId,
@@ -583,13 +644,91 @@ export class IapService {
           },
         });
       }
+      await this.reviewIfRepeated(userId, refundedAt).catch((e: unknown) =>
+        this.logger.error(
+          `iap review flag not written user=${userId}: ${String(e)}`,
+        ),
+      );
       return true;
     } finally {
       await this.redis.unlock(lockKey, lockToken).catch(() => false);
     }
   }
 
+  // ------------------------------------------------------- review flag
+
+  /**
+   * M18b anti-fraud (Ashish 2026-11-23): 2 or more refunds in 90 days flag
+   * the account for human review: one `iap_review_flags` row per Captain +
+   * an admin audit row each time the count grows. No player-facing change.
+   */
+  private async reviewIfRepeated(userId: string, at: Date): Promise<void> {
+    const refunds = await this.repo.findRefundedSince(
+      userId,
+      new Date(at.getTime() - REVIEW_WINDOW_MS),
+    );
+    if (refunds.length < REVIEW_REFUNDS) return;
+    const purchaseIds = refunds.map((r) => String(r._id));
+    const before = await this.reviewFlags.flag({
+      userId,
+      refunds90d: refunds.length,
+      purchaseIds,
+      at,
+    });
+    if (before && before.refunds90d >= refunds.length) return;
+    this.logger.warn(
+      `IAP_REVIEW_FLAG user=${userId} refunds_90d=${refunds.length}`,
+    );
+    await this.audit.record({
+      target: `iap_review:${userId}`,
+      before: before
+        ? { status: before.status, refunds_90d: before.refunds90d }
+        : null,
+      after: {
+        status: IapReviewFlagStatus.OPEN,
+        refunds_90d: refunds.length,
+        purchase_ids: purchaseIds,
+      },
+      reason: `${REVIEW_REFUNDS}+ RG pack refunds in 90 days: human review (M18b)`,
+    });
+  }
+
+  /** Support / admin: Captains flagged for review (newest refund first). */
+  async reviewFlagList(
+    limit = 50,
+    page = 0,
+  ): Promise<{ data: IapReviewFlagView[]; total: number }> {
+    const { rows, total } = await this.reviewFlags.list(
+      IapReviewFlagStatus.OPEN,
+      Math.min(Math.max(limit, 1), 200),
+      Math.max(page, 0),
+    );
+    const data = await Promise.all(
+      rows.map(async (r) => ({
+        userId: String(r.userId),
+        playerId:
+          (await this.users.getPlayerIdByUserId(String(r.userId))) ?? null,
+        status: r.status,
+        reason: r.reason,
+        refunds90d: r.refunds90d,
+        purchaseIds: r.purchaseIds.map(String),
+        flaggedAt: r.flaggedAt.toISOString(),
+        lastRefundAt: r.lastRefundAt.toISOString(),
+      })),
+    );
+    return { data, total };
+  }
+
   // ------------------------------------------------------------- helpers
+
+  /** `{pack_name}`: the pack's store name (en / ar), else the product id. */
+  private packName(
+    cfg: IapConfig,
+    p: Pick<IapPurchaseRow, 'packId' | 'productId'>,
+  ): { en: string; ar: string | null } | string {
+    const pack = this.packOf(cfg, p);
+    return pack ? { en: pack.name.en, ar: pack.name.ar } : p.productId;
+  }
 
   private packOf(
     cfg: IapConfig,

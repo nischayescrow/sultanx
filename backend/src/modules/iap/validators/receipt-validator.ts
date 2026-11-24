@@ -12,6 +12,13 @@ export interface ValidatedPurchase {
   purchaseTime: Date | null;
 }
 
+/** What the buyer paid for an order, in the buyer's currency (receipt `{price}`). */
+export interface OrderPrice {
+  /** ISO 4217, e.g. `SAR`. */
+  currencyCode: string;
+  amount: number;
+}
+
 /** A refunded, charged-back or revoked purchase (Play voided purchases). */
 export interface VoidedPurchase {
   purchaseToken: string;
@@ -57,4 +64,22 @@ export interface ReceiptValidator {
 
   /** Refunded / charged-back / revoked purchases since `since` (Play keeps 30 days). */
   listVoided(since: Date): Promise<VoidedPurchase[]>;
+
+  /**
+   * M18b receipt `{price}`: the order's total as the buyer paid it (local
+   * currency, taxes included); null when the store does not say.
+   */
+  orderPrice(orderId: string): Promise<OrderPrice | null>;
+}
+
+/** `{price}` as the store shows it: `$9.99`, `SAR 37.99` (Western digits, Phase 1). */
+export function formatOrderPrice(p: OrderPrice): string {
+  try {
+    return new Intl.NumberFormat('en-US', {
+      style: 'currency',
+      currency: p.currencyCode,
+    }).format(p.amount);
+  } catch {
+    return `${p.currencyCode} ${p.amount.toFixed(2)}`;
+  }
 }

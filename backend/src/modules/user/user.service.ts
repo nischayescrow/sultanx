@@ -1233,12 +1233,14 @@ export class UserService {
     currency: 'RC' | 'RG' | 'LXP',
     delta: number,
     session?: ClientSession,
+    opts: { allowNegative?: boolean } = {},
   ): Promise<{ balanceBefore: number; balanceAfter: number } | null> {
     const result = await this.userRepo.adjustWalletBalance(
       userId,
       currency,
       delta,
       session,
+      opts,
     );
 
     if (!result) {
