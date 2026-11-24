@@ -1,12 +1,12 @@
 import { regularRate } from '../../wallet/income-rate';
 import { soonestFirst, wishEta, type WishEta } from './wishlist-eta';
 
-/** ECO-04a board: balance 1,300, income ~300 a day. */
+/** ECO-04a board: balance 1,300; the Regular Captain rate, default 320 a day (ADM-42). */
 const HAVE = 1_300;
-const PER_DAY = 300;
+const PER_DAY = 320;
 
 describe('M22 ECO-04/05 wishlist ETA (server-computed)', () => {
-  it('ECO-04a board rows: ready, 3, 4 and 29 days away, resting', () => {
+  it('ECO-04a board rows: ready, 3, 4 and 28 days away, resting', () => {
     expect(wishEta(600, HAVE, PER_DAY, false)).toEqual({
       state: 'ready',
       have: 1_300,
@@ -14,13 +14,13 @@ describe('M22 ECO-04/05 wishlist ETA (server-computed)', () => {
       to_go: 0,
       eta_days: 0,
     });
-    expect(wishEta(2_000, HAVE, PER_DAY, false).eta_days).toBe(3); // 700 ÷ 300
+    expect(wishEta(2_000, HAVE, PER_DAY, false).eta_days).toBe(3); // ceil(700 ÷ 320)
     expect(wishEta(2_500, HAVE, PER_DAY, false)).toMatchObject({
       state: 'away',
       to_go: 1_200,
       eta_days: 4,
     });
-    expect(wishEta(10_000, HAVE, PER_DAY, false).eta_days).toBe(29); // 8,700 ÷ 300
+    expect(wishEta(10_000, HAVE, PER_DAY, false).eta_days).toBe(28); // ceil(8,700 ÷ 320); 29 at 300
     expect(wishEta(4_000, HAVE, PER_DAY, true)).toMatchObject({
       state: 'resting',
       eta_days: null,
@@ -44,7 +44,7 @@ describe('M22 ECO-04/05 wishlist ETA (server-computed)', () => {
     const at = (m: number) => new Date(Date.UTC(2026, 10, 23, 0, m));
     const rows: { name: string; wish: WishEta; at: Date }[] = [
       { name: 'resting', wish: wishEta(4_000, HAVE, PER_DAY, true), at: at(0) },
-      { name: '29', wish: wishEta(10_000, HAVE, PER_DAY, false), at: at(1) },
+      { name: '28', wish: wishEta(10_000, HAVE, PER_DAY, false), at: at(1) },
       { name: 'rg', wish: wishEta(null, HAVE, PER_DAY, false), at: at(2) },
       { name: '4', wish: wishEta(2_500, HAVE, PER_DAY, false), at: at(3) },
       { name: 'ready', wish: wishEta(600, HAVE, PER_DAY, false), at: at(4) },
@@ -54,7 +54,7 @@ describe('M22 ECO-04/05 wishlist ETA (server-computed)', () => {
       'ready',
       '3',
       '4',
-      '29',
+      '28',
       'rg',
       'resting',
     ]);
@@ -62,28 +62,28 @@ describe('M22 ECO-04/05 wishlist ETA (server-computed)', () => {
 });
 
 describe('M22 ECO-04 days away at the Regular Captain rate (Maulik §47)', () => {
-  it('days = ceil(RC to go ÷ 300): 1,200 → 4 days, 1 → 1 day, 0 → ready', () => {
-    expect(wishEta(2_500, 1_300, 300, false)).toMatchObject({
+  it('days = ceil(RC to go ÷ 320): 1,200 → 4 days, 1 → 1 day, 0 → ready', () => {
+    expect(wishEta(2_500, 1_300, 320, false)).toMatchObject({
       state: 'away',
       to_go: 1_200,
       eta_days: 4,
     });
-    expect(wishEta(2_500, 2_499, 300, false)).toMatchObject({
+    expect(wishEta(2_500, 2_499, 320, false)).toMatchObject({
       state: 'away',
       to_go: 1,
       eta_days: 1,
     });
-    expect(wishEta(2_500, 2_500, 300, false)).toMatchObject({
+    expect(wishEta(2_500, 2_500, 320, false)).toMatchObject({
       state: 'ready',
       to_go: 0,
       eta_days: 0,
     });
   });
 
-  it('the rate is the live-ops value, never a personal average (default 300)', () => {
+  it('the rate is the live-ops value, never a personal average (default 320, ADM-42)', () => {
     expect(regularRate(300)).toEqual({ per_day: 300, basis: 'regular' });
     expect(regularRate(320)).toEqual({ per_day: 320, basis: 'regular' });
-    expect(regularRate(undefined)).toEqual({ per_day: 300, basis: 'regular' });
-    expect(wishEta(2_500, 1_300, 320, false).eta_days).toBe(4); // ceil(1,200 ÷ 320)
+    expect(regularRate(undefined)).toEqual({ per_day: 320, basis: 'regular' });
+    expect(wishEta(2_500, 1_300, 300, false).eta_days).toBe(4); // ceil(1,200 ÷ 300)
   });
 });

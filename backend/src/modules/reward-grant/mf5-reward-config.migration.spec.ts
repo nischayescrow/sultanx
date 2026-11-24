@@ -83,7 +83,9 @@ describe('migration 20261024055204-mf5RewardConfig', () => {
     const economy = store.config_entries.filter((d) => d.key === 'economy');
     const active = economy.find((d) => d.status === 'active')!;
     expect(active.version).toBe(2);
-    expect(active.payload).toEqual(ECONOMY_DEFAULTS);
+    // MF5 predates M22's regular_rc_per_day: the migration doesn't store it; the schema fills it in on read (below)
+    const { regular_rc_per_day: _m22, ...mf5Defaults } = ECONOMY_DEFAULTS;
+    expect(active.payload).toEqual(mf5Defaults);
     expect(CONFIG_REGISTRY.economy.schema.parse(active.payload)).toEqual(
       ECONOMY_DEFAULTS,
     );

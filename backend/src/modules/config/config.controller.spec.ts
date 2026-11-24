@@ -174,7 +174,7 @@ describe('GET /config/client', () => {
       level_up_rc: 50,
       base_pay_rc: 10,
       rc_daily_alert: 360,
-      regular_rc_per_day: 300,
+      regular_rc_per_day: 320,
       ach_tier_rc: 100,
       rank_promotion_rc: 200,
       mission_rc_table: {

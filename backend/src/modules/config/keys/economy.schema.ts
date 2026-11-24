@@ -26,7 +26,8 @@ const difficultyRc = z.strictObject({
  * - `regular_rc_per_day`: what a Regular Captain earns a day. The Wishlist's
  *   "days away" = ceil(RC to go ÷ this) (UI Screen List ECO-04, Tycoon #9;
  *   M22 Maulik §47: a fixed rate, no personal average) and the Treasury
- *   Statement's Regular Captain example (week = 7 days). Default 300.
+ *   Statement's Regular Captain example (week = 7 days). Default 320
+ *   (ADM-42, Ashish; replaces Maulik §47's 300).
  *
  * All RC here is milestone/mission RC, so the Prosperity Index applies at
  * grant time (Tycoon #13; ADM-42 "How the values combine").
@@ -36,7 +37,7 @@ export const economySchema = z.strictObject({
   base_pay_rc: rc,
   rc_daily_alert: z.number().int().min(1).max(1_000_000),
   /** Optional on write so an editor that predates it still saves (M22). */
-  regular_rc_per_day: z.number().int().min(1).max(100_000).default(300),
+  regular_rc_per_day: z.number().int().min(1).max(100_000).default(320),
   ach_tier_rc: rc,
   rank_promotion_rc: rc,
   mission_rc_table: z.strictObject({
@@ -52,7 +53,7 @@ export const ECONOMY_DEFAULTS: EconomyConfig = {
   level_up_rc: 50,
   base_pay_rc: 10,
   rc_daily_alert: 360,
-  regular_rc_per_day: 300,
+  regular_rc_per_day: 320,
   ach_tier_rc: 100,
   rank_promotion_rc: 200,
   mission_rc_table: {

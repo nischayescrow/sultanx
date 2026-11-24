@@ -52,7 +52,7 @@ describe('economy key (M03)', () => {
       level_up_rc: 50,
       base_pay_rc: 10,
       rc_daily_alert: 360,
-      regular_rc_per_day: 300,
+      regular_rc_per_day: 320,
       ach_tier_rc: 100,
       rank_promotion_rc: 200,
       mission_rc_table: {
@@ -62,13 +62,13 @@ describe('economy key (M03)', () => {
     });
   });
 
-  it('M22 regular_rc_per_day: 300 by default, kept when set, fills in when an older editor leaves it out', () => {
+  it('M22 regular_rc_per_day: 320 by default (ADM-42), kept when set, fills in when an older editor leaves it out', () => {
     const { regular_rc_per_day: _r, ...older } = ECONOMY_DEFAULTS;
-    expect(economySchema.parse(older).regular_rc_per_day).toBe(300);
+    expect(economySchema.parse(older).regular_rc_per_day).toBe(320);
     expect(
-      economySchema.parse({ ...ECONOMY_DEFAULTS, regular_rc_per_day: 320 })
+      economySchema.parse({ ...ECONOMY_DEFAULTS, regular_rc_per_day: 300 })
         .regular_rc_per_day,
-    ).toBe(320);
+    ).toBe(300);
     expect(
       economySchema.safeParse({ ...ECONOMY_DEFAULTS, regular_rc_per_day: 0 })
         .success,
