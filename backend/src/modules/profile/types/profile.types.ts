@@ -48,7 +48,19 @@ export type ProfileView = {
   balances: { rc: number; rg: number } | null;
   /** Rename Cards held; null on another Captain's profile. */
   rename_cards: number | null;
-  car: { car_id: number | null; skin_id: number | null };
+  /**
+   * The car selected in the Garage (Profile #7) and the plate it wears there:
+   * an owned plate or the shared default; null with no car selected.
+   */
+  car: {
+    car_id: number | null;
+    skin_id: number | null;
+    plate: {
+      display: string;
+      country: string | null;
+      is_default: boolean;
+    } | null;
+  };
   live_status: number;
   /** Your relation to this Captain (Friend R10); null on your own profile. */
   relation: FriendRelation | null;
