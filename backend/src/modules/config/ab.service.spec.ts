@@ -182,13 +182,21 @@ describe('A/B bucketing (P1 T37)', () => {
     expect(assignUnit(exp({ state: 'draft' }), id, ctx)).toBeNull();
   });
 
-  it('keeps unknown-age and minor accounts out of store/pricing tests (LY-03)', () => {
+  it('ignores age: a former "minor" account enters store/pricing tests like anyone (Legal #8, M25 Q6)', () => {
     const store = exp({ layer: 'LY-03', traffic_bp: 5_000 });
-    const id = ids(500).find((u) =>
-      assignUnit(store, u, { ...ctx, minor: false }),
-    )!;
-    expect(assignUnit(store, id, { ...ctx, minor: null })).toBeNull();
-    expect(assignUnit(store, id, { ...ctx, minor: true })).toBeNull();
+    const users = ids(2_000);
+    const plain = users.map((u) => assignUnit(store, u, ctx));
+    // An old caller that still passes an age flag gets the same answer.
+    for (const minor of [true, null, false]) {
+      const flagged = users.map((u) =>
+        assignUnit(store, u, { ...ctx, minor } as typeof ctx),
+      );
+      expect(flagged).toEqual(plain);
+    }
+    // LY-03 traffic is the ramp only (≈ 50 %), nobody filtered out by age.
+    const inTest = plain.filter(Boolean).length / users.length;
+    expect(inTest).toBeGreaterThan(0.45);
+    expect(inTest).toBeLessThan(0.55);
   });
 
   it('uses two independent buckets from one hash', () => {
@@ -226,6 +234,46 @@ describe('ab registry key validation (LC-R2, A/B R4)', () => {
       ],
     };
     expect(issues(() => config.validate('ab', payload))).toEqual([]);
+  });
+
+  it('accepts the EX-026 Souk Catalog switch, and no other store field (M25)', async () => {
+    const { config } = await setup();
+    const ex026 = (params: Record<string, unknown>) => ({
+      experiments: [
+        exp({
+          exp_id: 'EX-026',
+          name: 'Souk Catalog tab',
+          layer: 'LY-03',
+          traffic_bp: 5_000,
+          variants: [
+            { id: 'A', control: true, weight_bp: 5_000, params: {} },
+            { id: 'B', control: false, weight_bp: 5_000, params },
+          ],
+        }),
+      ],
+    });
+    expect(
+      issues(() =>
+        config.validate(
+          'ab',
+          ex026({ 'store.souk_catalog_enabled': false }),
+        ),
+      ),
+    ).toEqual([]);
+    expect(
+      issues(() =>
+        config.validate('ab', ex026({ 'store.souk_catalog_enabled': 'no' })),
+      ).join(),
+    ).toMatch(/invalid store override/);
+    for (const path of [
+      'store.rentals',
+      'store.surfacing',
+      'store.daily_deal',
+    ]) {
+      expect(
+        issues(() => config.validate('ab', ex026({ [path]: 1 }))).join(),
+      ).toMatch(/no field|invalid store override/);
+    }
   });
 
   it.each([
@@ -406,6 +454,38 @@ describe('AbService + GET /config/experiments', () => {
     expect(res.data.holdout).toBe(false);
     expect(res.data.experiments['EX-017']).toEqual(assignUnit(exp(), id, ctx));
     await expect(controller.getExperiments({} as never)).rejects.toThrow();
+  });
+
+  it('paramFor: the variant value for this user, undefined for control / outside / paused (EX-026)', async () => {
+    const { ab, publish } = await setup();
+    const ex026 = exp({
+      exp_id: 'EX-026',
+      name: 'Souk Catalog tab',
+      layer: 'LY-03',
+      traffic_bp: 5_000,
+      variants: [
+        { id: 'A', control: true, weight_bp: 5_000, params: {} },
+        {
+          id: 'B',
+          control: false,
+          weight_bp: 5_000,
+          params: { 'store.souk_catalog_enabled': false },
+        },
+      ],
+    });
+    await publish({ experiments: [ex026] });
+    const pool = ids(2_000).filter((u) => !inGlobalHoldout(u));
+    const inB = pool.find((u) => assignUnit(ex026, u, ctx)?.variant === 'B')!;
+    const inA = pool.find((u) => assignUnit(ex026, u, ctx)?.variant === 'A')!;
+    const out = pool.find((u) => !assignUnit(ex026, u, ctx))!;
+    const P = 'store.souk_catalog_enabled';
+    expect(await ab.paramFor(inB, P)).toBe(false);
+    // Stable: the same Captain gets the same answer every time.
+    for (let i = 0; i < 3; i++) expect(await ab.paramFor(inB, P)).toBe(false);
+    expect(await ab.paramFor(inA, P)).toBeUndefined();
+    expect(await ab.paramFor(out, P)).toBeUndefined();
+    await publish({ experiments: [{ ...ex026, state: 'paused' }] });
+    expect(await ab.paramFor(inB, P)).toBeUndefined();
   });
 
   it('assigns room-unit experiments by room id', async () => {

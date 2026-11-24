@@ -24,6 +24,8 @@ export const ACCOUNT_PURGE_HOOK_IDS = [
   'store',
   'plates',
   'rename-cards',
+  // M25: GA4 instance IDs + install attribution.
+  'analytics',
 ] as const;
 
 export type AccountPurgeHookId = (typeof ACCOUNT_PURGE_HOOK_IDS)[number];

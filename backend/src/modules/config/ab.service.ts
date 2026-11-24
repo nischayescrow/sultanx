@@ -7,7 +7,6 @@ import {
   AB_ELIM_POSITION_MULT_PARAM,
   AB_LAYER_SALT,
   AB_LIVE_STATES,
-  AB_MINOR_EXCLUDED_LAYERS,
   type AbConfig,
   type AbExperiment,
   type AbVariant,
@@ -51,9 +50,11 @@ export function pickVariant(variants: AbVariant[], pick: number): AbVariant {
   return variants[variants.length - 1];
 }
 
+/**
+ * Assignment input. There is no age or minor flag (Legal #8: every Captain
+ * gets the same game; Surfacing #17), so no layer filters by age (M25 Q6).
+ */
 export interface AbUnitContext {
-  /** SG-15 minor flag; unknown (null/undefined) counts as minor for LY-03. */
-  minor?: boolean | null;
   /** SOFT_LAUNCH=true: Elimination multiplier params may be served (EL-R15). */
   softLaunch: boolean;
 }
@@ -73,9 +74,6 @@ export function assignUnit(
   ctx: AbUnitContext,
 ): AbAssignment | null {
   if (!AB_LIVE_STATES.has(exp.state)) return null;
-  if (AB_MINOR_EXCLUDED_LAYERS.has(exp.layer) && ctx.minor !== false) {
-    return null;
-  }
   const [inTest, pick] = abBuckets(
     `${unitId}${AB_LAYER_SALT[exp.layer]}${exp.exp_id}`,
   );
@@ -154,15 +152,33 @@ export class AbService implements OnModuleInit {
   }
 
   /** The user's experiments and params (`GET /config/experiments`). */
-  async assignmentsFor(
-    userId: string,
-    opts: { minor?: boolean | null } = {},
-  ): Promise<AbUserAssignments> {
+  async assignmentsFor(userId: string): Promise<AbUserAssignments> {
     const ab = await this.config.getActive('ab');
     return assignUser(ab.payload, ab.version, userId, {
-      minor: opts.minor,
       softLaunch: this.softLaunch(),
     });
+  }
+
+  /**
+   * The value a live experiment gives this user for one server param
+   * (`<key>.<field>`, e.g. `store.souk_catalog_enabled` for EX-026), or
+   * undefined: not in a test, control, paused, global holdout, or the
+   * registry could not be read (fail-safe = control, A/B Architecture).
+   * A param is owned by at most one live experiment (registry rule).
+   */
+  async paramFor(userId: string, path: string): Promise<unknown> {
+    let assigned: AbUserAssignments;
+    try {
+      assigned = await this.assignmentsFor(userId);
+    } catch {
+      return undefined;
+    }
+    for (const a of Object.values(assigned.experiments)) {
+      if (Object.prototype.hasOwnProperty.call(a.params, path)) {
+        return a.params[path];
+      }
+    }
+    return undefined;
   }
 
   /** Variant of a room-unit experiment (e.g. Car Grab cadence, A/B R14). */

@@ -101,8 +101,17 @@ const KEY = /^[A-Za-z0-9:_.-]{8,100}$/;
 const QUOTE_TTL_S = 600;
 
 /** EV-005 sink per item group (Analytics). */
-function sinkOf(code: string | null, sku: string, earned = false): string {
+/** EV-005 `currency_spend.sink` of one order (exported for the M25 mapper tests). */
+export function sinkOf(
+  code: string | null,
+  sku: string,
+  earned = false,
+): string {
   if (sku.startsWith('rental:')) return 'rental';
+  // M25: direct-buy plates and Plate Drop Day editions (EV-005 `plate_shop`).
+  if (sku.startsWith('plate:') || sku.startsWith('plate_edition:')) {
+    return 'plate_shop';
+  }
   if (sku.startsWith('rename:')) return 'rename_card';
   if (sku.startsWith('bp:'))
     return sku.includes('catch_up') ? 'bp_catchup' : 'bp_premium';
@@ -438,7 +447,9 @@ export class StorePurchaseService {
           draft.meta?.earnedEdition === true,
         ),
         item_id: draft.itemCode ?? draft.sku,
-        rarity: item?.rarity ?? '',
+        rarity:
+          item?.rarity ??
+          (typeof draft.meta?.rarity === 'string' ? draft.meta.rarity : ''),
         amount: draft.price,
         balance_after: order.balanceAfter ?? 0,
         deal_id: draft.deal?.id ?? '',
