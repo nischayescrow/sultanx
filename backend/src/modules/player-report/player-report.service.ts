@@ -267,7 +267,7 @@ export class PlayerReportService {
 
   /**
    * M21 ADM-18b Remove Username, case side: Open → Name removed. The rename
-   * and the free card live in the support module (`SupportRenameService`).
+   * lives in the support module (`SupportRenameService`).
    */
   async closeAsNameRemoved(
     caseId: string,
@@ -289,6 +289,17 @@ export class PlayerReportService {
         message: 'This case is already closed.',
       });
     }
+  }
+
+  /**
+   * Takes back `closeAsNameRemoved` when the rename after it failed (only the
+   * same reviewer's close). Best effort: false when the case moved on.
+   */
+  async reopenNameRemoved(
+    caseId: string,
+    reviewerId: string,
+  ): Promise<boolean> {
+    return this.repo.reopenNameRemoved(caseId, reviewerId);
   }
 
   /**

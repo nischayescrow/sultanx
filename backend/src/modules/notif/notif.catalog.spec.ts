@@ -50,30 +50,37 @@ describe('NT catalogue (Notifications › Catalog, M07)', () => {
     ]);
   });
 
-  it('NT-037 / NT-038 are the moderation renames (Ashish 2026-11-23: Inbox + push, P0)', () => {
+  it('NT-037 / NT-038 are the moderation renames (GDD 2026-11-24: System, Inbox + push, P0, cap-exempt)', () => {
     expect(findNt('NT-037')).toMatchObject({
       name: 'Username changed by moderation',
       category: NotifCategory.SYSTEM,
       priority: 'P0',
       push: true,
       inbox: true,
-      variables: ['category'],
+      deeplink: 'garage/rename',
+      variables: ['new_name', 'category'],
     });
-    expect(findNt('NT-037')?.variants[0].body).toBe(
-      'Your Username was changed by moderation · reason: {category} · you can pick a new one with a Rename Card.',
-    );
+    expect(findNt('NT-037')?.variants[0]).toMatchObject({
+      title: 'Your Username was changed',
+      body: 'Moderation changed your Username to {new_name} (reason: {category}). You can pick a new one with a Rename Card.',
+      cta: 'Rename',
+    });
     expect(findNt('NT-038')).toMatchObject({
       name: 'Crew name changed by moderation',
       category: NotifCategory.SYSTEM,
       priority: 'P0',
       push: true,
       inbox: true,
-      deeplink: 'crew',
-      variables: ['category'],
+      deeplink: 'crew/settings',
+      variables: ['category', 'crew_name'],
     });
-    expect(findNt('NT-038')?.variants[0].body).toContain(
-      'reason: {category} · you can rename the crew once for free.',
-    );
+    expect(findNt('NT-038')?.variants[0]).toMatchObject({
+      title: 'Your crew name was changed',
+      body: 'Moderation removed your crew name (reason: {category}). Your crew is now {crew_name}. Rename it once for free in Crew › Settings.',
+      cta: 'Rename crew',
+    });
+    expect(isCapExempt('NT-037')).toBe(true);
+    expect(isCapExempt('NT-038')).toBe(true);
   });
 
   it('uses the 6 categories (System included)', () => {

@@ -21,6 +21,7 @@ describe('M21 · Rename Cards on the staff side (Customer Support #9)', () => {
     openCase: jest.fn(),
     openCrewCase: jest.fn(),
     closeAsNameRemoved: jest.fn(),
+    reopenNameRemoved: jest.fn(),
   };
   const users = { findLeanById: jest.fn(), removeUsername: jest.fn() };
   const auth = {
@@ -49,6 +50,7 @@ describe('M21 · Rename Cards on the staff side (Customer Support #9)', () => {
       reason: ReportReason.OFFENSIVE_PROFILE,
     });
     reports.closeAsNameRemoved.mockResolvedValue(undefined);
+    reports.reopenNameRemoved.mockResolvedValue(true);
     users.findLeanById.mockResolvedValue({ firstName: 'BadName' });
     stack.add.mockResolvedValue(true);
     stack.undo.mockResolvedValue(undefined);
@@ -67,14 +69,17 @@ describe('M21 · Rename Cards on the staff side (Customer Support #9)', () => {
       await expect(
         service.removeUsernameFromCase(CASE, STAFF, null),
       ).rejects.toMatchObject({ response: { code: REASON_NOT_OFFENSIVE } });
-      expect(stack.add).not.toHaveBeenCalled();
+      expect(reports.closeAsNameRemoved).not.toHaveBeenCalled();
       expect(users.removeUsername).not.toHaveBeenCalled();
       expect(notif.writeInbox).not.toHaveBeenCalled();
     });
 
-    it('NT-037 to the Captain: Inbox + push, reason by name', async () => {
+    it('NT-037 to the Captain: Inbox + push, reason and new name', async () => {
       await service.removeUsernameFromCase(CASE, STAFF, null);
-      const vars = { category: 'Offensive Username or profile' };
+      const vars = {
+        category: 'Offensive Username or profile',
+        new_name: 'Player#1234567',
+      };
       expect(notif.writeInbox).toHaveBeenCalledWith({
         userId: PLAYER,
         type: InboxMessageType.USERNAME_MODERATED,
@@ -94,18 +99,12 @@ describe('M21 · Rename Cards on the staff side (Customer Support #9)', () => {
       notif.writeInbox.mockRejectedValue(new Error('inbox down'));
       const res = await service.removeUsernameFromCase(CASE, STAFF, null);
       expect(res.data.username).toBe('Player#1234567');
-      expect(stack.undo).not.toHaveBeenCalled();
+      expect(reports.reopenNameRemoved).not.toHaveBeenCalled();
     });
 
-    it('generated name + 1 free card + case closed as Name removed', async () => {
+    it('generated name, no free card (Customer Support #9), case closed as Name removed', async () => {
       const res = await service.removeUsernameFromCase(CASE, STAFF, 'slur');
-      expect(stack.add).toHaveBeenCalledWith({
-        userId: PLAYER,
-        qty: 1,
-        source: RenameCardSource.MODERATION,
-        ref: `moderation:${CASE}`,
-        staffId: STAFF,
-      });
+      expect(stack.add).not.toHaveBeenCalled();
       // A linked account gets the no-provider-name format (Authentication #21).
       expect(auth.generateUniqueUserName).toHaveBeenCalledWith(
         AuthType.GOOGLE,
@@ -137,28 +136,39 @@ describe('M21 · Rename Cards on the staff side (Customer Support #9)', () => {
       );
     });
 
-    it('two staff at once: the second finds the card already added and stops', async () => {
-      stack.add.mockResolvedValue(false);
+    it('two staff at once: the second finds the case closed and stops', async () => {
+      reports.closeAsNameRemoved.mockRejectedValue(
+        Object.assign(new Error('closed'), {
+          response: { code: 'CASE_NOT_OPEN' },
+        }),
+      );
       await expect(
         service.removeUsernameFromCase(CASE, STAFF, null),
       ).rejects.toMatchObject({ response: { code: 'CASE_NOT_OPEN' } });
       expect(users.removeUsername).not.toHaveBeenCalled();
+      expect(notif.writeInbox).not.toHaveBeenCalled();
     });
 
-    it('a failed rename takes the card back and leaves the case open', async () => {
+    it('a failed rename opens the case again; no notice', async () => {
       users.removeUsername.mockRejectedValue(new Error('db down'));
       await expect(
         service.removeUsernameFromCase(CASE, STAFF, null),
       ).rejects.toThrow('db down');
-      expect(stack.undo).toHaveBeenCalledWith(`moderation:${CASE}`);
-      expect(reports.closeAsNameRemoved).not.toHaveBeenCalled();
+      expect(reports.reopenNameRemoved).toHaveBeenCalledWith(CASE, STAFF);
+      expect(notif.writeInbox).not.toHaveBeenCalled();
     });
 
-    it('a case closed in between still returns the new name', async () => {
-      reports.closeAsNameRemoved.mockRejectedValue(new Error('closed'));
-      const res = await service.removeUsernameFromCase(CASE, STAFF, null);
-      expect(res.data.username).toBe('Player#1234567');
-      expect(stack.undo).not.toHaveBeenCalled();
+    it('the case closes before the rename', async () => {
+      const order: string[] = [];
+      reports.closeAsNameRemoved.mockImplementation(async () => {
+        order.push('close');
+      });
+      users.removeUsername.mockImplementation(async () => {
+        order.push('rename');
+        return { data: {} };
+      });
+      await service.removeUsernameFromCase(CASE, STAFF, null);
+      expect(order).toEqual(['close', 'rename']);
     });
   });
 
@@ -237,7 +247,10 @@ describe('M21 · Rename Cards on the staff side (Customer Support #9)', () => {
         reason: CrewReportReason.SPAM_ADVERTISING,
       });
       await service.removeCrewNameFromCase(CASE, STAFF, null);
-      const vars = { category: 'Spam / advertising' };
+      const vars = {
+        category: 'Spam / advertising',
+        crew_name: 'Crew CR-48213',
+      };
       expect(notif.writeInbox).toHaveBeenCalledTimes(1);
       expect(notif.writeInbox).toHaveBeenCalledWith({
         userId: LEADER,

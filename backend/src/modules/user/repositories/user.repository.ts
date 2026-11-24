@@ -20,6 +20,9 @@ const NOT_ADMIN_FILTER = { role: { $nin: [...STAFF_ROLES] } };
 /** Replays only hit recent matches; older matchIds are already settled. */
 const RECENT_COMPLETED_MATCH_IDS_CAP = 50;
 
+/** The `firstName_unique_ci` index collation (user.schema.ts). */
+const USERNAME_COLLATION = { locale: 'en', strength: 2 } as const;
+
 @Injectable()
 export class UserRepository {
   constructor(
@@ -35,9 +38,15 @@ export class UserRepository {
     return await user.save();
   }
 
-  /** True when any user already uses this firstName (display name uniqueness). */
+  /**
+   * True when any user already uses this firstName, ignoring case (Garage
+   * #10; the same collation as the `firstName_unique_ci` index, so a
+   * generated name never meets the index as a clash).
+   */
   async existsByFirstName(firstName: string): Promise<boolean> {
-    const doc = await this.userModel.exists({ firstName });
+    const doc = await this.userModel
+      .exists({ firstName })
+      .collation(USERNAME_COLLATION);
     return doc !== null;
   }
 

@@ -14,10 +14,7 @@ import {
   USERNAME_MODERATED_NT,
 } from '../notif/notif.catalog';
 import { NotifTriggerService } from '../notif/notif-trigger.service';
-import {
-  CASE_NOT_OPEN,
-  PlayerReportService,
-} from '../player-report/player-report.service';
+import { PlayerReportService } from '../player-report/player-report.service';
 import {
   isCrewReason,
   ReportReason,
@@ -35,9 +32,9 @@ export const TICKET_NOT_FOUND = 'TICKET_NOT_FOUND';
 
 /**
  * M21 · Rename Cards on the staff side (Customer Support #9): support's only
- * grant is Rename Cards (no RC or RG), and a Captain whose name moderation
- * removes (an Offensive Username/Profile report) gets one free card to
- * choose a new name.
+ * grant is Rename Cards (no RC or RG). A Username removed by moderation (an
+ * Offensive Username/Profile report) is replaced by a generated name, with no
+ * free Rename Card (#9, Ashish 2026-11-24).
  */
 @Injectable()
 export class SupportRenameService {
@@ -62,11 +59,11 @@ export class SupportRenameService {
    * ADM-18b Remove Username (Offensive Username/Profile cases only): the
    * name is replaced by a server-generated one (Authentication #21 format),
    * the old name is kept as `removed` (blocked for everyone, never back in
-   * My names, no card used), the Captain gets one free Rename Card, and the
-   * case closes as Name removed. The Captain gets NT-037 (Inbox + push).
+   * My names, no card used), and the case closes as Name removed. No free
+   * Rename Card (Customer Support #9). The Captain gets NT-037 (Inbox + push).
    *
-   * The card (`moderation:<caseId>`, unique ref) goes on the stack first, so
-   * two staff at once can't remove twice; a failed rename takes it back.
+   * The case closes first (only while open), so two staff at once can't
+   * remove twice; a failed rename opens it again.
    */
   async removeUsernameFromCase(
     caseId: string,
@@ -86,20 +83,8 @@ export class SupportRenameService {
     const user = await this.users.findLeanById(reportedId, { firstName: 1 });
     if (!user) throw new NotFoundException('Player not found');
 
-    const ref = `moderation:${caseId}`;
-    const credited = await this.stack.add({
-      userId: reportedId,
-      qty: 1,
-      source: RenameCardSource.MODERATION,
-      ref,
-      staffId,
-    });
-    if (!credited) {
-      throw new BadRequestException({
-        code: CASE_NOT_OPEN,
-        message: 'This case is already closed.',
-      });
-    }
+    // CASE_NOT_OPEN when another staff closed it a moment ago.
+    await this.reports.closeAsNameRemoved(caseId, staffId, note);
 
     let username: string;
     try {
@@ -111,25 +96,24 @@ export class SupportRenameService {
       );
       await this.users.removeUsername(reportedId, user.firstName, username);
     } catch (error) {
-      await this.stack.undo(ref);
+      const reopened = await this.reports
+        .reopenNameRemoved(caseId, staffId)
+        .catch(() => false);
+      if (!reopened) {
+        this.logger.warn(
+          `remove-username ${caseId}: rename failed, case not reopened`,
+        );
+      }
       throw error;
     }
 
-    try {
-      await this.reports.closeAsNameRemoved(caseId, staffId, note);
-    } catch (error) {
-      // The name is already gone and the card given; only the case status is
-      // behind (e.g. another staff closed it in between).
-      this.logger.warn(
-        `remove-username ${caseId}: name removed, case not closed: ${String(error)}`,
-      );
-    }
     await this.notifyModeration(
       reportedId,
       USERNAME_MODERATED_NT,
       InboxMessageType.USERNAME_MODERATED,
       caseId,
       reason,
+      { new_name: username },
     );
     return {
       data: {
@@ -185,6 +169,7 @@ export class SupportRenameService {
         InboxMessageType.CREW_NAME_MODERATED,
         caseId,
         reason,
+        { crew_name: removed.name },
       );
     }
     return {
@@ -193,9 +178,10 @@ export class SupportRenameService {
   }
 
   /**
-   * NT-037 / NT-038 (Ashish 2026-11-23): Inbox + push, "reason: {category}".
-   * Best effort: the name is already changed, so a failed notice is logged,
-   * not returned. One Inbox row per case (`moderation:<caseId>`).
+   * NT-037 / NT-038 (Notifications Catalog / Copy): Inbox + push, "reason:
+   * {category}" plus the new name (`new_name` / `crew_name`). Best effort:
+   * the name is already changed, so a failed notice is logged, not returned.
+   * One Inbox row per case (`moderation:<caseId>`).
    */
   private async notifyModeration(
     userId: string,
@@ -203,9 +189,13 @@ export class SupportRenameService {
     type: InboxMessageType,
     caseId: string,
     reason: CaseReason,
+    names: Record<string, string>,
   ): Promise<void> {
     const ref = `moderation:${caseId}`;
-    const vars = { category: CASE_REASON_LABELS[reason] ?? String(reason) };
+    const vars = {
+      category: CASE_REASON_LABELS[reason] ?? String(reason),
+      ...names,
+    };
     try {
       await this.notif.writeInbox({ userId, type, sourceRef: ref, vars });
       await this.notif.push({

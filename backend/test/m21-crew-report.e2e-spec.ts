@@ -270,12 +270,22 @@ describe('M21 round 2 · Report a Crew (e2e)', () => {
     );
     expect(oldCheck.status).toBe(200);
     expect(oldCheck.body.data.available).toBe(false);
+    // M21 round 3: "Taken" under the field (no toast) for taken or blocked.
+    expect(oldCheck.body.data.taken).toBe(true);
     const freeCheck = await call(
       leader,
       'get',
       `/crew/name-check?name=${encodeURIComponent(fresh)}`,
     );
-    expect(freeCheck.body.data).toEqual({ available: true, message: null });
+    expect(freeCheck.body.data).toEqual({
+      available: true,
+      taken: false,
+      message: null,
+    });
+
+    // Crew System #19: a moderation removal writes no chat line.
+    const chatBefore = await call(leader, 'get', '/crew-chat/messages');
+    expect(JSON.stringify(chatBefore.body)).not.toContain('crew_renamed');
 
     // The Leader picks a new name for free (normal crew rename rules).
     const renamed = await call(leader, 'patch', `/crew/${crewId}`, {
@@ -286,6 +296,18 @@ describe('M21 round 2 · Report a Crew (e2e)', () => {
     const mineAfter = await call(leader, 'get', '/crew/me');
     expect(mineAfter.body.data.name).toBe(fresh);
     expect(mineAfter.body.data.nameRemoved).toBeNull();
+
+    // Crew System #19: the Leader's rename puts "Crew renamed to {name}" in
+    // Crew Chat (a system line, no sender).
+    const chatAfter = await call(leader, 'get', '/crew-chat/messages');
+    expect(chatAfter.status).toBe(200);
+    expect(chatAfter.body.data.messages[0]).toMatchObject({
+      kind: 'system',
+      event: 'crew_renamed',
+      vars: { name: fresh },
+      text: `Crew renamed to ${fresh}`,
+      sender: null,
+    });
   });
 
   it('Remove Crew name on a Captain case is refused', async () => {

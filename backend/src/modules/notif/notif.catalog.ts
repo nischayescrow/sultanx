@@ -49,12 +49,13 @@ export interface NotifCatalogItem {
 /**
  * Notifications › Catalog + Copy + Triggers (37 types; NT-009 removed,
  * NT-033/034 added; NT-035/036 added by hand from the drive GDD until the
- * accepted `gdd_txt` has them; NT-037/038 added by hand from Ashish's M21
- * follow-up (2026-11-23) until the GDD has them). Generated from
+ * accepted `gdd_txt` has them; NT-037/038 added by hand from the drive GDD
+ * (Ashish 2026-11-24) until the accepted `gdd_txt` has them). Generated from
  * `docs/gdd_txt/Sultan_X_Notifications.txt`; regenerate from the GDD rather
  * than editing copy by hand.
  * Flags from the Guardrails/Rules sheets: daily = NT-001/002/004;
- * cap-exempt = NT-005, NT-018 Won/Refund, NT-029, NT-030; expiring = season
+ * cap-exempt = NT-005, NT-018 Won/Refund, NT-029, NT-030,
+ * NT-037/038; expiring = season
  * (NT-008), rest (NT-011), rental (NT-015), auctions (NT-017/018), grace
  * week (NT-028).
  */
@@ -1060,8 +1061,8 @@ export const NOTIF_CATALOG: readonly NotifCatalogItem[] = [
       },
     ],
   },
-  // M21 round 2 (Ashish 2026-11-23): "Account category" is not one of the six
-  // categories, so System until he answers; no CTA or tone given yet.
+  // M21 (Notifications Catalog / Triggers / Copy, Ashish 2026-11-24): System
+  // (non-mutable), Push + Inbox, P0, transactional (exempt from caps).
   {
     id: 'NT-037',
     name: 'Username changed by moderation',
@@ -1072,21 +1073,21 @@ export const NOTIF_CATALOG: readonly NotifCatalogItem[] = [
     local: false,
     inApp: false,
     priority: 'P0',
-    deeplink: 'inbox',
-    trigger: 'Event: ADM-18b Remove Username',
+    deeplink: 'garage/rename',
+    trigger: 'Event: Admin removes Username (ADM-18c)',
     source: 'Backend event',
-    variables: ['category'],
+    variables: ['new_name', 'category'],
     daily: false,
     expiring: false,
-    capExempt: false,
+    capExempt: true,
     variants: [
       {
         variant: 'A',
         label: null,
-        title: 'Username changed by moderation',
-        body: 'Your Username was changed by moderation · reason: {category} · you can pick a new one with a Rename Card.',
-        cta: '',
-        tone: '',
+        title: 'Your Username was changed',
+        body: 'Moderation changed your Username to {new_name} (reason: {category}). You can pick a new one with a Rename Card.',
+        cta: 'Rename',
+        tone: 'Neutral, factual',
       },
     ],
   },
@@ -1100,21 +1101,22 @@ export const NOTIF_CATALOG: readonly NotifCatalogItem[] = [
     local: false,
     inApp: false,
     priority: 'P0',
-    deeplink: 'crew',
-    trigger: 'Event: ADM-18b Remove Crew name (to the crew Leader only)',
+    deeplink: 'crew/settings',
+    trigger:
+      'Event: Admin removes Crew name (ADM-18c), to the crew Leader only',
     source: 'Backend event',
-    variables: ['category'],
+    variables: ['category', 'crew_name'],
     daily: false,
     expiring: false,
-    capExempt: false,
+    capExempt: true,
     variants: [
       {
         variant: 'A',
         label: null,
-        title: 'Crew name changed by moderation',
-        body: 'Your Crew name was changed by moderation · reason: {category} · you can rename the crew once for free.',
-        cta: '',
-        tone: '',
+        title: 'Your crew name was changed',
+        body: 'Moderation removed your crew name (reason: {category}). Your crew is now {crew_name}. Rename it once for free in Crew › Settings.',
+        cta: 'Rename crew',
+        tone: 'Neutral, factual',
       },
     ],
   },

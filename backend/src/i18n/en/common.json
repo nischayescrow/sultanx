@@ -119,5 +119,6 @@
   "CrewChatEmpty": "Type a message",
   "CrewChatTooLong": "This message is too long",
   "CrewChatTooFast": "Wait 2 seconds between messages",
-  "CrewChatNoStickers": "Crew Chat has no stickers. Use your keyboard emoji"
+  "CrewChatNoStickers": "Crew Chat has no stickers. Use your keyboard emoji",
+  "CrewChatRenamed": "Crew renamed to {name}"
 }
