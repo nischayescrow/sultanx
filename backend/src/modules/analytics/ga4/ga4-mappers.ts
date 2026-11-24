@@ -135,7 +135,13 @@ export const GA4_EVENT_SPECS: Readonly<
   // EV-009 (+ pass_id)
   bp_event: {
     params: {
-      action: ['tier_up', 'premium_buy', 'catchup_buy', 'grace_buy', 'complete'],
+      action: [
+        'tier_up',
+        'premium_buy',
+        'catchup_buy',
+        'grace_buy',
+        'complete',
+      ],
       pass_id: 'str',
       tier: 'int',
       rg_spent: 'int',

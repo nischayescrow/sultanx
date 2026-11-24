@@ -268,7 +268,9 @@ export class Ga4Transport implements OnModuleInit, OnModuleDestroy {
       app_instance_id: appInstanceId,
       // Internal account id only (Analytics Rules #23: no credentials, no PII).
       user_id: userId,
-      ...(uaSource ? { user_properties: { ua_source: { value: uaSource } } } : {}),
+      ...(uaSource
+        ? { user_properties: { ua_source: { value: uaSource } } }
+        : {}),
       events,
     });
   }
@@ -279,8 +281,7 @@ export class Ga4Transport implements OnModuleInit, OnModuleDestroy {
       .map((q) => ({
         ...q,
         attempts: q.attempts + 1,
-        notBefore:
-          now + (RETRY_BACKOFF_MS[q.attempts] ?? 8_000),
+        notBefore: now + (RETRY_BACKOFF_MS[q.attempts] ?? 8_000),
       }))
       .filter((q) => {
         if (q.attempts < GA4_MAX_ATTEMPTS) return true;
