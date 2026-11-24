@@ -8,6 +8,13 @@ export enum CrewChatKind {
   TEXT = 'text',
   /** Old rows only: no new sticker messages (Chat System #3, #14). */
   STICKER = 'sticker',
+  /** A crew event line, no sender (Crew System #19: "Crew renamed to {name}"). */
+  SYSTEM = 'system',
+}
+
+/** System line events; the client words them (`text` is the English line). */
+export enum CrewChatEvent {
+  CREW_RENAMED = 'crew_renamed',
 }
 
 /** One Crew Chat message as members see it (already filtered). */
@@ -38,6 +45,13 @@ export class CrewChatMessage {
   /** The filter masked at least one word. */
   @Prop({ type: Boolean, default: false })
   masked: boolean;
+
+  /** System lines only: which event, and its words (e.g. `{ name }`). */
+  @Prop({ type: String, enum: CrewChatEvent, default: null })
+  event?: CrewChatEvent | null;
+
+  @Prop({ type: SchemaTypes.Mixed, default: null })
+  vars?: Record<string, string> | null;
 
   createdAt?: Date;
 }

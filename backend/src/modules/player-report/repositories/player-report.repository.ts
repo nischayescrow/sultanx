@@ -182,6 +182,33 @@ export class PlayerReportRepository {
       .lean();
   }
 
+  /**
+   * Name removed → Open again, only when this reviewer closed it (Remove
+   * Username closes first, then renames; a failed rename takes it back).
+   */
+  async reopenNameRemoved(
+    caseId: string,
+    reviewerId: string,
+  ): Promise<boolean> {
+    if (!Types.ObjectId.isValid(caseId)) return false;
+    const res = await this.cases.updateOne(
+      {
+        _id: new Types.ObjectId(caseId),
+        status: ReportCaseStatus.NAME_REMOVED,
+        reviewedBy: new Types.ObjectId(reviewerId),
+      },
+      {
+        $set: {
+          status: ReportCaseStatus.OPEN,
+          reviewedBy: null,
+          reviewedAt: null,
+          note: null,
+        },
+      },
+    );
+    return res.modifiedCount === 1;
+  }
+
   async countOpenCases(): Promise<number> {
     return this.cases.countDocuments({ status: ReportCaseStatus.OPEN });
   }

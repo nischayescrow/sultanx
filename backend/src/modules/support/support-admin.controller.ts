@@ -144,7 +144,7 @@ export class SupportAdminController {
 
   /**
    * M21 ADM-18b Remove Username (Offensive Username/Profile): generated name,
-   * one free Rename Card, case closed as Name removed.
+   * no free Rename Card (Customer Support #9), case closed as Name removed.
    */
   @AdminOnly(UserRole.SUPPORT)
   @Post('report-cases/:caseId/remove-username')

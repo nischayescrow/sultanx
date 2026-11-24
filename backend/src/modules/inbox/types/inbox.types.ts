@@ -37,9 +37,9 @@ export enum InboxMessageType {
   TOURNAMENT = 'tournament',
   /** Battle Pass grace week open (NT-028). */
   BP_GRACE = 'bp_grace',
-  /** M21 round 2: Username changed by moderation (NT-037, Ashish 2026-11-23). */
+  /** M21: Username changed by moderation (NT-037). */
   USERNAME_MODERATED = 'username_moderated',
-  /** M21 round 2: Crew name changed by moderation, to the Leader (NT-038). */
+  /** M21: Crew name changed by moderation, to the Leader only (NT-038). */
   CREW_NAME_MODERATED = 'crew_name_moderated',
 }
 
@@ -195,19 +195,19 @@ export const INBOX_TYPES: Readonly<Record<InboxMessageType, InboxTypeDef>> = {
     nt: 'NT-028',
     deeplink: 'sultanx://battle_pass/grace',
   },
-  // NT-037 / NT-038: Ashish names an "Account" category, which is not one of
-  // the six; System until he answers (open question).
+  // NT-037 / NT-038 (Notifications Catalog, 2026-11-24): System, Inbox 90
+  // days, the Garage Rename tab / Crew › Settings.
   [InboxMessageType.USERNAME_MODERATED]: {
     retention: InboxRetention.DAYS_90,
     category: InboxCategory.SYSTEM,
     nt: 'NT-037',
-    deeplink: null,
+    deeplink: 'sultanx://garage/rename',
   },
   [InboxMessageType.CREW_NAME_MODERATED]: {
     retention: InboxRetention.DAYS_90,
     category: InboxCategory.SYSTEM,
     nt: 'NT-038',
-    deeplink: 'sultanx://crew',
+    deeplink: 'sultanx://crew/settings',
   },
 };
 

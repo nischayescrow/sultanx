@@ -17,6 +17,7 @@ import { CrewRole } from '../crew-member/schemas/crew-member.schema';
 import { MongoEntity } from '@/types/common.type';
 import {
   CREW_CHAT_RETENTION_DAYS,
+  CrewChatEvent,
   CrewChatKind,
   CrewChatMessage,
 } from './schemas/crew-chat-message.schema';
@@ -184,6 +185,33 @@ export class CrewChatService {
     };
   }
 
+  /**
+   * Crew System #19: after the Leader renames the crew, members see the
+   * system line "Crew renamed to {name}" (no push). Stored with no sender and
+   * sent live to every member; a Block never hides it.
+   */
+  async postRenamed(crewId: string, name: string): Promise<void> {
+    const text = this.localization.translateByI18(
+      'common.CrewChatRenamed',
+      Language.ENGLISH,
+      { name },
+    );
+    const saved = await this.repo.insertSystem(
+      crewId,
+      CrewChatEvent.CREW_RENAMED,
+      text || `Crew renamed to ${name}`,
+      { name },
+    );
+    const memberIds = await this.crewMembers.listMemberUserIds(crewId);
+    for (const memberId of memberIds) {
+      this.sockets.emitToUser(
+        memberId,
+        'crew:chat:message',
+        this.toView(saved, memberId, new Map(), new Map()),
+      );
+    }
+  }
+
   async deleteByCrewId(crewId: string): Promise<void> {
     await this.repo.deleteByCrewId(crewId);
   }
@@ -246,6 +274,9 @@ export class CrewChatService {
       kind: row.kind,
       text: row.text,
       sticker: row.sticker,
+      ...(row.kind === CrewChatKind.SYSTEM
+        ? { event: row.event ?? undefined, vars: row.vars ?? {} }
+        : {}),
       createdAt: new Date(row.createdAt ?? Date.now()).toISOString(),
       isMe: senderId === viewerId,
       sender: profile

@@ -3,6 +3,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import { MongoEntity } from '@/types/common.type';
 import {
+  CrewChatEvent,
   CrewChatKind,
   CrewChatMessage,
   CrewChatMessageDocument,
@@ -37,6 +38,26 @@ export class CrewChatRepository {
       ...data,
       crewId: new Types.ObjectId(data.crewId),
       userId: new Types.ObjectId(data.userId),
+    });
+    return doc.toObject();
+  }
+
+  /** A system line: no sender, so a Block never hides it. */
+  async insertSystem(
+    crewId: string,
+    event: CrewChatEvent,
+    text: string,
+    vars: Record<string, string>,
+  ): Promise<MongoEntity<CrewChatMessage>> {
+    const doc = await this.messageModel.create({
+      crewId: new Types.ObjectId(crewId),
+      userId: null,
+      kind: CrewChatKind.SYSTEM,
+      text,
+      sticker: null,
+      masked: false,
+      event,
+      vars,
     });
     return doc.toObject();
   }

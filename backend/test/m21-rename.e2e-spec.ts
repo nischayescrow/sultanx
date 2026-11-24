@@ -7,7 +7,8 @@
  * - rename uses a card, the old name goes to My names and stays reserved;
  *   a taken name (any case) is refused;
  * - ADM-18b Remove Username on an Offensive Username/Profile case: a
- *   generated name, one free card, case Name removed; the removed name never
+ *   generated name, no free card (Customer Support #9), case Name removed,
+ *   NT-037 with the new name; the removed name never
  *   returns to My names and nobody (owner included) can take it; other
  *   reasons are refused;
  * - ADM-21b Grant Rename Card from a ticket: one card per click key;
@@ -17,7 +18,8 @@
  *   profile card and the friend card for 7 days, never a removed name.
  * - The RNC-001 stack (Maulik §40): `player-inventory.renameCards` is the one
  *   count; the starter card, packs (+3, RG −600; a retry adds nothing), a
- *   rename (−1), ADM-18 (+1), ADM-21b and Level 12 each write one audit row,
+ *   rename (−1), ADM-21b and Level 12 each write one audit row (ADM-18
+ *   adds no card),
  *   so Σ audit rows = stack, and profile, INV-07 and STO-27 show the same
  *   count; two renames on one card → one wins.
  * Guests are `pc2_m21-*`; their orders, ledger rows, credits, name history,
@@ -427,7 +429,7 @@ describe('M21 Rename Card (e2e)', () => {
       expect(JSON.stringify(res.body)).toContain('REASON_NOT_OFFENSIVE');
     });
 
-    it('generated name + 1 free card; the removed name is blocked for everyone', async () => {
+    it('generated name, no free card; the removed name is blocked for everyone', async () => {
       const bad = name('x');
       expect(
         (await call(target, 'post', '/profile/rename', { username: bad }))
@@ -451,30 +453,31 @@ describe('M21 Rename Card (e2e)', () => {
       );
       expect(res.status).toBe(200);
       expect(res.body.data.username).toMatch(/^Guest#\d{7}$/);
-      expect(res.body.data.rename_cards).toBe(1);
+      expect(res.body.data.rename_cards).toBe(0);
 
       const kase = await h.connection
         .collection('report_cases')
         .findOne({ _id: new Types.ObjectId(caseId) });
       expect(kase?.status).toBe('name_removed');
-      // NT-037 (Ashish 2026-11-23): the Captain's Inbox row, reason by name.
+      // NT-037 (Notifications Copy): the Captain's Inbox row, the new name and
+      // the reason by name.
       const inbox = await call(target, 'get', '/v1/notif/inbox');
       expect(JSON.stringify(inbox.body)).toContain('username_moderated');
       expect(JSON.stringify(inbox.body)).toContain(
-        'reason: Offensive Username or profile',
+        `Moderation changed your Username to ${res.body.data.username as string} (reason: Offensive Username or profile).`,
       );
 
       const names = await call(target, 'get', '/profile/names');
       expect(names.body.data.active).toBe(res.body.data.username);
       expect(names.body.data.saved).not.toContain(bad);
-      // ADM-18: +1 with its audit row (source moderation).
-      await expectCards(target, 1);
+      // ADM-18: no card and no audit row (Customer Support #9).
+      await expectCards(target, 0);
       expect(
         await h.connection.collection('rename_card_credits').findOne({
           userId: oid(target),
           ref: `moderation:${caseId}`,
         }),
-      ).toMatchObject({ qty: 1, source: 'moderation' });
+      ).toBeNull();
       // The removed name is never shown as "Previously".
       const card = await call(other, 'get', `/profile/${target.playerId}`);
       expect(card.body.data.renamed).toBeNull();
@@ -488,6 +491,7 @@ describe('M21 Rename Card (e2e)', () => {
         username: bad,
       });
       expect(reuse.status).toBe(409);
+      expect(JSON.stringify(reuse.body)).toContain('USERNAME_TAKEN');
       const steal = await call(other, 'post', '/profile/rename', {
         username: bad,
       });

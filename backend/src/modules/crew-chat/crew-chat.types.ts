@@ -1,5 +1,8 @@
 import { CrewRole } from '../crew-member/schemas/crew-member.schema';
-import { CrewChatKind } from './schemas/crew-chat-message.schema';
+import {
+  CrewChatEvent,
+  CrewChatKind,
+} from './schemas/crew-chat-message.schema';
 
 /** One Crew Chat message as a member sees it. */
 export type CrewChatMessageView = {
@@ -12,6 +15,12 @@ export type CrewChatMessageView = {
    * but messages sent before stay readable until they expire (30 days).
    */
   sticker: string | null;
+  /**
+   * System lines only (kind `system`, no sender): the event and its words,
+   * e.g. `crew_renamed` + `{ name }`; `text` holds the English line.
+   */
+  event?: CrewChatEvent;
+  vars?: Record<string, string>;
   createdAt: string;
   isMe: boolean;
   /** Null when the sender's account was deleted. */

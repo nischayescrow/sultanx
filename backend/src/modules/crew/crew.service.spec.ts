@@ -143,6 +143,7 @@ describe('CrewService', () => {
   const crewChatService = {
     deleteByCrewId: jest.fn(),
     purgeUser: jest.fn(),
+    postRenamed: jest.fn(),
   };
 
   const service = new CrewService(
@@ -1224,6 +1225,43 @@ describe('CrewService', () => {
       );
     });
 
+    it('a new name posts "Crew renamed to {name}" in Crew Chat (Crew System #19)', async () => {
+      asRoles({ 'user-1': CrewRole.LEADER });
+      crewRepo.nameTaken.mockResolvedValue(false);
+      crewRepo.updateById.mockResolvedValue({ ...crewCard });
+
+      await service.update('user-1', 'crew-1', { name: '  Oasis   Riders ' });
+
+      expect(crewChatService.postRenamed).toHaveBeenCalledWith(
+        'crew-1',
+        'Oasis Riders',
+      );
+    });
+
+    it('no chat line when the name is the same or not changed', async () => {
+      asRoles({ 'user-1': CrewRole.LEADER });
+      crewRepo.nameTaken.mockResolvedValue(false);
+      crewRepo.updateById.mockResolvedValue({ ...crewCard });
+
+      await service.update('user-1', 'crew-1', { name: crewCard.name });
+      await service.update('user-1', 'crew-1', {
+        visibility: CrewVisibility.PRIVATE,
+      });
+
+      expect(crewChatService.postRenamed).not.toHaveBeenCalled();
+    });
+
+    it('a failed chat line does not undo the rename', async () => {
+      asRoles({ 'user-1': CrewRole.LEADER });
+      crewRepo.nameTaken.mockResolvedValue(false);
+      crewRepo.updateById.mockResolvedValue({ ...crewCard });
+      crewChatService.postRenamed.mockRejectedValueOnce(new Error('chat down'));
+
+      await expect(
+        service.update('user-1', 'crew-1', { name: 'Oasis Riders' }),
+      ).resolves.toHaveProperty('message');
+    });
+
     it('other card changes keep the removed-name state', async () => {
       asRoles({ 'user-1': CrewRole.LEADER });
       crewRepo.updateById.mockResolvedValue({ ...crewCard });
@@ -1269,7 +1307,9 @@ describe('CrewService', () => {
       it('a free name is available; the own crew is left out', async () => {
         await expect(
           service.checkName('user-1', '  Oasis   Riders '),
-        ).resolves.toEqual({ data: { available: true, message: null } });
+        ).resolves.toEqual({
+          data: { available: true, taken: false, message: null },
+        });
         expect(crewRepo.nameTaken).toHaveBeenCalledWith(
           'oasis riders',
           'crew-1',
@@ -1280,6 +1320,8 @@ describe('CrewService', () => {
         crewRepo.nameBlocked.mockResolvedValue(true);
         const res = await service.checkName('user-1', 'BAD name');
         expect(res.data.available).toBe(false);
+        // "Taken" under the field, no toast (M21 round 3).
+        expect(res.data.taken).toBe(true);
         expect(crewRepo.nameBlocked).toHaveBeenCalledWith('bad name');
         expect(localService.translateByI18).toHaveBeenCalledWith(
           'common.CrewNameTaken',
@@ -1291,6 +1333,7 @@ describe('CrewService', () => {
         // The rules mock allows 1-20 characters.
         const res = await service.checkName('user-1', 'A'.repeat(21));
         expect(res.data.available).toBe(false);
+        expect(res.data.taken).toBe(false);
         expect(res.data.message).toMatch(
           /^Crew name must be \d+-\d+ characters$/,
         );
@@ -1359,6 +1402,7 @@ describe('CrewService', () => {
 
         const res = await service.checkName('user-1', 'Crew CR-55555');
         expect(res.data.available).toBe(false);
+        expect(res.data.taken).toBe(false);
         expect(localService.translateByI18).toHaveBeenCalledWith(
           'common.CrewNameReserved',
           Language.ENGLISH,

@@ -119,14 +119,14 @@
   },
   "username_moderated": {
     "default": {
-      "title": "Username changed by moderation",
-      "body": "Your Username was changed by moderation · reason: {category} · you can pick a new one with a Rename Card."
+      "title": "Your Username was changed",
+      "body": "Moderation changed your Username to {new_name} (reason: {category}). You can pick a new one with a Rename Card."
     }
   },
   "crew_name_moderated": {
     "default": {
-      "title": "Crew name changed by moderation",
-      "body": "Your Crew name was changed by moderation · reason: {category} · you can rename the crew once for free."
+      "title": "Your crew name was changed",
+      "body": "Moderation removed your crew name (reason: {category}). Your crew is now {crew_name}. Rename it once for free in Crew › Settings."
     }
   }
 }

@@ -1,13 +1,17 @@
 import { BadRequestException } from '@nestjs/common';
 import { CrewChatService } from './crew-chat.service';
 import { CrewRole } from '../crew-member/schemas/crew-member.schema';
-import { CrewChatKind } from './schemas/crew-chat-message.schema';
+import {
+  CrewChatEvent,
+  CrewChatKind,
+} from './schemas/crew-chat-message.schema';
 import { Language } from '../game-setting/schemas/game-setting.schema';
 import { CHAT_FILTER_DEFAULTS } from '../config/keys/chat-filter.schema';
 
 describe('CrewChatService', () => {
   const repo = {
     insert: jest.fn(),
+    insertSystem: jest.fn(),
     insertOriginal: jest.fn(),
     findPage: jest.fn(),
     deleteByCrewId: jest.fn(),
@@ -343,6 +347,93 @@ describe('CrewChatService', () => {
       await expect(service.history('me')).rejects.toBeInstanceOf(
         BadRequestException,
       );
+    });
+  });
+
+  describe('crew renamed line (Crew System #19)', () => {
+    const row = {
+      _id: 'sys-1',
+      crewId: 'crew-1',
+      userId: null,
+      kind: CrewChatKind.SYSTEM,
+      text: 'Crew renamed to Oasis Riders',
+      sticker: null,
+      masked: false,
+      event: CrewChatEvent.CREW_RENAMED,
+      vars: { name: 'Oasis Riders' },
+      createdAt: new Date('2026-11-24T10:00:00.000Z'),
+    };
+
+    beforeEach(() => {
+      localization.translateByI18.mockImplementation(
+        (_key: string, _lang: unknown, vars?: { name?: string }) =>
+          `Crew renamed to ${vars?.name ?? ''}`,
+      );
+      repo.insertSystem.mockResolvedValue(row);
+    });
+
+    it('stores one system line with no sender and sends it to every member', async () => {
+      await service.postRenamed('crew-1', 'Oasis Riders');
+
+      expect(repo.insertSystem).toHaveBeenCalledWith(
+        'crew-1',
+        CrewChatEvent.CREW_RENAMED,
+        'Crew renamed to Oasis Riders',
+        { name: 'Oasis Riders' },
+      );
+      // A Block never hides it: blocked players and blockers get it too.
+      expect(sockets.emitToUser).toHaveBeenCalledTimes(4);
+      expect(sockets.emitToUser).toHaveBeenCalledWith(
+        'blocker',
+        'crew:chat:message',
+        expect.objectContaining({
+          id: 'sys-1',
+          kind: CrewChatKind.SYSTEM,
+          text: 'Crew renamed to Oasis Riders',
+          event: CrewChatEvent.CREW_RENAMED,
+          vars: { name: 'Oasis Riders' },
+          isMe: false,
+          sender: null,
+        }),
+      );
+    });
+
+    it('no push: nothing but the chat socket', async () => {
+      await service.postRenamed('crew-1', 'Oasis Riders');
+
+      for (const call of sockets.emitToUser.mock.calls) {
+        expect(call[1]).toBe('crew:chat:message');
+      }
+    });
+
+    it('history shows the line with its event; text rows have no event', async () => {
+      crewMembers.findCrewIdByUserId.mockResolvedValue('crew-1');
+      repo.findPage.mockResolvedValue([
+        row,
+        {
+          _id: 'm1',
+          userId: 'me',
+          kind: CrewChatKind.TEXT,
+          text: 'hi',
+          sticker: null,
+          createdAt: new Date('2026-11-24T09:00:00.000Z'),
+        },
+      ]);
+      crewMembers.findByUserIds.mockResolvedValue([
+        { crewId: 'crew-1', userId: 'me', role: CrewRole.OFFICER },
+      ]);
+
+      const { data } = await service.history('me');
+
+      const [system, text] = data.messages;
+      expect(system).toMatchObject({
+        kind: CrewChatKind.SYSTEM,
+        event: CrewChatEvent.CREW_RENAMED,
+        vars: { name: 'Oasis Riders' },
+        sender: null,
+      });
+      expect(text).not.toHaveProperty('event');
+      expect(text).not.toHaveProperty('vars');
     });
   });
 

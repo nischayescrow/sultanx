@@ -341,6 +341,16 @@ export class CrewService {
 
     await this.deleteCrewCache(crewId);
 
+    // Crew System #19: members see "Crew renamed to {name}" in Crew Chat; no
+    // push. Best effort: the rename stands if the line can't be written.
+    if (patch.name !== undefined && patch.name !== crew.name) {
+      try {
+        await this.crewChatService.postRenamed(crewId, patch.name);
+      } catch (error) {
+        this.logger.warn(`crew ${crewId} rename line: ${String(error)}`);
+      }
+    }
+
     const lang = await this.gameSettingService.getUserLang(userId);
     return {
       message: this.localService.translateByI18(
@@ -915,6 +925,8 @@ export class CrewService {
    * M21 round 2 · SOC-12q / 12r "Name available": the same checks as Create
    * crew and rename (length, word filter, taken or blocked, capitals do not
    * count). The caller's own crew name counts as free. Save checks again.
+   * `taken` (M21 round 3): true only for taken or blocked, so the client
+   * shows "Taken" under the field; other refusals keep the toast.
    */
   async checkName(userId: string, raw: string) {
     const name = (raw ?? '').trim().replace(/\s+/g, ' ');
@@ -925,7 +937,9 @@ export class CrewService {
       await this.assertCleanWords(userId, name);
     } catch (error) {
       if (!(error instanceof HttpException)) throw error;
-      return { data: { available: false, message: error.message } };
+      return {
+        data: { available: false, taken: false, message: error.message },
+      };
     }
     const myCrewId = await this.crewMemberService.findCrewIdByUserId(userId);
     if (
@@ -935,6 +949,7 @@ export class CrewService {
       return {
         data: {
           available: false,
+          taken: true,
           message: this.localService.translateByI18(
             'common.CrewNameTaken',
             lang,
@@ -942,7 +957,7 @@ export class CrewService {
         },
       };
     }
-    return { data: { available: true, message: null } };
+    return { data: { available: true, taken: false, message: null } };
   }
 
   private assertName(name: string, rules: CrewConfigView) {
