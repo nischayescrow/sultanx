@@ -157,6 +157,11 @@ function setup(opts: { linked?: boolean; rg?: number } = {}) {
     redis as never,
     reviewFlags as never,
     audit as never,
+    // M19: membership (+10 % RG) and refunded subscription orders.
+    {
+      vipActive: jest.fn(() => Promise.resolve(false)),
+      voidOrders: jest.fn(() => Promise.resolve(0)),
+    } as never,
   );
   return {
     svc,

@@ -61,7 +61,7 @@ export const BAD_ATTACHMENT = 'BAD_ATTACHMENT';
 /** Rule 7 reply targets. */
 export const SLA_HOURS: Record<TicketSla, number> = {
   [TicketSla.PAYMENT]: 24,
-  [TicketSla.CIRCLE]: 24,
+  [TicketSla.VIP]: 24,
   [TicketSla.STANDARD]: 48,
   [TicketSla.BAN_APPEAL]: 48,
 };

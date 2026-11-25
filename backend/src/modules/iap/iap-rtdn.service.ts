@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import { OAuth2Client } from 'google-auth-library';
 import { IapService } from './iap.service';
+import { SubscriptionService } from './subscription.service';
 import { IapRtdnEventRepository } from './repositories/iap-rtdn-event.repository';
 import {
   RtdnVoidedProductType,
@@ -22,7 +23,8 @@ import {
  * M18 · Play Real-time developer notifications (Pub/Sub push). One-time
  * product refunds / chargebacks (`voidedPurchaseNotification`) take the RG
  * back at once; the daily voided-purchases job is the safety net.
- * Subscription notifications belong to M19 and are only recorded.
+ * M19: subscription notifications re-read the token from the store;
+ * refunded subscription orders revoke their term.
  *
  * Auth: the push's OIDC token (audience IAP_RTDN_AUDIENCE, sender
  * IAP_RTDN_SERVICE_ACCOUNT_EMAIL). Until IAP_RTDN_AUDIENCE is set the route
@@ -36,6 +38,7 @@ export class IapRtdnService {
 
   constructor(
     private readonly iap: IapService,
+    private readonly subs: SubscriptionService,
     private readonly events: IapRtdnEventRepository,
     @Inject(RECEIPT_VALIDATOR) private readonly validator: ReceiptValidator,
   ) {}
@@ -94,8 +97,29 @@ export class IapRtdnService {
       ) {
         await this.iap.voidTokens([voided.purchaseToken]);
       }
+      // M19: a refunded subscription order revokes its term (Subscriptions #16).
+      if (
+        voided?.purchaseToken &&
+        voided.productType === RtdnVoidedProductType.SUBSCRIPTION
+      ) {
+        await this.subs.voidOrders([
+          {
+            purchaseToken: voided.purchaseToken,
+            orderId: voided.orderId ?? null,
+            voidedAt: new Date(Number(n.eventTimeMillis ?? Date.now())),
+            kind: 'subscription',
+          },
+        ]);
+      }
+      // M19: renewed / cancelled / in grace / on hold / expired …: re-read
+      // the token from the store (an unknown token waits for the client's verify).
+      if (n.subscriptionNotification?.purchaseToken) {
+        await this.subs.onStoreNotification(
+          n.subscriptionNotification.purchaseToken,
+        );
+      }
       // oneTimeProductNotification (purchased / cancelled): the client's
-      // verify grants; nothing to do here. Subscriptions: M19.
+      // verify grants; nothing to do here.
       await this.events.markProcessed(messageId);
     } catch (error) {
       await this.events.markFailed(messageId, String(error));

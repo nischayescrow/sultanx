@@ -88,6 +88,8 @@ import { ClockModule } from '../clock/clock.module';
     StorePurchaseService,
     StoreGrantService,
     M17BattlePassPurchase,
+    // M19: VIP member cars go in / out like timed cars (source `vip`).
+    TimedCarService,
   ],
 })
 export class StoreModule implements OnModuleInit {

@@ -83,7 +83,9 @@ export const NOTIF_SEGMENTS: readonly SegmentDef[] = [
   {
     id: 'SG-07',
     name: "Sultan's VIP Circle",
-    logic: 'sub_status contains circle',
+    // Server & Backend #13: stored as `vip` (old `circle` / `circle+royal` /
+    // `sultans_circle` read as aliases for one release).
+    logic: 'sub_status contains vip',
     source: 'User property',
     refresh: 'Real-time',
     example: 'NT-019/020, priority support',

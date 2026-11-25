@@ -1230,7 +1230,11 @@ export class MatchSettleService implements OnModuleInit, OnModuleDestroy {
 
     if (!done.has(STEP.COMPLETED) && plan.rewardExit === 'completed') {
       await this.step(match, p, STEP.COMPLETED, async () => {
-        await this.users.recordCompletedMatch(userId, String(match._id));
+        await this.users.recordCompletedMatch(
+          userId,
+          String(match._id),
+          plan.outcome,
+        );
       });
     }
 

@@ -8,6 +8,7 @@ import {
   InternalServerErrorException,
   Logger,
   ServiceUnavailableException,
+  forwardRef,
 } from '@nestjs/common';
 import { InjectConnection } from '@nestjs/mongoose';
 import { createHash, randomUUID } from 'node:crypto';
@@ -54,6 +55,7 @@ import {
   type ReceiptValidator,
   type ValidatedPurchase,
 } from './validators/receipt-validator';
+import { SubscriptionService } from './subscription.service';
 import type {
   IapPackView,
   IapPacksView,
@@ -89,6 +91,8 @@ export enum IapErrorCode {
   IAP_NOT_CONFIGURED = 'iap_not_configured',
   STORE_UNAVAILABLE = 'store_unavailable',
   GRANT_FAILED = 'grant_failed',
+  /** M19: no vault claim is ready (LOB-05). */
+  NOTHING_TO_CLAIM = 'nothing_to_claim',
 }
 
 const MESSAGES: Record<IapErrorCode, string> = {
@@ -103,6 +107,7 @@ const MESSAGES: Record<IapErrorCode, string> = {
   iap_not_configured: 'Purchases are not available yet',
   store_unavailable: 'The store could not be reached; try again',
   grant_failed: 'The Royal Gold could not be added; try again',
+  nothing_to_claim: 'Nothing to claim yet',
 };
 
 export function iapError(code: IapErrorCode): HttpException {
@@ -113,6 +118,7 @@ export function iapError(code: IapErrorCode): HttpException {
     case IapErrorCode.PURCHASE_PENDING:
     case IapErrorCode.TOKEN_USED:
     case IapErrorCode.VERIFY_BUSY:
+    case IapErrorCode.NOTHING_TO_CLAIM:
       return new ConflictException(body);
     case IapErrorCode.IAP_NOT_CONFIGURED:
     case IapErrorCode.STORE_UNAVAILABLE:
@@ -149,6 +155,8 @@ export function vipBonusOf(rg: number, pct: number): number {
  *   and the record update in one Mongo transaction when transactions are on.
  *   RC is never credited (the ledger refuses RC from `iap`: SEV-1).
  * - Guests must link first (Authentication; M02 `accountLinked`).
+ * - VIP members get +10 % RG on every pack (M19; `{vip_bonus_rg}` on the
+ *   receipt, 0 and hidden for non-members).
  * - Refunds / chargebacks (voided purchases, RTDN) take the pack's full RG
  *   back, even when it was spent: the RG balance may go negative, items
  *   bought stay, every RG spend is refused (`RG_NEGATIVE`) until the next
@@ -172,6 +180,8 @@ export class IapService {
     private readonly redis: RedisService,
     private readonly reviewFlags: IapReviewFlagRepository,
     private readonly audit: AdminAuditService,
+    @Inject(forwardRef(() => SubscriptionService))
+    private readonly subscriptions: SubscriptionService,
   ) {}
 
   // ------------------------------------------------------------- STO-14
@@ -534,12 +544,19 @@ export class IapService {
 
   // ------------------------------------------------------------- refunds
 
-  /** Daily: purchases refunded or charged back on the store lose their RG. */
+  /**
+   * Daily: purchases refunded or charged back on the store lose their RG;
+   * refunded subscription orders revoke their term (M19).
+   */
   async reconcileVoided(since: Date): Promise<number> {
     const voided = await this.validator.listVoided(since);
-    return this.voidTokens(
+    const packs = await this.voidTokens(
       voided.filter((v) => v.kind === 'product').map((v) => v.purchaseToken),
     );
+    const subs = await this.subscriptions.voidOrders(
+      voided.filter((v) => v.kind === 'subscription'),
+    );
+    return packs + subs;
   }
 
   /**
@@ -767,11 +784,10 @@ export class IapService {
   }
 
   /**
-   * Sultan's VIP Circle (+10 % RG on every pack, Currency #4). Membership is
-   * M19 (subscriptions); until then nobody is a member.
+   * Sultan's VIP Circle (+10 % RG on every pack, Currency #4): membership
+   * active now (M19 subscriptions; paid or in the store's grace period).
    */
   private isVip(userId: string): Promise<boolean> {
-    void userId;
-    return Promise.resolve(false);
+    return this.subscriptions.vipActive(userId);
   }
 }

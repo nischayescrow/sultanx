@@ -15,13 +15,17 @@
   },
   "subscription_renewal": {
     "vault": {
-      "title": "تم تجديد {plan_name}",
-      "body": "تم تجديد {plan_name}. المنحة الفورية في رصيدك ومطالباتك اليومية جاهزة."
+      "title": "تم تجديد {sku_name}",
+      "body": "تم تجديد {sku_name}. المنحة الفورية في رصيدك ومطالباتك اليومية جاهزة."
+    },
+    "vip": {
+      "title": "تم تجديد {sku_name}",
+      "body": "تم تجديد {sku_name}. المنحة الفورية في رصيدك ومطالباتك اليومية جاهزة."
     }
   },
   "subscription_lapse": {
     "default": {
-      "title": "انتهى {plan_name}",
+      "title": "انتهى {sku_name}",
       "body": "انتهت عضويتك. ما ربحته يبقى معك."
     }
   },

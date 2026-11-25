@@ -2,9 +2,32 @@ import {
   OrderPrice,
   ReceiptValidator,
   ReceiptValidatorError,
+  SubscriptionStoreState,
   ValidatedPurchase,
+  ValidatedSubscription,
   VoidedPurchase,
 } from './receipt-validator';
+
+/** M19: a fake subscription token's store state. */
+interface FakeSubscription {
+  productId: string;
+  id: string;
+  state: SubscriptionStoreState;
+  startTime: Date;
+  expiresAt: Date;
+  /** Renewed orders so far (0 = only the purchase). */
+  renewals: number;
+  autoRenewing: boolean;
+  isTest: boolean;
+  linkedPurchaseToken: string | null;
+}
+
+/** Subscriptions › list prices (fake `{price}`). */
+const FAKE_SUBSCRIPTION_USD: Record<string, number> = {
+  falcon_vault: 4.99,
+  royal_vault: 14.99,
+  vip: 9.99,
+};
 
 /** Fake token states (local / tests only). */
 const TOKEN =
@@ -22,6 +45,12 @@ const TOKEN =
  *   fake-cancelled.<productId>.<id>  → cancelled / invalid
  *   fake-test.<productId>.<id>       → licence-tester purchase
  * `voidToken` marks a token refunded for `listVoided` (tests, local runs).
+ *
+ * M19 subscriptions use the same token formats. The first lookup starts a
+ * paid term (now → now + one week / month; order `FAKE.<id>`); tests move it
+ * with `renewSubscription` (next order `FAKE.<id>..N`), `setSubscription`
+ * (state / expiry / auto-renew) and `voidSubscriptionOrder` (a refunded
+ * term for `listVoided`).
  */
 export class FakeReceiptValidator implements ReceiptValidator {
   readonly name = 'fake' as const;
@@ -29,6 +58,16 @@ export class FakeReceiptValidator implements ReceiptValidator {
   /** orderId → productId of the fake orders validated here (`orderPrice`). */
   private readonly orders = new Map<string, string>();
   readonly acknowledged = new Set<string>();
+  /** M19: subscription tokens seen here (token → store state). */
+  private readonly subs = new Map<string, FakeSubscription>();
+  private readonly voidedOrders: VoidedPurchase[] = [];
+  /** Test seam: the fake store's clock (subscription terms). */
+  now: () => Date = () => new Date();
+  /** Billing period of a subscription product (tests may override). */
+  periodOf: (productId: string) => 'week' | 'month' = (productId) =>
+    productId.includes('falcon') || productId.includes('week')
+      ? 'week'
+      : 'month';
 
   constructor(private readonly allowed: () => boolean) {}
 
@@ -66,8 +105,8 @@ export class FakeReceiptValidator implements ReceiptValidator {
   }
 
   listVoided(since: Date): Promise<VoidedPurchase[]> {
-    return this.run(() =>
-      [...this.voided]
+    return this.run(() => [
+      ...[...this.voided]
         .filter(([, at]) => at >= since)
         .map(([purchaseToken, voidedAt]) => ({
           purchaseToken,
@@ -75,16 +114,139 @@ export class FakeReceiptValidator implements ReceiptValidator {
           voidedAt,
           kind: 'product' as const,
         })),
-    );
+      ...this.voidedOrders.filter((v) => v.voidedAt >= since),
+    ]);
   }
 
-  /** USD from the product id (`rg_999` → $9.99), like the store would show it. */
+  validateSubscription(purchaseToken: string): Promise<ValidatedSubscription> {
+    return this.run(() => {
+      let sub = this.subs.get(purchaseToken);
+      if (!sub) {
+        const m = TOKEN.exec(purchaseToken);
+        if (!m) {
+          throw new ReceiptValidatorError(
+            'invalid_token',
+            'Unknown fake token',
+          );
+        }
+        const start = this.now();
+        sub = {
+          productId: m[2],
+          id: m[3],
+          state:
+            m[1] === 'fake-pending'
+              ? 'pending'
+              : m[1] === 'fake-cancelled'
+                ? 'expired'
+                : 'active',
+          startTime: start,
+          expiresAt: this.addPeriod(m[2], start),
+          renewals: 0,
+          autoRenewing: m[1] !== 'fake-cancelled',
+          isTest: m[1] === 'fake-test',
+          linkedPurchaseToken: null,
+        };
+        this.subs.set(purchaseToken, sub);
+      }
+      return this.subView(purchaseToken, sub);
+    });
+  }
+
+  acknowledgeSubscription(
+    _productId: string,
+    purchaseToken: string,
+  ): Promise<void> {
+    return this.run(() => {
+      this.acknowledged.add(purchaseToken);
+    });
+  }
+
+  /** The fake store order id of a subscription's term `n` (0 = the purchase). */
+  static orderId(id: string, n: number): string {
+    return n === 0 ? `FAKE.${id}` : `FAKE.${id}..${n}`;
+  }
+
+  /** Tests / local runs: the store renews (a new paid order and term). */
+  renewSubscription(purchaseToken: string): ValidatedSubscription {
+    this.guard();
+    const sub = this.mustSub(purchaseToken);
+    const from = sub.expiresAt > this.now() ? sub.expiresAt : this.now();
+    sub.renewals += 1;
+    sub.state = 'active';
+    sub.autoRenewing = true;
+    sub.expiresAt = this.addPeriod(sub.productId, from);
+    return this.subView(purchaseToken, sub);
+  }
+
+  /** Tests / local runs: grace, hold, cancel (auto-renew off), expiry … */
+  setSubscription(
+    purchaseToken: string,
+    patch: Partial<
+      Pick<
+        FakeSubscription,
+        'state' | 'expiresAt' | 'autoRenewing' | 'linkedPurchaseToken'
+      >
+    >,
+  ): ValidatedSubscription {
+    this.guard();
+    const sub = this.mustSub(purchaseToken);
+    Object.assign(sub, patch);
+    return this.subView(purchaseToken, sub);
+  }
+
+  /** Tests / local runs: one term's order refunded on the store. */
+  voidSubscriptionOrder(
+    purchaseToken: string,
+    orderId: string,
+    at = new Date(),
+  ): void {
+    this.guard();
+    this.voidedOrders.push({
+      purchaseToken,
+      orderId,
+      voidedAt: at,
+      kind: 'subscription',
+    });
+  }
+
+  private mustSub(purchaseToken: string): FakeSubscription {
+    const sub = this.subs.get(purchaseToken);
+    if (!sub) throw new Error(`fake subscription ${purchaseToken} not seen`);
+    return sub;
+  }
+
+  private addPeriod(productId: string, from: Date): Date {
+    const d = new Date(from);
+    if (this.periodOf(productId) === 'week') d.setUTCDate(d.getUTCDate() + 7);
+    else d.setUTCMonth(d.getUTCMonth() + 1);
+    return d;
+  }
+
+  private subView(token: string, sub: FakeSubscription): ValidatedSubscription {
+    const orderId = FakeReceiptValidator.orderId(sub.id, sub.renewals);
+    this.orders.set(orderId, sub.productId);
+    return {
+      productId: sub.productId,
+      state: sub.state,
+      latestOrderId: sub.state === 'pending' ? null : orderId,
+      linkedPurchaseToken: sub.linkedPurchaseToken,
+      startTime: sub.startTime,
+      expiresAt: sub.expiresAt,
+      autoRenewing: sub.autoRenewing,
+      acknowledged: this.acknowledged.has(token),
+      obfuscatedAccountId: null,
+      isTest: sub.isTest,
+    };
+  }
+
+  /** USD from the product id (`rg_999` → $9.99; M19 subscriptions: their list price), like the store would show it. */
   orderPrice(orderId: string): Promise<OrderPrice | null> {
     return this.run(() => {
-      const cents = /^rg_(\d+)$/.exec(this.orders.get(orderId) ?? '');
-      return cents
-        ? { currencyCode: 'USD', amount: Number(cents[1]) / 100 }
-        : null;
+      const product = this.orders.get(orderId) ?? '';
+      const cents = /^rg_(\d+)$/.exec(product);
+      if (cents) return { currencyCode: 'USD', amount: Number(cents[1]) / 100 };
+      const usd = FAKE_SUBSCRIPTION_USD[product];
+      return usd ? { currencyCode: 'USD', amount: usd } : null;
     });
   }
 

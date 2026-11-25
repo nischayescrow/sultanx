@@ -22,6 +22,9 @@ export const INBOX_TEMPLATES: Readonly<
     // date, balance_rg); the copy text is still the M18 draft (the GDD gives
     // the variables only), so none is required here.
     rg_pack: { vars: [] },
+    // M19 NT-030 "Purchase delivered" for a subscription's first term
+    // (item_name, receipt_no, price; + store, date, rg_amount for the detail).
+    subscription: { vars: ['item_name', 'receipt_no', 'price'] },
     battle_pass_premium: { vars: [] },
     member_car: { vars: ['car_name', 'kit_count'] },
   },
@@ -35,11 +38,14 @@ export const INBOX_TEMPLATES: Readonly<
       vars: ['store', 'pack_name', 'rg_amount', 'balance_rg'],
     },
   },
+  // M19 NT-005 (Notifications Copy): renewal receipt (life) / lapse notice
+  // (90 days). `price` rides along for the receipt detail when the store says.
   [InboxMessageType.SUBSCRIPTION_RENEWAL]: {
-    vault: { vars: ['plan_name'] },
+    vault: { vars: ['sku_name', 'term', 'receipt_no'] },
+    vip: { vars: ['sku_name', 'term', 'receipt_no'] },
   },
   [InboxMessageType.SUBSCRIPTION_LAPSE]: {
-    default: { vars: ['plan_name'] },
+    default: { vars: ['sku_name', 'end_date', 'lapse_effect'] },
   },
   [InboxMessageType.AUCTION_RESULT]: {
     won: { vars: ['plate_no'] },
