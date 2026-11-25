@@ -28,9 +28,15 @@ describe('ua_source mapping (Maulik §53, Nischay Q3)', () => {
     expect(mapUtmSource('cx_drifter99', cfg)).toBe('creator_x');
   });
 
-  it('unknown, empty or missing → organic (Play default google-play too)', () => {
-    for (const raw of ['google-play', '(not set)', '', undefined, null]) {
+  it('unknown → organic (Play default google-play too)', () => {
+    for (const raw of ['google-play', '(not set)']) {
       expect(mapUtmSource(raw, cfg)).toBe('organic');
+    }
+  });
+
+  it('empty, blank or missing → null: not reported, ua_source stays open', () => {
+    for (const raw of ['', '   ', undefined, null]) {
+      expect(mapUtmSource(raw, cfg)).toBeNull();
     }
   });
 

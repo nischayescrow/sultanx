@@ -3,7 +3,7 @@ import { UA_SOURCES } from '@/modules/analytics/schemas/analytics-user.schema';
 
 const utm = z
   .string()
-  .regex(/^[a-z0-9][a-z0-9_.\-]{0,63}$/, 'lower-case utm_source, ≤ 64 chars');
+  .regex(/^[a-z0-9][a-z0-9_.-]{0,63}$/, 'lower-case utm_source, ≤ 64 chars');
 const uaSource = z.enum(UA_SOURCES);
 
 /**
@@ -27,13 +27,16 @@ export const ANALYTICS_ATTRIBUTION_DEFAULTS: AnalyticsAttribution = {
   prefixes: [],
 };
 
-/** Raw `utm_source` → `ua_source` (unknown, empty or missing → organic). */
+/**
+ * Raw `utm_source` → `ua_source` (unknown → organic). Empty or missing is
+ * null: nothing was reported, so `ua_source` stays open (Nischay review #4).
+ */
 export function mapUtmSource(
   raw: string | null | undefined,
   cfg: AnalyticsAttribution,
-): (typeof UA_SOURCES)[number] {
+): (typeof UA_SOURCES)[number] | null {
   const v = (raw ?? '').trim().toLowerCase();
-  if (!v) return 'organic';
+  if (!v) return null;
   const hit = cfg.exact[v];
   if (hit) return hit;
   for (const p of cfg.prefixes) if (v.startsWith(p.prefix)) return p.source;

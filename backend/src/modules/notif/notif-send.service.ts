@@ -11,6 +11,7 @@ import { ClockService } from '@/modules/clock/clock.service';
 import { RemoteConfigService } from '@/modules/config/config.service';
 import { AbService } from '@/modules/config/ab.service';
 import {
+  AB_HOLDOUT_VARIANT,
   AB_NOTIF_CAP_EXP,
   AB_NOTIF_CAP_PARAM,
 } from '@/modules/config/keys/ab.schema';
@@ -31,6 +32,7 @@ import {
 } from './notif.catalog';
 import {
   NOTIF_FALLBACK_TZ,
+  capTestExposurePoint,
   decide,
   holdoutBucket,
   localClock,
@@ -146,16 +148,22 @@ export class NotifSendService implements OnModuleInit {
 
   /**
    * EX-036 (Notifications EX-07, LY-05): this Captain's arm of the daily cap
-   * test, or null (not in it, paused, holdout, registry unreadable → live
-   * cap, no exposure). `cap` is null on the control arm.
+   * test; the global holdout while the test runs (variant `holdout`, live
+   * cap); else null (not in it, paused, registry unreadable → live cap, no
+   * exposure). `cap` is null on the control arm and the holdout.
    */
   private async capTest(
     userId: string,
   ): Promise<{ variant: string; cap: number | null } | null> {
     const a = await this.ab?.experimentFor(userId, AB_NOTIF_CAP_EXP);
-    if (!a) return null;
-    const cap = a.params[AB_NOTIF_CAP_PARAM];
-    return { variant: a.variant, cap: typeof cap === 'number' ? cap : null };
+    if (a) {
+      const cap = a.params[AB_NOTIF_CAP_PARAM];
+      return { variant: a.variant, cap: typeof cap === 'number' ? cap : null };
+    }
+    if (await this.ab?.holdoutFor(userId, AB_NOTIF_CAP_EXP)) {
+      return { variant: AB_HOLDOUT_VARIANT, cap: null };
+    }
+    return null;
   }
 
   onModuleInit(): void {
@@ -311,17 +319,11 @@ export class NotifSendService implements OnModuleInit {
           suppress(SuppressReason.FATIGUE);
           continue;
         }
-        // EX-036: the test arm may tighten the daily cap (never loosen it);
-        // exposure = the first capped-class push decided under the test.
+        // EX-036: the test arm may tighten the daily cap (never loosen it).
+        // Exposure (every arm and the holdout) = the first local day with a
+        // 2nd capped push the live caps would let through (Ashish M25 QC).
         const capTest = capExempt ? null : await capTestOf(req.userId);
-        if (capTest) {
-          void this.exposures?.exposeOnce(
-            req.userId,
-            AB_NOTIF_CAP_EXP,
-            capTest.variant,
-          );
-        }
-        const decision = decide({
+        const policy = {
           now: batch.now,
           zone,
           nt: req.nt,
@@ -329,18 +331,30 @@ export class NotifSendService implements OnModuleInit {
           capExempt,
           priorityBand: band,
           category: item.category,
-          guardrails:
-            capTest?.cap != null
-              ? {
-                  ...batch.guardrails,
-                  daily_cap: Math.min(batch.guardrails.daily_cap, capTest.cap),
-                }
-              : batch.guardrails,
+          guardrails: batch.guardrails,
           history: history.get(req.userId) ?? [],
           fatigued,
           overlapWeek: batch.overlapWeek,
           ramadan: batch.ramadan,
-        });
+        };
+        if (capTest && capTestExposurePoint(policy)) {
+          void this.exposures?.exposeOnce(
+            req.userId,
+            AB_NOTIF_CAP_EXP,
+            capTest.variant,
+          );
+        }
+        const decision = decide(
+          capTest?.cap != null
+            ? {
+                ...policy,
+                guardrails: {
+                  ...batch.guardrails,
+                  daily_cap: Math.min(batch.guardrails.daily_cap, capTest.cap),
+                },
+              }
+            : policy,
+        );
         if (decision.reason) {
           if (
             decision.deferUntil &&

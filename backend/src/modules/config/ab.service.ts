@@ -201,6 +201,23 @@ export class AbService implements OnModuleInit {
     return a && !a.paused ? a : null;
   }
 
+  /**
+   * True when this user is in the global holdout (GH) while a user-unit
+   * experiment runs unpaused: the holdout gets its exposure at the same point
+   * as the arms, with variant `holdout` (Ashish M25 QC on EX-036). False when
+   * the registry cannot be read (no exposure, A/B Architecture).
+   */
+  async holdoutFor(userId: string, expId: string): Promise<boolean> {
+    if (!inGlobalHoldout(userId)) return false;
+    try {
+      const ab = await this.config.getActive('ab');
+      const exp = ab.payload.experiments.find((e) => e.exp_id === expId);
+      return exp?.unit === 'user' && exp.state === 'running';
+    } catch {
+      return false;
+    }
+  }
+
   /** Variant of a room-unit experiment (e.g. Car Grab cadence, A/B R14). */
   async assignmentForUnit(
     expId: string,

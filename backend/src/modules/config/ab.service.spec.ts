@@ -546,9 +546,9 @@ describe('AB #19 notification suite (EX-031…038 = Notifications EX-02…09, LY
     ).toMatch(/invalid store override/);
   });
 
-  it('EX-033 and EX-038 are listed only: they can be drafted, never run', async () => {
+  it('EX-033 / EX-038, and EX-031 / 032 / 034 / 035 until PC-1 BF14, are listed only: drafted, never run', async () => {
     const { config } = await setup();
-    for (const id of ['EX-033', 'EX-038']) {
+    for (const id of ['EX-031', 'EX-032', 'EX-033', 'EX-034', 'EX-035', 'EX-038']) {
       for (const state of ['running', 'paused', 'rolled_out'] as const) {
         expect(
           issues(() =>
@@ -598,5 +598,23 @@ describe('AB #19 notification suite (EX-031…038 = Notifications EX-02…09, LY
     // Config-fetch failure → control, no exposure.
     jest.spyOn(config, 'getActive').mockRejectedValueOnce(new Error('down'));
     expect(await ab.experimentFor(inA, 'EX-036')).toBeNull();
+  });
+
+  it('holdoutFor: GH users while the test runs (EX-036 exposure as `holdout`)', async () => {
+    const { ab, publish, config } = await setup();
+    const ex036 = notifExp('EX-036', { 'notif_guardrails.daily_cap': 1 });
+    await publish({ experiments: [ex036] });
+    const all = ids(2_000);
+    const gh = all.find(inGlobalHoldout)!;
+    const notGh = all.find((u) => !inGlobalHoldout(u))!;
+    expect(await ab.holdoutFor(gh, 'EX-036')).toBe(true);
+    expect(await ab.experimentFor(gh, 'EX-036')).toBeNull();
+    expect(await ab.holdoutFor(notGh, 'EX-036')).toBe(false);
+    expect(await ab.holdoutFor(gh, 'EX-099')).toBe(false);
+    await publish({ experiments: [{ ...ex036, state: 'paused' }] });
+    expect(await ab.holdoutFor(gh, 'EX-036')).toBe(false);
+    await publish({ experiments: [ex036] });
+    jest.spyOn(config, 'getActive').mockRejectedValueOnce(new Error('down'));
+    expect(await ab.holdoutFor(gh, 'EX-036')).toBe(false);
   });
 });

@@ -103,9 +103,10 @@ export class AnalyticsUserRepository {
     e: { expId: string; variant: string; at: Date },
   ): Promise<boolean> {
     const uid = new Types.ObjectId(userId);
+    const filter = { userId: uid, 'exposures.expId': { $ne: e.expId } };
     try {
       const res = await this.model.updateOne(
-        { userId: uid, 'exposures.expId': { $ne: e.expId } },
+        filter,
         {
           $push: { exposures: e },
           $setOnInsert: { uaSource: null, uaSourceAt: null, instances: [] },
@@ -114,10 +115,15 @@ export class AnalyticsUserRepository {
       );
       return res.modifiedCount > 0 || res.upsertedCount > 0;
     } catch (err) {
-      // The row exists and already holds this experiment: the upsert hit the
-      // unique userId index. Exposed before.
-      if ((err as { code?: number }).code === 11000) return false;
-      throw err;
+      if ((err as { code?: number }).code !== 11000) throw err;
+      // The upsert hit the unique userId index: the row exists now, either
+      // with this experiment (exposed before) or created at the same moment
+      // by another experiment / the client report (Nischay review #3). Retry
+      // as a plain update so this exposure is not lost.
+      const res = await this.model.updateOne(filter, {
+        $push: { exposures: e },
+      });
+      return res.modifiedCount > 0;
     }
   }
 

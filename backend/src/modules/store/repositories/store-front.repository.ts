@@ -17,6 +17,7 @@ import {
   StoreRental,
   StoreRentalDocument,
   StoreRentalStatus,
+  type RentalNoticeMode,
   StoreSlot,
   StoreSlotDocument,
   StoreTestDrive,
@@ -582,47 +583,99 @@ export class StoreFrontRepository {
     return res.modifiedCount > 0;
   }
 
-  /** NT-015: running paid rentals ending within `withinMs`, not told yet. */
-  async rentalsEndingSoon(
-    now: Date,
-    withinMs: number,
-  ): Promise<StoreRentalRow[]> {
+  /**
+   * NT-015 step 1: running paid rentals ending within `withinMs` whose notice
+   * plan is not set yet (each row is planned once, so it never comes back).
+   */
+  async rentalsToPlan(now: Date, withinMs: number): Promise<StoreRentalRow[]> {
+    return this.rentals
+      .find({
+        kind: 'paid',
+        status: StoreRentalStatus.ACTIVE,
+        noticePlannedAt: null,
+        endsAt: { $gt: now, $lte: new Date(now.getTime() + withinMs) },
+      })
+      .sort({ endsAt: 1 })
+      .limit(500)
+      .lean<StoreRentalRow[]>();
+  }
+
+  /** Sets the NT-015 plan once (a parallel sweep loses). */
+  async planRentalNotice(
+    id: Types.ObjectId,
+    plan: {
+      at: Date;
+      mode: RentalNoticeMode | null;
+      noticeDueAt: Date;
+      lateDueAt: Date | null;
+    },
+  ): Promise<boolean> {
+    const res = await this.rentals.updateOne(
+      { _id: id, noticePlannedAt: null },
+      {
+        $set: {
+          noticePlannedAt: plan.at,
+          noticeMode: plan.mode,
+          noticeDueAt: plan.noticeDueAt,
+          lateDueAt: plan.lateDueAt,
+        },
+      },
+    );
+    return res.modifiedCount > 0;
+  }
+
+  /** NT-015 step 2: running paid rentals whose first notice is due now. */
+  async rentalsNoticeDue(now: Date): Promise<StoreRentalRow[]> {
     return this.rentals
       .find({
         kind: 'paid',
         status: StoreRentalStatus.ACTIVE,
         notifiedAt: null,
-        endsAt: { $gt: now, $lte: new Date(now.getTime() + withinMs) },
+        noticeDueAt: { $ne: null, $lte: now },
+        endsAt: { $gt: now },
       })
+      .sort({ endsAt: 1 })
       .limit(500)
       .lean<StoreRentalRow[]>();
   }
 
-  async markRentalNotified(id: Types.ObjectId, at: Date): Promise<boolean> {
+  /**
+   * Claims the first notice once. `skipLate`: an EX-037 "both" first notice
+   * sent already inside the T-6h window also closes the second one, so only
+   * one fires (Nischay review #2).
+   */
+  async markRentalNotified(
+    id: Types.ObjectId,
+    at: Date,
+    skipLate = false,
+  ): Promise<boolean> {
     const res = await this.rentals.updateOne(
       { _id: id, notifiedAt: null },
-      { $set: { notifiedAt: at } },
+      {
+        $set: skipLate
+          ? { notifiedAt: at, notifiedLateAt: at }
+          : { notifiedAt: at },
+      },
     );
     return res.modifiedCount > 0;
   }
 
   /**
-   * EX-037 arm "both": running paid 7-day+ rentals already told once, ending
-   * within `withinMs`, without the second (T-6h) notice yet.
+   * NT-015 step 3, EX-037 arm "both": running paid rentals already told once
+   * whose second (T-6h) notice is due now (`lateDueAt` is set only for that
+   * arm, so no A/B lookup per row; Nischay review #1).
    */
-  async rentalsLateNoticeDue(
-    now: Date,
-    withinMs: number,
-  ): Promise<StoreRentalRow[]> {
+  async rentalsLateNoticeDue(now: Date): Promise<StoreRentalRow[]> {
     return this.rentals
       .find({
         kind: 'paid',
         status: StoreRentalStatus.ACTIVE,
-        days: { $gte: 7 },
         notifiedAt: { $ne: null },
         notifiedLateAt: null,
-        endsAt: { $gt: now, $lte: new Date(now.getTime() + withinMs) },
+        lateDueAt: { $ne: null, $lte: now },
+        endsAt: { $gt: now },
       })
+      .sort({ endsAt: 1 })
       .limit(500)
       .lean<StoreRentalRow[]>();
   }
