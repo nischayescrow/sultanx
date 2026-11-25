@@ -1,8 +1,13 @@
 # BF13 Wishlist "days away" from the Captain's own income (ECO-04): client changes
 
-Backend branch `Update-Back-as-per-GDD` (commit `77fa7a8`). No routes, request fields or response keys were added, removed or renamed. One existing field, `income.basis`, can now hold a second value, `"own"`, and every `per_day` / `eta_days` number can now differ from Captain to Captain. A client built for M22 keeps working, but it will show "Typical income" wording for Captains whose number now comes from their own income.
+Backend branch `Update-Back-as-per-GDD` (commits `77fa7a8`, `45913f8`). No routes or request fields changed. Two response changes:
 
-Rules: Tycoon Economy #9 (GDD 2026-11-24), Maulik §54 (replaces §47's fixed rate), ADM-42 (Regular Captain rate, default 320).
+- the existing field `income.basis` can now hold a second value, `"own"`, and every `per_day` / `eta_days` number can now differ from Captain to Captain;
+- `GET /store/wishlist/notice` gains one key, `data.basis` (BF13 Q2, `45913f8`).
+
+A client built for M22 keeps working, but it will show "typical income" wording for Captains whose number now comes from their own income.
+
+Rules: Tycoon Economy #9 (GDD 2026-11-24), Maulik §54 (replaces §47's fixed rate), Ashish BF13 Q2 (2026-11-25: fallback rule and "typical income" copy), ADM-42 (Regular Captain rate, default 320).
 
 ## 1. The rate the server uses
 
@@ -110,23 +115,75 @@ Example:
 
 ### 2.3 `GET /store/wishlist/notice` (Bearer)
 
-Unchanged shape (no `basis` here). `data.eta_days` now uses the same per-Captain rate, so it can be lower or higher than before for the same item and balance.
+New key `data.basis` (`"own"` or `"regular"`): the rate `data.eta_days` was worked out with. `data.eta_days` now uses the same per-Captain rate as the Wishlist, so it can be lower or higher than before for the same item and balance. `data` is still null when there is no live card. On a `"sale"` card `eta_days` is always 0 and `basis` is still sent (ignore it there: the sale card has no days line).
+
+Schema:
+
+```json
+{
+  "data": {
+    "kind": "string",
+    "item_code": "string",
+    "item_name": "string",
+    "asset_type": "string | null",
+    "asset_id": "number | null",
+    "rarity": "string | null",
+    "price_rc": "number | null",
+    "price_rg": "number | null",
+    "have": "number",
+    "price": "number",
+    "was": "number | null",
+    "pct": "number | null",
+    "progress": "number",
+    "eta_days": "number",
+    "basis": "string",
+    "expires_at": "string"
+  }
+}
+```
+
+`kind` is `"afford"`, `"stock"` or `"sale"`, as before.
+
+Example (Captain on day 3 of their account, item not yet affordable):
+
+```json
+{
+  "data": {
+    "kind": "stock",
+    "item_code": "RIM-014",
+    "item_name": "Desert Spoke Rims",
+    "asset_type": "rim",
+    "asset_id": 14,
+    "rarity": "rare",
+    "price_rc": 2500,
+    "price_rg": null,
+    "have": 1300,
+    "price": 2500,
+    "was": null,
+    "pct": null,
+    "progress": 52,
+    "eta_days": 4,
+    "basis": "regular",
+    "expires_at": "2026-11-28T16:30:00.000Z"
+  }
+}
+```
 
 ### 2.4 Copy
 
-Pick the wording from `basis`, never from the number:
+Pick the wording from `basis`, never from the number. Same rule on the Wishlist (ECO-04), the item detail wishbox and the notice card (ECO-05f):
 
-| `basis` | Wording | Screen reference |
+| `basis` | Line | Screen reference |
 |---|---|---|
-| `"own"` | The Captain's own income ("About N days away at your income") | ECO-04a "Your income" |
-| `"regular"` | A typical Captain's income | ECO-04c "Typical income" |
+| `"own"` | "About N days away at your income" | ECO-04a "Your income" |
+| `"regular"` | "About N days away at a typical income" | ECO-04c "Typical income" |
 
-The server doesn't send this copy. Take the exact strings for both cases from the GDD UI Screen List (ECO-04a / ECO-04c). Treat any other `basis` value as `"regular"`.
+`"regular"` covers both an account under 7 days old and an account that earned nothing (under 7 RC) over the last 7 full days (Ashish BF13 Q2). The server doesn't send the copy itself. Treat any other `basis` value as `"regular"`.
 
 ### 2.5 Unity checklist
 
 - [ ] Read `income.basis` on `GET /store/wishlist` and `data.wish.income.basis` on `GET /store/item/:code`; handle `"own"` as well as `"regular"`.
-- [ ] Choose the "your income" / "typical income" wording from `basis` (section 2.4); treat unknown values as `"regular"`.
+- [ ] Read the new `data.basis` on `GET /store/wishlist/notice` and word the ECO-05f days line by it (ignore it on `"sale"` cards).
+- [ ] Use "at your income" for `"own"` and "at a typical income" for `"regular"` everywhere (section 2.4); treat unknown values as `"regular"`.
 - [ ] Show `per_day` and `eta_days` exactly as sent; don't compute or cache them on the client (they change daily and differ per Captain).
 - [ ] Don't assume `per_day` is 320 or the same for every Captain anywhere in the UI.
-- [ ] No change needed for `GET /store/wishlist/notice` beyond showing `eta_days` as sent.
