@@ -46,12 +46,27 @@ export enum TicketSource {
   APPEAL = 'appeal',
 }
 
-/** ADM-21a SLA labels (rule 7): 24 h payment and Circle, 48 h otherwise. */
+/** ADM-21a SLA labels (rule 7): 24 h payment and VIP, 48 h otherwise. */
 export enum TicketSla {
   PAYMENT = 'payment',
-  CIRCLE = 'circle',
+  /** Sultan's VIP Circle (stored as `vip`, Server & Backend #13; was `circle`). */
+  VIP = 'vip',
   STANDARD = 'standard',
   BAN_APPEAL = 'ban_appeal',
+}
+
+/** Server & Backend #13: the old `circle` label is read as `vip` for one release. */
+export const TICKET_SLA_ALIASES: Readonly<Record<string, TicketSla>> = {
+  circle: TicketSla.VIP,
+  sultans_circle: TicketSla.VIP,
+};
+
+/** A stored / sent SLA label with the old VIP values read as `vip`. */
+export function normalizeTicketSla(value: string): TicketSla | null {
+  if (TICKET_SLA_ALIASES[value]) return TICKET_SLA_ALIASES[value];
+  return (Object.values(TicketSla) as string[]).includes(value)
+    ? (value as TicketSla)
+    : null;
 }
 
 export enum TicketAuthor {

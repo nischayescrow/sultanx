@@ -179,6 +179,15 @@ export class User {
   @Prop({ type: [String], default: [], select: false })
   recentCompletedMatchIds?: string[];
 
+  /**
+   * M19: the last match counted in `completedMatches` by the server settle
+   * (G01) and its outcome (`win` / `loss` / `draw`, null for modes without
+   * one). The LOB-06 subscription card shows only after a win
+   * (Subscriptions #11).
+   */
+  @Prop({ type: Object, default: null })
+  lastMatch: { matchId: string; outcome: string | null; at: Date } | null;
+
   /** Set when the guest link prompt (APP-11) has been shown; it shows once. */
   @Prop({ type: Date, default: null })
   linkPromptDismissedAt: Date | null;

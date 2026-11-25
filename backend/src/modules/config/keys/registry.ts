@@ -84,6 +84,11 @@ import { MATCHMAKING_DEFAULTS, matchmakingSchema } from './matchmaking.schema';
 import { STORE_DEFAULTS, StoreConfig, storeSchema } from './store.schema';
 import { IAP_DEFAULTS, iapPriceChange, iapSchema } from './iap.schema';
 import {
+  SUBSCRIPTIONS_DEFAULTS,
+  subscriptionsPriceChange,
+  subscriptionsSchema,
+} from './subscriptions.schema';
+import {
   EARNED_EDITIONS_DEFAULTS,
   earnedEditionPriceChange,
   earnedEditionsSchema,
@@ -449,6 +454,16 @@ export const CONFIG_REGISTRY = {
     approval: iapPriceChange,
     description:
       'Real-money RG packs: the 6-pack ladder ($0.99 Handful 100 … $99.99 Treasury 15,000), bonus % and Popular / Best value flags, Google Play product ids, USD list prices (server only) and the VIP +10 % RG (Currency System › RG Packs; Store Design #4; M18)',
+  }),
+  subscriptions: defineKey({
+    schema: subscriptionsSchema,
+    defaults: SUBSCRIPTIONS_DEFAULTS,
+    // Products are signed-off prices (LEAD approval); the lobby card rules and
+    // the season member rewards are live-ops.
+    editors: [UserRole.LIVE_OPS],
+    approval: subscriptionsPriceChange,
+    description:
+      "Subscriptions (M19): Falcon Vault $4.99/wk (250 + 75 × 6 = 700 RG), Royal Vault $14.99/mo (750 + 50 × 30 = 2,250 RG every term), Sultan's VIP Circle $9.99/mo (no currency): Google Play product ids, USD list prices (server only), the LOB-06 lobby card rules (from Match 20, once per 7 days, dismiss = 14 days) and each season's member car (month 1) / accessory (month 2) (Subscriptions #1–16; Store Design #4)",
   }),
   live_events: defineKey({
     schema: liveEventsSchema,

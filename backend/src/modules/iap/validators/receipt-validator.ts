@@ -12,6 +12,39 @@ export interface ValidatedPurchase {
   purchaseTime: Date | null;
 }
 
+/**
+ * M19 · Store state of a subscription (Play `subscriptionsv2` states).
+ * `canceled` = auto-renew turned off, still paid until `expiresAt`;
+ * `grace` = the renewal payment failed, the store keeps access for the
+ * grace period; `on_hold` / `paused` / `expired` = no access.
+ */
+export type SubscriptionStoreState =
+  | 'active'
+  | 'canceled'
+  | 'grace'
+  | 'on_hold'
+  | 'paused'
+  | 'expired'
+  | 'pending';
+
+/** A subscription purchase as the platform store reports it (M19). */
+export interface ValidatedSubscription {
+  productId: string | null;
+  state: SubscriptionStoreState;
+  /** The current paid order; a renewal changes it (GPA.x, GPA.x..0, GPA.x..1 …). */
+  latestOrderId: string | null;
+  /** The token this one replaced (resubscribe after a lapse, plan change). */
+  linkedPurchaseToken: string | null;
+  startTime: Date | null;
+  /** End of the paid period (or of the grace period while in grace). */
+  expiresAt: Date | null;
+  autoRenewing: boolean;
+  acknowledged: boolean;
+  obfuscatedAccountId: string | null;
+  /** Licence-tester purchase: no money changed hands. */
+  isTest: boolean;
+}
+
 /** What the buyer paid for an order, in the buyer's currency (receipt `{price}`). */
 export interface OrderPrice {
   /** ISO 4217, e.g. `SAR`. */
@@ -24,7 +57,7 @@ export interface VoidedPurchase {
   purchaseToken: string;
   orderId: string | null;
   voidedAt: Date;
-  /** One-time product or a subscription order (subscriptions: M19). */
+  /** One-time product or a subscription order (M19: the order of one term). */
   kind: 'product' | 'subscription';
 }
 
@@ -62,7 +95,19 @@ export interface ReceiptValidator {
    */
   acknowledgeProduct(productId: string, purchaseToken: string): Promise<void>;
 
-  /** Refunded / charged-back / revoked purchases since `since` (Play keeps 30 days). */
+  /** M19: looks a subscription token up with the store (Play `subscriptionsv2`). */
+  validateSubscription(purchaseToken: string): Promise<ValidatedSubscription>;
+
+  /** M19: acknowledges a subscription purchase (Play refunds it after 3 days without). */
+  acknowledgeSubscription(
+    productId: string,
+    purchaseToken: string,
+  ): Promise<void>;
+
+  /**
+   * Refunded / charged-back / revoked purchases since `since` (Play keeps
+   * 30 days): one-time products and subscription orders (M19).
+   */
   listVoided(since: Date): Promise<VoidedPurchase[]>;
 
   /**

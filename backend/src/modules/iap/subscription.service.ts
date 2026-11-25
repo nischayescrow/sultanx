@@ -1,0 +1,1240 @@
+import {
+  HttpException,
+  Inject,
+  Injectable,
+  Logger,
+  forwardRef,
+} from '@nestjs/common';
+import { InjectConnection } from '@nestjs/mongoose';
+import { createHash, randomUUID } from 'node:crypto';
+import { ClientSession, Connection } from 'mongoose';
+import {
+  isMongoTransactionsEnabled,
+  runInMongoTransaction,
+} from '@/common/mongo/transaction.util';
+import { getContextLang } from '@/common/request-context/request-context';
+import { CATALOG_BY_CODE } from '../catalog/catalog.data';
+import { ClockService } from '../clock/clock.service';
+import { riyadhDayKey } from '../clock/clock.util';
+import { RemoteConfigService } from '../config/config.service';
+import { pickText } from '../config/keys/localized-text';
+import {
+  VAULT_KINDS,
+  type SubscriptionKind,
+  type SubscriptionProductConfig,
+  type SubscriptionsConfig,
+} from '../config/keys/subscriptions.schema';
+import { Language } from '../game-setting/schemas/game-setting.schema';
+import { InboxService } from '../inbox/inbox.service';
+import { InboxMessageType } from '../inbox/types/inbox.types';
+import { NotifTriggerService } from '../notif/notif-trigger.service';
+import { ServerAnalyticsService } from '../analytics/server-analytics.service';
+import { GarageEquipService } from '../player-inventory/garage-equip.service';
+import { PlayerInventoryService } from '../player-inventory/player-inventory.service';
+import { RedisService } from '../redis/redis.service';
+import { UserAuthProviderService } from '../user-auth-provider/user-auth-provider.service';
+import { AuthType } from '../user-auth-provider/schemas/user-auth-provider.schema';
+import { UserService } from '../user/user.service';
+import { WalletService } from '../wallet/wallet.service';
+import {
+  LedgerAsset,
+  WalletCurrency,
+  WalletSource,
+} from '../wallet/types/wallet.type';
+import { IapVerifyDto } from './dto/iap.dto';
+import {
+  IapErrorCode,
+  STORE_NAME,
+  iapError,
+  obfuscatedAccountIdFor,
+  rgText,
+} from './iap.service';
+import {
+  SubscriptionCardRepository,
+  SubscriptionRepository,
+  type SubscriptionRow,
+} from './repositories/subscription.repository';
+import { IapPlatform } from './schemas/iap-purchase.schema';
+import {
+  ENTITLED_STATES,
+  SubscriptionState,
+  type SubscriptionTerm,
+} from './schemas/subscription.schema';
+import {
+  claimableNow,
+  nextClaimAt,
+  offerCardDecision,
+  seasonMonthOf,
+} from './subscription.rules';
+import {
+  SubscriptionRewardService,
+  VIP_SOURCE,
+} from './subscription-reward.service';
+import {
+  RECEIPT_VALIDATOR,
+  ReceiptValidatorError,
+  formatOrderPrice,
+  type ReceiptValidator,
+  type ValidatedSubscription,
+  type VoidedPurchase,
+} from './validators/receipt-validator';
+import type {
+  MemberRewardView,
+  SubscriptionCardView,
+  SubscriptionHoldingView,
+  SubscriptionProductView,
+  SubscriptionsView,
+  VaultClaimView,
+  VaultView,
+} from './types/subscription.types';
+
+const LOCK_TTL_MS = 30_000;
+
+/** Another claim moved the term first (the transaction rolls back). */
+class VaultClaimRaced extends Error {}
+const RESYNC_BATCH = 200;
+const RESYNC_STALE_MS = 60 * 60 * 1000;
+/** Priority support first response (Customer Support #2; Subscriptions #9). */
+export const VIP_SUPPORT_HOURS = 24;
+
+const tokenHash = (token: string) =>
+  createHash('sha256').update(token).digest('hex');
+
+/** Store states with access (paid, or in the store's grace period). */
+export function isEntitled(
+  row: Pick<SubscriptionRow, 'state' | 'expiresAt' | 'replacedByToken'>,
+  now: Date,
+): boolean {
+  return (
+    !row.replacedByToken &&
+    ENTITLED_STATES.includes(row.state) &&
+    new Date(row.expiresAt) > now
+  );
+}
+
+/** The stored store state gives access (not replaced). Time is not checked: see `isEntitled`. */
+function hadAccess(
+  row: Pick<SubscriptionRow, 'state' | 'replacedByToken'>,
+): boolean {
+  return !row.replacedByToken && ENTITLED_STATES.includes(row.state);
+}
+
+/** NT-005 lapse line (Notifications Copy examples). */
+const LAPSE_EFFECT: Record<SubscriptionKind, string> = {
+  falcon: 'Vault claims have stopped.',
+  royal: 'Vault claims have stopped.',
+  vip: 'VIP frame and title are greyed out.',
+};
+
+/**
+ * M19 · Subscriptions: Falcon Vault, Royal Vault, Sultan's VIP Circle
+ * (Subscriptions #1–16; Currency #4; Store Design #4; Server & Backend #13).
+ *
+ * - The store is the billing authority: the client sends only the product
+ *   id and the purchase token (verify), Play's RTDN push and an hourly
+ *   re-read keep the state; the server never trusts a client amount.
+ * - One term per paid order. A vault term grants its instant RG once (ledger
+ *   key per order) and 6 / 30 daily claims; unclaimed days bank and arrive
+ *   in one claim, also after the term ended (user 2026-11-25). VIP terms
+ *   grant the season's member rewards (SubscriptionRewardService).
+ * - No subscription ever credits RC: vault RG goes through the ledger with
+ *   source `vault` (RG-only; the ledger refuses RC from purchase sources).
+ * - A refunded term (voided order) takes back what it granted: vault RG
+ *   (instant + claimed, the balance may go below 0 like RG packs; NT-039
+ *   note), VIP car + kit + accessory (R16). When it is the current term the
+ *   perks end at once (`revoked`).
+ * - Lapse (expired / on hold / paused / revoked): NT-005 lapse notice once;
+ *   VIP frame / title revert in the Garage (Garage #8).
+ */
+@Injectable()
+export class SubscriptionService {
+  private readonly logger = new Logger(SubscriptionService.name);
+
+  constructor(
+    @InjectConnection() private readonly connection: Connection,
+    private readonly repo: SubscriptionRepository,
+    private readonly cards: SubscriptionCardRepository,
+    @Inject(RECEIPT_VALIDATOR) private readonly validator: ReceiptValidator,
+    private readonly config: RemoteConfigService,
+    private readonly wallet: WalletService,
+    private readonly providers: UserAuthProviderService,
+    private readonly users: UserService,
+    private readonly inbox: InboxService,
+    private readonly notif: NotifTriggerService,
+    private readonly analytics: ServerAnalyticsService,
+    private readonly redis: RedisService,
+    private readonly clock: ClockService,
+    private readonly rewards: SubscriptionRewardService,
+    @Inject(forwardRef(() => GarageEquipService))
+    private readonly garage: GarageEquipService,
+    @Inject(forwardRef(() => PlayerInventoryService))
+    private readonly inventory: PlayerInventoryService,
+  ) {}
+
+  // ------------------------------------------------------------- status
+
+  /** Sultan's VIP Circle active now (perks, VIP-only items, plate window, +10 %). */
+  vipActive(userId: string): Promise<boolean> {
+    return this.repo.hasEntitled(userId, 'vip', this.clock.now());
+  }
+
+  /** Kinds the Captain holds now (paid or in grace). */
+  async heldKinds(userId: string): Promise<Set<SubscriptionKind>> {
+    const now = this.clock.now();
+    const rows = await this.repo.findByUser(userId);
+    return new Set(rows.filter((r) => isEntitled(r, now)).map((r) => r.kind));
+  }
+
+  // ----------------------------------------------------- STO-21 / STO-22
+
+  /** GET /iap/subscriptions: products, what the Captain holds, VIP's season rewards. */
+  async view(userId: string): Promise<{ data: SubscriptionsView }> {
+    const now = this.clock.now();
+    const [cfg, linked, rows, iapCfg, platesCfg, calendar] = await Promise.all([
+      this.config.get('subscriptions'),
+      this.accountLinked(userId),
+      this.repo.findByUser(userId),
+      this.config.get('iap'),
+      this.config.get('plates'),
+      this.config.get('season_calendar'),
+    ]);
+    const lang = getContextLang(userId) ?? Language.ENGLISH;
+    const holdings = {} as SubscriptionsView['holdings'];
+    for (const p of cfg.products) {
+      holdings[p.kind] = this.holding(p.kind, rows, now);
+    }
+    const vip = holdings.vip;
+    const sm = seasonMonthOf(now, calendar.seasons);
+    const season = sm
+      ? cfg.member_rewards.find((r) => r.season === sm.season)
+      : undefined;
+    const memberCar = this.rewardView(season?.car_code ?? null);
+    return {
+      data: {
+        store: 'google_play',
+        accountLinked: linked,
+        obfuscatedAccountId: linked
+          ? obfuscatedAccountIdFor(
+              (await this.users.getPlayerIdByUserId(userId)) ?? '',
+            )
+          : null,
+        products: cfg.products
+          .filter((p) => p.enabled)
+          .map((p) => this.productView(p, lang)),
+        holdings,
+        vip: {
+          active: !!vip?.active,
+          renewsAt: vip?.renewsAt ?? null,
+          endsAt: vip?.endsAt ?? null,
+          season: sm?.season ?? null,
+          memberCar,
+          accessory: this.rewardView(season?.accessory_code ?? null),
+          memberCarOwned: memberCar
+            ? await this.ownsVipCar(userId, memberCar.assetId)
+            : false,
+          perks: {
+            rgPackBonusPct: iapCfg.vip_bonus_pct,
+            plateEarlyHours: platesCfg.crown.vip_window_hours,
+            supportHours: VIP_SUPPORT_HOURS,
+          },
+        },
+      },
+    };
+  }
+
+  /**
+   * POST /iap/google/subscription/verify: validate a Play subscription,
+   * record its paid term(s) and grant them once. Safe to call again (the
+   * client's retry / restore path on every launch).
+   */
+  async verifyGoogle(
+    userId: string,
+    dto: IapVerifyDto,
+  ): Promise<{ data: SubscriptionsView }> {
+    await this.withLock(
+      `iap:sublock:google:${tokenHash(dto.purchaseToken)}`,
+      () => this.verifyLocked(userId, dto),
+    );
+    return this.view(userId);
+  }
+
+  private async verifyLocked(userId: string, dto: IapVerifyDto) {
+    const existing = await this.repo.findByToken(
+      IapPlatform.GOOGLE,
+      dto.purchaseToken,
+    );
+    if (existing && String(existing.userId) !== userId) {
+      throw iapError(IapErrorCode.TOKEN_USED);
+    }
+    if (existing && existing.productId !== dto.productId) {
+      throw iapError(IapErrorCode.TOKEN_USED);
+    }
+    if (!(await this.accountLinked(userId))) {
+      throw iapError(IapErrorCode.GUEST_MUST_LINK);
+    }
+    const cfg = await this.config.get('subscriptions');
+    // A product live ops has just hidden still records: the Captain paid.
+    const product = cfg.products.find((p) => p.product_id === dto.productId);
+    if (!product) throw iapError(IapErrorCode.UNKNOWN_PRODUCT);
+
+    const v = await this.validate(dto.purchaseToken);
+    if (v.productId && v.productId !== dto.productId) {
+      throw iapError(IapErrorCode.PURCHASE_INVALID);
+    }
+    if (v.state === 'pending') throw iapError(IapErrorCode.PURCHASE_PENDING);
+    if (!existing && (!v.latestOrderId || v.state === 'expired')) {
+      throw iapError(IapErrorCode.PURCHASE_INVALID);
+    }
+    if (v.isTest && process.env.IAP_ALLOW_TEST_PURCHASES !== 'true') {
+      throw iapError(IapErrorCode.TEST_PURCHASE_REFUSED);
+    }
+    if (v.obfuscatedAccountId) {
+      const playerId = (await this.users.getPlayerIdByUserId(userId)) ?? '';
+      if (v.obfuscatedAccountId !== obfuscatedAccountIdFor(playerId)) {
+        throw iapError(IapErrorCode.ACCOUNT_MISMATCH);
+      }
+    }
+    const row = await this.sync(userId, product, dto.purchaseToken, v, cfg);
+    await this.acknowledge(row, v);
+  }
+
+  // ---------------------------------------------------------------- sync
+
+  /**
+   * Writes the store state, opens a term per new paid order and grants what
+   * the terms are owed (instant RG, member rewards, receipts). Detects a
+   * lapse. Idempotent: the same store answer twice changes nothing.
+   */
+  async sync(
+    userId: string,
+    product: SubscriptionProductConfig,
+    purchaseToken: string,
+    v: ValidatedSubscription,
+    cfg: SubscriptionsConfig,
+  ): Promise<SubscriptionRow> {
+    const now = this.clock.now();
+    const previous = await this.repo.findByToken(
+      IapPlatform.GOOGLE,
+      purchaseToken,
+    );
+    // A refund ended the current term for good: the store's later answers
+    // (often still "active" until the order is voided there) do not reopen it.
+    const revokedCurrent =
+      previous?.state === SubscriptionState.REVOKED &&
+      (!v.latestOrderId || v.latestOrderId === previous.latestOrderId);
+    const state = revokedCurrent
+      ? SubscriptionState.REVOKED
+      : (v.state as SubscriptionState);
+    const expiresAt =
+      revokedCurrent && previous ? previous.expiresAt : (v.expiresAt ?? now);
+    // Lapse = the store moved an entitled row to a state without access
+    // (judged on the stored state: the re-read usually comes after expiry).
+    const wasEntitled = previous ? hadAccess(previous) : false;
+
+    let row = await this.repo.upsertState({
+      userId,
+      platform: IapPlatform.GOOGLE,
+      purchaseToken,
+      productId: product.product_id,
+      kind: product.kind,
+      state,
+      autoRenewing:
+        state === SubscriptionState.REVOKED ? false : v.autoRenewing,
+      startedAt: v.startTime ?? now,
+      expiresAt,
+      isTest: v.isTest,
+      usd: product.usd,
+      lastSyncedAt: now,
+      ...(v.latestOrderId ? { latestOrderId: v.latestOrderId } : {}),
+      ...(v.linkedPurchaseToken
+        ? { linkedPurchaseToken: v.linkedPurchaseToken }
+        : {}),
+    });
+    const id = String(row._id);
+
+    // A new paid order = a new term (purchase or renewal; not a grace extension).
+    if (
+      !revokedCurrent &&
+      v.latestOrderId &&
+      (state === SubscriptionState.ACTIVE ||
+        state === SubscriptionState.CANCELED ||
+        state === SubscriptionState.GRACE) &&
+      !row.terms.some((t) => t.orderId === v.latestOrderId)
+    ) {
+      const term = await this.newTerm(row, product, v, expiresAt, now);
+      row = (await this.repo.addTerm(id, term)) ?? row;
+      if (row.lapseNoticeAt) {
+        await this.repo.unset(id, ['lapseNoticeAt']);
+        row = { ...row, lapseNoticeAt: undefined };
+      }
+    } else if (
+      v.latestOrderId &&
+      (state === SubscriptionState.ACTIVE ||
+        state === SubscriptionState.CANCELED)
+    ) {
+      // Deferred / extended billing: the same paid order now ends later.
+      const t = row.terms.find((x) => x.orderId === v.latestOrderId);
+      if (t && !t.revokedAt && new Date(t.endAt) < expiresAt) {
+        await this.repo.setTermFields(id, t.orderId, { endAt: expiresAt });
+      }
+    }
+
+    // Resubscribe: the replaced token stops counting (its banked days still pay).
+    if (v.linkedPurchaseToken) {
+      const old = await this.repo.findByToken(
+        IapPlatform.GOOGLE,
+        v.linkedPurchaseToken,
+      );
+      if (old && String(old.userId) === userId && !old.replacedByToken) {
+        await this.repo.update(String(old._id), {
+          replacedByToken: purchaseToken,
+          ...(ENTITLED_STATES.includes(old.state)
+            ? { state: SubscriptionState.EXPIRED }
+            : {}),
+        });
+      }
+    }
+
+    row = (await this.repo.findById(id)) ?? row;
+    await this.settleTerms(row, product, cfg, now);
+    if (wasEntitled && !hadAccess(row)) await this.onLapse(row, now);
+    return (await this.repo.findById(id)) ?? row;
+  }
+
+  private async newTerm(
+    row: SubscriptionRow,
+    product: SubscriptionProductConfig,
+    v: ValidatedSubscription,
+    expiresAt: Date,
+    now: Date,
+  ): Promise<SubscriptionTerm> {
+    const lastEnd = row.terms.length
+      ? Math.max(...row.terms.map((t) => new Date(t.endAt).getTime()))
+      : 0;
+    // The first order seen is a renewal (verify came after a renewal): its
+    // term is the last period before the expiry, not the whole subscription.
+    const renewal = /\.\.\d+$/.test(v.latestOrderId ?? '');
+    const periodStart = new Date(expiresAt);
+    if (product.period === 'week') {
+      periodStart.setUTCDate(periodStart.getUTCDate() - 7);
+    } else {
+      periodStart.setUTCMonth(periodStart.getUTCMonth() - 1);
+    }
+    const first =
+      renewal && !lastEnd
+        ? periodStart.getTime()
+        : (v.startTime ?? now).getTime();
+    // A renewal starts where the previous paid term ended; never after its own end.
+    const startAt = new Date(Math.min(expiresAt.getTime(), lastEnd || first));
+    const calendar = await this.config.get('season_calendar');
+    const sm = seasonMonthOf(startAt, calendar.seasons);
+    return {
+      orderId: v.latestOrderId!,
+      startAt,
+      endAt: expiresAt,
+      instantRg: product.kind === 'vip' ? 0 : product.instant_rg,
+      dailyRg: product.kind === 'vip' ? 0 : product.daily_rg,
+      claims: product.kind === 'vip' ? 0 : product.claims,
+      claimed: 0,
+      season: sm?.season,
+      seasonMonth: sm?.month,
+      rewards: [],
+    };
+  }
+
+  /** Grants each term once: vault instant RG, VIP member rewards, receipts. */
+  private async settleTerms(
+    row: SubscriptionRow,
+    product: SubscriptionProductConfig,
+    cfg: SubscriptionsConfig,
+    now: Date,
+  ): Promise<void> {
+    const userId = String(row.userId);
+    for (const [i, term] of row.terms.entries()) {
+      if (term.revokedAt) continue;
+      if (term.instantRg > 0 && !term.instantTxnId) {
+        await this.grantInstant(row, term);
+      }
+      if (row.kind === 'vip' && isEntitled(row, now)) {
+        await this.rewards
+          .grantForTerm(row, term, cfg, now)
+          .catch((e: unknown) =>
+            this.logger.error(
+              `member reward grant failed user=${userId} order=${term.orderId}: ${String(e)}`,
+            ),
+          );
+      }
+      if (!term.receiptAt) await this.writeReceipt(row, product, term, i);
+    }
+  }
+
+  private async grantInstant(row: SubscriptionRow, term: SubscriptionTerm) {
+    const userId = String(row.userId);
+    const res = await this.wallet.grant({
+      userId,
+      asset: LedgerAsset.RG,
+      amount: term.instantRg,
+      source: WalletSource.VAULT,
+      idempotencyKey: `sub:instant:google:${term.orderId}`,
+      referenceType: 'subscription',
+      referenceId: String(row._id),
+      meta: { kind: row.kind, orderId: term.orderId, instant: true },
+    });
+    await this.repo.setTermFields(String(row._id), term.orderId, {
+      instantTxnId: res.transactionId ?? 'replay',
+    });
+    if (!res.idempotentReplay && res.granted > 0) {
+      const balance = (await this.wallet.getBalances(userId)).data.totalRg;
+      this.analytics.emit({
+        name: 'currency_earn',
+        userId,
+        params: {
+          currency: 'rg',
+          source: 'other',
+          amount: res.granted,
+          balance_after: balance,
+          mode: '',
+          ref_id: term.orderId,
+        },
+      });
+    }
+  }
+
+  /** NT-030 (first term) / NT-005 renewal receipt (later terms); Inbox kept for life. */
+  private async writeReceipt(
+    row: SubscriptionRow,
+    product: SubscriptionProductConfig,
+    term: SubscriptionTerm,
+    index: number,
+  ) {
+    const userId = String(row.userId);
+    const name = product.name.en;
+    const price = await this.priceText(term.orderId);
+    try {
+      if (index === 0) {
+        await this.inbox.write({
+          userId,
+          type: InboxMessageType.RECEIPT,
+          sourceRef: `sub:${term.orderId}`,
+          template: 'subscription',
+          vars: {
+            item_name: name,
+            receipt_no: term.orderId,
+            price,
+            store: STORE_NAME[row.platform],
+            date: term.startAt.toISOString(),
+            rg_amount: term.instantRg ? rgText(term.instantRg) : null,
+          },
+        });
+      } else {
+        const ref = `sub:${term.orderId}`;
+        const vars = {
+          sku_name: name,
+          term: product.period === 'week' ? '1 week' : '1 month',
+          receipt_no: term.orderId,
+        };
+        await this.inbox.write({
+          userId,
+          type: InboxMessageType.SUBSCRIPTION_RENEWAL,
+          sourceRef: ref,
+          template: row.kind === 'vip' ? 'vip' : 'vault',
+          vars: { ...vars, price },
+        });
+        await this.notif
+          .push({ userId, nt: 'NT-005', variant: 'A', triggerRef: ref, vars })
+          .catch((e: unknown) =>
+            this.logger.warn(`NT-005 push not sent: ${String(e)}`),
+          );
+      }
+      await this.repo.setTermFields(String(row._id), term.orderId, {
+        receiptAt: this.clock.now(),
+      });
+    } catch (e) {
+      this.logger.warn(
+        `subscription receipt not written order=${term.orderId}: ${String(e)}`,
+      );
+    }
+  }
+
+  /** Lapse: NT-005 lapse notice once; VIP frame / title revert (Garage #8). */
+  private async onLapse(row: SubscriptionRow, now: Date) {
+    const userId = String(row.userId);
+    if (row.kind === 'vip' && !(await this.vipActive(userId))) {
+      const doc = await this.inventory.findByUserIdMongoDoc(userId);
+      if (doc) {
+        await this.garage
+          .revertVipLapse(userId, doc)
+          .then((changed) =>
+            changed ? this.inventory.refreshCaches(userId) : undefined,
+          )
+          .catch((e: unknown) =>
+            this.logger.warn(`VIP lapse revert failed: ${String(e)}`),
+          );
+      }
+    }
+    if (row.lapseNoticeAt) return;
+    const cfg = await this.config.get('subscriptions');
+    const product = cfg.products.find((p) => p.kind === row.kind);
+    const name = product?.name.en ?? row.productId;
+    const ref = `sub-lapse:${String(row._id)}:${row.latestOrderId ?? ''}`;
+    const vars = {
+      sku_name: name,
+      end_date: new Date(
+        Math.min(new Date(row.expiresAt).getTime(), now.getTime()),
+      ).toISOString(),
+      lapse_effect: LAPSE_EFFECT[row.kind],
+    };
+    await this.inbox
+      .write({
+        userId,
+        type: InboxMessageType.SUBSCRIPTION_LAPSE,
+        sourceRef: ref,
+        vars,
+      })
+      .catch((e: unknown) =>
+        this.logger.warn(`NT-005 lapse inbox not written: ${String(e)}`),
+      );
+    await this.notif
+      .push({ userId, nt: 'NT-005', variant: 'B', triggerRef: ref, vars })
+      .catch((e: unknown) =>
+        this.logger.warn(`NT-005 lapse push not sent: ${String(e)}`),
+      );
+    await this.repo.update(String(row._id), { lapseNoticeAt: now });
+  }
+
+  private async acknowledge(row: SubscriptionRow, v: ValidatedSubscription) {
+    if (v.acknowledged || row.acknowledgedAt || !v.latestOrderId) return;
+    try {
+      await this.validator.acknowledgeSubscription(
+        row.productId,
+        row.purchaseToken,
+      );
+      await this.repo.update(String(row._id), {
+        acknowledgedAt: this.clock.now(),
+      });
+    } catch (error) {
+      // Retried on the next verify / RTDN / resync; Play allows 3 days.
+      this.logger.warn(
+        `subscription acknowledge failed sub=${String(row._id)}: ${String(error)}`,
+      );
+    }
+  }
+
+  // ------------------------------------------------------ RTDN + resync
+
+  /** RTDN `subscriptionNotification`: re-read a known token (unknown: the client's verify records it). */
+  async onStoreNotification(purchaseToken: string): Promise<void> {
+    const row = await this.repo.findByToken(IapPlatform.GOOGLE, purchaseToken);
+    if (!row) {
+      this.logger.log(
+        'rtdn: subscription token not seen yet (client verify records it)',
+      );
+      return;
+    }
+    await this.withLock(`iap:sublock:google:${tokenHash(purchaseToken)}`, () =>
+      this.refresh(row),
+    );
+  }
+
+  /** Hourly: entitled rows past their expiry (renewal or lapse without a push), grace / hold rows. */
+  async resyncStale(): Promise<number> {
+    const now = this.clock.now();
+    const stale = await this.repo.findStale(
+      now,
+      new Date(now.getTime() - RESYNC_STALE_MS),
+      RESYNC_BATCH,
+    );
+    let synced = 0;
+    for (const row of stale) {
+      try {
+        await this.withLock(
+          `iap:sublock:google:${tokenHash(row.purchaseToken)}`,
+          () => this.refresh(row),
+        );
+        synced++;
+      } catch (error) {
+        this.logger.warn(
+          `subscription resync failed sub=${String(row._id)}: ${String(error)}`,
+        );
+      }
+    }
+    return synced;
+  }
+
+  /** Daily catch-up: active VIP members owed this season's reward (config added later, a failed grant). */
+  async grantDueRewards(): Promise<number> {
+    const now = this.clock.now();
+    const cfg = await this.config.get('subscriptions');
+    let done = 0;
+    let after: string | undefined;
+    for (;;) {
+      const rows = await this.repo.findEntitledVip(now, 200, after);
+      if (!rows.length) break;
+      for (const row of rows) {
+        after = String(row._id);
+        const term = row.terms.at(-1);
+        if (!term || term.revokedAt) continue;
+        if (
+          await this.rewards
+            .grantForTerm(row, term, cfg, now)
+            .catch(() => false)
+        ) {
+          done++;
+        }
+      }
+      if (rows.length < 200) break;
+    }
+    return done;
+  }
+
+  /** Re-reads one token from the store and applies it. */
+  private async refresh(row: SubscriptionRow): Promise<void> {
+    const cfg = await this.config.get('subscriptions');
+    const product =
+      cfg.products.find((p) => p.product_id === row.productId) ??
+      cfg.products.find((p) => p.kind === row.kind);
+    if (!product) {
+      this.logger.error(`subscription product missing sub=${String(row._id)}`);
+      return;
+    }
+    let v: ValidatedSubscription;
+    try {
+      v = await this.validator.validateSubscription(row.purchaseToken);
+    } catch (error) {
+      // Play forgets tokens ~60 days after expiry: treat as lapsed.
+      if (
+        error instanceof ReceiptValidatorError &&
+        error.reason === 'invalid_token'
+      ) {
+        const now = this.clock.now();
+        const was = hadAccess(row);
+        const updated = await this.repo.update(String(row._id), {
+          state:
+            row.state === SubscriptionState.REVOKED
+              ? SubscriptionState.REVOKED
+              : SubscriptionState.EXPIRED,
+          lastSyncedAt: now,
+        });
+        if (was && updated) await this.onLapse(updated, now);
+        return;
+      }
+      throw error;
+    }
+    const synced = await this.sync(
+      String(row.userId),
+      product,
+      row.purchaseToken,
+      v,
+      cfg,
+    );
+    await this.acknowledge(synced, v);
+  }
+
+  // ------------------------------------------------------------- refunds
+
+  /** Refunded / charged-back subscription orders (RTDN voided push or the daily voided list). */
+  async voidOrders(voided: readonly VoidedPurchase[]): Promise<number> {
+    let done = 0;
+    for (const v of voided) {
+      if (v.kind !== 'subscription') continue;
+      const row =
+        (v.orderId ? await this.repo.findByOrderId(v.orderId) : null) ??
+        (await this.repo.findByToken(IapPlatform.GOOGLE, v.purchaseToken));
+      if (!row) continue;
+      const orderId =
+        v.orderId && row.terms.some((t) => t.orderId === v.orderId)
+          ? v.orderId
+          : row.terms.at(-1)?.orderId;
+      if (!orderId) continue;
+      const changed = await this.withLock(
+        `iap:sublock:google:${tokenHash(row.purchaseToken)}`,
+        () => this.revokeTerm(String(row._id), orderId),
+      );
+      if (changed) done++;
+    }
+    return done;
+  }
+
+  /**
+   * Subscriptions #16 (user 2026-11-25): a refunded term takes back what it
+   * granted. Vault: the instant + claimed RG (the balance may go below 0,
+   * like RG packs; unclaimed days drop) + the NT-039 note. VIP: that term's
+   * member car + kit and accessory. When it is the current term, the perks
+   * end now. Idempotent per order.
+   */
+  private async revokeTerm(subId: string, orderId: string): Promise<boolean> {
+    const row = await this.repo.findById(subId);
+    const term = row?.terms.find((t) => t.orderId === orderId);
+    if (!row || !term || term.revokedAt) return false;
+    const now = this.clock.now();
+    const userId = String(row.userId);
+    const wasEntitled = hadAccess(row);
+
+    let clawbackRg = 0;
+    let balanceAfter: number | null = null;
+    if (row.kind !== 'vip') {
+      clawbackRg =
+        (term.instantTxnId ? term.instantRg : 0) + term.claimed * term.dailyRg;
+      const debit = {
+        userId,
+        currency: WalletCurrency.RG,
+        amount: clawbackRg,
+        // The ledger's only negative-allowed debit is the purchase refund.
+        source: WalletSource.IAP,
+        referenceType: 'iap_refund',
+        referenceId: subId,
+        idempotencyKey: `sub:void:google:${orderId}`,
+        meta: { kind: row.kind, orderId, subscription: true },
+      };
+      // The debit is idempotent by key: a crash before the mark is finished
+      // by the next voided run (same key → replay, then the mark).
+      if (clawbackRg > 0 && isMongoTransactionsEnabled()) {
+        balanceAfter = await runInMongoTransaction(
+          this.connection,
+          async (s) => (await this.wallet.clawbackRg(debit, s)).balanceAfter,
+        );
+        await this.wallet.afterGrantCommit(userId, [LedgerAsset.RG]);
+      } else if (clawbackRg > 0) {
+        balanceAfter = (await this.wallet.clawbackRg(debit)).balanceAfter;
+      }
+      await this.repo.setTermFields(subId, orderId, {
+        revokedAt: now,
+        clawbackRg,
+      });
+    } else {
+      await this.rewards.revokeTerm(row, term, now);
+      await this.repo.setTermFields(subId, orderId, { revokedAt: now });
+    }
+    this.logger.warn(
+      `subscription term refunded sub=${subId} order=${orderId} kind=${row.kind} clawback=${clawbackRg}`,
+    );
+
+    const latest = row.terms.at(-1)?.orderId === orderId;
+    if (latest) {
+      await this.repo.update(subId, {
+        state: SubscriptionState.REVOKED,
+        autoRenewing: false,
+        expiresAt: new Date(
+          Math.min(new Date(row.expiresAt).getTime(), now.getTime()),
+        ),
+      });
+    }
+
+    if (row.kind !== 'vip') {
+      const cfg = await this.config.get('subscriptions');
+      const name =
+        cfg.products.find((p) => p.kind === row.kind)?.name.en ?? row.productId;
+      balanceAfter ??= (await this.wallet.getBalances(userId)).data.totalRg;
+      await this.inbox
+        .write({
+          userId,
+          type: InboxMessageType.REFUND,
+          sourceRef: `sub:${orderId}`,
+          template: balanceAfter < 0 ? 'rg_pack_negative' : 'rg_pack',
+          vars: {
+            store: STORE_NAME[row.platform],
+            pack_name: name,
+            rg_amount: rgText(clawbackRg),
+            balance_rg: rgText(balanceAfter),
+            order_id: orderId,
+          },
+        })
+        .catch((e: unknown) =>
+          this.logger.warn(
+            `subscription refund inbox not written: ${String(e)}`,
+          ),
+        );
+      if (clawbackRg > 0) {
+        this.analytics.emit({
+          name: 'currency_spend',
+          userId,
+          params: {
+            currency: 'RG',
+            sink: 'other',
+            item_id: row.productId,
+            rarity: '',
+            amount: clawbackRg,
+            balance_after: balanceAfter,
+            deal_id: '',
+            instrument: '',
+            discount_pct: 0,
+          },
+        });
+      }
+    }
+    const fresh = await this.repo.findById(subId);
+    if (fresh && wasEntitled && !hadAccess(fresh)) {
+      await this.onLapse(fresh, now);
+    }
+    return true;
+  }
+
+  // ------------------------------------------------------------ LOB-05
+
+  /** GET /iap/vaults: each vault the Captain holds or has banked claims in. */
+  async vaults(userId: string): Promise<{ data: { vaults: VaultView[] } }> {
+    const now = this.clock.now();
+    const [cfg, rows] = await Promise.all([
+      this.config.get('subscriptions'),
+      this.repo.findByUser(userId, VAULT_KINDS),
+    ]);
+    return { data: { vaults: this.vaultViews(cfg, rows, now) } };
+  }
+
+  /** POST /iap/vaults/claim: every claim ready (banked days included) in one lump, per vault. */
+  async claim(
+    userId: string,
+    kind?: SubscriptionKind,
+  ): Promise<{ data: VaultClaimView }> {
+    return {
+      data: await this.withLock(`iap:vault:${userId}`, () =>
+        this.claimLocked(userId, kind),
+      ),
+    };
+  }
+
+  private async claimLocked(
+    userId: string,
+    kind?: SubscriptionKind,
+  ): Promise<VaultClaimView> {
+    const now = this.clock.now();
+    const rows = await this.repo.findByUser(
+      userId,
+      kind ? [kind] : VAULT_KINDS,
+    );
+    const claimed = new Map<SubscriptionKind, { claims: number; rg: number }>();
+    for (const row of rows) {
+      if (row.kind === 'vip') continue;
+      for (const term of row.terms) {
+        const n = claimableNow(term, now);
+        if (n <= 0 || term.dailyRg <= 0) continue;
+        const from = term.claimed;
+        const to = from + n;
+        const rg = n * term.dailyRg;
+        const credit = (s?: ClientSession) =>
+          this.wallet.grant(
+            {
+              userId,
+              asset: LedgerAsset.RG,
+              amount: rg,
+              source: WalletSource.VAULT,
+              // Same range → same key: a retry after a crash never pays twice.
+              idempotencyKey: `sub:claim:google:${term.orderId}:${from}-${to}`,
+              referenceType: 'subscription_claim',
+              referenceId: String(row._id),
+              meta: { kind: row.kind, orderId: term.orderId, claims: n },
+            },
+            s,
+          );
+        const advance = (s?: ClientSession) =>
+          this.repo.advanceClaimed(
+            String(row._id),
+            term.orderId,
+            from,
+            to,
+            now,
+            s,
+          );
+        let res: Awaited<ReturnType<typeof credit>> | null = null;
+        if (isMongoTransactionsEnabled()) {
+          // Credit + claim count in one transaction; a raced claim rolls back.
+          res = await runInMongoTransaction(this.connection, async (s) => {
+            const r = await credit(s);
+            if (!(await advance(s))) throw new VaultClaimRaced();
+            return r;
+          }).catch((e: unknown) => {
+            if (e instanceof VaultClaimRaced) return null;
+            throw e;
+          });
+          if (!res) continue;
+          await this.wallet.afterGrantCommit(userId, [LedgerAsset.RG]);
+        } else {
+          // No replica set (local only): the ledger key makes the credit
+          // idempotent; a lost race replays the same key.
+          res = await credit();
+          if (!(await advance())) continue;
+        }
+        const sum = claimed.get(row.kind) ?? { claims: 0, rg: 0 };
+        claimed.set(row.kind, { claims: sum.claims + n, rg: sum.rg + rg });
+        if (res && !res.idempotentReplay) {
+          const balance = (await this.wallet.getBalances(userId)).data.totalRg;
+          this.analytics.emit({
+            name: 'currency_earn',
+            userId,
+            params: {
+              currency: 'rg',
+              source: 'vault_claim',
+              amount: rg,
+              balance_after: balance,
+              mode: '',
+              ref_id: term.orderId,
+            },
+          });
+        }
+      }
+    }
+    if (!claimed.size) throw iapError(IapErrorCode.NOTHING_TO_CLAIM);
+    const [cfg, balances, fresh] = await Promise.all([
+      this.config.get('subscriptions'),
+      this.wallet.getBalances(userId),
+      this.repo.findByUser(userId, VAULT_KINDS),
+    ]);
+    const list = [...claimed.entries()].map(([k, sum]) => ({
+      kind: k,
+      ...sum,
+    }));
+    return {
+      claimed: list,
+      totalRg: list.reduce((s, c) => s + c.rg, 0),
+      balances: { rc: balances.data.totalRc, rg: balances.data.totalRg },
+      vaults: this.vaultViews(cfg, fresh, now),
+    };
+  }
+
+  // ------------------------------------------------------------ LOB-06
+
+  /** GET /iap/subscription-card: the lobby offer card after a win (or none). */
+  async offerCard(userId: string): Promise<{ data: SubscriptionCardView }> {
+    const now = this.clock.now();
+    const [cfg, held, card, user] = await Promise.all([
+      this.config.get('subscriptions'),
+      this.heldKinds(userId),
+      this.cards.find(userId),
+      this.users.findByIdFullDoc(userId, false, undefined, {
+        completedMatches: 1,
+        lastMatch: 1,
+      }),
+    ]);
+    const u = user as unknown as {
+      completedMatches?: number;
+      lastMatch?: { matchId: string; outcome: string | null } | null;
+    };
+    const d = offerCardDecision({
+      completedMatches: u?.completedMatches ?? 0,
+      last: u?.lastMatch ?? null,
+      card: card
+        ? {
+            shownAt: card.shownAt,
+            shownForMatchId: card.shownForMatchId,
+            lastKind: card.lastKind,
+            dismissedUntil: card.dismissedUntil,
+          }
+        : null,
+      held: {
+        vaults: held.has('falcon') || held.has('royal'),
+        vip: held.has('vip'),
+      },
+      now,
+      rules: cfg.offer_card,
+    });
+    if (!d.show) return { data: { show: false, kind: null, products: [] } };
+    if (d.markShown) {
+      await this.cards.upsert(userId, {
+        shownAt: now,
+        shownForMatchId: u.lastMatch!.matchId,
+        lastKind: d.kind,
+      });
+    }
+    const lang = getContextLang(userId) ?? Language.ENGLISH;
+    return {
+      data: {
+        show: true,
+        kind: d.kind,
+        products: cfg.products
+          .filter(
+            (p) =>
+              p.enabled &&
+              (d.kind === 'vip' ? p.kind === 'vip' : p.kind !== 'vip'),
+          )
+          .map((p) => this.productView(p, lang)),
+      },
+    };
+  }
+
+  /** POST /iap/subscription-card/dismiss: N days of quiet (Onboarding #5). */
+  async dismissCard(
+    userId: string,
+  ): Promise<{ data: { dismissedUntil: string } }> {
+    const cfg = await this.config.get('subscriptions');
+    const until = new Date(
+      this.clock.now().getTime() +
+        cfg.offer_card.dismiss_days * 24 * 60 * 60 * 1000,
+    );
+    await this.cards.upsert(userId, { dismissedUntil: until });
+    return { data: { dismissedUntil: until.toISOString() } };
+  }
+
+  // ------------------------------------------------------------- helpers
+
+  private productView(
+    p: SubscriptionProductConfig,
+    lang: Language,
+  ): SubscriptionProductView {
+    return {
+      kind: p.kind,
+      productId: p.product_id,
+      name: pickText(p.name, lang),
+      period: p.period,
+      instantRg: p.instant_rg,
+      dailyRg: p.daily_rg,
+      claims: p.claims,
+      totalRg: p.instant_rg + p.daily_rg * p.claims,
+    };
+  }
+
+  /** The newest row of a kind (the one that counts) as the client shows it. */
+  private holding(
+    kind: SubscriptionKind,
+    rows: SubscriptionRow[],
+    now: Date,
+  ): SubscriptionHoldingView | null {
+    const mine = rows.filter((r) => r.kind === kind);
+    if (!mine.length) return null;
+    const current =
+      mine.find((r) => isEntitled(r, now)) ??
+      mine.find((r) => !r.replacedByToken) ??
+      mine[0];
+    const active = isEntitled(current, now);
+    const term = [...current.terms].reverse().find((t) => !t.revokedAt);
+    return {
+      kind,
+      productId: current.productId,
+      state: current.state,
+      active,
+      autoRenewing: current.autoRenewing,
+      renewsAt:
+        active && current.autoRenewing
+          ? new Date(current.expiresAt).toISOString()
+          : null,
+      endsAt: new Date(current.expiresAt).toISOString(),
+      claimed: term?.claimed ?? 0,
+      claims: term?.claims ?? 0,
+      claimable: mine.reduce(
+        (s, r) => s + r.terms.reduce((x, t) => x + claimableNow(t, now), 0),
+        0,
+      ),
+    };
+  }
+
+  private vaultViews(
+    cfg: SubscriptionsConfig,
+    rows: SubscriptionRow[],
+    now: Date,
+  ): VaultView[] {
+    const today = riyadhDayKey(now);
+    const out: VaultView[] = [];
+    for (const kind of VAULT_KINDS) {
+      const h = this.holding(kind, rows, now);
+      if (!h || (!h.active && h.claimable <= 0)) continue;
+      const mine = rows.filter((r) => r.kind === kind);
+      const product = cfg.products.find((p) => p.kind === kind);
+      const terms = mine.flatMap((r) => r.terms);
+      const ready = terms.reduce((s, t) => s + claimableNow(t, now), 0);
+      const readyRg = terms.reduce(
+        (s, t) => s + claimableNow(t, now) * t.dailyRg,
+        0,
+      );
+      const current = [...terms]
+        .filter((t) => !t.revokedAt)
+        .sort((a, b) => +new Date(b.startAt) - +new Date(a.startAt))[0];
+      const next = h.active && current ? nextClaimAt(current, now) : null;
+      out.push({
+        kind,
+        productId: h.productId,
+        name: product?.name.en ?? h.productId,
+        active: h.active,
+        dailyRg: current?.dailyRg ?? product?.daily_rg ?? 0,
+        readyClaims: ready,
+        readyRg,
+        claimed: h.claimed,
+        claims: h.claims,
+        claimedToday: terms.some(
+          (t) =>
+            t.lastClaimAt && riyadhDayKey(new Date(t.lastClaimAt)) === today,
+        ),
+        nextClaimAt: next ? next.toISOString() : null,
+        renewsAt: h.renewsAt,
+        endsAt: h.endsAt,
+      });
+    }
+    return out;
+  }
+
+  private rewardView(code: string | null): MemberRewardView | null {
+    const item = code ? CATALOG_BY_CODE.get(code) : null;
+    if (!item?.type || item.assetId === null) return null;
+    const model = item.modelCode ? CATALOG_BY_CODE.get(item.modelCode) : null;
+    return {
+      code: item.code,
+      name: item.name ?? item.code,
+      rarity: item.rarity ?? '',
+      assetId: item.assetId,
+      assetType: item.type,
+      modelAssetId: model?.assetId ?? null,
+      kitCount: item.kit?.length ?? 0,
+    };
+  }
+
+  private async ownsVipCar(userId: string, assetId: number): Promise<boolean> {
+    const doc = (await this.inventory.ownedSnapshot(userId, null)) as {
+      ownCarSkins?: { assetId: number; source?: string }[];
+    } | null;
+    return (doc?.ownCarSkins ?? []).some(
+      (s) => s.assetId === assetId && s.source === VIP_SOURCE,
+    );
+  }
+
+  private async validate(
+    purchaseToken: string,
+  ): Promise<ValidatedSubscription> {
+    try {
+      return await this.validator.validateSubscription(purchaseToken);
+    } catch (error) {
+      if (error instanceof ReceiptValidatorError) {
+        if (error.reason === 'not_configured') {
+          throw iapError(IapErrorCode.IAP_NOT_CONFIGURED);
+        }
+        if (error.reason === 'invalid_token') {
+          throw iapError(IapErrorCode.PURCHASE_INVALID);
+        }
+      }
+      this.logger.error(
+        `subscription validation unavailable: ${String(error)}`,
+      );
+      throw iapError(IapErrorCode.STORE_UNAVAILABLE);
+    }
+  }
+
+  private async priceText(orderId: string): Promise<string | null> {
+    try {
+      const price = await this.validator.orderPrice(orderId);
+      return price ? formatOrderPrice(price) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  private async accountLinked(userId: string): Promise<boolean> {
+    const docs = await this.providers.findActiveByUserId(userId, {
+      authType: 1,
+    });
+    return docs.some((p) => p.authType !== AuthType.GUEST);
+  }
+
+  private async withLock<T>(key: string, run: () => Promise<T>): Promise<T> {
+    const token = randomUUID();
+    if (!(await this.redis.tryLock(key, token, LOCK_TTL_MS))) {
+      throw iapError(IapErrorCode.VERIFY_BUSY);
+    }
+    try {
+      return await run();
+    } catch (error) {
+      if (!(error instanceof HttpException)) {
+        this.logger.error(`subscription ${key}: ${String(error)}`);
+      }
+      throw error;
+    } finally {
+      await this.redis.unlock(key, token).catch(() => false);
+    }
+  }
+}

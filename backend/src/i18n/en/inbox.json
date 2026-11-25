@@ -11,6 +11,10 @@
     "member_car": {
       "title": "Your member car has arrived",
       "body": "{car_name} with its full {kit_count}-item kit is in your garage."
+    },
+    "subscription": {
+      "title": "Purchase delivered",
+      "body": "{item_name} is yours. Receipt {receipt_no}: {price}."
     }
   },
   "refund": {
@@ -25,14 +29,18 @@
   },
   "subscription_renewal": {
     "vault": {
-      "title": "{plan_name} renewed",
-      "body": "Your {plan_name} renewed. The instant grant is in your balance and your daily claims are ready."
+      "title": "{sku_name} renewed",
+      "body": "Your {sku_name} renewed for {term}. Receipt {receipt_no} is in your Inbox."
+    },
+    "vip": {
+      "title": "{sku_name} renewed",
+      "body": "Your {sku_name} renewed for {term}. Receipt {receipt_no} is in your Inbox."
     }
   },
   "subscription_lapse": {
     "default": {
-      "title": "{plan_name} lapsed",
-      "body": "Your membership ended. What you earned stays with you."
+      "title": "{sku_name} has ended",
+      "body": "{sku_name} ended on {end_date}. Everything you own stays yours. {lapse_effect}"
     }
   },
   "auction_result": {
