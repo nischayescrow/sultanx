@@ -30,6 +30,7 @@ import type Redis from 'ioredis';
 import { BULLMQ_REDIS } from '../src/modules/redis/redis.constant';
 import { MatchService } from '../src/modules/match/match.service';
 import { MatchRosterService } from '../src/modules/match/match-roster.service';
+import { MatchDeadlineScheduler } from '../src/modules/match/match-deadline.scheduler';
 import { ThrottlerBehindProxyGuard } from '../src/common/guards/throttler-behind-proxy.guard';
 import {
   batches,
@@ -409,6 +410,13 @@ describe('G01 match core (e2e)', () => {
       .mockImplementation(() => clock.value);
     // A virtual 2-minute match is streamed in a burst: lift the 5 req/s telemetry throttle.
     jest.spyOn(h.redis, 'checkRateLimit').mockResolvedValue(true);
+    // The dev Redis is shared: another server's match-deadline worker would run
+    // these virtual-time (past) deadlines on the real clock and cancel the
+    // queued match (QUEUE_REQUIRED) or end it mid-test (exit `disconnected`).
+    // Deadlines here are driven by hand (processDeadline).
+    jest
+      .spyOn(h.app.get(MatchDeadlineScheduler), 'schedule')
+      .mockResolvedValue(undefined);
     settle = h.app.get(MatchSettleService);
     A = await h.auth('g01-a');
     B = await h.auth('g01-b');

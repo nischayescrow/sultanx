@@ -29,6 +29,7 @@ import { ClockService } from '../src/modules/clock/clock.service';
 import { RemoteConfigService } from '../src/modules/config/config.service';
 import { MatchSettleService } from '../src/modules/match-settle/match-settle.service';
 import { MatchService } from '../src/modules/match/match.service';
+import { MatchDeadlineScheduler } from '../src/modules/match/match-deadline.scheduler';
 import { ScoringService } from '../src/modules/scoring/scoring.service';
 import type { Samples } from '../src/modules/scoring/scoring.types';
 import {
@@ -250,6 +251,12 @@ describe('MF9 Drift Club rooms (e2e)', () => {
       .spyOn(h.app.get(ClockService), 'now')
       .mockImplementation(() => clock.value);
     jest.spyOn(h.redis, 'checkRateLimit').mockResolvedValue(true);
+    // The dev Redis is shared: another server's match-deadline worker would run
+    // these virtual-time (past) deadlines on the real clock and cancel or end
+    // the matches mid-test. Deadlines here are driven by hand (processDeadline).
+    jest
+      .spyOn(h.app.get(MatchDeadlineScheduler), 'schedule')
+      .mockResolvedValue(undefined);
     const cfg = h.app.get(RemoteConfigService);
     realGet = cfg.get.bind(cfg);
     jest.spyOn(cfg, 'get').mockImplementation((async (key: string) => {
