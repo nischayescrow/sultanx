@@ -291,7 +291,7 @@ export interface IapPurchaseEvent {
   params: {
     /** Play product id, e.g. rg_1999. */
     sku: string;
-    /** rg_pack / falcon_vault / royal_vault / sultans_circle. */
+    /** rg_pack / falcon_vault / royal_vault / vip (Server & Backend #13). */
     pillar: 'rg_pack';
     usd: number;
     rg_granted: number;
@@ -315,8 +315,27 @@ export interface CurrencyEarnEvent {
   };
 }
 
+/**
+ * EV-039 `experiment_exposure` (AB Testing › Architecture): once per Captain
+ * per experiment, when the variant first changes what the Captain gets; never
+ * at assignment, never after a config-fetch failure.
+ */
+export interface ExperimentExposureEvent {
+  name: 'experiment_exposure';
+  userId: string;
+  params: {
+    /** EX-### */
+    exp_id: string;
+    /** Variant key, e.g. `B`. */
+    variant: string;
+    /** This experiment's exposure count for the Captain (always 1: once). */
+    exposure_n: number;
+  };
+}
+
 export type ServerAnalyticsEvent =
   | IapPurchaseEvent
+  | ExperimentExposureEvent
   | CurrencyEarnEvent
   | BpEvent
   | ClubActivityEvent

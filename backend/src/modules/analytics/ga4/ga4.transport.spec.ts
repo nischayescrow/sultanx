@@ -65,6 +65,8 @@ function setup(
       appInstanceId: 'a'.repeat(32),
       platform: DevicePlatform.ANDROID,
       uaSource: 'creator_x',
+      abGroup: null,
+      isTestAccount: false,
     },
   };
   const identity = {
@@ -225,7 +227,10 @@ describe('GA4 Measurement Protocol transport (M25)', () => {
     expect(body).toEqual({
       app_instance_id: 'a'.repeat(32),
       user_id: 'u1',
-      user_properties: { ua_source: { value: 'creator_x' } },
+      user_properties: {
+        ua_source: { value: 'creator_x' },
+        is_test_account: { value: 'false' },
+      },
       events: [
         {
           name: 'level_up',
@@ -258,6 +263,8 @@ describe('GA4 Measurement Protocol transport (M25)', () => {
           appInstanceId: 'b'.repeat(32),
           platform: DevicePlatform.IOS,
           uaSource: null,
+          abGroup: null,
+          isTestAccount: false,
         },
       },
     });
@@ -283,13 +290,17 @@ describe('GA4 Measurement Protocol transport (M25)', () => {
           appInstanceId: 'b'.repeat(32),
           platform: DevicePlatform.IOS,
           uaSource: null,
+          abGroup: null,
+          isTestAccount: false,
         },
       },
     });
     analytics.emit(level('ios'));
     await t.flush();
     expect(calls[0].url).toContain(encodeURIComponent(IOS.firebaseAppId));
-    expect(calls[0].body.user_properties).toBeUndefined();
+    expect(calls[0].body.user_properties).toEqual({
+      is_test_account: { value: 'false' },
+    });
   });
 
   it('retries 5xx / 429 / network errors with backoff, then gives up', async () => {
@@ -345,5 +356,37 @@ describe('GA4 Measurement Protocol transport (M25)', () => {
     await t.flush();
     expect(logs.some((l) => l.startsWith('GA4 request failed'))).toBe(true);
     expect(logs.join(' ')).not.toContain(ANDROID.apiSecret);
+  });
+
+  it('user properties: ab_group (EV-039) and is_test_account (Analytics #34)', async () => {
+    const { t, analytics, calls } = setup({
+      ids: {
+        qa: {
+          appInstanceId: 'c'.repeat(32),
+          platform: DevicePlatform.ANDROID,
+          uaSource: 'organic',
+          abGroup: 'EX-031:B,EX-036:A',
+          isTestAccount: true,
+        },
+      },
+    });
+    analytics.emit(level('qa'));
+    await t.flush();
+    expect(calls[0].body.user_properties).toEqual({
+      ua_source: { value: 'organic' },
+      ab_group: { value: 'EX-031:B,EX-036:A' },
+      is_test_account: { value: 'true' },
+    });
+  });
+
+  it('account purge drops queued and later events (Nischay Q4)', async () => {
+    const { t, analytics, calls } = setup();
+    analytics.emit(level('u1', 1));
+    analytics.emit(level('u1', 2));
+    expect(t.dropUser('u1')).toBe(2);
+    analytics.emit(level('u1', 3));
+    await t.flush();
+    expect(calls).toEqual([]);
+    expect(t.stats()).toMatchObject({ queued: 0, droppedPurged: 3, sent: 0 });
   });
 });

@@ -18,6 +18,7 @@ import {
 
 describe('WalletService', () => {
   let service: WalletService;
+  let moduleRef: TestingModule;
 
   const mockUserService = {
     getWalletBalances: jest.fn(),
@@ -35,7 +36,7 @@ describe('WalletService', () => {
   beforeEach(async () => {
     jest.clearAllMocks();
 
-    const module: TestingModule = await Test.createTestingModule({
+    const module: TestingModule = (moduleRef = await Test.createTestingModule({
       providers: [
         WalletService,
         { provide: UserService, useValue: mockUserService },
@@ -47,7 +48,7 @@ describe('WalletService', () => {
         { provide: ServerAnalyticsService, useValue: { emit: jest.fn() } },
         { provide: AdminAuditService, useValue: { record: jest.fn() } },
       ],
-    }).compile();
+    }).compile());
 
     service = module.get(WalletService);
   });
@@ -155,6 +156,21 @@ describe('WalletService', () => {
         'user-1',
       );
       expect(result.transactionId).toBe('tx-2');
+      // Q11: one RC currency_earn after the commit, balance from the write.
+      const analytics = moduleRef.get(ServerAnalyticsService);
+      expect(analytics.emit).toHaveBeenCalledTimes(1);
+      expect(analytics.emit).toHaveBeenCalledWith({
+        name: 'currency_earn',
+        userId: 'user-1',
+        params: {
+          currency: 'rc',
+          source: 'other',
+          amount: 5,
+          balance_after: 15,
+          mode: '',
+          ref_id: '',
+        },
+      });
     });
 
     it('does not compensate manually when the ledger insert fails (transaction aborts)', async () => {

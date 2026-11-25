@@ -1,4 +1,11 @@
-import { IsEnum, IsIn, IsOptional, IsString, Matches } from 'class-validator';
+import {
+  IsEnum,
+  IsIn,
+  IsOptional,
+  IsString,
+  Matches,
+  MaxLength,
+} from 'class-validator';
 import { DevicePlatform } from '@/modules/user/schemas/user.schema';
 import { UA_SOURCES, type UaSource } from '../schemas/analytics-user.schema';
 
@@ -21,4 +28,14 @@ export class AnalyticsClientDto {
   @IsOptional()
   @IsIn(UA_SOURCES)
   ua_source?: UaSource;
+
+  /**
+   * The raw Play install referrer `utm_source`, sent once after first open
+   * (iOS sends `organic`). The server maps it (`analytics_attribution`) and
+   * stores only the mapped `ua_source`, set once; the raw value is not kept.
+   */
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  utm_source?: string;
 }

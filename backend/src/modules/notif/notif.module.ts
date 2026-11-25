@@ -1,6 +1,7 @@
 import { Logger, Module, forwardRef } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { ClockModule } from '@/modules/clock/clock.module';
+import { AnalyticsModule } from '@/modules/analytics/analytics.module';
 import { RemoteConfigModule } from '@/modules/config/config.module';
 import { GameSettingModule } from '@/modules/game-setting/game-setting.module';
 import { InboxModule } from '@/modules/inbox/inbox.module';
@@ -99,6 +100,8 @@ function fcmTransport(): FcmTransport {
     ]),
     ClockModule,
     RemoteConfigModule,
+    // EV-039 exposures of the notification tests (EX-036).
+    AnalyticsModule,
     UserAuthProviderModule,
     forwardRef(() => InboxModule),
     forwardRef(() => SocketModule),

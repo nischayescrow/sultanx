@@ -94,6 +94,10 @@ import {
   liveEventsSchema,
 } from './live-events.schema';
 import { STARTER_DEFAULTS, starterSchema } from './starter.schema';
+import {
+  ANALYTICS_ATTRIBUTION_DEFAULTS,
+  analyticsAttributionSchema,
+} from './analytics-attribution.schema';
 
 export interface ConfigKeyDef<S extends z.ZodType = z.ZodType> {
   schema: S;
@@ -463,6 +467,14 @@ export const CONFIG_REGISTRY = {
     editors: [UserRole.DESIGN],
     description:
       'Starter Loadout placeholders: the default blank image (art key) an empty Photo / Photo Frame slot shows, grey photo + plain frame; not an item, never in inventory or the Garage grid (Garage System › Starter Loadout, Equip Slots; BF11)',
+  }),
+  analytics_attribution: defineKey({
+    schema: analyticsAttributionSchema,
+    defaults: ANALYTICS_ATTRIBUTION_DEFAULTS,
+    // ADMIN only until the creator_x link format is set (Ashish §39).
+    editors: [],
+    description:
+      'Install attribution: Play referrer utm_source → ua_source creator_x / meta / organic, exact values then prefixes, unknown = organic; set once per Captain (Analytics User Properties; M25)',
   }),
 } as const;
 

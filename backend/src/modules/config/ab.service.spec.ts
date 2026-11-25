@@ -502,3 +502,101 @@ describe('AbService + GET /config/experiments', () => {
     expect(userView.experiments['EX-018']).toBeUndefined();
   });
 });
+
+describe('AB #19 notification suite (EX-031…038 = Notifications EX-02…09, LY-05)', () => {
+  const notifExp = (
+    exp_id: string,
+    params: Record<string, unknown>,
+    over: Partial<AbExperiment> = {},
+  ) =>
+    exp({
+      exp_id,
+      name: `Notifications ${exp_id}`,
+      layer: 'LY-05',
+      traffic_bp: 1_000,
+      variants: [
+        { id: 'A', control: true, weight_bp: 5_000, params: {} },
+        { id: 'B', control: false, weight_bp: 5_000, params },
+      ],
+      ...over,
+    });
+
+  it('EX-036 may only tighten the daily cap to 1 or 2; EX-037 sets the 7-day NT-015 timing', async () => {
+    const { config } = await setup();
+    const ok = (e: AbExperiment) =>
+      issues(() => config.validate('ab', { experiments: [e] }));
+    expect(
+      ok(notifExp('EX-036', { 'notif_guardrails.daily_cap': 1 })),
+    ).toEqual([]);
+    for (const bad of [0, 3, 'one']) {
+      expect(
+        ok(notifExp('EX-036', { 'notif_guardrails.daily_cap': bad })).join(),
+      ).toMatch(/invalid notif_guardrails override/);
+    }
+    expect(
+      ok(notifExp('EX-036', { 'notif_guardrails.weekly_cap': 1 })).join(),
+    ).toMatch(/no field|invalid notif_guardrails override/);
+    for (const mode of ['t6h', 'both', 't24h']) {
+      expect(
+        ok(notifExp('EX-037', { 'store.rental_notice_7d': mode })),
+      ).toEqual([]);
+    }
+    expect(
+      ok(notifExp('EX-037', { 'store.rental_notice_7d': 't12h' })).join(),
+    ).toMatch(/invalid store override/);
+  });
+
+  it('EX-033 and EX-038 are listed only: they can be drafted, never run', async () => {
+    const { config } = await setup();
+    for (const id of ['EX-033', 'EX-038']) {
+      for (const state of ['running', 'paused', 'rolled_out'] as const) {
+        expect(
+          issues(() =>
+            config.validate('ab', {
+              experiments: [notifExp(id, { 'client.x_copy': 'b' }, { state })],
+            }),
+          ).join(),
+        ).toMatch(/listed only/);
+      }
+      expect(
+        issues(() =>
+          config.validate('ab', {
+            experiments: [
+              notifExp(id, { 'client.x_copy': 'b' }, { state: 'draft' }),
+            ],
+          }),
+        ),
+      ).toEqual([]);
+    }
+  });
+
+  it('experimentFor: the live arm (control too), null outside / paused / unreadable', async () => {
+    const { ab, publish, config } = await setup();
+    const ex036 = notifExp(
+      'EX-036',
+      { 'notif_guardrails.daily_cap': 1 },
+      { traffic_bp: 5_000 },
+    );
+    await publish({ experiments: [ex036] });
+    const pool = ids(2_000).filter((u) => !inGlobalHoldout(u));
+    const inB = pool.find((u) => assignUnit(ex036, u, ctx)?.variant === 'B')!;
+    const inA = pool.find((u) => assignUnit(ex036, u, ctx)?.variant === 'A')!;
+    const out = pool.find((u) => !assignUnit(ex036, u, ctx))!;
+    expect(await ab.experimentFor(inB, 'EX-036')).toMatchObject({
+      variant: 'B',
+      params: { 'notif_guardrails.daily_cap': 1 },
+    });
+    expect(await ab.experimentFor(inA, 'EX-036')).toMatchObject({
+      variant: 'A',
+      params: {},
+    });
+    expect(await ab.experimentFor(out, 'EX-036')).toBeNull();
+    // LY-05 salt: hash(user_id + "ly05_" + exp_id).
+    expect(abBuckets(`${inB}ly05_EX-036`)[0]).toBeLessThan(5_000);
+    await publish({ experiments: [{ ...ex036, state: 'paused' }] });
+    expect(await ab.experimentFor(inB, 'EX-036')).toBeNull();
+    // Config-fetch failure → control, no exposure.
+    jest.spyOn(config, 'getActive').mockRejectedValueOnce(new Error('down'));
+    expect(await ab.experimentFor(inA, 'EX-036')).toBeNull();
+  });
+});

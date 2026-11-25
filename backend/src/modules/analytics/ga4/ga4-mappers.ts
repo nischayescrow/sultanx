@@ -22,6 +22,8 @@ export interface Ga4EventSpec {
   lower?: readonly string[];
   /** Extra string/number fields are allowed (placeholder events only). */
   extras?: boolean;
+  /** Input value rewrites per param, applied before the type check. */
+  map?: Readonly<Record<string, (value: unknown) => unknown>>;
 }
 
 export type Ga4Params = Record<string, string | number>;
@@ -68,25 +70,91 @@ export const EV005_SINKS = [
 ] as const;
 
 /**
- * Item categories sent in item events (EV-013 / EV-018): the catalog's asset
- * types without the cut emote / post-match stamp / companion (GDD 2026-11-13)
- * and without non-item types. Anything else is sent as `other`.
+ * Item categories sent in item events (EV-013 / EV-018): the GDD
+ * sub-category slug (Categories sheet, LOCKED: 5 categories, 17
+ * sub-categories; GDD example `rims`). Cut types (emote / post-match stamp /
+ * companion, GDD 2026-11-13), legacy and non-item types map to `other`.
  */
-export const ANALYTICS_ITEM_CATEGORIES: readonly string[] = Object.values(
-  AssetType,
-).filter(
-  (t) =>
-    t !== AssetType.EMOTE &&
-    t !== AssetType.POST_MATCH_STAMP &&
-    t !== AssetType.COMPANION &&
-    t !== AssetType.CURRENCY &&
-    t !== AssetType.XP &&
-    t !== AssetType.COMBO,
-);
+export const ITEM_CATEGORY_SLUGS: Readonly<Record<string, string>> = {
+  // Player Identity
+  [AssetType.CHARACTER]: 'character',
+  [AssetType.NAME_FRAME]: 'name_frame',
+  [AssetType.PHOTO]: 'photo',
+  [AssetType.PHOTO_FRAME]: 'photo_frame',
+  [AssetType.PLAYER_TITLE]: 'player_title',
+  // Car Accessories
+  [AssetType.EXHAUST_FX]: 'exhaust_fx',
+  [AssetType.NEON_UNDERGLOW]: 'neon_underglow',
+  [AssetType.PLATE_DECORATION]: 'number_plate_decoration',
+  [AssetType.NUMBER_PLATE_NUMBER]: 'number_plate_number',
+  [AssetType.DECAL]: 'decals',
+  [AssetType.DRIFT_TRAIL]: 'drift_trail',
+  [AssetType.ENGINE_SOUND]: 'engine_sound_pack',
+  [AssetType.HORN_SOUND]: 'horn_sound',
+  [AssetType.RIM]: 'rims',
+  // Car (themed instance)
+  [AssetType.CAR_SKIN]: 'car',
+  // Stickers
+  [AssetType.STICKER]: 'sticker_animated',
+};
+
+/** The 17 GDD sub-category slugs (Utility › Rename Card has no asset type). */
+export const ANALYTICS_ITEM_CATEGORIES: readonly string[] = [
+  ...new Set(Object.values(ITEM_CATEGORY_SLUGS)),
+  'rename_card',
+];
 const ITEM_CATEGORY_ENUM: readonly string[] = [
   ...ANALYTICS_ITEM_CATEGORIES,
   'other',
 ];
+
+/** An asset type (or an already-slugged value) → its GDD sub-category slug. */
+export function itemCategorySlug(type: string | null | undefined): string {
+  if (!type) return 'other';
+  if (ANALYTICS_ITEM_CATEGORIES.includes(type)) return type;
+  return ITEM_CATEGORY_SLUGS[type] ?? 'other';
+}
+
+/**
+ * Server & Backend #13: the VIP subscription is stored and sent as `vip`;
+ * the old `circle` / `circle+royal` / `sultans_circle` are accepted as input
+ * aliases for one release (PC-1 renames the stored values in M19).
+ */
+export const VIP_ALIASES: Readonly<Record<string, string>> = {
+  circle: 'vip',
+  sultans_circle: 'vip',
+  'circle+royal': 'vip+royal',
+};
+
+/** EV-006 `pillar` values (`vip`, was `sultans_circle`). */
+export const IAP_PILLARS = [
+  'rg_pack',
+  'falcon_vault',
+  'royal_vault',
+  'vip',
+] as const;
+
+/** User property `sub_status` values (Server & Backend #13). */
+export const SUB_STATUSES = [
+  'falcon',
+  'royal',
+  'both',
+  'vip',
+  'vip+royal',
+  'none',
+] as const;
+
+/** `sub_status` with the old circle aliases mapped to `vip` (unknown → null). */
+export function normalizeSubStatus(
+  raw: string | null | undefined,
+): (typeof SUB_STATUSES)[number] | null {
+  if (!raw) return null;
+  const v = raw.toLowerCase();
+  const out = VIP_ALIASES[v] ?? v;
+  return (SUB_STATUSES as readonly string[]).includes(out)
+    ? (out as (typeof SUB_STATUSES)[number])
+    : null;
+}
 
 const CURRENCY = ['rc', 'rg'] as const;
 
@@ -98,12 +166,19 @@ export const GA4_EVENT_SPECS: Readonly<
   iap_purchase: {
     params: {
       sku: 'str',
-      pillar: ['rg_pack', 'falcon_vault', 'royal_vault', 'sultans_circle'],
+      pillar: IAP_PILLARS,
       usd: 'num',
       rg_granted: 'int',
       is_first: 'bool',
       store: 'str',
     },
+    lower: ['pillar'],
+    map: { pillar: (v) => (typeof v === 'string' ? (VIP_ALIASES[v] ?? v) : v) },
+  },
+  // EV-039 (AB Testing › Architecture: once per user per experiment, at the
+  // experiment's exposure point)
+  experiment_exposure: {
+    params: { exp_id: 'str', variant: 'str', exposure_n: 'int' },
   },
   // EV-004
   currency_earn: {
@@ -242,6 +317,9 @@ export const GA4_EVENT_SPECS: Readonly<
       pedestal: 'bool',
     },
     lower: ['currency'],
+    map: {
+      category: (v) => (typeof v === 'string' ? itemCategorySlug(v) : v),
+    },
   },
   // EV-014
   wishlist_add: {
@@ -372,15 +450,12 @@ export function toGa4Event(
     if (Object.keys(params).length >= GA4_MAX_PARAMS) break;
     const type = spec?.params[key];
     if (type) {
-      const v = convert(
-        name,
-        key,
-        type,
+      const lowered =
         spec?.lower?.includes(key) && typeof value === 'string'
           ? value.toLowerCase()
-          : value,
-        issues,
-      );
+          : value;
+      const mapped = spec?.map?.[key] ? spec.map[key](lowered) : lowered;
+      const v = convert(name, key, type, mapped, issues);
       if (v !== undefined) params[key] = v;
       continue;
     }

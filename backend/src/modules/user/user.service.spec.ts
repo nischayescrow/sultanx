@@ -355,6 +355,7 @@ describe('UserService', () => {
         platesService: { purge: ok() },
         renameCredits: { deleteByUserId: ok() },
         analyticsIdentity: { deleteByUserId: ok() },
+        ga4Transport: { dropUser: jest.fn().mockReturnValue(0) },
         wishNotices: { deleteByUserId: ok() },
         userAuthProviderService: { deleteByUserId: ok() },
         userRepo: {
@@ -385,7 +386,11 @@ describe('UserService', () => {
         new StoreModule(registry, d('storeFrontRepo'), d('wishNotices')),
         new PlatesModule(registry, d('platesService')),
         new RenameCardCreditsModule(registry, d('renameCredits')),
-        new AnalyticsModule(registry, d('analyticsIdentity')),
+        new AnalyticsModule(
+          registry,
+          d('analyticsIdentity'),
+          d('ga4Transport'),
+        ),
       ]) {
         mod.onModuleInit();
       }
@@ -491,6 +496,7 @@ describe('UserService', () => {
         ['nameHistoryRepo', 'deleteByUserId'],
         ['renameCredits', 'deleteByUserId'],
         ['analyticsIdentity', 'deleteByUserId'],
+        ['ga4Transport', 'dropUser'],
         ['wishNotices', 'deleteByUserId'],
       ]) {
         expect(deps[dep][fn]).toHaveBeenCalledWith(USER_ID);
