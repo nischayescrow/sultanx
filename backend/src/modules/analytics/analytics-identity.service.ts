@@ -48,7 +48,10 @@ export interface AnalyticsClientReport {
   app_instance_id: string;
   platform: DevicePlatform;
   ua_source?: UaSource;
-  /** Raw Play referrer value; mapped to `ua_source` (unknown → organic). */
+  /**
+   * Raw Play referrer value; mapped to `ua_source` (unknown → organic,
+   * blank = not sent).
+   */
   utm_source?: string;
 }
 
@@ -59,7 +62,11 @@ export interface AnalyticsClientReportResult {
   ua_source_set: boolean;
 }
 
-const CACHE_TTL_MS = 60_000;
+/**
+ * Identity cache life. Also bounds how long a changed `isTestAccount` flag
+ * takes to reach `is_test_account` (Nischay review #5).
+ */
+export const CACHE_TTL_MS = 60_000;
 const CACHE_MAX = 10_000;
 
 /**
@@ -81,11 +88,15 @@ export class AnalyticsIdentityService {
     private readonly config: RemoteConfigService,
   ) {}
 
-  /** `ua_source` of a report: the mapped raw referrer, else the sent value. */
+  /**
+   * `ua_source` of a report: the mapped raw referrer, else the sent value.
+   * A blank `utm_source` counts as not sent (Nischay review #4): it must not
+   * lock the set-once `ua_source` to organic.
+   */
   private async uaSourceOf(
     body: AnalyticsClientReport,
   ): Promise<UaSource | null> {
-    if (body.utm_source !== undefined) {
+    if (body.utm_source !== undefined && body.utm_source.trim() !== '') {
       return mapUtmSource(
         body.utm_source,
         await this.config.get('analytics_attribution'),

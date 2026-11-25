@@ -166,6 +166,24 @@ export interface PolicyDecision {
 }
 
 /**
+ * EX-036 exposure point (Ashish M25 QC, A/B Testing Rule 19): a capped-class
+ * push on a local day that already has one capped push sent, which the live
+ * caps and the 4-hour slot would let through. That is where the arms differ
+ * (A, cap 2, sends it; B, cap 1, stops it), so every arm and the holdout are
+ * exposed at this same point. `input` carries the live guardrails.
+ */
+export function capTestExposurePoint(input: PolicyInput): boolean {
+  if (input.capExempt) return false;
+  const { dayStart } = localClock(input.now, input.zone);
+  const today = input.history.filter(
+    (r) => !r.capExempt && r.at >= dayStart,
+  ).length;
+  if (today < 1) return false;
+  const { reason } = decide(input);
+  return reason !== SuppressReason.CAP && reason !== SuppressReason.COLLISION;
+}
+
+/**
  * Guardrails for one push, in the order the send service applies them after
  * the kill switch: caps, then the 4-hour priority slot → quiet hours → the
  * Ramadan window → dedupe. Category opt-outs are checked by the caller last.
