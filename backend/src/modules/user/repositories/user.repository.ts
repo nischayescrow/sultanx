@@ -579,6 +579,20 @@ export class UserRepository {
     );
   }
 
+  /** M19: the last server-settled completed match and its outcome (LOB-06 card). */
+  async setLastMatch(
+    id: string,
+    last: { matchId: string; outcome: string | null; at: Date },
+  ): Promise<UserDocument | null> {
+    if (!Types.ObjectId.isValid(id)) return null;
+
+    return this.userModel.findOneAndUpdate(
+      { _id: new Types.ObjectId(id) },
+      { $set: { lastMatch: last } },
+      { returnDocument: 'after' },
+    );
+  }
+
   /** Marks the guest link prompt as shown. Null when it was already marked. */
   async markLinkPromptDismissed(id: string): Promise<UserDocument | null> {
     if (!Types.ObjectId.isValid(id)) return null;

@@ -4,7 +4,9 @@ import {
   OrderPrice,
   ReceiptValidator,
   ReceiptValidatorError,
+  SubscriptionStoreState,
   ValidatedPurchase,
+  ValidatedSubscription,
   VoidedPurchase,
 } from './receipt-validator';
 
@@ -33,6 +35,34 @@ interface VoidedPurchaseList {
     kind?: number;
   }[];
 }
+
+/** purchases.subscriptionsv2 resource (Play Developer API v3; M19). */
+interface SubscriptionPurchaseV2 {
+  subscriptionState?: string;
+  latestOrderId?: string;
+  linkedPurchaseToken?: string;
+  startTime?: string;
+  acknowledgementState?: string;
+  testPurchase?: Record<string, unknown>;
+  externalAccountIdentifiers?: { obfuscatedExternalAccountId?: string };
+  lineItems?: {
+    productId?: string;
+    expiryTime?: string;
+    latestSuccessfulOrderId?: string;
+    autoRenewingPlan?: { autoRenewEnabled?: boolean };
+  }[];
+}
+
+const SUBSCRIPTION_STATES: Record<string, SubscriptionStoreState> = {
+  SUBSCRIPTION_STATE_ACTIVE: 'active',
+  SUBSCRIPTION_STATE_CANCELED: 'canceled',
+  SUBSCRIPTION_STATE_IN_GRACE_PERIOD: 'grace',
+  SUBSCRIPTION_STATE_ON_HOLD: 'on_hold',
+  SUBSCRIPTION_STATE_PAUSED: 'paused',
+  SUBSCRIPTION_STATE_EXPIRED: 'expired',
+  SUBSCRIPTION_STATE_PENDING: 'pending',
+  SUBSCRIPTION_STATE_PENDING_PURCHASE_CANCELED: 'expired',
+};
 
 /** orders resource (Play Developer API v3 Orders API): what the buyer paid. */
 interface PlayOrder {
@@ -90,9 +120,43 @@ export class GooglePlayValidator implements ReceiptValidator {
     );
   }
 
+  async validateSubscription(
+    purchaseToken: string,
+  ): Promise<ValidatedSubscription> {
+    const sub = await this.request<SubscriptionPurchaseV2>(
+      `/purchases/subscriptionsv2/tokens/${encodeURIComponent(purchaseToken)}`,
+    );
+    const line = sub.lineItems?.[0];
+    return {
+      productId: line?.productId ?? null,
+      state: SUBSCRIPTION_STATES[sub.subscriptionState ?? ''] ?? 'expired',
+      latestOrderId: line?.latestSuccessfulOrderId ?? sub.latestOrderId ?? null,
+      linkedPurchaseToken: sub.linkedPurchaseToken ?? null,
+      startTime: sub.startTime ? new Date(sub.startTime) : null,
+      expiresAt: line?.expiryTime ? new Date(line.expiryTime) : null,
+      autoRenewing: line?.autoRenewingPlan?.autoRenewEnabled ?? false,
+      acknowledged:
+        sub.acknowledgementState === 'ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED',
+      obfuscatedAccountId:
+        sub.externalAccountIdentifiers?.obfuscatedExternalAccountId ?? null,
+      isTest: !!sub.testPurchase,
+    };
+  }
+
+  async acknowledgeSubscription(
+    productId: string,
+    purchaseToken: string,
+  ): Promise<void> {
+    await this.request(
+      `/purchases/subscriptions/${encodeURIComponent(productId)}/tokens/${encodeURIComponent(purchaseToken)}:acknowledge`,
+      'POST',
+    );
+  }
+
   async listVoided(since: Date): Promise<VoidedPurchase[]> {
+    // type=1: subscription orders as well as one-time products (M19).
     const list = await this.request<VoidedPurchaseList>(
-      `/purchases/voidedpurchases?startTime=${since.getTime()}`,
+      `/purchases/voidedpurchases?startTime=${since.getTime()}&type=1`,
     );
     return (list.voidedPurchases ?? []).map((v) => ({
       purchaseToken: v.purchaseToken,

@@ -1330,12 +1330,25 @@ export class UserService {
    * Counts a finished match once per matchId (Module_Plan M02 A1).
    * Returns false when this matchId was already counted.
    */
-  async recordCompletedMatch(id: string, matchId: string): Promise<boolean> {
+  async recordCompletedMatch(
+    id: string,
+    matchId: string,
+    outcome?: string | null,
+  ): Promise<boolean> {
     const updated = await this.userRepo.recordCompletedMatch(id, matchId);
-    if (!updated) return false;
-
-    await this.writeThroughCanonicalUser(id, updated);
-    return true;
+    // M19: the server settle also passes the outcome (the LOB-06 card shows
+    // only after a win); the legacy client-settle path passes none.
+    const last =
+      outcome !== undefined
+        ? await this.userRepo.setLastMatch(id, {
+            matchId,
+            outcome,
+            at: new Date(),
+          })
+        : null;
+    const doc = last ?? updated;
+    if (doc) await this.writeThroughCanonicalUser(id, doc);
+    return !!updated;
   }
 
   /** Marks the guest link prompt (APP-11) as shown, so it shows once. Idempotent. */

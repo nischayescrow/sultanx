@@ -42,6 +42,9 @@ const USER_ID_COLLECTIONS = [
   // M18 in-app purchases; M18b review flags.
   'iap_purchases',
   'iap_review_flags',
+  // M19 subscriptions (terms, claims, member rewards) and the LOB-06 card state.
+  'subscriptions',
+  'subscription_cards',
   // M21 Rename Card ledger (every new guest gets the starter card) and saved names.
   'rename_card_credits',
   'user_name_history',
