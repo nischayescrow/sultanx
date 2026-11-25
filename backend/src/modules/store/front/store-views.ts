@@ -6,6 +6,7 @@ import {
 } from '../../catalog/catalog.data';
 import { INVENTORY_FIELDS } from '../../player-inventory/inventory.fields';
 import { priceOf, type Deal } from './discount';
+import { priceVersions } from './price-version';
 import { groupOf, type StoreGroup } from './store-items';
 
 /**
@@ -42,6 +43,12 @@ export interface StoreCard {
   priceRg: number | null;
   /** RG list price ('was'), set only while a deal is live. */
   listRg: number | null;
+  /**
+   * BF12 · STO-11b: the version of `priceRc` / `priceRg` (null = not sold in
+   * that currency); the quote and the purchase send it back.
+   */
+  priceVersionRc: string | null;
+  priceVersionRg: string | null;
   deal: { id: string; instrument: string; pct: number; endsAt: string } | null;
   tag: CardTag;
   wishlisted: boolean;
@@ -98,6 +105,7 @@ export function toCard(
     priceRc: item.priceRc,
     priceRg: rg ? rg.price : null,
     listRg: rg?.deal ? rg.list : null,
+    ...priceVersions(item, deal),
     deal: rg?.deal
       ? {
           id: rg.deal.id,

@@ -46,6 +46,7 @@ import { DAY_MS } from '../front/store-calendar';
 import { dropItemCodes, saleBlock, storeItem } from '../front/store-items';
 import { StoreContextService } from '../front/store-context.service';
 import { asSold } from '../front/earned-editions';
+import { priceVersion } from '../front/price-version';
 import { StoreGrantService } from './store-grant.service';
 
 export type Currency = 'RC' | 'RG';
@@ -99,6 +100,28 @@ export interface PurchaseView {
 
 const KEY = /^[A-Za-z0-9:_.-]{8,100}$/;
 const QUOTE_TTL_S = 600;
+
+/**
+ * BF12 · STO-11b: 409 `PRICE_CHANGED` with the price now and its version;
+ * the client asks "Price changed to {new}. Buy now?" and re-buys with it.
+ */
+export function priceChanged(
+  itemCode: string,
+  currency: Currency,
+  price: number,
+  listPrice: number,
+  version = priceVersion(itemCode, currency, price),
+): ConflictException {
+  return new ConflictException({
+    code: 'PRICE_CHANGED',
+    message: 'The price changed',
+    itemCode,
+    currency,
+    price,
+    listPrice,
+    priceVersion: version,
+  });
+}
 
 /** EV-005 sink per item group (Analytics). */
 /** EV-005 `currency_spend.sink` of one order (exported for the M25 mapper tests). */
@@ -496,13 +519,37 @@ export class StorePurchaseService {
     return { item, ctx, ...p };
   }
 
+  /**
+   * BF12 · STO-11b (Store Catalog #12): the version the player saw must be
+   * the server price now; otherwise 409 `PRICE_CHANGED` with the new price
+   * and version (the client shows "Price changed to {new}. Buy now?").
+   * Nothing is charged. No version sent = no check (pre-BF12 clients).
+   */
+  private assertPriceSeen(
+    itemCode: string,
+    currency: Currency,
+    seen: string | undefined,
+    now: { price: number; list: number },
+  ): void {
+    if (seen === undefined) return;
+    const version = priceVersion(itemCode, currency, now.price);
+    if (seen === version) return;
+    throw priceChanged(itemCode, currency, now.price, now.list, version);
+  }
+
   /** STO-11 confirm: the server price, held 10 minutes as a quote. */
-  async quote(userId: string, itemCode: string, currency: Currency) {
+  async quote(
+    userId: string,
+    itemCode: string,
+    currency: Currency,
+    seenVersion?: string,
+  ) {
     const { item, price, list, deal } = await this.priced(
       userId,
       itemCode,
       currency,
     );
+    this.assertPriceSeen(item.code, currency, seenVersion, { price, list });
     const { data: bal } = await this.wallet.getBalances(userId);
     const balance = currency === 'RC' ? bal.totalRc : bal.totalRg;
     const quoteId = randomUUID();
@@ -518,6 +565,7 @@ export class StorePurchaseService {
         currency,
         price,
         listPrice: list,
+        priceVersion: priceVersion(item.code, currency, price),
         deal: deal
           ? {
               id: deal.id,
@@ -542,6 +590,7 @@ export class StorePurchaseService {
       currency: Currency;
       idempotencyKey: string;
       quoteId?: string;
+      priceVersion?: string;
     },
   ): Promise<{ data: PurchaseView }> {
     const sku = `item:${body.itemCode}`;
@@ -579,13 +628,14 @@ export class StorePurchaseService {
         });
       }
       if (q.price !== price) {
-        throw new ConflictException({
-          code: 'PRICE_CHANGED',
-          message: 'The price changed',
-          price,
-        });
+        throw priceChanged(item.code, body.currency, price, list);
       }
     }
+    // BF12 · STO-11b: the price the player saw on the card / item / STO-11b.
+    this.assertPriceSeen(item.code, body.currency, body.priceVersion, {
+      price,
+      list,
+    });
 
     if (await this.grants.owns(userId, item.code)) {
       throw new ConflictException({

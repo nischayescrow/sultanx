@@ -42,7 +42,7 @@ negative-balance message and a "Get Royal Gold" button (STO-14). RC purchases ar
 
 ## 3. Inbox
 
-Refund (`type: refund`, `template: rg_pack` or `rg_pack_negative`, NT-018), title and body rendered by the server:
+Refund (`type: refund`, `template: rg_pack` or `rg_pack_negative`; NT-039 since BF12, see `bf12-price-changed-client-changes.md`), title and body rendered by the server:
 
 | Variant | Title | Body |
 |---|---|---|
@@ -59,7 +59,7 @@ Ashish's receipt variables:
 |---|---|
 | `pack_name` | `{ en, ar }` pack store name |
 | `rg_amount` | RG credited, incl. the VIP bonus (`"1,200"`) |
-| `bonus_rg` | VIP Circle bonus RG (`"0"` until M19) |
+| `bonus_rg` | Since BF12 (GDD 2026-11-25): the pack's own Bonus RG; the VIP bonus moved to `vip_bonus_rg` (see `bf12-price-changed-client-changes.md`) |
 | `price` | What the buyer paid, local currency as the store shows it (`"$9.99"`, `"SAR 37.99"`); `null` when the store does not say |
 | `store` | `Google Play` (`App Store` when iOS ships) |
 | `order_id` | Store order id (`GPA.…`); `null` if missing |

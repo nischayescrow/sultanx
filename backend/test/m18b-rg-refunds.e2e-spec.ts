@@ -53,6 +53,12 @@ const digits = (n: number) =>
 
 type InboxRow = {
   type: string;
+  nt: string | null;
+  category: string;
+  retention: string;
+  deeplink: string | null;
+  created_at: string;
+  expires_at: string | null;
   title: string;
   body: string;
   vars: Record<string, unknown>;
@@ -266,8 +272,17 @@ describe('M18b RG refunds: negative balance, spend block, review flag (e2e)', ()
       (await call(cap, 'get', '/rename-cards')).body.data.rename_cards,
     ).toBe(cardsBefore + 1);
 
-    // Refund note (NT-018) with Ashish's copy + the negative-balance line.
+    // NT-039 (BF12: Notifications 2026-11-25) with the GDD copy + the
+    // negative-balance line; System, kept for the life of the account (R19),
+    // "View balance" → store/rg.
     const [note] = await inbox(cap, 'refund');
+    expect(note).toMatchObject({
+      nt: 'NT-039',
+      category: 'system',
+      retention: 'life',
+      expires_at: null,
+      deeplink: 'sultanx://store/rg',
+    });
     expect(note.title).toBe('Purchase refunded');
     expect(note.body).toBe(
       'Google Play refunded your Pouch. 550 RG has been removed from your balance. Your balance is now -250 RG. Your next Royal Gold purchase covers this first.',
@@ -444,7 +459,8 @@ describe('M18b RG refunds: negative balance, spend block, review flag (e2e)', ()
     expect(card.status).toBe(200);
     expect((await balances(cap)).rg).toBe(800);
 
-    // Receipt (NT-030) variables, Ashish 2026-11-23 #3.
+    // Receipt (NT-030) variables, Currency System #7 (GDD 2026-11-25):
+    // bonus_rg = the pack's own Bonus RG, vip_bonus_rg = the VIP +10 %.
     const receipts = await h.connection
       .collection('inbox_messages')
       .find({ userId: oid(cap), type: 'receipt', template: 'rg_pack' })
@@ -455,6 +471,7 @@ describe('M18b RG refunds: negative balance, spend block, review flag (e2e)', ()
       pack_name: { en: 'Handful' },
       rg_amount: '100',
       bonus_rg: '0',
+      vip_bonus_rg: '0',
       store: 'Google Play',
       order_id: `FAKE.${RUN}handful`,
       balance_rg: '-150',
@@ -462,7 +479,8 @@ describe('M18b RG refunds: negative balance, spend block, review flag (e2e)', ()
     expect(byPrice('$9.99')).toMatchObject({
       pack_name: { en: 'Sack' },
       rg_amount: '1,200',
-      bonus_rg: '0',
+      bonus_rg: '191',
+      vip_bonus_rg: '0',
       store: 'Google Play',
       order_id: `FAKE.${RUN}sack`,
       balance_rg: '1,050',

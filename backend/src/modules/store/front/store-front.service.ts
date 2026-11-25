@@ -906,6 +906,8 @@ export class StoreFrontService {
               priceRc: null,
               priceRg: null,
               listRg: null,
+              priceVersionRc: null,
+              priceVersionRg: null,
               deal: null,
             },
             voted: voted.has(r.item.code),

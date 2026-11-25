@@ -141,7 +141,12 @@ export class StoreFrontController {
   @Post('quote')
   @HttpCode(HttpStatus.OK)
   quote(@Req() req: FastifyRequest, @Body() body: StoreQuoteDto) {
-    return this.purchase.quote(req.user, body.itemCode, body.currency);
+    return this.purchase.quote(
+      req.user,
+      body.itemCode,
+      body.currency,
+      body.priceVersion,
+    );
   }
 
   @Post('purchase')
