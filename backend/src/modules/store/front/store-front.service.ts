@@ -998,10 +998,10 @@ export class StoreFrontService {
       });
     }
     const isCar = item.type === AssetType.CAR_SKIN;
-    // ECO-05: the Regular Captain rate the wishbox days use (only while wishlisted)
+    // ECO-05: the Captain's days-away rate (own 7-day average or the Regular Captain rate; only while wishlisted)
     const wished =
       !owned && p.wishlist.some((w) => w.code === item.code)
-        ? await this.income.rate()
+        ? await this.income.rate(userId)
         : null;
     const rest = ctx.resting.get(item.code);
     const voted = rest
@@ -1108,7 +1108,7 @@ export class StoreFrontService {
     const ctx = await this.playerContext(userId);
     const [p, rate] = await Promise.all([
       this.player(userId),
-      this.income.rate(),
+      this.income.rate(userId),
     ]);
     const resting = new Set(ctx.resting.keys());
     const rows = p.wishlist
@@ -1167,12 +1167,12 @@ export class StoreFrontService {
     return { data: { itemCode: item.code, wishlisted: on, changed } };
   }
 
-  /** EV wishlist_add `eta_days` at the Regular Captain rate (0 = affordable or RG only). */
+  /** EV wishlist_add `eta_days` at the Captain's ECO-04 rate (0 = affordable or RG only). */
   private async etaDays(userId: string, priceRc: number | null) {
     if (priceRc === null) return 0;
     const [bal, rate] = await Promise.all([
       this.wallet.getBalances(userId),
-      this.income.rate(),
+      this.income.rate(userId),
     ]);
     return (
       wishEta(priceRc, bal.data.totalRc, rate.per_day, false).eta_days ?? 0

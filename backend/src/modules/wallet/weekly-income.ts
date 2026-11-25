@@ -128,7 +128,8 @@ export function addDaysToKey(day: string, days: number): string {
   return fmtDay(parseDay(day) + days * DAY_MS);
 }
 
-function daysBetween(fromDay: string, toDay: string): number {
+/** Whole days from one Riyadh day key to another (ECO-02 window, ECO-04 rate history). */
+export function daysBetweenKeys(fromDay: string, toDay: string): number {
   return Math.round((parseDay(toDay) - parseDay(fromDay)) / DAY_MS);
 }
 
@@ -172,7 +173,7 @@ export function buildWeeklyIncome(
   const lastTotal = firstWeek ? null : (byWeek.get(lastWeek) ?? 0);
 
   const countFrom = joinedDay > thisWeek ? joinedDay : thisWeek;
-  const days = Math.min(7, Math.max(1, daysBetween(countFrom, today) + 1));
+  const days = Math.min(7, Math.max(1, daysBetweenKeys(countFrom, today) + 1));
 
   const sources: WeeklyIncomeSourceView[] = INCOME_SOURCES.filter(
     (id) => id !== 'live_events' || (now.get(id) ?? 0) > 0,
