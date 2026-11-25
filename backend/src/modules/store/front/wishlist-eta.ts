@@ -1,6 +1,7 @@
 /**
  * M22 ECO-04 / ECO-05 wishlist progress (Tycoon Economy R9): how far an item is
- * at the Regular Captain rate (economy.regular_rc_per_day, Maulik §47).
+ * at the Captain's ECO-04 rate (wallet/income-rate.ts: own 7-day average, else
+ * economy.regular_rc_per_day; Tycoon #9, Maulik §54).
  * Server-computed; the app only shows it.
  * - ready   : balance ≥ the RC price ("You can take it home today");
  * - away    : about ceil(to_go ÷ RC a day) days ("About N days away at your income");

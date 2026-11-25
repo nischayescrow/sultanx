@@ -54,6 +54,7 @@ import {
 } from '../src/modules/wallet/types/wallet.type';
 import { RemoteConfigService } from '../src/modules/config/config.service';
 import { STORE_DEFAULTS } from '../src/modules/config/keys/store.schema';
+import { DAILY_REWARD_DEFAULTS } from '../src/modules/config/keys/daily-reward.schema';
 import { abSchema } from '../src/modules/config/keys/ab.schema';
 import { AbService, assignUser } from '../src/modules/config/ab.service';
 import { STORE_ITEMS } from '../src/modules/store/front/store-items';
@@ -877,27 +878,50 @@ describe('M25 analytics transport + EX-026 (e2e, fake GA4 sink)', () => {
   });
 
   it('a daily claim sends exactly one RC currency_earn (daily_bonus) and one daily_bonus_claim', async () => {
-    const D = await guest('pc2_m25-daily');
-    const from = clock.value.getTime();
-    const res = await call(D, 'post', '/reward/claim', {});
-    expect(res.status).toBe(200);
-    const again = await call(D, 'post', '/reward/claim', {});
-    expect(again.status).toBeLessThan(500);
-    const mine = records.filter(
-      (r) => r.userId === D.mongoId && Date.parse(r.at) >= from,
+    // Own reward day (Nischay review #8): a Monday (Day 1 = fixed 150 RC in
+    // the registry defaults), so the claim never depends on dev's
+    // `daily_reward_weeks.launch_start` or the weekday the run happens on.
+    // Riyadh noon of the first Monday at or after T0; no config write.
+    const r = new Date(T0.getTime() + 3 * 3_600_000);
+    let monday = Date.UTC(
+      r.getUTCFullYear(),
+      r.getUTCMonth(),
+      r.getUTCDate() + ((8 - r.getUTCDay()) % 7),
+      9,
     );
-    const rc = mine.filter(
-      (r) => r.name === 'currency_earn' && r.params.currency === 'rc',
+    if (monday < T0.getTime()) monday += 7 * 86_400_000;
+    const config = h.app.get(RemoteConfigService);
+    const get = config.get as unknown as jest.Mock;
+    const before = get.getMockImplementation() as (k: string) => unknown;
+    get.mockImplementation((k: string) =>
+      k === 'daily_reward' ? Promise.resolve(DAILY_REWARD_DEFAULTS) : before(k),
     );
-    const claims = mine.filter((r) => r.name === 'daily_bonus_claim');
-    expect(claims).toHaveLength(1);
-    const claimedRc = Number(claims[0].params.rc ?? 0);
-    expect(rc).toHaveLength(claimedRc > 0 ? 1 : 0);
-    if (claimedRc > 0) {
-      expect(rc[0].params).toMatchObject({
-        source: 'daily_bonus',
-        amount: claimedRc,
-      });
+    const prevClock = clock.value;
+    clock.value = new Date(monday);
+    try {
+      const D = await guest('pc2_m25-daily');
+      const from = clock.value.getTime();
+      const res = await call(D, 'post', '/reward/claim', {});
+      expect(res.status).toBe(200);
+      const again = await call(D, 'post', '/reward/claim', {});
+      expect(again.status).toBeLessThan(500);
+      const mine = records.filter(
+        (x) => x.userId === D.mongoId && Date.parse(x.at) >= from,
+      );
+      const rc = mine.filter(
+        (x) => x.name === 'currency_earn' && x.params.currency === 'rc',
+      );
+      const claims = mine.filter((x) => x.name === 'daily_bonus_claim');
+      expect(claims).toHaveLength(1);
+      expect(rc).toHaveLength(1);
+      expect(rc[0].params).toMatchObject({ source: 'daily_bonus' });
+      expect(Number(rc[0].params.amount)).toBe(Number(claims[0].params.rc));
+      expect(Number(rc[0].params.amount)).toBeGreaterThanOrEqual(
+        DAILY_REWARD_DEFAULTS.days.day1.rc,
+      );
+    } finally {
+      clock.value = prevClock;
+      get.mockImplementation(before as never);
     }
   });
 

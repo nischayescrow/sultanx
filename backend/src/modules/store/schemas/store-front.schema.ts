@@ -195,6 +195,9 @@ export const StoreVoteSchema = SchemaFactory.createForClass(StoreVote);
 StoreVoteSchema.index({ userId: 1, itemCode: 1, cycle: 1 }, { unique: true });
 StoreVoteSchema.index({ itemCode: 1, cycle: 1 });
 
+/** EX-037 arm of a 7-day rental's NT-015 (A T-24h / B T-6h / C both). */
+export type RentalNoticeMode = 't24h' | 't6h' | 'both';
+
 export enum StoreRentalStatus {
   /** Granted, not driven yet (Day 5: must start before `useBy`). */
   GRANTED = 'granted',
@@ -257,6 +260,17 @@ export class StoreRental {
   @Prop({ type: Date, default: null }) notifiedAt?: Date | null;
   /** EX-037 arm "both": the second (T-6h) NT-015 of a 7-day rental sent. */
   @Prop({ type: Date, default: null }) notifiedLateAt?: Date | null;
+  /**
+   * NT-015 plan, set once when the rental enters the notice window (T-24h):
+   * the EX-037 arm (7-day rentals in the test; else null), when the first
+   * notice is due and, for arm "both", the second. The sweep reads only rows
+   * that are due, so it makes no A/B lookup per sweep (Nischay review #1).
+   */
+  @Prop({ type: Date, default: null }) noticePlannedAt?: Date | null;
+  @Prop({ type: String, enum: ['t24h', 't6h', 'both', null], default: null })
+  noticeMode?: RentalNoticeMode | null;
+  @Prop({ type: Date, default: null }) noticeDueAt?: Date | null;
+  @Prop({ type: Date, default: null }) lateDueAt?: Date | null;
   /** INV-02 rental-ended notice seen by the Captain. */
   @Prop({ type: Date, default: null }) seenAt?: Date | null;
 }

@@ -15,6 +15,7 @@ import { CATALOG_BY_CODE, type CatalogItem } from '../../catalog/catalog.data';
 import { ServerAnalyticsService } from '../../analytics/server-analytics.service';
 import { AnalyticsExposureService } from '../../analytics/analytics-exposure.service';
 import { AbService } from '../../config/ab.service';
+import type { StoreConfig } from '../../config/keys/store.schema';
 import {
   AB_RENTAL_NOTICE_EXP,
   AB_RENTAL_NOTICE_PARAM,
@@ -485,50 +486,83 @@ export class StoreRentService {
   /**
    * NT-015 'Keep your build' (Push + Inbox): a 7-day rental T-24h, a 1- or
    * 3-day rental T-6h; once per rental; not after a mid-term buy (the row
-   * is converted then).
+   * is converted then). Returns the notices sent.
+   *
+   * 1. Plan: a rental entering the window (T-24h with the defaults) gets its
+   *    plan once. A 7-day rental does its one EX-037 lookup here, and the
+   *    exposure fires here in every arm, B included (Ashish M25 QC, A/B
+   *    Rule 19). The plan stores when the first notice is due and, for arm
+   *    "both", the second.
+   * 2. First notice: rows whose `noticeDueAt` passed. A "both" first notice
+   *    sent already inside the T-6h window closes the second one too.
+   * 3. Second notice (arm "both"): rows whose `lateDueAt` passed.
+   * Each query reads only due rows, oldest end first, so a row skipped
+   * never blocks the next ones (Nischay review #1 / #2).
    */
   async noticeDue(): Promise<number> {
     const now = this.clock.now();
     const cfg = await this.store.rentals();
+    const H = 3_600_000;
+    const short = cfg.expiring_hours.short * H;
     const longest = Math.max(cfg.expiring_hours.long, cfg.expiring_hours.short);
-    const rows = await this.repo.rentalsEndingSoon(now, longest * 3_600_000);
-    let n = 0;
-    for (const row of rows) {
-      const left = new Date(row.endsAt!).getTime() - now.getTime();
-      const userId = String(row.userId);
-      const weekLong = (row.days ?? 0) >= 7;
-      const test = weekLong ? await this.rentalNoticeTest(userId) : null;
-      const lead =
-        test?.mode === 't6h'
-          ? cfg.expiring_hours.short * 3_600_000
-          : noticeLeadMs(cfg, row.days ?? null);
-      if (left > lead) continue;
-      if (!(await this.repo.markRentalNotified(row._id, now))) continue;
-      await this.tellRentalEnding(row, userId, left);
-      // EV-039: exposure = the first NT-015 of a 7-day rental under the test.
-      if (test) {
-        void this.exposures?.exposeOnce(
-          userId,
-          AB_RENTAL_NOTICE_EXP,
-          test.variant,
+
+    for (const row of await this.repo.rentalsToPlan(now, longest * H)) {
+      try {
+        await this.planNotice(row, cfg, now);
+      } catch (e) {
+        this.logger.error(
+          `rental ${String(row._id)} notice plan: ${String(e)}`,
         );
       }
+    }
+
+    let n = 0;
+    for (const row of await this.repo.rentalsNoticeDue(now)) {
+      const left = new Date(row.endsAt!).getTime() - now.getTime();
+      const skipLate = row.noticeMode === 'both' && left <= short;
+      if (!(await this.repo.markRentalNotified(row._id, now, skipLate))) {
+        continue;
+      }
+      await this.tellRentalEnding(row, String(row.userId), left);
       n++;
     }
-    // EX-037 arm "both": the second notice at T-6h.
-    const late = await this.repo.rentalsLateNoticeDue(
-      now,
-      cfg.expiring_hours.short * 3_600_000,
-    );
-    for (const row of late) {
-      const userId = String(row.userId);
-      if ((await this.rentalNoticeTest(userId))?.mode !== 'both') continue;
+
+    for (const row of await this.repo.rentalsLateNoticeDue(now)) {
       if (!(await this.repo.markRentalNotifiedLate(row._id, now))) continue;
       const left = new Date(row.endsAt!).getTime() - now.getTime();
-      await this.tellRentalEnding(row, userId, left, true);
+      await this.tellRentalEnding(row, String(row.userId), left, true);
       n++;
     }
     return n;
+  }
+
+  /** Step 1 of `noticeDue` for one rental (see there). */
+  private async planNotice(
+    row: StoreRentalRow,
+    cfg: StoreConfig['rentals'],
+    now: Date,
+  ): Promise<void> {
+    const ends = new Date(row.endsAt!).getTime();
+    const userId = String(row.userId);
+    const test =
+      (row.days ?? 0) >= 7 ? await this.rentalNoticeTest(userId) : null;
+    const short = cfg.expiring_hours.short * 3_600_000;
+    const lead =
+      test?.mode === 't6h' ? short : noticeLeadMs(cfg, row.days ?? null);
+    const planned = await this.repo.planRentalNotice(row._id, {
+      at: now,
+      mode: test?.mode ?? null,
+      noticeDueAt: new Date(ends - lead),
+      lateDueAt: test?.mode === 'both' ? new Date(ends - short) : null,
+    });
+    // EV-039: exposure = the first 7-day rental reaching T-24h, every arm.
+    if (planned && test) {
+      void this.exposures?.exposeOnce(
+        userId,
+        AB_RENTAL_NOTICE_EXP,
+        test.variant,
+      );
+    }
   }
 
   private async tellRentalEnding(

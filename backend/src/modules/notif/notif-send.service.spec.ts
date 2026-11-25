@@ -27,6 +27,8 @@ function setup(opts: {
   history?: { nt: string; at: Date; capExempt: boolean; priorityBand: number }[];
   /** EX-036 arm for USER (null = not in the test). */
   capArm?: { variant: string; params: Record<string, unknown> } | null;
+  /** USER is in the global holdout while EX-036 runs. */
+  holdout?: boolean;
 } = {}) {
   const sent: FcmMessage[][] = [];
   const fcm: FcmTransport = {
@@ -91,6 +93,9 @@ function setup(opts: {
           ? { ...opts.capArm, paused: false }
           : null,
       ),
+    ),
+    holdoutFor: jest.fn((_u: string, expId: string) =>
+      Promise.resolve(expId === 'EX-036' && opts.holdout === true),
     ),
   };
   const exposures = { exposeOnce: jest.fn().mockResolvedValue(true) };
@@ -294,7 +299,7 @@ describe('NotifSendService (the only path to FCM)', () => {
       { nt: 'NT-010', at: new Date(NOON.getTime() - 5 * 3_600_000), capExempt: false, priorityBand: 3 },
     ];
 
-    it('arm B (cap 1) holds the second push of the day; exposure logged once per decision point', async () => {
+    it('arm B (cap 1) holds the second push of the day; exposed at that point', async () => {
       const { service, exposures } = setup({
         history,
         capArm: { variant: 'B', params: { 'notif_guardrails.daily_cap': 1 } },
@@ -320,6 +325,50 @@ describe('NotifSendService (the only path to FCM)', () => {
       const [r] = await service.sendMany([outbid()]);
       expect(r.outcome).toBe(SendOutcome.SENT);
       expect(exposures.exposeOnce).not.toHaveBeenCalled();
+    });
+
+    it('the first capped push of the local day is not the exposure point (any arm)', async () => {
+      const yesterday = [
+        { nt: 'NT-010', at: new Date(NOON.getTime() - 30 * 3_600_000), capExempt: false, priorityBand: 3 },
+      ];
+      for (const h of [undefined, yesterday]) {
+        const { service, exposures } = setup({
+          history: h,
+          capArm: { variant: 'B', params: { 'notif_guardrails.daily_cap': 1 } },
+        });
+        const [r] = await service.sendMany([outbid()]);
+        expect(r.outcome).toBe(SendOutcome.SENT);
+        expect(exposures.exposeOnce).not.toHaveBeenCalled();
+      }
+    });
+
+    it('a 2nd push the 4 h slot would stop anyway is not the exposure point', async () => {
+      const slot = [
+        ...history,
+        { nt: 'NT-001', at: new Date(NOON.getTime() - 3_600_000), capExempt: false, priorityBand: 1 },
+      ];
+      // One capped push today, 1 h ago at a higher band: it holds the slot.
+      const { service, exposures } = setup({
+        history: slot.slice(1),
+        capArm: { variant: 'A', params: {} },
+      });
+      const [r] = await service.sendMany([outbid()]);
+      expect(r.reason).toBe(SuppressReason.COLLISION);
+      expect(exposures.exposeOnce).not.toHaveBeenCalled();
+    });
+
+    it('global holdout: live cap, exposed as `holdout` at the same point', async () => {
+      const { service, exposures } = setup({ history, holdout: true });
+      const [r] = await service.sendMany([outbid()]);
+      expect(r.outcome).toBe(SendOutcome.SENT);
+      expect(exposures.exposeOnce).toHaveBeenCalledWith(
+        USER,
+        'EX-036',
+        'holdout',
+      );
+      const first = setup({ holdout: true });
+      await first.service.sendMany([outbid()]);
+      expect(first.exposures.exposeOnce).not.toHaveBeenCalled();
     });
 
     it('a cap-exempt push is not part of the test', async () => {
