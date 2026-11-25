@@ -18,7 +18,11 @@ import {
 } from '@/common/mongo/transaction.util';
 import { getContextLang } from '@/common/request-context/request-context';
 import { RemoteConfigService } from '../config/config.service';
-import { type IapConfig, type IapPackConfig } from '../config/keys/iap.schema';
+import {
+  type IapConfig,
+  type IapPackConfig,
+  packBonusRg,
+} from '../config/keys/iap.schema';
 import { pickText } from '../config/keys/localized-text';
 import { Language } from '../game-setting/schemas/game-setting.schema';
 import { InboxService } from '../inbox/inbox.service';
@@ -350,7 +354,7 @@ export class IapService {
     }
   }
 
-  /** NT-030 receipt (M18b copy variables) + EV-006 / EV-004; best effort, after the commit. */
+  /** NT-030 receipt (Currency System #7 variables) + EV-006 / EV-004; best effort, after the commit. */
   private async afterGrant(
     userId: string,
     p: IapPurchaseRow,
@@ -364,11 +368,16 @@ export class IapService {
         type: InboxMessageType.RECEIPT,
         sourceRef: `iap:${String(p._id)}`,
         template: 'rg_pack',
-        // Ashish 2026-11-23 #3: the receipt copy variables.
+        // Currency System #7 (GDD 2026-11-25): `rg_amount` = the total RG
+        // received (the pack's own bonus is part of the pack's RG, plus the
+        // VIP +10 %); `bonus_rg` = the pack's own Bonus RG (RG Packs, stored in
+        // `iap`); `vip_bonus_rg` = the VIP +10 % (0 when not VIP: the client
+        // hides that line). Display only: the credit is `rg + vipBonusRg`.
         vars: {
           pack_name: this.packName(cfg, p),
           rg_amount: rgText(rgGranted),
-          bonus_rg: rgText(p.vipBonusRg),
+          bonus_rg: rgText(this.packBonus(cfg, p)),
+          vip_bonus_rg: rgText(p.vipBonusRg),
           price: await this.priceText(p),
           store: STORE_NAME[p.platform],
           order_id: p.orderId ?? null,
@@ -728,6 +737,15 @@ export class IapService {
   ): { en: string; ar: string | null } | string {
     const pack = this.packOf(cfg, p);
     return pack ? { en: pack.name.en, ar: pack.name.ar } : p.productId;
+  }
+
+  /** `{bonus_rg}`: the pack's own Bonus RG (0 for a product no longer in the config). */
+  private packBonus(
+    cfg: IapConfig,
+    p: Pick<IapPurchaseRow, 'packId' | 'productId'>,
+  ): number {
+    const pack = this.packOf(cfg, p);
+    return pack ? packBonusRg(pack) : 0;
   }
 
   private packOf(

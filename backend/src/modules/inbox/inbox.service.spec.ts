@@ -378,3 +378,58 @@ describe('Inbox copy files', () => {
     }
   });
 });
+
+describe('NT-039 Purchase refunded (BF12; Notifications 2026-11-25)', () => {
+  const refund = (variant: string, balance: string) => ({
+    userId: USER,
+    type: InboxMessageType.REFUND,
+    sourceRef: `iap:${variant}`,
+    template: variant,
+    vars: {
+      store: 'Google Play',
+      pack_name: { en: 'Pouch', ar: null },
+      rg_amount: '550',
+      balance_rg: balance,
+      order_id: 'GPA.1',
+    },
+  });
+
+  it('is the NT-039 catalog row: System, kept for the life of the account (R19), "View balance" → store/rg', () => {
+    expect(INBOX_TYPES[InboxMessageType.REFUND]).toEqual({
+      retention: InboxRetention.LIFE,
+      category: 'system',
+      nt: 'NT-039',
+      deeplink: 'sultanx://store/rg',
+    });
+    // Copy sheet variables: store, pack_name, rg_amount, balance_rg.
+    for (const v of ['rg_pack', 'rg_pack_negative']) {
+      expect(
+        [...INBOX_TEMPLATES[InboxMessageType.REFUND]![v].vars].sort(),
+      ).toEqual(['balance_rg', 'pack_name', 'rg_amount', 'store']);
+    }
+  });
+
+  it('renders the GDD copy; below 0 adds the "covers this first" line; kept for the life of the account', async () => {
+    const { repo, now, service } = setup();
+    await service.write(refund('rg_pack', '0'));
+    await service.write(refund('rg_pack_negative', '-250'));
+    const { data } = await service.list(USER, Language.ENGLISH);
+    const byTemplate = (t: string) =>
+      data.find((m) => m.vars.balance_rg === (t === 'rg_pack' ? '0' : '-250'))!;
+    expect(byTemplate('rg_pack')).toMatchObject({
+      nt: 'NT-039',
+      category: 'system',
+      title: 'Purchase refunded',
+      body: 'Google Play refunded your Pouch. 550 RG has been removed from your balance.',
+      deeplink: 'sultanx://store/rg',
+      retention: InboxRetention.LIFE,
+      expires_at: null,
+    });
+    expect(byTemplate('rg_pack_negative').body).toBe(
+      'Google Play refunded your Pouch. 550 RG has been removed from your balance. Your balance is now -250 RG. Your next Royal Gold purchase covers this first.',
+    );
+    expect(repo.rows[0].expiresAt).toBeNull();
+    now.value = new Date(now.value.getTime() + 400 * DAY);
+    expect((await service.list(USER, Language.ENGLISH)).data).toHaveLength(2);
+  });
+});

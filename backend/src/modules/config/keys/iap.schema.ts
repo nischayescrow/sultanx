@@ -17,8 +17,16 @@ const packSchema = z.strictObject({
    * billing SDK; RG per $ is never shown.
    */
   usd: z.number().positive().max(1000),
-  /** RG granted (before the VIP +10 %). */
+  /** RG granted: the pack's own bonus included, before the VIP +10 %. */
   rg: z.number().int().min(1).max(1_000_000),
+  /**
+   * BF12 · the pack's own bonus RG (Currency System › RG Packs › Bonus RG,
+   * receipt `{bonus_rg}`; GDD 2026-11-25): pack RG − price × 101 (the Handful
+   * rate), stored here, never computed at runtime. Part of `rg`, not an
+   * extra credit. A config saved before BF12 has none: the pack id's
+   * default applies (`packBonusRg`).
+   */
+  bonus_rg: z.number().int().min(0).max(1_000_000).optional(),
   /** Bonus vs base shown on the card (0 = 'Base'). */
   bonus_pct: z.number().int().min(0).max(100),
   /** Card flag (Store Design #4: 'Popular' on $9.99, 'Best value' on $99.99). */
@@ -56,6 +64,13 @@ export const iapSchema = z
           message: `duplicate product id ${p.product_id}`,
         });
       }
+      if (p.bonus_rg !== undefined && p.bonus_rg >= p.rg) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['packs', i, 'bonus_rg'],
+          message: `bonus_rg ${p.bonus_rg} must be below the pack's rg ${p.rg}`,
+        });
+      }
       ids.add(p.id);
       products.add(p.product_id);
     });
@@ -69,6 +84,7 @@ const pack = (
   name: string,
   usd: number,
   rg: number,
+  bonus_rg: number,
   bonus_pct: number,
   flag: IapPackConfig['flag'],
 ): IapPackConfig => ({
@@ -79,6 +95,7 @@ const pack = (
   product_id: `rg_${String(Math.round(usd * 100)).padStart(3, '0')}`,
   usd,
   rg,
+  bonus_rg,
   bonus_pct,
   flag,
   enabled: true,
@@ -87,15 +104,25 @@ const pack = (
 /** Currency System › RG Packs (signed off). */
 export const IAP_DEFAULTS: IapConfig = {
   packs: [
-    pack('handful', 'Handful', 0.99, 100, 0, null),
-    pack('pouch', 'Pouch', 4.99, 550, 9, null),
-    pack('sack', 'Sack', 9.99, 1200, 19, 'popular'),
-    pack('chest', 'Chest', 19.99, 2600, 29, null),
-    pack('hoard', 'Hoard', 49.99, 7000, 39, null),
-    pack('treasury', 'Treasury', 99.99, 15000, 49, 'best_value'),
+    // id, name, USD, RG, Bonus RG (BF12, GDD 2026-11-25), bonus %, flag
+    pack('handful', 'Handful', 0.99, 100, 0, 0, null),
+    pack('pouch', 'Pouch', 4.99, 550, 46, 9, null),
+    pack('sack', 'Sack', 9.99, 1200, 191, 19, 'popular'),
+    pack('chest', 'Chest', 19.99, 2600, 581, 29, null),
+    pack('hoard', 'Hoard', 49.99, 7000, 1951, 39, null),
+    pack('treasury', 'Treasury', 99.99, 15000, 4901, 49, 'best_value'),
   ],
   vip_bonus_pct: 10,
 };
+
+/**
+ * Receipt `{bonus_rg}`: the pack's stored Bonus RG; a pack saved before BF12
+ * (no `bonus_rg`) takes its id's default, an unknown id 0.
+ */
+export function packBonusRg(p: Pick<IapPackConfig, 'id' | 'bonus_rg'>): number {
+  if (p.bonus_rg !== undefined) return p.bonus_rg;
+  return IAP_DEFAULTS.packs.find((d) => d.id === p.id)?.bonus_rg ?? 0;
+}
 
 /** Any pack or VIP bonus change is a price change: LEAD approval. */
 export function iapPriceChange(

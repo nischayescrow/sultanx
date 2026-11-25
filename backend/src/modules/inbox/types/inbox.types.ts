@@ -6,7 +6,7 @@ export enum InboxMessageType {
   SUBSCRIPTION_RENEWAL = 'subscription_renewal',
   /** Subscription lapse (NT-005). */
   SUBSCRIPTION_LAPSE = 'subscription_lapse',
-  /** Store refunds. */
+  /** Store refund of an RG pack (NT-039). */
   REFUND = 'refund',
   /** Auction won (NT-018). */
   AUCTION_RESULT = 'auction_result',
@@ -77,8 +77,8 @@ export interface InboxTypeDef {
  * Per-type rules. Retention follows R19 and the UI 2 Inbox detail pane
  * ("Kept for the life of your account" on receipts, renewals, refunds,
  * auction results/refunds, member cars and Treasury; "Kept for 90 days" on
- * the rest). `nt` links the row to its catalog type (B6: REFUND → NT-018,
- * SEASON_RESULTS → NT-034).
+ * the rest). `nt` links the row to its catalog type (SEASON_RESULTS →
+ * NT-034; REFUND → NT-039 since BF12, NT-018 on rows written before).
  */
 export const INBOX_TYPES: Readonly<Record<InboxMessageType, InboxTypeDef>> = {
   [InboxMessageType.RECEIPT]: {
@@ -99,11 +99,15 @@ export const INBOX_TYPES: Readonly<Record<InboxMessageType, InboxTypeDef>> = {
     nt: 'NT-005',
     deeplink: 'sultanx://house/subscriptions',
   },
+  // BF12 · NT-039 "Purchase refunded" (Notifications Catalog / Triggers /
+  // Copy, GDD 2026-11-25): System, Inbox only, transactional, kept for the
+  // life of the account (it moves RG, R19); CTA "View balance" → the
+  // Catalog's deep link `store/rg`.
   [InboxMessageType.REFUND]: {
     retention: InboxRetention.LIFE,
     category: InboxCategory.SYSTEM,
-    nt: 'NT-018',
-    deeplink: 'sultanx://inbox',
+    nt: 'NT-039',
+    deeplink: 'sultanx://store/rg',
   },
   [InboxMessageType.AUCTION_RESULT]: {
     retention: InboxRetention.LIFE,

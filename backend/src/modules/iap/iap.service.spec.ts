@@ -198,6 +198,52 @@ describe('M18 IapService', () => {
     data.packs.forEach((p) => expect(p.vipBonusRg).toBe(0));
   });
 
+  it('BF12 receipt: a VIP Captain gets the VIP +10 % as vip_bonus_rg; rg_amount is the total; bonus_rg is the pack bonus', async () => {
+    const { svc, wallet, bal, inbox } = setup();
+    jest
+      .spyOn(svc as unknown as { isVip: () => Promise<boolean> }, 'isVip')
+      .mockResolvedValue(true);
+    await svc.verifyGoogle(USER, buy());
+    // the credit is the pack RG + the VIP bonus (unchanged by BF12); RC never
+    expect(wallet.grant).toHaveBeenCalledWith(
+      expect.objectContaining({ asset: LedgerAsset.RG, amount: 1320 }),
+      { id: 'session' },
+    );
+    expect(bal).toEqual({ rc: 340, rg: 1320 });
+    expect(inbox.write).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: InboxMessageType.RECEIPT,
+        vars: expect.objectContaining({
+          rg_amount: '1,320',
+          bonus_rg: '191',
+          vip_bonus_rg: '120',
+          balance_rg: '1,320',
+        }) as unknown,
+      }),
+    );
+  });
+
+  it('BF12 receipt: an iap config saved before bonus_rg uses the pack id default', async () => {
+    const { svc, inbox } = setup();
+    const old = {
+      ...IAP_DEFAULTS,
+      packs: IAP_DEFAULTS.packs.map(({ bonus_rg: _b, ...p }) => p),
+    };
+    (
+      svc as unknown as { config: { get: jest.Mock } }
+    ).config.get.mockResolvedValue(old);
+    await svc.verifyGoogle(USER, buy());
+    expect(inbox.write).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: InboxMessageType.RECEIPT,
+        vars: expect.objectContaining({
+          bonus_rg: '191',
+          vip_bonus_rg: '0',
+        }) as unknown,
+      }),
+    );
+  });
+
   it('linked Captain gets the billing account hash', async () => {
     const { svc } = setup();
     const { data } = await svc.packs(USER);
@@ -226,7 +272,8 @@ describe('M18 IapService', () => {
     expect(wallet.afterGrantCommit).toHaveBeenCalledWith(USER, [
       LedgerAsset.RG,
     ]);
-    // M18b: Ashish 2026-11-23 #3 receipt variables.
+    // Currency System #7 (GDD 2026-11-25): the pack's own Bonus RG, the VIP
+    // +10 % (0: not VIP), the total received.
     expect(inbox.write).toHaveBeenCalledWith(
       expect.objectContaining({
         type: InboxMessageType.RECEIPT,
@@ -234,7 +281,8 @@ describe('M18 IapService', () => {
         vars: {
           pack_name: { en: 'Sack', ar: null },
           rg_amount: '1,200',
-          bonus_rg: '0',
+          bonus_rg: '191',
+          vip_bonus_rg: '0',
           price: '$9.99',
           store: 'Google Play',
           order_id: 'FAKE.order0001',
