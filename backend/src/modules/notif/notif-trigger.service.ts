@@ -128,7 +128,8 @@ export class NotifTriggerService {
 
   /**
    * NT-015 'Keep your build' (G07): a paid rental ends soon (7-day T-24h,
-   * 1/3-day T-6h). Inbox (90 days) + push; once per rental (`rental:<id>`).
+   * 1/3-day T-6h). Inbox (90 days) + push; once per rental (`rental:<id>`),
+   * plus the T-6h second notice of EX-037 arm "both" (`rental:<id>:late`).
    */
   async rentalExpiring(e: {
     userId: string;
@@ -136,12 +137,14 @@ export class NotifTriggerService {
     carCode: string;
     carName: string;
     hoursLeft: number;
+    late?: boolean;
   }): Promise<void> {
+    const ref = `rental:${e.rentalId}${e.late ? ':late' : ''}`;
     await this.safe('NT-015', async () => {
       await this.writeInbox({
         userId: e.userId,
         type: InboxMessageType.RENTAL_EXPIRING,
-        sourceRef: `rental:${e.rentalId}`,
+        sourceRef: ref,
         vars: { car_name: e.carName, hours_left: e.hoursLeft },
         deeplink: `sultanx://garage/rental/${e.carCode}`,
       });
@@ -149,7 +152,7 @@ export class NotifTriggerService {
         userId: e.userId,
         nt: 'NT-015',
         variant: 'A',
-        triggerRef: `rental:${e.rentalId}`,
+        triggerRef: ref,
         vars: { car_name: e.carName, hours_left: e.hoursLeft, car: e.carCode },
       });
     });

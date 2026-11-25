@@ -6,7 +6,10 @@ import {
   OnModuleInit,
 } from '@nestjs/common';
 import { ServerAnalyticsService } from '../server-analytics.service';
-import { AnalyticsIdentityService } from '../analytics-identity.service';
+import {
+  AnalyticsIdentityService,
+  type AnalyticsIdentity,
+} from '../analytics-identity.service';
 import type { ServerAnalyticsEvent } from '../types/analytics-event.types';
 import type { AnalyticsSinkConfig } from './ga4-config';
 import { toGa4Event, type Ga4MapIssue } from './ga4-mappers';
@@ -70,7 +73,12 @@ export interface Ga4Stats {
   expired: number;
   /** Params the mapper changed or dropped (see Ga4MapIssue). */
   mapIssues: number;
+  /** Not sent: the account was deleted (Nischay Q4). */
+  droppedPurged: number;
 }
+
+/** Deleted accounts remembered so late events are not queued (bounded). */
+const PURGED_MAX = 10_000;
 
 /**
  * M25 server → GA4 transport (Measurement Protocol, app streams). It
@@ -90,6 +98,7 @@ export class Ga4Transport implements OnModuleInit, OnModuleDestroy {
   private lastSummaryAt = Date.now();
   private lastSummary = '';
   private readonly warnedIssues = new Set<string>();
+  private readonly purged = new Set<string>();
   private readonly counters: Omit<Ga4Stats, 'queued'> = {
     sent: 0,
     noInstanceId: 0,
@@ -99,6 +108,7 @@ export class Ga4Transport implements OnModuleInit, OnModuleDestroy {
     droppedQueueFull: 0,
     expired: 0,
     mapIssues: 0,
+    droppedPurged: 0,
   };
 
   constructor(
@@ -147,6 +157,10 @@ export class Ga4Transport implements OnModuleInit, OnModuleDestroy {
   /** Called by ServerAnalyticsService.emit (sync, never throws). */
   enqueue(record: Record_): void {
     if (!this.enabled) return;
+    if (this.purged.has(record.userId)) {
+      this.counters.droppedPurged++;
+      return;
+    }
     this.queue.push({ record, attempts: 0, notBefore: 0 });
     if (this.queue.length > GA4_QUEUE_MAX) {
       const over = this.queue.length - GA4_QUEUE_MAX;
@@ -156,6 +170,24 @@ export class Ga4Transport implements OnModuleInit, OnModuleDestroy {
     if (this.queue.length >= GA4_BATCH) {
       setImmediate(() => void this.flush());
     }
+  }
+
+  /**
+   * Account purge (Nischay Q4): drops this Captain's queued events and any
+   * that arrive later in this process. A restart forgets the set; queued
+   * events are lost on restart anyway (accepted, Q4).
+   */
+  dropUser(userId: string): number {
+    if (this.purged.size >= PURGED_MAX) {
+      const oldest = this.purged.values().next().value;
+      if (oldest !== undefined) this.purged.delete(oldest);
+    }
+    this.purged.add(userId);
+    const before = this.queue.length;
+    this.queue = this.queue.filter((q) => q.record.userId !== userId);
+    const n = before - this.queue.length;
+    this.counters.droppedPurged += n;
+    return n;
   }
 
   /** Sends what is queued now (one run at a time). */
@@ -203,6 +235,10 @@ export class Ga4Transport implements OnModuleInit, OnModuleDestroy {
     this.counters.expired += list.length - fresh.length;
     if (fresh.length === 0) return;
 
+    if (this.purged.has(userId)) {
+      this.counters.droppedPurged += fresh.length;
+      return;
+    }
     const who = await this.identity.lookup(userId);
     if (!who) {
       this.counters.noInstanceId += fresh.length;
@@ -219,7 +255,7 @@ export class Ga4Transport implements OnModuleInit, OnModuleDestroy {
 
     for (let i = 0; i < fresh.length; i += GA4_BATCH) {
       const chunk = fresh.slice(i, i + GA4_BATCH);
-      const body = this.body(userId, who.appInstanceId, who.uaSource, chunk);
+      const body = this.body(userId, who, chunk);
       if (!body) continue;
       let status: number;
       try {
@@ -244,8 +280,10 @@ export class Ga4Transport implements OnModuleInit, OnModuleDestroy {
   /** The Measurement Protocol body for one Captain (null if nothing maps). */
   body(
     userId: string,
-    appInstanceId: string,
-    uaSource: string | null,
+    who: Pick<
+      AnalyticsIdentity,
+      'appInstanceId' | 'uaSource' | 'abGroup' | 'isTestAccount'
+    >,
     chunk: Queued[],
   ): string | null {
     const issues: Ga4MapIssue[] = [];
@@ -265,12 +303,10 @@ export class Ga4Transport implements OnModuleInit, OnModuleDestroy {
     this.noteIssues(issues);
     if (events.length === 0) return null;
     return JSON.stringify({
-      app_instance_id: appInstanceId,
+      app_instance_id: who.appInstanceId,
       // Internal account id only (Analytics Rules #23: no credentials, no PII).
       user_id: userId,
-      ...(uaSource
-        ? { user_properties: { ua_source: { value: uaSource } } }
-        : {}),
+      user_properties: userProperties(who),
       events,
     });
   }
@@ -320,4 +356,19 @@ export class Ga4Transport implements OnModuleInit, OnModuleDestroy {
 function safeError(err: unknown): string {
   const e = err as { name?: string; code?: string; cause?: { code?: string } };
   return e?.cause?.code ?? e?.code ?? e?.name ?? 'error';
+}
+
+/**
+ * GA4 user properties sent with every batch: `ua_source` (set once),
+ * `ab_group` (EV-039 exposures) and `is_test_account` (Analytics #34: every
+ * report filters test accounts out).
+ */
+export function userProperties(
+  who: Pick<AnalyticsIdentity, 'uaSource' | 'abGroup' | 'isTestAccount'>,
+): Record<string, { value: string }> {
+  return {
+    ...(who.uaSource ? { ua_source: { value: who.uaSource } } : {}),
+    ...(who.abGroup ? { ab_group: { value: who.abGroup } } : {}),
+    is_test_account: { value: who.isTestAccount ? 'true' : 'false' },
+  };
 }

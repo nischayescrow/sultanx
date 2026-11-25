@@ -572,6 +572,12 @@ describe('Unified ledger (WalletService.grant)', () => {
   });
 });
 
+/** rc_daily_alert events only (RC grants also send currency_earn, Q11). */
+const alerts = (a: { emit: jest.Mock }) =>
+  a.emit.mock.calls.filter(
+    (c: [{ name: string }]) => c[0].name === 'rc_daily_alert',
+  );
+
 describe('Daily RC total and alert (B5)', () => {
   const prevTx = process.env.MONGO_TRANSACTIONS;
   afterEach(() => {
@@ -607,10 +613,10 @@ describe('Daily RC total and alert (B5)', () => {
     const { service, analytics } = world();
     await service.grant(grant({ amount: 300 }));
     await service.grant(grant({ amount: 60 }));
-    expect(analytics.emit).not.toHaveBeenCalled();
+    expect(alerts(analytics)).toHaveLength(0);
 
     await service.grant(grant({ amount: 1, source: WalletSource.MISSION }));
-    expect(analytics.emit).toHaveBeenCalledTimes(1);
+    expect(alerts(analytics)).toHaveLength(1);
     expect(analytics.emit).toHaveBeenCalledWith({
       name: 'rc_daily_alert',
       userId: USER,
@@ -627,22 +633,22 @@ describe('Daily RC total and alert (B5)', () => {
     const { service, analytics, now, state } = world();
     await service.grant(grant({ amount: 400 }));
     await service.grant(grant({ amount: 50 }));
-    expect(analytics.emit).toHaveBeenCalledTimes(1);
+    expect(alerts(analytics)).toHaveLength(1);
 
     // 21:00 UTC = 00:00 Riyadh on the 20th.
     now.value = new Date('2026-10-19T21:00:00Z');
     await service.grant(grant({ amount: 100 }));
     expect(rcToday(state, '2026-10-20')).toBe(100);
-    expect(analytics.emit).toHaveBeenCalledTimes(1);
+    expect(alerts(analytics)).toHaveLength(1);
     await service.grant(grant({ amount: 300 }));
-    expect(analytics.emit).toHaveBeenCalledTimes(2);
+    expect(alerts(analytics)).toHaveLength(2);
   });
 
   it('reads the threshold from economy.rc_daily_alert', async () => {
     const { service, analytics, economy } = world();
     economy.rc_daily_alert = 100;
     await service.grant(grant({ amount: 101 }));
-    expect(analytics.emit).toHaveBeenCalledTimes(1);
+    expect(alerts(analytics)).toHaveLength(1);
   });
 
   it('rolls the daily total back with a failed transaction', async () => {
@@ -652,5 +658,73 @@ describe('Daily RC total and alert (B5)', () => {
     ledgerRepo.failNextCreate = true;
     await expect(service.grant(grant({ amount: 30 }))).rejects.toThrow();
     expect(rcToday(state)).toBe(30);
+  });
+});
+
+describe('EV-004 currency_earn for RC (Maulik §53 Q11)', () => {
+  const prevTx = process.env.MONGO_TRANSACTIONS;
+  afterEach(() => {
+    process.env.MONGO_TRANSACTIONS = prevTx;
+  });
+  const earns = (a: { emit: jest.Mock }) =>
+    a.emit.mock.calls
+      .map((c: [{ name: string; params: Record<string, unknown> }]) => c[0])
+      .filter((e: { name: string }) => e.name === 'currency_earn');
+
+  it.each([
+    [WalletSource.MATCH, 'race_income'],
+    [WalletSource.MISSION, 'contracts'],
+    [WalletSource.DAILY_BONUS, 'daily_bonus'],
+    [WalletSource.CLUB_CHALLENGE, 'challenge_prizes'],
+    [WalletSource.MILESTONE, 'milestone_rewards'],
+    [WalletSource.CUP, 'tournament_prizes'],
+    [WalletSource.LIVE_EVENT, 'other'],
+  ])(
+    'one event per new RC grant: %s → %s, balance from the same write',
+    async (source, gdd) => {
+      const { service, analytics, state } = world();
+      const res = await service.grant(
+        grant({ amount: 40, source, referenceId: 'ref1' }),
+      );
+      expect(res.granted).toBeGreaterThan(0);
+      const out = earns(analytics);
+      expect(out).toHaveLength(1);
+      expect(out[0]).toEqual({
+        name: 'currency_earn',
+        userId: USER,
+        params: {
+          currency: 'rc',
+          source: gdd,
+          amount: res.granted,
+          balance_after: state.balances.get(USER)!.RC,
+          mode: '',
+          ref_id: 'ref1',
+        },
+      });
+    },
+  );
+
+  it('no event on an idempotent replay, a zero grant or a non-RC asset', async () => {
+    const { service, analytics } = world();
+    await service.grant(grant({ amount: 50, idempotencyKey: 'k:1' }));
+    await service.grant(grant({ amount: 50, idempotencyKey: 'k:1' }));
+    await service.grant(grant({ amount: 0 }));
+    await service.grant(
+      grant({
+        asset: LedgerAsset.LXP,
+        amount: 100,
+        source: WalletSource.MATCH,
+      }),
+    );
+    expect(earns(analytics)).toHaveLength(1);
+  });
+
+  it('inside a transaction too: one event after the commit', async () => {
+    process.env.MONGO_TRANSACTIONS = 'true';
+    const { service, analytics, ledgerRepo } = world();
+    await service.grant(grant({ amount: 30 }));
+    ledgerRepo.failNextCreate = true;
+    await expect(service.grant(grant({ amount: 30 }))).rejects.toThrow();
+    expect(earns(analytics)).toHaveLength(1);
   });
 });

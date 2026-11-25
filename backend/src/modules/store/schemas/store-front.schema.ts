@@ -255,6 +255,8 @@ export class StoreRental {
     'expired' | 'replaced' | null;
   /** NT-015 'Keep your build' sent. */
   @Prop({ type: Date, default: null }) notifiedAt?: Date | null;
+  /** EX-037 arm "both": the second (T-6h) NT-015 of a 7-day rental sent. */
+  @Prop({ type: Date, default: null }) notifiedLateAt?: Date | null;
   /** INV-02 rental-ended notice seen by the Captain. */
   @Prop({ type: Date, default: null }) seenAt?: Date | null;
 }

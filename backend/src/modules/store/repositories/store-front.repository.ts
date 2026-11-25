@@ -606,6 +606,35 @@ export class StoreFrontRepository {
     return res.modifiedCount > 0;
   }
 
+  /**
+   * EX-037 arm "both": running paid 7-day+ rentals already told once, ending
+   * within `withinMs`, without the second (T-6h) notice yet.
+   */
+  async rentalsLateNoticeDue(
+    now: Date,
+    withinMs: number,
+  ): Promise<StoreRentalRow[]> {
+    return this.rentals
+      .find({
+        kind: 'paid',
+        status: StoreRentalStatus.ACTIVE,
+        days: { $gte: 7 },
+        notifiedAt: { $ne: null },
+        notifiedLateAt: null,
+        endsAt: { $gt: now, $lte: new Date(now.getTime() + withinMs) },
+      })
+      .limit(500)
+      .lean<StoreRentalRow[]>();
+  }
+
+  async markRentalNotifiedLate(id: Types.ObjectId, at: Date): Promise<boolean> {
+    const res = await this.rentals.updateOne(
+      { _id: id, notifiedLateAt: null },
+      { $set: { notifiedLateAt: at } },
+    );
+    return res.modifiedCount > 0;
+  }
+
   /** INV-02 rental-ended notice: read once. */
   async markRentalSeen(id: string, userId: string, at: Date): Promise<boolean> {
     if (!Types.ObjectId.isValid(id)) return false;

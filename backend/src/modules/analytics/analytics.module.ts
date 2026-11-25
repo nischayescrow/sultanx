@@ -1,10 +1,13 @@
 import { Module, OnModuleInit } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { ClockModule } from '@/modules/clock/clock.module';
+import { RemoteConfigModule } from '@/modules/config/config.module';
 import { AccountPurgeModule } from '@/modules/account-purge/account-purge.module';
 import { AccountPurgeRegistry } from '@/modules/account-purge/account-purge.registry';
+import { User, UserSchema } from '@/modules/user/schemas/user.schema';
 import { ServerAnalyticsService } from './server-analytics.service';
 import { AnalyticsIdentityService } from './analytics-identity.service';
+import { AnalyticsExposureService } from './analytics-exposure.service';
 import { AnalyticsController } from './analytics.controller';
 import { AnalyticsUserRepository } from './repositories/analytics-user.repository';
 import {
@@ -27,15 +30,20 @@ import {
 @Module({
   imports: [
     ClockModule,
+    // `analytics_attribution` (utm_source → ua_source).
+    RemoteConfigModule,
     AccountPurgeModule,
     MongooseModule.forFeature([
       { name: AnalyticsUser.name, schema: AnalyticsUserSchema },
+      // Read only: the test flag (Analytics #34).
+      { name: User.name, schema: UserSchema },
     ]),
   ],
   controllers: [AnalyticsController],
   providers: [
     ServerAnalyticsService,
     AnalyticsIdentityService,
+    AnalyticsExposureService,
     AnalyticsUserRepository,
     Ga4Transport,
     {
@@ -44,18 +52,28 @@ import {
     },
     { provide: GA4_HTTP, useValue: fetchGa4Http },
   ],
-  exports: [ServerAnalyticsService, AnalyticsIdentityService],
+  exports: [
+    ServerAnalyticsService,
+    AnalyticsIdentityService,
+    AnalyticsExposureService,
+  ],
 })
 export class AnalyticsModule implements OnModuleInit {
   constructor(
     private readonly purge: AccountPurgeRegistry,
     private readonly identity: AnalyticsIdentityService,
+    private readonly ga4: Ga4Transport,
   ) {}
 
-  /** Account deletion: the GA4 instance IDs and install attribution. */
+  /**
+   * Account deletion: the GA4 instance IDs, install attribution and
+   * experiment exposures (one row), and the Captain's queued GA4 events
+   * (Nischay Q4).
+   */
   onModuleInit(): void {
-    this.purge.register('analytics', ({ userId }) =>
-      this.identity.deleteByUserId(userId),
-    );
+    this.purge.register('analytics', ({ userId }) => {
+      this.ga4.dropUser(userId);
+      return this.identity.deleteByUserId(userId);
+    });
   }
 }

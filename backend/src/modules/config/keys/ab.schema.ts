@@ -84,10 +84,39 @@ export const AB_TARGET_KEYS = {
    * default for everyone else.
    */
   store: {
-    schema: z.strictObject({ souk_catalog_enabled: z.boolean() }),
-    defaults: { souk_catalog_enabled: true },
+    schema: z.strictObject({
+      souk_catalog_enabled: z.boolean(),
+      /** EX-037: NT-015 timing for 7-day rentals (A T-24h live rule). */
+      rental_notice_7d: z.enum(['t24h', 't6h', 'both']),
+    }),
+    defaults: {
+      souk_catalog_enabled: true,
+      rental_notice_7d: 't24h' as 't24h' | 't6h' | 'both',
+    },
+  },
+  /**
+   * EX-036 "2/day cap vs 1/day" (LY-05): only the daily marketing cap, and
+   * only tighter than the guardrail (the panel never loosens a cap).
+   */
+  notif_guardrails: {
+    schema: z.strictObject({ daily_cap: z.number().int().min(1).max(2) }),
+    defaults: { daily_cap: 2 },
   },
 } as const;
+
+/**
+ * Notifications EX-02…09 = AB Testing EX-031…038 (LY-05, AB #19). Server
+ * hooks: EX-036 (cap) and EX-037 (NT-015 timing). EX-033 (NT-004 existence,
+ * M19 holdout) and EX-038 (Ramadan windows) are listed only: never run.
+ */
+export const AB_NOTIF_CAP_EXP = 'EX-036';
+export const AB_NOTIF_CAP_PARAM = 'notif_guardrails.daily_cap';
+export const AB_RENTAL_NOTICE_EXP = 'EX-037';
+export const AB_RENTAL_NOTICE_PARAM = 'store.rental_notice_7d';
+export const AB_LISTED_ONLY: ReadonlySet<string> = new Set([
+  'EX-033',
+  'EX-038',
+]);
 
 /** EX-026: the per-player Souk Catalog switch (Store Design #24). */
 export const AB_SOUK_CATALOG_PARAM = 'store.souk_catalog_enabled';
@@ -189,6 +218,16 @@ const experimentSchema = z
     variants: z.array(variantSchema).min(2).max(8),
   })
   .superRefine((exp, ctx) => {
+    if (
+      AB_LISTED_ONLY.has(exp.exp_id) &&
+      (AB_LIVE_STATES.has(exp.state) || exp.state === 'rolled_out')
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['state'],
+        message: `${exp.exp_id} is listed only and never runs (AB Testing #19)`,
+      });
+    }
     if (exp.traffic_bp > AB_LAYER_MAX_TRAFFIC[exp.layer]) {
       ctx.addIssue({
         code: 'custom',

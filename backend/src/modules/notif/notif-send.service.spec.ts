@@ -24,6 +24,9 @@ function setup(opts: {
   tokens?: string[];
   results?: FcmResult[];
   claim?: Types.ObjectId | null;
+  history?: { nt: string; at: Date; capExempt: boolean; priorityBand: number }[];
+  /** EX-036 arm for USER (null = not in the test). */
+  capArm?: { variant: string; params: Record<string, unknown> } | null;
 } = {}) {
   const sent: FcmMessage[][] = [];
   const fcm: FcmTransport = {
@@ -53,7 +56,9 @@ function setup(opts: {
     ),
   };
   const sendLog = {
-    recentByUsers: jest.fn().mockResolvedValue(new Map()),
+    recentByUsers: jest
+      .fn()
+      .mockResolvedValue(new Map(opts.history ? [[USER, opts.history]] : [])),
     claim: jest.fn().mockResolvedValue(sendId),
     insertMany: jest.fn().mockResolvedValue(undefined),
     finish: jest.fn().mockResolvedValue(undefined),
@@ -79,6 +84,16 @@ function setup(opts: {
   };
   const gameSettings = { getUserLang: jest.fn().mockResolvedValue(Language.ENGLISH) };
   const socket = { emitToUser: jest.fn() };
+  const ab = {
+    experimentFor: jest.fn((_u: string, expId: string) =>
+      Promise.resolve(
+        expId === 'EX-036' && opts.capArm
+          ? { ...opts.capArm, paused: false }
+          : null,
+      ),
+    ),
+  };
+  const exposures = { exposeOnce: jest.fn().mockResolvedValue(true) };
   const service = new NotifSendService(
     fcm,
     tokens as never,
@@ -89,8 +104,10 @@ function setup(opts: {
     clock as never,
     gameSettings as never,
     socket as never,
+    ab as never,
+    exposures as never,
   );
-  return { service, fcm, sent, tokens, sendLog, queue, socket };
+  return { service, fcm, sent, tokens, sendLog, queue, socket, ab, exposures };
 }
 
 const outbid = (over: Partial<SendRequest> = {}): SendRequest => ({
@@ -269,5 +286,51 @@ describe('NotifSendService (the only path to FCM)', () => {
     expect(sendLog.claim).toHaveBeenCalledWith(
       expect.objectContaining({ isTest: true, claimKey: undefined }),
     );
+  });
+
+  describe('EX-036 daily cap test (Notifications EX-07, LY-05)', () => {
+    // One capped-class push earlier today, outside the 4 h priority slot.
+    const history = [
+      { nt: 'NT-010', at: new Date(NOON.getTime() - 5 * 3_600_000), capExempt: false, priorityBand: 3 },
+    ];
+
+    it('arm B (cap 1) holds the second push of the day; exposure logged once per decision point', async () => {
+      const { service, exposures } = setup({
+        history,
+        capArm: { variant: 'B', params: { 'notif_guardrails.daily_cap': 1 } },
+      });
+      const [r] = await service.sendMany([outbid()]);
+      expect(r.outcome).toBe(SendOutcome.SUPPRESSED);
+      expect(r.reason).toBe(SuppressReason.CAP);
+      expect(exposures.exposeOnce).toHaveBeenCalledWith(USER, 'EX-036', 'B');
+    });
+
+    it('arm A (control) keeps the live cap 2 and is exposed too', async () => {
+      const { service, exposures } = setup({
+        history,
+        capArm: { variant: 'A', params: {} },
+      });
+      const [r] = await service.sendMany([outbid()]);
+      expect(r.outcome).toBe(SendOutcome.SENT);
+      expect(exposures.exposeOnce).toHaveBeenCalledWith(USER, 'EX-036', 'A');
+    });
+
+    it('not in the test (or registry unreadable): live cap, no exposure', async () => {
+      const { service, exposures } = setup({ history, capArm: null });
+      const [r] = await service.sendMany([outbid()]);
+      expect(r.outcome).toBe(SendOutcome.SENT);
+      expect(exposures.exposeOnce).not.toHaveBeenCalled();
+    });
+
+    it('a cap-exempt push is not part of the test', async () => {
+      const { service, exposures, ab } = setup({
+        capArm: { variant: 'B', params: { 'notif_guardrails.daily_cap': 1 } },
+      });
+      await service.sendMany([
+        { userId: USER, nt: 'NT-005', variant: 'A', triggerRef: 'r1', vars: { sku_name: 'Falcon Vault', term: '30 days', receipt_no: 'R1' } },
+      ]);
+      expect(ab.experimentFor).not.toHaveBeenCalled();
+      expect(exposures.exposeOnce).not.toHaveBeenCalled();
+    });
   });
 });

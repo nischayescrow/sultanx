@@ -181,6 +181,26 @@ export class AbService implements OnModuleInit {
     return undefined;
   }
 
+  /**
+   * This user's live, unpaused assignment in one user-unit experiment, or
+   * null: not in the test, paused (control), global holdout, or the registry
+   * could not be read. Null means control and no exposure (A/B Architecture:
+   * config-fetch failure → no exposure).
+   */
+  async experimentFor(
+    userId: string,
+    expId: string,
+  ): Promise<AbAssignment | null> {
+    let assigned: AbUserAssignments;
+    try {
+      assigned = await this.assignmentsFor(userId);
+    } catch {
+      return null;
+    }
+    const a = assigned.experiments[expId];
+    return a && !a.paused ? a : null;
+  }
+
   /** Variant of a room-unit experiment (e.g. Car Grab cadence, A/B R14). */
   async assignmentForUnit(
     expId: string,

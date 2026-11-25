@@ -3,11 +3,18 @@ import {
   Injectable,
   Logger,
   OnModuleInit,
+  Optional,
   forwardRef,
 } from '@nestjs/common';
 import { Types } from 'mongoose';
 import { ClockService } from '@/modules/clock/clock.service';
 import { RemoteConfigService } from '@/modules/config/config.service';
+import { AbService } from '@/modules/config/ab.service';
+import {
+  AB_NOTIF_CAP_EXP,
+  AB_NOTIF_CAP_PARAM,
+} from '@/modules/config/keys/ab.schema';
+import { AnalyticsExposureService } from '@/modules/analytics/analytics-exposure.service';
 import { inRamadan } from '@/modules/config/keys/calendar-windows.schema';
 import type { NotifConfig } from '@/modules/config/keys/notif.schema';
 import type { NotifGuardrails } from '@/modules/config/keys/notif-guardrails.schema';
@@ -133,7 +140,23 @@ export class NotifSendService implements OnModuleInit {
     private readonly gameSettings: GameSettingService,
     @Inject(forwardRef(() => SocketService))
     private readonly socket: SocketService,
+    @Optional() private readonly ab?: AbService,
+    @Optional() private readonly exposures?: AnalyticsExposureService,
   ) {}
+
+  /**
+   * EX-036 (Notifications EX-07, LY-05): this Captain's arm of the daily cap
+   * test, or null (not in it, paused, holdout, registry unreadable → live
+   * cap, no exposure). `cap` is null on the control arm.
+   */
+  private async capTest(
+    userId: string,
+  ): Promise<{ variant: string; cap: number | null } | null> {
+    const a = await this.ab?.experimentFor(userId, AB_NOTIF_CAP_EXP);
+    if (!a) return null;
+    const cap = a.params[AB_NOTIF_CAP_PARAM];
+    return { variant: a.variant, cap: typeof cap === 'number' ? cap : null };
+  }
 
   onModuleInit(): void {
     this.queue.setHandler((name, data) => this.runJob(name, data));
@@ -190,6 +213,19 @@ export class NotifSendService implements OnModuleInit {
       const key = String(t.userId);
       tokensOf.set(key, [...(tokensOf.get(key) ?? []), t.token]);
     }
+
+    const capTests = new Map<
+      string,
+      Promise<{ variant: string; cap: number | null } | null>
+    >();
+    const capTestOf = (userId: string) => {
+      let p = capTests.get(userId);
+      if (!p) {
+        p = this.capTest(userId);
+        capTests.set(userId, p);
+      }
+      return p;
+    };
 
     const results: SendResult[] = [];
     const logs: SendLog[] = [];
@@ -275,6 +311,16 @@ export class NotifSendService implements OnModuleInit {
           suppress(SuppressReason.FATIGUE);
           continue;
         }
+        // EX-036: the test arm may tighten the daily cap (never loosen it);
+        // exposure = the first capped-class push decided under the test.
+        const capTest = capExempt ? null : await capTestOf(req.userId);
+        if (capTest) {
+          void this.exposures?.exposeOnce(
+            req.userId,
+            AB_NOTIF_CAP_EXP,
+            capTest.variant,
+          );
+        }
         const decision = decide({
           now: batch.now,
           zone,
@@ -283,7 +329,13 @@ export class NotifSendService implements OnModuleInit {
           capExempt,
           priorityBand: band,
           category: item.category,
-          guardrails: batch.guardrails,
+          guardrails:
+            capTest?.cap != null
+              ? {
+                  ...batch.guardrails,
+                  daily_cap: Math.min(batch.guardrails.daily_cap, capTest.cap),
+                }
+              : batch.guardrails,
           history: history.get(req.userId) ?? [],
           fatigued,
           overlapWeek: batch.overlapWeek,

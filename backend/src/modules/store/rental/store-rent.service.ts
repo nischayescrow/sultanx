@@ -7,11 +7,18 @@ import {
   Logger,
   NotFoundException,
   forwardRef,
+  Optional,
 } from '@nestjs/common';
 import { Types } from 'mongoose';
 import { AssetType } from '../../assetData/schemas/assetData.schema';
 import { CATALOG_BY_CODE, type CatalogItem } from '../../catalog/catalog.data';
 import { ServerAnalyticsService } from '../../analytics/server-analytics.service';
+import { AnalyticsExposureService } from '../../analytics/analytics-exposure.service';
+import { AbService } from '../../config/ab.service';
+import {
+  AB_RENTAL_NOTICE_EXP,
+  AB_RENTAL_NOTICE_PARAM,
+} from '../../config/keys/ab.schema';
 import { ClockService } from '../../clock/clock.service';
 import { NotifTriggerService } from '../../notif/notif-trigger.service';
 import { WalletService } from '../../wallet/wallet.service';
@@ -79,7 +86,26 @@ export class StoreRentService {
     private readonly analytics: ServerAnalyticsService,
     @Inject(forwardRef(() => NotifTriggerService))
     private readonly notif: NotifTriggerService,
+    @Optional() private readonly ab?: AbService,
+    @Optional() private readonly exposures?: AnalyticsExposureService,
   ) {}
+
+  /**
+   * EX-037 (Notifications EX-08, LY-05): NT-015 timing for 7-day rentals.
+   * A = T-24h (live rule), B = T-6h, C = both. Null when the Captain is not
+   * in the test (or it is paused / unreadable): the live rule applies.
+   */
+  private async rentalNoticeTest(
+    userId: string,
+  ): Promise<{ variant: string; mode: 't24h' | 't6h' | 'both' } | null> {
+    const a = await this.ab?.experimentFor(userId, AB_RENTAL_NOTICE_EXP);
+    if (!a) return null;
+    const m = a.params[AB_RENTAL_NOTICE_PARAM];
+    return {
+      variant: a.variant,
+      mode: m === 't6h' || m === 'both' ? m : 't24h',
+    };
+  }
 
   private car(code: string): CatalogItem {
     const item = storeItem(code);
@@ -469,19 +495,57 @@ export class StoreRentService {
     let n = 0;
     for (const row of rows) {
       const left = new Date(row.endsAt!).getTime() - now.getTime();
-      if (left > noticeLeadMs(cfg, row.days ?? null)) continue;
+      const userId = String(row.userId);
+      const weekLong = (row.days ?? 0) >= 7;
+      const test = weekLong ? await this.rentalNoticeTest(userId) : null;
+      const lead =
+        test?.mode === 't6h'
+          ? cfg.expiring_hours.short * 3_600_000
+          : noticeLeadMs(cfg, row.days ?? null);
+      if (left > lead) continue;
       if (!(await this.repo.markRentalNotified(row._id, now))) continue;
-      const item = CATALOG_BY_CODE.get(row.carCode);
-      await this.notif.rentalExpiring({
-        userId: String(row.userId),
-        rentalId: String(row._id),
-        carCode: row.carCode,
-        carName: item?.name ?? row.carCode,
-        hoursLeft: Math.max(1, Math.round(left / 3_600_000)),
-      });
+      await this.tellRentalEnding(row, userId, left);
+      // EV-039: exposure = the first NT-015 of a 7-day rental under the test.
+      if (test) {
+        void this.exposures?.exposeOnce(
+          userId,
+          AB_RENTAL_NOTICE_EXP,
+          test.variant,
+        );
+      }
+      n++;
+    }
+    // EX-037 arm "both": the second notice at T-6h.
+    const late = await this.repo.rentalsLateNoticeDue(
+      now,
+      cfg.expiring_hours.short * 3_600_000,
+    );
+    for (const row of late) {
+      const userId = String(row.userId);
+      if ((await this.rentalNoticeTest(userId))?.mode !== 'both') continue;
+      if (!(await this.repo.markRentalNotifiedLate(row._id, now))) continue;
+      const left = new Date(row.endsAt!).getTime() - now.getTime();
+      await this.tellRentalEnding(row, userId, left, true);
       n++;
     }
     return n;
+  }
+
+  private async tellRentalEnding(
+    row: { _id: Types.ObjectId; carCode: string },
+    userId: string,
+    left: number,
+    late = false,
+  ): Promise<void> {
+    const item = CATALOG_BY_CODE.get(row.carCode);
+    await this.notif.rentalExpiring({
+      userId,
+      rentalId: String(row._id),
+      carCode: row.carCode,
+      carName: item?.name ?? row.carCode,
+      hoursLeft: Math.max(1, Math.round(left / 3_600_000)),
+      ...(late ? { late: true } : {}),
+    });
   }
 }
 

@@ -64,6 +64,22 @@ type GrantContext = {
   multiplierBp: number;
 };
 
+/**
+ * EV-004 `currency_earn.source` per ledger source (Analytics GDD enum; same
+ * player-facing names as the M22 income board). Others → `other`.
+ */
+export const EV004_SOURCE_BY_WALLET_SOURCE: Readonly<
+  Partial<Record<WalletSource, string>>
+> = {
+  [WalletSource.MATCH]: 'race_income',
+  [WalletSource.MISSION]: 'contracts',
+  [WalletSource.DAILY_BONUS]: 'daily_bonus',
+  [WalletSource.CLUB_CHALLENGE]: 'challenge_prizes',
+  [WalletSource.CUP]: 'tournament_prizes',
+  [WalletSource.MILESTONE]: 'milestone_rewards',
+  [WalletSource.REFUND]: 'refund',
+};
+
 type GrantOutcome = {
   row: MongoEntity<WalletTransaction> | null;
   base: number;
@@ -167,7 +183,45 @@ export class WalletService {
   }
 
   async applyCredit(params: WalletApplyParams): Promise<WalletApplyResult> {
-    return this.apply(params, WalletTrxnDirection.CREDIT);
+    const res = await this.apply(params, WalletTrxnDirection.CREDIT);
+    if (params.currency === WalletCurrency.RC && !res.idempotentReplay) {
+      this.emitRcEarn(
+        params.userId,
+        params.source,
+        res.amount,
+        res.balanceAfter,
+        params.referenceId,
+      );
+    }
+    return res;
+  }
+
+  /**
+   * EV-004 `currency_earn` for RC (Maulik §53 Q11): one event per new RC
+   * credit, after it is committed, with the balance from the same write.
+   * Never on an idempotent replay. RG earns are sent by M18 IAP.
+   */
+  private emitRcEarn(
+    userId: string,
+    source: WalletSource | string,
+    amount: number,
+    balanceAfter: number,
+    referenceId?: string | null,
+  ): void {
+    if (amount <= 0) return;
+    this.analytics.emit({
+      name: 'currency_earn',
+      userId,
+      params: {
+        currency: 'rc',
+        source:
+          EV004_SOURCE_BY_WALLET_SOURCE[source as WalletSource] ?? 'other',
+        amount,
+        balance_after: balanceAfter,
+        mode: '',
+        ref_id: referenceId ?? '',
+      },
+    });
   }
 
   async applyDebit(params: WalletApplyParams): Promise<WalletApplyResult> {
@@ -710,6 +764,22 @@ export class WalletService {
         }
       }
       await this.alertOnRcDaily(params, ctx.dayKey, outcome);
+      // Committed here unless the caller's transaction holds it (`session`):
+      // those grants are item / RG grants (Store, Live Event sets), never RC.
+      if (
+        !session &&
+        params.asset === LedgerAsset.RC &&
+        !outcome.replay &&
+        outcome.granted > 0
+      ) {
+        this.emitRcEarn(
+          params.userId,
+          params.source,
+          outcome.granted,
+          outcome.row?.balanceAfter ?? 0,
+          params.referenceId,
+        );
+      }
       return outcome;
     } catch (error) {
       // In the caller's transaction a duplicate key aborts it: let the caller
