@@ -4,7 +4,8 @@
  * economy.regular_rc_per_day; Tycoon #9, Maulik §54).
  * Server-computed; the app only shows it.
  * - ready   : balance ≥ the RC price ("You can take it home today");
- * - away    : about ceil(to_go ÷ RC a day) days ("About N days away at your income");
+ * - away    : about ceil(to_go ÷ RC a day) days ("About N days away at your
+ *             income", or "at a typical income" on the regular basis);
  * - resting : in the Archive ("Resting in the Archive · Back when it is re-dropped");
  * - rg_only : no RC price (the Wishlist tracks Royal Coins items only).
  */

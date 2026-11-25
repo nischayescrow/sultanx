@@ -8,7 +8,8 @@
  *             `economy.regular_rc_per_day` (default 320, ADM-42; ECO-04c
  *             "Typical income").
  * An own average under 1 RC a day (no income for a whole week) also uses the
- * regular rate (BF13 default, Kanak 2026-11-25; open for Ashish).
+ * regular rate (Ashish BF13 Q2, Tycoon #9). The client words the line by
+ * `basis`: own "at your income", regular "at a typical income".
  */
 export interface IncomeRate {
   per_day: number;
