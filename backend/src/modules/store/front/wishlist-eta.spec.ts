@@ -1,4 +1,4 @@
-import { regularRate } from '../../wallet/income-rate';
+import { captainRate, regularRate } from '../../wallet/income-rate';
 import { soonestFirst, wishEta, type WishEta } from './wishlist-eta';
 
 /** ECO-04a board: balance 1,300; the Regular Captain rate, default 320 a day (ADM-42). */
@@ -80,10 +80,64 @@ describe('M22 ECO-04 days away at the Regular Captain rate (Maulik §47)', () =>
     });
   });
 
-  it('the rate is the live-ops value, never a personal average (default 320, ADM-42)', () => {
+  it('the regular rate is the live-ops value (default 320, ADM-42)', () => {
     expect(regularRate(300)).toEqual({ per_day: 300, basis: 'regular' });
     expect(regularRate(320)).toEqual({ per_day: 320, basis: 'regular' });
     expect(regularRate(undefined)).toEqual({ per_day: 320, basis: 'regular' });
     expect(wishEta(2_500, 1_300, 300, false).eta_days).toBe(4); // ceil(1,200 ÷ 300)
+  });
+
+  describe('BF13 · own income after 7 days of history (Tycoon #9, Maulik §54)', () => {
+    it('7+ days of history: the own 7-day average, floored', () => {
+      // 2,800 RC over the last 7 full days → 400 a day
+      expect(captainRate(320, 7, 2_800)).toEqual({
+        per_day: 400,
+        basis: 'own',
+      });
+      expect(captainRate(320, 30, 2_806)).toEqual({
+        per_day: 400,
+        basis: 'own',
+      });
+      expect(captainRate(undefined, 8, 700)).toEqual({
+        per_day: 100,
+        basis: 'own',
+      });
+    });
+
+    it('under 7 days of history: regular_rc_per_day (320), whatever was earned', () => {
+      expect(captainRate(320, 6, 9_999)).toEqual({
+        per_day: 320,
+        basis: 'regular',
+      });
+      expect(captainRate(undefined, 0, 0)).toEqual({
+        per_day: 320,
+        basis: 'regular',
+      });
+      expect(captainRate(350, 3, 2_800)).toEqual({
+        per_day: 350,
+        basis: 'regular',
+      });
+    });
+
+    it('an own average under 1 RC a day falls back to the regular rate', () => {
+      expect(captainRate(320, 10, 0)).toEqual({
+        per_day: 320,
+        basis: 'regular',
+      });
+      expect(captainRate(320, 10, 6)).toEqual({
+        per_day: 320,
+        basis: 'regular',
+      });
+      expect(captainRate(320, 10, 7)).toEqual({ per_day: 1, basis: 'own' });
+    });
+
+    it('days = ceil(to go ÷ rate) with either basis', () => {
+      const own = captainRate(320, 7, 2_800); // 400
+      expect(wishEta(2_500, 1_300, own.per_day, false).eta_days).toBe(3); // ceil(1,200 ÷ 400)
+      expect(wishEta(2_500, 1_299, own.per_day, false).eta_days).toBe(4); // ceil(1,201 ÷ 400)
+      const reg = captainRate(320, 6, 2_800); // 320
+      expect(wishEta(2_500, 1_300, reg.per_day, false).eta_days).toBe(4); // ceil(1,200 ÷ 320)
+      expect(wishEta(9_000, 300, reg.per_day, false).eta_days).toBe(28); // ceil(8,700 ÷ 320)
+    });
   });
 });

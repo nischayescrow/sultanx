@@ -15,12 +15,17 @@ import { LedgerAsset, WalletTrxnDirection } from './types/wallet.type';
 import {
   addDaysToKey,
   buildWeeklyIncome,
+  daysBetweenKeys,
   INCOME_WALLET_SOURCES,
   WEEKS_SHOWN,
   type IncomeDayRow,
   type WeeklyIncomeView,
 } from './weekly-income';
-import { regularRate, type IncomeRate } from './income-rate';
+import {
+  captainRate,
+  OWN_RATE_HISTORY_DAYS,
+  type IncomeRate,
+} from './income-rate';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -85,10 +90,35 @@ export class WeeklyIncomeService {
     return { data: { week_key: weekKey } };
   }
 
-  /** ECO-04 days-away rate: the Regular Captain's RC a day (live-ops config). */
-  async rate(): Promise<IncomeRate> {
-    const economy = await this.config.get('economy');
-    return regularRate(economy.regular_rc_per_day);
+  /**
+   * ECO-04 days-away rate (Tycoon #9): the Captain's own average over the
+   * last 7 full Riyadh days once the account is 7 days old, else the Regular
+   * Captain rate (live-ops `economy.regular_rc_per_day`). Read only.
+   */
+  async rate(userId: string): Promise<IncomeRate> {
+    const now = this.clock.now();
+    const today = this.clock.dayKey(now);
+    const from = new Date(
+      this.clock.startOfDay(now).getTime() - OWN_RATE_HISTORY_DAYS * DAY_MS,
+    );
+    const [economy, user, rows] = await Promise.all([
+      this.config.get('economy'),
+      this.db
+        .collection('users')
+        .findOne<{ createdAt?: Date }>(
+          { _id: new Types.ObjectId(userId) },
+          { projection: { createdAt: 1 } },
+        ),
+      this.dayRows(userId, from),
+    ]);
+    // No createdAt (very old rows): the account has more than a week of history.
+    const historyDays = user?.createdAt
+      ? daysBetweenKeys(this.clock.dayKey(user.createdAt), today)
+      : OWN_RATE_HISTORY_DAYS;
+    const lastWeekRc = rows
+      .filter((r) => r.day < today)
+      .reduce((s, r) => s + r.rc, 0);
+    return captainRate(economy.regular_rc_per_day, historyDays, lastWeekRc);
   }
 
   /** RC credited per Riyadh day and ledger source since `from` (income sources only). */

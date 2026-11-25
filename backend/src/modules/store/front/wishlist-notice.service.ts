@@ -252,7 +252,7 @@ export class WishlistNoticeService implements OnModuleInit, WishlistCheck {
     if (owned) return { data: null };
     const item = storeItem(c.code);
     const sale = c.kind === 'sale';
-    const { per_day } = await this.income.rate();
+    const { per_day } = await this.income.rate(userId);
     return {
       data: {
         kind: c.kind,

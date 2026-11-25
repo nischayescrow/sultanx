@@ -6,7 +6,9 @@
  *   `openedAt`); a 0-RC week gives no dot and no NT-033. Live Events is its
  *   own row (Ashish M22 Q2).
  * - ECO-04/05 Wishlist (Maulik §47 / Ashish M22 Q1): days away =
- *   ceil(RC to go ÷ economy.regular_rc_per_day); once the price is covered the
+ *   ceil(RC to go ÷ rate); BF13 (Tycoon #9, Maulik §54): the rate is the
+ *   Captain's own 7-day average once the account is 7 days old, else
+ *   economy.regular_rc_per_day; once the price is covered the
  *   daily check sends ONE NT-012 and the ECO-05e card comes back from
  *   GET /store/wishlist/notice until it is dismissed; a second check sends
  *   nothing. On sale (Ashish Q6): an RG discount → the ECO-05g card.
@@ -321,6 +323,96 @@ describe('M22 Economy UX · payday + wishlist notice (e2e)', () => {
     const del = await request(h.server)
       .delete(`/store/wishlist/${item!.code}`)
       .set(h.authHeader(w.accessToken));
+    expect(del.status).toBe(200);
+  });
+
+  it('BF13 ETA (Tycoon #9, Maulik §54): own 7-day average after 7 days of history, else regular_rc_per_day', async () => {
+    const DAY = 24 * 60 * 60 * 1000;
+    const economy = await h.app.get(RemoteConfigService).get('economy');
+    const perDay = economy.regular_rc_per_day;
+    const item = [...STORE_ITEMS]
+      .filter((i) => i.priceRc !== null)
+      .sort((a, b) => b.priceRc! - a.priceRc!)[0];
+    const s = await h.auth('m22-eta');
+    users.push(s);
+    expect((await call(s, 'put', `/store/wishlist/${item.code}`)).status).toBe(
+      200,
+    );
+
+    // income earned 2 and 5 days ago (counted), 9 days ago (outside the
+    // window) and today (today is not a full day yet)
+    const at = async (daysAgo: number, amount: number) => {
+      const r = await credit(s, amount, WalletSource.DAILY_BONUS);
+      expect(r).toBeDefined();
+      const last = await h.connection
+        .collection('wallet_transactions')
+        .find({ userId: uid(s), currency: 'RC', direction: 'CREDIT' })
+        .sort({ _id: -1 })
+        .limit(1)
+        .next();
+      await h.connection
+        .collection('wallet_transactions')
+        .updateOne(
+          { _id: last!._id },
+          {
+            $set: {
+              createdAt: new Date(
+                clock.startOfDay().getTime() -
+                  daysAgo * DAY +
+                  12 * 60 * 60 * 1000,
+              ),
+            },
+          },
+        );
+      return last!.amount as number;
+    };
+    const inWindow = (await at(1, 1_500)) + (await at(4, 1_300));
+    await at(8, 5_000);
+    await at(0, 7_000);
+
+    // joined today: under 7 days of history → the Regular Captain rate (ECO-04c)
+    const fresh = await call(s, 'get', '/store/wishlist');
+    expect(fresh.status).toBe(200);
+    expect(fresh.body.income).toEqual({ per_day: perDay, basis: 'regular' });
+
+    // joined 6 days ago: still the regular rate
+    const joined = async (daysAgo: number) =>
+      h.connection
+        .collection('users')
+        .updateOne(
+          { _id: uid(s) },
+          {
+            $set: {
+              createdAt: new Date(
+                clock.startOfDay().getTime() - daysAgo * DAY + 60 * 60 * 1000,
+              ),
+            },
+          },
+        );
+    await joined(6);
+    expect((await call(s, 'get', '/store/wishlist')).body.income).toEqual({
+      per_day: perDay,
+      basis: 'regular',
+    });
+
+    // joined 10 days ago: the own average over the last 7 full days (ECO-04a)
+    await joined(10);
+    const own = await call(s, 'get', '/store/wishlist');
+    const avg = Math.floor(inWindow / 7);
+    expect(own.body.income).toEqual({ per_day: avg, basis: 'own' });
+    const row = own.body.data.find(
+      (c: { itemCode: string }) => c.itemCode === item.code,
+    );
+    const bal = own.body.balance.rc as number;
+    if (bal < item.priceRc!)
+      expect(row.wish).toMatchObject({
+        state: 'away',
+        eta_days: Math.ceil((item.priceRc! - bal) / avg),
+      });
+
+    const del = await request(h.server)
+      .delete(`/store/wishlist/${item.code}`)
+      .set(h.authHeader(s.accessToken));
     expect(del.status).toBe(200);
   });
 

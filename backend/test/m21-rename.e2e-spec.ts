@@ -37,6 +37,8 @@ import {
   type GuestSession,
 } from './utils/e2e-harness';
 import { WalletService } from '../src/modules/wallet/wallet.service';
+import { AuthService } from '../src/modules/auth/auth.service';
+import { AuthType } from '../src/modules/user-auth-provider/schemas/user-auth-provider.schema';
 import { LevelRewardService } from '../src/modules/reward-grant/level-reward.service';
 import {
   WalletCurrency,
@@ -310,6 +312,48 @@ describe('M21 Rename Card (e2e)', () => {
       expect(res.status).toBe(409);
       expect(JSON.stringify(res.body)).toContain('USERNAME_TAKEN');
       await expectCards(other, 1);
+    });
+  });
+
+  describe('Names ignore case (Garage #10, Auth #21; BF13)', () => {
+    const base = `Zain${Date.now().toString(36).slice(-6)}`;
+    let racerName: string;
+    beforeAll(async () => {
+      const u = await h.connection
+        .collection('users')
+        .findOne({ _id: oid(racer) }, { projection: { firstName: 1 } });
+      racerName = u!.firstName as string;
+      await h.connection
+        .collection('users')
+        .updateOne({ _id: oid(racer) }, { $set: { firstName: base } });
+    });
+    afterAll(async () => {
+      await h.connection
+        .collection('users')
+        .updateOne({ _id: oid(racer) }, { $set: { firstName: racerName } });
+    });
+
+    it('sign-up: a provider name that differs only in case gets # + 4 digits, not an error', async () => {
+      const auth = h.app.get(AuthService);
+      const lower = base.toLowerCase();
+      const got = await auth.generateUniqueUserName(AuthType.GOOGLE, lower);
+      expect(got).toMatch(new RegExp(`^${lower}#[0-9]{4}$`));
+      // an unused provider name is kept as it is
+      const free = `${lower}x`;
+      expect(await auth.generateUniqueUserName(AuthType.GOOGLE, free)).toBe(
+        free,
+      );
+    });
+
+    it('the unique index refuses a second Captain with the same name in another case', async () => {
+      await expect(
+        h.connection
+          .collection('users')
+          .updateOne(
+            { _id: oid(other) },
+            { $set: { firstName: base.toUpperCase() } },
+          ),
+      ).rejects.toMatchObject({ code: 11000 });
     });
   });
 
