@@ -108,6 +108,8 @@ export const NAV_GROUPS: NavGroup[] = [
       { to: "/level-rewards", label: "Level rewards", icon: RiPoliceBadgeFill, area: "design" },
       { to: "/scoring-constants", label: "Scoring constants", icon: MdOutlineSpeed, area: "design" },
       { to: "/challenges", label: "Challenges", icon: GiPodiumWinner, area: "design" },
+      // DriftGame `analytics_attribution` editors: ADMIN only (M25).
+      { to: "/analytics-attribution", label: "Install attribution", icon: MdOutlineCampaign, area: "design", roles: [] },
     ],
   },
   {
