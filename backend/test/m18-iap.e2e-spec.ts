@@ -300,7 +300,15 @@ describe('M18 IAP RG packs (e2e, fake validator)', () => {
       userId: new Types.ObjectId(other.mongoId),
       type: 'refund',
     });
-    expect(note).toMatchObject({ nt: 'NT-018', template: 'rg_pack' });
+    // BF12: NT-039 (Notifications 2026-11-25), System, kept for the life of
+    // the account (R19).
+    expect(note).toMatchObject({
+      nt: 'NT-039',
+      template: 'rg_pack',
+      category: 'system',
+      retention: 'life',
+      expiresAt: null,
+    });
     // M18b copy variables (Ashish 2026-11-23).
     expect(note?.vars).toMatchObject({
       store: 'Google Play',

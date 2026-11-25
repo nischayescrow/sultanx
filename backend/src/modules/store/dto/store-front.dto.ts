@@ -12,6 +12,7 @@ import {
   MaxLength,
   Min,
 } from 'class-validator';
+import { PRICE_VERSION } from '../front/price-version';
 
 /** Permanent catalog item id (PREFIX-###, STK-S##). */
 export const ITEM_CODE = /^[A-Z]{3}-(\d{3}|S\d{2}|M\d{2})$/;
@@ -26,11 +27,21 @@ export class StoreQuoteDto {
 
   @IsIn(['RC', 'RG'])
   currency: 'RC' | 'RG';
+
+  /**
+   * BF12 · STO-11b: the card's `priceVersionRc` / `priceVersionRg` the player
+   * saw (never a price). A different price now → 409 `PRICE_CHANGED`.
+   */
+  @IsOptional()
+  @IsString()
+  @Matches(PRICE_VERSION)
+  priceVersion?: string;
 }
 
 /**
  * `POST /store/purchase`: the client sends the item, the currency and its
- * idempotency key (and the quote it confirmed) — never a price or total.
+ * idempotency key (and the quote and price version it confirmed) — never a
+ * price or total.
  */
 export class StorePurchaseDto extends StoreQuoteDto {
   @IsString()
