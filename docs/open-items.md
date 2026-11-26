@@ -11,7 +11,7 @@ Last updated: 2026-11-26 (step 2). Placeholders stay in the site until each item
 | 3 | Social networks and links | Instagram, TikTok, YouTube, X, Discord, all `#` | `src/data/socials.ts` |
 | 4 | Studio legal name in the footer | Zybera Technologies FZC-LLC (from the GDD) | `footer.studio` |
 | 5 | Investor contact inbox | none yet | step 4 (backend) |
-| 6 | Hero render | City Ghost on the night canyon road (splash background frame) | `src/assets/cars/02-city-ghost.webp`, `src/assets/hero/night-road.webp` |
+| 6 | Hero render | City Ghost composited on the night canyon road (colour grade, headlights, dust, reflection). For a true AAA shot, Smit renders City Ghost on the night road in Unity (1920×1080 or larger) | Replace `src/assets/hero/night-road.webp` with the full render and remove the car from `Hero.astro` |
 | 7 | "Free to play" in the FAQ | Says free to play (brief §4 row 11). The GDD implies it but never states it. | `faq.items[1]` |
 | 8 | Creator code field | Left out: the GDD lists creator codes as **removed** | `PreRegisterForm.astro` |
 | 9 | Pre-registration milestone rewards (100k / 250k) | Not shown; they are user targets | — |
@@ -19,6 +19,7 @@ Last updated: 2026-11-26 (step 2). Placeholders stay in the site until each item
 | 11 | Privacy Policy and Terms text, consent wording, age (SX-079) | Placeholder pages ("being prepared with counsel") | `src/components/LegalPage.astro` |
 | 12 | Consent checkbox is required to pre-register | Required, since the form only collects email for news | `PreRegisterForm.astro` |
 | 13 | Keep the "First look" preview section? (added on request, after the hero) | Shown: Falcon GT on the lobby plaza (`media: "stage"`); can loop a video instead (`media: "video"`) | `src/data/preview.ts`; remove `<Preview>` from `src/components/Home.astro` to drop it |
+| 15 | Falcon GT 3D model for the First look video | Waiting on Nishchay (FBX or GLB from the Unity project) | Drop it in `_incoming/` |
 | 14 | Trailer for the "Watch trailer" button | "Trailer coming soon" | `src/data/preview.ts` → `trailer` (MP4 path or `youtube:ID`) |
 
 ## For Smit (art)
