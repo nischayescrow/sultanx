@@ -31,6 +31,7 @@ describe('PlayerRankStateService', () => {
   };
 
   const mockSeason = {
+    currentSeason: jest.fn().mockResolvedValue({ seasonId: TEMP_SEASON_ID }),
     requireActiveSeason: jest.fn().mockResolvedValue({
       seasonId: TEMP_SEASON_ID,
       name: { en: 'Season I (Temp)', ar: 'الموسم الأول' },
@@ -137,6 +138,13 @@ describe('PlayerRankStateService', () => {
     }).compile();
 
     service = module.get(PlayerRankStateService);
+  });
+
+  it('BF19 §75.9: ensureForCurrentSeason skips (null) when no season is current', async () => {
+    mockSeason.currentSeason.mockResolvedValueOnce(null);
+    await expect(service.ensureForCurrentSeason('u1')).resolves.toBeNull();
+    expect(mockRepo.findByUserAndSeason).not.toHaveBeenCalled();
+    expect(mockRepo.create).not.toHaveBeenCalled();
   });
 
   it('returns existing state from ensureForUser', async () => {

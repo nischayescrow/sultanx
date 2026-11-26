@@ -94,11 +94,7 @@ export class RankMatchSettleService {
     args: RankSettleMatchArgs,
   ): Promise<RankSettleClientResult | null> {
     if (
-      !isRankedSettle(
-        args.gameModeIdentity,
-        args.roomType,
-        args.isPrivateRoom,
-      )
+      !isRankedSettle(args.gameModeIdentity, args.roomType, args.isPrivateRoom)
     ) {
       return null;
     }
@@ -106,9 +102,14 @@ export class RankMatchSettleService {
     const identity = args.gameModeIdentity!;
     // One state load + one active config for preview + apply
     const [state, config] = await Promise.all([
-      this.playerRankStateService.ensureForUser(args.userId),
+      this.playerRankStateService.ensureForCurrentSeason(args.userId),
       this.rankConfigService.getActive(),
     ]);
+    if (!state) {
+      // BF19 §75.9: no current season, so no RankXP for this match.
+      console.error(`no active season: RankXP skipped for ${args.userId}`);
+      return null;
+    }
     const rankByUserId = await this.loadPeerRanks(
       args.userId,
       state.rank,

@@ -86,7 +86,16 @@ export function abFreezeWindows(cal: CalendarWindows): AbFreezeWindow[] {
   const list: AbFreezeWindow[] = cal.freeze_windows.flatMap((w) =>
     w.applies_to ? [{ ...w, applies_to: w.applies_to }] : [],
   );
-  if (cal.ramadan) {
+  const ramadan = cal.ramadan;
+  const listed =
+    ramadan &&
+    list.some(
+      (w) =>
+        w.applies_to === 'economy_pricing' &&
+        w.from === ramadan.from &&
+        w.to === ramadan.to,
+    );
+  if (cal.ramadan && !listed) {
     list.push({
       id: 'ramadan',
       label: 'Ramadan (shared calendar)',
@@ -144,8 +153,13 @@ export interface AbPlan {
 }
 
 /**
- * Freeze windows a planned run overlaps (collision check before review,
+ * Freeze windows a planned run hits (collision check before review,
  * A/B Calendar & collisions). Planned dates come from the spec.
+ * GDD A/B Freeze windows (BF19, Maulik §75.3):
+ * - `med_high` (GCC launch month): only a Medium/High test that **starts**
+ *   inside the window; a test that started earlier may run on.
+ * - `economy_pricing` (Ramadan): **any overlap** ("no economy/pricing tests
+ *   at all").
  */
 export function planFreezeHits(
   plan: AbPlan,
@@ -154,8 +168,12 @@ export function planFreezeHits(
   if (!plan.from || !plan.to) return [];
   const a = Date.parse(plan.from);
   const b = Date.parse(plan.to);
-  return abFreezeWindows(cal).filter(
-    (w) =>
-      frozenBy(plan.exp, w) && a < Date.parse(w.to) && Date.parse(w.from) < b,
-  );
+  return abFreezeWindows(cal).filter((w) => {
+    if (!frozenBy(plan.exp, w)) return false;
+    const from = Date.parse(w.from);
+    const to = Date.parse(w.to);
+    return w.applies_to === 'med_high'
+      ? from <= a && a < to
+      : a < to && from < b;
+  });
 }

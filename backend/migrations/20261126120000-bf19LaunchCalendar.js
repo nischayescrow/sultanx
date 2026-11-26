@@ -11,12 +11,14 @@
  * - `battle_passes` (ADM-40): S1 test pass Jan 2027, BP1 Desert Crown Feb,
  *   BP2 Night Falcon Mar.
  * - `mission_boards`: BP1 Feb, BP2 Mar (the board month gates LEAD approval).
- * - `calendar_windows` (shared live-ops calendar): freeze windows GCC launch
- *   month Feb 1–28 (no Medium/High starts) and Ramadan Feb 8 – Mar 10 (no
- *   economy / pricing tests), Riyadh days, end day included (A/B Testing
- *   Calendar FREEZE rows, Governance #7). Other windows and `ramadan` stay.
+ * - `calendar_windows` is not changed here any more (Maulik §75.8): its
+ *   launch dates are seeded as a draft by `bf19cCalendarWindowsDraft`, and an
+ *   ADMIN activates them in admin with a reason. (On dev this migration ran
+ *   before that change and activated the freeze windows; `down` still
+ *   removes that version by its tag.)
  * - `subscriptions.member_rewards` (Subscriptions #7, BF15b key): Season 1
- *   member car CAR-M01; Season 2 month-2 accessory RIM-M01. Rows already set
+ *   member car CAR-M01; Season 2 (Ramadan season) member car CAR-M02 and
+ *   month-2 accessory RIM-M01 (Subscriptions #21). Rows already set
  *   to another item stay (live-ops changed them).
  *
  * Per changed key a new active version is added (everything else copied from
@@ -29,7 +31,7 @@
 const CONFIG = 'config_entries';
 const TAG = 'bf19LaunchCalendar';
 const REASON =
-  'BF19 launch calendar (GDD 2026-11-26): Season 1 Jan 2027, Ramadan season Feb–Mar, freeze windows, BP months, member rewards';
+  'BF19 launch calendar (GDD 2026-11-26): Season 1 Jan 2027, Ramadan season Feb–Mar, BP months, member rewards';
 
 const SEASONS = [
   { id: 1, start: '2027-01', months: 1, passes: 1 },
@@ -44,33 +46,9 @@ const SEASONS = [
 ];
 const PASS_MONTHS = { S1: '2027-01', BP1: '2027-02', BP2: '2027-03' };
 const BOARD_MONTHS = { BP1: '2027-02', BP2: '2027-03' };
-/** Riyadh = UTC+3, no DST: 00:00 Riyadh on `day` as an ISO instant. */
-function riyadhMidnight(day) {
-  const [y, m, d] = day.split('-').map(Number);
-  return new Date(Date.UTC(y, m - 1, d) - 3 * 3600_000).toISOString();
-}
-/** Inclusive Riyadh days → [from, to) instants. */
-function riyadhDays(first, last) {
-  const [y, m, d] = last.split('-').map(Number);
-  const next = new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10);
-  return { from: riyadhMidnight(first), to: riyadhMidnight(next) };
-}
-const FREEZES = [
-  {
-    id: 'gcc_launch_2027',
-    label: 'GCC launch month: no Medium/High starts',
-    ...riyadhDays('2027-02-01', '2027-02-28'),
-    applies_to: 'med_high',
-  },
-  {
-    id: 'ramadan_2027',
-    label: 'Ramadan: no economy or pricing tests',
-    ...riyadhDays('2027-02-08', '2027-03-10'),
-    applies_to: 'economy_pricing',
-  },
-];
 const MEMBER = [
   { season: 1, field: 'car_code', code: 'CAR-M01' },
+  { season: 2, field: 'car_code', code: 'CAR-M02' },
   { season: 2, field: 'accessory_code', code: 'RIM-M01' },
 ];
 
@@ -136,19 +114,6 @@ const upgrades = {
     return same(next, passes) ? null : { ...payload, passes: next };
   },
 
-  calendar_windows(payload) {
-    const cur = Array.isArray(payload?.freeze_windows)
-      ? payload.freeze_windows
-      : [];
-    const next = cur.map((w) => FREEZES.find((f) => f.id === w.id) ?? w);
-    for (const f of FREEZES) {
-      if (!next.some((w) => w.id === f.id)) next.push(f);
-    }
-    return same(next, cur)
-      ? null
-      : { ramadan: payload?.ramadan ?? null, ...payload, freeze_windows: next };
-  },
-
   subscriptions(payload) {
     const cur = Array.isArray(payload?.member_rewards)
       ? payload.member_rewards
@@ -184,7 +149,6 @@ async function plan(db) {
 module.exports = {
   upgrades,
   plan,
-  FREEZES,
 
   async up(db) {
     const config = db.collection(CONFIG);

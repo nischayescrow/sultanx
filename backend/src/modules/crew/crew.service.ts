@@ -1017,9 +1017,9 @@ export class CrewService {
     return owned ? crew.emblemId : RUKN_EMBLEM;
   }
 
+  /** Null when no season is current (BF19 §75.9: never an ended season). */
   private async activeSeasonId(): Promise<number | null> {
-    const { data } = await this.seasonService.findActive();
-    return data[0]?.seasonId ?? null;
+    return (await this.seasonService.currentSeason())?.seasonId ?? null;
   }
 
   private async makeCrewCode(): Promise<string> {

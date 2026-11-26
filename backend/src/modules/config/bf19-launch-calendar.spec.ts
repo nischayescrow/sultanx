@@ -6,6 +6,7 @@ import {
 } from './keys/battle-passes.schema';
 import {
   CALENDAR_WINDOWS_DEFAULTS,
+  CALENDAR_WINDOWS_LAUNCH_2027,
   calendarWindowsSchema,
 } from './keys/calendar-windows.schema';
 import {
@@ -23,11 +24,13 @@ import {
 import { resolvePasses } from '../battle-pass/battle-pass.rules';
 import { memberCarDue, seasonMonthOf } from '../iap/subscription.rules';
 import { riyadhSeasonAt } from '../clock/clock.util';
+import { CATALOG_BY_CODE } from '../catalog/catalog.data';
+import { CONFIG_REGISTRY } from './keys/registry';
+import { TimedCarService } from '../store/rental/timed-car.service';
 
 type Upgrade = (payload: unknown) => unknown;
 type Migration = {
   upgrades: Record<string, Upgrade>;
-  FREEZES: unknown[];
 };
 /* eslint-disable @typescript-eslint/no-require-imports */
 const migration =
@@ -65,9 +68,12 @@ const exp = (over: Partial<AbExperiment>): AbExperiment => ({
   ],
   ...over,
 });
-/** Freeze window ids that stop `e` from starting at `t`. */
+/**
+ * Freeze window ids that stop `e` from starting at `t`, once an ADMIN has
+ * activated the launch calendar draft (§75.8).
+ */
 const frozenAt = (e: AbExperiment, t: Date) =>
-  abFreezeWindows(CALENDAR_WINDOWS_DEFAULTS)
+  abFreezeWindows(CALENDAR_WINDOWS_LAUNCH_2027)
     .filter(
       (w) =>
         frozenBy(e, w) &&
@@ -145,10 +151,16 @@ describe('BF19 launch calendar (GDD 2026-11-26, Riyadh server clock)', () => {
         grace: 'S1',
         next: 'BP2',
       });
-      // Season 2's member car is not named yet (Asset Catalog): nothing due.
+      // Ramadan season member car CAR-M02 (Subscriptions #21), due on day 1.
       expect(
         memberCarDue(seasonMonthOf(FEB_1, seasons), SUBSCRIPTIONS_DEFAULTS),
-      ).toBeNull();
+      ).toEqual({ kind: 'car', code: 'CAR-M02', season: 2 });
+      expect(
+        memberCarDue(
+          seasonMonthOf(at('2027-01-31T20:59:59.999Z'), seasons),
+          SUBSCRIPTIONS_DEFAULTS,
+        ),
+      ).toEqual({ kind: 'car', code: 'CAR-M01', season: 1 });
     });
 
     it('GCC launch month Feb 1–28: no Medium/High starts; Low and economy-Low are untouched until Ramadan', () => {
@@ -216,6 +228,9 @@ describe('BF19 launch calendar (GDD 2026-11-26, Riyadh server clock)', () => {
       expect(() =>
         calendarWindowsSchema.parse(CALENDAR_WINDOWS_DEFAULTS),
       ).not.toThrow();
+      expect(() =>
+        calendarWindowsSchema.parse(CALENDAR_WINDOWS_LAUNCH_2027),
+      ).not.toThrow();
       expect(
         MISSION_BOARDS_DEFAULTS.passes.map((p) => [p.pass_id, p.month]),
       ).toEqual([
@@ -241,7 +256,6 @@ const OLD = {
       { id: 2, start: '2027-01', months: 2, passes: 2 },
     ],
   },
-  calendar_windows: { ramadan: null, freeze_windows: [] },
 };
 function oldBattlePasses() {
   const p = structuredClone(BATTLE_PASSES_DEFAULTS);
@@ -291,12 +305,6 @@ describe('migration bf19LaunchCalendar', () => {
           MISSION_BOARDS_DEFAULTS,
         ],
         [
-          'calendar_windows',
-          OLD.calendar_windows,
-          calendarWindowsSchema,
-          CALENDAR_WINDOWS_DEFAULTS,
-        ],
-        [
           'subscriptions',
           oldSubscriptions(),
           subscriptionsSchema,
@@ -310,41 +318,16 @@ describe('migration bf19LaunchCalendar', () => {
     }
   });
 
-  it('writes the same freeze windows as the code defaults', () => {
-    expect(migration.FREEZES).toEqual(CALENDAR_WINDOWS_DEFAULTS.freeze_windows);
+  it('leaves calendar_windows to the bf19c draft (§75.8)', () => {
+    expect(Object.keys(up)).toEqual([
+      'season_calendar',
+      'battle_passes',
+      'mission_boards',
+      'subscriptions',
+    ]);
   });
 
-  it('keeps Live Ops edits: other freeze windows, the Ramadan dates, season names, other member rows', () => {
-    const cal = up.calendar_windows({
-      ramadan: {
-        from: '2027-02-07T21:00:00.000Z',
-        to: '2027-03-10T21:00:00.000Z',
-        geos: [],
-      },
-      freeze_windows: [
-        {
-          id: 'eid',
-          label: 'Eid',
-          from: '2027-03-09T21:00:00.000Z',
-          to: '2027-03-13T21:00:00.000Z',
-          applies_to: null,
-        },
-        {
-          id: 'gcc_launch_2027',
-          label: 'old',
-          from: '2026-12-31T21:00:00.000Z',
-          to: '2027-01-31T21:00:00.000Z',
-          applies_to: 'med_high',
-        },
-      ],
-    }) as { ramadan: unknown; freeze_windows: { id: string; from: string }[] };
-    expect(cal.ramadan).toMatchObject({ geos: [] });
-    expect(cal.freeze_windows.map((w) => [w.id, w.from])).toEqual([
-      ['eid', '2027-03-09T21:00:00.000Z'],
-      ['gcc_launch_2027', '2027-01-31T21:00:00.000Z'],
-      ['ramadan_2027', '2027-02-07T21:00:00.000Z'],
-    ]);
-
+  it('keeps Live Ops edits: season names, other member rows', () => {
     const named = up.season_calendar({
       seasons: [
         {
@@ -397,5 +380,341 @@ describe('migration bf19LaunchCalendar', () => {
     };
     p.passes.push({ ...p.passes[2], id: 'BP3', month: '2027-03' });
     expect(() => up.battle_passes(p)).toThrow(/share 2027-03/);
+  });
+});
+
+/** A tiny in-memory Mongo collection for the migration tests. */
+type Doc = Record<string, unknown>;
+const get = (d: Doc, path: string) =>
+  path.split('.').reduce<unknown>((o, k) => (o as Doc | undefined)?.[k], d);
+const coll = (docs: Doc[]) => {
+  const hit = (f: Doc) => (d: Doc) =>
+    Object.entries(f).every(([k, v]) => get(d, k) === v);
+  return {
+    docs,
+    findOne: async (f: Doc) => docs.find(hit(f)) ?? null,
+    find: (f: Doc) => ({
+      toArray: async () => docs.filter(hit(f)),
+      sort: () => ({
+        limit: () => ({
+          toArray: async () =>
+            docs
+              .filter(hit(f))
+              .sort((a, b) => Number(b.version) - Number(a.version))
+              .slice(0, 1),
+        }),
+      }),
+    }),
+    insertOne: async (d: Doc) =>
+      void docs.push({ ...d, _id: `id${docs.length + 100}` }),
+    updateOne: async (
+      f: Doc,
+      u: { $set?: Doc; $setOnInsert?: Doc },
+      o?: { upsert?: boolean },
+    ) => {
+      const d = docs.find(hit(f));
+      if (d && u.$set) Object.assign(d, u.$set);
+      if (!d && o?.upsert)
+        docs.push({ ...u.$setOnInsert, _id: `id${docs.length + 200}` });
+    },
+    deleteOne: async (f: Doc) => {
+      const i = docs.findIndex(hit(f));
+      if (i >= 0) docs.splice(i, 1);
+    },
+    deleteMany: async (f: Doc) => {
+      for (let i = docs.length - 1; i >= 0; i--)
+        if (hit(f)(docs[i])) docs.splice(i, 1);
+    },
+  };
+};
+describe('BF19 follow-up: Ramadan season member car CAR-M02 (Subscriptions #21)', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const bf19b =
+    require('../../../migrations/20261126130000-bf19bMemberCarM02.js') as {
+      upgrade(p: unknown): { member_rewards: unknown[] } | null;
+    };
+
+  it('the catalog has CAR-M02 (hidden, never sold, VIP, Legendary) with its 6-item kit', () => {
+    const car = CATALOG_BY_CODE.get('CAR-M02');
+    expect(car).toMatchObject({
+      type: 'car_skin',
+      rarity: 'legendary',
+      source: 'vip',
+      neverSold: true,
+      hidden: true,
+      priceRc: null,
+      priceRg: null,
+    });
+    const kit = (car as { kit?: string[] }).kit ?? [];
+    expect(kit).toEqual([1, 2, 3, 4, 5, 6].map((n) => `CAR-M02-K${n}`));
+    for (const code of kit) {
+      expect(CATALOG_BY_CODE.get(code)).toMatchObject({
+        carCode: 'CAR-M02',
+        neverSold: true,
+        source: 'kit',
+      });
+    }
+  });
+
+  it.each(['CAR-M01', 'CAR-M02'])(
+    '§76: the VIP grant puts %s, its model and all 6 kit items in, with the kit on the car',
+    async (code) => {
+      const car = CATALOG_BY_CODE.get(code)!;
+      const put: [string, number][] = [];
+      const inventory = {
+        pushOwnedIfAbsent: jest.fn(
+          async (_u: string, field: string, row: { assetId: number }) => {
+            put.push([field, row.assetId]);
+            return true;
+          },
+        ),
+        claimTimedRow: jest.fn(),
+      };
+      const carConfigs = {
+        createKitConfigInSession: jest.fn(async () => true),
+      };
+      const timed = new TimedCarService(
+        inventory as never,
+        carConfigs as never,
+        {} as never,
+      );
+      const out = await timed.add(
+        'u1',
+        car,
+        'vip',
+        new Date('2027-02-01T00:00:00.000Z'),
+        [],
+        null,
+      );
+      const kit = (car.kit ?? []).map((k) => CATALOG_BY_CODE.get(k)!);
+      expect(kit).toHaveLength(6);
+      expect(put.map(([, id]) => id)).toEqual([
+        car.assetId,
+        TimedCarService.modelOf(car).assetId,
+        ...kit.map((k) => k.assetId),
+      ]);
+      expect(out.rows).toHaveLength(8);
+      const loadout = (
+        carConfigs.createKitConfigInSession.mock.calls[0] as unknown[]
+      )[3] as Record<string, unknown>;
+      for (const k of kit.filter((x) => x.type !== 'decal')) {
+        expect(Object.values(loadout)).toContainEqual(k.assetId);
+      }
+    },
+  );
+
+  it('defaults: Season 2 = CAR-M02 + RIM-M01; the schema accepts them', () => {
+    expect(
+      SUBSCRIPTIONS_DEFAULTS.member_rewards.find((r) => r.season === 2),
+    ).toEqual({ season: 2, car_code: 'CAR-M02', accessory_code: 'RIM-M01' });
+    expect(
+      CONFIG_REGISTRY.subscriptions.schema.safeParse(SUBSCRIPTIONS_DEFAULTS)
+        .success,
+    ).toBe(true);
+  });
+
+  it('bf19b fills the Season 2 car on the BF19 payload, keeps a set car, and a re-run is a no-op', () => {
+    const shipped = {
+      ...structuredClone(SUBSCRIPTIONS_DEFAULTS),
+      member_rewards: [
+        { season: 1, car_code: 'CAR-M01', accessory_code: null },
+        { season: 2, car_code: null, accessory_code: 'RIM-M01' },
+      ],
+    };
+    const next = bf19b.upgrade(shipped);
+    expect(next).toEqual(SUBSCRIPTIONS_DEFAULTS);
+    expect(bf19b.upgrade(next)).toBeNull();
+    const liveOps = {
+      ...shipped,
+      member_rewards: [
+        shipped.member_rewards[0],
+        { season: 2, car_code: 'CAR-M01', accessory_code: 'RIM-M01' },
+      ],
+    };
+    expect(bf19b.upgrade(liveOps)).toBeNull();
+  });
+
+  it('bf19b up adds the 7 CAR-M02 asset rows (inactive) + one subscriptions version; re-run no-op; down undoes both', async () => {
+    const shipped = {
+      ...structuredClone(SUBSCRIPTIONS_DEFAULTS),
+      member_rewards: [
+        { season: 1, car_code: 'CAR-M01', accessory_code: null },
+        { season: 2, car_code: null, accessory_code: 'RIM-M01' },
+      ],
+    };
+    const config = coll([
+      {
+        _id: 'sub2',
+        key: 'subscriptions',
+        version: 2,
+        status: 'active',
+        payload: shipped,
+      },
+    ]);
+    const assets = coll(
+      ['CAR-M01', ...[1, 2, 3, 4, 5, 6].map((n) => `CAR-M01-K${n}`)].map(
+        (code) => {
+          const item = CATALOG_BY_CODE.get(code)!;
+          return {
+            assetType: item.type,
+            assetId: item.assetId,
+            isActive: false,
+            metaData: { itemCode: code },
+          };
+        },
+      ),
+    );
+    const db = {
+      collection: (name: string) => (name === 'assetData' ? assets : config),
+    };
+    const mig = bf19b as unknown as {
+      up(d: unknown): Promise<void>;
+      down(d: unknown): Promise<void>;
+    };
+
+    await mig.up(db);
+    await mig.up(db);
+    const m02 = assets.docs.filter((d) =>
+      String(get(d, 'metaData.itemCode')).startsWith('CAR-M02'),
+    );
+    expect(m02).toHaveLength(7);
+    expect(m02.every((d) => d.isActive === false)).toBe(true);
+    expect(
+      m02.find((d) => get(d, 'metaData.itemCode') === 'CAR-M02'),
+    ).toMatchObject({
+      assetType: 'car_skin',
+      assetId: 802,
+      metaData: { modelCode: 'MDL-006', neverSold: true, hidden: true },
+    });
+    const active = config.docs.filter((d) => d.status === 'active');
+    expect(active).toHaveLength(1);
+    expect(active[0]).toMatchObject({
+      version: 3,
+      previousVersion: 2,
+      migration: 'bf19bMemberCarM02',
+      payload: SUBSCRIPTIONS_DEFAULTS,
+    });
+
+    await mig.down(db);
+    expect(assets.docs).toHaveLength(7);
+    expect(config.docs).toHaveLength(1);
+    expect(config.docs[0]).toMatchObject({ version: 2, status: 'active' });
+  });
+});
+
+describe('BF19 follow-up: calendar_windows launch draft (Maulik §75.5, §75.8)', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const bf19c =
+    require('../../../migrations/20261126140000-bf19cCalendarWindowsDraft.js') as {
+      target(p: unknown): unknown;
+      plan(db: unknown): Promise<{ action: string; draftVersion: number }>;
+      up(db: unknown): Promise<void>;
+      down(db: unknown): Promise<void>;
+    };
+  const dbOf = (docs: Doc[]) => {
+    const config = coll(docs);
+    return { config, db: { collection: () => config } };
+  };
+  /** Dev before §75.8: bf19LaunchCalendar v1 had made the freezes active, Ramadan unset. */
+  const devV2 = {
+    ramadan: null,
+    freeze_windows: CALENDAR_WINDOWS_LAUNCH_2027.freeze_windows,
+  };
+
+  it('the draft = the launch calendar: GCC + Ramadan freezes and only the Ramadan dates', () => {
+    expect(bf19c.target(CALENDAR_WINDOWS_DEFAULTS)).toEqual(
+      CALENDAR_WINDOWS_LAUNCH_2027,
+    );
+    expect(bf19c.target(devV2)).toEqual(CALENDAR_WINDOWS_LAUNCH_2027);
+  });
+
+  it('keeps Live Ops edits: other freeze windows and a Ramadan already set', () => {
+    const ramadan = {
+      from: '2027-02-06T21:00:00.000Z',
+      to: '2027-03-09T21:00:00.000Z',
+      geos: ['SA'],
+    };
+    const cal = bf19c.target({
+      ramadan,
+      freeze_windows: [
+        {
+          id: 'eid',
+          label: 'Eid',
+          from: '2027-03-09T21:00:00.000Z',
+          to: '2027-03-13T21:00:00.000Z',
+          applies_to: null,
+        },
+        {
+          id: 'gcc_launch_2027',
+          label: 'old',
+          from: '2026-12-31T21:00:00.000Z',
+          to: '2027-01-31T21:00:00.000Z',
+          applies_to: 'med_high',
+        },
+      ],
+    }) as { ramadan: unknown; freeze_windows: { id: string; from: string }[] };
+    expect(calendarWindowsSchema.parse(cal)).toEqual(cal);
+    expect(cal.ramadan).toEqual(ramadan);
+    expect(cal.freeze_windows.map((w) => [w.id, w.from])).toEqual([
+      ['eid', '2027-03-09T21:00:00.000Z'],
+      ['gcc_launch_2027', '2027-01-31T21:00:00.000Z'],
+      ['ramadan_2027', '2027-02-07T21:00:00.000Z'],
+    ]);
+  });
+
+  it('new environment: v1 = the empty seed (active) + v2 draft; nothing goes live; re-run no-op; down removes both', async () => {
+    const { config, db } = dbOf([]);
+    await bf19c.up(db);
+    await bf19c.up(db);
+    expect(config.docs.map((d) => [d.version, d.status, d.payload])).toEqual([
+      [1, 'active', CALENDAR_WINDOWS_DEFAULTS],
+      [2, 'draft', CALENDAR_WINDOWS_LAUNCH_2027],
+    ]);
+    expect(await bf19c.plan(db)).toMatchObject({
+      action: 'none: draft v2 waiting',
+    });
+    await bf19c.down(db);
+    expect(config.docs).toEqual([]);
+  });
+
+  it('dev (freezes active, Ramadan unset): one draft v3; the active version is untouched', async () => {
+    const { config, db } = dbOf([
+      {
+        _id: 'v1',
+        key: 'calendar_windows',
+        version: 1,
+        status: 'retired',
+        payload: CALENDAR_WINDOWS_DEFAULTS,
+      },
+      {
+        _id: 'v2',
+        key: 'calendar_windows',
+        version: 2,
+        status: 'active',
+        payload: devV2,
+      },
+    ]);
+    expect(await bf19c.plan(db)).toMatchObject({
+      action: 'draft',
+      draftVersion: 3,
+    });
+    await bf19c.up(db);
+    expect(config.docs.map((d) => [d.version, d.status])).toEqual([
+      [1, 'retired'],
+      [2, 'active'],
+      [3, 'draft'],
+    ]);
+    expect(config.docs[2]).toMatchObject({
+      payload: CALENDAR_WINDOWS_LAUNCH_2027,
+      previousVersion: 2,
+      migration: 'bf19cCalendarWindowsDraft',
+    });
+    // Once an ADMIN has activated v3, the migration adds nothing and down refuses.
+    config.docs[1].status = 'retired';
+    config.docs[2].status = 'active';
+    expect(await bf19c.plan(db)).toMatchObject({
+      action: 'none: already active',
+    });
+    await expect(bf19c.down(db)).rejects.toThrow(/retire it in admin first/);
   });
 });

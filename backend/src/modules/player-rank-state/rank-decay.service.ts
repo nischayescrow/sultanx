@@ -6,16 +6,14 @@ import { RankProgressReason } from '../rank-progress/schemas/rank-progress.schem
 import { RankSubTier } from './schemas/player-rank-state.schema';
 import { PlayerRankStateRepository } from './repositories/player-rank-state.repository';
 import { PlayerRankStateService } from './player-rank-state.service';
-import {
-  computeInactivityDecay,
-  RANK_DECAY_TIME_ZONE,
-} from './rank-decay';
+import { computeInactivityDecay, RANK_DECAY_TIME_ZONE } from './rank-decay';
 
 const BATCH_SIZE = 100;
 const DAY_MS = 86_400_000;
 
 export type RankDecayRunResult = {
-  seasonId: number;
+  /** Null when no season is current (BF19 §75.9): nothing decays. */
+  seasonId: number | null;
   scanned: number;
   decayed: number;
 };
@@ -36,11 +34,13 @@ export class RankDecayService {
   async runDailyDecay(now: Date = new Date()): Promise<RankDecayRunResult> {
     const config = await this.rankConfigService.getActive();
     const decay = config.decay;
-    const seasonId = await this.playerRankStateService.resolveSeasonId();
+    const seasonId = await this.playerRankStateService.currentSeasonId(now);
+    if (seasonId === null) {
+      console.error('rank decay: no active season, nothing to decay');
+      return { seasonId: null, scanned: 0, decayed: 0 };
+    }
     const appliesToRank = decay.appliesToRank ?? PlayerRankNo.SULTAN_X;
-    const inactiveBefore = new Date(
-      now.getTime() - decay.graceDays * DAY_MS,
-    );
+    const inactiveBefore = new Date(now.getTime() - decay.graceDays * DAY_MS);
 
     let scanned = 0;
     let decayed = 0;

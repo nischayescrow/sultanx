@@ -211,10 +211,13 @@ export class MissionBoardService {
 
   /**
    * Creates mission-progress for a user on the active season with all catalog
-   * missions at count/stateCount 0. No-op if doc already exists.
+   * missions at count/stateCount 0. No-op if doc already exists, or when no
+   * season is current (BF19 §75.9: sign-up must not fail; the board answers
+   * NO_ACTIVE_SEASON until a season is active).
    */
   async ensureForUser(userId: string) {
-    const season = await this.seasonService.requireActiveSeason();
+    const season = await this.seasonService.currentSeason();
+    if (!season) return null;
     await this.missionService.invalidateCatalogCaches(season.seasonId);
 
     const existing = await this.progressService.findByUserAndSeasonOrNull(
@@ -562,7 +565,10 @@ export class MissionBoardService {
     for (const change of changes) {
       const updated =
         change.kind === 'insert'
-          ? await this.progressService.upsertProgressItem(progressId, change.item)
+          ? await this.progressService.upsertProgressItem(
+              progressId,
+              change.item,
+            )
           : await this.progressService.updateProgressItemStatus(
               progressId,
               change.missionId,

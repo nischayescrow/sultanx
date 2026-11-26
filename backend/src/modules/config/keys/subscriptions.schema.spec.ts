@@ -50,10 +50,10 @@ describe('M19 subscriptions config', () => {
       every_days: 7,
       dismiss_days: 14,
     });
-    // BF15b (#7): one-month Season 1 = member car only; Rims (RIM-M01) from Season 2 month 2
+    // BF15b (#7): one-month Season 1 = member car only; Season 2 car CAR-M02 (#21), Rims (RIM-M01) from Season 2 month 2
     expect(cfg.member_rewards).toEqual([
       { season: 1, car_code: 'CAR-M01', accessory_code: null },
-      { season: 2, car_code: null, accessory_code: 'RIM-M01' },
+      { season: 2, car_code: 'CAR-M02', accessory_code: 'RIM-M01' },
     ]);
   });
 

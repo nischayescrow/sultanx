@@ -1,8 +1,8 @@
 import {
   Inject,
   Injectable,
-  InternalServerErrorException,
   OnModuleInit,
+  ServiceUnavailableException,
   forwardRef,
 } from '@nestjs/common';
 import { SeasonRepository } from './repositories/season.repository';
@@ -12,6 +12,8 @@ import { RedisService } from '../redis/redis.service';
 
 const NO_ACTIVE_SEASON_MESSAGE = 'no active season found!!';
 const SEASON_ENDED_MESSAGE = 'season ended!!';
+/** Error code when no season is current (BF19, Maulik §75.9). */
+export const NO_ACTIVE_SEASON = 'NO_ACTIVE_SEASON';
 
 @Injectable()
 export class SeasonService implements OnModuleInit {
@@ -22,24 +24,24 @@ export class SeasonService implements OnModuleInit {
   ) {}
 
   /**
-   * The API starts only when an admin-managed season is active.
-   * A database or Redis failure also stops startup.
-   * BF19 (Maulik §73): an active season whose end date has passed no longer
-   * stops startup. Season numbers and resets follow `season_calendar`
-   * (ClockService), so the API logs a warning and starts.
+   * Start-up check of the admin-managed season (BF19, Maulik §73 + §75.9).
+   * The API always starts; with no active season, or an active season whose
+   * end date has passed, it logs at error level so it is noticed. Season
+   * numbers and resets follow `season_calendar` (ClockService); until BF21
+   * moves rank onto it, "current season" reads use `currentSeason()`, which
+   * is null in both cases (no crash, no ended season id).
+   * A database or Redis failure still stops start-up.
    */
   async onModuleInit() {
     try {
       const active = await this.seasonRepo.findActive();
       if (!active.length) {
-        console.log(NO_ACTIVE_SEASON_MESSAGE);
-        process.exit(1);
-      }
-
-      const season = active[0];
-      if (!this.isEndDateAfterToday(season.endDate)) {
-        console.warn(
-          `${SEASON_ENDED_MESSAGE} seasonId ${season.seasonId} ended; starting anyway (season_calendar decides the season)`,
+        console.error(
+          `${NO_ACTIVE_SEASON_MESSAGE} starting anyway: rank, missions and season boards answer ${NO_ACTIVE_SEASON} until an admin activates a season`,
+        );
+      } else if (!this.isEndDateAfterToday(active[0].endDate)) {
+        console.error(
+          `${SEASON_ENDED_MESSAGE} seasonId ${active[0].seasonId} ended; starting anyway: rank, missions and season boards answer ${NO_ACTIVE_SEASON} until an admin activates the next season`,
         );
       }
 
@@ -48,6 +50,20 @@ export class SeasonService implements OnModuleInit {
       console.log('Season bootstrap failed:', error);
       process.exit(1);
     }
+  }
+
+  /**
+   * The current season: the active admin season whose end day (Riyadh) is
+   * today or later. Null when none is active or it has ended (BF19 §75.9).
+   */
+  async currentSeason(
+    now: Date = new Date(),
+  ): Promise<MongoEntity<Season> | null> {
+    const { data } = await this.findActive();
+    return (
+      data.find((s) => this.isEndDateAfterToday(s.endDate, undefined, now)) ??
+      null
+    );
   }
 
   /** True when the season end calendar day is today or later. Time of day is ignored. */
@@ -123,13 +139,22 @@ export class SeasonService implements OnModuleInit {
   //   return active;
   // }
 
-  /** Single active season for RankXP / future BP. Throws if none. */
-  async requireActiveSeason(): Promise<MongoEntity<Season>> {
-    const { data } = await this.findActive();
-    if (!data.length) {
-      throw new InternalServerErrorException(NO_ACTIVE_SEASON_MESSAGE);
+  /**
+   * The current season for RankXP / missions / season boards. With none
+   * (not active, or ended) a request gets 503 `NO_ACTIVE_SEASON`, never an
+   * ended season's id (BF19 §75.9).
+   */
+  async requireActiveSeason(
+    now: Date = new Date(),
+  ): Promise<MongoEntity<Season>> {
+    const season = await this.currentSeason(now);
+    if (!season) {
+      throw new ServiceUnavailableException({
+        code: NO_ACTIVE_SEASON,
+        message: NO_ACTIVE_SEASON_MESSAGE,
+      });
     }
-    return data[0];
+    return season;
   }
 
   /** Loads a document by Mongo _id (throws or returns per repo). */

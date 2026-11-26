@@ -223,6 +223,9 @@ describe('BF15 · Subscriptions #17 member car timing', () => {
     ).toBeNull();
     expect(
       memberCarDue({ season: 2, month: 1 }, SUBSCRIPTIONS_DEFAULTS),
+    ).toEqual({ kind: 'car', code: 'CAR-M02', season: 2 }); // Ramadan season (#21)
+    expect(
+      memberCarDue({ season: 3, month: 1 }, SUBSCRIPTIONS_DEFAULTS),
     ).toBeNull(); // no car set
     expect(memberCarDue(null, SUBSCRIPTIONS_DEFAULTS)).toBeNull();
     // the season's first day (Riyadh) is month 1

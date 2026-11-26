@@ -7,7 +7,7 @@ import { Types } from 'mongoose';
 import { ClockService } from '../clock/clock.service';
 import { RemoteConfigService } from '../config/config.service';
 import type { AbConfig, AbExperiment } from '../config/keys/ab.schema';
-import { CALENDAR_WINDOWS_DEFAULTS } from '../config/keys/calendar-windows.schema';
+import { CALENDAR_WINDOWS_LAUNCH_2027 } from '../config/keys/calendar-windows.schema';
 import { SEASON_CALENDAR_DEFAULTS } from '../config/keys/season-calendar.schema';
 import {
   fakeRedis,
@@ -127,7 +127,7 @@ describe('ab-admin rules', () => {
 
   it('collisions: layer, drop calendar, season reset (warn); freeze (block)', () => {
     const seasons = SEASON_CALENDAR_DEFAULTS.seasons;
-    const cal = CALENDAR_WINDOWS_DEFAULTS;
+    const cal = CALENDAR_WINDOWS_LAUNCH_2027;
     const plans = new Map([
       [
         'EX-002',
@@ -159,7 +159,16 @@ describe('ab-admin rules', () => {
         exp({ exp_id: 'EX-012', layer: 'LY-03' }),
         spec({ plannedEnd: new Date('2027-02-05T00:00:00.000Z') }),
       ),
-    ).toEqual(['drop_calendar:warn', 'season:warn', 'freeze:block']);
+    ).toEqual(['drop_calendar:warn', 'season:warn']); // §75.3: started before the GCC month
+    expect(
+      kinds(
+        exp({ exp_id: 'EX-012', layer: 'LY-03' }),
+        spec({
+          plannedStart: new Date('2027-02-02T00:00:00.000Z'),
+          plannedEnd: new Date('2027-02-06T00:00:00.000Z'),
+        }),
+      ),
+    ).toEqual(['drop_calendar:warn', 'freeze:block']); // a Medium start inside the GCC month
     expect(kinds(exp(), spec({ plannedStart: null }))).toEqual([
       'freeze:block',
     ]);
@@ -378,7 +387,14 @@ describe('AbAdminService (M26 §65 M2)', () => {
   });
 
   it('review is refused when the planned run hits a freeze window', async () => {
-    const { service, write } = await setup();
+    const { service, config, write } = await setup();
+    // The launch calendar, activated in admin (BF19 §75.8: seeded as a draft).
+    const cal = await config.createDraft(
+      'calendar_windows',
+      CALENDAR_WINDOWS_LAUNCH_2027,
+      { reason: 'test' },
+    );
+    await config.activate('calendar_windows', cal.version, { reason: 'test' });
     await write(ab(exp()));
     await service.saveSpec(
       'EX-001',
