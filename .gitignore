@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.astro/
+.wrangler/
+.env
+.env.*
+.dev.vars
+_incoming/
+*.log
+.DS_Store
+Thumbs.db

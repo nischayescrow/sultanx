@@ -1,0 +1,7 @@
+{
+  "_comment": "Optional names for the renders in src/assets/cars/. The key is the file name without extension. A render without an entry still shows (no caption). Names are GDD catalog names and may change. To swap a render, replace the file and push.",
+  "01-desert-stallion": { "en": "Desert Stallion", "ar": "Desert Stallion" },
+  "02-city-ghost": { "en": "City Ghost", "ar": "City Ghost" },
+  "03-falcon-gt": { "en": "Falcon GT", "ar": "Falcon GT" },
+  "04-dune-beast": { "en": "Dune Beast", "ar": "Dune Beast" }
+}

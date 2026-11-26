@@ -1,0 +1,138 @@
+---
+import SectionHead from "./SectionHead.astro";
+import { getCopy, type Lang } from "../i18n";
+
+interface Props {
+  lang: Lang;
+}
+const { lang } = Astro.props;
+const t = getCopy(lang);
+---
+
+<section class="modes sx-section" id="modes" aria-labelledby="modes-title">
+  <div class="sx-container">
+    <SectionHead id="modes-title" kicker={t.modes.kicker} title={t.modes.title} />
+
+    <p class="modes__group">{t.modes.liveLabel}</p>
+    <ul class="modes__grid">
+      {t.modes.live.map((m, i) => (
+        <li class="mode sx-glass" data-mode={m.id}>
+          <span class="mode__index" aria-hidden="true">0{i + 1}</span>
+          <div class="mode__tags">
+            {m.tags.map((tag) => <span class="sx-tag">{tag}</span>)}
+          </div>
+          <h3 class="mode__name">{m.name}</h3>
+          <p class="mode__body">{m.body}</p>
+        </li>
+      ))}
+    </ul>
+
+    <p class="modes__group modes__group--later">{t.modes.laterLabel}</p>
+    <ul class="modes__later">
+      {t.modes.later.map((m) => (
+        <li class="later" data-mode={m.id}>
+          <span class="sx-tag later__tag">{t.modes.laterLabel}</span>
+          <h3 class="sx-h3">{m.name}</h3>
+          <p>{m.body}</p>
+        </li>
+      ))}
+    </ul>
+  </div>
+</section>
+
+<style>
+  .modes {
+    background: linear-gradient(180deg, var(--sx-bg-void), var(--sx-bg-night) 40%, var(--sx-bg-void));
+  }
+  .modes__group {
+    margin-bottom: 16px;
+    color: var(--sx-text-dim);
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+  }
+  .modes__group--later {
+    margin-top: 48px;
+  }
+  .modes__grid,
+  .modes__later {
+    display: grid;
+    gap: 16px;
+    padding: 0;
+    list-style: none;
+  }
+  .mode {
+    position: relative;
+    display: grid;
+    gap: 14px;
+    align-content: start;
+    min-height: 240px;
+    padding: 28px 24px;
+    overflow: hidden;
+  }
+  .mode::after {
+    /* Gold top hairline, the game's premium-panel cue */
+    content: "";
+    position: absolute;
+    inset: 0 18% auto;
+    height: 1px;
+    background: var(--sx-grad-rule);
+  }
+  .mode__index {
+    position: absolute;
+    inset-inline-end: 18px;
+    bottom: -18px;
+    font-family: var(--sx-font);
+    font-size: 120px;
+    font-weight: 700;
+    line-height: 1;
+    color: rgba(255, 255, 255, 0.04);
+    pointer-events: none;
+  }
+  .mode__tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .mode__name {
+    font-size: clamp(28px, 3.4vw, 40px);
+    font-weight: 700;
+    line-height: 1.05;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+  }
+  :global(:root[dir="rtl"]) .mode__name {
+    font-weight: 800;
+    line-height: 1.4;
+  }
+  .mode__body {
+    position: relative;
+    color: var(--sx-text-muted);
+    max-width: 44ch;
+  }
+  .later {
+    display: grid;
+    gap: 10px;
+    align-content: start;
+    padding: 24px;
+    border-radius: var(--sx-radius-lg);
+    border: 1px dashed var(--sx-line);
+    background: rgba(255, 255, 255, 0.02);
+  }
+  .later p {
+    color: var(--sx-text-dim);
+  }
+  .later__tag {
+    justify-self: start;
+    background: rgba(255, 255, 255, 0.06);
+    color: var(--sx-text-muted);
+  }
+
+  @media (min-width: 720px) {
+    .modes__grid,
+    .modes__later {
+      grid-template-columns: repeat(2, 1fr);
+    }
+  }
+</style>

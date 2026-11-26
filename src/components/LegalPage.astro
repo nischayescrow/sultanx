@@ -1,0 +1,36 @@
+---
+import Base from "../layouts/Base.astro";
+import Header from "./Header.astro";
+import Footer from "./Footer.astro";
+import { getCopy, pathFor, type Lang } from "../i18n";
+
+interface Props {
+  lang: Lang;
+  kind: "privacy" | "terms";
+}
+const { lang, kind } = Astro.props;
+const t = getCopy(lang);
+const title = kind === "privacy" ? t.legal.privacyTitle : t.legal.termsTitle;
+---
+
+<Base lang={lang} page={kind} title={title} noindex>
+  <Header lang={lang} page={kind} />
+  <main id="main" class="legal sx-container">
+    <p class="sx-kicker" lang="en">Sultan X: Royal Drift</p>
+    <h1 class="sx-h2">{title}</h1>
+    <p class="sx-lead">{t.legal.pending}</p>
+    <a class="sx-btn sx-btn--ghost" href={pathFor(lang)}>{t.legal.back}</a>
+  </main>
+  <Footer lang={lang} />
+</Base>
+
+<style>
+  .legal {
+    display: grid;
+    justify-items: start;
+    gap: 20px;
+    min-height: 70vh;
+    padding-top: calc(var(--sx-header-h) + 80px);
+    padding-bottom: 80px;
+  }
+</style>

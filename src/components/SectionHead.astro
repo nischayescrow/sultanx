@@ -1,0 +1,31 @@
+---
+interface Props {
+  kicker: string;
+  title: string;
+  lead?: string;
+  align?: "start" | "center";
+  id?: string;
+}
+const { kicker, title, lead, align = "start", id } = Astro.props;
+---
+
+<div class:list={["sh", `sh--${align}`]}>
+  <p class="sx-kicker">{kicker}</p>
+  <h2 class="sx-h2" id={id}>{title}</h2>
+  {lead && <p class="sx-lead">{lead}</p>}
+  <slot />
+</div>
+
+<style>
+  .sh {
+    display: grid;
+    gap: 16px;
+    margin-bottom: clamp(36px, 5vw, 56px);
+    max-width: 820px;
+  }
+  .sh--center {
+    margin-inline: auto;
+    text-align: center;
+    justify-items: center;
+  }
+</style>

@@ -1,0 +1,205 @@
+---
+import { Image } from "astro:assets";
+import type { ImageMetadata } from "astro";
+import SectionHead from "./SectionHead.astro";
+import Icon from "./Icon.astro";
+import salik from "../assets/ranks/salik.png";
+import saqr from "../assets/ranks/saqr.png";
+import fursan from "../assets/ranks/fursan.png";
+import ameer from "../assets/ranks/ameer.png";
+import malik from "../assets/ranks/malik.png";
+import sultanX from "../assets/ranks/sultan-x.png";
+import { getCopy, type Lang } from "../i18n";
+
+interface Props {
+  lang: Lang;
+}
+const { lang } = Astro.props;
+const t = getCopy(lang);
+const arNames = getCopy("ar").ranks.list;
+
+const BADGES: Record<string, ImageMetadata> = {
+  salik,
+  saqr,
+  fursan,
+  ameer,
+  malik,
+  "sultan-x": sultanX,
+};
+---
+
+<section class="ranks sx-section" id="ranks" aria-labelledby="ranks-title">
+  <div class="sx-container">
+    <SectionHead id="ranks-title" kicker={t.ranks.kicker} title={t.ranks.title} lead={t.ranks.body} align="center" />
+
+    <ol class="ladder">
+      {t.ranks.list.map((r, i) => (
+        <li class="rank" style={`--rank: var(--sx-rank-${r.id})`}>
+          <div class="rank__badge">
+            <Image src={BADGES[r.id]} alt="" widths={[160, 320]} sizes="(min-width: 1080px) 150px, 120px" loading="lazy" />
+          </div>
+          <span class="rank__step" aria-hidden="true">{i + 1}</span>
+          <h3 class="rank__name">{r.name}</h3>
+          {lang === "en" && (
+            <p class="rank__ar" lang="ar" dir="rtl">
+              {arNames[i]?.name}
+            </p>
+          )}
+          <p class="rank__meaning">{r.meaning}</p>
+          <p class="rank__line">{r.line}</p>
+        </li>
+      ))}
+    </ol>
+
+    <ul class="ranks__points">
+      {t.ranks.points.map((p) => (
+        <li>
+          <Icon name="crown" size={22} />
+          <span>{p}</span>
+        </li>
+      ))}
+    </ul>
+  </div>
+</section>
+
+<style>
+  .ranks {
+    background:
+      radial-gradient(ellipse 70% 50% at 50% 30%, rgba(240, 190, 90, 0.1), transparent 70%),
+      linear-gradient(180deg, var(--sx-bg-void), var(--sx-bg-warm-deep) 50%, var(--sx-bg-void));
+  }
+  .ladder {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 28px 16px;
+    padding: 0;
+    list-style: none;
+    counter-reset: rank;
+  }
+  .rank {
+    position: relative;
+    display: grid;
+    justify-items: center;
+    align-content: start;
+    gap: 4px;
+    text-align: center;
+  }
+  .rank__badge {
+    position: relative;
+    width: 120px;
+    aspect-ratio: 1;
+    margin-bottom: 8px;
+  }
+  .rank__badge::before {
+    content: "";
+    position: absolute;
+    inset: 14%;
+    border-radius: 50%;
+    background: var(--rank);
+    opacity: 0.22;
+    filter: blur(24px);
+  }
+  .rank__badge :global(img) {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+  .rank__step {
+    position: absolute;
+    top: 0;
+    inset-inline-start: 50%;
+    translate: -70px 0;
+    font-family: var(--sx-font);
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--sx-text-dim);
+  }
+  :global(:root[dir="rtl"]) .rank__step {
+    translate: 70px 0;
+  }
+  .rank__name {
+    font-size: 26px;
+    font-weight: 700;
+    line-height: 1.1;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--rank);
+  }
+  :global(:root[dir="rtl"]) .rank__name {
+    font-size: 30px;
+    font-weight: 800;
+    line-height: 1.5;
+  }
+  .rank__ar {
+    font-family: var(--sx-font-ar);
+    font-size: 18px;
+    font-weight: 700;
+    color: var(--sx-text-dim);
+    line-height: 1.4;
+  }
+  .rank__meaning {
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--sx-text);
+  }
+  .rank__line {
+    max-width: 22ch;
+    font-size: var(--sx-fs-small);
+    line-height: 1.45;
+    color: var(--sx-text-dim);
+  }
+
+  .ranks__points {
+    display: grid;
+    gap: 14px;
+    max-width: 880px;
+    margin: clamp(48px, 7vw, 80px) auto 0;
+    padding: 0;
+    list-style: none;
+  }
+  .ranks__points li {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    color: var(--sx-text-muted);
+  }
+  .ranks__points :global(svg) {
+    flex: none;
+    margin-top: 3px;
+    color: var(--sx-accent);
+  }
+
+  @media (min-width: 720px) {
+    .ladder {
+      grid-template-columns: repeat(3, 1fr);
+    }
+  }
+  @media (min-width: 1080px) {
+    .ladder {
+      grid-template-columns: repeat(6, 1fr);
+      gap: 16px;
+    }
+    .ladder::before {
+      /* The ladder line runs behind the badges */
+      content: "";
+      position: absolute;
+      inset-inline: 8%;
+      top: 75px;
+      height: 1px;
+      background: var(--sx-grad-rule);
+    }
+    .rank__badge {
+      width: 150px;
+    }
+    .rank__step {
+      translate: -84px 0;
+    }
+    :global(:root[dir="rtl"]) .rank__step {
+      translate: 84px 0;
+    }
+  }
+</style>

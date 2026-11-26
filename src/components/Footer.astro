@@ -1,0 +1,105 @@
+---
+import { Image } from "astro:assets";
+import logo from "../assets/brand/logo.png";
+import Icon from "./Icon.astro";
+import { SOCIALS } from "../data/socials";
+import { getCopy, pathFor, type Lang } from "../i18n";
+
+interface Props {
+  lang: Lang;
+}
+const { lang } = Astro.props;
+const t = getCopy(lang);
+const year = new Date().getFullYear();
+const socials = SOCIALS.filter((s) => s.url);
+---
+
+<footer class="ftr">
+  <div class="sx-container ftr__inner">
+    <div class="ftr__brand">
+      <a href={pathFor(lang)} aria-label={t.a11y.home}>
+        <Image src={logo} alt="" width={180} densities={[1, 2]} loading="lazy" />
+      </a>
+      <ul class="ftr__socials">
+        {socials.map((s) => (
+          <li>
+            <a href={s.url} data-social={s.id} rel="noopener" target="_blank" aria-label={s.label}>
+              <Icon name={s.id} size={20} />
+            </a>
+          </li>
+        ))}
+      </ul>
+    </div>
+    <nav class="ftr__links" aria-label={t.footer.contact}>
+      <a href={pathFor(lang, "privacy")}>{t.footer.privacy}</a>
+      <a href={pathFor(lang, "terms")}>{t.footer.terms}</a>
+      <a href={`${pathFor(lang)}#partners`}>{t.footer.contact}</a>
+    </nav>
+    <hr class="sx-rule" />
+    <div class="ftr__legal">
+      <p><span lang="en" dir="ltr">© {year} {t.footer.studio}</span> {t.footer.rights}</p>
+      <p>{t.footer.disclaimer}</p>
+    </div>
+  </div>
+</footer>
+
+<style>
+  .ftr {
+    padding-block: 56px 40px;
+    background: var(--sx-bg-void);
+    border-top: 1px solid var(--sx-line-soft);
+  }
+  .ftr__inner {
+    display: grid;
+    gap: 28px;
+  }
+  .ftr__brand {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+  }
+  .ftr__brand img {
+    width: 160px;
+    height: auto;
+  }
+  .ftr__socials {
+    display: flex;
+    gap: 8px;
+    padding: 0;
+    list-style: none;
+  }
+  .ftr__socials a {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    color: var(--sx-text-muted);
+    box-shadow: inset 0 0 0 1px var(--sx-line-soft);
+    transition: color var(--sx-dur-quick), box-shadow var(--sx-dur-quick);
+  }
+  .ftr__socials a:hover {
+    color: var(--sx-accent-hi);
+    box-shadow: inset 0 0 0 1px var(--sx-line);
+  }
+  .ftr__links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 28px;
+  }
+  .ftr__links a {
+    color: var(--sx-text-muted);
+    font-weight: 600;
+  }
+  .ftr__links a:hover {
+    color: var(--sx-text);
+  }
+  .ftr__legal {
+    display: grid;
+    gap: 6px;
+    color: var(--sx-text-dim);
+    font-size: 14px;
+  }
+</style>

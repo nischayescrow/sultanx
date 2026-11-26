@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="56" viewBox="0 0 400 56">
+<!-- Source: Sultan X Design System bundle.css .sx-seal clip-paths, drawn as polygons on a 44px box. Order: Common circle, Rare diamond, Epic hexagon, Legendary octagon, Royal crown (Uncommon = circle in #6ec864). -->
+<circle cx="28" cy="28" r="22" fill="#a8b0b8"/>
+<polygon transform="translate(84 6)" points="22,0 44,22 22,44 0,22" fill="#4696eb"/>
+<polygon transform="translate(160 6)" points="11,2.2 33,2.2 44,22 33,41.8 11,41.8 0,22" fill="#b06cec"/>
+<polygon transform="translate(236 6)" points="13.2,0 30.8,0 44,13.2 44,30.8 30.8,44 13.2,44 0,30.8 0,13.2" fill="#f58c28"/>
+<polygon transform="translate(312 6)" points="0,37.4 0,11 11,22 22,2.2 33,22 44,11 44,37.4" fill="#fcd85c"/>
+</svg>

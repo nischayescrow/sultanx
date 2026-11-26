@@ -1,0 +1,157 @@
+---
+import { Picture } from "astro:assets";
+import seasonArt from "../assets/hero/key-art-alt.jpg";
+import SectionHead from "./SectionHead.astro";
+import PreRegisterForm from "./PreRegisterForm.astro";
+import { getCopy, type Lang } from "../i18n";
+
+interface Props {
+  lang: Lang;
+}
+const { lang } = Astro.props;
+const t = getCopy(lang);
+const [s1, ramadan] = t.season.cards;
+---
+
+<section class="season sx-section" id="season" aria-labelledby="season-title">
+  <div class="sx-container">
+    <SectionHead id="season-title" kicker={t.season.kicker} title={t.season.title} lead={t.season.body} />
+
+    <div class="teasers">
+      <article class="teaser teaser--s1">
+        <div class="teaser__art" aria-hidden="true">
+          <Picture
+            src={seasonArt}
+            alt=""
+            formats={["avif", "webp"]}
+            fallbackFormat="webp"
+            widths={[480, 800, 1200]}
+            sizes="(min-width: 900px) 600px, 92vw"
+            loading="lazy"
+          />
+        </div>
+        <div class="teaser__body">
+          <span class="sx-tag">{s1.tag}</span>
+          <h3 class="sx-h3">{s1.title}</h3>
+          <p>{s1.body}</p>
+        </div>
+      </article>
+
+      <article class="teaser teaser--ramadan">
+        <div class="teaser__art teaser__art--pattern" aria-hidden="true">
+          <span class="teaser__moon"></span>
+        </div>
+        <div class="teaser__body">
+          <span class="sx-tag">{ramadan.tag}</span>
+          <h3 class="sx-h3">{ramadan.title}</h3>
+          <p>{ramadan.body}</p>
+        </div>
+      </article>
+    </div>
+  </div>
+
+  <div class="sx-container">
+    <div class="prereg" id="pre-register">
+      <div class="prereg__copy">
+        <p class="sx-kicker">{t.preregister.kicker}</p>
+        <h2 class="sx-h2">{t.preregister.title}</h2>
+        <p class="sx-lead">{t.preregister.body}</p>
+      </div>
+      <PreRegisterForm lang={lang} />
+    </div>
+  </div>
+</section>
+
+<style>
+  .season {
+    background: linear-gradient(180deg, var(--sx-bg-void), var(--sx-bg-night));
+  }
+  .teasers {
+    display: grid;
+    gap: 16px;
+  }
+  .teaser {
+    position: relative;
+    display: grid;
+    align-content: end;
+    min-height: 360px;
+    border-radius: var(--sx-radius-lg);
+    overflow: hidden;
+    isolation: isolate;
+    box-shadow: inset 0 0 0 1px var(--sx-line-soft);
+  }
+  .teaser__art,
+  .teaser__art :global(picture),
+  .teaser__art :global(img) {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    z-index: -1;
+  }
+  .teaser__art :global(img) {
+    object-fit: cover;
+  }
+  .teaser::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: linear-gradient(0deg, rgba(14, 12, 9, 0.95) 0%, rgba(14, 12, 9, 0.6) 45%, rgba(14, 12, 9, 0) 80%);
+  }
+  .teaser__art--pattern {
+    background:
+      radial-gradient(ellipse 60% 70% at 70% 20%, rgba(240, 190, 90, 0.28), transparent 70%),
+      url("/motifs/mashrabiya-pattern.svg") center / 180px repeat;
+    opacity: 0.4;
+  }
+  .teaser__moon {
+    position: absolute;
+    top: 14%;
+    inset-inline-end: 14%;
+    width: 72px;
+    height: 72px;
+    border-radius: 50%;
+    box-shadow: inset 16px -6px 0 0 var(--sx-cream);
+    filter: drop-shadow(0 0 18px rgba(255, 226, 162, 0.45));
+  }
+  .teaser__body {
+    display: grid;
+    gap: 10px;
+    justify-items: start;
+    padding: 28px 24px;
+  }
+  .teaser__body p {
+    color: var(--sx-text-muted);
+    max-width: 44ch;
+  }
+
+  .prereg {
+    display: grid;
+    gap: 32px;
+    align-items: start;
+    margin-top: clamp(64px, 9vw, 120px);
+    scroll-margin-top: calc(var(--sx-header-h) + 16px);
+  }
+  .prereg__copy {
+    display: grid;
+    gap: 16px;
+  }
+
+  @media (min-width: 900px) {
+    .teasers {
+      grid-template-columns: 1.25fr 1fr;
+    }
+    .teaser {
+      min-height: 440px;
+    }
+    .prereg {
+      grid-template-columns: 1fr 1.1fr;
+      gap: 56px;
+    }
+    .prereg__copy {
+      position: sticky;
+      top: calc(var(--sx-header-h) + 40px);
+    }
+  }
+</style>

@@ -1,0 +1,261 @@
+---
+// Pre-registration form (brief §5.1). Step 2: markup and client-side checks only.
+// Step 4 adds the /api/pre-register endpoint, Turnstile and UTM capture.
+import { countryOptions } from "../data/countries";
+import { getCopy, pathFor, type Lang } from "../i18n";
+
+interface Props {
+  lang: Lang;
+}
+const { lang } = Astro.props;
+const t = getCopy(lang).preregister;
+const { mena, rest } = countryOptions(lang);
+---
+
+<form class="prf sx-glass" data-prereg action="/api/pre-register" method="post" novalidate>
+  <input type="hidden" name="lang" value={lang} />
+  <input type="hidden" name="utm_source" data-utm="utm_source" />
+  <input type="hidden" name="utm_medium" data-utm="utm_medium" />
+  <input type="hidden" name="utm_campaign" data-utm="utm_campaign" />
+
+  <div class="prf__field">
+    <label for={`pr-email-${lang}`}>{t.email}</label>
+    <input
+      id={`pr-email-${lang}`}
+      name="email"
+      type="email"
+      inputmode="email"
+      autocomplete="email"
+      dir="ltr"
+      required
+      maxlength="254"
+      placeholder={t.emailPlaceholder}
+      data-msg-invalid={t.invalidEmail}
+      data-msg-required={t.required}
+    />
+  </div>
+
+  <div class="prf__row">
+    <div class="prf__field">
+      <label for={`pr-country-${lang}`}>{t.country}</label>
+      <select id={`pr-country-${lang}`} name="country" required data-msg-required={t.required}>
+        <option value="" disabled selected>{t.countryPlaceholder}</option>
+        <optgroup label={t.countryGroupMena}>
+          {mena.map((c) => <option value={c.code}>{c.name}</option>)}
+        </optgroup>
+        <optgroup label={t.countryGroupRest}>
+          {rest.map((c) => <option value={c.code}>{c.name}</option>)}
+        </optgroup>
+      </select>
+    </div>
+
+    <fieldset class="prf__field prf__platform">
+      <legend>{t.platform}</legend>
+      <div class="seg">
+        <label>
+          <input type="radio" name="platform" value="android" required data-msg-required={t.required} />
+          <span lang="en">{t.android}</span>
+        </label>
+        <label>
+          <input type="radio" name="platform" value="ios" />
+          <span lang="en">{t.ios}</span>
+        </label>
+      </div>
+    </fieldset>
+  </div>
+
+  <label class="prf__consent">
+    <input type="checkbox" name="consent" value="1" required data-msg-required={t.required} />
+    <span>{t.consent}</span>
+  </label>
+
+  <div class="prf__foot">
+    <button class="sx-btn sx-btn--primary prf__submit" type="submit" data-label={t.submit} data-sending={t.sending}>
+      {t.submit}
+    </button>
+    <p class="prf__privacy">
+      {t.privacy} <a href={pathFor(lang, "privacy")}>{t.privacyLink}</a>
+    </p>
+  </div>
+
+  <p class="prf__status" role="status" aria-live="polite" data-status data-ok={t.success} data-error={t.error}></p>
+</form>
+
+<script>
+  import { fillUtm, rememberUtm, wireForm } from "../scripts/forms";
+  rememberUtm();
+  document.querySelectorAll<HTMLFormElement>("[data-prereg]").forEach((form) => {
+    form.querySelectorAll<HTMLInputElement>("[data-utm]").forEach(fillUtm);
+    wireForm(form, "sx:pre-register");
+  });
+</script>
+
+<style>
+  .prf {
+    display: grid;
+    gap: 18px;
+    padding: clamp(22px, 4vw, 36px);
+  }
+  .prf__row {
+    display: grid;
+    gap: 18px;
+  }
+  .prf__field {
+    display: grid;
+    gap: 8px;
+    min-width: 0;
+    border: 0;
+    padding: 0;
+  }
+  .prf__field > label,
+  .prf__field > legend {
+    padding: 0;
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--sx-text-muted);
+  }
+  :global(:root[dir="rtl"]) .prf__field > label,
+  :global(:root[dir="rtl"]) .prf__field > legend {
+    font-size: 15px;
+  }
+  .prf__field > legend {
+    margin-bottom: 8px;
+  }
+  input[type="email"],
+  select {
+    width: 100%;
+    min-height: 52px;
+    padding: 0 14px;
+    border: 1px solid var(--sx-line-soft);
+    border-radius: var(--sx-radius-md);
+    background: rgba(0, 0, 0, 0.35);
+    color: var(--sx-text);
+    font-size: 17px;
+    transition: border-color var(--sx-dur-quick);
+  }
+  input[type="email"]::placeholder {
+    color: var(--sx-text-dim);
+    opacity: 0.7;
+  }
+  :global(:root[dir="rtl"]) input[type="email"] {
+    text-align: right;
+  }
+  input[type="email"]:focus,
+  select:focus {
+    border-color: var(--sx-line-strong);
+    outline: none;
+  }
+  select {
+    appearance: none;
+    padding-inline-end: 40px;
+    background-image: linear-gradient(45deg, transparent 50%, var(--sx-accent) 50%),
+      linear-gradient(135deg, var(--sx-accent) 50%, transparent 50%);
+    background-size: 6px 6px;
+    background-repeat: no-repeat;
+    background-position: right 20px center, right 14px center;
+  }
+  :global(:root[dir="rtl"]) select {
+    background-position: left 14px center, left 20px center;
+  }
+  select option,
+  select optgroup {
+    background: var(--sx-bg-night);
+    color: var(--sx-text);
+  }
+  .seg {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .seg label {
+    position: relative;
+  }
+  .seg input {
+    position: absolute;
+    opacity: 0;
+    inset: 0;
+  }
+  .seg span {
+    display: grid;
+    place-items: center;
+    min-height: 52px;
+    padding: 0 10px;
+    border-radius: var(--sx-radius-md);
+    background: rgba(0, 0, 0, 0.35);
+    box-shadow: inset 0 0 0 1px var(--sx-line-soft);
+    font-family: var(--sx-font);
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-align: center;
+    cursor: pointer;
+    transition: background-color var(--sx-dur-quick), box-shadow var(--sx-dur-quick);
+  }
+  .seg input:checked + span {
+    background: var(--sx-accent-wash);
+    box-shadow: inset 0 0 0 1px var(--sx-line-strong);
+    color: var(--sx-accent-hi);
+  }
+  .seg input:focus-visible + span {
+    outline: 2px solid var(--sx-accent-hi);
+    outline-offset: 2px;
+  }
+  .prf__consent {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    font-size: var(--sx-fs-small);
+    color: var(--sx-text-muted);
+    cursor: pointer;
+  }
+  .prf__consent input {
+    flex: none;
+    width: 20px;
+    height: 20px;
+    margin-top: 3px;
+    accent-color: var(--sx-accent);
+  }
+  .prf__foot {
+    display: grid;
+    gap: 12px;
+  }
+  .prf__submit {
+    width: 100%;
+  }
+  .prf__submit:disabled {
+    opacity: 0.6;
+    cursor: progress;
+  }
+  .prf__privacy {
+    font-size: 14px;
+    color: var(--sx-text-dim);
+  }
+  .prf__privacy a {
+    color: var(--sx-accent);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .prf__status:empty {
+    display: none;
+  }
+  .prf__status {
+    padding: 12px 14px;
+    border-radius: var(--sx-radius-md);
+    font-weight: 600;
+  }
+  .prf__status[data-state="ok"] {
+    background: rgba(94, 208, 150, 0.12);
+    color: var(--sx-ok);
+  }
+  .prf__status[data-state="error"] {
+    background: rgba(255, 120, 104, 0.12);
+    color: var(--sx-bad);
+  }
+
+  @media (min-width: 600px) {
+    .prf__row {
+      grid-template-columns: 1fr 1fr;
+    }
+  }
+</style>

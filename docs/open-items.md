@@ -1,0 +1,33 @@
+# Open items
+
+Last updated: 2026-11-26 (step 2). Placeholders stay in the site until each item is answered.
+
+## For Ashish
+
+| # | Item | Current placeholder | Where to change |
+|---|---|---|---|
+| 1 | Hero tagline | "Rule the drift." / احكم الدريفت. | `src/i18n/*.ts` → `hero.tagline` |
+| 2 | Domain | `sultanx-website.pages.dev` | `SITE_URL` build variable, `public/robots.txt` |
+| 3 | Social networks and links | Instagram, TikTok, YouTube, X, Discord, all `#` | `src/data/socials.ts` |
+| 4 | Studio legal name in the footer | Zybera Technologies FZC-LLC (from the GDD) | `footer.studio` |
+| 5 | Investor contact inbox | none yet | step 4 (backend) |
+| 6 | Hero render | Splash key art from the game canvases | `src/assets/hero/key-art.webp` |
+| 7 | "Free to play" in the FAQ | Says free to play (brief §4 row 11). The GDD implies it but never states it. | `faq.items[1]` |
+| 8 | Creator code field | Left out: the GDD lists creator codes as **removed** | `PreRegisterForm.astro` |
+| 9 | Pre-registration milestone rewards (100k / 250k) | Not shown; they are user targets | — |
+| 10 | Ramadan pass names ("Desert Crown", "Night Falcon") | Not shown; the teaser says "Ramadan season" only | `season.cards` |
+| 11 | Privacy Policy and Terms text, consent wording, age (SX-079) | Placeholder pages ("being prepared with counsel") | `src/components/LegalPage.astro` |
+| 12 | Consent checkbox is required to pre-register | Required, since the form only collects email for news | `PreRegisterForm.astro` |
+
+## For Smit (art)
+
+- **Logo:** a vector or high-res version, plus an Arabic lockup. The current logo is a 938×221 PNG.
+- **Rank emblems:** high-res or vector. The current ones are 320px PNGs.
+- **Key art:** hero art with a portrait crop for phones.
+- **Car renders:** cleared high-res renders (transparent PNG). Some current bodies resemble real car models (car-01, car-02).
+- **Icons and share images:** favicon, app icon, and 1200×630 share images in AR and EN.
+- **Gameplay clip:** optional, from Maulik's build.
+
+## For the native Arabic reviewer
+
+See `docs/arabic-review.md`.

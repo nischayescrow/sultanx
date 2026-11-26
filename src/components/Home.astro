@@ -1,0 +1,38 @@
+---
+import Base from "../layouts/Base.astro";
+import Header from "./Header.astro";
+import Hero from "./Hero.astro";
+import Game from "./Game.astro";
+import Modes from "./Modes.astro";
+import Garage from "./Garage.astro";
+import Ranks from "./Ranks.astro";
+import Season from "./Season.astro";
+import News from "./News.astro";
+import Community from "./Community.astro";
+import Partners from "./Partners.astro";
+import Faq from "./Faq.astro";
+import Footer from "./Footer.astro";
+import type { Lang } from "../i18n";
+
+interface Props {
+  lang: Lang;
+}
+const { lang } = Astro.props;
+---
+
+<Base lang={lang} langRedirect={lang === "ar"}>
+  <Header lang={lang} />
+  <main id="main">
+    <Hero lang={lang} />
+    <Game lang={lang} />
+    <Modes lang={lang} />
+    <Garage lang={lang} />
+    <Ranks lang={lang} />
+    <Season lang={lang} />
+    <News lang={lang} />
+    <Community lang={lang} />
+    <Partners lang={lang} />
+    <Faq lang={lang} />
+  </main>
+  <Footer lang={lang} />
+</Base>

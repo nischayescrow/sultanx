@@ -1,0 +1,231 @@
+---
+// Investors & partners (brief §4 row 10, §5.3). No numbers: no revenue, targets,
+// funding or dates. The form posts to /api/contact (built in step 4).
+import Icon from "./Icon.astro";
+import { getCopy, type Lang } from "../i18n";
+
+interface Props {
+  lang: Lang;
+}
+const { lang } = Astro.props;
+const t = getCopy(lang).partners;
+---
+
+<section class="partners sx-section" id="partners" aria-labelledby="partners-title">
+  <div class="sx-container partners__grid">
+    <div class="partners__copy">
+      <p class="sx-kicker">{t.kicker}</p>
+      <h2 class="sx-h2" id="partners-title">{t.title}</h2>
+      <p class="sx-lead">{t.body}</p>
+
+      <ul class="ptypes">
+        {t.types.map((p) => (
+          <li class="ptype">
+            <span class="ptype__icon"><Icon name={p.id === "brand" ? "brand" : p.id} size={24} /></span>
+            <div>
+              <h3 class="ptype__title">{p.title}</h3>
+              <p>{p.body}</p>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </div>
+
+    <form class="cf sx-glass" data-contact action="/api/contact" method="post" novalidate>
+      <h3 class="sx-h3">{t.formTitle}</h3>
+      <input type="hidden" name="lang" value={lang} />
+      <div class="cf__row">
+        <div class="cf__field">
+          <label for={`cf-name-${lang}`}>{t.name}</label>
+          <input id={`cf-name-${lang}`} name="name" type="text" autocomplete="name" required maxlength="120" data-msg-required={getCopy(lang).preregister.required} />
+        </div>
+        <div class="cf__field">
+          <label for={`cf-company-${lang}`}>{t.company} <span class="cf__opt">({t.optional})</span></label>
+          <input id={`cf-company-${lang}`} name="company" type="text" autocomplete="organization" maxlength="160" />
+        </div>
+      </div>
+      <div class="cf__row">
+        <div class="cf__field">
+          <label for={`cf-email-${lang}`}>{t.email}</label>
+          <input
+            id={`cf-email-${lang}`}
+            name="email"
+            type="email"
+            inputmode="email"
+            autocomplete="email"
+            dir="ltr"
+            required
+            maxlength="254"
+            data-msg-required={getCopy(lang).preregister.required}
+            data-msg-invalid={getCopy(lang).preregister.invalidEmail}
+          />
+        </div>
+        <div class="cf__field">
+          <label for={`cf-type-${lang}`}>{t.type}</label>
+          <select id={`cf-type-${lang}`} name="type" required data-msg-required={getCopy(lang).preregister.required}>
+            <option value="" disabled selected>{t.typePlaceholder}</option>
+            {t.types.map((p) => <option value={p.id}>{p.title}</option>)}
+            <option value="other">{t.typeOther}</option>
+          </select>
+        </div>
+      </div>
+      <div class="cf__field">
+        <label for={`cf-message-${lang}`}>{t.message}</label>
+        <textarea id={`cf-message-${lang}`} name="message" rows="5" required maxlength="4000" data-msg-required={getCopy(lang).preregister.required}></textarea>
+      </div>
+      <button class="sx-btn sx-btn--primary" type="submit" data-label={t.submit} data-sending={t.sending}>{t.submit}</button>
+      <p class="cf__status" role="status" aria-live="polite" data-status data-ok={t.success} data-error={t.error}></p>
+    </form>
+  </div>
+</section>
+
+<script>
+  import { wireForm } from "../scripts/forms";
+  document.querySelectorAll<HTMLFormElement>("[data-contact]").forEach((f) => wireForm(f, "sx:investor-form"));
+</script>
+
+<style>
+  .partners {
+    background:
+      linear-gradient(180deg, var(--sx-bg-void), rgba(7, 9, 11, 0.92)),
+      url("/motifs/mashrabiya-pattern.svg") center / 320px repeat;
+    border-top: 1px solid var(--sx-line-soft);
+  }
+  .partners__grid {
+    display: grid;
+    gap: 40px;
+    align-items: start;
+  }
+  .partners__copy {
+    display: grid;
+    gap: 16px;
+  }
+  .ptypes {
+    display: grid;
+    gap: 18px;
+    margin-top: 16px;
+    padding: 0;
+    list-style: none;
+  }
+  .ptype {
+    display: flex;
+    gap: 14px;
+    align-items: flex-start;
+  }
+  .ptype__icon {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 46px;
+    height: 46px;
+    border-radius: var(--sx-radius-md);
+    background: var(--sx-accent-wash);
+    color: var(--sx-accent);
+  }
+  .ptype__title {
+    font-size: 19px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+  .ptype p {
+    color: var(--sx-text-muted);
+    font-size: var(--sx-fs-small);
+  }
+
+  .cf {
+    display: grid;
+    gap: 18px;
+    padding: clamp(22px, 4vw, 36px);
+  }
+  .cf__row {
+    display: grid;
+    gap: 18px;
+  }
+  .cf__field {
+    display: grid;
+    gap: 8px;
+    min-width: 0;
+  }
+  .cf__field label {
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--sx-text-muted);
+  }
+  .cf__opt {
+    color: var(--sx-text-dim);
+    font-weight: 500;
+    text-transform: none;
+    letter-spacing: 0;
+  }
+  .cf input,
+  .cf select,
+  .cf textarea {
+    width: 100%;
+    min-height: 52px;
+    padding: 12px 14px;
+    border: 1px solid var(--sx-line-soft);
+    border-radius: var(--sx-radius-md);
+    background: rgba(0, 0, 0, 0.35);
+    font-size: 17px;
+    transition: border-color var(--sx-dur-quick);
+  }
+  .cf textarea {
+    resize: vertical;
+    min-height: 140px;
+  }
+  .cf input:focus,
+  .cf select:focus,
+  .cf textarea:focus {
+    border-color: var(--sx-line-strong);
+    outline: none;
+  }
+  :global(:root[dir="rtl"]) .cf input[type="email"] {
+    text-align: right;
+  }
+  .cf select {
+    appearance: none;
+    padding-inline-end: 40px;
+    background-image: linear-gradient(45deg, transparent 50%, var(--sx-accent) 50%),
+      linear-gradient(135deg, var(--sx-accent) 50%, transparent 50%);
+    background-size: 6px 6px;
+    background-repeat: no-repeat;
+    background-position: right 20px center, right 14px center;
+  }
+  :global(:root[dir="rtl"]) .cf select {
+    background-position: left 14px center, left 20px center;
+  }
+  .cf select option {
+    background: var(--sx-bg-night);
+  }
+  .cf__status:empty {
+    display: none;
+  }
+  .cf__status {
+    padding: 12px 14px;
+    border-radius: var(--sx-radius-md);
+    font-weight: 600;
+  }
+  .cf__status[data-state="ok"] {
+    background: rgba(94, 208, 150, 0.12);
+    color: var(--sx-ok);
+  }
+  .cf__status[data-state="error"] {
+    background: rgba(255, 120, 104, 0.12);
+    color: var(--sx-bad);
+  }
+
+  @media (min-width: 600px) {
+    .cf__row {
+      grid-template-columns: 1fr 1fr;
+    }
+  }
+  @media (min-width: 1000px) {
+    .partners__grid {
+      grid-template-columns: 1fr 1fr;
+      gap: 64px;
+    }
+  }
+</style>
