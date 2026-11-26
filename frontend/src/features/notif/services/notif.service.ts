@@ -3,6 +3,7 @@ import type {
   CalendarMonth,
   Campaign,
   CampaignBody,
+  CampaignExperiment,
   CampaignSchedule,
   CapsPreview,
   CatalogItem,
@@ -23,6 +24,9 @@ const BASE = "/admin/notif";
 type One<T> = { data: T };
 
 export const fetchCatalog = () => api.get<One<CatalogItem[]>>(`${BASE}/catalog`);
+
+/** BF14: the LY-05 campaign tests (read from the game's `ab` registry). */
+export const fetchCampaignExperiments = () => api.get<One<CampaignExperiment[]>>(`${BASE}/experiments`);
 
 export const lintCopy = (body: {
   nt: string;
