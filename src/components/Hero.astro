@@ -267,9 +267,11 @@ const t = getCopy(lang);
   }
 
   .hero__scroll {
-    /* Under the copy, so it never sits on the car */
+    /* Centred at the bottom of the hero. The art never mirrors, so plain left works in RTL. */
     position: absolute;
-    inset-inline-start: max(var(--sx-gutter), calc((100vw - var(--sx-max)) / 2 + var(--sx-gutter)));
+    left: 50%;
+    translate: -50% 0;
+    z-index: 1;
     bottom: 12px;
     display: none;
     justify-items: center;
