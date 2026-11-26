@@ -379,7 +379,7 @@ export const GA4_EVENT_SPECS: Readonly<
       days: 'int',
       rg: 'int',
       rental_n: 'int',
-      kind: 'str',
+      kind: ['daily', 'paid'],
     },
   },
   // EV-030

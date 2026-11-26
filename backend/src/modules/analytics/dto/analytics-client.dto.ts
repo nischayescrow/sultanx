@@ -1,13 +1,12 @@
 import {
   IsEnum,
-  IsIn,
   IsOptional,
   IsString,
   Matches,
   MaxLength,
 } from 'class-validator';
 import { DevicePlatform } from '@/modules/user/schemas/user.schema';
-import { UA_SOURCES, type UaSource } from '../schemas/analytics-user.schema';
+import { UA_SOURCE_RE, type UaSource } from '../schemas/analytics-user.schema';
 
 /**
  * `POST /analytics/client` (M25): the Firebase `app_instance_id` of this
@@ -26,7 +25,8 @@ export class AnalyticsClientDto {
 
   /** Set once: later reports with another value are ignored. */
   @IsOptional()
-  @IsIn(UA_SOURCES)
+  @IsString()
+  @Matches(UA_SOURCE_RE)
   ua_source?: UaSource;
 
   /**

@@ -35,6 +35,7 @@ import {
   daysLeft,
   isConsumable,
   passPhase,
+  passWindow,
   resolvePasses,
   tierReached,
   maxTiersBought,
@@ -157,6 +158,7 @@ export class BattlePassService {
     return {
       server_now: at.toISOString(),
       lobby: lobbyState(!!active, !!grace, !!next),
+      unclaimed: unclaimedOf(activeView) + unclaimedOf(graceView),
       tier_bpxp: cfg.tier_bpxp,
       tiers: BP_TIERS,
       rg,
@@ -381,6 +383,7 @@ export class BattlePassService {
       item: { itemCode, consumable: isConsumable(itemCode) },
       meta: { passId: pass.id, track, tier },
     });
+    if (grant.created) this.emitCarAcquired(userId, itemCode);
     await this.repo.markClaimed(userId, pass.id, track, tier);
     return {
       pass_id: pass.id,
@@ -636,6 +639,86 @@ export class BattlePassService {
       }
     }
     return granted;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Grace-week end (Battle Pass #26): anything still unclaimed is granted
+  // automatically; nothing is lost. Exactly-once claim keys make a repeat or a
+  // parallel claim harmless; a row is marked settled only when every grant
+  // went through, so a failure is retried on the next tick.
+  // ---------------------------------------------------------------------------
+
+  /**
+   * Grace-end job (`BattlePassGraceEndJob`): settles up to `limit` rows. Runs
+   * on the real server clock, never `BATTLE_PASS_DEV_NOW` (a local playtest
+   * must not grant every row of a pass on the shared dev DB); tests pass `at`.
+   */
+  async autoGrantEnded(
+    limit = 200,
+    at: Date = this.clock.now(),
+  ): Promise<number> {
+    const cfg = await this.passes();
+    const ended = new Map(
+      cfg.passes
+        .filter(
+          (p) => passPhase(passWindow(p, cfg.grace_days), at) === 'closed',
+        )
+        .map((p) => [p.id, p] as const),
+    );
+    const rows = await this.repo.findGraceUnsettled([...ended.keys()], limit);
+    let granted = 0;
+    for (const row of rows) {
+      const pass = ended.get(row.passId);
+      if (!pass) continue;
+      const userId = String(row.userId);
+      try {
+        granted += await this.grantUnclaimed(userId, pass, row, cfg.tier_bpxp);
+        await this.repo.markGraceSettled(userId, pass.id, at);
+      } catch (e) {
+        this.logger.warn(
+          `Battle Pass ${row.passId}: grace-end grant for ${userId} failed; retried next tick (${String(e)})`,
+        );
+      }
+    }
+    return granted;
+  }
+
+  /** Every reward the row reached and has not claimed, both tracks (Premium only when owned). */
+  private async grantUnclaimed(
+    userId: string,
+    pass: BattlePassDef,
+    state: BattlePassStateRow,
+    tierBpxp: number,
+  ): Promise<number> {
+    const tier = tierReached(state.bpxp, state.tiersBought, tierBpxp);
+    let n = 0;
+    for (const track of ['free', 'premium'] as const) {
+      const claimed =
+        track === 'free' ? state.claimedFree : state.claimedPremium;
+      for (const t of claimableTiers(
+        pass,
+        track,
+        tier,
+        state.premium,
+        claimed,
+      )) {
+        const def = pass.tiers[t - 1];
+        await this.payTier(
+          userId,
+          pass,
+          track,
+          t,
+          track === 'free' ? def.free! : def.premium,
+        );
+        n++;
+      }
+    }
+    if (n) {
+      this.logger.log(
+        `Battle Pass ${pass.id}: grace week ended, ${n} unclaimed reward(s) granted to ${userId}`,
+      );
+    }
+    return n;
   }
 
   async buyCatchUp(
@@ -960,6 +1043,29 @@ export class BattlePassService {
     });
   }
 
+  /**
+   * EV-017 `car_acquired` (source `bp`) when a pass reward is a car: a tap,
+   * Claim all, the Premium payout or the grace-end auto-grant (Maulik §71.4:
+   * the events any grant fires; RC / RG send EV-004 from the wallet).
+   */
+  private emitCarAcquired(userId: string, itemCode: string): void {
+    const item = catalogItem(itemCode);
+    if (item?.type !== AssetType.CAR_SKIN) return;
+    this.analytics.emit({
+      name: 'car_acquired',
+      userId,
+      params: {
+        car_model: item.modelCode ?? '',
+        car_theme: item.name,
+        rarity: item.rarity ?? '',
+        source: 'bp',
+        kit_items: item.kit?.length ?? 0,
+        rc_price: 0,
+        rg_price: 0,
+      },
+    });
+  }
+
   private emitBuy(
     userId: string,
     passId: string,
@@ -1045,6 +1151,12 @@ export function matchBoardRow(
 /** Test pass names (Pass-07e board): titles keep their "… Title" shape. */
 export const TEST_REWARD_NAME = '[TEST REWARD]';
 export const TEST_TITLE_NAME = '"[TITLE NAME]" Title';
+
+/** Battle Pass #26 Lobby red dot: a pass view's reached, unclaimed rewards. */
+export function unclaimedOf(v: BattlePassPassView | null): number {
+  if (!v) return 0;
+  return v.me.claimable_free.length + v.me.claimable_premium.length;
+}
 
 /** LOB-01 button state (Battle Pass Rule 25): live pass, else grace week, else next pass, else none. */
 export function lobbyState(

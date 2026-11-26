@@ -5,9 +5,9 @@ import {
   compareStat,
   firstMatch,
   LADDER_MIN_MATCHES,
-  LEADERBOARD_SHOW_OTHERS_RXP,
   matchesSearch,
   rankThresholds,
+  showsRxp,
   sortLadder,
   statValues,
   topPercent,
@@ -110,8 +110,9 @@ describe('M14 ladder board rules (GDD Leaderboards)', () => {
     expect(await firstMatch([], find)).toBe(-1);
   });
 
-  it('A23: others’ RXP is built hidden behind one switch', () => {
-    expect(LEADERBOARD_SHOW_OTHERS_RXP).toBe(false);
+  it('Leaderboards #35: only the own row shows RXP; no switch', () => {
+    expect(showsRxp('me', 'me')).toBe(true);
+    expect(showsRxp('other', 'me')).toBe(false);
   });
 
   it('ADM-50: rank thresholds from the default ladder match R2 (A2)', () => {

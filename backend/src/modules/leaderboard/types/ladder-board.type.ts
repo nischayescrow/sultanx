@@ -1,3 +1,4 @@
+import type { BlankArtView } from '@/modules/config/keys/starter.schema';
 /** M14 board ids on `GET /leaderboard/table?board=` (PRG-14/15/16/19/20/22). */
 export type LadderBoardId = 'seasonal' | 'friends' | 'duel' | 'elimination';
 
@@ -43,8 +44,16 @@ export type LadderBoardView = {
   stat: LadderStatId | null;
   scope: LadderStatScope | null;
   season: { season_id: number; name: string; ends_at: string } | null;
-  /** A23 switch: false = others' rows carry no `value` on Seasonal / Friends. */
+  /**
+   * Always false on Seasonal / Friends (Leaderboards #35: others' rows carry
+   * no `value`, only the own row); true on the mode stat boards.
+   */
   show_others_value: boolean;
+  /**
+   * Leaderboards #36: the blank placeholder's art keys (config `starter`) for
+   * rows with an empty photo / photo frame (-1); set on every board read.
+   */
+  blank_art?: BlankArtView;
   /** Captains placed on this board. */
   qualified: number;
   /** When the snapshot behind `top` / `around` was built (R19–21). */

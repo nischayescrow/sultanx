@@ -31,6 +31,7 @@ type Row = {
 type Board = {
   board: string;
   show_others_value: boolean;
+  blank_art?: { photo: string; photo_frame: string };
   qualified: number;
   top: Row[];
   around: Row[];
@@ -176,6 +177,9 @@ describe('M14 Progression views (e2e)', () => {
     for (const r of [...b.top, ...b.around].filter((x) => !x.is_self)) {
       expect(r.value).toBeNull();
     }
+    // Leaderboards #36: the blank placeholder's art keys ride on every board read.
+    expect(b.blank_art?.photo).toEqual(expect.any(String));
+    expect(b.blank_art?.photo_frame).toEqual(expect.any(String));
     if (b.qualified < 1000) expect(b.self.top_percent).toBeNull();
 
     const f = await board(me, 'board=friends');

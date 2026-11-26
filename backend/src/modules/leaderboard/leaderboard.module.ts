@@ -1,4 +1,5 @@
 import { forwardRef, Module } from '@nestjs/common';
+import { RemoteConfigModule } from '../config/config.module';
 import { LeaderboardService } from './leaderboard.service';
 import { LeaderboardController } from './leaderboard.controller';
 import { MongooseModule } from '@nestjs/mongoose';
@@ -41,6 +42,8 @@ import {
     LocalizationModule,
     RankConfigModule,
     AssetDataModule,
+    // Leaderboards #36: `starter` blank placeholder art keys on board reads.
+    RemoteConfigModule,
   ],
   controllers: [LeaderboardController],
   providers: [

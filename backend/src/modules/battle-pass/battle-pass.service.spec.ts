@@ -37,6 +37,7 @@ type State = {
     payTo?: number | null;
   }[];
   payoutPending?: boolean;
+  graceSettledAt?: Date | null;
 };
 
 function setup(
@@ -120,6 +121,17 @@ function setup(
         return true;
       },
     ),
+    findGraceUnsettled: jest.fn(async (ids: readonly string[]) =>
+      [...states.values()]
+        .filter((s) => ids.includes(s.passId) && !s.graceSettledAt)
+        .map((s) => ({ ...s, userId: USER })),
+    ),
+    markGraceSettled: jest.fn(async (_u: string, p: string, at: Date) => {
+      const s = row(p);
+      if (s.graceSettledAt) return false;
+      s.graceSettledAt = at;
+      return true;
+    }),
     findForExport: jest.fn(),
     deleteByUserId: jest.fn(),
   };
@@ -165,7 +177,26 @@ function setup(
     providers as never,
     purchase as never,
   );
-  return { service, states, row, repo, wallet, grants, analytics, purchase };
+  return {
+    service,
+    states,
+    row,
+    repo,
+    wallet,
+    grants,
+    analytics,
+    purchase,
+    clock,
+  };
+}
+
+/** EV-009 `bp_event` calls only (a car reward also sends EV-017 `car_acquired`). */
+function bpCalls(a: {
+  emit: jest.Mock;
+}): [{ name: string; params: { action: string; tier: number } }][] {
+  return a.emit.mock.calls.filter(
+    ([e]: [{ name: string }]) => e.name === 'bp_event',
+  ) as [{ name: string; params: { action: string; tier: number } }][];
 }
 
 describe('BattlePassService', () => {
@@ -204,6 +235,139 @@ describe('BattlePassService', () => {
       rg: 1900,
     });
     expect(v.active!.bpxp_frozen).toBe(false);
+  });
+
+  it('BP #26 Lobby red dot: `unclaimed` counts reached, unclaimed rewards (live + grace), 0 after Claim all', async () => {
+    const { service, row } = setup();
+    Object.assign(row('BP1'), { bpxp: 1250 });
+    const v = await service.getView(USER);
+    const free = v.active!.me.claimable_free.length;
+    expect(free).toBeGreaterThan(0);
+    expect(v.unclaimed).toBe(free); // no Premium: the premium track is not counted
+    await service.claimAll(USER, 'BP1');
+    expect((await service.getView(USER)).unclaimed).toBe(0);
+
+    // Premium bought (dev row): the reached premium rewards count too
+    Object.assign(row('BP1'), { premium: true, bpxp: 1500 });
+    const p = await service.getView(USER);
+    expect(p.unclaimed).toBe(
+      p.active!.me.claimable_free.length +
+        p.active!.me.claimable_premium.length,
+    );
+    expect(p.active!.me.claimable_premium.length).toBe(15);
+
+    // Grace week: the ended pass's unclaimed rewards still light the dot
+    const g = setup({ at: BP1_GRACE });
+    Object.assign(g.row('BP1'), { bpxp: 300 });
+    const gv = await g.service.getView(USER);
+    expect(gv.grace?.id).toBe('BP1');
+    expect(gv.unclaimed).toBe(gv.grace!.me.claimable_free.length);
+    expect(gv.unclaimed).toBeGreaterThan(0);
+  });
+
+  it('BP #26 grace end: unclaimed rewards granted automatically, once, nothing lost', async () => {
+    const AFTER_GRACE = new Date('2027-02-08T09:00:00Z');
+    const { service, row, grants, repo } = setup({ at: AFTER_GRACE });
+    Object.assign(row('BP1'), {
+      bpxp: 2600,
+      premium: true,
+      claimedFree: [26],
+      claimedPremium: [1, 2],
+    });
+    const bp1 = BATTLE_PASSES_DEFAULTS.passes.find((p) => p.id === 'BP1')!;
+    const freeDue = bp1.tiers.filter((t) => t.tier <= 26 && t.free).length - 1;
+    const premiumDue = 26 - 2;
+
+    // Still in grace: nothing settles
+    expect(await service.autoGrantEnded(200, BP1_GRACE)).toBe(0);
+    expect(grants.grant).not.toHaveBeenCalled();
+
+    expect(await service.autoGrantEnded()).toBe(freeDue + premiumDue);
+    expect(grants.grant).toHaveBeenCalledTimes(freeDue + premiumDue);
+    expect(grants.grant).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: RewardGrantKind.BATTLE_PASS,
+        grantKey: bpClaimKey(USER, 'BP1', 'premium', 26),
+        rc: null,
+      }),
+    );
+    expect(grants.grant).not.toHaveBeenCalledWith(
+      expect.objectContaining({
+        grantKey: bpClaimKey(USER, 'BP1', 'free', 26),
+      }),
+    );
+    expect(row('BP1').claimedPremium).toHaveLength(26);
+    expect(row('BP1').graceSettledAt).toEqual(AFTER_GRACE);
+
+    // Settled rows are not read again
+    grants.grant.mockClear();
+    expect(await service.autoGrantEnded()).toBe(0);
+    expect(grants.grant).not.toHaveBeenCalled();
+    expect(repo.markGraceSettled).toHaveBeenCalledTimes(1);
+  });
+
+  it('Maulik §71.4: a car reward sends EV-017 car_acquired (bp) once, from a claim or the grace-end auto-grant; no Inbox', async () => {
+    const AFTER_GRACE = new Date('2027-02-08T09:00:00Z');
+    const { service, row, grants, analytics } = setup({ at: AFTER_GRACE });
+    Object.assign(row('BP1'), { bpxp: 300, premium: true });
+    const cars = () =>
+      analytics.emit.mock.calls
+        .map(([e]: [{ name: string; params: Record<string, unknown> }]) => e)
+        .filter((e) => e.name === 'car_acquired');
+
+    // tiers 1–3 reached: premium T1 CAR-030 and free T3 CAR-031 are cars
+    expect(await service.autoGrantEnded()).toBe(4);
+    expect(cars()).toHaveLength(2);
+    for (const e of cars()) {
+      expect(e.params).toEqual(
+        expect.objectContaining({ source: 'bp', rc_price: 0, rg_price: 0 }),
+      );
+      expect(e.params.car_model).toEqual(expect.any(String));
+    }
+    expect(analytics.emit.mock.calls.map(([e]) => e.name)).toEqual([
+      'car_acquired',
+      'car_acquired',
+    ]); // no other event (and the service has no Inbox path)
+
+    // a grant that already existed (retry): no second EV-017
+    analytics.emit.mockClear();
+    const live = setup({ rg: 0 });
+    Object.assign(live.row('BP1'), { bpxp: 100, premium: true });
+    live.grants.grant.mockResolvedValueOnce({
+      created: false,
+      item: { status: 'granted' },
+    });
+    await live.service.claimAll(USER, 'BP1');
+    expect(live.grants.grant).toHaveBeenCalled();
+    expect(
+      live.analytics.emit.mock.calls.filter(
+        ([e]: [{ name: string }]) => e.name === 'car_acquired',
+      ),
+    ).toHaveLength(0);
+    expect(grants.grant).toHaveBeenCalledTimes(4);
+  });
+
+  it('BP #26 grace end: no Premium → free track only; a failed grant leaves the row for the next tick', async () => {
+    const AFTER_GRACE = new Date('2027-02-08T09:00:00Z');
+    const { service, row, grants } = setup({ at: AFTER_GRACE });
+    Object.assign(row('BP1'), { bpxp: 500 });
+    const bp1 = BATTLE_PASSES_DEFAULTS.passes.find((p) => p.id === 'BP1')!;
+    const freeDue = bp1.tiers.filter((t) => t.tier <= 5 && t.free).length;
+    grants.grant.mockRejectedValueOnce(new Error('inventory down'));
+    expect(await service.autoGrantEnded()).toBe(0);
+    expect(row('BP1').graceSettledAt).toBeUndefined();
+    expect(await service.autoGrantEnded()).toBe(freeDue);
+    expect(row('BP1').claimedPremium).toEqual([]);
+    expect(row('BP1').graceSettledAt).toEqual(AFTER_GRACE);
+  });
+
+  it('BP #26 grace end runs on the server clock, never BATTLE_PASS_DEV_NOW', async () => {
+    process.env.BATTLE_PASS_DEV_NOW = '2027-02-08T09:00:00Z';
+    const { service, row, grants } = setup({ at: IN_BP1 });
+    Object.assign(row('BP1'), { bpxp: 500 });
+    expect(service.now().toISOString()).toBe('2027-02-08T09:00:00.000Z');
+    expect(await service.autoGrantEnded()).toBe(0);
+    expect(grants.grant).not.toHaveBeenCalled();
   });
 
   it('claim free: into the M15 inventory with source battle_pass, once per tier', async () => {
@@ -436,7 +600,7 @@ describe('BattlePassService', () => {
     );
     // Premium owned: the card is gone (catch-up tiers instead, #5b)
     expect(view.active?.prices.premium_plus).toBeNull();
-    expect(analytics.emit).toHaveBeenLastCalledWith(
+    expect(bpCalls(analytics).at(-1)?.[0]).toEqual(
       expect.objectContaining({
         name: 'bp_event',
         params: expect.objectContaining({
@@ -573,7 +737,7 @@ describe('BattlePassService', () => {
     Object.assign(t40.row('BP1'), { bpxp: 3500, tiersBought: 5 });
     await t40.service.buyPremiumPlus(USER, 'BP1', 'key-00000106');
     expect(t40.row('BP1').tiersBought).toBe(15);
-    const actions = t40.analytics.emit.mock.calls.map(
+    const actions = bpCalls(t40.analytics).map(
       ([e]: [{ params: { action: string; tier: number } }]) => [
         e.params.action,
         e.params.tier,
@@ -671,13 +835,13 @@ describe('BattlePassService', () => {
     const { service, row, analytics } = setup({ rg: 5000 });
     Object.assign(row('BP1'), { bpxp: 1250 });
     await service.buyPremium(USER, 'BP1', 'key-00000007');
-    expect(analytics.emit).toHaveBeenLastCalledWith(
+    expect(bpCalls(analytics).at(-1)?.[0]).toEqual(
       expect.objectContaining({
         params: expect.objectContaining({ action: 'premium_buy', tier: 12 }),
       }),
     );
     await service.buyCatchUp(USER, 'BP1', 'rest', 'key-00000008');
-    const actions = analytics.emit.mock.calls.map(
+    const actions = bpCalls(analytics).map(
       ([e]: [{ params: { action: string; tier: number } }]) => [
         e.params.action,
         e.params.tier,
