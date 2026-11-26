@@ -50,8 +50,9 @@ describe('M19 subscriptions config', () => {
       every_days: 7,
       dismiss_days: 14,
     });
+    // BF15: the RIM-M01 month-2 accessory placeholder joins CAR-M01 (Ashish §48 item 2)
     expect(cfg.member_rewards).toEqual([
-      { season: 1, car_code: 'CAR-M01', accessory_code: null },
+      { season: 1, car_code: 'CAR-M01', accessory_code: 'RIM-M01' },
     ]);
   });
 

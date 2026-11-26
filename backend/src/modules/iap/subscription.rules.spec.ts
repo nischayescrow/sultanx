@@ -1,8 +1,12 @@
 import { SEASON_CALENDAR_DEFAULTS } from '../config/keys/season-calendar.schema';
+import { SUBSCRIPTIONS_DEFAULTS } from '../config/keys/subscriptions.schema';
 import {
   claimableNow,
+  claimsBanked,
   claimsUnlocked,
+  memberCarDue,
   nextClaimAt,
+  termPaid,
   offerCardDecision,
   seasonMonthOf,
   type OfferCardInput,
@@ -169,5 +173,64 @@ describe('M19 LOB-06 lobby offer card (Subscriptions #11; Onboarding #5)', () =>
     expect(
       offerCardDecision(base({ card, now: riyadh('2027-01-16') })).show,
     ).toBe(true);
+  });
+});
+
+describe('BF15 · Subscriptions #19 grace: unpaid terms bank, pay nothing', () => {
+  const renewal = (over: Record<string, unknown> = {}) => ({
+    startAt: riyadh('2027-01-01', 10),
+    endAt: riyadh('2027-01-08', 10), // Royal grace: 7 days
+    claims: 30,
+    claimed: 0,
+    awaitingPayment: true,
+    ...over,
+  });
+
+  it('a term in grace unlocks nothing; its days bank up to the grace end (no rest-at-end)', () => {
+    expect(termPaid(renewal())).toBe(false);
+    expect(termPaid({})).toBe(true); // rows before BF15 = paid
+    expect(claimableNow(renewal(), riyadh('2027-01-04'))).toBe(0);
+    expect(claimsBanked(renewal(), riyadh('2027-01-04'))).toBe(4);
+    expect(nextClaimAt(renewal(), riyadh('2027-01-04'))).toBeNull();
+    // past the grace end: the Riyadh days 1–8 Jan it touched, not 30
+    expect(claimsBanked(renewal(), riyadh('2027-01-09'))).toBe(8);
+  });
+
+  it('paid: the banked days are claimable at once; failed: nothing banks or pays', () => {
+    const paid = renewal({
+      awaitingPayment: false,
+      endAt: riyadh('2027-02-01', 10),
+    });
+    expect(claimableNow(paid, riyadh('2027-01-04'))).toBe(4);
+    expect(claimsBanked(paid, riyadh('2027-01-04'))).toBe(0);
+    const failed = renewal({ paymentFailedAt: riyadh('2027-01-08', 11) });
+    expect(claimableNow(failed, riyadh('2027-01-20'))).toBe(0);
+    expect(claimsBanked(failed, riyadh('2027-01-20'))).toBe(0);
+  });
+});
+
+describe('BF15 · Subscriptions #17 member car timing', () => {
+  it('owed in month 1 of a season with a car; never in month 2 or before Season 1', () => {
+    expect(
+      memberCarDue({ season: 1, month: 1 }, SUBSCRIPTIONS_DEFAULTS),
+    ).toEqual({
+      kind: 'car',
+      code: 'CAR-M01',
+      season: 1,
+    });
+    expect(
+      memberCarDue({ season: 2, month: 2 }, SUBSCRIPTIONS_DEFAULTS),
+    ).toBeNull();
+    expect(
+      memberCarDue({ season: 2, month: 1 }, SUBSCRIPTIONS_DEFAULTS),
+    ).toBeNull(); // no car set
+    expect(memberCarDue(null, SUBSCRIPTIONS_DEFAULTS)).toBeNull();
+    // the season's first day (Riyadh) is month 1
+    expect(
+      seasonMonthOf(riyadh('2026-12-01', 0), SEASON_CALENDAR_DEFAULTS.seasons),
+    ).toEqual({
+      season: 1,
+      month: 1,
+    });
   });
 });

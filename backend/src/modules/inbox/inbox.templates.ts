@@ -37,6 +37,10 @@ export const INBOX_TEMPLATES: Readonly<
     rg_pack_negative: {
       vars: ['store', 'pack_name', 'rg_amount', 'balance_rg'],
     },
+    // BF15 · NT-039 "VIP refund" variant (Notifications Copy, GDD 2026-11-25):
+    // sent instead of variant A when the refunded purchase is a VIP term
+    // (Subscriptions #16); CTA "View VIP" (deep link sultanx://store/vip).
+    vip: { vars: ['store'] },
   },
   // M19 NT-005 (Notifications Copy): renewal receipt (life) / lapse notice
   // (90 days). `price` rides along for the receipt detail when the store says.

@@ -234,8 +234,13 @@ export const SUBSCRIPTIONS_DEFAULTS: SubscriptionsConfig = {
   ],
   offer_card: { min_matches: 20, every_days: 7, dismiss_days: 14 },
   // Season 1 (Dec 2026, one month): the placeholder member car CAR-M01
-  // (user 2026-11-25). The month-2 accessory waits for its item id (Ashish).
-  member_rewards: [{ season: 1, car_code: 'CAR-M01', accessory_code: null }],
+  // (user 2026-11-25) and the month-2 accessory placeholder RIM-M01 (BF15,
+  // Ashish §48 item 2) until the Asset Catalog names are set. Season 1 has
+  // no month 2, so RIM-M01 pays only once live ops puts it on a season that
+  // has one. Seeds new databases only; live configs change in admin.
+  member_rewards: [
+    { season: 1, car_code: 'CAR-M01', accessory_code: 'RIM-M01' },
+  ],
 };
 
 /** Any product change is a price change (LEAD approval); the card and member rewards are live-ops. */

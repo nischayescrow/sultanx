@@ -3,6 +3,8 @@ import {
   Inject,
   Injectable,
   Logger,
+  OnModuleInit,
+  Optional,
   forwardRef,
 } from '@nestjs/common';
 import { InjectConnection } from '@nestjs/mongoose';
@@ -28,6 +30,11 @@ import { Language } from '../game-setting/schemas/game-setting.schema';
 import { InboxService } from '../inbox/inbox.service';
 import { InboxMessageType } from '../inbox/types/inbox.types';
 import { NotifTriggerService } from '../notif/notif-trigger.service';
+import {
+  NotifSchedulerService,
+  type SubscriptionAudience,
+  type VaultReminderDue,
+} from '../notif/notif-scheduler.service';
 import { ServerAnalyticsService } from '../analytics/server-analytics.service';
 import { GarageEquipService } from '../player-inventory/garage-equip.service';
 import { PlayerInventoryService } from '../player-inventory/player-inventory.service';
@@ -57,14 +64,18 @@ import {
 import { IapPlatform } from './schemas/iap-purchase.schema';
 import {
   ENTITLED_STATES,
+  LAPSED_STATES,
+  PAID_STATES,
   SubscriptionState,
   type SubscriptionTerm,
 } from './schemas/subscription.schema';
 import {
   claimableNow,
+  claimsBanked,
   nextClaimAt,
   offerCardDecision,
   seasonMonthOf,
+  termPaid,
 } from './subscription.rules';
 import {
   SubscriptionRewardService,
@@ -96,6 +107,8 @@ const RESYNC_BATCH = 200;
 const RESYNC_STALE_MS = 60 * 60 * 1000;
 /** Priority support first response (Customer Support #2; Subscriptions #9). */
 export const VIP_SUPPORT_HOURS = 24;
+/** BF15 · NT-039 VIP variant CTA "View VIP" → Store › VIP (STO-22). */
+export const VIP_REFUND_DEEPLINK = 'sultanx://store/vip';
 
 const tokenHash = (token: string) =>
   createHash('sha256').update(token).digest('hex');
@@ -110,6 +123,17 @@ export function isEntitled(
     ENTITLED_STATES.includes(row.state) &&
     new Date(row.expiresAt) > now
   );
+}
+
+/** Start of the billing period that ends at `end` (one week / one calendar month). */
+function periodStartOf(
+  product: Pick<SubscriptionProductConfig, 'period'>,
+  end: Date,
+): Date {
+  const d = new Date(end);
+  if (product.period === 'week') d.setUTCDate(d.getUTCDate() - 7);
+  else d.setUTCMonth(d.getUTCMonth() - 1);
+  return d;
 }
 
 /** The stored store state gives access (not replaced). Time is not checked: see `isEntitled`. */
@@ -147,7 +171,7 @@ const LAPSE_EFFECT: Record<SubscriptionKind, string> = {
  *   VIP frame / title revert in the Garage (Garage #8).
  */
 @Injectable()
-export class SubscriptionService {
+export class SubscriptionService implements OnModuleInit, SubscriptionAudience {
   private readonly logger = new Logger(SubscriptionService.name);
 
   constructor(
@@ -169,7 +193,99 @@ export class SubscriptionService {
     private readonly garage: GarageEquipService,
     @Inject(forwardRef(() => PlayerInventoryService))
     private readonly inventory: PlayerInventoryService,
+    @Optional()
+    @Inject(forwardRef(() => NotifSchedulerService))
+    private readonly scheduler?: NotifSchedulerService,
   ) {}
+
+  /** BF15: NT-004 / NT-020 audiences for the notification scheduler. */
+  onModuleInit(): void {
+    this.scheduler?.setSubscriptionAudience(this);
+  }
+
+  // ------------------------------------------- BF15 · NT-004 / NT-020
+
+  /** NT-004: Captains with a paid, auto-renewing vault (cancelled-pending and grace excluded). */
+  vaultHolders(after: string | null, limit: number): Promise<string[]> {
+    return this.repo.userPage(
+      VAULT_KINDS,
+      [SubscriptionState.ACTIVE],
+      this.clock.now(),
+      after,
+      limit,
+    );
+  }
+
+  /**
+   * NT-004 per Captain: the vaults whose claim is ready today and not taken
+   * today (Notifications Triggers: "sub_status has falcon/royal", excluded
+   * "Claimed; cancelled-pending subs excluded"). A vault in grace has no
+   * claim to take (#19), so it is not counted. `rg_daily` adds the vaults.
+   */
+  async vaultReminders(
+    userIds: string[],
+    now: Date,
+  ): Promise<VaultReminderDue[]> {
+    const [cfg, rows] = await Promise.all([
+      this.config.get('subscriptions'),
+      this.repo.findByUsers(userIds, VAULT_KINDS),
+    ]);
+    const today = riyadhDayKey(now);
+    const byUser = new Map<string, SubscriptionRow[]>();
+    for (const r of rows) {
+      const u = String(r.userId);
+      byUser.set(u, [...(byUser.get(u) ?? []), r]);
+    }
+    const out: VaultReminderDue[] = [];
+    for (const userId of userIds) {
+      const mine = byUser.get(userId) ?? [];
+      const due = VAULT_KINDS.filter((kind) => {
+        const ofKind = mine.filter((r) => r.kind === kind);
+        const open = ofKind.find(
+          (r) =>
+            r.state === SubscriptionState.ACTIVE &&
+            r.autoRenewing &&
+            isEntitled(r, now),
+        );
+        if (!open) return false;
+        const terms = ofKind.flatMap((r) => r.terms);
+        const claimedToday = terms.some(
+          (t) =>
+            t.lastClaimAt && riyadhDayKey(new Date(t.lastClaimAt)) === today,
+        );
+        return (
+          !claimedToday &&
+          open.terms.some(
+            (t) =>
+              !t.revokedAt &&
+              termPaid(t) &&
+              new Date(t.startAt) <= now &&
+              now < new Date(t.endAt) &&
+              claimableNow(t, now) > 0,
+          )
+        );
+      });
+      if (!due.length) continue;
+      const products = due.map((k) => cfg.products.find((p) => p.kind === k));
+      out.push({
+        userId,
+        rgDaily: products.reduce((s, p) => s + (p?.daily_rg ?? 0), 0),
+        skuName: products.map((p, i) => p?.name.en ?? due[i]).join(' and '),
+      });
+    }
+    return out;
+  }
+
+  /** NT-020: VIP members now (paid or in grace: perks stay, #19). */
+  vipMembers(after: string | null, limit: number): Promise<string[]> {
+    return this.repo.userPage(
+      ['vip'],
+      ENTITLED_STATES,
+      this.clock.now(),
+      after,
+      limit,
+    );
+  }
 
   // ------------------------------------------------------------- status
 
@@ -330,6 +446,11 @@ export class SubscriptionService {
     // Lapse = the store moved an entitled row to a state without access
     // (judged on the stored state: the re-read usually comes after expiry).
     const wasEntitled = previous ? hadAccess(previous) : false;
+    // BF15 · #19: coming back from account hold / pause / expiry, a paid
+    // order restarts the term at its own period: hold days are a lapse and
+    // never bank (only grace days do).
+    const afterLapse = !!previous && LAPSED_STATES.includes(previous.state);
+    const paidNow = PAID_STATES.includes(state);
 
     let row = await this.repo.upsertState({
       userId,
@@ -352,30 +473,55 @@ export class SubscriptionService {
     });
     const id = String(row._id);
 
-    // A new paid order = a new term (purchase or renewal; not a grace extension).
+    const known = v.latestOrderId
+      ? row.terms.find((t) => t.orderId === v.latestOrderId)
+      : undefined;
+    // A new order = a new term (purchase or renewal). BF15 · #19: an order
+    // seen first in grace is the renewal the store has not been paid for
+    // (Play's latest order includes declined ones): its term opens unpaid,
+    // banks its days and grants nothing until the payment goes through.
     if (
       !revokedCurrent &&
       v.latestOrderId &&
-      (state === SubscriptionState.ACTIVE ||
-        state === SubscriptionState.CANCELED ||
-        state === SubscriptionState.GRACE) &&
-      !row.terms.some((t) => t.orderId === v.latestOrderId)
+      (paidNow || state === SubscriptionState.GRACE) &&
+      !known
     ) {
-      const term = await this.newTerm(row, product, v, expiresAt, now);
+      const term = await this.newTerm(row, product, v, expiresAt, now, {
+        paid: paidNow,
+        afterLapse,
+      });
       row = (await this.repo.addTerm(id, term)) ?? row;
-      if (row.lapseNoticeAt) {
-        await this.repo.unset(id, ['lapseNoticeAt']);
-        row = { ...row, lapseNoticeAt: undefined };
-      }
-    } else if (
-      v.latestOrderId &&
-      (state === SubscriptionState.ACTIVE ||
-        state === SubscriptionState.CANCELED)
-    ) {
-      // Deferred / extended billing: the same paid order now ends later.
-      const t = row.terms.find((x) => x.orderId === v.latestOrderId);
-      if (t && !t.revokedAt && new Date(t.endAt) < expiresAt) {
-        await this.repo.setTermFields(id, t.orderId, { endAt: expiresAt });
+      row = await this.clearLapseNotice(row, paidNow);
+    } else if (!revokedCurrent && known && !known.revokedAt) {
+      if (paidNow && !termPaid(known)) {
+        // BF15 · #19: the store took the payment (grace or hold recovered):
+        // the instant RG, the banked claims and the receipt follow below.
+        await this.markPaid(row, known, product, expiresAt, now, afterLapse);
+        row = await this.clearLapseNotice(row, true);
+      } else if (paidNow && new Date(known.endAt) < expiresAt) {
+        // Deferred / extended billing: the same paid order now ends later.
+        await this.repo.setTermFields(id, known.orderId, { endAt: expiresAt });
+      } else if (
+        state === SubscriptionState.GRACE &&
+        !termPaid(known) &&
+        new Date(known.endAt) < expiresAt
+      ) {
+        // Grace extended by the store: the unpaid days keep banking.
+        await this.repo.setTermFields(id, known.orderId, { endAt: expiresAt });
+      } else if (
+        !paidNow &&
+        state !== SubscriptionState.GRACE &&
+        !termPaid(known) &&
+        !known.paymentFailedAt
+      ) {
+        // BF15 · #19: grace ended without the payment (account hold /
+        // expiry): the order never pays out; hold = lapse (below).
+        await this.repo.setTermFields(id, known.orderId, {
+          paymentFailedAt: now,
+        });
+        this.logger.warn(
+          `subscription renewal not paid sub=${id} order=${known.orderId} state=${state}`,
+        );
       }
     }
 
@@ -407,6 +553,7 @@ export class SubscriptionService {
     v: ValidatedSubscription,
     expiresAt: Date,
     now: Date,
+    opts: { paid: boolean; afterLapse: boolean },
   ): Promise<SubscriptionTerm> {
     const lastEnd = row.terms.length
       ? Math.max(...row.terms.map((t) => new Date(t.endAt).getTime()))
@@ -414,18 +561,19 @@ export class SubscriptionService {
     // The first order seen is a renewal (verify came after a renewal): its
     // term is the last period before the expiry, not the whole subscription.
     const renewal = /\.\.\d+$/.test(v.latestOrderId ?? '');
-    const periodStart = new Date(expiresAt);
-    if (product.period === 'week') {
-      periodStart.setUTCDate(periodStart.getUTCDate() - 7);
-    } else {
-      periodStart.setUTCMonth(periodStart.getUTCMonth() - 1);
-    }
+    const periodStart = periodStartOf(product, expiresAt);
     const first =
-      renewal && !lastEnd
+      renewal && !lastEnd && opts.paid
         ? periodStart.getTime()
         : (v.startTime ?? now).getTime();
-    // A renewal starts where the previous paid term ended; never after its own end.
-    const startAt = new Date(Math.min(expiresAt.getTime(), lastEnd || first));
+    // A renewal starts where the previous paid term ended; never after its
+    // own end. BF15: after a lapse (account hold, pause, expiry) it starts
+    // at its own period instead (the lapse days never bank).
+    const from =
+      lastEnd && opts.afterLapse
+        ? Math.max(lastEnd, periodStart.getTime())
+        : lastEnd || first;
+    const startAt = new Date(Math.min(expiresAt.getTime(), from));
     const calendar = await this.config.get('season_calendar');
     const sm = seasonMonthOf(startAt, calendar.seasons);
     return {
@@ -439,10 +587,73 @@ export class SubscriptionService {
       season: sm?.season,
       seasonMonth: sm?.month,
       rewards: [],
+      ...(opts.paid ? {} : { awaitingPayment: true }),
     };
   }
 
-  /** Grants each term once: vault instant RG, VIP member rewards, receipts. */
+  /**
+   * BF15 · #19: the store reports an order paid that was opened unpaid (in
+   * grace). Grace recovered: the term keeps its start, so the grace days are
+   * banked claims now. Account hold recovered (`afterLapse`): the failed
+   * period never pays; the term restarts at the recovered period. The grants
+   * then go through `settleTerms` with the same ledger keys as ever (instant
+   * `sub:instant:google:<order>`, claims per range): paid exactly once.
+   */
+  private async markPaid(
+    row: SubscriptionRow,
+    term: SubscriptionTerm,
+    product: SubscriptionProductConfig,
+    expiresAt: Date,
+    now: Date,
+    afterLapse: boolean,
+  ): Promise<void> {
+    const fields: Partial<SubscriptionTerm> = {
+      awaitingPayment: false,
+      paidAt: now,
+      endAt: new Date(
+        Math.max(new Date(term.endAt).getTime(), expiresAt.getTime()),
+      ),
+    };
+    if (afterLapse || term.paymentFailedAt) {
+      const startAt = new Date(
+        Math.min(
+          expiresAt.getTime(),
+          Math.max(
+            new Date(term.startAt).getTime(),
+            periodStartOf(product, expiresAt).getTime(),
+          ),
+        ),
+      );
+      const calendar = await this.config.get('season_calendar');
+      const sm = seasonMonthOf(startAt, calendar.seasons);
+      Object.assign(fields, {
+        startAt,
+        endAt: expiresAt,
+        season: sm?.season,
+        seasonMonth: sm?.month,
+      });
+    }
+    await this.repo.setTermFields(String(row._id), term.orderId, fields);
+    this.logger.log(
+      `subscription renewal paid sub=${String(row._id)} order=${term.orderId}${afterLapse ? ' (after hold)' : ''}`,
+    );
+  }
+
+  /** A paid term ends the lapse: the next lapse gets its own NT-005 notice. */
+  private async clearLapseNotice(
+    row: SubscriptionRow,
+    paid: boolean,
+  ): Promise<SubscriptionRow> {
+    if (!paid || !row.lapseNoticeAt) return row;
+    await this.repo.unset(String(row._id), ['lapseNoticeAt']);
+    return { ...row, lapseNoticeAt: undefined };
+  }
+
+  /**
+   * Grants each paid term once: vault instant RG, receipts; then the VIP
+   * member rewards owed now. BF15 · #19: a term the store has not been paid
+   * for (grace) grants nothing, not even its receipt, until it is paid.
+   */
   private async settleTerms(
     row: SubscriptionRow,
     product: SubscriptionProductConfig,
@@ -451,20 +662,21 @@ export class SubscriptionService {
   ): Promise<void> {
     const userId = String(row.userId);
     for (const [i, term] of row.terms.entries()) {
-      if (term.revokedAt) continue;
+      if (term.revokedAt || !termPaid(term)) continue;
       if (term.instantRg > 0 && !term.instantTxnId) {
         await this.grantInstant(row, term);
       }
-      if (row.kind === 'vip' && isEntitled(row, now)) {
-        await this.rewards
-          .grantForTerm(row, term, cfg, now)
-          .catch((e: unknown) =>
-            this.logger.error(
-              `member reward grant failed user=${userId} order=${term.orderId}: ${String(e)}`,
-            ),
-          );
-      }
       if (!term.receiptAt) await this.writeReceipt(row, product, term, i);
+    }
+    if (row.kind === 'vip' && isEntitled(row, now)) {
+      const calendar = await this.config.get('season_calendar');
+      await this.rewards
+        .grantDue(row, cfg, now, seasonMonthOf(now, calendar.seasons))
+        .catch((e: unknown) =>
+          this.logger.error(
+            `member reward grant failed user=${userId} sub=${String(row._id)}: ${String(e)}`,
+          ),
+        );
     }
   }
 
@@ -661,10 +873,20 @@ export class SubscriptionService {
     return synced;
   }
 
-  /** Daily catch-up: active VIP members owed this season's reward (config added later, a failed grant). */
+  /**
+   * BF15 · Subscriptions #17, daily: on the season's first day every active
+   * VIP gets the season's member car (once per season; Captains who join
+   * later in month 1 get it at purchase, in `sync`). The other days of month
+   * 1 it catches up a failed grant or a renewal paid after grace; it also
+   * catches up the month-2 accessory and a reward configured late.
+   */
   async grantDueRewards(): Promise<number> {
     const now = this.clock.now();
-    const cfg = await this.config.get('subscriptions');
+    const [cfg, calendar] = await Promise.all([
+      this.config.get('subscriptions'),
+      this.config.get('season_calendar'),
+    ]);
+    const sm = seasonMonthOf(now, calendar.seasons);
     let done = 0;
     let after: string | undefined;
     for (;;) {
@@ -672,12 +894,13 @@ export class SubscriptionService {
       if (!rows.length) break;
       for (const row of rows) {
         after = String(row._id);
-        const term = row.terms.at(-1);
-        if (!term || term.revokedAt) continue;
         if (
-          await this.rewards
-            .grantForTerm(row, term, cfg, now)
-            .catch(() => false)
+          await this.rewards.grantDue(row, cfg, now, sm).catch((e: unknown) => {
+            this.logger.error(
+              `member reward job failed sub=${String(row._id)}: ${String(e)}`,
+            );
+            return false;
+          })
         ) {
           done++;
         }
@@ -804,6 +1027,21 @@ export class SubscriptionService {
     } else {
       await this.rewards.revokeTerm(row, term, now);
       await this.repo.setTermFields(subId, orderId, { revokedAt: now });
+      // BF15 · NT-039 VIP refund variant (Notifications Copy), instead of
+      // variant A: "{store} refunded your VIP membership. This term's VIP
+      // perks and member items have been removed." CTA "View VIP".
+      await this.inbox
+        .write({
+          userId,
+          type: InboxMessageType.REFUND,
+          sourceRef: `sub:${orderId}`,
+          template: 'vip',
+          vars: { store: STORE_NAME[row.platform], order_id: orderId },
+          deeplink: VIP_REFUND_DEEPLINK,
+        })
+        .catch((e: unknown) =>
+          this.logger.warn(`VIP refund inbox not written: ${String(e)}`),
+        );
     }
     this.logger.warn(
       `subscription term refunded sub=${subId} order=${orderId} kind=${row.kind} clawback=${clawbackRg}`,
@@ -1143,6 +1381,8 @@ export class SubscriptionService {
         productId: h.productId,
         name: product?.name.en ?? h.productId,
         active: h.active,
+        paymentPending: h.active && h.state === SubscriptionState.GRACE,
+        pendingClaims: terms.reduce((s, t) => s + claimsBanked(t, now), 0),
         dailyRg: current?.dailyRg ?? product?.daily_rg ?? 0,
         readyClaims: ready,
         readyRg,

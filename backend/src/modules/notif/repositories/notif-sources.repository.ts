@@ -191,6 +191,68 @@ export class NotifSourcesRepository {
   }
 
   /**
+   * BF15 · NT-020: Crown / 2-digit auctions whose VIP early window is open
+   * now (Number Plate Economy #17: `startsAt` ≤ now < `vipUntil`).
+   */
+  async vipWindowsOpen(now: Date): Promise<
+    {
+      id: string;
+      plate: string;
+      kind: string;
+      number: string;
+      startsAt: Date;
+      vipUntil: Date;
+    }[]
+  > {
+    const rows = await this.col('plate_auctions')
+      .find(
+        {
+          status: { $in: ['scheduled', 'live'] },
+          startsAt: { $lte: now },
+          vipUntil: { $gt: now },
+        },
+        {
+          projection: {
+            display: 1,
+            kind: 1,
+            number: 1,
+            startsAt: 1,
+            vipUntil: 1,
+          },
+        },
+      )
+      .toArray();
+    return rows.map((r) => ({
+      id: String(r._id),
+      plate: String(r.display ?? ''),
+      kind: String(r.kind ?? ''),
+      number: String(r.number ?? ''),
+      startsAt: r.startsAt as Date,
+      vipUntil: r.vipUntil as Date,
+    }));
+  }
+
+  /**
+   * BF15 · NT-020 precision rule ("no plate interest signal AND never bid →
+   * skip"): the Captains among `userIds` who ever bid (a bid or an escrow),
+   * set a Remind me (Drop Day or a Crown auction, EV-031) or own a plate
+   * (shop, Drop Day or auction). Everyone else is skipped.
+   */
+  async plateInterest(userIds: readonly string[]): Promise<Set<string>> {
+    const ids = userIds
+      .filter((u) => Types.ObjectId.isValid(u))
+      .map((u) => new Types.ObjectId(u));
+    if (!ids.length) return new Set();
+    const lists: unknown[][] = await Promise.all([
+      this.col('plate_bids').distinct('userId', { userId: { $in: ids } }),
+      this.col('plate_escrows').distinct('userId', { userId: { $in: ids } }),
+      this.col('plate_reminders').distinct('userId', { userId: { $in: ids } }),
+      this.col('plates').distinct('ownerId', { ownerId: { $in: ids } }),
+    ]);
+    return new Set(lists.flat().map((u) => String(u)));
+  }
+
+  /**
    * Each bidder still in an auction and their max (M20: one escrow per
    * Captain; `your_bid` is their own max, shown only to them).
    */
