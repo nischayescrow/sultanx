@@ -37,6 +37,7 @@ import {
   WishlistNoticeSchema,
 } from './schemas/wishlist-notice.schema';
 import { WishlistNoticeService } from './front/wishlist-notice.service';
+import { RedropNoticeService } from './front/redrop-notice.service';
 import { ClockModule } from '../clock/clock.module';
 
 /**
@@ -85,6 +86,8 @@ import { ClockModule } from '../clock/clock.module';
     StoreRentService,
     StoreTestDriveService,
     WishlistNoticeService,
+    // BF18: NT-013 'Your vote won' (minute sweep)
+    RedropNoticeService,
   ],
   // StoreGrantService: M24 Event Sets grant their items inside spend()'s apply (one transaction; Kanak §34)
   exports: [

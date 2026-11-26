@@ -220,6 +220,17 @@ export class StoreFrontController {
     return this.rent.seen(req.user, id);
   }
 
+  /**
+   * BF18 · Car Trial #10: STO-08 (the 3rd-rental honest math) was shown for
+   * this car; the car detail stops asking for it (once per car).
+   */
+  @Post('rentals/nudge/:code')
+  @HttpCode(HttpStatus.OK)
+  rentNudgeShown(@Req() req: FastifyRequest, @Param('code') raw: string) {
+    if (!CAR_CODE.test(raw)) code('bad');
+    return this.rent.nudgeShown(req.user, raw);
+  }
+
   /** G07 STO-06: open a Test Drive (Training with that car). */
   @Post('test-drives')
   @HttpCode(HttpStatus.OK)

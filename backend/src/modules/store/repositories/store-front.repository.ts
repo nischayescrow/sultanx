@@ -284,6 +284,35 @@ export class StoreFrontRepository {
     return up.upsertedCount > 0;
   }
 
+  /**
+   * BF18 · Car Trial #10: the STO-08 nudge was shown for this car. True the
+   * first time only (once per car per Captain).
+   */
+  async markRentNudged(
+    userId: string,
+    code: string,
+    at: Date,
+  ): Promise<boolean> {
+    const res = await this.players.updateOne(
+      { userId: oid(userId), 'rentNudged.code': { $ne: code } },
+      { $push: { rentNudged: { code, at } } },
+    );
+    if (res.modifiedCount) return true;
+    const up = await this.players.updateOne(
+      { userId: oid(userId) },
+      {
+        $setOnInsert: {
+          userId: oid(userId),
+          wishlist: [],
+          views: [],
+          rentNudged: [{ code, at }],
+        },
+      },
+      { upsert: true },
+    );
+    return up.upsertedCount > 0;
+  }
+
   async removeWish(userId: string, code: string): Promise<boolean> {
     const res = await this.players.updateOne(
       { userId: oid(userId) },

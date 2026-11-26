@@ -74,9 +74,14 @@ export const INBOX_TEMPLATES: Readonly<
   [InboxMessageType.ADMIN_NOTICE]: {
     default: { vars: [], text: true },
   },
-  // Copy sheet rows (NT-013 and NT-026 have no copy yet: not writable).
+  // Copy sheet rows (NT-026 has no copy yet: not writable).
   [InboxMessageType.SEASON_ENDING]: {
     default: { vars: ['days_left'] },
+  },
+  // BF18 · NT-013 'Your vote won' (Notifications Copy 2026-11-26); `id` = the
+  // Re-Drop for the View link (store/drop/{id}).
+  [InboxMessageType.REDROP_VOTE]: {
+    default: { vars: ['item_name', 'id'] },
   },
   [InboxMessageType.RENTAL_EXPIRING]: {
     default: { vars: ['car_name', 'hours_left'] },
