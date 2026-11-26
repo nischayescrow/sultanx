@@ -1,6 +1,17 @@
 import { Injectable } from '@nestjs/common';
 import { InjectConnection } from '@nestjs/mongoose';
 import { Connection, Types } from 'mongoose';
+import { DEFAULT_PLATE_ASSET_ID } from '@/modules/catalog/catalog.data';
+import type { PlateSource } from '@/modules/plates/schemas/plate.schema';
+
+/** BF15b · NT-020: plates a Captain bought (shop, Drop Day) or won (Crown auction). */
+export const BOUGHT_OR_WON_PLATE_SOURCES: readonly PlateSource[] = [
+  'plate_shop',
+  'edition_drop',
+  'crown_auction',
+];
+/** The shared default plate 4235: never a sign of plate interest. */
+const DEFAULT_PLATE_NO = DEFAULT_PLATE_ASSET_ID;
 import {
   normalizeSubscriptionKind,
   subStatusOf,
@@ -233,10 +244,12 @@ export class NotifSourcesRepository {
   }
 
   /**
-   * BF15 · NT-020 precision rule ("no plate interest signal AND never bid →
-   * skip"): the Captains among `userIds` who ever bid (a bid or an escrow),
-   * set a Remind me (Drop Day or a Crown auction, EV-031) or own a plate
-   * (shop, Drop Day or auction). Everyone else is skipped.
+   * NT-020 plate interest (Notifications Triggers, GDD 2026-11-26; BF15b):
+   * the Captains among `userIds` with any auction bid (a bid or an escrow),
+   * any plate Remind me (Drop Day NT-035 / Crown auction NT-036), or a
+   * bought or won plate (plate shop, Drop Day edition, Crown auction). The
+   * shared default plate 4235 does not count (it is never a registry row;
+   * excluded here too). Everyone else is skipped.
    */
   async plateInterest(userIds: readonly string[]): Promise<Set<string>> {
     const ids = userIds
@@ -247,7 +260,11 @@ export class NotifSourcesRepository {
       this.col('plate_bids').distinct('userId', { userId: { $in: ids } }),
       this.col('plate_escrows').distinct('userId', { userId: { $in: ids } }),
       this.col('plate_reminders').distinct('userId', { userId: { $in: ids } }),
-      this.col('plates').distinct('ownerId', { ownerId: { $in: ids } }),
+      this.col('plates').distinct('ownerId', {
+        ownerId: { $in: ids },
+        source: { $in: [...BOUGHT_OR_WON_PLATE_SOURCES] },
+        plateNo: { $ne: DEFAULT_PLATE_NO },
+      }),
     ]);
     return new Set(lists.flat().map((u) => String(u)));
   }

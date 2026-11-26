@@ -233,13 +233,15 @@ export const SUBSCRIPTIONS_DEFAULTS: SubscriptionsConfig = {
     },
   ],
   offer_card: { min_matches: 20, every_days: 7, dismiss_days: 14 },
-  // Season 1 (Dec 2026, one month): the placeholder member car CAR-M01
-  // (user 2026-11-25) and the month-2 accessory placeholder RIM-M01 (BF15,
-  // Ashish §48 item 2) until the Asset Catalog names are set. Season 1 has
-  // no month 2, so RIM-M01 pays only once live ops puts it on a season that
-  // has one. Seeds new databases only; live configs change in admin.
+  // Subscriptions #7 (GDD 2026-11-26; BF15b): a one-month season (the
+  // soft-launch Season 1) gives the member car only (placeholder CAR-M01,
+  // user 2026-11-25); the accessory rotation starts with Rims in Season 2
+  // month 2 (placeholder RIM-M01, Ashish §48 item 2). Season 2's car waits
+  // for its Asset Catalog name. Seeds new databases only; a live config
+  // changes in admin (dev: BF19, with the new season calendar).
   member_rewards: [
-    { season: 1, car_code: 'CAR-M01', accessory_code: 'RIM-M01' },
+    { season: 1, car_code: 'CAR-M01', accessory_code: null },
+    { season: 2, car_code: null, accessory_code: 'RIM-M01' },
   ],
 };
 

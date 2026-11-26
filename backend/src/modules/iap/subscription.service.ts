@@ -70,11 +70,13 @@ import {
   type SubscriptionTerm,
 } from './schemas/subscription.schema';
 import {
+  type ClaimTerm,
   claimableNow,
   claimsBanked,
   nextClaimAt,
   offerCardDecision,
   seasonMonthOf,
+  termDaysLeft,
   termPaid,
 } from './subscription.rules';
 import {
@@ -134,6 +136,42 @@ function periodStartOf(
   if (product.period === 'week') d.setUTCDate(d.getUTCDate() - 7);
   else d.setUTCMonth(d.getUTCMonth() - 1);
   return d;
+}
+
+/**
+ * BF15b · #19 / #20: the renewal a vault in grace waits on. Its unpaid term
+ * when the store already showed that order; otherwise a stand-in that starts
+ * where the last paid term ended and runs to the grace end, exactly as the
+ * paid renewal will (`newTerm`), so the Lobby can show the saved claims.
+ */
+function graceTerm(
+  rows: SubscriptionRow[],
+  terms: SubscriptionTerm[],
+  product: SubscriptionProductConfig,
+  now: Date,
+): ClaimTerm & { dailyRg: number } {
+  const unpaid = terms
+    .filter((t) => !t.revokedAt && !termPaid(t) && !t.paymentFailedAt)
+    .sort((a, b) => +new Date(b.startAt) - +new Date(a.startAt))[0];
+  if (unpaid) return unpaid;
+  const row =
+    rows.find(
+      (r) => r.state === SubscriptionState.GRACE && !r.replacedByToken,
+    ) ?? rows[0];
+  const lastEnd = Math.max(
+    0,
+    ...(row?.terms ?? [])
+      .filter((t) => !t.revokedAt && termPaid(t))
+      .map((t) => new Date(t.endAt).getTime()),
+  );
+  return {
+    startAt: new Date(lastEnd || now.getTime()),
+    endAt: new Date(row ? new Date(row.expiresAt).getTime() : now.getTime()),
+    claims: product.claims,
+    claimed: 0,
+    dailyRg: product.daily_rg,
+    awaitingPayment: true,
+  };
 }
 
 /** The stored store state gives access (not replaced). Time is not checked: see `isEntitled`. */
@@ -239,7 +277,9 @@ export class SubscriptionService implements OnModuleInit, SubscriptionAudience {
     const out: VaultReminderDue[] = [];
     for (const userId of userIds) {
       const mine = byUser.get(userId) ?? [];
-      const due = VAULT_KINDS.filter((kind) => {
+      // Per vault: the current paid term with today's claim still open.
+      const due: { kind: SubscriptionKind; term: SubscriptionTerm }[] = [];
+      for (const kind of VAULT_KINDS) {
         const ofKind = mine.filter((r) => r.kind === kind);
         const open = ofKind.find(
           (r) =>
@@ -247,30 +287,40 @@ export class SubscriptionService implements OnModuleInit, SubscriptionAudience {
             r.autoRenewing &&
             isEntitled(r, now),
         );
-        if (!open) return false;
-        const terms = ofKind.flatMap((r) => r.terms);
-        const claimedToday = terms.some(
-          (t) =>
-            t.lastClaimAt && riyadhDayKey(new Date(t.lastClaimAt)) === today,
-        );
-        return (
-          !claimedToday &&
-          open.terms.some(
+        if (!open) continue;
+        const claimedToday = ofKind
+          .flatMap((r) => r.terms)
+          .some(
             (t) =>
-              !t.revokedAt &&
-              termPaid(t) &&
-              new Date(t.startAt) <= now &&
-              now < new Date(t.endAt) &&
-              claimableNow(t, now) > 0,
-          )
+              t.lastClaimAt && riyadhDayKey(new Date(t.lastClaimAt)) === today,
+          );
+        if (claimedToday) continue;
+        const term = open.terms.find(
+          (t) =>
+            !t.revokedAt &&
+            termPaid(t) &&
+            new Date(t.startAt) <= now &&
+            now < new Date(t.endAt) &&
+            claimableNow(t, now) > 0,
         );
-      });
+        if (term) due.push({ kind, term });
+      }
       if (!due.length) continue;
-      const products = due.map((k) => cfg.products.find((p) => p.kind === k));
+      const products = due.map((d) =>
+        cfg.products.find((p) => p.kind === d.kind),
+      );
+      // BF15b · Copy B: 1+ earlier days banked (today's claim + at least one
+      // more ready) → the days left in that term; the nearest end if both.
+      const banked = due.filter((d) => claimableNow(d.term, now) >= 2);
       out.push({
         userId,
         rgDaily: products.reduce((s, p) => s + (p?.daily_rg ?? 0), 0),
-        skuName: products.map((p, i) => p?.name.en ?? due[i]).join(' and '),
+        skuName: products
+          .map((p, i) => p?.name.en ?? due[i].kind)
+          .join(' and '),
+        bankDays: banked.length
+          ? Math.min(...banked.map((d) => termDaysLeft(d.term, now)))
+          : null,
       });
     }
     return out;
@@ -1376,18 +1426,30 @@ export class SubscriptionService implements OnModuleInit, SubscriptionAudience {
         .filter((t) => !t.revokedAt)
         .sort((a, b) => +new Date(b.startAt) - +new Date(a.startAt))[0];
       const next = h.active && current ? nextClaimAt(current, now) : null;
+      const paymentPending = h.active && h.state === SubscriptionState.GRACE;
+      // BF15b · #20: the claims saved in grace. When Play shows no new order
+      // yet (its latest successful order is the last paid one), the renewal
+      // the store is retrying starts where the last paid term ended: count
+      // its days the way the paid renewal will (`newTerm`).
+      const pendingTerm =
+        paymentPending && product ? graceTerm(mine, terms, product, now) : null;
+      const pendingClaims = pendingTerm
+        ? claimsBanked(pendingTerm, now)
+        : terms.reduce((s, t) => s + claimsBanked(t, now), 0);
+      const dailyRg = current?.dailyRg ?? product?.daily_rg ?? 0;
       out.push({
         kind,
         productId: h.productId,
         name: product?.name.en ?? h.productId,
         active: h.active,
-        paymentPending: h.active && h.state === SubscriptionState.GRACE,
-        pendingClaims: terms.reduce((s, t) => s + claimsBanked(t, now), 0),
-        dailyRg: current?.dailyRg ?? product?.daily_rg ?? 0,
+        paymentPending,
+        pendingClaims,
+        pendingRg: pendingClaims * (pendingTerm?.dailyRg ?? dailyRg),
+        dailyRg,
         readyClaims: ready,
         readyRg,
-        claimed: h.claimed,
-        claims: h.claims,
+        claimed: pendingTerm ? pendingTerm.claimed : h.claimed,
+        claims: pendingTerm ? pendingTerm.claims : h.claims,
         claimedToday: terms.some(
           (t) =>
             t.lastClaimAt && riyadhDayKey(new Date(t.lastClaimAt)) === today,

@@ -518,6 +518,7 @@ describe('M19 subscriptions (e2e, fake validator)', () => {
       active: boolean;
       paymentPending: boolean;
       pendingClaims: number;
+      pendingRg: number;
       readyClaims: number;
     }[];
   const notify = (tag: string, t: string, type: number) =>
@@ -545,6 +546,7 @@ describe('M19 subscriptions (e2e, fake validator)', () => {
       active: true,
       paymentPending: true,
       pendingClaims: 4,
+      pendingRg: 200, // BF15b LOB-05d "Claims saved"
       readyClaims: 0,
     });
     expect((await call(g, 'post', '/iap/vaults/claim', {})).status).toBe(409);
@@ -654,6 +656,17 @@ describe('M19 subscriptions (e2e, fake validator)', () => {
       .get(SubscriptionService)
       .vaultReminders([n.mongoId], new Date('2027-06-01T16:10:00Z'));
     expect(due).toEqual([]);
+    // BF15b copy B: two days later, 2 and 3 Jun unclaimed (1 earlier day banked) → "Banked note"
+    setNow(new Date('2027-06-03T16:05:00Z'));
+    markKeys.push(/^nt004:2027-06-03:/);
+    await h.app.get(NotifSchedulerService).vaultReminder();
+    expect(
+      await h.connection.collection('notif_send_log').findOne({
+        userId: new Types.ObjectId(n.mongoId),
+        nt: 'NT-004',
+        triggerRef: 'vault:2027-06-03',
+      }),
+    ).toMatchObject({ variant: 'B' });
   });
 
   it('BF15 NT-020: at a VIP window start a VIP with a plate interest goes through the send path; one without is skipped', async () => {

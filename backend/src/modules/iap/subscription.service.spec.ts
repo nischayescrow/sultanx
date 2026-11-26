@@ -629,6 +629,9 @@ describe('BF15 · Subscriptions #18 / #19: grace, account hold, banked RG', () =
       active: true,
       paymentPending: true,
       pendingClaims: 4, // 1–4 Jan banked, not claimable
+      pendingRg: 200, // BF15b LOB-05d "Claims saved"
+      claimed: 0,
+      claims: 30,
       readyClaims: 0,
       nextClaimAt: null,
     });
@@ -691,15 +694,27 @@ describe('BF15 · Subscriptions #18 / #19: grace, account hold, banked RG', () =
     expect((await svc.vaults(USER)).data.vaults[0]).toMatchObject({
       active: true,
       paymentPending: true,
+      pendingClaims: 1, // BF15b: 1 Jan, counted from the last paid term's end
+      pendingRg: 50,
     });
     now.t = day('2027-01-04', 12);
+    // BF15b · #20: the saved days show while no new order is visible yet
+    await svc.claim(USER); // the first term's 30 (ended)
+    expect((await svc.vaults(USER)).data.vaults[0]).toMatchObject({
+      paymentPending: true,
+      pendingClaims: 4,
+      pendingRg: 200,
+      claimed: 0,
+      claims: 30,
+      readyClaims: 0,
+    });
     fake.renewSubscription(token);
     fake.setSubscription(token, { expiresAt: day('2027-02-01', 10) });
     await svc.onStoreNotification(token);
     expect(instantKeys(wallet)).toHaveLength(2);
     const { data } = await svc.claim(USER);
-    // 30 from the first term (ended) + 4 grace days of the paid renewal
-    expect(data.claimed).toEqual([{ kind: 'royal', claims: 34, rg: 1700 }]);
+    // the 4 grace days of the paid renewal (the first term's 30 were claimed above)
+    expect(data.claimed).toEqual([{ kind: 'royal', claims: 4, rg: 200 }]);
   });
 
   it('payment fails: account hold = lapse (NT-005 once, vault closed); the unpaid renewal never pays; banked RG of the paid term stays claimable (#18)', async () => {
@@ -831,18 +846,55 @@ describe('BF15 · NT-004 / NT-020 audiences', () => {
 
     now.t = day('2026-12-01', 19);
     expect(await svc.vaultReminders(u, now.t)).toEqual([
-      { userId: u[0], rgDaily: 50, skuName: 'Royal Vault' },
-      { userId: u[1], rgDaily: 50, skuName: 'Royal Vault' },
-      { userId: u[5], rgDaily: 125, skuName: 'Falcon Vault and Royal Vault' },
+      { userId: u[0], rgDaily: 50, skuName: 'Royal Vault', bankDays: null },
+      { userId: u[1], rgDaily: 50, skuName: 'Royal Vault', bankDays: null },
+      {
+        userId: u[5],
+        rgDaily: 125,
+        skuName: 'Falcon Vault and Royal Vault',
+        bankDays: null,
+      },
     ]);
-    // next day the claimed Captain is due again (a new claim unlocked)
+    // next day the claimed Captain is due again (a new claim unlocked); nothing earlier banked: copy A
     now.t = day('2026-12-02', 19);
-    expect(
-      (await svc.vaultReminders([u[2]], now.t)).map((d) => d.userId),
-    ).toEqual([u[2]]);
+    expect(await svc.vaultReminders([u[2]], now.t)).toEqual([
+      { userId: u[2], rgDaily: 50, skuName: 'Royal Vault', bankDays: null },
+    ]);
     // a lapsed vault (banked RG only) is not a subscriber any more
     now.t = day('2027-01-05', 19);
     expect(await svc.vaultReminders([u[0]], now.t)).toEqual([]);
+  });
+
+  it('BF15b NT-004 copy B: 1+ earlier days banked in the current term → bank_days = days left in the term (state rule)', async () => {
+    const { svc, now } = setup();
+    const royal = new Types.ObjectId().toHexString();
+    const falcon = new Types.ObjectId().toHexString();
+    const both = new Types.ObjectId().toHexString();
+    await verifyAs(svc, royal, 'royal_vault', 'fake.royal_vault.b1aaaa'); // 1 Dec 10:00 → 1 Jan 10:00
+    await verifyAs(svc, falcon, 'falcon_vault', 'fake.falcon_vault.b2aaaa'); // 1 Dec 10:00 → 8 Dec 10:00
+    await verifyAs(svc, both, 'falcon_vault', 'fake.falcon_vault.b3aaaa');
+    await verifyAs(svc, both, 'royal_vault', 'fake.royal_vault.b3aaaa');
+    // 3 Dec 19:00: days 1–3 unclaimed → 2 earlier days banked
+    now.t = day('2026-12-03', 19);
+    const due = await svc.vaultReminders([royal, falcon, both], now.t);
+    expect(due).toEqual([
+      // Royal ends 1 Jan 10:00: 28.6 days → 29
+      { userId: royal, rgDaily: 50, skuName: 'Royal Vault', bankDays: 29 },
+      // Falcon ends 8 Dec 10:00: 4.6 days → 5
+      { userId: falcon, rgDaily: 75, skuName: 'Falcon Vault', bankDays: 5 },
+      // both banked: the nearest term end
+      {
+        userId: both,
+        rgDaily: 125,
+        skuName: 'Falcon Vault and Royal Vault',
+        bankDays: 5,
+      },
+    ]);
+    // claimed yesterday, today's claim only → copy A
+    now.t = day('2026-12-04', 9);
+    await svc.claim(royal);
+    now.t = day('2026-12-05', 19);
+    expect((await svc.vaultReminders([royal], now.t))[0].bankDays).toBe(null);
   });
 
   it('NT-004 / NT-020 pages: vault holders = active only; VIP members = active, cancelled-pending and grace', async () => {
