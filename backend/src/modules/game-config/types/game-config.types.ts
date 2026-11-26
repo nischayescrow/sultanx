@@ -82,3 +82,146 @@ export interface CatalogItemView {
   carCode: string | null;
   kitSlot: string | null;
 }
+
+/** Game `GET /analytics/admin/ab-exposures` (M26 ADM-33 / 35). */
+export interface AbExposureReport {
+  days: string[];
+  experiments: {
+    exp_id: string;
+    variants: {
+      id: string;
+      control: boolean;
+      weight_bp: number;
+      exposed: number;
+      daily: number[];
+    }[];
+    holdout: number;
+    total: number;
+    srm: { chi_sq: number; df: number; p: number; fail: boolean } | null;
+  }[];
+}
+
+/** ADM-12 deal row priced by the game (sale price rounded down to 10 RG). */
+export interface StoreDealRow {
+  itemCode: string;
+  pct: number;
+  listRg: number | null;
+  priceRg: number | null;
+}
+
+/** Game `GET /store/admin/deals`. */
+export interface StoreDealsOverview {
+  now: string;
+  day: string;
+  rgCatalog: number;
+  onDeal: number;
+  sharePct: number;
+  shareCapPct: number;
+  dailyDeal: (StoreDealRow & { endsAt: string }) | null;
+  sale: {
+    id: string;
+    name: string;
+    endsAt: string;
+    items: StoreDealRow[];
+  } | null;
+  bundlesEnabled: boolean;
+  nextSale: {
+    id: string;
+    name: string;
+    startsAt: string;
+    endsAt: string;
+    items: number;
+  } | null;
+}
+
+/** Game `GET /store/admin/deal-check`. */
+export interface StoreDealCheck {
+  itemCode: string;
+  listRg: number | null;
+  priceRg: number | null;
+  shareAfterPct: number;
+  shareCapPct: number;
+  checks: { id: string; ok: boolean; text: string }[];
+  ok: boolean;
+}
+
+export interface RetroItem {
+  itemCode: string;
+  name: string;
+  rarity: string | null;
+  category: string;
+}
+
+/** Game `GET /store/admin/retro` (ADM-13 Friday retro). */
+export interface StoreRetro {
+  now: string;
+  /** The next drop week the curated pick is for. */
+  weekOf: string;
+  cycle: number;
+  pools: {
+    cars: number;
+    carCap: number;
+    accessories: number;
+    accessoryCap: number;
+  };
+  guaranteeDays: number;
+  coveragePct: number;
+  longestUnseen: { itemCode: string; days: number; never: boolean } | null;
+  coverageAlarm: (RetroItem & { days: number; never: boolean })[];
+  curated: (RetroItem & {
+    wishlists: number;
+    testDrives: number;
+    itemViews: number;
+    picked: boolean;
+  })[];
+  pick: { mirage: string | null; curated: string[] } | null;
+  mirageDefault: string | null;
+  restCandidates: (RetroItem & {
+    buysPer1k: number;
+    /** Surfacing #20: why the item is never rested; null = it may rest. */
+    protected: 'new' | 'earned_edition' | 'live_deal' | null;
+  })[];
+  redropPicks: (RetroItem & {
+    votes: number;
+    freeVotes: number;
+    rentals: number;
+    restedAt: string;
+    vetoed: boolean;
+    vetoedLastMonth: boolean;
+  })[];
+  /** GST month a Veto is recorded under (`store.redrop_vetoes`). */
+  vetoMonth: string;
+  resting: number;
+}
+
+/** Game `GET /admin/overview` (ADM-02 Overview · Live status). */
+export interface AdminOverview {
+  now: string;
+  kpis: {
+    modes: { live: number; total: number; codes: string[] };
+    maintenance: {
+      phase: 'none' | 'scheduled' | 'warning' | 'active';
+      kind: 'scheduled' | 'emergency' | null;
+      start_at: string | null;
+    };
+    versions: { msv: number | null; recommended: number | null };
+    prosperity: { index: number };
+    push: { global_enabled: boolean };
+    experiments: { running: number; paused: number };
+  };
+  queues: { key: string; open: number; oldest_at: string | null }[];
+}
+
+/** Game `GET /leaderboard/admin/settings` (ADM-50, view-only). */
+export interface LeaderboardSettings {
+  seasonal: {
+    min_matches: number;
+    top: number;
+    window: number;
+    percent_min_qualified: number;
+    refresh_s: number;
+  };
+  stats: { min_matches: number; refresh_s: number };
+  crew: { min_members: number };
+  thresholds: { rank: number; rxp: number }[];
+}

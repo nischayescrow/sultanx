@@ -8,9 +8,26 @@ import type {
   DailyRewardWeekRow,
   GameClientConfig,
   CatalogItemView,
+  AbExposureReport,
+  StoreDealCheck,
+  StoreDealsOverview,
+  StoreRetro,
+  AdminOverview,
+  LeaderboardSettings,
 } from './types/game-config.types';
 
 const HISTORY_LIMIT = 50;
+/** ADM-12 check query fields forwarded to the game. */
+const DEAL_CHECK_FIELDS = [
+  'item',
+  'instrument',
+  'pct',
+  'day',
+  'startsAt',
+  'endsAt',
+  'sale',
+  'others',
+] as const;
 
 /** Admin action → DriftGame app-status admin route. */
 const APP_STATUS_ACTIONS = {
@@ -197,6 +214,74 @@ export class GameConfigService {
     return this.game.get<{ data: AchievementStats }>(
       '/reward-grant/admin/achievement-stats',
       call.authorization,
+    );
+  }
+
+  /** ADM-33 / 35 exposures + SRM per experiment (game `/analytics/admin/ab-exposures`). */
+  async abExposures(call: StaffCall) {
+    return this.game.get<{ data: AbExposureReport }>(
+      '/analytics/admin/ab-exposures',
+      call.authorization,
+    );
+  }
+
+  /** ADM-12 live deals + KPI tiles (game `/store/admin/deals`). */
+  async storeDeals(call: StaffCall) {
+    return this.game.get<{ data: StoreDealsOverview }>(
+      '/store/admin/deals',
+      call.authorization,
+    );
+  }
+
+  /**
+   * ADM-12 Checks (game `/store/admin/deal-check`). Only the known query
+   * fields are forwarded; the game validates them.
+   */
+  async storeDealCheck(
+    query: Record<string, string | undefined>,
+    call: StaffCall,
+  ) {
+    const qs = new URLSearchParams();
+    for (const k of DEAL_CHECK_FIELDS) {
+      const v = query[k];
+      if (typeof v === 'string' && v !== '') qs.set(k, v);
+    }
+    return this.game.get<{ data: StoreDealCheck }>(
+      `/store/admin/deal-check?${qs.toString()}`,
+      call.authorization,
+    );
+  }
+
+  /** ADM-02 Overview: live KPIs + decision queue counts (any staff role). */
+  async overview(call: StaffCall) {
+    return this.game.get<{ data: AdminOverview }>(
+      '/admin/overview',
+      call.authorization,
+    );
+  }
+
+  /** ADM-50 Leaderboard settings, view-only (game `/leaderboard/admin/settings`). */
+  async leaderboardSettings(call: StaffCall) {
+    return this.game.get<{ data: LeaderboardSettings }>(
+      '/leaderboard/admin/settings',
+      call.authorization,
+    );
+  }
+
+  /** ADM-13 Friday retro (game `/store/admin/retro`). */
+  async storeRetro(call: StaffCall) {
+    return this.game.get<{ data: StoreRetro }>(
+      '/store/admin/retro',
+      call.authorization,
+    );
+  }
+
+  /** ADM-13: rest approved candidates (game `/store/admin/archive`); the reason goes to the admin audit log. */
+  async storeRest(items: string[], call: StaffCall) {
+    return this.game.post<{ data: { rested: number } }>(
+      '/store/admin/archive',
+      call.authorization,
+      { items },
     );
   }
 

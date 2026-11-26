@@ -1,5 +1,10 @@
 import api from "../../../lib/api";
 import type { ConfigKeyDetail, DailyWeekRow } from "../game-config.type";
+import type { AbExposures } from "../../experiments/experiments.type";
+import type { DealCheckQuery, StoreDealCheck, StoreDealsOverview } from "../../deals/deals.type";
+import type { StoreRetro } from "../../retro/retro.type";
+import type { AdminOverview } from "../../overview/overview.type";
+import type { LeaderboardSettings } from "../../leaderboard-settings/leaderboard-settings.type";
 
 /** One remote config key served to the game (DriftGame `config_entries`). */
 export type GameConfigKeySummary = {
@@ -79,3 +84,46 @@ export type AchievementStats = {
 
 export const fetchAchievementStats = () =>
   api.get<{ data: AchievementStats }>(`/admin/game-config/achievements/stats`);
+
+/** Schema and rule check only; nothing is written. `issues` lists what the game refuses. */
+export type GameConfigValidation =
+  | { valid: true; approval_required: string | null }
+  | { valid: false; issues: { path: string; message: string }[] };
+
+export const validateGameConfig = (key: string, payload: unknown) =>
+  api.post<{ data: GameConfigValidation | { data: GameConfigValidation } }>(
+    `/admin/game-config/${key}/validate`,
+    { payload },
+  );
+
+/** Experiments (ADM-33, ADM-35): exposures per variant and UTC day (last 7), with the SRM check. */
+export const fetchAbExposures = () =>
+  api.get<{ data: AbExposures }>(`/admin/game-config/ab-exposures`);
+
+/** ADM-12 Deals: live deals, catalog share and the next sale (game `store/admin/deals`). */
+export const fetchStoreDeals = () =>
+  api.get<{ data: StoreDealsOverview }>(`/admin/game-config/store-deals`);
+
+/** ADM-12 Checks for one proposed deal row (Discount Engine rules, nothing written). */
+export const fetchStoreDealCheck = (query: DealCheckQuery) => {
+  const qs = new URLSearchParams();
+  Object.entries(query).forEach(([k, v]) => {
+    if (v !== undefined && v !== "") qs.set(k, String(v));
+  });
+  return api.get<{ data: StoreDealCheck }>(`/admin/game-config/store-deal-check?${qs.toString()}`);
+};
+
+/** ADM-13 Friday retro: pools, coverage, curated proposals, rest + Re-Drop picks (game `store/admin/retro`). */
+export const fetchStoreRetro = () => api.get<{ data: StoreRetro }>(`/admin/game-config/store-retro`);
+
+/** ADM-13: rest approved candidates now (they leave the pool; buy button gone). The reason goes to the audit log. */
+export const restStoreItems = (items: string[], reason: string) =>
+  api.post<{ data: { rested: number } }>(`/admin/game-config/store-rest`, { items, reason });
+
+/** ADM-02 Overview: live KPIs + decision queue counts (every staff role). */
+export const fetchAdminOverview = () =>
+  api.get<{ data: AdminOverview }>(`/admin/overview`);
+
+/** ADM-50 Leaderboard settings, view-only (design read). */
+export const fetchLeaderboardSettings = () =>
+  api.get<{ data: LeaderboardSettings }>(`/admin/leaderboard-settings`);

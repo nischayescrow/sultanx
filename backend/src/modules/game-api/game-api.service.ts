@@ -43,6 +43,14 @@ export class GameApiService {
     return this.send<T>('PATCH', path, authorization, body);
   }
 
+  put<T>(
+    path: string,
+    authorization: string | undefined,
+    body: unknown = {},
+  ): Promise<T> {
+    return this.send<T>('PUT', path, authorization, body);
+  }
+
   delete<T>(
     path: string,
     authorization: string | undefined,
@@ -70,7 +78,7 @@ export class GameApiService {
   }
 
   private async send<T>(
-    method: 'GET' | 'POST' | 'PATCH' | 'DELETE',
+    method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
     path: string,
     authorization: string | undefined,
     body?: unknown,
@@ -82,7 +90,7 @@ export class GameApiService {
   }
 
   private async fetchOk(
-    method: 'GET' | 'POST' | 'PATCH' | 'DELETE',
+    method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
     path: string,
     authorization: string | undefined,
     body?: unknown,

@@ -151,6 +151,70 @@ describe('GameConfigService (admin → DriftGame T35)', () => {
     expect(res.data[0]).toMatchObject({ iso_week: '2026-W44', source: 'none' });
   });
 
+  it('reads the ADM-33 exposures + SRM from the game with the caller token', async () => {
+    const { service, get } = setup();
+    get.mockResolvedValueOnce({
+      data: { days: [], experiments: [{ exp_id: 'EX-036', srm: null }] },
+    });
+    const res = await service.abExposures(call);
+    expect(get).toHaveBeenCalledWith('/analytics/admin/ab-exposures', AUTH);
+    expect(res.data.experiments[0]).toMatchObject({ exp_id: 'EX-036' });
+  });
+
+  it('reads ADM-12 deals and forwards only the known check fields', async () => {
+    const { service, get } = setup();
+    get.mockResolvedValueOnce({ data: { onDeal: 1 } });
+    await service.storeDeals(call);
+    expect(get).toHaveBeenCalledWith('/store/admin/deals', AUTH);
+    get.mockResolvedValueOnce({ data: { ok: true, checks: [] } });
+    const res = await service.storeDealCheck(
+      {
+        item: 'UGL-005',
+        instrument: 'daily_deal',
+        pct: '25',
+        day: '',
+        evil: 'x',
+      },
+      call,
+    );
+    expect(get).toHaveBeenLastCalledWith(
+      '/store/admin/deal-check?item=UGL-005&instrument=daily_deal&pct=25',
+      AUTH,
+    );
+    expect(res.data.ok).toBe(true);
+  });
+
+  it('reads the ADM-13 retro and rests only the item ids (reason stays in the admin audit)', async () => {
+    const { service, get, post } = setup();
+    get.mockResolvedValueOnce({ data: { coveragePct: 96 } });
+    await service.storeRetro(call);
+    expect(get).toHaveBeenCalledWith('/store/admin/retro', AUTH);
+    await service.storeRest(['RIM-005'], { ...call, reason: 'Friday retro' });
+    expect(post).toHaveBeenLastCalledWith('/store/admin/archive', AUTH, {
+      items: ['RIM-005'],
+    });
+  });
+
+  it('reads the ADM-02 overview from the game with the caller token', async () => {
+    const { service, get } = setup();
+    get.mockResolvedValueOnce({
+      data: { queues: [{ key: 'reports', open: 2 }] },
+    });
+    const res = await service.overview(call);
+    expect(get).toHaveBeenCalledWith('/admin/overview', AUTH);
+    expect(res.data.queues[0]).toMatchObject({ key: 'reports', open: 2 });
+  });
+
+  it('reads the ADM-50 leaderboard settings from the game with the caller token', async () => {
+    const { service, get } = setup();
+    get.mockResolvedValueOnce({
+      data: { thresholds: [{ rank: 5, rxp: 200 }] },
+    });
+    const res = await service.leaderboardSettings(call);
+    expect(get).toHaveBeenCalledWith('/leaderboard/admin/settings', AUTH);
+    expect(res.data.thresholds[0]).toMatchObject({ rank: 5, rxp: 200 });
+  });
+
   it('reads the ADM-40 item catalog from the game with the caller token', async () => {
     const { service, get } = setup();
     get.mockResolvedValueOnce({ data: [{ itemCode: 'DEC-011', source: 'bp' }] });
