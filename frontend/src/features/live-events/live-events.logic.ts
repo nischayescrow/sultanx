@@ -60,7 +60,7 @@ export const seasonWindows = (seasons: readonly SeasonDef[]): SeasonWindow[] =>
     }))
     .sort((a, b) => a.from - b.from);
 
-/** "Ramadan season · 1 Jan – 28 Feb 2027". */
+/** "Ramadan season · 1 Feb – 31 Mar 2027". */
 export const seasonTitle = (s: SeasonWindow) =>
   `${s.label} · ${riyadhDay(s.from)} – ${riyadhDay(s.to - 1, true)}`;
 
