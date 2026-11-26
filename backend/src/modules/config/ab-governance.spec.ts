@@ -145,7 +145,8 @@ describe('freeze windows (M26 §65 M4)', () => {
     const high = exp({ risk_tier: 'high' });
     const hit = (e: AbExperiment, from: string, to: string) =>
       planFreezeHits({ exp: e, from, to }, cal).map((w) => w.id);
-    // EX-005-like: High, starts 23 Jan, runs into the GCC month: allowed.
+    // High, starts 23 Jan, runs into the GCC month: allowed (rule only;
+    // EX-005 itself now ends 31 Jan, Maulik §77).
     expect(
       hit(high, '2027-01-22T21:00:00.000Z', '2027-02-08T21:00:00.000Z'),
     ).toEqual([]);
