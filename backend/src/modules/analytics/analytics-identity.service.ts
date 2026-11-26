@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import { ClockService } from '@/modules/clock/clock.service';
@@ -76,6 +76,7 @@ const CACHE_MAX = 10_000;
  */
 @Injectable()
 export class AnalyticsIdentityService {
+  private readonly logger = new Logger(AnalyticsIdentityService.name);
   private readonly cache = new Map<
     string,
     { at: number; value: AnalyticsIdentity | null }
@@ -97,9 +98,18 @@ export class AnalyticsIdentityService {
     body: AnalyticsClientReport,
   ): Promise<UaSource | null> {
     if (body.utm_source !== undefined && body.utm_source.trim() !== '') {
+      // Maulik §71.3: an unknown or malformed source (e.g. a creator code
+      // over 28 chars) is organic and logged: the referrer value only, no
+      // user id.
       return mapUtmSource(
         body.utm_source,
         await this.config.get('analytics_attribution'),
+        (v) =>
+          this.logger.warn(
+            `utm_source not a ua_source, counted as organic: "${v
+              .replace(/[^\x20-\x7e]/g, '?')
+              .slice(0, 64)}"`,
+          ),
       );
     }
     return body.ua_source ?? null;

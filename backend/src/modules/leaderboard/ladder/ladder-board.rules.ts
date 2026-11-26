@@ -20,11 +20,13 @@ export const SEASONAL_SNAPSHOT_MS = 60_000;
 export const STAT_SNAPSHOT_MS = 5 * 60_000;
 
 /**
- * A23 (Ashish, open): other Captains' RXP on rows. Built hidden; this one
- * switch turns it on (the ADM-50 control once A23 is answered). The own row
- * always shows RXP.
+ * Leaderboards #35: rows show position, rank badge and name; other Captains'
+ * RXP is always hidden and only the own row shows it. No admin toggle (the
+ * A23 switch is gone; ADM-50 is view-only).
  */
-export const LEADERBOARD_SHOW_OTHERS_RXP = false;
+export function showsRxp(rowUserId: string, viewerId: string): boolean {
+  return rowUserId === viewerId;
+}
 
 export type LadderEntry = {
   userId: string;

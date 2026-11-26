@@ -15,6 +15,8 @@ import {
   seasonLadderRxp,
 } from '../crew-season-score/crew-score';
 import { ANONYMISED_CAPTAIN_NAME } from '../config/keys/account-privacy.schema';
+import { blankArtView, starterArt } from '../config/keys/starter.schema';
+import { RemoteConfigService } from '../config/config.service';
 import {
   LadderCard,
   LadderPosition,
@@ -27,10 +29,10 @@ import {
   LADDER_MIN_MATCHES,
   LADDER_TOP,
   LADDER_WINDOW,
-  LEADERBOARD_SHOW_OTHERS_RXP,
   matchesSearch,
   PERCENT_MIN_QUALIFIED,
   rankThresholds,
+  showsRxp,
   SEASONAL_SNAPSHOT_MS,
   STAT_MIN_MATCHES,
   STAT_SNAPSHOT_MS,
@@ -99,6 +101,7 @@ export class LadderBoardService {
     private readonly assets: AssetDataService,
     private readonly gameSettingService: GameSettingService,
     private readonly localizationService: LocalizationService,
+    private readonly config: RemoteConfigService,
   ) {}
 
   /**
@@ -121,7 +124,7 @@ export class LadderBoardService {
           refresh_s: STAT_SNAPSHOT_MS / 1000,
         },
         crew: { min_members: CREW_MIN_QUALIFIED_MEMBERS },
-        // A23 / M6: no show_others_rxp toggle on ADM-50 until Ashish answers (§65 M6).
+        // Leaderboards #35: others' RXP is always hidden; no show_others_rxp toggle.
         thresholds: rankThresholds(ladder),
       },
     };
@@ -154,6 +157,8 @@ export class LadderBoardService {
       ends_at: new Date(season.endDate).toISOString(),
     };
     await this.fillTitles(view, lang);
+    // Leaderboards #36: an empty photo / photo frame (-1) shows the blank placeholder.
+    view.blank_art = blankArtView(await starterArt(this.config));
     return { data: view };
   }
 
@@ -211,15 +216,13 @@ export class LadderBoardService {
         ...(found?.rows.map((p) => p.userId) ?? []),
       ]),
     );
-    const showValue = (id: string) =>
-      LEADERBOARD_SHOW_OTHERS_RXP || id === userId;
     const row = (p: Placed, pos: number) =>
       this.row(
         cards.get(p.userId),
         p,
         pos,
         userId,
-        showValue(p.userId) ? p.value : null,
+        showsRxp(p.userId, userId) ? p.value : null,
       );
     const indexOf = (id: string) => order.findIndex((p) => p.userId === id) + 1;
 
@@ -234,7 +237,7 @@ export class LadderBoardService {
       stat: null,
       scope: null,
       season: null,
-      show_others_value: LEADERBOARD_SHOW_OTHERS_RXP,
+      show_others_value: false,
       qualified: order.length,
       refreshed_at: new Date(snap.builtAt).toISOString(),
       refresh_s: SEASONAL_SNAPSHOT_MS / 1000,
@@ -311,15 +314,13 @@ export class LadderBoardService {
     qualifying.sort(compareLadderPlaced);
 
     const cards = await this.sources.cards(ids);
-    const showValue = (id: string) =>
-      LEADERBOARD_SHOW_OTHERS_RXP || id === userId;
     const placedRows = placed.map((p, i) =>
       this.row(
         cards.get(p.userId),
         p,
         i + 1,
         userId,
-        showValue(p.userId) ? p.value : null,
+        showsRxp(p.userId, userId) ? p.value : null,
       ),
     );
     const qualifyingRows = qualifying.map((p) => {
@@ -348,7 +349,7 @@ export class LadderBoardService {
       stat: null,
       scope: null,
       season: null,
-      show_others_value: LEADERBOARD_SHOW_OTHERS_RXP,
+      show_others_value: false,
       qualified: placed.length,
       refreshed_at: new Date().toISOString(),
       refresh_s: 0,

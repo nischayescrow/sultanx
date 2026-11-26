@@ -16,6 +16,7 @@ import { BattlePassStateRepository } from './repositories/battle-pass-state.repo
 import { BattlePassService } from './battle-pass.service';
 import { BattlePassController } from './battle-pass.controller';
 import { BattlePassPayoutSweepJob } from './battle-pass-payout-sweep.job';
+import { BattlePassGraceEndJob } from './battle-pass-grace-end.job';
 import { BATTLE_PASS_PURCHASE } from './battle-pass-purchase.port';
 import { StoreModule } from '../store/store.module';
 import { M17BattlePassPurchase } from '../store/purchase/battle-pass-purchase.adapter';
@@ -44,6 +45,7 @@ import { M17BattlePassPurchase } from '../store/purchase/battle-pass-purchase.ad
     BattlePassStateRepository,
     BattlePassService,
     BattlePassPayoutSweepJob,
+    BattlePassGraceEndJob,
     { provide: BATTLE_PASS_PURCHASE, useExisting: M17BattlePassPurchase },
   ],
   exports: [BattlePassService],

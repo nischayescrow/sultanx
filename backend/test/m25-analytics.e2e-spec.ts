@@ -884,6 +884,31 @@ describe('M25 analytics transport + EX-026 (e2e, fake GA4 sink)', () => {
     expect(JSON.stringify(row)).not.toContain('META');
   });
 
+  it('BF20 (GDD 2026-11-26): ua_source tiktok / snap / google and creator_<code> map to themselves', async () => {
+    const cases: [string, string, string][] = [
+      ['pc2_m25-utm-tt', 'TikTok', 'tiktok'],
+      ['pc2_m25-utm-cr', 'creator_ahmed', 'creator_ahmed'],
+    ];
+    for (const [name, raw, want] of cases) {
+      const G = await guest(name);
+      const id = `e2e25${name.slice(-2)}`.padEnd(32, 'w');
+      const res = await report(G, {
+        app_instance_id: id,
+        platform: 0,
+        utm_source: raw,
+      });
+      expect(res.status).toBe(200);
+      expect(res.body.data).toEqual({ ua_source: want, ua_source_set: true });
+    }
+    const S = await guest('pc2_m25-utm-sn');
+    const sent = await report(S, {
+      app_instance_id: 'e2e25snsnsnsnsnsnsnsnsnsnsnsnsnsn',
+      platform: 0,
+      ua_source: 'snap',
+    });
+    expect(sent.body.data).toEqual({ ua_source: 'snap', ua_source_set: true });
+  });
+
   it('a daily claim sends exactly one RC currency_earn (daily_bonus) and one daily_bonus_claim', async () => {
     // Own reward day (Nischay review #8): a Monday (Day 1 = fixed 150 RC in
     // the registry defaults), so the claim never depends on dev's

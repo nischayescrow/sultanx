@@ -99,6 +99,13 @@ export class BattlePassState {
   @Prop({ type: Boolean, default: false })
   payoutPending: boolean;
 
+  /**
+   * Battle Pass #26: set once the grace week has ended and every reward this
+   * row had reached but not claimed was granted (`autoGrantEnded`).
+   */
+  @Prop({ type: Date, default: null })
+  graceSettledAt?: Date | null;
+
   createdAt?: Date;
   updatedAt?: Date;
 }

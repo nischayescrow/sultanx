@@ -156,6 +156,36 @@ export class BattlePassStateRepository {
     return res.modifiedCount === 1;
   }
 
+  /**
+   * Battle Pass #26: rows of passes whose grace week has ended that are not
+   * settled yet (oldest first; a row without the field counts as unsettled).
+   */
+  findGraceUnsettled(
+    passIds: readonly string[],
+    limit = 200,
+  ): Promise<BattlePassStateRow[]> {
+    if (!passIds.length) return Promise.resolve([]);
+    return this.model
+      .find({ passId: { $in: [...passIds] }, graceSettledAt: null })
+      .sort({ _id: 1 })
+      .limit(limit)
+      .lean<BattlePassStateRow[]>()
+      .exec();
+  }
+
+  /** Marks the row settled after the grace-end auto-grant. */
+  async markGraceSettled(
+    userId: string,
+    passId: string,
+    at: Date,
+  ): Promise<boolean> {
+    const res = await this.model.updateOne(
+      { ...this.key(userId, passId), graceSettledAt: null },
+      { $set: { graceSettledAt: at } },
+    );
+    return res.modifiedCount === 1;
+  }
+
   findPurchase(
     userId: string,
     passId: string,
