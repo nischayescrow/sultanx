@@ -147,6 +147,53 @@ export class SubscriptionRepository {
       .exec();
   }
 
+  /**
+   * BF15 · NT-004 / NT-020 audiences: Captains (ids, ascending) holding a
+   * kind in one of `states` whose period has not ended, after `after`.
+   */
+  async userPage(
+    kinds: readonly SubscriptionKind[],
+    states: readonly SubscriptionState[],
+    now: Date,
+    after: string | null,
+    limit: number,
+  ): Promise<string[]> {
+    const rows = await this.model
+      .aggregate<{ _id: Types.ObjectId }>([
+        {
+          $match: {
+            kind: { $in: kinds },
+            state: { $in: states },
+            expiresAt: { $gt: now },
+            replacedByToken: { $exists: false },
+            ...(after && Types.ObjectId.isValid(after)
+              ? { userId: { $gt: new Types.ObjectId(after) } }
+              : {}),
+          },
+        },
+        { $group: { _id: '$userId' } },
+        { $sort: { _id: 1 } },
+        { $limit: limit },
+      ])
+      .exec();
+    return rows.map((r) => String(r._id));
+  }
+
+  /** BF15 · NT-004: the subscriptions of some Captains, of some kinds. */
+  findByUsers(
+    userIds: readonly string[],
+    kinds: readonly SubscriptionKind[],
+  ): Promise<SubscriptionRow[]> {
+    const ids = userIds
+      .filter((u) => Types.ObjectId.isValid(u))
+      .map((u) => new Types.ObjectId(u));
+    if (!ids.length) return Promise.resolve([]);
+    return this.model
+      .find({ userId: { $in: ids }, kind: { $in: kinds } })
+      .lean<SubscriptionRow[]>()
+      .exec();
+  }
+
   /** Upserts the store state by (platform, token); returns the row after. */
   async upsertState(data: SubscriptionStateWrite): Promise<SubscriptionRow> {
     const { userId, platform, purchaseToken, startedAt, ...rest } = data;

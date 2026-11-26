@@ -80,6 +80,36 @@ export interface WishlistCheck {
 export const WISH_CHECK_SLOT = '19:30';
 const WISH_CHECK_WINDOW = 3.5 * HOUR;
 
+/** BF15 · NT-004 for one Captain: the vaults with today's claim still open. */
+export interface VaultReminderDue {
+  userId: string;
+  /** Sum of the daily RG of those vaults (Copy `{rg_daily}`). */
+  rgDaily: number;
+  /** "Falcon Vault", "Royal Vault" or both (Copy `{sku_name}`). */
+  skuName: string;
+}
+
+/**
+ * BF15 · M19 subscription audiences, registered by the subscriptions service
+ * (the notif module cannot import iap: iap imports notif).
+ */
+export interface SubscriptionAudience {
+  /** NT-004: Captains with a paid, auto-renewing Falcon / Royal vault, id order. */
+  vaultHolders(after: string | null, limit: number): Promise<string[]>;
+  /**
+   * NT-004: who gets it today. Skips Captains who claimed today, cancelled-
+   * pending vaults (auto-renew off) and vaults in grace (nothing to claim
+   * until the payment goes through, Subscriptions #19).
+   */
+  vaultReminders(userIds: string[], now: Date): Promise<VaultReminderDue[]>;
+  /** NT-020: VIP members now (paid or in grace: perks stay), id order. */
+  vipMembers(after: string | null, limit: number): Promise<string[]>;
+}
+
+/** NT-004: 19:00 local (Notifications Triggers), until quiet hours start (23:00). */
+export const VAULT_REMINDER_SLOT = '19:00';
+const VAULT_REMINDER_WINDOW = 4 * HOUR;
+
 /**
  * The 15-minute scheduler (Architecture "Scheduler"): local-time buckets by
  * device zone, idempotent per date key (run markers + the send_log claim
@@ -96,6 +126,7 @@ export class NotifSchedulerService implements OnModuleInit {
   private readonly logger = new Logger(NotifSchedulerService.name);
   private running = false;
   private wishlistCheck: WishlistCheck | null = null;
+  private subscriptions: SubscriptionAudience | null = null;
 
   constructor(
     private readonly queue: NotifQueueService,
@@ -136,6 +167,8 @@ export class NotifSchedulerService implements OnModuleInit {
       await this.safe('NT-033', () => this.payday());
       await this.safe('NT-034', () => this.seasonResults());
       await this.safe('NT-012', () => this.wishlist());
+      await this.safe('NT-004', () => this.vaultReminder());
+      await this.safe('NT-020', () => this.vipPlateWindow());
       await this.safe('tokens', () => this.tokenSweep());
     } finally {
       this.running = false;
@@ -631,6 +664,99 @@ export class NotifSchedulerService implements OnModuleInit {
     );
   }
 
+  // ── BF15 · NT-004 vault reminder / NT-020 VIP plate window (M19 audiences) ──
+
+  /** The subscriptions service registers its audiences here (BF15). */
+  setSubscriptionAudience(audience: SubscriptionAudience | null): void {
+    this.subscriptions = audience;
+  }
+
+  /**
+   * NT-004 "Your vault is open" (Notifications Catalog / Triggers / Copy):
+   * Push, Monetization, P0, at 19:00 local to Captains whose sub_status has
+   * falcon / royal and who have not claimed today; claimed and cancelled-
+   * pending vaults excluded; expires at the daily reset (Asia/Riyadh). Copy
+   * A. Copy B ("Banked note", Falcon only) has no rule for who gets it (no
+   * A/B test in the GDD) and is not sent. EX-033 (existence holdout) stays
+   * listed only. Caps, quiet hours, the Monetization toggle and the 20 h
+   * dedupe are the send service's.
+   */
+  async vaultReminder(): Promise<void> {
+    const a = this.subscriptions;
+    if (!a) return;
+    const now = this.clock.now();
+    const day = this.clock.dayKey(now);
+    const reset = this.clock.startOfNextDay(now);
+    await this.localBuckets(
+      (zone) => `nt004:${localClock(now, zone).date}`,
+      NOTIF_FALLBACK_TZ,
+      (zone) =>
+        localInstant(localClock(now, zone).date, VAULT_REMINDER_SLOT, zone),
+      VAULT_REMINDER_WINDOW,
+      (after, limit) => a.vaultHolders(after, limit),
+      async (userIds) => {
+        const due = await a.vaultReminders(userIds, this.clock.now());
+        if (!due.length) return;
+        await this.send.sendMany(
+          due.map((d) => ({
+            userId: d.userId,
+            nt: 'NT-004',
+            variant: 'A',
+            triggerRef: `vault:${day}`,
+            vars: { rg_daily: d.rgDaily, sku_name: d.skuName },
+            deeplink: 'sultanx://house/vault',
+            expiresAt: reset.toISOString(),
+          })),
+        );
+      },
+    );
+  }
+
+  /**
+   * NT-020 "Your VIP plate window is open" (Push, Monetization, P1): at the
+   * start of a Crown / 2-digit auction's VIP early window (Number Plate
+   * Economy #17), quiet-safe, to VIP Captains with Monetization on; skipped
+   * when the Captain shows no plate interest and never bid (Triggers).
+   * Auctions opening together (a batch) send one push naming the headline
+   * plate; it expires at the window's end.
+   */
+  async vipPlateWindow(): Promise<void> {
+    const a = this.subscriptions;
+    if (!a) return;
+    const now = this.clock.now();
+    const open = await this.sources.vipWindowsOpen(now);
+    const byStart = new Map<number, typeof open>();
+    for (const w of open) {
+      const k = w.startsAt.getTime();
+      byStart.set(k, [...(byStart.get(k) ?? []), w]);
+    }
+    for (const [start, list] of byStart) {
+      if (!(await this.marks.claim(`nt020:${start}`, now))) continue;
+      const head = headlineAuction(list);
+      let after: string | null = null;
+      for (;;) {
+        const page = await a.vipMembers(after, PAGE);
+        if (page.length === 0) break;
+        after = page[page.length - 1];
+        const keen = await this.sources.plateInterest(page);
+        const ids = page.filter((u) => keen.has(u));
+        if (ids.length) {
+          await this.send.sendMany(
+            ids.map((userId) => ({
+              userId,
+              nt: 'NT-020',
+              variant: 'A',
+              triggerRef: `vipwin:${start}`,
+              vars: { plate_number: head.plate },
+              expiresAt: head.vipUntil.toISOString(),
+            })),
+          );
+        }
+        if (page.length < PAGE) break;
+      }
+    }
+  }
+
   // ── NT-034: season results (Inbox only, season day 1) ──
 
   async seasonResults(): Promise<void> {
@@ -788,6 +914,21 @@ export class NotifSchedulerService implements OnModuleInit {
       this.logger.error(`notif scheduler ${job}: ${String(err)}`);
     }
   }
+}
+
+/**
+ * BF15 · NT-020: the plate a batch's push names: a Crown auction before a
+ * 2-digit one, then the fewest digits (A 7 before A 77), then display order.
+ */
+export function headlineAuction<
+  T extends { plate: string; kind: string; number: string },
+>(list: readonly T[]): T {
+  return [...list].sort(
+    (x, y) =>
+      Number(x.kind !== 'crown') - Number(y.kind !== 'crown') ||
+      x.number.length - y.number.length ||
+      x.plate.localeCompare(y.plate),
+  )[0];
 }
 
 /** BF14: the campaign copy of an arm; the first copy when the arm has none. */

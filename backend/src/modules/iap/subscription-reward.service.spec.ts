@@ -5,13 +5,24 @@ import {
 } from '../config/keys/subscriptions.schema';
 import { InboxMessageType } from '../inbox/types/inbox.types';
 import type { SubscriptionRow } from './repositories/subscription.repository';
-import type { SubscriptionTerm } from './schemas/subscription.schema';
+import {
+  SubscriptionState,
+  type SubscriptionTerm,
+} from './schemas/subscription.schema';
 import {
   SubscriptionRewardService,
   VIP_SOURCE,
 } from './subscription-reward.service';
 
 const USER = new Types.ObjectId();
+
+// Season 1 = Dec 2026 (one month), Season 2 = Jan–Feb 2027 (Feb = month 2).
+const NOV_20 = new Date('2026-11-20T12:00:00+03:00');
+const DAY1 = new Date('2026-12-01T03:40:00+03:00');
+const DEC_20 = new Date('2026-12-20T12:00:00+03:00');
+const FEB_3 = new Date('2027-02-03T12:00:00+03:00');
+const S1M1 = { season: 1, month: 1 };
+const S2M2 = { season: 2, month: 2 };
 
 function setup() {
   const subs: SubscriptionRow[] = [];
@@ -65,16 +76,22 @@ function setup() {
     analytics as never,
     redis as never,
   );
-  const vipSub = (term: Partial<SubscriptionTerm>) => {
+  /** A VIP row whose paid term ran from 20 Nov (joined before Season 1). */
+  const vipSub = (
+    term: Partial<SubscriptionTerm>,
+    sub: Partial<SubscriptionRow> = {},
+  ) => {
     const s = {
       _id: new Types.ObjectId(),
       userId: USER,
       kind: 'vip',
+      state: SubscriptionState.ACTIVE,
+      expiresAt: DEC_20,
       terms: [
         {
           orderId: `O${subs.length}`,
-          startAt: new Date(),
-          endAt: new Date(),
+          startAt: NOV_20,
+          endAt: DEC_20,
           instantRg: 0,
           dailyRg: 0,
           claims: 0,
@@ -83,6 +100,7 @@ function setup() {
           ...term,
         },
       ],
+      ...sub,
     } as unknown as SubscriptionRow;
     subs.push(s);
     return s;
@@ -90,20 +108,26 @@ function setup() {
   return { svc, timedCars, inventory, inbox, notif, analytics, repo, vipSub };
 }
 
-describe('M19 member rewards (Subscriptions #7, #13, #16)', () => {
-  it('month 1 of a season: the member car + full kit once per season, NT-019, car_acquired member_car', async () => {
-    const { svc, timedCars, inbox, notif, analytics, vipSub } = setup();
-    const s = vipSub({ season: 1, seasonMonth: 1 });
-    expect(
-      await svc.grantForTerm(s, s.terms[0], SUBSCRIPTIONS_DEFAULTS, new Date()),
-    ).toBe(true);
+describe('M19 / BF15 member rewards (Subscriptions #7, #13, #16, #17, #19)', () => {
+  it("#17: on the season's first day every active VIP gets the car + full kit once; NT-019, car_acquired member_car", async () => {
+    const { svc, timedCars, inbox, notif, analytics, repo, vipSub } = setup();
+    const s = vipSub({});
+    expect(await svc.grantDue(s, SUBSCRIPTIONS_DEFAULTS, DAY1, S1M1)).toBe(
+      true,
+    );
     expect(timedCars.add).toHaveBeenCalledWith(
       String(USER),
       expect.objectContaining({ code: 'CAR-M01' }),
       VIP_SOURCE,
-      expect.any(Date),
+      DAY1,
       [],
       null,
+    );
+    // on the paid term that covers the season's first day (#16: its refund takes it back)
+    expect(repo.pushReward).toHaveBeenCalledWith(
+      String(s._id),
+      'O0',
+      expect.objectContaining({ kind: 'car', code: 'CAR-M01', season: 1 }),
     );
     expect(inbox.write).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -120,21 +144,106 @@ describe('M19 member rewards (Subscriptions #7, #13, #16)', () => {
         params: expect.objectContaining({ source: 'member_car', kit_items: 6 }),
       }),
     );
-    // a second term in the same season: no second car
-    const again = vipSub({ season: 1, seasonMonth: 1 });
-    await svc.grantForTerm(
-      again,
-      again.terms[0],
-      SUBSCRIPTIONS_DEFAULTS,
-      new Date(),
-    );
+    // the job again later in month 1, then a renewal on another row: no second car
+    await svc.grantDue(s, SUBSCRIPTIONS_DEFAULTS, DEC_20, S1M1);
+    const again = vipSub({ startAt: DEC_20, endAt: new Date('2027-01-20') });
+    await svc.grantDue(again, SUBSCRIPTIONS_DEFAULTS, DEC_20, S1M1);
     expect(timedCars.add).toHaveBeenCalledTimes(1);
+  });
+
+  it('#17: a Captain who joins later in month 1 gets it at purchase; one who joins in month 2 does not', async () => {
+    const { svc, timedCars, vipSub } = setup();
+    const late = vipSub(
+      { startAt: DEC_20, endAt: new Date('2027-01-20') },
+      { expiresAt: new Date('2027-01-20') },
+    );
+    await svc.grantDue(late, SUBSCRIPTIONS_DEFAULTS, DEC_20, S1M1);
+    expect(timedCars.add).toHaveBeenCalledTimes(1);
+    expect(late.terms[0].rewards).toEqual([
+      expect.objectContaining({ kind: 'car', season: 1 }),
+    ]);
+
+    const { svc: svc2, timedCars: cars2, vipSub: vipSub2 } = setup();
+    const m2 = vipSub2(
+      {
+        startAt: FEB_3,
+        endAt: new Date('2027-03-03'),
+        season: 2,
+        seasonMonth: 2,
+      },
+      { expiresAt: new Date('2027-03-03') },
+    );
+    await svc2.grantDue(m2, SUBSCRIPTIONS_DEFAULTS, FEB_3, S2M2);
+    expect(cars2.add).not.toHaveBeenCalled();
+  });
+
+  it('#17: a cancelled-but-paid VIP is active on day 1; expired, replaced and refunded rows are not', async () => {
+    const { svc, timedCars, vipSub } = setup();
+    const expired = vipSub({}, { state: SubscriptionState.EXPIRED });
+    await svc.grantDue(expired, SUBSCRIPTIONS_DEFAULTS, DAY1, S1M1);
+    const replaced = vipSub({}, { replacedByToken: 'newer' });
+    await svc.grantDue(replaced, SUBSCRIPTIONS_DEFAULTS, DAY1, S1M1);
+    const refunded = vipSub({ revokedAt: NOV_20 });
+    expect(
+      await svc.grantDue(refunded, SUBSCRIPTIONS_DEFAULTS, DAY1, S1M1),
+    ).toBe(false);
+    expect(timedCars.add).not.toHaveBeenCalled();
+    const cancelled = vipSub({}, { state: SubscriptionState.CANCELED });
+    await svc.grantDue(cancelled, SUBSCRIPTIONS_DEFAULTS, DAY1, S1M1);
+    expect(timedCars.add).toHaveBeenCalledTimes(1);
+  });
+
+  it('#19: in grace the car waits for the payment and comes once it is paid; an unpaid term alone grants nothing', async () => {
+    const { svc, timedCars, inventory, vipSub } = setup();
+    const graceEnd = new Date('2026-12-08T00:00:00+03:00');
+    const s = vipSub(
+      { endAt: DAY1 },
+      { state: SubscriptionState.GRACE, expiresAt: graceEnd },
+    );
+    // the renewal the store has not been paid for yet
+    s.terms.push({
+      orderId: 'O0..1',
+      startAt: DAY1,
+      endAt: graceEnd,
+      instantRg: 0,
+      dailyRg: 0,
+      claims: 0,
+      claimed: 0,
+      rewards: [],
+      awaitingPayment: true,
+    } as SubscriptionTerm);
+    await svc.grantDue(s, SUBSCRIPTIONS_DEFAULTS, DAY1, S1M1);
+    expect(timedCars.add).not.toHaveBeenCalled();
+
+    // the payment goes through on day 4 (still month 1): the renewal covers the day
+    const d4 = new Date('2026-12-04T10:00:00+03:00');
+    s.state = SubscriptionState.ACTIVE;
+    s.expiresAt = new Date('2027-01-01T00:00:00+03:00');
+    s.terms[1].awaitingPayment = false;
+    s.terms[1].endAt = s.expiresAt;
+    await svc.grantDue(s, SUBSCRIPTIONS_DEFAULTS, d4, S1M1);
+    expect(timedCars.add).toHaveBeenCalledTimes(1);
+    expect(s.terms[1].rewards).toEqual([
+      expect.objectContaining({ kind: 'car', season: 1 }),
+    ]);
+
+    // a first purchase whose payment is still pending: nothing, not even frame / title
+    const { svc: svc2, inventory: inv2, vipSub: vipSub2 } = setup();
+    const unpaid = vipSub2(
+      { awaitingPayment: true },
+      { state: SubscriptionState.GRACE },
+    );
+    expect(
+      await svc2.grantDue(unpaid, SUBSCRIPTIONS_DEFAULTS, DAY1, S1M1),
+    ).toBe(false);
+    expect(inv2.pushOwnedIfAbsent).not.toHaveBeenCalled();
+    void inventory;
   });
 
   it('VIP Name Frame + Title join the collection (source vip)', async () => {
     const { svc, inventory, vipSub } = setup();
-    const s = vipSub({ season: 1, seasonMonth: 1 });
-    await svc.grantForTerm(s, s.terms[0], SUBSCRIPTIONS_DEFAULTS, new Date());
+    const s = vipSub({});
+    await svc.grantDue(s, SUBSCRIPTIONS_DEFAULTS, NOV_20, null);
     const ids = inventory.pushOwnedIfAbsent.mock.calls.map(
       (c) => (c as unknown[])[2] as { assetId: number; source: string },
     );
@@ -146,38 +255,57 @@ describe('M19 member rewards (Subscriptions #7, #13, #16)', () => {
     );
   });
 
-  it('month 2: the accessory when configured; nothing when it is not (Season 1 has none)', async () => {
+  it('month 2: a paid term that starts in month 2 gets the accessory when configured (RIM-M01 placeholder), once', async () => {
     const { svc, timedCars, inventory, vipSub } = setup();
-    const s = vipSub({ season: 2, seasonMonth: 2 });
-    await svc.grantForTerm(s, s.terms[0], SUBSCRIPTIONS_DEFAULTS, new Date());
+    const s = vipSub(
+      {
+        startAt: FEB_3,
+        endAt: new Date('2027-03-03'),
+        season: 2,
+        seasonMonth: 2,
+      },
+      { expiresAt: new Date('2027-03-03') },
+    );
+    // the defaults have no Season 2 entry: nothing
+    await svc.grantDue(s, SUBSCRIPTIONS_DEFAULTS, FEB_3, S2M2);
     expect(timedCars.add).not.toHaveBeenCalled();
+    expect(s.terms[0].rewards).toEqual([]);
     const cfg: SubscriptionsConfig = {
       ...SUBSCRIPTIONS_DEFAULTS,
       member_rewards: [
-        { season: 2, car_code: 'CAR-M01', accessory_code: 'RIM-001' },
+        { season: 2, car_code: 'CAR-M01', accessory_code: 'RIM-M01' },
       ],
     };
     inventory.pushOwnedIfAbsent.mockClear();
-    await svc.grantForTerm(s, s.terms[0], cfg, new Date());
+    await svc.grantDue(s, cfg, FEB_3, S2M2);
     expect(inventory.pushOwnedIfAbsent).toHaveBeenCalledWith(
       String(USER),
       'ownRims',
-      expect.objectContaining({ source: VIP_SOURCE }),
+      expect.objectContaining({ assetId: 801, source: VIP_SOURCE }),
       null,
     );
     expect(s.terms[0].rewards).toEqual([
       expect.objectContaining({
         kind: 'accessory',
-        code: 'RIM-001',
+        code: 'RIM-M01',
         season: 2,
       }),
+    ]);
+    await svc.grantDue(s, cfg, FEB_3, S2M2);
+    expect(s.terms[0].rewards).toHaveLength(1);
+    expect(timedCars.add).not.toHaveBeenCalled();
+  });
+
+  it('the defaults pair the RIM-M01 placeholder with CAR-M01 (Season 1)', () => {
+    expect(SUBSCRIPTIONS_DEFAULTS.member_rewards).toEqual([
+      { season: 1, car_code: 'CAR-M01', accessory_code: 'RIM-M01' },
     ]);
   });
 
   it('a refunded term takes back its car + kit (timed-car removal by source vip)', async () => {
     const { svc, timedCars, repo, vipSub } = setup();
-    const s = vipSub({ season: 1, seasonMonth: 1 });
-    await svc.grantForTerm(s, s.terms[0], SUBSCRIPTIONS_DEFAULTS, new Date());
+    const s = vipSub({});
+    await svc.grantDue(s, SUBSCRIPTIONS_DEFAULTS, DAY1, S1M1);
     await svc.revokeTerm(s, s.terms[0], new Date());
     expect(timedCars.remove).toHaveBeenCalledWith(
       String(USER),
@@ -199,18 +327,15 @@ describe('M19 member rewards (Subscriptions #7, #13, #16)', () => {
     );
   });
 
-  it('vaults and refunded terms get nothing', async () => {
+  it('vaults get nothing', async () => {
     const { svc, timedCars, vipSub } = setup();
-    const s = vipSub({ season: 1, seasonMonth: 1, revokedAt: new Date() });
+    const s = vipSub({});
     expect(
-      await svc.grantForTerm(s, s.terms[0], SUBSCRIPTIONS_DEFAULTS, new Date()),
-    ).toBe(false);
-    expect(
-      await svc.grantForTerm(
+      await svc.grantDue(
         { ...s, kind: 'royal' } as SubscriptionRow,
-        s.terms[0],
         SUBSCRIPTIONS_DEFAULTS,
-        new Date(),
+        DAY1,
+        S1M1,
       ),
     ).toBe(false);
     expect(timedCars.add).not.toHaveBeenCalled();

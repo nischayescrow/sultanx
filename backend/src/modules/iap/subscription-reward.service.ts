@@ -16,10 +16,26 @@ import {
   SubscriptionRepository,
   type SubscriptionRow,
 } from './repositories/subscription.repository';
-import type {
-  SubscriptionReward,
-  SubscriptionTerm,
+import {
+  PAID_STATES,
+  type SubscriptionReward,
+  type SubscriptionTerm,
 } from './schemas/subscription.schema';
+import { memberCarDue, termPaid } from './subscription.rules';
+
+/** The paid term running at `at`, else the latest paid term that started before it. */
+function coveringTerm(
+  paid: readonly SubscriptionTerm[],
+  at: Date,
+): SubscriptionTerm | null {
+  const t = at.getTime();
+  const started = paid
+    .filter((x) => new Date(x.startAt).getTime() <= t)
+    .sort((a, b) => +new Date(b.startAt) - +new Date(a.startAt));
+  return (
+    started.find((x) => new Date(x.endAt).getTime() > t) ?? started[0] ?? null
+  );
+}
 
 /** Ownership source of everything VIP grants (member car + kit, accessory, frame / title). */
 export const VIP_SOURCE = 'vip';
@@ -29,11 +45,13 @@ export const VIP_IDENTITY_CODES = ['NFR-023', 'TTL-050'] as const;
 const REWARD_LOCK_TTL_MS = 30_000;
 
 /**
- * M19 · VIP member rewards (Subscriptions #7, #13, #16; Content Plan ›
+ * M19 · VIP member rewards (Subscriptions #7, #13, #16, #17; Content Plan ›
  * Reward Plan · VIP):
- * - a VIP term that starts in month 1 of a season grants that season's
- *   Legendary member car with its full kit (once per season); one that
- *   starts in month 2 grants the season's Epic accessory (once per season);
+ * - BF15 · #17: the season's Legendary member car with its full kit goes to
+ *   every active (paid) VIP on the season's first day (daily job), and at
+ *   purchase to Captains who join later in month 1 (once per season); a
+ *   paid term that starts in month 2 grants the season's Epic accessory
+ *   (once per season);
  * - the VIP Name Frame (NFR-023) and Title (TTL-050) join the collection on
  *   the first term (they grey out on lapse: Garage #8, never removed);
  * - a refunded term takes back the car + kit and the accessory it granted;
@@ -57,16 +75,27 @@ export class SubscriptionRewardService {
   ) {}
 
   /**
-   * Grants what a VIP term is owed (idempotent; safe to call again on every
-   * sync and from the catch-up job). True when something new was granted.
+   * Grants what a VIP membership is owed at `at` (idempotent; safe to call
+   * on every sync and from the daily job). True when something new was
+   * granted. Only paid terms count (BF15 · #19: a renewal in grace grants
+   * nothing until it is paid; #13: kept forever once granted for a paid term).
+   * - VIP Name Frame + Title: from the first paid term.
+   * - Member car (BF15 · #17): `at` in month 1 of a season and the store has
+   *   the membership paid (not in grace) → the season's car + kit, once per
+   *   season, on the paid term that covers `at` (a refund of it takes the car
+   *   back, #16). The daily job runs it on the season's first day for every
+   *   active VIP; a Captain who joins later in month 1 gets it at purchase.
+   * - Month-2 accessory: a paid term that starts in month 2 (M19, #7).
    */
-  async grantForTerm(
+  async grantDue(
     sub: SubscriptionRow,
-    term: SubscriptionTerm,
     cfg: SubscriptionsConfig,
     at: Date,
+    seasonAt: { season: number; month: number } | null,
   ): Promise<boolean> {
-    if (sub.kind !== 'vip' || term.revokedAt) return false;
+    if (sub.kind !== 'vip') return false;
+    const paid = sub.terms.filter((t) => !t.revokedAt && termPaid(t));
+    if (!paid.length) return false;
     const userId = String(sub.userId);
     const lockKey = `sub:reward:${userId}`;
     const lockToken = randomUUID();
@@ -75,8 +104,27 @@ export class SubscriptionRewardService {
     }
     try {
       let granted = await this.grantIdentity(userId, at);
-      const want = this.rewardFor(term, cfg);
-      if (want && !(await this.grantedThisSeason(userId, want))) {
+      const wants: {
+        want: { kind: 'car' | 'accessory'; code: string; season: number };
+        term: SubscriptionTerm;
+      }[] = [];
+      const car = memberCarDue(seasonAt, cfg);
+      const covering = coveringTerm(paid, at);
+      if (
+        car &&
+        covering &&
+        PAID_STATES.includes(sub.state) &&
+        !sub.replacedByToken &&
+        new Date(sub.expiresAt) > at
+      ) {
+        wants.push({ want: car, term: covering });
+      }
+      for (const term of paid) {
+        const acc = this.accessoryFor(term, cfg);
+        if (acc) wants.push({ want: acc, term });
+      }
+      for (const { want, term } of wants) {
+        if (await this.grantedThisSeason(userId, want)) continue;
         const item = CATALOG_BY_CODE.get(want.code);
         if (!item?.type || item.assetId === null) {
           this.logger.error(
@@ -96,21 +144,16 @@ export class SubscriptionRewardService {
     }
   }
 
-  /** The reward a term is owed: month 1 → the season's car, month 2 → its accessory. */
-  rewardFor(
+  /** The month-2 accessory a term is owed (a term that starts in season month 2). */
+  accessoryFor(
     term: Pick<SubscriptionTerm, 'season' | 'seasonMonth'>,
     cfg: SubscriptionsConfig,
-  ): { kind: 'car' | 'accessory'; code: string; season: number } | null {
-    if (!term.season || !term.seasonMonth) return null;
+  ): { kind: 'accessory'; code: string; season: number } | null {
+    if (!term.season || term.seasonMonth !== 2) return null;
     const r = cfg.member_rewards.find((x) => x.season === term.season);
-    if (!r) return null;
-    if (term.seasonMonth === 1 && r.car_code) {
-      return { kind: 'car', code: r.car_code, season: term.season };
-    }
-    if (term.seasonMonth === 2 && r.accessory_code) {
-      return { kind: 'accessory', code: r.accessory_code, season: term.season };
-    }
-    return null;
+    return r?.accessory_code
+      ? { kind: 'accessory', code: r.accessory_code, season: term.season }
+      : null;
   }
 
   /** Takes back what a refunded term granted (Subscriptions #16). */

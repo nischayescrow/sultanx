@@ -25,6 +25,10 @@
     "rg_pack_negative": {
       "title": "Purchase refunded",
       "body": "{store} refunded your {pack_name}. {rg_amount} RG has been removed from your balance. Your balance is now {balance_rg} RG. Your next Royal Gold purchase covers this first."
+    },
+    "vip": {
+      "title": "Purchase refunded",
+      "body": "{store} refunded your VIP membership. This term's VIP perks and member items have been removed."
     }
   },
   "subscription_renewal": {

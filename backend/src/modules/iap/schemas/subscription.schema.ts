@@ -24,11 +24,29 @@ export enum SubscriptionState {
   REVOKED = 'revoked',
 }
 
-/** States with perks (VIP) / an active vault: paid, or in the store's grace period. */
+/**
+ * States with perks (VIP) / an open vault: paid, or in the store's grace
+ * period (Subscriptions #19: VIP perks stay in grace; vault claims bank but
+ * pay only once the renewal is paid, see `SubscriptionTerm.awaitingPayment`).
+ */
 export const ENTITLED_STATES: readonly SubscriptionState[] = [
   SubscriptionState.ACTIVE,
   SubscriptionState.CANCELED,
   SubscriptionState.GRACE,
+];
+
+/** BF15: store states whose latest order is paid (grace = the renewal is not). */
+export const PAID_STATES: readonly SubscriptionState[] = [
+  SubscriptionState.ACTIVE,
+  SubscriptionState.CANCELED,
+];
+
+/** BF15: store states after a failed payment / stop: no access (#15, #19: account hold = lapse). */
+export const LAPSED_STATES: readonly SubscriptionState[] = [
+  SubscriptionState.ON_HOLD,
+  SubscriptionState.PAUSED,
+  SubscriptionState.EXPIRED,
+  SubscriptionState.REVOKED,
 ];
 
 /** Inventory rows a member reward added (removed again on a refund, R16). */
@@ -132,6 +150,28 @@ export class SubscriptionTerm {
   /** RG taken back on the refund (instant + claimed; may take the balance below 0). */
   @Prop({ type: Number, required: false, default: undefined })
   clawbackRg?: number;
+
+  /**
+   * BF15 · Subscriptions #19: the store opened this order without the money
+   * (renewal in the grace period). Nothing is granted from it (instant RG,
+   * daily claims, member rewards, receipt) until the store says it is paid;
+   * its days still count, so the claims bank. Rows written before BF15 have
+   * no field = paid.
+   */
+  @Prop({ type: Boolean, required: false, default: undefined })
+  awaitingPayment?: boolean;
+
+  /** BF15: when the store confirmed the payment of an order first seen unpaid. */
+  @Prop({ type: Date, required: false, default: undefined })
+  paidAt?: Date;
+
+  /**
+   * BF15: the payment failed (grace ended in account hold / expiry): the
+   * order never pays out, unless the store later reports it paid (account
+   * hold recovery; the term then restarts at the recovery).
+   */
+  @Prop({ type: Date, required: false, default: undefined })
+  paymentFailedAt?: Date;
 }
 const SubscriptionTermSchema = SchemaFactory.createForClass(SubscriptionTerm);
 

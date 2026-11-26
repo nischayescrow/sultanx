@@ -164,7 +164,8 @@ export const NOTIF_CATALOG: readonly NotifCatalogItem[] = [
     deeplink: 'house/vault',
     trigger: 'State: subscriber, vault_claim absent by 19:00 local',
     source: 'Backend scheduler',
-    variables: ['rg_daily', 'bank_days'],
+    // BF15: Copy A vars rg_daily, sku_name; B rg_daily, bank_days (Falcon only).
+    variables: ['rg_daily', 'sku_name', 'bank_days'],
     daily: true,
     expiring: false,
     capExempt: false,
@@ -613,11 +614,21 @@ export const NOTIF_CATALOG: readonly NotifCatalogItem[] = [
     deeplink: 'store/plates',
     trigger: 'Scheduler: VIP window start',
     source: 'Backend scheduler',
-    variables: [],
+    // BF15 (Notifications Copy, GDD 2026-11-25; Ashish §48 item 7).
+    variables: ['plate_number'],
     daily: false,
     expiring: false,
     capExempt: false,
-    variants: [],
+    variants: [
+      {
+        variant: 'A',
+        label: null,
+        title: 'Your VIP plate window is open',
+        body: '{plate_number} opens to VIP members 2 h before everyone. Bid now.',
+        cta: 'View auction',
+        tone: 'Exclusive, urgent',
+      },
+    ],
   },
   {
     id: 'NT-021',
