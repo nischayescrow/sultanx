@@ -23,6 +23,7 @@ import { attempt, useLoad, useRole } from "../../features/notif/notifHooks";
 import {
   createCampaign,
   fetchCampaign,
+  fetchCampaignExperiments,
   fetchCapsPreview,
   fetchCatalog,
   fetchSegments,
@@ -45,6 +46,7 @@ const EMPTY: CampaignBody = {
   nt: "",
   variants: ["A"],
   split_percent: null,
+  exp_id: null,
   holdout_percent: 5,
   vars: {},
   deeplink: null,
@@ -55,6 +57,9 @@ const EMPTY: CampaignBody = {
 /**
  * ADM-22a Campaign builder: bound to the NT catalog; copy comes from the approved templates (or the GDD
  * copy). Caps, quiet hours and dedupe are enforced by DriftGame's send service; this page previews them.
+ * BF14: an optional LY-05 experiment (EX-034 NT-010 / EX-035 NT-023, AB Testing #19) replaces the A/B
+ * split: each Captain's arm comes from the experiment's assignment. The list is the game's experiment
+ * registry (`ab` config), which the M26 experiment screens edit.
  */
 const NotifCampaign = () => {
   const navigate = useNavigate();
@@ -64,6 +69,7 @@ const NotifCampaign = () => {
 
   const catalog = useLoad(fetchCatalog);
   const segments = useLoad(fetchSegments);
+  const experiments = useLoad(fetchCampaignExperiments);
   const [form, setForm] = useState<CampaignBody>(EMPTY);
   const [id, setId] = useState<string | null>(editId);
   /** The campaign behind `?id=`: only a draft can be edited (the game rejects the rest). */
@@ -96,6 +102,7 @@ const NotifCampaign = () => {
         nt: c.nt,
         variants: c.copies.map((x) => x.variant),
         split_percent: c.split_percent,
+        exp_id: c.exp_id ?? null,
         holdout_percent: c.holdout_percent,
         vars: c.vars ?? {},
         deeplink: null,
@@ -125,6 +132,18 @@ const NotifCampaign = () => {
   const set = (patch: Partial<CampaignBody>) => setForm((f) => ({ ...f, ...patch }));
   const setSchedule = (patch: Partial<CampaignSchedule>) => setForm((f) => ({ ...f, schedule: { ...f.schedule, ...patch } }));
   const split = form.variants.length === 2;
+  /** BF14: the campaign tests for this NT, and the one picked. */
+  const tests = (experiments.data ?? []).filter((x) => x.nt === form.nt);
+  const test = form.exp_id ? (experiments.data ?? []).find((x) => x.exp_id === form.exp_id) ?? null : null;
+  const testVariants = test ? test.variants.map((v) => v.id) : [];
+  const missingCopy = testVariants.filter((v) => !variants.has(v));
+  const pickTest = (expId: string) => {
+    const t = tests.find((x) => x.exp_id === expId);
+    if (!t) return set({ exp_id: null, variants: [form.variants[0]], split_percent: null });
+    // Control first: its copy is what Captains outside the test get (and the preview shows).
+    const ids = [...t.variants].sort((a, b) => Number(b.control) - Number(a.control)).map((v) => v.id);
+    set({ exp_id: t.exp_id, variants: ids, split_percent: null });
+  };
 
   const save = async (submit: boolean) => {
     setBusy(true);
@@ -143,7 +162,7 @@ const NotifCampaign = () => {
     else if (ok && savedId && savedId !== editId) navigate(`/push-notifications?id=${savedId}`, { replace: true });
   };
 
-  const ready = !!form.nt && !!form.segment_id && !!copyA;
+  const ready = !!form.nt && !!form.segment_id && !!copyA && (!form.exp_id || (!!test && missingCopy.length === 0));
 
   return (
     <NotifPage>
@@ -171,13 +190,13 @@ const NotifCampaign = () => {
           <Panel label="Message">
             <div className="flex flex-wrap gap-3">
               <TextField select size="small" label="Notification type" sx={{ minWidth: 320 }} value={form.nt}
-                disabled={!canEdit} onChange={(e) => set({ nt: e.target.value, variants: ["A"], split_percent: null, vars: {} })}>
+                disabled={!canEdit} onChange={(e) => set({ nt: e.target.value, variants: ["A"], split_percent: null, exp_id: null, vars: {} })}>
                 {items.map((i) => (
                   <MenuItem key={i.id} value={i.id}>{i.id} · {i.name}</MenuItem>
                 ))}
               </TextField>
               <TextField select size="small" label="Template · variant" sx={{ minWidth: 260 }} value={variants.has(form.variants[0]) ? form.variants[0] : ""}
-                disabled={!canEdit || !variants.size} onChange={(e) => set({ variants: [e.target.value, ...form.variants.slice(1)] })}>
+                disabled={!canEdit || !variants.size || !!form.exp_id} onChange={(e) => set({ variants: [e.target.value, ...form.variants.slice(1)] })}>
                 {[...variants.entries()].map(([v, c]) => (
                   <MenuItem key={v} value={v}>{v} · {c.from}</MenuItem>
                 ))}
@@ -206,13 +225,41 @@ const NotifCampaign = () => {
               ))}
             </TextField>
             <div className="flex flex-wrap items-center gap-3">
+              <TextField select size="small" label="Experiment (optional)" sx={{ minWidth: 320 }} value={form.exp_id ?? ""}
+                disabled={!canEdit || (!tests.length && !form.exp_id)}
+                helperText={!form.nt ? "Pick a notification type first" : tests.length ? undefined : "No LY-05 test for this type"}
+                onChange={(e) => pickTest(e.target.value)}>
+                <MenuItem value="">None · campaign A/B split</MenuItem>
+                {tests.map((t) => (
+                  <MenuItem key={t.exp_id} value={t.exp_id} disabled={!t.in_registry}>
+                    {t.exp_id}{t.name ? ` · ${t.name}` : ""}{t.in_registry ? ` · ${t.state}` : " (not in the experiment registry yet)"}
+                  </MenuItem>
+                ))}
+              </TextField>
+            </div>
+            <LoadState of={experiments} what="experiments" />
+            {form.exp_id && (
+              <Note warn={!test || missingCopy.length > 0}>
+                {test
+                  ? <>
+                      Split by {test.exp_id} (LY-05): each Captain keeps the arm the experiment assigns
+                      ({test.variants.map((v) => `${v.id}${v.control ? " control" : ""} ${v.weight_bp / 100}%`).join(" · ")};
+                      in test: {(test.traffic_bp ?? 0) / 100}% · {test.state}). Captains outside the test get the control copy.
+                      Global-holdout Captains get nothing and are logged as exposed at the first send.
+                      {test.state !== "running" && " Until the experiment runs, everyone gets the control copy and nobody is exposed."}
+                      {missingCopy.length > 0 && ` Variant ${missingCopy.join(", ")} has no approved template and no GDD copy.`}
+                    </>
+                  : `${form.exp_id} is not a campaign test for this type.`}
+              </Note>
+            )}
+            <div className="flex flex-wrap items-center gap-3">
               <span className="text-slate-600">A/B split</span>
-              <ToggleButtonGroup size="small" exclusive value={split ? "on" : "off"} disabled={!canEdit}
+              <ToggleButtonGroup size="small" exclusive value={split ? "on" : "off"} disabled={!canEdit || !!form.exp_id}
                 onChange={(_, v) => v && set(v === "on" ? { variants: [form.variants[0], form.variants[0] === "A" ? "B" : "A"], split_percent: 50 } : { variants: [form.variants[0]], split_percent: null })}>
                 <ToggleButton value="off">Off</ToggleButton>
                 <ToggleButton value="on">Split</ToggleButton>
               </ToggleButtonGroup>
-              {split && (
+              {split && !form.exp_id && (
                 <>
                   <TextField select size="small" label="Variant B" value={variants.has(form.variants[1]) ? form.variants[1] : ""} sx={{ minWidth: 140 }}
                     onChange={(e) => set({ variants: [form.variants[0], e.target.value] })}>

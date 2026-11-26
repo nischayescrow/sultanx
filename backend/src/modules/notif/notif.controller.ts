@@ -36,6 +36,12 @@ export class NotifController {
     return this.get(req, '/v1/admin/notif/catalog');
   }
 
+  /** BF14: LY-05 campaign tests (EX-034 / EX-035) for the builder's picker. */
+  @Get('experiments')
+  experiments(@Req() req: Request) {
+    return this.get(req, '/v1/admin/notif/experiments');
+  }
+
   @Post('lint')
   @RequirePermission('notifications', 'read')
   @HttpCode(HttpStatus.OK)

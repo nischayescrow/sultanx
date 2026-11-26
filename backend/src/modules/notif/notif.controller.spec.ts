@@ -28,10 +28,12 @@ describe('NotifController (ADM-22…29 → DriftGame /v1/admin)', () => {
     });
     await controller.schedule(req, { month: '2026-12' });
     await controller.capsPreview(req, { segment_id: 'SG-01' });
+    await controller.experiments(req);
     expect(game.get.mock.calls).toEqual([
       ['/v1/admin/campaigns?status=in_review&limit=100', AUTH],
       ['/v1/admin/notif/schedule?month=2026-12', AUTH],
       ['/v1/admin/campaigns/caps-preview?segment_id=SG-01', AUTH],
+      ['/v1/admin/notif/experiments', AUTH],
     ]);
   });
 
