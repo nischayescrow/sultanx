@@ -207,7 +207,33 @@ export interface MatchResultView {
     bot?: boolean;
     /** Captain Level before this match's LXP (null when unknown). G06. */
     level?: number | null;
+    /**
+     * Result-card identity (G06; Rank Rewards TTL-013 "post-match"): the
+     * photo, photo frame and name frame equipped at settle; -1 = none (BF10;
+     * 0 is a real item). Absent on results settled before this field.
+     */
+    photo_id?: number;
+    photo_frame_id?: number;
+    name_frame_id?: number;
+    /** The equipped Player Title (name from the item master); null = none. */
+    title?: { id: number; name: string } | null;
+    /** The car selected in the Garage (model name from the item master); null = none. */
+    car?: { car_id: number; skin_id: number | null; name: string } | null;
   }[];
+  /** BF11: the placeholder a -1 photo / photo frame on the cards shows (art keys, config `starter`). */
+  blank_art?: { photo: string; photo_frame: string };
+  /**
+   * The identity of the Captain this result belongs to (same fields as a
+   * standings row): Training / Drift Club results have no standings row for
+   * the summary card (PST-11 / PST-12), so the card reads this.
+   */
+  identity?: {
+    photo_id: number;
+    photo_frame_id: number;
+    name_frame_id: number;
+    title: { id: number; name: string } | null;
+    car: { car_id: number; skin_id: number | null; name: string } | null;
+  };
   /**
    * G06 post-match steps (PST-05/06/07/09/19/22): what this match changed.
    * Null until paid; empty lists when a system did not change.

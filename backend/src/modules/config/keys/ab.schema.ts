@@ -106,11 +106,11 @@ export const AB_TARGET_KEYS = {
 
 /**
  * Notifications EX-02…09 = AB Testing EX-031…038 (LY-05, AB #19). Server
- * hooks: EX-036 (cap) and EX-037 (NT-015 timing). EX-033 (NT-004 existence,
- * M19 holdout) and EX-038 (Ramadan windows) are listed only: never run.
- * EX-031 / 032 (NT-001 time / copy, app side) and EX-034 / 035 (NT-010 /
- * NT-023 copy on admin campaigns) are listed only until PC-1 BF14 builds
- * their hooks and exposure points (Maulik 2026-11-25, §58).
+ * hooks: EX-036 (cap) and EX-037 (NT-015 timing); EX-034 / 035 (NT-010 /
+ * NT-023 copy) run on admin campaigns with `exp_id` (PC-1 BF14). EX-033
+ * (NT-004 existence, M19 holdout) and EX-038 (Ramadan windows) are listed
+ * only: never run. EX-031 / 032 (NT-001 time / copy, app side) stay listed
+ * only until PC-1 BF17 builds the NT-001 local notification and its hooks.
  */
 export const AB_NOTIF_CAP_EXP = 'EX-036';
 /** EV-039 variant logged for the global holdout (GH) at an exposure point. */
@@ -122,8 +122,6 @@ export const AB_LISTED_ONLY: ReadonlySet<string> = new Set([
   'EX-031',
   'EX-032',
   'EX-033',
-  'EX-034',
-  'EX-035',
   'EX-038',
 ]);
 

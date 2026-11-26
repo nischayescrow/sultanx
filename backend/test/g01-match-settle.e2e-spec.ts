@@ -30,6 +30,7 @@ import type Redis from 'ioredis';
 import { BULLMQ_REDIS } from '../src/modules/redis/redis.constant';
 import { MatchService } from '../src/modules/match/match.service';
 import { MatchRosterService } from '../src/modules/match/match-roster.service';
+import { MatchDeadlineScheduler } from '../src/modules/match/match-deadline.scheduler';
 import { ThrottlerBehindProxyGuard } from '../src/common/guards/throttler-behind-proxy.guard';
 import {
   batches,
@@ -127,6 +128,31 @@ function elimRecipe(perWindow: Drift[][]): DriveSegment[] {
     if (t.ticks > bounds[w + 1]) throw new Error(`window ${w + 1} overflows`);
   });
   return t.padTo(6_000).segs;
+}
+
+/** G06 result cards: every standings row carries the seat's equipped identity and car (ids -1 / null = none). */
+function expectCardIdentity(r: any): void {
+  for (const s of r.standings) {
+    for (const k of ['photo_id', 'photo_frame_id', 'name_frame_id'])
+      expect(Number.isInteger(s[k]) && s[k] >= -1).toBe(true);
+    if (s.title !== null)
+      expect(s.title).toEqual({
+        id: expect.any(Number),
+        name: expect.any(String),
+      });
+    if (s.car !== null)
+      expect(s.car).toMatchObject({
+        car_id: expect.any(Number),
+        name: expect.any(String),
+      });
+  }
+  expect(r.blank_art).toEqual({
+    photo: expect.any(String),
+    photo_frame: expect.any(String),
+  });
+  // the Captain this result belongs to (the Training / Drift Club summary card has no standings row)
+  for (const k of ['photo_id', 'photo_frame_id', 'name_frame_id'])
+    expect(Number.isInteger(r.identity[k]) && r.identity[k] >= -1).toBe(true);
 }
 
 describe('G01 match core (e2e)', () => {
@@ -384,6 +410,13 @@ describe('G01 match core (e2e)', () => {
       .mockImplementation(() => clock.value);
     // A virtual 2-minute match is streamed in a burst: lift the 5 req/s telemetry throttle.
     jest.spyOn(h.redis, 'checkRateLimit').mockResolvedValue(true);
+    // The dev Redis is shared: another server's match-deadline worker would run
+    // these virtual-time (past) deadlines on the real clock and cancel the
+    // queued match (QUEUE_REQUIRED) or end it mid-test (exit `disconnected`).
+    // Deadlines here are driven by hand (processDeadline).
+    jest
+      .spyOn(h.app.get(MatchDeadlineScheduler), 'schedule')
+      .mockResolvedValue(undefined);
     settle = h.app.get(MatchSettleService);
     A = await h.auth('g01-a');
     B = await h.auth('g01-b');
@@ -495,6 +528,7 @@ describe('G01 match core (e2e)', () => {
       ['salik', false],
       ['salik', false],
     ]);
+    expectCardIdentity(r1);
 
     // Match 2 (23:35): A's 2nd straight win; B drives example B (loss, not first today).
     const m2 = await duel(
@@ -803,6 +837,11 @@ describe('G01 match core (e2e)', () => {
     await finish(P, t, sp);
     await settleNow(t.claims.match_id);
     const r = await result(P, t.claims.match_id);
+    // the leased bot's row carries its own account's identity like any Captain's
+    expectCardIdentity(r);
+    expect(r.standings.find((s: any) => s.slot === bot.slot)).toHaveProperty(
+      'photo_id',
+    );
     const botPoints = trace.body.data[0].points_per_s[119];
     expect(r.standings.find((s: any) => s.slot === bot.slot).drift_points).toBe(
       botPoints,

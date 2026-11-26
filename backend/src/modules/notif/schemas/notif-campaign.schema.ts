@@ -85,6 +85,13 @@ export class NotifCampaign {
   @Prop({ type: Number, default: null })
   splitPercent: number | null;
 
+  /**
+   * BF14: an LY-05 test (EX-034 / EX-035) that picks each Captain's copy
+   * arm instead of `splitPercent` (null = no test; older rows lack it).
+   */
+  @Prop({ type: String, default: null })
+  expId?: string | null;
+
   /** Permanent holdout share (GDD 5 %). */
   @Prop({ type: Number, default: 5 })
   holdoutPercent: number;

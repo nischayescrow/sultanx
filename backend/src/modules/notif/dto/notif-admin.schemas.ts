@@ -80,6 +80,15 @@ export const campaignBody = z
     /** A and optionally B (A/B split). */
     variants: z.array(variant).min(1).max(2),
     split_percent: z.number().int().min(1).max(99).nullable().default(null),
+    /**
+     * BF14: an LY-05 test (EX-034 NT-010 / EX-035 NT-023) whose assignment
+     * picks the copy arm; replaces `split_percent`.
+     */
+    exp_id: z
+      .string()
+      .regex(/^EX-\d{3}$/, 'exp_id is EX-###')
+      .nullable()
+      .default(null),
     holdout_percent: z.number().int().min(0).max(50).default(5),
     vars: varValues.default({}),
     notice: z
@@ -94,7 +103,29 @@ export const campaignBody = z
     schedule: scheduleBody,
   })
   .superRefine((c, ctx) => {
-    if ((c.variants.length === 2) !== (c.split_percent !== null)) {
+    if (c.exp_id !== null) {
+      if (c.split_percent !== null) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['split_percent'],
+          message: 'a test campaign takes its split from the experiment',
+        });
+      }
+      if (c.variants.length !== 2) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['variants'],
+          message: "a test campaign needs the experiment's two variants",
+        });
+      }
+      if (c.channel !== CampaignChannel.PUSH) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['exp_id'],
+          message: 'only push campaigns can run a test',
+        });
+      }
+    } else if ((c.variants.length === 2) !== (c.split_percent !== null)) {
       ctx.addIssue({
         code: 'custom',
         path: ['split_percent'],

@@ -59,6 +59,13 @@ export class NotifAdminController {
     return { data: this.admin.catalog() };
   }
 
+  /** BF14: LY-05 campaign tests for the Campaign Builder's experiment picker. */
+  @AdminRead(...CAMPAIGN_READ)
+  @Get('notif/experiments')
+  async experiments() {
+    return { data: await this.admin.campaignExperiments() };
+  }
+
   @AdminRead(...CAMPAIGN_READ)
   @Get('templates')
   async templates(@Query('nt') nt?: string) {

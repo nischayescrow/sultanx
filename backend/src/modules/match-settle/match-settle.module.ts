@@ -4,6 +4,7 @@ import { AccountPurgeModule } from '@/modules/account-purge/account-purge.module
 import { AccountPurgeRegistry } from '@/modules/account-purge/account-purge.registry';
 import { AchievementProgressModule } from '@/modules/achievement-progress/achievement-progress.module';
 import { AnalyticsModule } from '@/modules/analytics/analytics.module';
+import { AssetDataModule } from '@/modules/assetData/assetData.module';
 import { AntiCheatModule } from '@/modules/anti-cheat/anti-cheat.module';
 import { BotModule } from '@/modules/bot/bot.module';
 import { ClockModule } from '@/modules/clock/clock.module';
@@ -29,10 +30,12 @@ import { UserModule } from '@/modules/user/user.module';
 import { WalletModule } from '@/modules/wallet/wallet.module';
 import { ClubService } from './club/club.service';
 import { MatchCutService } from './match-cut.service';
+import { MatchIdentityReader } from './match-identity';
 import { MatchSettleController } from './match-settle.controller';
 import { MatchSettleScheduler } from './match-settle.scheduler';
 import { MatchSettleService } from './match-settle.service';
 import { ClubSlotRepository } from './repositories/club-slot.repository';
+import { MatchIdentityRepository } from './repositories/match-identity.repository';
 import { TrainingBestRepository } from './repositories/training-best.repository';
 import { ClubSlot, ClubSlotSchema } from './schemas/club-slot.schema';
 import {
@@ -55,6 +58,7 @@ import { LiveEventsModule } from '../live-events/live-events.module';
     ClockModule,
     ScoringModule,
     AnalyticsModule,
+    AssetDataModule,
     RemoteConfigModule,
     GamemodeModule,
     ScoreConfigModule,
@@ -88,6 +92,8 @@ import { LiveEventsModule } from '../live-events/live-events.module';
     TrainingBestRepository,
     ClubService,
     ClubSlotRepository,
+    MatchIdentityRepository,
+    MatchIdentityReader,
   ],
   exports: [MatchSettleService],
 })

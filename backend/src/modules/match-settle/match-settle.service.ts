@@ -107,6 +107,13 @@ import { AchievementTaskKey } from '@/modules/achievement/types/achievement.type
 import { ClubService } from './club/club.service';
 import { TrainingBestRepository } from './repositories/training-best.repository';
 import {
+  MatchIdentityReader,
+  NO_IDENTITY,
+  StandingIdentity,
+} from './match-identity';
+import { blankArtView, starterArt } from '../config/keys/starter.schema';
+import type { BlankArtView } from '../config/keys/starter.schema';
+import {
   planMatch,
   type MatchPlan,
   type ParticipantPlan,
@@ -164,6 +171,10 @@ interface SettleContext {
   legacyIdentity: string | null;
   /** Captain Level per roster slot at settle (G06 result cards). */
   levels: Map<number, number>;
+  /** Equipped photo, frames, title and car per roster slot at settle (G06 result cards). */
+  identities: Map<number, StandingIdentity>;
+  /** BF11: the placeholder an empty photo / photo frame shows (config `starter`). */
+  blankArt: BlankArtView;
 }
 
 type ResultBody = ParticipantSettlement['result'];
@@ -219,6 +230,7 @@ export class MatchSettleService implements OnModuleInit, OnModuleDestroy {
     private readonly club: ClubService,
     @Inject(forwardRef(() => LiveEventsService))
     private readonly liveEvents: LiveEventsService,
+    private readonly identityReader: MatchIdentityReader,
   ) {}
 
   onModuleInit(): void {
@@ -414,6 +426,29 @@ export class MatchSettleService implements OnModuleInit, OnModuleDestroy {
         if (level) levels.set(s.slot, level);
       }),
     );
+    // G06 result cards: every seat's photo, frames, title and car as equipped now
+    // (Captains and leased bots alike); a seat that can't be read shows the blank identity.
+    const seats = [
+      ...match.participants.map((p) => ({
+        slot: p.slot,
+        userId: String(p.userId),
+      })),
+      ...(match.bots ?? []).map((b) => ({
+        slot: b.slot,
+        userId: String(b.userId),
+      })),
+    ];
+    const [byUser, starter] = await Promise.all([
+      this.identityReader
+        .read(seats.map((s) => s.userId))
+        .catch(() => new Map<string, StandingIdentity>()),
+      starterArt(this.config),
+    ]);
+    const identities = new Map<number, StandingIdentity>();
+    for (const s of seats) {
+      const id = byUser.get(s.userId);
+      if (id) identities.set(s.slot, id);
+    }
     return {
       match,
       validation,
@@ -423,6 +458,8 @@ export class MatchSettleService implements OnModuleInit, OnModuleDestroy {
       gameModeId,
       legacyIdentity,
       levels,
+      identities,
+      blankArt: blankArtView(starter),
     };
   }
 
@@ -658,6 +695,8 @@ export class MatchSettleService implements OnModuleInit, OnModuleDestroy {
       lxp: { base: 0, multiplier: 1, granted: 0 },
       rxp: null,
       standings: this.standings(ctx),
+      blank_art: { ...ctx.blankArt },
+      identity: { ...(ctx.identities.get(p.slot) ?? NO_IDENTITY) },
     };
     if (!match.progression || !rules) return base;
 
@@ -838,6 +877,7 @@ export class MatchSettleService implements OnModuleInit, OnModuleDestroy {
       rank: r.rank.rank,
       bot: bots.has(r.slot),
       level: ctx.levels.get(r.slot) ?? null,
+      ...(ctx.identities.get(r.slot) ?? NO_IDENTITY),
     }));
   }
 

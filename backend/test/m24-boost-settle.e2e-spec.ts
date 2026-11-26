@@ -25,6 +25,7 @@ import { Queue } from 'bullmq';
 import type Redis from 'ioredis';
 import { BULLMQ_REDIS } from '../src/modules/redis/redis.constant';
 import { MatchService } from '../src/modules/match/match.service';
+import { MatchDeadlineScheduler } from '../src/modules/match/match-deadline.scheduler';
 import { MatchRosterService } from '../src/modules/match/match-roster.service';
 import { ThrottlerBehindProxyGuard } from '../src/common/guards/throttler-behind-proxy.guard';
 import {
@@ -306,6 +307,12 @@ describe('M24 boost weekend through the match settle (e2e)', () => {
       .spyOn(h.app.get(ClockService), 'now')
       .mockImplementation(() => clock.value);
     jest.spyOn(h.redis, 'checkRateLimit').mockResolvedValue(true);
+    // The dev Redis is shared: another server's match-deadline worker would run
+    // these virtual-time (past) deadlines on the real clock and cancel or end
+    // the matches mid-test. Deadlines here are driven by hand (processDeadline).
+    jest
+      .spyOn(h.app.get(MatchDeadlineScheduler), 'schedule')
+      .mockResolvedValue(undefined);
     jest
       .spyOn(h.app.get(LiveEventsService), 'events')
       .mockResolvedValue(CONFIG);

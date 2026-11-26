@@ -34,6 +34,11 @@ import {
 } from './notif-policy';
 import { NOTIF_SEGMENTS, findSegment } from './notif-segments';
 import {
+  CAMPAIGN_EXPERIMENTS,
+  campaignExperimentError,
+  controlVariantOf,
+} from './notif-experiments';
+import {
   NotifSchedulerService,
   firstTarget,
   nextDate,
@@ -315,6 +320,14 @@ export class NotifAdminService {
     const lint = this.lintCampaign(row);
     if (hasLintErrors(lint)) {
       throw new BadRequestException({ code: 'NOTIF_LINT', issues: lint });
+    }
+    // BF14: the test may have changed in the registry since the draft.
+    if (row.expId) {
+      await this.assertExperiment(
+        row.expId,
+        row.nt,
+        row.copies.map((c) => c.variant),
+      );
     }
     const audience = await this.audienceSize(row.segmentId);
     if (audience === null) {
@@ -1036,12 +1049,16 @@ export class NotifAdminService {
         });
       }
     }
+    if (body.exp_id) {
+      await this.assertExperiment(body.exp_id, body.nt, body.variants);
+    }
     return {
       name: body.name,
       nt: body.nt,
       channel: body.channel,
       copies,
       splitPercent: body.split_percent,
+      expId: body.exp_id,
       holdoutPercent: body.holdout_percent,
       vars: body.vars,
       notice: body.notice
@@ -1051,6 +1068,53 @@ export class NotifAdminService {
       segmentId: body.segment_id,
       schedule: body.schedule,
     };
+  }
+
+  /** BF14: `exp_id` must be a campaign test of this NT whose variants match the copies. */
+  private async assertExperiment(
+    expId: string,
+    nt: string,
+    variants: string[],
+  ): Promise<void> {
+    const error = campaignExperimentError(
+      await this.config.get('ab'),
+      expId,
+      nt,
+      variants,
+    );
+    if (error) {
+      throw new BadRequestException({
+        code: 'NOTIF_BAD_EXPERIMENT',
+        message: error,
+      });
+    }
+  }
+
+  /**
+   * BF14 Campaign Builder picker: the campaign tests (AB Testing #19) with
+   * their registry entry (the `ab` config, which Kanak's M26 experiment
+   * screens write). `in_registry` false = not created there yet.
+   */
+  async campaignExperiments() {
+    const ab = await this.config.get('ab');
+    return Object.entries(CAMPAIGN_EXPERIMENTS).map(([expId, nt]) => {
+      const exp = ab.experiments.find((e) => e.exp_id === expId);
+      return {
+        exp_id: expId,
+        nt,
+        in_registry: !!exp,
+        name: exp?.name ?? null,
+        layer: exp?.layer ?? null,
+        state: exp?.state ?? null,
+        traffic_bp: exp?.traffic_bp ?? null,
+        control: controlVariantOf(exp) ?? null,
+        variants: (exp?.variants ?? []).map((v) => ({
+          id: v.id,
+          control: v.control,
+          weight_bp: v.weight_bp,
+        })),
+      };
+    });
   }
 
   private lintCampaign(row: CampaignRow): LintIssue[] {
@@ -1174,6 +1238,7 @@ export class NotifAdminService {
       channel: r.channel,
       copies: r.copies,
       split_percent: r.splitPercent,
+      exp_id: r.expId ?? null,
       holdout_percent: r.holdoutPercent,
       vars: r.vars,
       notice: r.notice,
