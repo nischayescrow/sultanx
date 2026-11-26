@@ -57,7 +57,7 @@
   --sx-font: "Rajdhani", "Cairo", system-ui, sans-serif;
   --sx-font-ar: "Cairo", "Rajdhani", system-ui, sans-serif;
   --sx-fs-hero: clamp(40px, 8vw, 96px);
-  --sx-fs-h2: clamp(30px, 5vw, 52px);
+  --sx-fs-h2: clamp(32px, 5.4vw, 68px);
   --sx-fs-h3: clamp(20px, 2.4vw, 26px);
   --sx-fs-body: clamp(17px, 1.3vw, 19px);
   --sx-fs-small: 15px;

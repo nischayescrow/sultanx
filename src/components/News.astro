@@ -38,8 +38,8 @@ const posts = SAMPLE_NEWS.slice(0, 6).map((p) => ({
         <p class="news__empty">{t.news.empty}</p>
       ) : (
         <ul class="news__grid" data-news>
-          {posts.map((p) => (
-            <li class="post">
+          {posts.map((p, i) => (
+            <li class="post" data-reveal style={`--i:${i}`}>
               <article>
                 <div class="post__img">
                   {p.image && (

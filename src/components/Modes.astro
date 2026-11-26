@@ -1,5 +1,6 @@
 ---
 import SectionHead from "./SectionHead.astro";
+import ModeArt from "./ModeArt.astro";
 import { getCopy, type Lang } from "../i18n";
 
 interface Props {
@@ -13,27 +14,37 @@ const t = getCopy(lang);
   <div class="sx-container">
     <SectionHead id="modes-title" kicker={t.modes.kicker} title={t.modes.title} />
 
-    <p class="modes__group">{t.modes.liveLabel}</p>
+    <p class="modes__group"><span class="modes__live-dot" aria-hidden="true"></span>{t.modes.liveLabel}</p>
     <ul class="modes__grid">
       {t.modes.live.map((m, i) => (
-        <li class="mode sx-glass" data-mode={m.id}>
-          <span class="mode__index" aria-hidden="true">0{i + 1}</span>
-          <div class="mode__tags">
-            {m.tags.map((tag) => <span class="sx-tag">{tag}</span>)}
+        <li class="mode" data-mode={m.id} data-reveal style={`--i:${i % 2}`}>
+          <div class="mode__art">
+            <ModeArt mode={m.id} />
           </div>
-          <h3 class="mode__name">{m.name}</h3>
-          <p class="mode__body">{m.body}</p>
+          <div class="mode__copy">
+            <div class="mode__tags">
+              {m.tags.map((tag) => <span class="sx-tag">{tag}</span>)}
+            </div>
+            <h3 class="mode__name">{m.name}</h3>
+            <p class="mode__body">{m.body}</p>
+          </div>
+          <span class="mode__index" aria-hidden="true">0{i + 1}</span>
         </li>
       ))}
     </ul>
 
     <p class="modes__group modes__group--later">{t.modes.laterLabel}</p>
     <ul class="modes__later">
-      {t.modes.later.map((m) => (
-        <li class="later" data-mode={m.id}>
-          <span class="sx-tag later__tag">{t.modes.laterLabel}</span>
-          <h3 class="sx-h3">{m.name}</h3>
-          <p>{m.body}</p>
+      {t.modes.later.map((m, i) => (
+        <li class="later" data-mode={m.id} data-reveal style={`--i:${i}`}>
+          <div class="later__art">
+            <ModeArt mode={m.id} muted />
+          </div>
+          <div class="later__copy">
+            <span class="sx-tag later__tag">{t.modes.laterLabel}</span>
+            <h3 class="sx-h3">{m.name}</h3>
+            <p>{m.body}</p>
+          </div>
         </li>
       ))}
     </ul>
@@ -42,18 +53,31 @@ const t = getCopy(lang);
 
 <style>
   .modes {
-    background: linear-gradient(180deg, var(--sx-bg-void), var(--sx-bg-night) 40%, var(--sx-bg-void));
+    background:
+      radial-gradient(ellipse 60% 40% at 80% 20%, rgba(240, 190, 90, 0.06), transparent 70%),
+      linear-gradient(180deg, var(--sx-bg-void), var(--sx-bg-night) 40%, var(--sx-bg-void));
   }
   .modes__group {
+    display: flex;
+    align-items: center;
+    gap: 10px;
     margin-bottom: 16px;
-    color: var(--sx-text-dim);
+    color: var(--sx-text-muted);
     font-size: 14px;
     font-weight: 700;
     letter-spacing: 0.16em;
     text-transform: uppercase;
   }
+  .modes__live-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--sx-ok);
+    box-shadow: 0 0 0 4px rgba(94, 208, 150, 0.18);
+  }
   .modes__group--later {
-    margin-top: 48px;
+    margin-top: 56px;
+    color: var(--sx-text-dim);
   }
   .modes__grid,
   .modes__later {
@@ -62,14 +86,26 @@ const t = getCopy(lang);
     padding: 0;
     list-style: none;
   }
+
   .mode {
+    --ma-bg: #1c1c1f;
     position: relative;
     display: grid;
-    gap: 14px;
     align-content: start;
-    min-height: 240px;
-    padding: 28px 24px;
+    border-radius: var(--sx-radius-lg);
+    background: var(--sx-grad-glass);
+    border: 1px solid var(--sx-line-soft);
+    box-shadow: 0 4px 10px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.06);
     overflow: hidden;
+    transition:
+      border-color var(--sx-dur-base),
+      box-shadow var(--sx-dur-base),
+      opacity 620ms var(--sx-ease-enter),
+      transform 620ms var(--sx-ease-enter);
+  }
+  .mode:hover {
+    border-color: var(--sx-line);
+    box-shadow: var(--sx-shadow-panel), 0 0 40px rgba(252, 216, 92, 0.08);
   }
   .mode::after {
     /* Gold top hairline, the game's premium-panel cue */
@@ -79,16 +115,30 @@ const t = getCopy(lang);
     height: 1px;
     background: var(--sx-grad-rule);
   }
+  .mode__art {
+    position: relative;
+    padding: 24px 24px 8px;
+    background:
+      radial-gradient(ellipse 70% 80% at 50% 50%, rgba(240, 190, 90, 0.07), transparent 70%),
+      repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.025) 0 1px, transparent 1px 32px),
+      repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.025) 0 1px, transparent 1px 32px);
+    border-bottom: 1px solid var(--sx-line-soft);
+  }
+  .mode__copy {
+    position: relative;
+    display: grid;
+    gap: 12px;
+    padding: 22px 24px 28px;
+  }
   .mode__index {
     position: absolute;
     inset-inline-end: 18px;
-    bottom: -18px;
+    top: 14px;
     font-family: var(--sx-font);
-    font-size: 120px;
+    font-size: 15px;
     font-weight: 700;
-    line-height: 1;
-    color: rgba(255, 255, 255, 0.04);
-    pointer-events: none;
+    letter-spacing: 0.14em;
+    color: var(--sx-text-dim);
   }
   .mode__tags {
     display: flex;
@@ -96,7 +146,7 @@ const t = getCopy(lang);
     gap: 8px;
   }
   .mode__name {
-    font-size: clamp(28px, 3.4vw, 40px);
+    font-size: clamp(28px, 3.4vw, 42px);
     font-weight: 700;
     line-height: 1.05;
     letter-spacing: 0.05em;
@@ -107,24 +157,31 @@ const t = getCopy(lang);
     line-height: 1.4;
   }
   .mode__body {
-    position: relative;
     color: var(--sx-text-muted);
-    max-width: 44ch;
+    max-width: 46ch;
   }
+
   .later {
+    --ma-bg: #0d0f12;
     display: grid;
-    gap: 10px;
-    align-content: start;
-    padding: 24px;
+    grid-template-columns: 112px 1fr;
+    gap: 16px;
+    align-items: center;
+    padding: 18px;
     border-radius: var(--sx-radius-lg);
     border: 1px dashed var(--sx-line);
-    background: rgba(255, 255, 255, 0.02);
+    background: rgba(255, 255, 255, 0.015);
+  }
+  .later__copy {
+    display: grid;
+    gap: 8px;
+    justify-items: start;
   }
   .later p {
     color: var(--sx-text-dim);
+    font-size: var(--sx-fs-small);
   }
   .later__tag {
-    justify-self: start;
     background: rgba(255, 255, 255, 0.06);
     color: var(--sx-text-muted);
   }
@@ -133,6 +190,9 @@ const t = getCopy(lang);
     .modes__grid,
     .modes__later {
       grid-template-columns: repeat(2, 1fr);
+    }
+    .later {
+      grid-template-columns: 150px 1fr;
     }
   }
 </style>

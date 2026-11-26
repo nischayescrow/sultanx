@@ -34,11 +34,11 @@ const BADGES: Record<string, ImageMetadata> = {
 
     <ol class="ladder">
       {t.ranks.list.map((r, i) => (
-        <li class="rank" style={`--rank: var(--sx-rank-${r.id})`}>
+        <li class="rank" data-reveal style={`--rank: var(--sx-rank-${r.id}); --i:${i}`}>
           <div class="rank__badge">
             <Image src={BADGES[r.id]} alt="" widths={[160, 320]} sizes="(min-width: 1080px) 150px, 120px" loading="lazy" />
           </div>
-          <span class="rank__step" aria-hidden="true">{i + 1}</span>
+          <span class="rank__step" aria-hidden="true">0{i + 1}</span>
           <h3 class="rank__name">{r.name}</h3>
           {lang === "en" && (
             <p class="rank__ar" lang="ar" dir="rtl">
@@ -99,25 +99,27 @@ const BADGES: Record<string, ImageMetadata> = {
     background: var(--rank);
     opacity: 0.22;
     filter: blur(24px);
+    transition: opacity var(--sx-dur-screen) var(--sx-ease-enter);
   }
   .rank__badge :global(img) {
     position: relative;
     width: 100%;
     height: 100%;
     object-fit: contain;
+    transition: transform var(--sx-dur-screen) var(--sx-ease-enter);
+  }
+  .rank:hover .rank__badge::before {
+    opacity: 0.38;
+  }
+  .rank:hover .rank__badge :global(img) {
+    transform: translateY(-6px) scale(1.04);
   }
   .rank__step {
-    position: absolute;
-    top: 0;
-    inset-inline-start: 50%;
-    translate: -70px 0;
     font-family: var(--sx-font);
-    font-size: 14px;
+    font-size: 13px;
     font-weight: 700;
+    letter-spacing: 0.18em;
     color: var(--sx-text-dim);
-  }
-  :global(:root[dir="rtl"]) .rank__step {
-    translate: 70px 0;
   }
   .rank__name {
     font-size: 26px;
@@ -194,12 +196,6 @@ const BADGES: Record<string, ImageMetadata> = {
     }
     .rank__badge {
       width: 150px;
-    }
-    .rank__step {
-      translate: -84px 0;
-    }
-    :global(:root[dir="rtl"]) .rank__step {
-      translate: 84px 0;
     }
   }
 </style>

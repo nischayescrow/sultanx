@@ -7,6 +7,7 @@ import "@fontsource/cairo/arabic-600.css";
 import "@fontsource/cairo/arabic-700.css";
 import "@fontsource/cairo/arabic-800.css";
 import "../styles/global.css";
+import "../styles/motion.css";
 import { getCopy, pathFor, type Lang } from "../i18n";
 
 interface Props {
@@ -52,6 +53,22 @@ const altEn = new URL(pathFor("en", page), site).href;
     <meta property="og:locale" content={lang === "ar" ? "ar_AE" : "en_US"} />
     <meta property="og:locale:alternate" content={lang === "ar" ? "en_US" : "ar_AE"} />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <script is:inline>
+      // Runs before first paint: enables reveal styles, and decides whether the
+      // Mashrabiya Doors play (first visit in this tab, or right after a language switch).
+      (function () {
+        var d = document.documentElement;
+        d.classList.add("js");
+        try {
+          var calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+          var forced = sessionStorage.getItem("sx-doors") === "1";
+          var seen = sessionStorage.getItem("sx-intro-seen") === "1";
+          if (!calm && (forced || !seen)) d.classList.add("sx-intro");
+          sessionStorage.setItem("sx-intro-seen", "1");
+          sessionStorage.removeItem("sx-doors");
+        } catch (e) {}
+      })();
+    </script>
     {
       langRedirect && (
         <script is:inline>
@@ -69,7 +86,32 @@ const altEn = new URL(pathFor("en", page), site).href;
     <slot name="head" />
   </head>
   <body>
+    <div class="sx-doors" aria-hidden="true">
+      <div class="sx-door sx-door--l"></div>
+      <div class="sx-door sx-door--r"></div>
+      <div class="sx-seal"><img src="/motifs/door-seal.svg" alt="" width="96" height="96" /></div>
+    </div>
     <a class="sx-skip" href="#main">{t.a11y.skip}</a>
     <slot />
+    <script>
+      // Reveal sections as they scroll in. Without IntersectionObserver, show everything.
+      const items = document.querySelectorAll<HTMLElement>("[data-reveal]");
+      if (!("IntersectionObserver" in window)) {
+        items.forEach((el) => el.classList.add("is-in"));
+      } else {
+        const io = new IntersectionObserver(
+          (entries) => {
+            entries.forEach((e) => {
+              if (e.isIntersecting) {
+                e.target.classList.add("is-in");
+                io.unobserve(e.target);
+              }
+            });
+          },
+          { rootMargin: "0px 0px -8% 0px", threshold: 0.12 },
+        );
+        items.forEach((el) => io.observe(el));
+      }
+    </script>
   </body>
 </html>

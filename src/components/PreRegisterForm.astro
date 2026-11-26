@@ -12,7 +12,7 @@ const t = getCopy(lang).preregister;
 const { mena, rest } = countryOptions(lang);
 ---
 
-<form class="prf sx-glass" data-prereg action="/api/pre-register" method="post" novalidate>
+<form class="prf sx-glass sx-frame" data-prereg action="/api/pre-register" method="post" novalidate>
   <input type="hidden" name="lang" value={lang} />
   <input type="hidden" name="utm_source" data-utm="utm_source" />
   <input type="hidden" name="utm_medium" data-utm="utm_medium" />

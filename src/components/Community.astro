@@ -18,8 +18,8 @@ const socials = SOCIALS.filter((s) => s.url);
     <p class="sx-lead">{t.community.body}</p>
 
     <ul class="socials">
-      {socials.map((s) => (
-        <li>
+      {socials.map((s, i) => (
+        <li data-reveal style={`--i:${i}`}>
           <a href={s.url} class="social" data-social={s.id} rel="noopener" target="_blank" aria-label={s.label}>
             <Icon name={s.id} size={26} />
             <span lang="en">{s.label}</span>

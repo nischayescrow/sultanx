@@ -102,6 +102,11 @@ const links = [
     }
   });
 
+  // Coming back with the Back button restores this page from cache: reopen the doors.
+  window.addEventListener("pageshow", (e) => {
+    if (e.persisted) document.documentElement.classList.remove("sx-doors-closing");
+  });
+
   // Remember the language choice (brief §3) and keep the reader on the same section.
   document.querySelectorAll<HTMLAnchorElement>("[data-lang-switch]").forEach((a) => {
     a.addEventListener("click", (e) => {
@@ -110,10 +115,20 @@ const links = [
         localStorage.setItem("sx-lang", target);
       } catch {}
       window.dispatchEvent(new CustomEvent("sx:lang-switch", { detail: { to: target } }));
-      if (location.hash) {
-        e.preventDefault();
-        location.href = a.href.split("#")[0] + location.hash;
+      const dest = a.href.split("#")[0] + location.hash;
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+      e.preventDefault();
+      // Signature move: the Mashrabiya Doors close, and open again on the new page.
+      if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        location.href = dest;
+        return;
       }
+      try {
+        sessionStorage.setItem("sx-doors", "1");
+      } catch {}
+      document.documentElement.classList.remove("sx-intro");
+      document.documentElement.classList.add("sx-doors-closing");
+      window.setTimeout(() => (location.href = dest), 480);
     });
   });
 </script>

@@ -19,8 +19,8 @@ const t = getCopy(lang).partners;
       <p class="sx-lead">{t.body}</p>
 
       <ul class="ptypes">
-        {t.types.map((p) => (
-          <li class="ptype">
+        {t.types.map((p, i) => (
+          <li class="ptype" data-reveal style={`--i:${i}`}>
             <span class="ptype__icon"><Icon name={p.id === "brand" ? "brand" : p.id} size={24} /></span>
             <div>
               <h3 class="ptype__title">{p.title}</h3>
@@ -31,7 +31,7 @@ const t = getCopy(lang).partners;
       </ul>
     </div>
 
-    <form class="cf sx-glass" data-contact action="/api/contact" method="post" novalidate>
+    <form class="cf sx-glass sx-frame" data-contact action="/api/contact" method="post" novalidate>
       <h3 class="sx-h3">{t.formTitle}</h3>
       <input type="hidden" name="lang" value={lang} />
       <div class="cf__row">

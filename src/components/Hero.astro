@@ -20,26 +20,26 @@ const t = getCopy(lang);
       formats={["avif", "webp"]}
       fallbackFormat="webp"
       widths={[640, 960, 1280, 1920]}
-      sizes="100vw"
+      sizes="(min-width: 768px) 100vw, 180vw"
       loading="eager"
       fetchpriority="high"
       decoding="async"
     />
+    <span class="hero__glow"></span>
   </div>
-  <div class="hero__shade" aria-hidden="true"></div>
 
   <div class="hero__inner sx-container">
-    <p class="sx-kicker">{t.hero.kicker}</p>
+    <p class="sx-kicker hero__kicker">{t.hero.kicker}</p>
     <h1 class="hero__title" id="hero-title">
       <span class="sr-only">{t.hero.title}</span>
-      <Image src={logo} alt="" widths={[360, 560, 938]} sizes="(min-width: 768px) 560px, 80vw" loading="eager" />
+      <Image src={logo} alt="" widths={[360, 560, 938]} sizes="(min-width: 768px) 560px, 82vw" loading="eager" />
     </h1>
     <p class="hero__tagline sx-gold-text">{t.hero.tagline}</p>
     <p class="hero__sub">{t.hero.sub}</p>
 
     <div class="hero__ctas">
       <a class="sx-btn sx-btn--primary hero__cta" href="#pre-register" data-track="hero_cta">
-        {t.hero.cta}
+        <span>{t.hero.cta}</span>
         <Icon name="arrow" size={20} class="sx-flip" />
       </a>
     </div>
@@ -67,22 +67,36 @@ const t = getCopy(lang);
   </div>
 
   <a class="hero__scroll" href="#game" aria-label={t.hero.scroll}>
-    <Icon name="down" size={22} />
+    <span class="hero__scroll-line"></span>
+    <Icon name="down" size={20} />
   </a>
 </section>
 
 <style>
   .hero {
+    --d0: 0s;
     position: relative;
     isolation: isolate;
-    display: flex;
-    align-items: flex-end;
+    display: grid;
+    align-content: end;
     min-height: 100svh;
-    padding-top: calc(var(--sx-header-h) + 24px);
-    padding-bottom: clamp(56px, 9vh, 96px);
+    padding-bottom: clamp(48px, 8vh, 96px);
     overflow: hidden;
   }
-  .hero__art,
+  /* After the Doors intro, the hero starts once they part. */
+  :global(.sx-intro) .hero {
+    --d0: 0.72s;
+  }
+
+  /* Phone first: the car sits in the top part of the screen, copy below it. */
+  .hero__art {
+    position: absolute;
+    inset: 0 0 auto;
+    height: 64svh;
+    min-height: 360px;
+    z-index: -1;
+    overflow: hidden;
+  }
   .hero__art :global(picture),
   .hero__art :global(img) {
     position: absolute;
@@ -90,42 +104,72 @@ const t = getCopy(lang);
     width: 100%;
     height: 100%;
   }
-  .hero__art {
-    z-index: -2;
-  }
   .hero__art :global(img) {
     object-fit: cover;
-    /* Keep the car in frame on tall phone screens. The art never mirrors. */
-    object-position: 58% 60%;
+    /* Headlights in frame on a tall phone. The art never mirrors in RTL. */
+    object-position: 46% 50%;
+    transform-origin: 50% 60%;
+    animation: sx-settle 2.6s cubic-bezier(0.16, 1, 0.3, 1) var(--d0) both;
   }
-  .hero__shade {
+  .hero__art::after {
+    content: "";
     position: absolute;
     inset: 0;
-    z-index: -1;
     background:
-      linear-gradient(180deg, rgba(7, 9, 11, 0.55) 0%, rgba(7, 9, 11, 0) 22%),
-      linear-gradient(0deg, var(--sx-bg-void) 0%, rgba(7, 9, 11, 0.86) 34%, rgba(7, 9, 11, 0.1) 70%);
+      linear-gradient(180deg, rgba(7, 9, 11, 0.7) 0%, rgba(7, 9, 11, 0) 26%),
+      linear-gradient(0deg, var(--sx-bg-void) 0%, rgba(7, 9, 11, 0.6) 22%, rgba(7, 9, 11, 0) 48%);
   }
+  .hero__glow {
+    position: absolute;
+    inset: auto 0 0;
+    height: 45%;
+    background: radial-gradient(ellipse 60% 60% at 50% 100%, rgba(240, 190, 90, 0.16), transparent 70%);
+    z-index: 1;
+  }
+
   .hero__inner {
     display: grid;
     justify-items: start;
-    gap: 14px;
+    gap: 12px;
+    padding-top: calc(64svh - 96px);
   }
+  .hero__inner > * {
+    animation: sx-rise 640ms var(--sx-ease-enter) both;
+  }
+  .hero__kicker {
+    animation-delay: calc(var(--d0) + 0.1s) !important;
+  }
+  .hero__title {
+    animation: sx-brand-in 1.15s cubic-bezier(0.16, 1, 0.3, 1) calc(var(--d0) + 0.18s) both !important;
+  }
+  .hero__tagline {
+    animation-delay: calc(var(--d0) + 0.5s) !important;
+  }
+  .hero__sub {
+    animation-delay: calc(var(--d0) + 0.62s) !important;
+  }
+  .hero__ctas {
+    animation-delay: calc(var(--d0) + 0.74s) !important;
+  }
+  .hero__stores {
+    animation-delay: calc(var(--d0) + 0.86s) !important;
+  }
+
   .hero__title :global(img) {
-    width: min(560px, 82vw);
+    width: min(560px, 84vw);
     height: auto;
     filter: drop-shadow(0 6px 24px rgba(0, 0, 0, 0.6));
   }
   .hero__tagline {
-    font-size: clamp(28px, 5.2vw, 56px);
+    font-size: clamp(30px, 5.4vw, 60px);
     font-weight: 700;
-    line-height: 1.1;
+    line-height: 1.05;
     letter-spacing: 0.04em;
     text-transform: uppercase;
   }
   :global(:root[dir="rtl"]) .hero__tagline {
     font-weight: 800;
-    line-height: 1.4;
+    line-height: 1.35;
   }
   .hero__sub {
     max-width: 46ch;
@@ -133,11 +177,24 @@ const t = getCopy(lang);
   }
   .hero__ctas {
     margin-top: 10px;
+    width: 100%;
   }
   .hero__cta {
-    min-height: 58px;
-    padding-inline: 32px;
+    position: relative;
+    overflow: hidden;
+    width: 100%;
+    min-height: 60px;
     font-size: 18px;
+  }
+  .hero__cta::after {
+    /* One light sweep across the main CTA, like the game's premium buttons */
+    content: "";
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 40%;
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.55), transparent);
+    animation: sx-sweep 900ms var(--sx-ease-wipe) calc(var(--d0) + 1.5s) both;
+    pointer-events: none;
   }
   .hero__stores {
     display: flex;
@@ -151,10 +208,10 @@ const t = getCopy(lang);
     display: inline-flex;
     align-items: center;
     gap: 10px;
-    min-height: 48px;
+    min-height: 50px;
     padding: 6px 16px 6px 12px;
     border-radius: var(--sx-radius-md);
-    background: rgba(0, 0, 0, 0.45);
+    background: rgba(0, 0, 0, 0.5);
     box-shadow: inset 0 0 0 1px var(--sx-line-soft);
     color: var(--sx-text-muted);
   }
@@ -178,39 +235,65 @@ const t = getCopy(lang);
     font-weight: 700;
     color: var(--sx-text);
   }
+
   .hero__scroll {
     position: absolute;
-    inset-inline-start: 50%;
-    bottom: 14px;
+    left: 50%;
+    bottom: 12px;
     translate: -50% 0;
     display: none;
+    justify-items: center;
+    gap: 6px;
     color: var(--sx-text-dim);
+    animation: sx-fade 600ms ease calc(var(--d0) + 1.4s) both;
   }
-  :global(:root[dir="rtl"]) .hero__scroll {
-    translate: 50% 0;
+  .hero__scroll-line {
+    width: 1px;
+    height: 36px;
+    background: linear-gradient(180deg, transparent, var(--sx-accent));
   }
 
+  @media (min-width: 560px) {
+    .hero__ctas {
+      width: auto;
+    }
+    .hero__cta {
+      width: auto;
+      padding-inline: 34px;
+    }
+  }
+
+  /* Tablet and up: full-bleed art, copy on the reading side */
   @media (min-width: 768px) {
     .hero {
-      align-items: center;
+      align-content: center;
+      padding-top: calc(var(--sx-header-h) + 24px);
+    }
+    .hero__art {
+      inset: 0;
+      height: auto;
     }
     .hero__art :global(img) {
       object-position: 50% 50%;
     }
-    .hero__shade {
+    .hero__art::after {
       background:
-        linear-gradient(180deg, rgba(7, 9, 11, 0.55) 0%, rgba(7, 9, 11, 0) 24%),
-        linear-gradient(0deg, var(--sx-bg-void) 0%, rgba(7, 9, 11, 0) 34%),
-        linear-gradient(90deg, rgba(7, 9, 11, 0.88) 0%, rgba(7, 9, 11, 0.45) 42%, rgba(7, 9, 11, 0) 70%);
+        linear-gradient(180deg, rgba(7, 9, 11, 0.6) 0%, rgba(7, 9, 11, 0) 24%),
+        linear-gradient(0deg, var(--sx-bg-void) 0%, rgba(7, 9, 11, 0) 30%),
+        linear-gradient(90deg, rgba(7, 9, 11, 0.9) 0%, rgba(7, 9, 11, 0.5) 40%, rgba(7, 9, 11, 0) 68%);
     }
-    :global(:root[dir="rtl"]) .hero__shade {
+    :global(:root[dir="rtl"]) .hero__art::after {
       background:
-        linear-gradient(180deg, rgba(7, 9, 11, 0.55) 0%, rgba(7, 9, 11, 0) 24%),
-        linear-gradient(0deg, var(--sx-bg-void) 0%, rgba(7, 9, 11, 0) 34%),
-        linear-gradient(270deg, rgba(7, 9, 11, 0.88) 0%, rgba(7, 9, 11, 0.45) 42%, rgba(7, 9, 11, 0) 70%);
+        linear-gradient(180deg, rgba(7, 9, 11, 0.6) 0%, rgba(7, 9, 11, 0) 24%),
+        linear-gradient(0deg, var(--sx-bg-void) 0%, rgba(7, 9, 11, 0) 30%),
+        linear-gradient(270deg, rgba(7, 9, 11, 0.9) 0%, rgba(7, 9, 11, 0.5) 40%, rgba(7, 9, 11, 0) 68%);
+    }
+    .hero__inner {
+      padding-top: 0;
+      gap: 14px;
     }
     .hero__scroll {
-      display: block;
+      display: grid;
     }
   }
 </style>

@@ -35,8 +35,8 @@ const cars = Object.entries(files)
 
   <div class="cars" data-carousel>
     <ul class="cars__track" aria-label={t.garage.carsLabel} data-track tabindex="0">
-      {cars.map((c) => (
-        <li class="car">
+      {cars.map((c, i) => (
+        <li class:list={["car", { "is-active": i === 0 }]} data-index={i}>
           <figure>
             <div class="car__stage">
               <Picture
@@ -56,7 +56,12 @@ const cars = Object.entries(files)
       ))}
     </ul>
     <div class="sx-container cars__ui">
-      <p class="cars__note">{t.garage.renderNote}</p>
+      <div class="cars__meta">
+        <p class="cars__count" dir="ltr" aria-hidden="true">
+          <span data-count>01</span><span class="cars__of"> / {String(cars.length).padStart(2, "0")}</span>
+        </p>
+        <p class="cars__note">{t.garage.renderNote}</p>
+      </div>
       <div class="cars__btns">
         <button type="button" class="cars__btn" data-dir="-1" aria-label={t.a11y.prev}>
           <Icon name="chevron" size={22} class="sx-flip cars__prev" />
@@ -70,8 +75,8 @@ const cars = Object.entries(files)
 
   <div class="sx-container">
     <ul class="feats">
-      {t.garage.features.map((f) => (
-        <li class="feat">
+      {t.garage.features.map((f, i) => (
+        <li class="feat" data-reveal style={`--i:${i}`}>
           <span class="feat__icon"><Icon name={f.icon} size={26} /></span>
           <h3 class="sx-h3">{f.title}</h3>
           <p>{f.body}</p>
@@ -94,6 +99,23 @@ const cars = Object.entries(files)
         track.scrollBy({ left: Number(btn.dataset.dir) * step * sign, behavior: "smooth" });
       });
     });
+
+    // Light up the car in view and update the counter.
+    const count = root.querySelector<HTMLElement>("[data-count]");
+    const slides = Array.from(track.querySelectorAll<HTMLElement>("li"));
+    if ("IntersectionObserver" in window) {
+      const io = new IntersectionObserver(
+        (entries) => {
+          entries.forEach((e) => {
+            if (!e.isIntersecting) return;
+            slides.forEach((s) => s.classList.toggle("is-active", s === e.target));
+            if (count) count.textContent = String(Number((e.target as HTMLElement).dataset.index) + 1).padStart(2, "0");
+          });
+        },
+        { root: track, threshold: 0.65 },
+      );
+      slides.forEach((s) => io.observe(s));
+    }
   });
 </script>
 
@@ -120,38 +142,73 @@ const cars = Object.entries(files)
   }
   .car {
     scroll-snap-align: start;
+    opacity: 0.45;
+    transform: scale(0.97);
+    transition:
+      opacity var(--sx-dur-screen) var(--sx-ease-enter),
+      transform var(--sx-dur-screen) var(--sx-ease-enter);
+  }
+  .car.is-active {
+    opacity: 1;
+    transform: none;
   }
   .car figure {
     display: grid;
-    gap: 12px;
+    gap: 14px;
   }
+  /* Showroom stage: warm key light from above, gold floor bounce, polished-floor reflection */
   .car__stage {
     position: relative;
     display: grid;
     place-items: center;
     aspect-ratio: 16 / 9;
-    padding: 6% 4%;
+    padding: 5% 5% 9%;
     border-radius: var(--sx-radius-lg);
     background:
-      radial-gradient(ellipse 60% 40% at 50% 82%, rgba(240, 190, 90, 0.22), transparent 70%),
-      radial-gradient(ellipse 80% 70% at 50% 0%, rgba(255, 232, 190, 0.1), transparent 70%),
-      linear-gradient(180deg, var(--sx-bg-night), var(--sx-bg-warm-deep));
-    box-shadow: inset 0 0 0 1px var(--sx-line-soft);
+      radial-gradient(ellipse 46% 16% at 50% 84%, rgba(0, 0, 0, 0.7), transparent 70%),
+      radial-gradient(ellipse 62% 34% at 50% 86%, rgba(240, 190, 90, 0.26), transparent 70%),
+      radial-gradient(ellipse 42% 70% at 50% -6%, rgba(255, 232, 190, 0.2), transparent 72%),
+      linear-gradient(180deg, #14151a 0%, #0f0e0c 62%, #1a150d 63%, #0e0c09 100%);
+    box-shadow: inset 0 0 0 1px var(--sx-line-soft), inset 0 0 80px rgba(0, 0, 0, 0.6);
     overflow: hidden;
   }
+  .car__stage::after {
+    /* Horizon line of the showroom floor */
+    content: "";
+    position: absolute;
+    inset: 63% 6% auto;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, rgba(240, 190, 90, 0.25), transparent);
+  }
   .car__stage :global(img) {
+    position: relative;
+    z-index: 1;
     width: 100%;
     height: 100%;
     object-fit: contain;
-    filter: drop-shadow(0 18px 22px rgba(0, 0, 0, 0.6));
+    filter: drop-shadow(0 18px 18px rgba(0, 0, 0, 0.65));
+    -webkit-box-reflect: below -14% linear-gradient(transparent 72%, rgba(0, 0, 0, 0.22));
   }
   .car figcaption {
+    display: flex;
+    align-items: center;
+    gap: 12px;
     font-family: var(--sx-font);
     font-size: 20px;
     font-weight: 700;
-    letter-spacing: 0.1em;
+    letter-spacing: 0.12em;
     text-transform: uppercase;
     color: var(--sx-text-muted);
+  }
+  .car figcaption::before {
+    content: "";
+    width: 7px;
+    height: 7px;
+    background: var(--sx-accent);
+    transform: rotate(45deg);
+  }
+  .car.is-active figcaption {
+    color: var(--sx-text);
   }
   .cars__ui {
     display: flex;
@@ -159,9 +216,26 @@ const cars = Object.entries(files)
     justify-content: space-between;
     gap: 16px;
   }
+  .cars__meta {
+    display: grid;
+    gap: 2px;
+  }
+  .cars__count {
+    font-family: var(--sx-font);
+    font-size: 28px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    color: var(--sx-accent);
+    line-height: 1;
+    text-align: start;
+  }
+  .cars__of {
+    font-size: 16px;
+    color: var(--sx-text-dim);
+  }
   .cars__note {
     color: var(--sx-text-dim);
-    font-size: var(--sx-fs-small);
+    font-size: 14px;
   }
   .cars__btns {
     display: flex;

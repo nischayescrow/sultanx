@@ -9,9 +9,10 @@ interface Props {
 const { kicker, title, lead, align = "start", id } = Astro.props;
 ---
 
-<div class:list={["sh", `sh--${align}`]}>
+<div class:list={["sh", `sh--${align}`]} data-reveal>
   <p class="sx-kicker">{kicker}</p>
   <h2 class="sx-h2" id={id}>{title}</h2>
+  <span class="sh__rule" aria-hidden="true"></span>
   {lead && <p class="sx-lead">{lead}</p>}
   <slot />
 </div>
@@ -21,11 +22,31 @@ const { kicker, title, lead, align = "start", id } = Astro.props;
     display: grid;
     gap: 16px;
     margin-bottom: clamp(36px, 5vw, 56px);
-    max-width: 820px;
+    max-width: 860px;
   }
   .sh--center {
     margin-inline: auto;
     text-align: center;
     justify-items: center;
+  }
+  .sh__rule {
+    display: block;
+    width: 72px;
+    height: 2px;
+    background: linear-gradient(90deg, var(--sx-accent-hi), var(--sx-accent-deep));
+    transform-origin: left center;
+    transition: transform 900ms var(--sx-ease-wipe) 250ms;
+  }
+  :global(:root[dir="rtl"]) .sh__rule {
+    transform-origin: right center;
+    background: linear-gradient(270deg, var(--sx-accent-hi), var(--sx-accent-deep));
+  }
+  .sh--center .sh__rule {
+    transform-origin: center;
+    background: var(--sx-grad-rule);
+    width: 120px;
+  }
+  :global(.js) .sh:not(.is-in) .sh__rule {
+    transform: scaleX(0);
   }
 </style>

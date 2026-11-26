@@ -16,7 +16,7 @@ const t = getCopy(lang);
 
     <ul class="game__pillars">
       {t.game.pillars.map((p, i) => (
-        <li class="pillar sx-glass">
+        <li class="pillar sx-glass" data-reveal style={`--i:${i}`}>
           <span class="pillar__num" aria-hidden="true">0{i + 1}</span>
           <span class="pillar__icon"><Icon name={p.icon} size={30} /></span>
           <h3 class="sx-h3">{p.title}</h3>
@@ -25,7 +25,8 @@ const t = getCopy(lang);
       ))}
     </ul>
 
-    <div class="fair">
+    <div class="fair sx-frame" data-reveal>
+      <img class="fair__star" src="/motifs/eight-point-star.svg" alt="" width="40" height="40" loading="lazy" />
       <span class="sx-tag fair__chip"><Icon name="check" size={16} />{t.game.fairChip}</span>
       <p class="fair__title sx-gold-text">{t.game.fairTitle}</p>
       <p class="fair__body">{t.game.fairBody}</p>
@@ -91,6 +92,20 @@ const t = getCopy(lang);
   }
   .fair__chip {
     gap: 6px;
+  }
+  .fair__star {
+    width: 40px;
+    height: 40px;
+    filter: drop-shadow(0 0 10px rgba(252, 216, 92, 0.35));
+  }
+  .pillar {
+    transition:
+      border-color var(--sx-dur-base),
+      opacity 620ms var(--sx-ease-enter) calc(var(--i, 0) * 80ms),
+      transform 620ms var(--sx-ease-enter) calc(var(--i, 0) * 80ms);
+  }
+  .pillar:hover {
+    border-color: var(--sx-line);
   }
   .fair__title {
     font-size: clamp(36px, 7vw, 80px);
