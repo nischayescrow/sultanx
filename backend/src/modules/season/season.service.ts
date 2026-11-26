@@ -22,9 +22,11 @@ export class SeasonService implements OnModuleInit {
   ) {}
 
   /**
-   * The API starts only when an admin-managed season is already active
-   * and its end date, as a calendar day, is today or later.
+   * The API starts only when an admin-managed season is active.
    * A database or Redis failure also stops startup.
+   * BF19 (Maulik §73): an active season whose end date has passed no longer
+   * stops startup. Season numbers and resets follow `season_calendar`
+   * (ClockService), so the API logs a warning and starts.
    */
   async onModuleInit() {
     try {
@@ -36,8 +38,9 @@ export class SeasonService implements OnModuleInit {
 
       const season = active[0];
       if (!this.isEndDateAfterToday(season.endDate)) {
-        console.log(SEASON_ENDED_MESSAGE);
-        process.exit(1);
+        console.warn(
+          `${SEASON_ENDED_MESSAGE} seasonId ${season.seasonId} ended; starting anyway (season_calendar decides the season)`,
+        );
       }
 
       await this.redisService.set('season:list:active', active);

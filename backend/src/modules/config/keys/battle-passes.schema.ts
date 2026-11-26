@@ -149,7 +149,7 @@ export const battlePassesSchema = z.strictObject({
 
 export type BattlePassesConfig = z.infer<typeof battlePassesSchema>;
 
-/** The GDD seed (Battle Pass S1: S1 test pass = BP1 table, BP1 Jan 2027, BP2 Feb 2027). */
+/** The GDD seed (Battle Pass S1 Rules #2: S1 test pass Jan 2027 = BP1 table, BP1 Feb 2027, BP2 Mar 2027). */
 export const BATTLE_PASSES_DEFAULTS: BattlePassesConfig =
   battlePassesSchema.parse(seedJson);
 

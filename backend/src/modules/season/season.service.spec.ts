@@ -119,32 +119,61 @@ describe('SeasonService', () => {
       expect(exitSpy).not.toHaveBeenCalled();
     });
 
-    it('stops the process when the active season end date is before today', async () => {
-      const yesterday = new Date();
-      yesterday.setDate(yesterday.getDate() - 1);
-      mockRepo.findActive.mockResolvedValueOnce([
-        {
-          _id: '1',
-          seasonId: 1,
-          isActive: true,
-          endDate: yesterday,
-          timezone: 'Asia/Riyadh',
-        },
-      ]);
-      const exitSpy = jest.spyOn(process, 'exit').mockImplementation(((
-        code?: number,
-      ) => {
-        throw new Error(`exit ${code}`);
-      }) as typeof process.exit);
-      const logSpy = jest
-        .spyOn(console, 'log')
-        .mockImplementation(() => undefined);
+    describe('BF19 (§73): an ended season no longer stops startup', () => {
+      // S1 ends 31 Jan 2027 (Riyadh); 1 Feb 00:00 Riyadh = 2027-01-31T21:00Z.
+      const s1 = {
+        _id: '1',
+        seasonId: 1,
+        isActive: true,
+        endDate: new Date('2027-01-31T20:59:59.000Z'),
+        timezone: 'Asia/Riyadh',
+      };
+      const bootAt = async (iso: string) => {
+        jest.useFakeTimers({
+          now: new Date(iso),
+          doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'],
+        });
+        mockRepo.findActive.mockResolvedValueOnce([s1]);
+        const exitSpy = jest.spyOn(process, 'exit').mockImplementation(((
+          code?: number,
+        ) => {
+          throw new Error(`exit ${code}`);
+        }) as typeof process.exit);
+        const warnSpy = jest
+          .spyOn(console, 'warn')
+          .mockImplementation(() => undefined);
+        try {
+          await service.onModuleInit();
+        } finally {
+          jest.useRealTimers();
+        }
+        return { exitSpy, warnSpy };
+      };
 
-      await expect(service.onModuleInit()).rejects.toThrow('exit 1');
+      it('31 Jan 23:59:59 Riyadh: S1 still running, no warning', async () => {
+        const { exitSpy, warnSpy } = await bootAt('2027-01-31T20:59:59.000Z');
+        expect(exitSpy).not.toHaveBeenCalled();
+        expect(warnSpy).not.toHaveBeenCalled();
+        expect(mockRedis.set).toHaveBeenCalledWith('season:list:active', [s1]);
+      });
 
-      expect(logSpy).toHaveBeenCalledWith('season ended!!');
-      expect(exitSpy).toHaveBeenCalledWith(1);
-      expect(mockRedis.set).not.toHaveBeenCalled();
+      it('1 Feb 00:00 Riyadh and later: warns, starts and warms the cache', async () => {
+        for (const at of [
+          '2027-01-31T21:00:00.000Z',
+          '2027-03-15T09:00:00.000Z',
+        ]) {
+          mockRedis.set.mockClear();
+          const { exitSpy, warnSpy } = await bootAt(at);
+          expect(exitSpy).not.toHaveBeenCalled();
+          expect(warnSpy).toHaveBeenCalledWith(
+            expect.stringContaining('season ended!!'),
+          );
+          expect(mockRedis.set).toHaveBeenCalledWith('season:list:active', [
+            s1,
+          ]);
+          jest.restoreAllMocks();
+        }
+      });
     });
   });
 
@@ -191,7 +220,9 @@ describe('SeasonService', () => {
     it('throws 500 when no active season', async () => {
       mockRedis.get.mockResolvedValue(JSON.stringify([]));
 
-      const error = await service.requireActiveSeason().catch((caught) => caught);
+      const error = await service
+        .requireActiveSeason()
+        .catch((caught) => caught);
 
       expect(error).toBeInstanceOf(InternalServerErrorException);
       expect(error.message).toBe('no active season found!!');

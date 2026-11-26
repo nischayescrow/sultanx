@@ -14,7 +14,7 @@ const issuesOf = (payload: unknown) =>
   JSON.stringify(missionBoardsSchema.safeParse(payload).error?.issues ?? []);
 
 describe('mission_boards key (ADM-48, MF5)', () => {
-  it('is registered: Design edits; defaults = BP1 Desert Crown Jan 2027 + BP2 Night Falcon Feb 2027', () => {
+  it('is registered: Design edits; defaults = BP1 Desert Crown Feb 2027 + BP2 Night Falcon Mar 2027 (BF19)', () => {
     expect(CONFIG_REGISTRY.mission_boards.editors).toEqual([UserRole.DESIGN]);
     expect(missionBoardsSchema.parse(MISSION_BOARDS_DEFAULTS)).toEqual(
       MISSION_BOARDS_DEFAULTS,
@@ -22,8 +22,8 @@ describe('mission_boards key (ADM-48, MF5)', () => {
     expect(
       MISSION_BOARDS_DEFAULTS.passes.map((p) => [p.pass_id, p.name, p.month]),
     ).toEqual([
-      ['BP1', 'BP1 Desert Crown', '2027-01'],
-      ['BP2', 'BP2 Night Falcon', '2027-02'],
+      ['BP1', 'BP1 Desert Crown', '2027-02'],
+      ['BP2', 'BP2 Night Falcon', '2027-03'],
     ]);
   });
 
@@ -99,16 +99,16 @@ describe('mission_boards key (ADM-48, MF5)', () => {
     expect(issuesOf(c)).toMatch(pattern);
   });
 
-  it('LEAD approval for a live pass: in Jan 2027 a BP1 change needs it, a BP2 change does not', () => {
-    const jan = new Date('2027-01-15T09:00:00Z');
+  it('LEAD approval for a live pass: in Feb 2027 a BP1 change needs it, a BP2 change does not', () => {
+    const feb = new Date('2027-02-15T09:00:00Z');
     const bp1 = clone();
     bp1.passes[0].missions[0].bpxp = 36;
-    expect(liveMissionPassChange(bp1, MISSION_BOARDS_DEFAULTS, jan)).toBe(
+    expect(liveMissionPassChange(bp1, MISSION_BOARDS_DEFAULTS, feb)).toBe(
       'live mission board: BP1',
     );
     const bp2 = clone();
     bp2.passes[1].missions[0].bpxp = 36;
-    expect(liveMissionPassChange(bp2, MISSION_BOARDS_DEFAULTS, jan)).toBeNull();
+    expect(liveMissionPassChange(bp2, MISSION_BOARDS_DEFAULTS, feb)).toBeNull();
     // Before the season every pass is editable without approval.
     expect(
       liveMissionPassChange(bp1, MISSION_BOARDS_DEFAULTS, new Date('2026-10-24')),

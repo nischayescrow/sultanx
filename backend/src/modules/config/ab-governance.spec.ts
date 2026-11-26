@@ -54,15 +54,15 @@ describe('freeze windows (M26 §65 M4)', () => {
     expect(abFreezeWindows(cal).map((w) => [w.id, w.from, w.to])).toEqual([
       [
         'gcc_launch_2027',
-        '2026-12-31T21:00:00.000Z',
         '2027-01-31T21:00:00.000Z',
+        '2027-02-28T21:00:00.000Z',
       ],
       ['ramadan_2027', '2027-02-07T21:00:00.000Z', '2027-03-10T21:00:00.000Z'],
     ]);
   });
 
   it('GCC month: Medium/High (and unset) starts and ramps are refused, Low passes', () => {
-    const at = new Date('2027-01-01T00:00:00.000Z');
+    const at = new Date('2027-02-03T00:00:00.000Z');
     const start = (tier: AbExperiment['risk_tier']) =>
       abFreezeIssue(
         ab(exp({ risk_tier: tier, state: 'running' })),

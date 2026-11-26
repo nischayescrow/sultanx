@@ -61,8 +61,8 @@ const spec = (over: Partial<AbSpecLike> = {}): AbSpecLike => ({
   hypothesis: { if: 'If x', then: 'then y', because: 'because z' },
   primaryMetricId: 'MT-01',
   decisionRule: 'Ship if lift > 0 with CI above 0',
-  plannedStart: new Date('2026-12-01T00:00:00.000Z'),
-  plannedEnd: new Date('2026-12-10T00:00:00.000Z'),
+  plannedStart: new Date('2027-01-01T00:00:00.000Z'),
+  plannedEnd: new Date('2027-01-10T00:00:00.000Z'),
   approvals: [],
   ...over,
 });
@@ -132,15 +132,15 @@ describe('ab-admin rules', () => {
       [
         'EX-002',
         {
-          start: new Date('2026-12-05T00:00:00.000Z'),
-          end: new Date('2026-12-15T00:00:00.000Z'),
+          start: new Date('2027-01-05T00:00:00.000Z'),
+          end: new Date('2027-01-15T00:00:00.000Z'),
         },
       ],
       [
         'EX-011',
         {
-          start: new Date('2026-12-04T00:00:00.000Z'),
-          end: new Date('2027-01-29T00:00:00.000Z'),
+          start: new Date('2027-01-04T00:00:00.000Z'),
+          end: new Date('2027-02-28T00:00:00.000Z'),
         },
       ],
     ]);
@@ -157,7 +157,7 @@ describe('ab-admin rules', () => {
     expect(
       kinds(
         exp({ exp_id: 'EX-012', layer: 'LY-03' }),
-        spec({ plannedEnd: new Date('2027-01-05T00:00:00.000Z') }),
+        spec({ plannedEnd: new Date('2027-02-05T00:00:00.000Z') }),
       ),
     ).toEqual(['drop_calendar:warn', 'season:warn', 'freeze:block']);
     expect(kinds(exp(), spec({ plannedStart: null }))).toEqual([
@@ -248,7 +248,7 @@ function fakeRepo() {
   return repo as unknown as AbAdminRepository;
 }
 
-async function setup(now = new Date('2026-11-25T09:00:00.000Z')) {
+async function setup(now = new Date('2026-12-25T09:00:00.000Z')) {
   const clock = new ClockService();
   jest.spyOn(clock, 'now').mockImplementation(() => now);
   const redis = fakeRedis();
@@ -279,8 +279,8 @@ const body = (over: Partial<SpecBody> = {}): SpecBody => ({
   decision_rule: 'Ship if lift > 0',
   exposure_event: 'EV-039',
   owner: 'Product',
-  planned_start: '2026-12-01T00:00:00.000Z',
-  planned_end: '2026-12-10T00:00:00.000Z',
+  planned_start: '2027-01-01T00:00:00.000Z',
+  planned_end: '2027-01-10T00:00:00.000Z',
   sample_size: 20_000,
   variants: [
     { id: 'A', name: 'Current banner', notes: '' },
@@ -383,8 +383,8 @@ describe('AbAdminService (M26 §65 M2)', () => {
     await service.saveSpec(
       'EX-001',
       body({
-        planned_start: '2027-01-05T00:00:00.000Z',
-        planned_end: '2027-01-20T00:00:00.000Z',
+        planned_start: '2027-02-05T00:00:00.000Z',
+        planned_end: '2027-02-20T00:00:00.000Z',
       }),
       LEAD,
     );

@@ -69,20 +69,20 @@ describe('M19 vault claims (Subscriptions #1–4, #12)', () => {
 
 describe('M19 season month (member car month 1, accessory month 2)', () => {
   const seasons = SEASON_CALENDAR_DEFAULTS.seasons;
-  it('Season 1 = Dec 2026 (one month); the Ramadan season Jan–Feb 2027', () => {
-    expect(seasonMonthOf(riyadh('2026-12-15'), seasons)).toEqual({
+  it('Season 1 = Jan 2027 (one month); the Ramadan season Feb–Mar 2027 (BF19)', () => {
+    expect(seasonMonthOf(riyadh('2027-01-15'), seasons)).toEqual({
       season: 1,
       month: 1,
     });
-    expect(seasonMonthOf(riyadh('2027-01-01', 1), seasons)).toEqual({
+    expect(seasonMonthOf(riyadh('2027-02-01', 1), seasons)).toEqual({
       season: 2,
       month: 1,
     });
-    expect(seasonMonthOf(riyadh('2027-02-14'), seasons)).toEqual({
+    expect(seasonMonthOf(riyadh('2027-03-14'), seasons)).toEqual({
       season: 2,
       month: 2,
     });
-    expect(seasonMonthOf(riyadh('2026-11-20'), seasons)).toBeNull();
+    expect(seasonMonthOf(riyadh('2026-12-20'), seasons)).toBeNull();
   });
 });
 
@@ -227,7 +227,7 @@ describe('BF15 · Subscriptions #17 member car timing', () => {
     expect(memberCarDue(null, SUBSCRIPTIONS_DEFAULTS)).toBeNull();
     // the season's first day (Riyadh) is month 1
     expect(
-      seasonMonthOf(riyadh('2026-12-01', 0), SEASON_CALENDAR_DEFAULTS.seasons),
+      seasonMonthOf(riyadh('2027-01-01', 0), SEASON_CALENDAR_DEFAULTS.seasons),
     ).toEqual({
       season: 1,
       month: 1,

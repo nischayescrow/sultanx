@@ -9,22 +9,28 @@ import {
   upgradeStoredEconomy,
 } from './economy.schema';
 
-const S1 = { id: 1, start: '2026-12', months: 1, passes: 1 };
-const RAMADAN = { id: 2, start: '2027-01', months: 2, passes: 2 };
+const S1 = { id: 1, start: '2027-01', months: 1, passes: 1 };
+const RAMADAN = { id: 2, start: '2027-02', months: 2, passes: 2 };
+const S3 = { id: 3, start: '2027-04', months: 2, passes: 2 };
 
 describe('season_calendar key (B8)', () => {
-  it('defaults: S1 Dec 2026 1 month 1 pass; Ramadan Jan 2027 2 months 2 passes', () => {
+  it('defaults (BF19): S1 Jan 2027 1 month 1 pass; Ramadan season Feb–Mar 2027 2 months 2 passes; S3 Apr–May', () => {
     expect(CONFIG_REGISTRY.season_calendar.schema).toBe(seasonCalendarSchema);
-    expect(SEASON_CALENDAR_DEFAULTS.seasons).toEqual([S1, RAMADAN]);
+    expect(SEASON_CALENDAR_DEFAULTS.seasons).toEqual([
+      S1,
+      { ...RAMADAN, name: { en: 'Ramadan season', ar: null } },
+      S3,
+    ]);
     expect(seasonCalendarSchema.parse(SEASON_CALENDAR_DEFAULTS)).toEqual(
       SEASON_CALENDAR_DEFAULTS,
     );
   });
 
   it('accepts a season appended right after the last one', () => {
-    const next = { id: 3, start: '2027-03', months: 2, passes: 2 };
+    const next = { id: 4, start: '2027-06', months: 2, passes: 2 };
     expect(
-      seasonCalendarSchema.safeParse({ seasons: [S1, RAMADAN, next] }).success,
+      seasonCalendarSchema.safeParse({ seasons: [S1, RAMADAN, S3, next] })
+        .success,
     ).toBe(true);
   });
 
@@ -34,11 +40,11 @@ describe('season_calendar key (B8)', () => {
     ['ids out of order', { seasons: [S1, { ...RAMADAN, id: 3 }] }],
     [
       'a gap between seasons',
-      { seasons: [S1, { ...RAMADAN, start: '2027-02' }] },
+      { seasons: [S1, { ...RAMADAN, start: '2027-03' }] },
     ],
     ['an overlap', { seasons: [{ ...S1, months: 2 }, RAMADAN] }],
     ['more passes than months', { seasons: [{ ...S1, passes: 2 }] }],
-    ['a bad month', { seasons: [{ ...S1, start: '2026-13' }] }],
+    ['a bad month', { seasons: [{ ...S1, start: '2027-13' }] }],
     ['an unknown field', { seasons: [{ ...S1, name: 'S1' }] }],
   ])('rejects %s', (_label, payload) => {
     expect(seasonCalendarSchema.safeParse(payload).success).toBe(false);
@@ -112,13 +118,7 @@ describe('economy key (M03)', () => {
 describe('season_calendar names (ADM-41)', () => {
   it('a season may carry an EN name with optional AR; no name is fine', () => {
     const parsed = seasonCalendarSchema.safeParse({
-      seasons: [
-        { ...SEASON_CALENDAR_DEFAULTS.seasons[0] },
-        {
-          ...SEASON_CALENDAR_DEFAULTS.seasons[1],
-          name: { en: 'Ramadan season' },
-        },
-      ],
+      seasons: [S1, { ...RAMADAN, name: { en: 'Ramadan season' } }],
     });
     expect(parsed.success && parsed.data.seasons[1].name).toEqual({
       en: 'Ramadan season',

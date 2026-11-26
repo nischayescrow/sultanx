@@ -11,12 +11,12 @@ import {
 
 const STATEMENT = { en: 'Treasury rate up 5%', ar: 'رفع سعر الخزينة 5%' };
 const DISCLOSURE = { en: 'Exploit hotfix', ar: 'إصلاح عاجل' };
-/** Default calendar: S1 = Dec 2026; the Ramadan season starts 2027-01-01 00:00 Riyadh. */
-const SEASON_2_START = '2026-12-31T21:00:00.000Z';
+/** Default calendar (BF19): S1 = Jan 2027; the Ramadan season starts 2027-02-01 00:00 Riyadh. */
+const SEASON_2_START = '2027-01-31T21:00:00.000Z';
 
 async function setup() {
   const clock = new ClockService();
-  const now = { value: new Date('2026-12-10T12:00:00Z') };
+  const now = { value: new Date('2027-01-10T12:00:00Z') };
   jest.spyOn(clock, 'now').mockImplementation(() => now.value);
   const redis = fakeRedis();
   const config = new RemoteConfigService(
@@ -72,14 +72,14 @@ describe('ProsperityService', () => {
       index: 1,
     });
     await expect(
-      prosperity.indexFor('match', new Date('2026-12-31T20:59:59.999Z')),
+      prosperity.indexFor('match', new Date('2027-01-31T20:59:59.999Z')),
     ).resolves.toMatchObject({ index: 1 });
     await expect(
       prosperity.indexFor('match', new Date(SEASON_2_START)),
     ).resolves.toMatchObject({ index: 1.05, index_bp: 10_500 });
 
     // Once in effect it is history: the next step is measured from 1.05.
-    now.value = new Date('2027-01-05T00:00:00Z');
+    now.value = new Date('2027-02-05T00:00:00Z');
     await expect(
       prosperity.proposeIndex({ index: 1.11, statement: STATEMENT }),
     ).rejects.toBeInstanceOf(BadRequestException);
@@ -127,7 +127,7 @@ describe('ProsperityService', () => {
         changes: [
           {
             index: 1.05,
-            effective_from: '2026-12-11T00:00:00.000Z',
+            effective_from: '2027-01-11T00:00:00.000Z',
             emergency: false,
             statement: STATEMENT,
             disclosure: null,
@@ -175,14 +175,14 @@ describe('ProsperityService', () => {
 
   it('takes the next season start from the season calendar (B8)', async () => {
     const { prosperity } = await setup();
-    // S1 is one month: the next start is the Ramadan season (Jan 1).
+    // S1 is one month: the next start is the Ramadan season (Feb 1).
     await expect(
-      prosperity.nextSeasonStart(new Date('2026-12-31T20:59:59.999Z')),
+      prosperity.nextSeasonStart(new Date('2027-01-31T20:59:59.999Z')),
     ).resolves.toEqual(new Date(SEASON_2_START));
     // The Ramadan season is two months: the next start is Mar 1.
     await expect(
       prosperity.nextSeasonStart(new Date(SEASON_2_START)),
-    ).resolves.toEqual(new Date('2027-02-28T21:00:00.000Z'));
+    ).resolves.toEqual(new Date('2027-03-31T21:00:00.000Z'));
   });
 
   it('multiplies in integer basis points and floors (G-12)', async () => {

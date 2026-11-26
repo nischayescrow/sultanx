@@ -62,44 +62,50 @@ describe('ClockService (Asia/Riyadh)', () => {
   describe('season calendar (B8)', () => {
     const seasons = SEASON_CALENDAR_DEFAULTS.seasons;
 
-    it('S1 is December 2026 only; season 0 before it', () => {
-      expect(
-        clock.seasonIndex(seasons, new Date('2026-11-30T20:59:59.999Z')),
-      ).toBe(0);
-      expect(
-        clock.seasonAt(seasons, new Date('2026-11-30T20:59:59.999Z')),
-      ).toBeNull();
-      expect(
-        clock.seasonIndex(seasons, new Date('2026-11-30T21:00:00.000Z')),
-      ).toBe(1);
-      expect(
-        clock.seasonAt(seasons, new Date('2026-12-15T12:00:00.000Z')),
-      ).toEqual({ id: 1, start: '2026-12', months: 1, passes: 1 });
-    });
-
-    it('rolls S1 → Ramadan season at Jan 1 00:00 Riyadh (Dec 31 21:00 UTC)', () => {
+    it('S1 is January 2027 only (soft launch); season 0 before it', () => {
       expect(
         clock.seasonIndex(seasons, new Date('2026-12-31T20:59:59.999Z')),
-      ).toBe(1);
+      ).toBe(0);
+      expect(
+        clock.seasonAt(seasons, new Date('2026-12-31T20:59:59.999Z')),
+      ).toBeNull();
       expect(
         clock.seasonIndex(seasons, new Date('2026-12-31T21:00:00.000Z')),
+      ).toBe(1);
+      expect(
+        clock.seasonAt(seasons, new Date('2027-01-15T12:00:00.000Z')),
+      ).toEqual({ id: 1, start: '2027-01', months: 1, passes: 1 });
+    });
+
+    it('rolls S1 → Ramadan season at Feb 1 00:00 Riyadh (Jan 31 21:00 UTC)', () => {
+      expect(
+        clock.seasonIndex(seasons, new Date('2027-01-31T20:59:59.999Z')),
+      ).toBe(1);
+      expect(
+        clock.seasonIndex(seasons, new Date('2027-01-31T21:00:00.000Z')),
       ).toBe(2);
       expect(
-        clock.seasonAt(seasons, new Date('2026-12-31T21:00:00.000Z')),
-      ).toEqual({ id: 2, start: '2027-01', months: 2, passes: 2 });
-      // Still the Ramadan season on the last second of February.
+        clock.seasonAt(seasons, new Date('2027-01-31T21:00:00.000Z')),
+      ).toEqual({
+        id: 2,
+        start: '2027-02',
+        months: 2,
+        passes: 2,
+        name: { en: 'Ramadan season', ar: null },
+      });
+      // Still the Ramadan season on the last second of March.
       expect(
-        clock.seasonIndex(seasons, new Date('2027-02-28T20:59:59.999Z')),
+        clock.seasonIndex(seasons, new Date('2027-03-31T20:59:59.999Z')),
       ).toBe(2);
     });
 
     it('repeats the last season length after the list', () => {
       expect(
-        clock.seasonAt(seasons, new Date('2027-02-28T21:00:00.000Z')),
-      ).toEqual({ id: 3, start: '2027-03', months: 2, passes: 2 });
+        clock.seasonAt(seasons, new Date('2027-03-31T21:00:00.000Z')),
+      ).toEqual({ id: 3, start: '2027-04', months: 2, passes: 2 });
       expect(
-        clock.seasonIndex(seasons, new Date('2027-05-01T00:00:00.000Z')),
-      ).toBe(4);
+        clock.seasonAt(seasons, new Date('2027-05-31T21:00:00.000Z')),
+      ).toEqual({ id: 4, start: '2027-06', months: 2, passes: 2 });
       expect(
         clock.seasonIndex(seasons, new Date('2027-12-15T00:00:00.000Z')),
       ).toBe(7);
@@ -107,14 +113,14 @@ describe('ClockService (Asia/Riyadh)', () => {
 
     it('gives season bounds as [start, end) instants', () => {
       const s1 = clock.seasonBounds(1, seasons);
-      expect(s1.start.toISOString()).toBe('2026-11-30T21:00:00.000Z');
-      expect(s1.end.toISOString()).toBe('2026-12-31T21:00:00.000Z');
+      expect(s1.start.toISOString()).toBe('2026-12-31T21:00:00.000Z');
+      expect(s1.end.toISOString()).toBe('2027-01-31T21:00:00.000Z');
       const s2 = clock.seasonBounds(2, seasons);
-      expect(s2.start.toISOString()).toBe('2026-12-31T21:00:00.000Z');
-      expect(s2.end.toISOString()).toBe('2027-02-28T21:00:00.000Z');
+      expect(s2.start.toISOString()).toBe('2027-01-31T21:00:00.000Z');
+      expect(s2.end.toISOString()).toBe('2027-03-31T21:00:00.000Z');
       const s3 = clock.seasonBounds(3, seasons);
-      expect(s3.start.toISOString()).toBe('2027-02-28T21:00:00.000Z');
-      expect(s3.end.toISOString()).toBe('2027-04-30T21:00:00.000Z');
+      expect(s3.start.toISOString()).toBe('2027-03-31T21:00:00.000Z');
+      expect(s3.end.toISOString()).toBe('2027-05-31T21:00:00.000Z');
       expect(() => clock.seasonBounds(0, seasons)).toThrow();
     });
   });

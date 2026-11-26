@@ -2125,19 +2125,19 @@ const BP2_MISSIONS: MissionDef[] = [
   ),
 ];
 
-/** BP1 Desert Crown (Jan 2027) and BP2 Night Falcon (Feb 2027): the Ramadan season passes. */
+/** BP1 Desert Crown (Feb 2027) and BP2 Night Falcon (Mar 2027): the Ramadan season passes (BP Rules #2, BF19). */
 export const MISSION_BOARDS_DEFAULTS: MissionBoardsConfig = {
   passes: [
     {
       pass_id: 'BP1',
       name: 'BP1 Desert Crown',
-      month: '2027-01',
+      month: '2027-02',
       missions: BP1_MISSIONS,
     },
     {
       pass_id: 'BP2',
       name: 'BP2 Night Falcon',
-      month: '2027-02',
+      month: '2027-03',
       missions: BP2_MISSIONS,
     },
   ],

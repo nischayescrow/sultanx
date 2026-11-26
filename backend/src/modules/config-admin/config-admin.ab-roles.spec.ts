@@ -201,8 +201,9 @@ describe('ConfigAdminService · ab_roles (M26 §65 M1)', () => {
 });
 
 describe('ab freeze windows (M26 §65 M4)', () => {
-  const inGcc = new Date('2027-01-10T09:00:00.000Z');
-  const inRamadan = new Date('2027-02-20T09:00:00.000Z');
+  // BF19: GCC launch month 1–28 Feb; Ramadan 8 Feb – 10 Mar (pick days in one window only).
+  const inGcc = new Date('2027-02-03T09:00:00.000Z');
+  const inRamadan = new Date('2027-03-05T09:00:00.000Z');
 
   it('GCC launch month: no Medium/High starts; Low runs', async () => {
     const { service, live } = await setup(inGcc);

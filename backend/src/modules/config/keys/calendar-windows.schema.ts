@@ -75,10 +75,10 @@ export const calendarWindowsSchema = z
 export type CalendarWindows = z.infer<typeof calendarWindowsSchema>;
 
 /**
- * Seeded from the A/B Testing calendar (FREEZE rows), Riyadh days: GCC
- * launch month 2027-01-01…01-31 and Ramadan 2027-02-08…03-10. The launch
- * date moved, so Ashish confirms these (§50). `ramadan` (Notifications send
- * window + SG-14 geos) stays unset here; Notifications owns it.
+ * Seeded from the A/B Testing Calendar sheet (FREEZE rows) and Governance #7,
+ * Riyadh days, end day included: GCC launch month 2027-02-01…02-28 and
+ * Ramadan 2027-02-08…03-10 (GDD 2026-11-26, BF19). `ramadan` (Notifications
+ * send window + SG-14 geos) stays unset here; Notifications owns it.
  */
 export const CALENDAR_WINDOWS_DEFAULTS: CalendarWindows = {
   ramadan: null,
@@ -86,8 +86,8 @@ export const CALENDAR_WINDOWS_DEFAULTS: CalendarWindows = {
     {
       id: 'gcc_launch_2027',
       label: 'GCC launch month: no Medium/High starts',
-      from: '2026-12-31T21:00:00.000Z',
-      to: '2027-01-31T21:00:00.000Z',
+      from: '2027-01-31T21:00:00.000Z',
+      to: '2027-02-28T21:00:00.000Z',
       applies_to: 'med_high',
     },
     {

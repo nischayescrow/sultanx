@@ -154,19 +154,28 @@ describe('GET /config/client', () => {
     expect(data.seasons.list).toEqual([
       {
         id: 1,
-        start: '2026-12',
+        start: '2027-01',
         months: 1,
         passes: 1,
-        starts_at: '2026-11-30T21:00:00.000Z',
-        ends_at: '2026-12-31T21:00:00.000Z',
+        starts_at: '2026-12-31T21:00:00.000Z',
+        ends_at: '2027-01-31T21:00:00.000Z',
       },
       {
         id: 2,
-        start: '2027-01',
+        start: '2027-02',
         months: 2,
         passes: 2,
-        starts_at: '2026-12-31T21:00:00.000Z',
-        ends_at: '2027-02-28T21:00:00.000Z',
+        name: { en: 'Ramadan season', ar: null },
+        starts_at: '2027-01-31T21:00:00.000Z',
+        ends_at: '2027-03-31T21:00:00.000Z',
+      },
+      {
+        id: 3,
+        start: '2027-04',
+        months: 2,
+        passes: 2,
+        starts_at: '2027-03-31T21:00:00.000Z',
+        ends_at: '2027-05-31T21:00:00.000Z',
       },
     ]);
     expect(Number.isInteger(data.seasons.current_season_id)).toBe(true);
