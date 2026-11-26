@@ -60,7 +60,7 @@ export class RemoteConfigService implements OnModuleInit {
   >();
   private readonly versions = new Map<string, unknown>();
   private readonly snapshots = new Map<string, PinnedVersion[]>();
-  private readonly guards = new Map<ConfigKey, ConfigTransitionGuard>();
+  private readonly guards = new Map<ConfigKey, ConfigTransitionGuard[]>();
   private readonly listeners = new Set<ChangeListener>();
 
   constructor(
@@ -326,12 +326,18 @@ export class RemoteConfigService implements OnModuleInit {
     }
   }
 
-  /** Extra activation rule for a key (e.g. Prosperity step limit). */
+  /**
+   * Extra activation rule for a key (e.g. Prosperity step limit). A key may
+   * have several (M26: the A/B soft-launch rule and the freeze windows); they
+   * run in the order registered.
+   */
   registerGuard<K extends ConfigKey>(
     key: K,
     guard: ConfigTransitionGuard<K>,
   ): void {
-    this.guards.set(key, guard);
+    const list = this.guards.get(key) ?? [];
+    list.push(guard);
+    this.guards.set(key, list);
   }
 
   /** Called on every replica after a key changes; returns an unsubscribe fn. */
@@ -345,8 +351,10 @@ export class RemoteConfigService implements OnModuleInit {
     next: ConfigPayload<K>,
     current: ConfigPayload<K>,
   ): Promise<void> {
-    const guard = this.guards.get(key);
-    if (guard) await guard(next, current, this.clock.now());
+    const at = this.clock.now();
+    for (const guard of this.guards.get(key) ?? []) {
+      await guard(next, current, at);
+    }
   }
 
   private toVersion<K extends ConfigKey>(

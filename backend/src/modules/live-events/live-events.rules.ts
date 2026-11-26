@@ -7,7 +7,7 @@ import {
 } from '../config/keys/live-events.schema';
 import type { SeasonDef } from '../config/keys/season-calendar.schema';
 import { riyadhDayKey } from '../clock/clock.util';
-import { riyadhSeasonIndex } from '../clock/clock.util';
+import { riyadhSeasonBounds, riyadhSeasonIndex } from '../clock/clock.util';
 
 export type EventPhase = 'upcoming' | 'live' | 'ended';
 
@@ -30,6 +30,49 @@ export function withinOneSeason(
   const first = riyadhSeasonIndex(new Date(e.starts_at), seasons);
   const last = riyadhSeasonIndex(new Date(Date.parse(e.ends_at) - 1), seasons);
   return first > 0 && first === last;
+}
+
+/** Why an event write is refused: the window crosses the season reset at `boundary`. */
+export type SeasonBoundaryIssue = {
+  event_id: string;
+  boundary: string;
+  message: string;
+};
+
+/**
+ * Live Events #1, server side (M26, Maulik §65 M7): a new event, or one whose
+ * window changed, may not cross a season boundary. Untouched events are not
+ * re-checked. `boundary` is the reset instant inside the window (the first
+ * season's start when the window begins before season 1).
+ */
+export function seasonBoundaryIssue(
+  next: LiveEventsConfig,
+  current: LiveEventsConfig,
+  seasons: readonly SeasonDef[],
+): SeasonBoundaryIssue | null {
+  const before = new Map(current.events.map((e) => [e.id, e]));
+  for (const e of next.events) {
+    const old = before.get(e.id);
+    if (old && old.starts_at === e.starts_at && old.ends_at === e.ends_at) {
+      continue;
+    }
+    const first = riyadhSeasonIndex(new Date(e.starts_at), seasons);
+    const last = riyadhSeasonIndex(
+      new Date(Date.parse(e.ends_at) - 1),
+      seasons,
+    );
+    if (first === last) continue;
+    const boundary =
+      first === 0
+        ? riyadhSeasonBounds(1, seasons).start
+        : riyadhSeasonBounds(first, seasons).end;
+    return {
+      event_id: e.id,
+      boundary: boundary.toISOString(),
+      message: `${e.id} crosses the season boundary at ${boundary.toISOString()} (Live Events #1: an event never spans a season reset)`,
+    };
+  }
+  return null;
 }
 
 /**

@@ -7,6 +7,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  OnModuleInit,
 } from '@nestjs/common';
 import { RemoteConfigService } from '../config/config.service';
 import { ClockService } from '../clock/clock.service';
@@ -49,6 +50,7 @@ import {
   eventPhase,
   eventSetPrice,
   scheduledEvents,
+  seasonBoundaryIssue,
 } from './live-events.rules';
 import {
   LiveEventStateRepository,
@@ -112,8 +114,10 @@ const unitsOf = (m: EventMissionDef) =>
  * M24 Live Events runtime (Live Events; Lobby Config; Discount Engine
  * Bundles). Events are live-ops config (`live_events`), never code.
  */
+export const LIVE_EVENT_SEASON_BOUNDARY = 'LIVE_EVENT_SEASON_BOUNDARY';
+
 @Injectable()
-export class LiveEventsService {
+export class LiveEventsService implements OnModuleInit {
   private readonly logger = new Logger(LiveEventsService.name);
   private readonly warned = new Set<string>();
 
@@ -134,6 +138,23 @@ export class LiveEventsService {
     @Inject(LIVE_EVENT_PURCHASE)
     private readonly purchase: LiveEventPurchasePort,
   ) {}
+
+  /**
+   * Live Events #1 is server-enforced (M26, Maulik §65 M7): a `live_events`
+   * draft, validate or activation whose new or moved window crosses a season
+   * reset gets 409 with the boundary date. The ADM-10a panel check is a hint.
+   */
+  onModuleInit(): void {
+    this.config.registerGuard('live_events', async (next, current) => {
+      const issue = seasonBoundaryIssue(next, current, await this.seasons());
+      if (issue) {
+        throw new ConflictException({
+          code: LIVE_EVENT_SEASON_BOUNDARY,
+          ...issue,
+        });
+      }
+    });
+  }
 
   /**
    * Server time for events. Outside production `LIVE_EVENTS_DEV_NOW` (ISO

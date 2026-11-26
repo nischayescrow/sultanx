@@ -124,6 +124,7 @@ describe('SupportService', () => {
   const notif = { writeInbox: jest.fn(), push: jest.fn() };
   const reports = { caseSummary: jest.fn() };
   const clock = { now: () => NOW };
+  const vip = { isActive: jest.fn() };
   let svc: SupportService;
 
   const suspension = {
@@ -148,7 +149,9 @@ describe('SupportService', () => {
       notif as never,
       reports as never,
       clock as never,
+      vip as never,
     );
+    vip.isActive.mockResolvedValue(false);
     repo.nextNumber.mockResolvedValue(10001);
     users.getProfilesByMongoUserId.mockResolvedValue(
       new Map([[CAPTAIN, { id: '4829105736', first_name: 'ZainDrift' }]]),
@@ -208,6 +211,31 @@ describe('SupportService', () => {
         sla: TicketSla.STANDARD,
         slaHours: 48,
       });
+    });
+
+    it('§63: a VIP Captain gets the 24 h VIP priority target', async () => {
+      vip.isActive.mockResolvedValue(true);
+      await svc.create(CAPTAIN, {
+        category: TicketCategory.TECHNICAL,
+        description: 'Lag in Elimination',
+        device: DEVICE,
+      });
+      expect(vip.isActive).toHaveBeenCalledWith(CAPTAIN);
+      expect(created[0]).toMatchObject({
+        sla: TicketSla.VIP,
+        slaHours: 24,
+        dueAt: new Date(NOW.getTime() + 24 * HOUR),
+      });
+    });
+
+    it('§63: a VIP purchases ticket stays a payment ticket (both 24 h)', async () => {
+      vip.isActive.mockResolvedValue(true);
+      await svc.create(CAPTAIN, {
+        category: TicketCategory.PURCHASES,
+        description: 'Royal Gold pack not added',
+        device: DEVICE,
+      });
+      expect(created[0]).toMatchObject({ sla: TicketSla.PAYMENT, slaHours: 24 });
     });
 
     it('stores the screenshot and the client log apart from the ticket', async () => {

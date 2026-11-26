@@ -352,9 +352,9 @@ describe('ab registry key validation (LC-R2, A/B R4)', () => {
     );
     expect(
       check([
-        exp({ exp_id: 'EX-006', layer: 'LY-02', traffic_bp: 2_000 }),
+        exp({ exp_id: 'EX-008', layer: 'LY-02', traffic_bp: 2_000 }),
         exp({
-          exp_id: 'EX-007',
+          exp_id: 'EX-021',
           layer: 'LY-02',
           traffic_bp: 2_000,
           variants: [
@@ -368,16 +368,16 @@ describe('ab registry key validation (LC-R2, A/B R4)', () => {
           ],
         }),
       ]),
-    ).toMatch(/one test at a time \(EX-006 is live\)/);
+    ).toMatch(/one test at a time \(EX-008 is live\)/);
     expect(
       check([exp({ exp_id: 'EX-012' }), exp({ exp_id: 'EX-015' })]),
     ).toMatch(/already tested by EX-012/);
     // A queued (approved) test in the same layer is fine.
     expect(
       check([
-        exp({ exp_id: 'EX-006', layer: 'LY-02', traffic_bp: 2_000 }),
+        exp({ exp_id: 'EX-008', layer: 'LY-02', traffic_bp: 2_000 }),
         exp({
-          exp_id: 'EX-007',
+          exp_id: 'EX-021',
           layer: 'LY-02',
           traffic_bp: 2_000,
           state: 'approved',

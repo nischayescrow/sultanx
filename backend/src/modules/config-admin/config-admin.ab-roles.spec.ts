@@ -1,0 +1,273 @@
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
+import { ClockService } from '@/modules/clock/clock.service';
+import { AbService } from '@/modules/config/ab.service';
+import { RemoteConfigService } from '@/modules/config/config.service';
+import type { AbConfig, AbExperiment } from '@/modules/config/keys/ab.schema';
+import {
+  fakeRedis,
+  InMemoryConfigEntries,
+  InMemoryConfigSnapshots,
+} from '@/modules/config/testing/in-memory-config.repos';
+import { ConfigEntryStatus } from '@/modules/config/types/config.types';
+import { UserRole } from '@/modules/user/schemas/user.schema';
+import {
+  AB_ROLE_DENIED,
+  CONFIG_NOT_APPROVER,
+  ConfigAdminService,
+  type StaffActor,
+} from './config-admin.service';
+
+/** M26 (Maulik §65 M1 + M4): `ab` roles per action and freeze windows. */
+const as = (role: UserRole, reason = 'test'): StaffActor => ({
+  actorId: '64b000000000000000000001',
+  reason,
+  role,
+});
+
+const exp = (over: Partial<AbExperiment> = {}): AbExperiment => ({
+  exp_id: 'EX-001',
+  name: 'Lobby banner copy',
+  layer: 'LY-01',
+  unit: 'user',
+  state: 'draft',
+  risk_tier: 'medium',
+  traffic_bp: 1_000,
+  geos: null,
+  variants: [
+    { id: 'A', control: true, weight_bp: 5_000, params: {} },
+    { id: 'B', control: false, weight_bp: 5_000, params: {} },
+  ],
+  ...over,
+});
+const ab = (...experiments: AbExperiment[]): AbConfig => ({ experiments });
+
+async function setup(now = new Date('2026-11-25T09:00:00.000Z')) {
+  const clock = new ClockService();
+  jest.spyOn(clock, 'now').mockImplementation(() => now);
+  const redis = fakeRedis();
+  const config = new RemoteConfigService(
+    new InMemoryConfigEntries() as never,
+    new InMemoryConfigSnapshots() as never,
+    redis.service as never,
+    redis.client as never,
+    { record: jest.fn().mockResolvedValue(undefined) } as never,
+    clock,
+  );
+  await config.onModuleInit();
+  new AbService(config, { get: () => undefined } as never).onModuleInit();
+  const service = new ConfigAdminService(
+    config,
+    { pushActivated: jest.fn() } as never,
+    { pushActivated: jest.fn() } as never,
+  );
+  /** Puts `payload` live as ADMIN (skips approval with an ADMIN sign-off). */
+  const live = async (payload: AbConfig) => {
+    const d = await service.createDraft('ab', payload, as(UserRole.ADMIN));
+    await service.approve('ab', d.version, as(UserRole.ADMIN));
+    return service.activate('ab', d.version, as(UserRole.ADMIN));
+  };
+  return { service, config, live };
+}
+
+const err = async (p: Promise<unknown>) => {
+  try {
+    await p;
+  } catch (e) {
+    return e as Error & {
+      getStatus(): number;
+      getResponse(): { code?: string; message?: string };
+    };
+  }
+  throw new Error('expected a rejection');
+};
+
+describe('ConfigAdminService · ab_roles (M26 §65 M1)', () => {
+  it('defaults: ADMIN and LEAD create, edit, approve and ramp; others are refused', async () => {
+    const { service, config } = await setup();
+    await expect(config.get('ab_roles')).resolves.toEqual({
+      create: ['ADMIN', 'LEAD'],
+      edit: ['ADMIN', 'LEAD'],
+      approve: ['ADMIN', 'LEAD'],
+      ramp: ['ADMIN', 'LEAD'],
+    });
+    const lead = await service.createDraft('ab', ab(exp()), as(UserRole.LEAD));
+    expect(lead.status).toBe(ConfigEntryStatus.DRAFT);
+    for (const role of [UserRole.LIVE_OPS, UserRole.DESIGN]) {
+      const e = await err(service.createDraft('ab', ab(exp()), as(role)));
+      expect(e).toBeInstanceOf(ForbiddenException);
+      expect(e.getResponse().code).toBe(AB_ROLE_DENIED);
+      expect(e.getResponse().message).toMatch(/cannot create experiments/);
+    }
+  });
+
+  it('LEAD still cannot edit keys it is no editor of', async () => {
+    const { service } = await setup();
+    expect(
+      await err(service.createDraft('flags', {}, as(UserRole.LEAD))),
+    ).toBeInstanceOf(ForbiddenException);
+  });
+
+  it('the role list is config: LIVE_OPS may draft once ab_roles says so, but not ramp', async () => {
+    const { service, live } = await setup();
+    const roles = await service.createDraft(
+      'ab_roles',
+      {
+        create: ['ADMIN', 'LEAD', 'LIVE_OPS'],
+        edit: ['ADMIN', 'LEAD', 'LIVE_OPS'],
+        approve: ['ADMIN', 'LEAD'],
+        ramp: ['ADMIN', 'LEAD'],
+      },
+      as(UserRole.ADMIN, 'Ashish §50 mapping'),
+    );
+    await service.activate('ab_roles', roles.version, as(UserRole.ADMIN));
+    await service.createDraft('ab', ab(exp()), as(UserRole.LIVE_OPS));
+
+    await live(ab(exp({ state: 'approved', risk_tier: 'low' })));
+    const e = await err(
+      service.createDraft(
+        'ab',
+        ab(exp({ state: 'running', risk_tier: 'low' })),
+        as(UserRole.LIVE_OPS),
+      ),
+    );
+    expect(e.getResponse().code).toBe(AB_ROLE_DENIED);
+    expect(e.getResponse().message).toMatch(/cannot ramp/);
+  });
+
+  it('ab_roles keeps ADMIN on every action and needs a reason', async () => {
+    const { service } = await setup();
+    const noAdmin = await err(
+      service.createDraft(
+        'ab_roles',
+        { create: ['LEAD'], edit: ['LEAD'], approve: ['LEAD'], ramp: ['LEAD'] },
+        as(UserRole.ADMIN),
+      ),
+    );
+    expect(noAdmin).toBeInstanceOf(BadRequestException);
+    expect(
+      await err(
+        service.createDraft(
+          'ab_roles',
+          {
+            create: ['ADMIN'],
+            edit: ['ADMIN'],
+            approve: ['ADMIN'],
+            ramp: ['ADMIN'],
+          },
+          as(UserRole.ADMIN, ' '),
+        ),
+      ),
+    ).toBeInstanceOf(BadRequestException);
+    expect(
+      await err(
+        service.createDraft(
+          'ab_roles',
+          {
+            create: ['ADMIN'],
+            edit: ['ADMIN'],
+            approve: ['ADMIN'],
+            ramp: ['ADMIN'],
+          },
+          as(UserRole.LEAD),
+        ),
+      ),
+    ).toBeInstanceOf(ForbiddenException);
+  });
+
+  it('approve: ab uses ab_roles.approve; other keys stay LEAD / ADMIN', async () => {
+    const { service } = await setup();
+    const d = await service.createDraft(
+      'ab',
+      ab(exp({ risk_tier: 'high' })),
+      as(UserRole.ADMIN),
+    );
+    const e = await err(service.approve('ab', d.version, as(UserRole.DESIGN)));
+    expect(e.getResponse().code).toBe(AB_ROLE_DENIED);
+    await expect(
+      service.approve('ab', d.version, as(UserRole.LEAD)),
+    ).resolves.toMatchObject({ approved_at: expect.any(String) });
+
+    const f = await service.createDraft(
+      'flags',
+      { x: true },
+      as(UserRole.LIVE_OPS),
+    );
+    const g = await err(
+      service.approve('flags', f.version, as(UserRole.LIVE_OPS)),
+    );
+    expect(g).toBeInstanceOf(ForbiddenException);
+    expect(g.getResponse().code).toBe(CONFIG_NOT_APPROVER);
+  });
+});
+
+describe('ab freeze windows (M26 §65 M4)', () => {
+  const inGcc = new Date('2027-01-10T09:00:00.000Z');
+  const inRamadan = new Date('2027-02-20T09:00:00.000Z');
+
+  it('GCC launch month: no Medium/High starts; Low runs', async () => {
+    const { service, live } = await setup(inGcc);
+    await live(
+      ab(
+        exp({ state: 'approved' }),
+        exp({
+          exp_id: 'EX-002',
+          layer: 'LY-04',
+          state: 'approved',
+          risk_tier: 'low',
+        }),
+      ),
+    );
+    const e = await err(
+      service.createDraft(
+        'ab',
+        ab(
+          exp({ state: 'running' }),
+          exp({
+            exp_id: 'EX-002',
+            layer: 'LY-04',
+            state: 'approved',
+            risk_tier: 'low',
+          }),
+        ),
+        as(UserRole.LEAD),
+      ),
+    );
+    expect(e).toBeInstanceOf(BadRequestException);
+    expect(e.getResponse()).toMatchObject({ code: 'AB_FREEZE_WINDOW' });
+    expect(e.getResponse().message).toMatch(
+      /EX-001 cannot start .* GCC launch month/,
+    );
+    await expect(
+      service.createDraft(
+        'ab',
+        ab(
+          exp({ state: 'approved' }),
+          exp({
+            exp_id: 'EX-002',
+            layer: 'LY-04',
+            state: 'running',
+            risk_tier: 'low',
+          }),
+        ),
+        as(UserRole.LEAD),
+      ),
+    ).resolves.toMatchObject({ status: ConfigEntryStatus.DRAFT });
+  });
+
+  it('Ramadan: no economy test starts; validate reports it', async () => {
+    const { service, live } = await setup(inRamadan);
+    const econ = exp({ exp_id: 'EX-008', layer: 'LY-02', risk_tier: 'low' });
+    await live(ab({ ...econ, state: 'approved' }));
+    const v = await service.validate('ab', ab({ ...econ, state: 'running' }));
+    expect(v).toMatchObject({ valid: false });
+    expect(JSON.stringify(v)).toMatch(/economy\/pricing/);
+  });
+
+  it('outside the windows the same start is allowed', async () => {
+    const { service, live } = await setup();
+    await live(ab(exp({ state: 'approved' })));
+    await expect(
+      service.validate('ab', ab(exp({ state: 'running' }))),
+    ).resolves.toMatchObject({ valid: true });
+  });
+});

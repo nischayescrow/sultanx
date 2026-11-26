@@ -67,6 +67,8 @@ import { MissionProgressModule } from './modules/mission-progress/mission-progre
 import { MissionProgressTransactionModule } from './modules/mission-progress-transactions/mission-progress-transaction.module';
 import { BattlePassModule } from './modules/battle-pass/battle-pass.module';
 import { LiveEventsModule } from './modules/live-events/live-events.module';
+import { AdminOverviewModule } from './modules/admin-overview/admin-overview.module';
+import { AbAdminModule } from './modules/ab-admin/ab-admin.module';
 import { IapModule } from './modules/iap/iap.module';
 import { AchievementProgressTrxnModule } from './modules/achievement-progress-trxn/achievement-progress-trxn.module';
 import { CrewModule } from './modules/crew/crew.module';
@@ -215,6 +217,8 @@ import { SupportModule } from './modules/support/support.module';
     MissionProgressTransactionModule,
     BattlePassModule,
     LiveEventsModule,
+    AdminOverviewModule,
+    AbAdminModule,
     IapModule,
     AchievementProgressTrxnModule,
     CrewModule,

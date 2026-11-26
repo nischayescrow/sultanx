@@ -61,15 +61,41 @@ type RouteInfo = {
   roles: number[];
 };
 
-/** The only routes LEAD may pass (T35 reads + approve, the ADM-44 week list). */
+/** The only routes LEAD may pass (T35 reads + approve, ADM-44 weeks, ADM-33 exposures, ADM-12 deals, ADM-13 retro, ADM-50). */
 const LEAD_ROUTES = [
   'GET /config/admin',
   'GET /config/admin/:key',
   'GET /config/admin/:key/history',
   'GET /config/admin/:key/versions/:version',
   'POST /config/admin/:key/versions/:version/approve',
+  // M26 §65 M1: LEAD writes `ab` per ab_roles (other keys: CONFIG_NOT_EDITOR).
+  'POST /config/admin/:key/validate',
+  'POST /config/admin/:key/drafts',
+  'POST /config/admin/:key/versions/:version/activate',
+  'POST /config/admin/:key/rollback',
   'GET /reward/admin/weeks',
   'GET /reward-grant/admin/achievement-stats',
+  // M26 ADM-33 / 35: exposures + SRM (read only).
+  'GET /analytics/admin/ab-exposures',
+  // M26 ADM-12: deals overview + checks (Bilkesh signs off deals, #32).
+  'GET /store/admin/deals',
+  'GET /store/admin/deal-check',
+  // M26 ADM-13: Friday retro read.
+  'GET /store/admin/retro',
+  // M26 ADM-50: leaderboard settings, view-only.
+  'GET /leaderboard/admin/settings',
+  // M26 §65 M2: A/B governance (writes per ab_roles; never writes `ab`).
+  'GET /ab/admin/experiments',
+  'GET /ab/admin/experiments/:expId',
+  'GET /ab/admin/experiments/:expId/collisions',
+  'PUT /ab/admin/experiments/:expId/spec',
+  'PUT /ab/admin/experiments/:expId/plan',
+  'POST /ab/admin/experiments/:expId/approvals',
+  'PUT /ab/admin/experiments/:expId/autostop',
+  'POST /ab/admin/experiments/:expId/decision',
+  'GET /ab/admin/decisions',
+  'GET /ab/admin/autostop-rules',
+  'PUT /ab/admin/autostop-rules/:ruleId',
 ];
 
 /**
@@ -91,7 +117,16 @@ const SUPPORT_ROUTES = [
   'GET /support/admin/players/:playerId/suspensions',
   // M18b: Captains flagged for review (2+ RG pack refunds in 90 days).
   'GET /iap/admin/review-flags',
+  // M21: Rename Card review + grant (STO-27), name removal, ban.
+  'GET /support/admin/tickets/:ticketNo/rename-cards',
+  'POST /support/admin/tickets/:ticketNo/rename-card',
+  'POST /support/admin/report-cases/:caseId/remove-username',
+  'POST /support/admin/report-cases/:caseId/remove-crew-name',
+  'POST /support/admin/players/:playerId/ban',
 ];
+
+/** M26 ADM-02 Overview: every staff role lands here (counts only). */
+const ALL_STAFF_ROUTES = ['GET /admin/overview'];
 
 /** MARKETING 4, VIEWER 5, LEAD 6 (the notif read roles). */
 const NOTIF_READ = [4, 5, 6];
@@ -135,11 +170,13 @@ const NOTIF_ROUTE_ROLES: Record<string, number[]> = {
 /** The shared roles 4–7 a route lets in (ADMIN and roles 2–3 not counted). */
 const sharedRolesFor = (key: string): number[] =>
   NOTIF_ROUTE_ROLES[key] ??
-  (LEAD_ROUTES.includes(key)
-    ? [6]
-    : SUPPORT_ROUTES.includes(key)
-      ? [7]
-      : []);
+  (ALL_STAFF_ROUTES.includes(key)
+    ? [4, 5, 6, 7]
+    : LEAD_ROUTES.includes(key)
+      ? [6]
+      : SUPPORT_ROUTES.includes(key)
+        ? [7]
+        : []);
 
 /** A concrete URL for a route pattern; unknown ids so nothing is found. */
 const concrete = (path: string) =>
@@ -294,6 +331,7 @@ describe('Admin-only seed/reset/test routes (e2e)', () => {
           ...LEAD_ROUTES,
           ...SUPPORT_ROUTES,
           ...Object.keys(NOTIF_ROUTE_ROLES),
+          ...ALL_STAFF_ROUTES,
         ].filter(
           (k) => !keys.has(k),
         ),
@@ -303,7 +341,7 @@ describe('Admin-only seed/reset/test routes (e2e)', () => {
           .filter((r) => r.roles.includes(7))
           .map(keyOf)
           .sort(),
-      ).toEqual([...SUPPORT_ROUTES].sort());
+      ).toEqual([...SUPPORT_ROUTES, ...ALL_STAFF_ROUTES].sort());
     });
 
     it.each([4, 5, 6, 7])(

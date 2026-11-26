@@ -11,6 +11,13 @@ import {
 
 export type AnalyticsUserRow = MongoEntity<AnalyticsUser>;
 
+export interface ExposureCountRow {
+  expId: string;
+  variant: string;
+  day?: string;
+  n: number;
+}
+
 export interface AnalyticsReport {
   appInstanceId: string;
   platform: DevicePlatform;
@@ -125,6 +132,70 @@ export class AnalyticsUserRepository {
       });
       return res.modifiedCount > 0;
     }
+  }
+
+  /**
+   * ADM-33 / 35: EV-039 rows per experiment and variant, all-time and per UTC
+   * day from `since`. One row per Captain per experiment, so a count is a
+   * count of distinct Captains (Q-A02).
+   */
+  async exposureCounts(
+    expIds: string[],
+    since: Date,
+  ): Promise<{ totals: ExposureCountRow[]; daily: ExposureCountRow[] }> {
+    if (expIds.length === 0) return { totals: [], daily: [] };
+    const [res] = await this.model.aggregate<{
+      totals: { _id: { e: string; v: string }; n: number }[];
+      daily: { _id: { e: string; v: string; d: string }; n: number }[];
+    }>([
+      { $match: { 'exposures.expId': { $in: expIds } } },
+      { $unwind: '$exposures' },
+      { $match: { 'exposures.expId': { $in: expIds } } },
+      {
+        $facet: {
+          totals: [
+            {
+              $group: {
+                _id: { e: '$exposures.expId', v: '$exposures.variant' },
+                n: { $sum: 1 },
+              },
+            },
+          ],
+          daily: [
+            { $match: { 'exposures.at': { $gte: since } } },
+            {
+              $group: {
+                _id: {
+                  e: '$exposures.expId',
+                  v: '$exposures.variant',
+                  d: {
+                    $dateToString: {
+                      format: '%Y-%m-%d',
+                      date: '$exposures.at',
+                      timezone: 'UTC',
+                    },
+                  },
+                },
+                n: { $sum: 1 },
+              },
+            },
+          ],
+        },
+      },
+    ]);
+    return {
+      totals: (res?.totals ?? []).map((r) => ({
+        expId: r._id.e,
+        variant: r._id.v,
+        n: r.n,
+      })),
+      daily: (res?.daily ?? []).map((r) => ({
+        expId: r._id.e,
+        variant: r._id.v,
+        day: r._id.d,
+        n: r.n,
+      })),
+    };
   }
 
   deleteByUserId(userId: string): Promise<{ deletedCount: number }> {

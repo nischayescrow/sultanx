@@ -24,6 +24,8 @@ import {
  * - `daily_deal`: depth (20–30 %) and per-day overrides (DSC-001).
  * - `sales`: Seasonal Sales (DSC-005; 3–5 days, 25–50 %).
  * - `redrops`: the monthly Re-Drops (Store Design #13; Surfacing #23–26).
+ * - `redrop_vetoes`: Friday-retro vetoes for calendar fit, per GST month; a
+ *   vetoed item tops next month's Re-Drop list (Surfacing #25).
  * - `souk_catalog_enabled`: the Accessories / Identity tabs switch, one
  *   config for both (Store Design #24, A/B-testable).
  * - `bundles_enabled`: the bundle switch (Car Set DSC-002, Event Set DSC-004).
@@ -222,6 +224,17 @@ export const storeSchema = z
     }),
     sales: z.array(saleSchema).max(12),
     redrops: z.array(redropSchema).max(24),
+    /** Surfacing #25; a saved payload without it reads none. */
+    redrop_vetoes: z
+      .array(
+        z.strictObject({
+          /** GST month `YYYY-MM` the veto was made in. */
+          month: z.string().regex(/^\d{4}-\d{2}$/),
+          item: z.union([itemCode, carCode]),
+        }),
+      )
+      .max(120)
+      .default([]),
     souk_catalog_enabled: z.boolean(),
     /** Paused for launch (Discount Engine #5); a saved payload without it reads off. */
     bundles_enabled: z.boolean().default(false),
@@ -357,6 +370,7 @@ export const STORE_DEFAULTS: StoreConfig = {
   daily_deal: { enabled: true, depth_pct: 25, overrides: [] },
   sales: [],
   redrops: [],
+  redrop_vetoes: [],
   souk_catalog_enabled: true,
   bundles_enabled: false,
   rentals: RENTALS_DEFAULTS,

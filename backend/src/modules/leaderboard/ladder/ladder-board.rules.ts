@@ -173,3 +173,24 @@ export function matchesSearch(
   if (playerId && playerId === query.trim()) return true;
   return !!name && name.toLowerCase().includes(q);
 }
+
+/**
+ * ADM-50: RXP needed to reach each rank, from the live rank ladder (Salik
+ * first). Same sum as the client rank view: max(1, sub-tiers) x XP per
+ * sub-tier of every rank below. Salik (0) is left out.
+ */
+export function rankThresholds(
+  ladder: readonly {
+    rank: number;
+    subTierCount: number;
+    xpPerSubTier: number;
+  }[],
+): { rank: number; rxp: number }[] {
+  const out: { rank: number; rxp: number }[] = [];
+  let sum = 0;
+  for (const tier of [...ladder].sort((a, b) => b.rank - a.rank)) {
+    if (sum > 0) out.push({ rank: tier.rank, rxp: sum });
+    sum += Math.max(1, tier.subTierCount) * tier.xpPerSubTier;
+  }
+  return out;
+}

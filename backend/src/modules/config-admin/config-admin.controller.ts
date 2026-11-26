@@ -26,8 +26,10 @@ import {
 /**
  * Generic config admin API (T35), `config/admin/:key`. Every write (incl.
  * validate and approve) writes an audit row; reads do not (AdminRead).
- * Reads: ADMIN, LIVE_OPS, DESIGN and LEAD. Writes:
- * the key's registry editors (checked per key). Approve: LEAD and ADMIN.
+ * Reads: ADMIN, LIVE_OPS, DESIGN and LEAD. Writes: the key's registry
+ * editors (checked per key); `ab` per action from `ab_roles` (M26 §65 M1),
+ * which is why LEAD reaches the write routes. Approve: LEAD and ADMIN, or
+ * `ab_roles.approve` for `ab` (checked in the service).
  * MARKETING, VIEWER and SUPPORT get 403 everywhere (M26a: no game rights).
  * Maintenance and version-policy edits keep their own routes
  * (`AppStatusAdminController`); static paths there win over `:key`.
@@ -65,7 +67,7 @@ export class ConfigAdminController {
     };
   }
 
-  @AdminOnly(UserRole.LIVE_OPS, UserRole.DESIGN)
+  @AdminOnly(UserRole.LIVE_OPS, UserRole.DESIGN, UserRole.LEAD)
   @Post(':key/validate')
   @HttpCode(HttpStatus.OK)
   async validate(
@@ -76,7 +78,7 @@ export class ConfigAdminController {
     return { data: await this.service.validate(key, parsed.payload) };
   }
 
-  @AdminOnly(UserRole.LIVE_OPS, UserRole.DESIGN)
+  @AdminOnly(UserRole.LIVE_OPS, UserRole.DESIGN, UserRole.LEAD)
   @Post(':key/drafts')
   async draft(
     @Req() req: FastifyRequest,
@@ -93,7 +95,7 @@ export class ConfigAdminController {
     };
   }
 
-  @AdminOnly(UserRole.LEAD)
+  @AdminOnly(UserRole.LEAD, UserRole.LIVE_OPS, UserRole.DESIGN)
   @Post(':key/versions/:version/approve')
   @HttpCode(HttpStatus.OK)
   async approve(
@@ -112,7 +114,7 @@ export class ConfigAdminController {
     };
   }
 
-  @AdminOnly(UserRole.LIVE_OPS, UserRole.DESIGN)
+  @AdminOnly(UserRole.LIVE_OPS, UserRole.DESIGN, UserRole.LEAD)
   @Post(':key/versions/:version/activate')
   @HttpCode(HttpStatus.OK)
   async activate(
@@ -131,7 +133,7 @@ export class ConfigAdminController {
     };
   }
 
-  @AdminOnly(UserRole.LIVE_OPS, UserRole.DESIGN)
+  @AdminOnly(UserRole.LIVE_OPS, UserRole.DESIGN, UserRole.LEAD)
   @Post(':key/rollback')
   @HttpCode(HttpStatus.OK)
   async rollback(

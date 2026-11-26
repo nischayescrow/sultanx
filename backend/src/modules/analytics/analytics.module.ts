@@ -1,14 +1,16 @@
-import { Module, OnModuleInit } from '@nestjs/common';
+import { forwardRef, Module, OnModuleInit } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { ClockModule } from '@/modules/clock/clock.module';
 import { RemoteConfigModule } from '@/modules/config/config.module';
 import { AccountPurgeModule } from '@/modules/account-purge/account-purge.module';
 import { AccountPurgeRegistry } from '@/modules/account-purge/account-purge.registry';
 import { User, UserSchema } from '@/modules/user/schemas/user.schema';
+import { UserModule } from '@/modules/user/user.module';
 import { ServerAnalyticsService } from './server-analytics.service';
 import { AnalyticsIdentityService } from './analytics-identity.service';
 import { AnalyticsExposureService } from './analytics-exposure.service';
 import { AnalyticsController } from './analytics.controller';
+import { AbExposureReportService } from './ab-exposure-report.service';
 import { AnalyticsUserRepository } from './repositories/analytics-user.repository';
 import {
   AnalyticsUser,
@@ -33,6 +35,8 @@ import {
     // `analytics_attribution` (utm_source → ua_source).
     RemoteConfigModule,
     AccountPurgeModule,
+    // AdminGuard (ADM-33 / 35 staff read).
+    forwardRef(() => UserModule),
     MongooseModule.forFeature([
       { name: AnalyticsUser.name, schema: AnalyticsUserSchema },
       // Read only: the test flag (Analytics #34).
@@ -44,6 +48,7 @@ import {
     ServerAnalyticsService,
     AnalyticsIdentityService,
     AnalyticsExposureService,
+    AbExposureReportService,
     AnalyticsUserRepository,
     Ga4Transport,
     {

@@ -38,6 +38,7 @@ import {
   seasonTrailsSchema,
 } from './season-trails.schema';
 import { AB_DEFAULTS, AbConfig, abSchema } from './ab.schema';
+import { AB_ROLES_DEFAULTS, abRolesSchema } from './ab-roles.schema';
 import {
   BATTLE_PASSES_DEFAULTS,
   battlePassesSchema,
@@ -287,10 +288,20 @@ export const CONFIG_REGISTRY = {
   ab: defineKey({
     schema: abSchema,
     defaults: AB_DEFAULTS,
+    // Who drafts, approves and ramps comes from `ab_roles` per action
+    // (M26 Maulik §65 M1), not from `editors`; freeze windows are a guard.
     editors: [],
     approval: highTierAbChange,
     description:
-      'A/B experiment registry: layers, traffic, variants (T37; ADMIN-only until T35)',
+      'A/B experiment registry: layers, traffic, variants (T37); roles per action from ab_roles',
+  }),
+  ab_roles: defineKey({
+    schema: abRolesSchema,
+    defaults: AB_ROLES_DEFAULTS,
+    editors: [],
+    reasonRequired: true,
+    description:
+      'A/B roles per action (create, edit, approve, ramp); ADMIN + LEAD until Ashish maps the GDD owners (M26 §65 M1)',
   }),
   daily_reward: defineKey({
     schema: dailyRewardSchema,
