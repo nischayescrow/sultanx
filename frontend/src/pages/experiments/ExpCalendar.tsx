@@ -104,14 +104,24 @@ const ExpCalendar = () => {
                     >
                       {c.text}
                     </div>
+                    {c.marks?.map((m) => (
+                      <span
+                        key={m}
+                        className="absolute -bottom-1 h-2 w-2 -translate-x-1/2 rounded-full bg-amber-500"
+                        style={{ left: `${at(m) + 50 / SPAN_DAYS}%` }}
+                        title={`Drop night ${m}`}
+                        aria-label={`Drop night ${m}`}
+                      />
+                    ))}
                   </div>
                 </div>
               ))}
             </div>
           </Paper>
           <Alert severity="info">
-            EX-010 moves to 11–31 Mar, after the Ramadan freeze. EX-011 (switchback) owns drop nights and is flagged
-            for interference review.
+            EX-010 moves to 11–31 Mar, after the Ramadan freeze. EX-005 ends 31 Jan. EX-011 (switchback) owns the 4
+            drop nights (7, 14, 21, 28 Jan) and is flagged for interference review. Drop 01 goes live 1 Jan at soft
+            launch; weekly drops start Thu 7 Jan (dots = drop nights).
           </Alert>
 
           <Paper className="p-4 overflow-x-auto">

@@ -185,17 +185,44 @@ export type CollisionIssue = { level: "error" | "warning"; text: string };
 /**
  * GDD A/B Testing › Calendar sheet (A8; GDD 2026-11-26, BF19): planned tests and the freeze windows,
  * Jan – Mar 2027. Soft launch (EG + MA) 1 Jan, global launch 1 Feb; soft-launch tests run on days 1–29.
+ * Maulik §77 (Ashish): EX-005 ends 31 Jan; EX-011 = 4 drops (7, 14, 21, 28 Jan); Drop 01 goes live 1 Jan
+ * at soft launch and weekly drops start Thu 7 Jan (Store Design #21). `marks` = drop nights (Riyadh days).
  */
-export const AB_CALENDAR: { row: string; from: string; to: string; text: string; freeze?: boolean }[] = [
+/** Thursdays from Thu 7 Jan 2027 through the calendar span (weekly store drops, Store Design #21). */
+const WEEKLY_DROPS = Array.from({ length: 12 }, (_, i) =>
+  new Date(Date.UTC(2027, 0, 7 + 7 * i)).toISOString().slice(0, 10),
+);
+
+export const AB_CALENDAR: {
+  row: string;
+  from: string;
+  to: string;
+  text: string;
+  freeze?: boolean;
+  marks?: string[];
+}[] = [
+  {
+    row: "Store · drops",
+    from: "2027-01-01",
+    to: "2027-03-31",
+    text: "Drop 01 · 1 Jan; weekly Thu from 7 Jan",
+    marks: ["2027-01-01", ...WEEKLY_DROPS],
+  },
   { row: "LY-01 · EX-002", from: "2027-01-01", to: "2027-01-10", text: "1–10 Jan" },
   { row: "LY-01 · EX-001", from: "2027-01-11", to: "2027-01-26", text: "11–26 Jan" },
   { row: "LY-02 · EX-006", from: "2027-01-02", to: "2027-01-15", text: "2–15 Jan" },
   { row: "LY-02 · EX-007", from: "2027-01-16", to: "2027-01-29", text: "16–29 Jan" },
   { row: "LY-03 · EX-013", from: "2027-01-01", to: "2027-01-29", text: "1–29 Jan · EG + MA only" },
   { row: "LY-03 · EX-010", from: "2027-03-11", to: "2027-03-31", text: "11–31 Mar" },
-  { row: "LY-03 · EX-011", from: "2027-01-04", to: "2027-01-29", text: "Switchback · 4–29 Jan" },
+  {
+    row: "LY-03 · EX-011",
+    from: "2027-01-04",
+    to: "2027-01-29",
+    text: "Switchback · 4 drops: 7, 14, 21, 28 Jan",
+    marks: ["2027-01-07", "2027-01-14", "2027-01-21", "2027-01-28"],
+  },
   { row: "LY-06 · EX-017", from: "2027-01-08", to: "2027-01-22", text: "8–22 Jan" },
-  { row: "LY-06 · EX-005", from: "2027-01-23", to: "2027-02-08", text: "23 Jan – 8 Feb" },
+  { row: "LY-06 · EX-005", from: "2027-01-23", to: "2027-01-31", text: "23–31 Jan" },
   { row: "LY-05 · EX-031..", from: "2027-01-01", to: "2027-03-31", text: "Notification suite · rolling" },
   { row: "Freeze · GCC launch", from: "2027-02-01", to: "2027-02-28", text: "No Medium/High starts", freeze: true },
   { row: "Freeze · Ramadan", from: "2027-02-08", to: "2027-03-10", text: "No economy or pricing", freeze: true },
