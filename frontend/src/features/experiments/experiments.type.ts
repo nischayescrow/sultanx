@@ -1,0 +1,246 @@
+/** Payload of DriftGame's `ab` config key (experiment registry, P1 T37). DriftGame validates every write. */
+
+export const AB_BUCKETS = 10_000;
+export const AB_KEY = "ab";
+
+export const AB_LAYERS = ["LY-01", "LY-02", "LY-03", "LY-04", "LY-05", "LY-06"] as const;
+export type AbLayer = (typeof AB_LAYERS)[number];
+
+export const AB_STATES = ["draft", "review", "approved", "running", "paused", "concluded", "rolled_out"] as const;
+export type AbState = (typeof AB_STATES)[number];
+
+export const AB_RISK_TIERS = ["low", "medium", "high"] as const;
+export type AbRiskTier = (typeof AB_RISK_TIERS)[number];
+
+export type AbVariant = {
+  id: string;
+  control: boolean;
+  weight_bp: number;
+  params: Record<string, unknown>;
+};
+
+export type AbExperiment = {
+  exp_id: string;
+  name: string;
+  layer: AbLayer;
+  unit: "user" | "room";
+  state: AbState;
+  risk_tier: AbRiskTier | null;
+  traffic_bp: number;
+  variants: AbVariant[];
+};
+
+export type AbConfig = { experiments: AbExperiment[] };
+
+/** Max traffic per test in buckets (Layers sheet). */
+export const AB_LAYER_MAX: Record<AbLayer, number> = {
+  "LY-01": 10_000,
+  "LY-02": 4_000,
+  "LY-03": 5_000,
+  "LY-04": 8_000,
+  "LY-05": 10_000,
+  "LY-06": 5_000,
+};
+
+/** Layers that hold one running or paused test at a time. */
+export const AB_EXCLUSIVE: ReadonlySet<AbLayer> = new Set<AbLayer>(["LY-01", "LY-02", "LY-06"]);
+
+export const AB_LIVE: ReadonlySet<AbState> = new Set<AbState>(["running", "paused"]);
+
+/** Notifications EX-031…035 and EX-038 are listed only and never run (AB Testing #19). */
+export const AB_LISTED_ONLY: ReadonlySet<string> = new Set([
+  "EX-031",
+  "EX-032",
+  "EX-033",
+  "EX-034",
+  "EX-035",
+  "EX-038",
+]);
+
+/** Layer rows of the board (ADM-32); `max` and `rule` are the GDD Layers sheet wording. */
+export const LAYER_INFO: { id: AbLayer | "GH"; name: string; max: string; rule: string }[] = [
+  { id: "LY-01", name: "Onboarding / FTUE", max: "95% of new installs", rule: "One FTUE test at a time" },
+  {
+    id: "LY-02",
+    name: "Economy and progression · server",
+    max: "Up to 40% per test",
+    rule: "Max one faucet-touching test",
+  },
+  {
+    id: "LY-03",
+    name: "Store, offers and pricing · server",
+    max: "≤ 50% · pricing ≤ 40%",
+    rule: "Pricing exclusive; EX-011 blocks the drop calendar",
+  },
+  { id: "LY-04", name: "UI/UX and copy", max: "≤ 80%", rule: "Parallel if different screens" },
+  { id: "LY-05", name: "Notifications", max: "Per test", rule: "Notification framework rules" },
+  {
+    id: "LY-06",
+    name: "Matchmaking and rooms · server",
+    max: "≤ 50% of rooms / queues",
+    rule: "One at a time game-wide",
+  },
+  { id: "GH", name: "Global long-term holdout", max: "5% of all players", rule: "Excluded from every layer" },
+];
+
+/** GDD Guardrails and Auto-Stop sheet, as drawn on the ADM-34 board. */
+export const AUTOSTOP_RULES: { metric: string; threshold: string; check: string; action: string; owner: string }[] = [
+  {
+    metric: "Sample ratio (SRM)",
+    threshold: "chi-sq p < 0.001",
+    check: "Daily · hourly first 48 h",
+    action: "Auto-pause + invalidate",
+    owner: "Data",
+  },
+  {
+    metric: "Crash-free sessions",
+    threshold: "< 99.3% or −0.3 pt vs control",
+    check: "Hourly",
+    action: "Auto-stop",
+    owner: "Engineering",
+  },
+  {
+    metric: "Quit / disconnect",
+    threshold: "> +2 pt vs control",
+    check: "Hourly",
+    action: "Auto-pause",
+    owner: "Design",
+  },
+  {
+    metric: "RC faucet",
+    threshold: "Variant > model +25%",
+    check: "Daily",
+    action: "Auto-pause",
+    owner: "Economy owner",
+  },
+  {
+    metric: "D1 retention",
+    threshold: "−3 pt at the 50% checkpoint",
+    check: "Checkpoints",
+    action: "Alert · review in 24 h",
+    owner: "Product",
+  },
+  {
+    metric: "Revenue per exposed",
+    threshold: "−10% alert · −20% pause",
+    check: "Checkpoints",
+    action: "Alert / pause",
+    owner: "Monetization",
+  },
+  {
+    metric: "Notification opt-out",
+    threshold: "> 0.5% campaign contribution",
+    check: "Daily",
+    action: "Pause variant",
+    owner: "LiveOps",
+  },
+  {
+    metric: "Uninstall within 24 h of push",
+    threshold: "> 0.1%",
+    check: "Daily",
+    action: "Auto-pause",
+    owner: "LiveOps",
+  },
+  {
+    metric: "Exposure volume",
+    threshold: "< 50% of expected for 2 days",
+    check: "Daily",
+    action: "Alert",
+    owner: "Data",
+  },
+  {
+    metric: "Support tickets",
+    threshold: "> 2× baseline on the tested surface",
+    check: "Daily",
+    action: "Alert · review",
+    owner: "Support + Product",
+  },
+];
+
+export const TIER_RULES: { tier: AbRiskTier; text: string }[] = [
+  { tier: "low", text: "Low: 1 approval (Product)" },
+  { tier: "medium", text: "Medium: 2 approvals (Product + design lead)" },
+  { tier: "high", text: "High: Bilkesh approves after Product + economy owner review" },
+];
+
+/** `GET /admin/game-config/ab-exposures` */
+export type AbExposureVariant = {
+  id: string;
+  control: boolean;
+  weight_bp: number;
+  exposed: number;
+  daily: number[];
+};
+export type AbExposureRow = {
+  exp_id: string;
+  variants: AbExposureVariant[];
+  holdout: number;
+  total: number;
+  srm: { chi_sq: number; df: number; p: number; fail: boolean } | null;
+};
+export type AbExposures = { experiments: AbExposureRow[]; days: string[] };
+
+export type CollisionIssue = { level: "error" | "warning"; text: string };
+
+/** GDD A/B Testing › Calendar sheet (A8): planned tests and the freeze windows, Dec 2026 – Mar 2027. */
+export const AB_CALENDAR: { row: string; from: string; to: string; text: string; freeze?: boolean }[] = [
+  { row: "LY-01 · EX-002", from: "2026-12-01", to: "2026-12-10", text: "1–10 Dec" },
+  { row: "LY-01 · EX-001", from: "2026-12-11", to: "2026-12-26", text: "11–26 Dec" },
+  { row: "LY-02 · EX-006", from: "2026-12-03", to: "2026-12-16", text: "3–16 Dec" },
+  { row: "LY-02 · EX-007", from: "2026-12-17", to: "2026-12-30", text: "17–30 Dec" },
+  { row: "LY-03 · EX-013", from: "2026-12-02", to: "2026-12-30", text: "2–30 Dec" },
+  { row: "LY-03 · EX-010", from: "2027-03-11", to: "2027-03-31", text: "11–31 Mar" },
+  { row: "LY-03 · EX-011", from: "2026-12-04", to: "2027-01-29", text: "Switchback · 4 Dec – 29 Jan" },
+  { row: "LY-06 · EX-017", from: "2026-12-08", to: "2026-12-22", text: "8–22 Dec" },
+  { row: "LY-06 · EX-005", from: "2026-12-23", to: "2027-01-08", text: "23 Dec – 8 Jan" },
+  { row: "LY-05 · EX-031..", from: "2026-12-01", to: "2027-03-31", text: "Notification suite · rolling" },
+  { row: "Freeze · GCC launch", from: "2027-01-01", to: "2027-01-31", text: "No Medium/High starts", freeze: true },
+  { row: "Freeze · Ramadan", from: "2027-02-08", to: "2027-03-10", text: "No economy or pricing", freeze: true },
+];
+export const AB_CALENDAR_SPAN = { from: "2026-12-01", to: "2027-03-31" };
+
+/** Approvers by person per tier (A1, GDD Governance sheet); who signed is stored later (Maulik M1 / M2). */
+export const TIER_APPROVERS: Record<AbRiskTier, { who: string; does: "review" | "approves" }[]> = {
+  low: [{ who: "Product lead", does: "approves" }],
+  medium: [
+    { who: "Product", does: "approves" },
+    { who: "Design lead", does: "approves" },
+  ],
+  high: [
+    { who: "Product", does: "review" },
+    { who: "Economy owner", does: "review" },
+    { who: "Bilkesh", does: "approves" },
+  ],
+};
+
+/** GDD Compliance sheet, the review-time ethics checklist for pricing tests. */
+export const ETHICS_CHECKLIST = [
+  "Uniform random, no propensity targeting",
+  "Test buyers honoured at the better price",
+  "Real store SKU pairs",
+];
+
+/**
+ * A13 system picker: the GDD Backlog's systems with the risk tier the GDD
+ * rules suggest (Rules #7–9: High = economy values, pricing, matchmaking;
+ * Medium = FTUE, merchandising, BP pacing, Car Grab cadence; Low = UI, copy,
+ * notifications). A suggestion only; live ops sets the tier.
+ */
+export const AB_SYSTEMS: { name: string; tier: AbRiskTier }[] = [
+  { name: "Economy", tier: "high" },
+  { name: "Economy/Store", tier: "high" },
+  { name: "IAP/Pricing", tier: "high" },
+  { name: "Store/Offers", tier: "high" },
+  { name: "Difficulty/Balance", tier: "high" },
+  { name: "Onboarding", tier: "medium" },
+  { name: "Store", tier: "medium" },
+  { name: "IAP/Offers", tier: "medium" },
+  { name: "Progression", tier: "medium" },
+  { name: "Social/LiveOps", tier: "medium" },
+  { name: "Store/LiveOps", tier: "low" },
+  { name: "Store/UX", tier: "low" },
+  { name: "Social", tier: "low" },
+  { name: "LiveOps", tier: "low" },
+  { name: "UI/UX", tier: "low" },
+  { name: "Notifications", tier: "low" },
+];

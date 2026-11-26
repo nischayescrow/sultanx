@@ -354,3 +354,15 @@ export type LevelRewardRow = {
 
 /** `level_rewards` key (ADM-49, M08): one reward per level L1–L50. */
 export type LevelRewardsConfig = { levels: LevelRewardRow[] };
+
+/** `ua_source` values (Analytics › User Properties). */
+export const UA_SOURCES = ["creator_x", "meta", "organic"] as const;
+export type UaSource = (typeof UA_SOURCES)[number];
+
+/** Install attribution (`analytics_attribution`, ADMIN only; M25). */
+export type AnalyticsAttributionConfig = {
+  /** Raw referrer `utm_source` (lower-case) → ua_source; at most 500. */
+  exact: Record<string, UaSource>;
+  /** Checked in order after `exact`; at most 50. */
+  prefixes: { prefix: string; source: UaSource }[];
+};

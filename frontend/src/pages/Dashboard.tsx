@@ -1,151 +1,219 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useSelector } from "react-redux";
 import { Link } from "react-router-dom";
-import Chip from "@mui/material/Chip";
+import Alert from "@mui/material/Alert";
+import Button from "@mui/material/Button";
 import Paper from "@mui/material/Paper";
 import type { RootState } from "../store/store";
-import { canAccess, STAFF_ROLE_LABELS } from "../lib/access/permissions";
-import {
-  fetchGameConfigKeys,
-  type GameConfigKeySummary,
-} from "../features/game-config/services/game-config.service";
+import { canAccess } from "../lib/access/permissions";
+import { canOpenPath } from "../lib/navigation/nav.config";
+import { fetchAdminOverview } from "../features/game-config/services/game-config.service";
 import { searchAudit } from "../features/audit/services/audit.service";
 import type { AuditRow } from "../features/audit/audit.type";
-import { fetchAntiCheatOpenCounts } from "../features/support/services/support.service";
-import { formatPushDate } from "../features/push-notification/push-notification.type";
+import { fmtRiyadh } from "../features/game-config/datetime";
+import {
+  ageOf,
+  CADENCE,
+  maintenanceLabel,
+  MODE_NAMES,
+  QUEUE_META,
+  type AdminOverview,
+} from "../features/overview/overview.type";
 
-/** Ops summary: what is live in the game and the latest staff changes. */
+const Label = ({ children }: { children: ReactNode }) => (
+  <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 mb-1">
+    {children}
+  </p>
+);
+
+const Tile = ({ title, value, note }: { title: string; value: ReactNode; note: ReactNode }) => (
+  <Paper className="p-4">
+    <Label>{title}</Label>
+    <p className="text-2xl font-bold">{value}</p>
+    <p className="text-sm text-slate-600">{note}</p>
+  </Paper>
+);
+
+/** A before/after value short enough for one line; null for objects. */
+const short = (v: unknown) =>
+  v === null || v === undefined || typeof v === "object" ? null : String(v);
+
+/** ADM-02 Overview · Live status: what players get right now, and what waits for a decision. */
 const Dashboard = () => {
-  const user = useSelector((state: RootState) => state.user.data);
-  const role = user?.role;
-  const showConfig = canAccess(role, "liveops");
+  const role = useSelector((state: RootState) => state.user.data?.role);
   const showAudit = canAccess(role, "audit");
-  const showReview = canAccess(role, "players");
-  const [openFlags, setOpenFlags] = useState<Record<string, number> | null>(null);
-  const [keys, setKeys] = useState<GameConfigKeySummary[] | null>(null);
+  const [ov, setOv] = useState<AdminOverview | null>(null);
+  const [failed, setFailed] = useState(false);
   const [recent, setRecent] = useState<AuditRow[] | null>(null);
 
   useEffect(() => {
-    if (showConfig) {
-      fetchGameConfigKeys()
-        .then((res) => setKeys(res.data.data ?? []))
-        .catch(() => setKeys([]));
-    }
+    fetchAdminOverview()
+      .then((res) => setOv(res.data.data))
+      .catch(() => setFailed(true));
     if (showAudit) {
-      searchAudit({}, 8, 0)
+      searchAudit({}, 5, 0)
         .then((res) => setRecent(res.data.data ?? []))
         .catch(() => setRecent([]));
     }
-    if (showReview) {
-      fetchAntiCheatOpenCounts()
-        .then((res) => setOpenFlags(res.data.data ?? {}))
-        .catch(() => setOpenFlags({}));
-    }
-  }, [showConfig, showAudit, showReview]);
+  }, [showAudit]);
+
+  const k = ov?.kpis;
+  const liveNames = k?.modes.codes.map((c) => MODE_NAMES[c] ?? c).join(" · ");
 
   return (
     <div className="flex-1 flex flex-col p-6 gap-6">
-      <div
-        className="p-4 rounded-sm"
-        style={{ boxShadow: "1px 1px 1px 2px rgba(0,0,0,0.1)" }}
-      >
-        <p className="text-xl font-bold">
-          Welcome{user?.firstName ? `, ${user.firstName}` : ""}
-        </p>
-        <p>
-          Sultan X: Royal Drift admin · signed in as{" "}
-          {STAFF_ROLE_LABELS[role ?? -1] ?? "staff"}
-        </p>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Overview</p>
+          <p className="text-2xl font-bold">Live status</p>
+          <p className="text-slate-600">
+            What players get right now, and what is waiting for a decision.
+          </p>
+        </div>
+        {showAudit && (
+          <Button component={Link} to="/audit" variant="outlined">
+            Audit log
+          </Button>
+        )}
       </div>
 
-      {showReview && (
-        <Paper className="p-4 flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <p className="font-bold">Anti-cheat review</p>
-            <p className="text-sm text-slate-600">Open flags by level</p>
-          </div>
-          <div className="flex gap-2">
-            {["hold", "review", "void"].map((level) => (
-              <Chip key={level} label={`${level}: ${openFlags?.[level] ?? 0}`}
-                color={level === "hold" && (openFlags?.hold ?? 0) > 0 ? "warning" : "default"} />
-            ))}
-            <Link to="/anti-cheat" className="text-sm text-primary font-semibold self-center">Open queue</Link>
-          </div>
-        </Paper>
-      )}
+      {failed && <Alert severity="error">Could not load the live status from the game.</Alert>}
 
-      {showConfig && (
-        <Paper className="p-4">
-          <p className="font-bold mb-1">Live game config</p>
-          <p className="text-sm text-slate-600 mb-3">
-            The version the game is using for each setting. Version 0 means the
-            game's built-in default.
-          </p>
-          {keys === null ? (
-            <p className="text-sm">Loading…</p>
-          ) : (
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="text-left text-slate-500">
-                  <th className="py-1">Setting</th>
-                  <th className="py-1">Version</th>
-                  <th className="py-1">Drafts</th>
-                  <th className="py-1">Edited by</th>
+      <div className="grid gap-4 md:grid-cols-3">
+        <Tile
+          title="Modes live"
+          value={k ? `${k.modes.live} / ${k.modes.total}` : "…"}
+          note={liveNames || "Training · Drift Club · Drift Duel · Elimination at launch"}
+        />
+        <Tile
+          title="Maintenance"
+          value={k ? maintenanceLabel(k.maintenance) : "…"}
+          note={
+            k?.maintenance.start_at && k.maintenance.phase !== "none"
+              ? `From ${fmtRiyadh(k.maintenance.start_at)} · global only at launch`
+              : "Global only at launch"
+          }
+        />
+        <Tile
+          title="Minimum build"
+          value={k ? (k.versions.msv ?? "Not set") : "…"}
+          note={`Recommended ${k?.versions.recommended ?? "not set"}`}
+        />
+        <Tile
+          title="Prosperity Index"
+          value={k ? k.prosperity.index.toFixed(2) : "…"}
+          note="Ships at 1.00 and stays there through soft launch"
+        />
+        <Tile
+          title="Push sending"
+          value={k ? (k.push.global_enabled ? "On" : "Stopped") : "…"}
+          note="Global kill switch"
+        />
+        <Tile
+          title="Experiments"
+          value={k ? k.experiments.running : "…"}
+          note={`Running · ${k?.experiments.paused ?? 0} paused`}
+        />
+      </div>
+
+      <Paper className="p-4">
+        <Label>Waiting for a decision</Label>
+        <table className="w-full text-sm mt-2">
+          <thead>
+            <tr className="text-left text-slate-500">
+              <th className="py-1.5">Queue</th>
+              <th className="py-1.5 text-right pr-6">Open</th>
+              <th className="py-1.5">Oldest</th>
+              <th className="py-1.5">Rule (GDD)</th>
+              <th className="py-1.5" />
+            </tr>
+          </thead>
+          <tbody>
+            {(ov?.queues ?? []).map((q) => {
+              const meta = QUEUE_META[q.key];
+              if (!meta) return null;
+              return (
+                <tr key={q.key} className="border-t border-slate-100">
+                  <td className="py-2 font-semibold">{meta.name}</td>
+                  <td className="py-2 text-right pr-6 font-semibold">{q.open}</td>
+                  <td className="py-2 text-slate-600">{q.open ? ageOf(q.oldest_at, ov!.now) : "—"}</td>
+                  <td className="py-2">{meta.rule}</td>
+                  <td className="py-2 text-right">
+                    {canOpenPath(role, meta.to) ? (
+                      <Link to={meta.to} className="text-primary font-semibold underline">
+                        Open
+                      </Link>
+                    ) : (
+                      <span className="text-slate-400">No access</span>
+                    )}
+                  </td>
                 </tr>
-              </thead>
-              <tbody>
-                {keys.map((item) => (
-                  <tr key={item.key} className="border-t border-slate-100">
-                    <td className="py-1.5">
-                      <span className="font-semibold">{item.key}</span>
-                      <span className="text-slate-500"> · {item.description}</span>
-                    </td>
-                    <td className="py-1.5">v{item.activeVersion}</td>
-                    <td className="py-1.5">{item.drafts || "—"}</td>
-                    <td className="py-1.5">
-                      {item.editors.join(", ")}
-                      {item.approvalRules && (
-                        <Chip size="small" label="LEAD approves" variant="outlined" sx={{ ml: 1 }} />
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </Paper>
-      )}
+              );
+            })}
+            {!ov && !failed && (
+              <tr>
+                <td className="py-2" colSpan={5}>
+                  Loading…
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </Paper>
 
-      {showAudit && (
+      <div className="grid gap-4 md:grid-cols-2">
         <Paper className="p-4">
-          <div className="flex justify-between items-center mb-3">
-            <p className="font-bold">Latest changes</p>
-            <Link to="/audit" className="text-sm text-primary font-semibold">
-              Open audit log
-            </Link>
+          <Label>Fixed weekly cadence</Label>
+          <ul className="text-sm mt-2">
+            {CADENCE.map((c) => (
+              <li key={c.when} className="flex justify-between gap-4 border-t border-slate-100 py-2">
+                <span className="text-slate-600">{c.when}</span>
+                <span className="font-semibold text-right">{c.what}</span>
+              </li>
+            ))}
+          </ul>
+        </Paper>
+
+        <Paper className="p-4">
+          <div className="flex justify-between items-center">
+            <Label>Recent changes</Label>
+            {showAudit && (
+              <Link to="/audit" className="text-sm text-primary font-semibold underline">
+                All
+              </Link>
+            )}
           </div>
-          {recent === null ? (
-            <p className="text-sm">Loading…</p>
+          {!showAudit ? (
+            <p className="text-sm text-slate-600 mt-2">Your role can't open the audit log.</p>
+          ) : recent === null ? (
+            <p className="text-sm mt-2">Loading…</p>
           ) : recent.length === 0 ? (
-            <p className="text-sm text-slate-600">No changes recorded yet.</p>
+            <p className="text-sm text-slate-600 mt-2">No changes recorded yet.</p>
           ) : (
-            <ul className="text-sm flex flex-col gap-1">
-              {recent.map((row) => (
-                <li key={row.id} className="flex gap-2">
-                  <span className="text-slate-500 w-44 shrink-0">
-                    {formatPushDate(row.at)}
-                  </span>
-                  <span className="font-semibold">{row.actorName}</span>
-                  <span className="truncate">
-                    {row.target ?? row.route ?? "change"}
-                    {row.reason ? ` · ${row.reason}` : ""}
-                  </span>
-                </li>
-              ))}
+            <ul className="text-sm mt-2">
+              {recent.map((row) => {
+                const before = short(row.before);
+                const after = short(row.after);
+                return (
+                  <li key={row.id} className="border-t border-slate-100 py-2">
+                    <p className="text-xs text-slate-500">
+                      {fmtRiyadh(row.at)} · {row.actorName}
+                    </p>
+                    <p className="truncate">
+                      <span className="font-semibold">{row.target ?? row.route ?? "change"}</span>
+                      {before !== null || after !== null
+                        ? ` · ${before ?? "—"} → ${after ?? "—"}`
+                        : row.reason
+                          ? ` · ${row.reason}`
+                          : ""}
+                    </p>
+                  </li>
+                );
+              })}
             </ul>
           )}
         </Paper>
-      )}
+      </div>
     </div>
   );
 };

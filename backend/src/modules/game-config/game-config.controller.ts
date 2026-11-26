@@ -19,6 +19,7 @@ import {
   ConfigApproveDto,
   ConfigReasonDto,
   CreateConfigDraftDto,
+  StoreRestDto,
   ValidateConfigDto,
 } from './dto/game-config.dto';
 import {
@@ -123,6 +124,44 @@ export class GameConfigController {
   @HttpCode(HttpStatus.OK)
   achievementStats(@Req() req: Request) {
     return this.gameConfig.achievementStats(callOf(req));
+  }
+
+  /** ADM-33 / 35: EV-039 exposures per arm and the SRM check (read only). */
+  @Get('ab-exposures')
+  @HttpCode(HttpStatus.OK)
+  abExposures(@Req() req: Request) {
+    return this.gameConfig.abExposures(callOf(req));
+  }
+
+  /** ADM-13 Friday retro: pools, coverage, curated proposals, rest + Re-Drop picks (game `/store/admin/retro`). */
+  @Get('store-retro')
+  @HttpCode(HttpStatus.OK)
+  storeRetro(@Req() req: Request) {
+    return this.gameConfig.storeRetro(callOf(req));
+  }
+
+  /** ADM-13: rest approved candidates (game `/store/admin/archive`, LIVE_OPS). */
+  @Post('store-rest')
+  @HttpCode(HttpStatus.OK)
+  storeRest(@Req() req: Request, @Body() dto: StoreRestDto) {
+    return this.gameConfig.storeRest(dto.items, callOf(req, dto.reason));
+  }
+
+  /** ADM-12: live deals, catalog share, next sale (game `/store/admin/deals`). */
+  @Get('store-deals')
+  @HttpCode(HttpStatus.OK)
+  storeDeals(@Req() req: Request) {
+    return this.gameConfig.storeDeals(callOf(req));
+  }
+
+  /** ADM-12 Checks panel for one proposed deal row (game `/store/admin/deal-check`). */
+  @Get('store-deal-check')
+  @HttpCode(HttpStatus.OK)
+  storeDealCheck(
+    @Req() req: Request,
+    @Query() query: Record<string, string | undefined>,
+  ) {
+    return this.gameConfig.storeDealCheck(query, callOf(req));
   }
 
   @Get(':key')

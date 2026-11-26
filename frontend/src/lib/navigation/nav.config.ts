@@ -21,6 +21,7 @@ import {
   MdOutlineBuild,
   MdOutlineTrendingUp,
   MdOutlineCalendarMonth,
+  MdOutlineEvent,
   MdOutlineFactCheck,
   MdOutlineGroups,
   MdOutlineHealthAndSafety,
@@ -37,6 +38,14 @@ import {
   MdTune,
   MdOutlineCampaign,
   MdOutlineFlag,
+  MdOutlineScience,
+  MdOutlineLayers,
+  MdOutlineStopCircle,
+  MdOutlineRocketLaunch,
+  MdOutlineBallot,
+  MdOutlineEditNote,
+  MdOutlineLocalOffer,
+  MdOutlineViewCarousel,
 } from "react-icons/md";
 import { RiPoliceBadgeFill } from "react-icons/ri";
 import { TbCalendarEvent } from "react-icons/tb";
@@ -89,13 +98,33 @@ export const NAV_GROUPS: NavGroup[] = [
       { to: "/maintenance-version", label: "Maintenance & Version", icon: MdOutlineBuild, area: "liveops" },
       { to: "/prosperity", label: "Prosperity Index", icon: MdOutlineTrendingUp, area: "liveops" },
       { to: "/battle-passes", label: "Battle Passes", icon: MdOutlineWorkspacePremium, area: "liveops" },
+      { to: "/live-events", label: "Events calendar", icon: MdOutlineEvent, area: "liveops" },
+      { to: "/deals", label: "Deals & bundles", icon: MdOutlineLocalOffer, area: "liveops" },
+      { to: "/surfacing-retro", label: "Surfacing retro", icon: MdOutlineViewCarousel, area: "liveops" },
       { to: "/mission-boards", label: "Mission boards", icon: MdOutlineAssignment, area: "progression" },
       { to: "/gamemodes", label: "Game Modes", icon: IoGameController, area: "liveops" },
       { to: "/feedback-question", label: "Feedback Questions", icon: MdOutlineQuiz, area: "liveops" },
     ],
   },
   {
-    // Admin canvas "Design config" nav: ADM-41…46, ADM-49.
+    // Admin canvas "Experiments" nav: ADM-30…38 (DriftGame `ab` key).
+    id: "experiments",
+    label: "Experiments",
+    icon: MdOutlineScience,
+    items: [
+      { to: "/experiments/builder", label: "Experiment builder", icon: MdOutlineEditNote, area: "liveops" },
+      { to: "/experiments/review", label: "Review queue", icon: MdOutlineFactCheck, area: "liveops" },
+      { to: "/experiments/layers", label: "Layers", icon: MdOutlineLayers, area: "liveops" },
+      { to: "/experiments/monitor", label: "Live monitor", icon: MdOutlineSpeed, area: "liveops" },
+      { to: "/experiments/autostop", label: "Auto-stop", icon: MdOutlineStopCircle, area: "liveops" },
+      { to: "/experiments/results", label: "Results", icon: MdOutlineAssessment, area: "liveops" },
+      { to: "/experiments/rollout", label: "Rollout", icon: MdOutlineRocketLaunch, area: "liveops" },
+      { to: "/experiments/decisions", label: "Decision log", icon: MdOutlineBallot, area: "liveops" },
+      { to: "/experiments/calendar", label: "Calendar", icon: MdOutlineCalendarMonth, area: "liveops" },
+    ],
+  },
+  {
+    // Admin canvas "Design config" nav: ADM-41…46, ADM-49, ADM-50.
     id: "design",
     label: "Design config",
     icon: GiTrophy,
@@ -106,8 +135,11 @@ export const NAV_GROUPS: NavGroup[] = [
       { to: "/daily-reward-calendar", label: "Daily Reward calendar", icon: FaGift, area: "progression" },
       { to: "/achievements", label: "Achievements", icon: GiAchievement, area: "design" },
       { to: "/level-rewards", label: "Level rewards", icon: RiPoliceBadgeFill, area: "design" },
+      { to: "/leaderboard-settings", label: "Leaderboard", icon: MdLeaderboard, area: "design" },
       { to: "/scoring-constants", label: "Scoring constants", icon: MdOutlineSpeed, area: "design" },
       { to: "/challenges", label: "Challenges", icon: GiPodiumWinner, area: "design" },
+      // DriftGame `analytics_attribution` editors: ADMIN only (M25).
+      { to: "/analytics-attribution", label: "Install attribution", icon: MdOutlineCampaign, area: "design", roles: [] },
     ],
   },
   {
@@ -200,6 +232,7 @@ export const NAV_ITEMS: NavItem[] = NAV_GROUPS.flatMap((group) => group.items);
 /** Pages opened from another page, not from the menu (same access rule, no menu entry). */
 export const SUB_PAGES: Pick<NavItem, "to" | "area" | "roles">[] = [
   { to: "/battle-passes/edit", area: "liveops" },
+  { to: "/live-events/edit", area: "liveops" },
 ];
 
 const canOpenItem = (role: number | null | undefined, item: Pick<NavItem, "area" | "roles">) =>

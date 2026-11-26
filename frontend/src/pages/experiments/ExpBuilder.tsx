@@ -1,0 +1,736 @@
+import { useMemo, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import Alert from "@mui/material/Alert";
+import Button from "@mui/material/Button";
+import Chip from "@mui/material/Chip";
+import MenuItem from "@mui/material/MenuItem";
+import Paper from "@mui/material/Paper";
+import TextField from "@mui/material/TextField";
+import toast from "react-hot-toast";
+import ReasonDialog from "../../components/ui/ReasonDialog";
+import ExpPage, { Issues, SectionTitle, StateChip, StubNote } from "../../features/experiments/components/ExpParts";
+import {
+  collisionCheck,
+  emptyExperiment,
+  nextExpId,
+  pct,
+  tierLabel,
+  withExperiment,
+} from "../../features/experiments/experiments.logic";
+import {
+  AB_KEY,
+  AB_LAYER_MAX,
+  AB_LAYERS,
+  AB_RISK_TIERS,
+  AB_SYSTEMS,
+  type AbConfig,
+  type AbExperiment,
+  type AbLayer,
+  type AbRiskTier,
+} from "../../features/experiments/experiments.type";
+import { useExperimentsData, type ExperimentsData } from "../../features/experiments/useExperimentsData";
+import { saveAbSpec, type AbSpec, type AbSpecBody } from "../../features/experiments/governance";
+import { fromRiyadhInput, httpStatus, toRiyadhInput } from "../../features/game-config/datetime";
+import { validateGameConfig, type GameConfigValidation } from "../../features/game-config/services/game-config.service";
+import { apiError } from "../../features/push-notification/push-notification.type";
+
+type VariantForm = {
+  id: string;
+  control: boolean;
+  weight: string;
+  params: string;
+  name: string;
+  notes: string;
+};
+type Form = {
+  exp_id: string;
+  name: string;
+  layer: AbLayer;
+  unit: "user" | "room";
+  risk_tier: AbRiskTier | "";
+  traffic: string;
+  variants: VariantForm[];
+};
+
+const toForm = (exp: AbExperiment): Form => ({
+  exp_id: exp.exp_id,
+  name: exp.name,
+  layer: exp.layer,
+  unit: exp.unit,
+  risk_tier: exp.risk_tier ?? "",
+  traffic: String(exp.traffic_bp / 100),
+  variants: exp.variants.map((v) => ({
+    id: v.id,
+    control: v.control,
+    weight: String(v.weight_bp / 100),
+    params: Object.keys(v.params).length ? JSON.stringify(v.params, null, 2) : "",
+    name: "",
+    notes: "",
+  })),
+});
+
+/** The stored spec (§65 M2) as form text; planned dates on the Riyadh clock. */
+type SpecForm = {
+  if: string;
+  then: string;
+  because: string;
+  system: string;
+  primary: string;
+  exposure: string;
+  guardrails: string;
+  rule: string;
+  owner: string;
+  start: string;
+  end: string;
+  sample: string;
+};
+
+const toSpecForm = (s: AbSpec | null): SpecForm => ({
+  if: s?.hypothesis.if ?? "",
+  then: s?.hypothesis.then ?? "",
+  because: s?.hypothesis.because ?? "",
+  system: s?.system ?? "",
+  primary: s?.primary_metric_id ?? "",
+  exposure: s?.exposure_event ?? "",
+  guardrails: s?.guardrail_ids.join(", ") ?? "",
+  rule: s?.decision_rule ?? "",
+  owner: s?.owner ?? "",
+  start: s?.planned_start ? toRiyadhInput(s.planned_start) : "",
+  end: s?.planned_end ? toRiyadhInput(s.planned_end) : "",
+  sample: s?.sample_size ? String(s.sample_size) : "",
+});
+
+/** Text fields of the spec: key, label, max length. */
+const SPEC_FIELDS = [
+  ["if", "If", 500],
+  ["then", "Then", 500],
+  ["because", "Because", 500],
+  ["primary", "Primary metric (exactly one, MT-##)", 6],
+  ["exposure", "Exposure point · event (EV-###)", 6],
+  ["guardrails", "Guardrails (MT-##, comma separated)", 120],
+  ["rule", "Decision rule", 1000],
+  ["owner", "Owner", 80],
+  ["sample", "Sample size per arm", 9],
+] as const satisfies readonly (readonly [keyof SpecForm, string, number])[];
+
+const MT = /^MT-\d{2,3}$/;
+const EV = /^EV-\d{3}$/;
+
+/** The spec body the game stores, plus what it would refuse. */
+const fromSpecForm = (s: SpecForm, variants: VariantForm[]): { body: AbSpecBody; problems: string[] } => {
+  const problems: string[] = [];
+  const guardrails = s.guardrails
+    .split(/[,\s]+/)
+    .map((g) => g.trim().toUpperCase())
+    .filter(Boolean);
+  if (s.primary && !MT.test(s.primary)) problems.push("Primary metric is one MT-## id.");
+  if (guardrails.some((g) => !MT.test(g))) problems.push("Guardrails are MT-## ids.");
+  if (new Set(guardrails).size !== guardrails.length) problems.push("A guardrail is listed twice.");
+  if (s.exposure && !EV.test(s.exposure)) problems.push("Exposure point is one EV-### event.");
+  const start = s.start ? fromRiyadhInput(s.start) : "";
+  const end = s.end ? fromRiyadhInput(s.end) : "";
+  if (start && end && Date.parse(start) >= Date.parse(end)) problems.push("Planned start must be before the end.");
+  const sample = s.sample.trim() ? Number(s.sample) : null;
+  if (sample !== null && (!Number.isInteger(sample) || sample < 1)) problems.push("Sample size is a whole number.");
+  return {
+    problems,
+    body: {
+      hypothesis: {
+        if: s.if.trim(),
+        then: s.then.trim(),
+        because: s.because.trim(),
+      },
+      system: s.system,
+      primary_metric_id: s.primary || null,
+      guardrail_ids: guardrails,
+      decision_rule: s.rule.trim(),
+      exposure_event: s.exposure || null,
+      owner: s.owner.trim() || null,
+      planned_start: start || null,
+      planned_end: end || null,
+      sample_size: sample,
+      variants: variants.map((v) => ({
+        id: v.id.trim(),
+        name: v.name.trim(),
+        notes: v.notes.trim(),
+      })),
+    },
+  };
+};
+
+/** The experiment the form describes, plus what could not be read (bad numbers, bad JSON). */
+const fromForm = (form: Form, state: AbExperiment["state"]): { exp: AbExperiment; problems: string[] } => {
+  const problems: string[] = [];
+  const bp = (text: string, label: string) => {
+    const value = Math.round(Number(text) * 100);
+    if (text.trim() === "" || !Number.isFinite(value) || value < 0 || value > 10_000) {
+      problems.push(`${label} must be a percentage from 0 to 100.`);
+      return 0;
+    }
+    return value;
+  };
+  const variants = form.variants.map((v) => {
+    let params: Record<string, unknown> = {};
+    if (v.params.trim()) {
+      try {
+        const parsed: unknown = JSON.parse(v.params);
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) params = parsed as Record<string, unknown>;
+        else problems.push(`Params of ${v.id || "a variant"} must be a JSON object.`);
+      } catch {
+        problems.push(`Params of ${v.id || "a variant"} are not valid JSON.`);
+      }
+    }
+    return {
+      id: v.id.trim(),
+      control: v.control,
+      weight_bp: bp(v.weight, `Weight of ${v.id || "a variant"}`),
+      params,
+    };
+  });
+  return {
+    problems,
+    exp: {
+      exp_id: form.exp_id.trim(),
+      name: form.name.trim(),
+      layer: form.layer,
+      unit: form.unit,
+      state,
+      risk_tier: form.risk_tier || null,
+      traffic_bp: bp(form.traffic, "Traffic"),
+      variants,
+    },
+  };
+};
+
+type Pending = "spec" | "draft" | "review" | null;
+
+const Editor = ({
+  data,
+  ab,
+  existing,
+  expId,
+  spec,
+}: {
+  data: ExperimentsData;
+  ab: AbConfig;
+  existing?: AbExperiment;
+  expId: string;
+  spec: {
+    stored: AbSpec | null;
+    names: Record<string, { name: string; notes: string }>;
+  };
+}) => {
+  const [form, setForm] = useState<Form>(() => {
+    const f = toForm(existing ?? emptyExperiment(expId));
+    return {
+      ...f,
+      variants: f.variants.map((v) => ({ ...v, ...spec.names[v.id] })),
+    };
+  });
+  const [specForm, setSpecForm] = useState<SpecForm>(() => toSpecForm(spec.stored));
+  const [pending, setPending] = useState<Pending>(null);
+  const [busy, setBusy] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const [server, setServer] = useState<GameConfigValidation | null>(null);
+  // A13 system picker: stored with the spec (§65 M2); it suggests the tier.
+  const system = specForm.system;
+  const suggested = AB_SYSTEMS.find((x) => x.name === system)?.tier ?? null;
+  const navigate = useNavigate();
+
+  // §65 M1: `ab_roles` create for a new test, edit for one already in the registry.
+  const allowed = existing ? data.canEdit : data.canCreate;
+  const editable = allowed && (!existing || ["draft", "review", "approved"].includes(existing.state));
+  // The game fixes the spec once a test is approved (planned dates shift in the Calendar).
+  const specEditable = allowed && (!existing || ["draft", "review"].includes(existing.state));
+  const { exp, problems } = useMemo(() => fromForm(form, existing?.state ?? "draft"), [form, existing]);
+  const specOut = useMemo(() => fromSpecForm(specForm, form.variants), [specForm, form.variants]);
+  const setSpec = <K extends keyof SpecForm>(key: K, value: SpecForm[K]) =>
+    setSpecForm((s) => ({ ...s, [key]: value }));
+  const issues = useMemo(() => collisionCheck(exp, ab.experiments), [exp, ab.experiments]);
+  const idTaken = !existing && ab.experiments.some((e) => e.exp_id === exp.exp_id);
+  const idOk = /^EX-\d{3}$/.test(exp.exp_id) && !idTaken;
+  const specOk = !specEditable || specOut.problems.length === 0;
+  const ready = editable && idOk && exp.name.length > 0 && problems.length === 0 && specOk;
+
+  const set = <K extends keyof Form>(key: K, value: Form[K]) => {
+    setForm((f) => ({ ...f, [key]: value }));
+    setServer(null);
+  };
+  const setVariant = (i: number, patch: Partial<VariantForm>) => {
+    setForm((f) => ({
+      ...f,
+      variants: f.variants.map((v, k) => (k === i ? { ...v, ...patch } : v)),
+    }));
+    setServer(null);
+  };
+  const setControl = (i: number) =>
+    setForm((f) => ({
+      ...f,
+      variants: f.variants.map((v, k) => ({ ...v, control: k === i })),
+    }));
+  const addVariant = () =>
+    setForm((f) => ({
+      ...f,
+      variants: [
+        ...f.variants,
+        {
+          id: String.fromCharCode(65 + f.variants.length),
+          control: false,
+          weight: "0",
+          params: "",
+          name: "",
+          notes: "",
+        },
+      ],
+    }));
+  const removeVariant = (i: number) => setForm((f) => ({ ...f, variants: f.variants.filter((_, k) => k !== i) }));
+
+  const validate = async () => {
+    setChecking(true);
+    try {
+      const res = await validateGameConfig(AB_KEY, withExperiment(ab, exp));
+      const body = res.data.data;
+      setServer("valid" in body ? body : body.data);
+    } catch (error) {
+      setServer(null);
+      if (httpStatus(error) !== 401) toast.error(apiError(error));
+    } finally {
+      setChecking(false);
+    }
+  };
+
+  /** The spec first (the game checks it when the test moves to review), then the registry draft. */
+  const save = async (reason: string) => {
+    if (!pending) return;
+    setBusy(true);
+    if (specEditable) {
+      try {
+        await saveAbSpec(exp.exp_id, { ...specOut.body, reason });
+      } catch (error) {
+        setBusy(false);
+        if (httpStatus(error) !== 401) toast.error(apiError(error));
+        return;
+      }
+    }
+    if (pending === "spec") {
+      toast.success(`Spec saved for ${exp.exp_id}; earlier verdicts are cleared`);
+      setPending(null);
+      setBusy(false);
+      await data.reloadGov();
+      return;
+    }
+    const next = { ...exp, state: pending };
+    const ok = await data.saveDraft(withExperiment(ab, next), reason);
+    setBusy(false);
+    if (ok) {
+      setPending(null);
+      if (!existing) navigate(`/experiments/builder?id=${next.exp_id}`, { replace: true });
+    }
+  };
+
+  return (
+    <>
+      <div className="flex flex-wrap items-center gap-2">
+        {existing && <StateChip state={existing.state} />}
+        <span className="flex-1" />
+        <Button
+          variant="outlined"
+          disabled={!specEditable || !specOk || !/^EX-\d{3}$/.test(exp.exp_id)}
+          onClick={() => setPending("spec")}
+        >
+          Save spec
+        </Button>
+        <Button variant="outlined" disabled={!ready} onClick={() => setPending("draft")}>
+          Save draft
+        </Button>
+        <Button variant="outlined" disabled={checking || problems.length > 0} onClick={() => void validate()}>
+          Collision check
+        </Button>
+        <Button variant="contained" disabled={!ready} onClick={() => setPending("review")}>
+          Submit for review
+        </Button>
+      </div>
+      {existing && !editable && allowed && (
+        <Alert severity="info">
+          {existing.exp_id} is {existing.state}; only draft, review and approved tests can be edited here. Use Live
+          monitor or Rollout to change a running test.
+        </Alert>
+      )}
+
+      <Paper className="p-4 flex flex-col gap-4">
+        <SectionTitle>Registry</SectionTitle>
+        <div className="grid gap-4 md:grid-cols-3">
+          <TextField
+            label="Experiment ID"
+            size="small"
+            value={form.exp_id}
+            disabled={!editable || !!existing}
+            onChange={(event) => set("exp_id", event.target.value.toUpperCase())}
+            error={!!form.exp_id && !idOk}
+            helperText={idTaken ? "Already in the registry" : "EX-###"}
+          />
+          <TextField
+            label="Name"
+            size="small"
+            className="md:col-span-2"
+            value={form.name}
+            disabled={!editable}
+            onChange={(event) => set("name", event.target.value)}
+            slotProps={{ htmlInput: { maxLength: 120 } }}
+          />
+          <TextField
+            select
+            label="System · from the GDD"
+            size="small"
+            value={system}
+            disabled={!specEditable}
+            onChange={(event) => setSpec("system", event.target.value)}
+            helperText="Suggests the risk tier; stored with the spec"
+          >
+            <MenuItem value="">Not set</MenuItem>
+            {AB_SYSTEMS.map((x) => (
+              <MenuItem key={x.name} value={x.name}>
+                {x.name}
+              </MenuItem>
+            ))}
+          </TextField>
+          <TextField
+            select
+            label="Layer"
+            size="small"
+            value={form.layer}
+            disabled={!editable}
+            onChange={(event) => set("layer", event.target.value as AbLayer)}
+          >
+            {AB_LAYERS.map((l) => (
+              <MenuItem key={l} value={l}>
+                {l}
+              </MenuItem>
+            ))}
+          </TextField>
+          <TextField
+            select
+            label="Unit"
+            size="small"
+            value={form.unit}
+            disabled={!editable}
+            onChange={(event) => set("unit", event.target.value as "user" | "room")}
+            helperText="Room-level for Car Grab, else user"
+          >
+            <MenuItem value="user">User</MenuItem>
+            <MenuItem value="room">Room</MenuItem>
+          </TextField>
+          <TextField
+            select
+            label="Risk tier"
+            size="small"
+            value={form.risk_tier}
+            disabled={!editable}
+            onChange={(event) => set("risk_tier", event.target.value as AbRiskTier | "")}
+            helperText={
+              suggested
+                ? `${tierLabel(suggested)} · auto-suggested (${system})${form.risk_tier && form.risk_tier !== suggested ? " · differs" : ""}`
+                : "Pick a system to get a suggestion"
+            }
+          >
+            <MenuItem value="">{tierLabel(null)}</MenuItem>
+            {AB_RISK_TIERS.map((t) => (
+              <MenuItem key={t} value={t}>
+                {tierLabel(t)}
+              </MenuItem>
+            ))}
+          </TextField>
+          <TextField
+            label="Traffic (%)"
+            size="small"
+            type="number"
+            value={form.traffic}
+            disabled={!editable}
+            onChange={(event) => set("traffic", event.target.value)}
+            error={exp.traffic_bp > AB_LAYER_MAX[form.layer]}
+            helperText={`${form.layer} allows up to ${pct(AB_LAYER_MAX[form.layer])} per test · ${form.risk_tier === "high" ? "ramp 5 → 20 → 40%" : "ramp 1 → 10 → 50 → 100%"}`}
+            slotProps={{ htmlInput: { min: 0, max: 100, step: 0.01 } }}
+          />
+        </div>
+      </Paper>
+
+      <Paper className="p-4 flex flex-col gap-3 overflow-x-auto">
+        <SectionTitle>Variants · config JSON, checked against its schema</SectionTitle>
+        <table className="w-full text-sm" aria-label="Variants">
+          <thead>
+            <tr className="text-left text-slate-500">
+              <th className="py-1 pr-3">Variant</th>
+              <th className="py-1 pr-3">Name</th>
+              <th className="py-1 pr-3">Control</th>
+              <th className="py-1 pr-3">Weight (%)</th>
+              <th className="py-1 pr-3">Params (JSON: key.field → value)</th>
+              <th className="py-1" />
+            </tr>
+          </thead>
+          <tbody>
+            {form.variants.map((v, i) => (
+              <tr key={i} className="border-t border-slate-100 align-top">
+                <td className="py-2 pr-3">
+                  <TextField
+                    size="small"
+                    value={v.id}
+                    disabled={!editable}
+                    onChange={(event) => setVariant(i, { id: event.target.value })}
+                    slotProps={{
+                      htmlInput: { maxLength: 32, "aria-label": "Variant id" },
+                    }}
+                    sx={{ width: 110 }}
+                  />
+                </td>
+                <td className="py-2 pr-3">
+                  <TextField
+                    size="small"
+                    value={v.name}
+                    disabled={!specEditable}
+                    onChange={(event) => setVariant(i, { name: event.target.value })}
+                    slotProps={{
+                      htmlInput: {
+                        maxLength: 80,
+                        "aria-label": "Variant name",
+                      },
+                    }}
+                    sx={{ width: 160 }}
+                  />
+                </td>
+                <td className="py-3 pr-3">
+                  <input
+                    type="radio"
+                    name="control"
+                    aria-label={`${v.id} is the control`}
+                    checked={v.control}
+                    disabled={!editable}
+                    onChange={() => setControl(i)}
+                  />
+                </td>
+                <td className="py-2 pr-3">
+                  <TextField
+                    size="small"
+                    type="number"
+                    value={v.weight}
+                    disabled={!editable}
+                    onChange={(event) => setVariant(i, { weight: event.target.value })}
+                    slotProps={{
+                      htmlInput: {
+                        min: 0,
+                        max: 100,
+                        step: 0.01,
+                        "aria-label": "Weight",
+                      },
+                    }}
+                    sx={{ width: 110 }}
+                  />
+                </td>
+                <td className="py-2 pr-3 w-full">
+                  <TextField
+                    size="small"
+                    fullWidth
+                    multiline
+                    minRows={1}
+                    value={v.params}
+                    disabled={!editable || v.control}
+                    placeholder={v.control ? "The control serves the live config" : '{ "lobby.some_field": 1 }'}
+                    onChange={(event) => setVariant(i, { params: event.target.value })}
+                    slotProps={{
+                      htmlInput: {
+                        style: { fontFamily: "monospace" },
+                        "aria-label": "Params",
+                      },
+                    }}
+                  />
+                </td>
+                <td className="py-2 text-right">
+                  <Button
+                    size="small"
+                    color="error"
+                    disabled={!editable || form.variants.length <= 2}
+                    onClick={() => removeVariant(i)}
+                  >
+                    Remove
+                  </Button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <div className="flex items-center gap-3">
+          <Button size="small" disabled={!editable || form.variants.length >= 8} onClick={addVariant}>
+            Add variant
+          </Button>
+          <Button
+            size="small"
+            variant="outlined"
+            disabled={checking || problems.length > 0}
+            onClick={() => void validate()}
+          >
+            Validate JSON
+          </Button>
+          {server &&
+            (server.valid ? (
+              <Chip size="small" color="success" variant="outlined" label="Schema OK" />
+            ) : (
+              <Chip size="small" color="error" variant="outlined" label="Schema errors · see Collision check" />
+            ))}
+          {problems.length > 0 && <Chip size="small" color="error" variant="outlined" label="JSON errors" />}
+          <span className="text-sm text-slate-600">
+            Weights add up to {pct(exp.variants.reduce((sum, v) => sum + v.weight_bp, 0))} (must be 100%) · 2 to 8
+            variants, exactly one control.
+          </span>
+        </div>
+      </Paper>
+
+      <Paper className="p-4 flex flex-col gap-3">
+        <SectionTitle>Hypothesis · metrics · design · sample size · decision rule</SectionTitle>
+        <div className="grid gap-3 md:grid-cols-3">
+          {SPEC_FIELDS.map(([key, label, max]) => (
+            <TextField
+              key={key}
+              label={label}
+              size="small"
+              value={specForm[key]}
+              disabled={!specEditable}
+              multiline={max >= 500}
+              onChange={(event) =>
+                setSpec(
+                  key,
+                  key === "primary" || key === "exposure" ? event.target.value.toUpperCase() : event.target.value,
+                )
+              }
+              slotProps={{ htmlInput: { maxLength: max } }}
+            />
+          ))}
+          <TextField
+            type="datetime-local"
+            label="Planned start (Riyadh)"
+            size="small"
+            value={specForm.start}
+            disabled={!specEditable}
+            onChange={(event) => setSpec("start", event.target.value)}
+            slotProps={{ inputLabel: { shrink: true } }}
+          />
+          <TextField
+            type="datetime-local"
+            label="Planned end (Riyadh)"
+            size="small"
+            value={specForm.end}
+            disabled={!specEditable}
+            onChange={(event) => setSpec("end", event.target.value)}
+            slotProps={{ inputLabel: { shrink: true } }}
+          />
+        </div>
+        {specEditable &&
+          specOut.problems.map((p) => (
+            <Alert key={p} severity="error">
+              {p}
+            </Alert>
+          ))}
+        {existing && !specEditable && allowed && (
+          <Alert severity="info">The spec is fixed after approval; shift the planned dates in the Calendar.</Alert>
+        )}
+        <StubNote>
+          Submit for review needs the hypothesis, one primary metric, the decision rule and planned dates. Baseline and
+          minimum effect for the sample-size helper wait on BigQuery metrics. Saving the spec clears earlier verdicts.
+        </StubNote>
+      </Paper>
+
+      <Paper className="p-4 flex flex-col gap-3">
+        <SectionTitle>Collision check</SectionTitle>
+        {problems.map((p) => (
+          <Alert key={p} severity="error">
+            {p}
+          </Alert>
+        ))}
+        <Issues issues={issues} empty="No collisions: layer, params and traffic fit the live tests." />
+        {server &&
+          (server.valid ? (
+            <Alert severity="success">
+              The game accepts this registry.
+              {server.approval_required ? ` Going live needs approval: ${server.approval_required}.` : ""}
+            </Alert>
+          ) : (
+            <div className="flex flex-col gap-2">
+              {server.issues.map((issue) => (
+                <Alert key={`${issue.path}${issue.message}`} severity="error">
+                  {issue.path ? `${issue.path}: ` : ""}
+                  {issue.message}
+                </Alert>
+              ))}
+            </div>
+          ))}
+        <StubNote>
+          These checks only show problems early; the game validates every save. Collision check also asks the game to
+          validate the whole registry without saving.
+        </StubNote>
+      </Paper>
+
+      <ReasonDialog
+        open={!!pending}
+        busy={busy}
+        title={
+          pending === "review"
+            ? `Submit ${exp.exp_id} for review`
+            : pending === "spec"
+              ? `Save the ${exp.exp_id} spec`
+              : `Save ${exp.exp_id} as draft`
+        }
+        confirmLabel={pending === "review" ? "Submit" : pending === "spec" ? "Save spec" : "Save draft"}
+        onClose={() => setPending(null)}
+        onConfirm={(reason) => void save(reason)}
+      >
+        <p className="text-sm">
+          {pending === "review"
+            ? "The spec is saved, then the test moves to In review in a new draft of the registry."
+            : pending === "spec"
+              ? "Only the spec and variant names are saved; the registry is unchanged."
+              : "The spec is saved and the test is kept in state Draft in a new draft of the registry. Nothing goes live."}
+        </p>
+      </ReasonDialog>
+    </>
+  );
+};
+
+/**
+ * ADM-30 Builder: one experiment of the `ab` registry (`?id=EX-###` to edit,
+ * else a new one) and its stored spec (§65 M2). Saves the spec, then a draft
+ * of the whole registry; Submit for review sets the state to review, which
+ * the game refuses while the spec is incomplete or a freeze window is hit.
+ */
+const ExpBuilder = () => {
+  const data = useExperimentsData();
+  const [params] = useSearchParams();
+  const id = params.get("id");
+  const name = id ? data.working?.experiments.find((e) => e.exp_id === id)?.name : undefined;
+  return (
+    <ExpPage
+      data={data}
+      title={id ? `${id} · ${name ?? "Experiment builder"}` : "Experiment builder"}
+      subtitle={
+        id ? "Registry, variants and collision check." : "New experiment: registry, variants and collision check."
+      }
+    >
+      {(ab) => {
+        const existing = id ? ab.experiments.find((e) => e.exp_id === id) : undefined;
+        if (id && !existing) return <Alert severity="warning">{id} is not in the registry.</Alert>;
+        if (!data.gov && !data.govFailed) return <p className="text-sm text-slate-500">Loading the spec…</p>;
+        const row = id ? data.govOf(id) : null;
+        const names = Object.fromEntries((row?.variants ?? []).map((v) => [v.id, { name: v.name, notes: v.notes }]));
+        return (
+          <Editor
+            key={`${id ?? "new"}:${row?.spec?.updated_at ?? ""}`}
+            data={data}
+            ab={ab}
+            existing={existing}
+            expId={nextExpId(ab.experiments)}
+            spec={{ stored: row?.spec ?? null, names }}
+          />
+        );
+      }}
+    </ExpPage>
+  );
+};
+
+export default ExpBuilder;

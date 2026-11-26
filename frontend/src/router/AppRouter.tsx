@@ -25,6 +25,7 @@ import LobbyPopups from "../pages/LobbyPopups";
 import MaintenanceVersion from "../pages/MaintenanceVersion";
 import Prosperity from "../pages/Prosperity";
 import ScoringConstants from "../pages/ScoringConstants";
+import LeaderboardSettings from "../pages/LeaderboardSettings";
 import RankSeasonRules from "../pages/RankSeasonRules";
 import SeasonCalendar from "../pages/SeasonCalendar";
 import DailyRewardCalendar from "../pages/DailyRewardCalendar";
@@ -34,10 +35,15 @@ import AntiCheatQueue from "../pages/AntiCheatQueue";
 import BanAppeals from "../pages/BanAppeals";
 import SupportTickets from "../pages/SupportTickets";
 import Economy from "../pages/Economy";
+import AnalyticsAttribution from "../pages/AnalyticsAttribution";
 import Achievements from "../pages/Achievements";
 import MissionBoards from "../pages/MissionBoards";
 import BattlePasses from "../pages/BattlePasses";
 import BattlePassEdit from "../pages/BattlePassEdit";
+import LiveEvents from "../pages/LiveEvents";
+import LiveEventEdit from "../pages/LiveEventEdit";
+import Deals from "../pages/Deals";
+import SurfacingRetro from "../pages/SurfacingRetro";
 import LevelRewards from "../pages/LevelRewards";
 import Staff from "../pages/Staff";
 import NotifCampaign from "../pages/notif/NotifCampaign";
@@ -51,6 +57,15 @@ import NotifSegments from "../pages/notif/NotifSegments";
 import NotifScorecards from "../pages/notif/NotifScorecards";
 import NotifCategoryHealth from "../pages/notif/NotifCategoryHealth";
 import NotifGuardrails from "../pages/notif/NotifGuardrails";
+import ExpBuilder from "../pages/experiments/ExpBuilder";
+import ExpReview from "../pages/experiments/ExpReview";
+import ExpLayers from "../pages/experiments/ExpLayers";
+import ExpMonitor from "../pages/experiments/ExpMonitor";
+import ExpAutostop from "../pages/experiments/ExpAutostop";
+import ExpResults from "../pages/experiments/ExpResults";
+import ExpRollout from "../pages/experiments/ExpRollout";
+import ExpDecisions from "../pages/experiments/ExpDecisions";
+import ExpCalendar from "../pages/experiments/ExpCalendar";
 import type { ReactNode } from "react";
 
 /** A page inside the dashboard shell. */
@@ -216,6 +231,7 @@ const AppRouter = createBrowserRouter([
       dashboardRoute("/lobby-popups", <LobbyPopups />),
       dashboardRoute("/maintenance-version", <MaintenanceVersion />),
       dashboardRoute("/prosperity", <Prosperity />),
+      dashboardRoute("/leaderboard-settings", <LeaderboardSettings />),
       dashboardRoute("/scoring-constants", <ScoringConstants />),
       dashboardRoute("/rank-season-rules", <RankSeasonRules />),
       dashboardRoute("/season-calendar", <SeasonCalendar />),
@@ -226,9 +242,23 @@ const AppRouter = createBrowserRouter([
       dashboardRoute("/ban-appeals", <BanAppeals />),
       dashboardRoute("/support-tickets", <SupportTickets />),
       dashboardRoute("/economy", <Economy />),
+      dashboardRoute("/analytics-attribution", <AnalyticsAttribution />),
       dashboardRoute("/achievements", <Achievements />),
       dashboardRoute("/battle-passes", <BattlePasses />),
       dashboardRoute("/battle-passes/edit", <BattlePassEdit />),
+      dashboardRoute("/live-events", <LiveEvents />),
+      dashboardRoute("/live-events/edit", <LiveEventEdit />),
+      dashboardRoute("/deals", <Deals />),
+      dashboardRoute("/surfacing-retro", <SurfacingRetro />),
+      dashboardRoute("/experiments/builder", <ExpBuilder />),
+      dashboardRoute("/experiments/review", <ExpReview />),
+      dashboardRoute("/experiments/layers", <ExpLayers />),
+      dashboardRoute("/experiments/monitor", <ExpMonitor />),
+      dashboardRoute("/experiments/autostop", <ExpAutostop />),
+      dashboardRoute("/experiments/results", <ExpResults />),
+      dashboardRoute("/experiments/rollout", <ExpRollout />),
+      dashboardRoute("/experiments/decisions", <ExpDecisions />),
+      dashboardRoute("/experiments/calendar", <ExpCalendar />),
       dashboardRoute("/mission-boards", <MissionBoards />),
       dashboardRoute("/level-rewards", <LevelRewards />),
       dashboardRoute("/staff", <Staff />),

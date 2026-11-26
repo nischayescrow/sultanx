@@ -24,11 +24,14 @@ const PassDraftBar = ({
   canEdit,
   canApprove,
   onDone,
+  configKey = BATTLE_PASSES_KEY,
 }: {
   draft: ConfigVersionRow;
   canEdit: boolean;
   canApprove: boolean;
   onDone: () => void;
+  /** The config key the draft belongs to (ADM-10 Live Events reuses this bar). */
+  configKey?: string;
 }) => {
   const [pending, setPending] = useState<Pending>(null);
   const [busy, setBusy] = useState(false);
@@ -40,8 +43,8 @@ const PassDraftBar = ({
     try {
       const res =
         pending.kind === "approve"
-          ? await approveGameConfigVersion(BATTLE_PASSES_KEY, pending.row.version, reason, extras.password ?? "")
-          : await activateGameConfigVersion(BATTLE_PASSES_KEY, pending.row.version, reason);
+          ? await approveGameConfigVersion(configKey, pending.row.version, reason, extras.password ?? "")
+          : await activateGameConfigVersion(configKey, pending.row.version, reason);
       toast.success(res.data.message);
       setPending(null);
       onDone();

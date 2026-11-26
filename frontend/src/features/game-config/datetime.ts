@@ -29,3 +29,20 @@ export const fromRiyadhInput = (value: string) => {
 /** HTTP status of an axios error, if any. */
 export const httpStatus = (error: unknown) =>
   (error as { response?: { status?: number } } | null)?.response?.status;
+
+const RIYADH_FMT = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Asia/Riyadh",
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
+
+/** An instant as "25 Nov 2026, 14:00 Riyadh" (N3: every admin time is labelled Riyadh, UTC+3). */
+export const fmtRiyadh = (iso: string | null | undefined) =>
+  iso ? `${RIYADH_FMT.format(new Date(iso))} Riyadh` : "—";
+
+/** The Riyadh calendar day of an instant (yyyy-mm-dd). */
+export const riyadhDay = (iso: string) => toRiyadhInput(iso).slice(0, 10);
