@@ -18,6 +18,7 @@ import {
   WishlistNoticeDocument,
 } from '../schemas/wishlist-notice.schema';
 import { WeeklyIncomeService } from '../../wallet/weekly-income.service';
+import type { IncomeRate } from '../../wallet/income-rate';
 import { StoreContextService, type StoreContext } from './store-context.service';
 import { StoreFrontService } from './store-front.service';
 import type { Deal } from './discount';
@@ -59,8 +60,10 @@ export interface WishNoticeView {
   pct: number | null;
   /** Progress 0–100 against `price` (0 for a sale: the RG card has no bar). */
   progress: number;
-  /** Days away at the Regular Captain rate (ECO-05f line); 0 when the price is covered. */
+  /** Days away at the Captain's ECO-04 rate (ECO-05f line); 0 when the price is covered. */
   eta_days: number;
+  /** The rate `eta_days` used (Tycoon #9): own → "at your income", regular → "at a typical income". */
+  basis: IncomeRate['basis'];
   expires_at: string;
 }
 
@@ -252,7 +255,7 @@ export class WishlistNoticeService implements OnModuleInit, WishlistCheck {
     if (owned) return { data: null };
     const item = storeItem(c.code);
     const sale = c.kind === 'sale';
-    const { per_day } = await this.income.rate(userId);
+    const { per_day, basis } = await this.income.rate(userId);
     return {
       data: {
         kind: c.kind,
@@ -275,6 +278,7 @@ export class WishlistNoticeService implements OnModuleInit, WishlistCheck {
         eta_days: sale
           ? 0
           : (wishEta(c.price, c.have, per_day, false).eta_days ?? 0),
+        basis,
         expires_at: new Date(c.expiresAt).toISOString(),
       },
     };

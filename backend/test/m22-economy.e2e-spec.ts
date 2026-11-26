@@ -307,6 +307,7 @@ describe('M22 Economy UX · payday + wishlist notice (e2e)', () => {
       price,
       progress: 100,
       eta_days: 0,
+      basis: 'regular', // a new Captain: under 7 days of history (Ashish BF13 Q2)
     });
     expect(card.body.data.have).toBeGreaterThanOrEqual(price);
 
