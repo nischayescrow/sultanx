@@ -7,6 +7,7 @@ import {
   LADDER_MIN_MATCHES,
   LEADERBOARD_SHOW_OTHERS_RXP,
   matchesSearch,
+  rankThresholds,
   sortLadder,
   statValues,
   topPercent,
@@ -111,5 +112,19 @@ describe('M14 ladder board rules (GDD Leaderboards)', () => {
 
   it('A23: others’ RXP is built hidden behind one switch', () => {
     expect(LEADERBOARD_SHOW_OTHERS_RXP).toBe(false);
+  });
+
+  it('ADM-50: rank thresholds from the default ladder match R2 (A2)', () => {
+    expect(rankThresholds(DEFAULT_RANK_LADDER)).toEqual([
+      { rank: PlayerRankNo.SAQR, rxp: 200 },
+      { rank: PlayerRankNo.FURSAN, rxp: 1700 },
+      { rank: PlayerRankNo.AMEER, rxp: 3950 },
+      { rank: PlayerRankNo.MALIK, rxp: 6950 },
+      { rank: PlayerRankNo.SULTAN_X, rxp: 12950 },
+    ]);
+    // Order of the stored ladder does not matter.
+    expect(rankThresholds([...DEFAULT_RANK_LADDER].reverse())).toEqual(
+      rankThresholds(DEFAULT_RANK_LADDER),
+    );
   });
 });

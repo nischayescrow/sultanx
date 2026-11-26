@@ -127,6 +127,50 @@ export const AB_LISTED_ONLY: ReadonlySet<string> = new Set([
   'EX-038',
 ]);
 
+/**
+ * M26 (Maulik §65 M5): listed only until PC-1 BF16 builds their server
+ * hooks (daily calendar, mission RC table, rental price curve, Falcon price;
+ * EX-013 also needs a second Falcon store product). The param each hook is
+ * expected to read is in `AB_PENDING_HOOK_PARAMS`.
+ */
+export const AB_AWAITING_HOOKS: ReadonlySet<string> = new Set([
+  'EX-006',
+  'EX-007',
+  'EX-010',
+  'EX-013',
+]);
+
+/** Param names the BF16 hooks should read (proposal, docs/status/PC2.md § M26). */
+export const AB_PENDING_HOOK_PARAMS: Readonly<Record<string, string>> = {
+  'EX-006': 'daily_reward.bonus_rc_shape',
+  'EX-007': 'economy.mission_rc_table.daily',
+  'EX-010': 'store.rentals.prices',
+  'EX-013': 'subscriptions.falcon_product',
+};
+
+/**
+ * LY-03 pricing tests (Backlog: EX-009 car price band, EX-010 rental curve,
+ * EX-013 Falcon price). Layers sheet: pricing at most 40 % of traffic (other
+ * LY-03 tests 50 %) and a geo fence.
+ */
+export const AB_PRICING_EXPS: ReadonlySet<string> = new Set([
+  'EX-009',
+  'EX-010',
+  'EX-013',
+]);
+export const AB_PRICING_MAX_TRAFFIC = 4_000;
+/** GCC geos: pricing tests never run there (EX-013 "GCC excluded by geo"). */
+export const AB_GCC_GEOS: ReadonlySet<string> = new Set([
+  'AE',
+  'SA',
+  'KW',
+  'QA',
+  'BH',
+  'OM',
+]);
+/** EX-013 Specs: "EG+MA only". */
+export const AB_EX013_GEOS: ReadonlySet<string> = new Set(['EG', 'MA']);
+
 /** EX-026: the per-player Souk Catalog switch (Store Design #24). */
 export const AB_SOUK_CATALOG_PARAM = 'store.souk_catalog_enabled';
 
@@ -224,17 +268,33 @@ const experimentSchema = z
     risk_tier: z.enum(AB_RISK_TIERS).nullable().default(null),
     /** Share of eligible units in the test (ramp), in buckets. */
     traffic_bp: z.number().int().min(0).max(AB_BUCKETS),
+    /**
+     * Geo fence (ISO 3166-1 alpha-2), null = every geo. Stored and checked
+     * only: assignment does not filter by geo yet, so a fenced test cannot
+     * run (M26, Maulik §65 M5).
+     */
+    geos: z
+      .array(z.string().regex(/^[A-Z]{2}$/))
+      .min(1)
+      .max(250)
+      .nullable()
+      .default(null),
     variants: z.array(variantSchema).min(2).max(8),
   })
   .superRefine((exp, ctx) => {
-    if (
-      AB_LISTED_ONLY.has(exp.exp_id) &&
-      (AB_LIVE_STATES.has(exp.state) || exp.state === 'rolled_out')
-    ) {
+    const runs = AB_LIVE_STATES.has(exp.state) || exp.state === 'rolled_out';
+    if (AB_LISTED_ONLY.has(exp.exp_id) && runs) {
       ctx.addIssue({
         code: 'custom',
         path: ['state'],
         message: `${exp.exp_id} is listed only and never runs (AB Testing #19)`,
+      });
+    }
+    if (AB_AWAITING_HOOKS.has(exp.exp_id) && runs) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['state'],
+        message: `${exp.exp_id} is listed only until its server hook exists (PC-1 BF16)`,
       });
     }
     if (exp.traffic_bp > AB_LAYER_MAX_TRAFFIC[exp.layer]) {
@@ -242,6 +302,57 @@ const experimentSchema = z
         code: 'custom',
         path: ['traffic_bp'],
         message: `${exp.layer} allows at most ${AB_LAYER_MAX_TRAFFIC[exp.layer]} buckets per test`,
+      });
+    }
+    const pricing = exp.layer === 'LY-03' && AB_PRICING_EXPS.has(exp.exp_id);
+    if (pricing && exp.traffic_bp > AB_PRICING_MAX_TRAFFIC) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['traffic_bp'],
+        message: `LY-03 pricing tests allow at most ${AB_PRICING_MAX_TRAFFIC} buckets`,
+      });
+    }
+    if (exp.geos && new Set(exp.geos).size !== exp.geos.length) {
+      ctx.addIssue({ code: 'custom', path: ['geos'], message: 'geos repeat' });
+    }
+    const gcc = (exp.geos ?? []).filter((g) => AB_GCC_GEOS.has(g));
+    if (pricing && gcc.length > 0) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['geos'],
+        message: `pricing tests exclude GCC geos (${gcc.join(', ')})`,
+      });
+    }
+    if (exp.exp_id === 'EX-013') {
+      const outside = (exp.geos ?? []).filter((g) => !AB_EX013_GEOS.has(g));
+      if (outside.length > 0) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['geos'],
+          message: `EX-013 runs in EG and MA only (not ${outside.join(', ')})`,
+        });
+      }
+      if (exp.state !== 'draft' && !exp.geos) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['geos'],
+          message: 'EX-013 needs its geo fence (EG, MA) before review',
+        });
+      }
+    }
+    if (pricing && runs && !exp.geos) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['geos'],
+        message: 'a pricing test needs a geo fence to run',
+      });
+    }
+    if (exp.geos && runs) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['state'],
+        message:
+          'geo-fenced tests cannot run yet: assignment does not filter by geo',
       });
     }
     const ids = exp.variants.map((v) => v.id);

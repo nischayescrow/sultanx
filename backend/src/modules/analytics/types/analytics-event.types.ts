@@ -291,12 +291,55 @@ export interface IapPurchaseEvent {
   params: {
     /** Play product id, e.g. rg_1999. */
     sku: string;
-    /** rg_pack / falcon_vault / royal_vault / vip (Server & Backend #13). */
-    pillar: 'rg_pack';
+    /**
+     * rg_pack / falcon_vault / royal_vault / vip (Server & Backend #13: `vip`,
+     * the Analytics sheet still says `sultans_circle`; the GA4 mapper maps it).
+     */
+    pillar: IapPillar;
     usd: number;
     rg_granted: number;
     is_first: boolean;
     store: 'google_play';
+  };
+}
+
+export type IapPillar = 'rg_pack' | 'falcon_vault' | 'royal_vault' | 'vip';
+
+/** EV-007 `subscription_state` states (Analytics Events sheet). */
+export type SubscriptionStateKind =
+  'start' | 'renew' | 'cancel' | 'lapse' | 'resub';
+
+/**
+ * EV-007 `subscription_state` (M19 / BF15): start / renew / cancel / lapse /
+ * resub per SKU. Store grace is not a lapse (AC-10 pitfall).
+ */
+export interface SubscriptionStateEvent {
+  name: 'subscription_state';
+  userId: string;
+  params: {
+    /** Subscription pillar, e.g. royal_vault (GDD example `sku=royal_vault`). */
+    sku: string;
+    state: SubscriptionStateKind;
+    /** Billing cycle number of this subscription (1 = first term). */
+    cycle_n: number;
+    /** The Captain holds both vaults (Falcon + Royal) after this change. */
+    co_hold: boolean;
+  };
+}
+
+/** EV-008 `vault_claim` (M19 / BF15): the daily in-app RG claim (Falcon 75, Royal 50). */
+export interface VaultClaimEvent {
+  name: 'vault_claim';
+  userId: string;
+  params: {
+    /** falcon_vault / royal_vault. */
+    sku: string;
+    /** RG granted by this claim. */
+    rg: number;
+    /** Consecutive days claimed, this claim included. */
+    streak_days: number;
+    /** The claim was banked (kept for later) rather than taken that day. */
+    banked: boolean;
   };
 }
 
@@ -306,12 +349,14 @@ export interface CurrencyEarnEvent {
   userId: string;
   params: {
     currency: 'rc' | 'rg';
-    /** race_income / contracts / … / vault_claim / pack / refund / other. */
+    /** race_income / contracts / … / vault_instant / vault_claim / pack / refund / other. */
     source: string;
     amount: number;
     balance_after: number;
     mode: string;
     ref_id: string;
+    /** Which vault (falcon_vault / royal_vault) for vault_instant / vault_claim (Maulik §64.1). */
+    sku?: string;
   };
 }
 
@@ -335,6 +380,8 @@ export interface ExperimentExposureEvent {
 
 export type ServerAnalyticsEvent =
   | IapPurchaseEvent
+  | SubscriptionStateEvent
+  | VaultClaimEvent
   | ExperimentExposureEvent
   | CurrencyEarnEvent
   | BpEvent

@@ -1,6 +1,13 @@
 import { Injectable } from '@nestjs/common';
 import { InjectConnection } from '@nestjs/mongoose';
 import { Connection, Types } from 'mongoose';
+import {
+  normalizeSubscriptionKind,
+  subStatusOf,
+  type SubscriptionKind,
+} from '@/modules/config/keys/subscriptions.schema';
+import { ENTITLED_STATES } from '@/modules/iap/schemas/subscription.schema';
+import { inSubStatusSegment } from '../notif-segments';
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -18,7 +25,7 @@ export interface SeasonRow {
  * back; it never writes these collections. Collection names are pinned by
  * the owners' schemas: `seasons`, `player-rank-state`, `player-rank`,
  * `match-player-data`, `daily_counters`, `gameOpenLog`, `plate_auctions`,
- * `plate_escrows`, `users`.
+ * `plate_escrows`, `subscriptions`, `users`.
  */
 @Injectable()
 export class NotifSourcesRepository {
@@ -263,6 +270,52 @@ export class NotifSourcesRepository {
       ])
       .toArray();
     return rows.map((r) => String(r._id));
+  }
+
+  /**
+   * SG-06 Vault subscribers / SG-07 Sultan's VIP Circle (§63): Captains whose
+   * `sub_status` (M19 `subStatusOf` over the kinds held now: paid or in the
+   * store's grace period, not replaced) is in the segment. Mongo prefilter on
+   * the kinds held; `inSubStatusSegment` decides (same result, checked).
+   */
+  async subStatusSegment(
+    segmentId: 'SG-06' | 'SG-07',
+    now: Date,
+    after: string | null,
+    limit: number,
+  ): Promise<string[]> {
+    const vip = ['vip', 'circle', 'sultans_circle'];
+    const match: Record<string, unknown> = {
+      replacedByToken: { $exists: false },
+      state: { $in: [...ENTITLED_STATES] },
+      expiresAt: { $gt: now },
+    };
+    if (after) match.userId = { $gt: new Types.ObjectId(after) };
+    const held =
+      segmentId === 'SG-06'
+        ? { kinds: { $in: ['falcon', 'royal'], $nin: vip } }
+        : { kinds: { $in: vip } };
+    const rows = await this.col('subscriptions')
+      .aggregate<{ _id: Types.ObjectId; kinds: string[] }>([
+        { $match: match },
+        { $group: { _id: '$userId', kinds: { $addToSet: '$kind' } } },
+        { $match: held },
+        { $sort: { _id: 1 } },
+        { $limit: limit },
+      ])
+      .toArray();
+    return rows
+      .filter((r) =>
+        inSubStatusSegment(
+          segmentId,
+          subStatusOf(
+            r.kinds
+              .map(normalizeSubscriptionKind)
+              .filter((k): k is SubscriptionKind => k !== null),
+          ),
+        ),
+      )
+      .map((r) => String(r._id));
   }
 
   /** Every player account (not staff). */

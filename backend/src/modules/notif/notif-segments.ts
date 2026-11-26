@@ -77,8 +77,8 @@ export const NOTIF_SEGMENTS: readonly SegmentDef[] = [
     source: 'User property',
     refresh: 'Real-time',
     example: 'NT-004/005',
-    available: false,
-    missing: 'subscriptions (M19)',
+    available: true,
+    missing: null,
   },
   {
     id: 'SG-07',
@@ -89,8 +89,8 @@ export const NOTIF_SEGMENTS: readonly SegmentDef[] = [
     source: 'User property',
     refresh: 'Real-time',
     example: 'NT-019/020, priority support',
-    available: false,
-    missing: 'subscriptions (M19)',
+    available: true,
+    missing: null,
   },
   {
     id: 'SG-08',
@@ -100,7 +100,7 @@ export const NOTIF_SEGMENTS: readonly SegmentDef[] = [
     refresh: 'Daily',
     example: 'Renewal-risk save (service tone)',
     available: false,
-    missing: 'subscriptions (M19)',
+    missing: 'vault_claim history (BigQuery import)',
   },
   {
     id: 'SG-09',
@@ -173,6 +173,24 @@ export const NOTIF_SEGMENTS: readonly SegmentDef[] = [
     missing: 'open history (fatigue job, LiveOps maturity)',
   },
 ];
+
+/**
+ * SG-06 / SG-07 membership from the Captain's `sub_status` (M19
+ * `subStatusOf`: falcon / royal / both / vip / vip+falcon / vip+royal /
+ * vip+both / none). SG-06 follows the GDD logic as written:
+ * `sub_status in (falcon, royal, both)`, so a VIP who also holds a vault is
+ * SG-07, not SG-06 (open question, Ashish).
+ */
+export const SG06_SUB_STATUSES: readonly string[] = ['falcon', 'royal', 'both'];
+
+export function inSubStatusSegment(
+  segmentId: 'SG-06' | 'SG-07',
+  subStatus: string,
+): boolean {
+  return segmentId === 'SG-06'
+    ? SG06_SUB_STATUSES.includes(subStatus)
+    : subStatus.split('+').includes('vip');
+}
 
 export function findSegment(id: string): SegmentDef | null {
   return NOTIF_SEGMENTS.find((s) => s.id === id) ?? null;

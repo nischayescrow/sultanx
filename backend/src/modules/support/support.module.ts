@@ -10,6 +10,7 @@ import { RedisModule } from '../redis/redis.module';
 import { UserModule } from '../user/user.module';
 import { ProfileModule } from '../profile/profile.module';
 import { CrewModule } from '../crew/crew.module';
+import { PlayerInventoryModule } from '../player-inventory/player-inventory.module';
 import { RenameCardCreditsModule } from '../rename-card/rename-card-credits.module';
 import {
   SupportTicket,
@@ -49,6 +50,8 @@ import { SupportAdminController } from './support-admin.controller';
     forwardRef(() => NotifModule),
     forwardRef(() => ProfileModule),
     forwardRef(() => CrewModule),
+    // VipStatusService: VIP priority support (24 h SLA, §63 / M19).
+    forwardRef(() => PlayerInventoryModule),
     RenameCardCreditsModule,
     DeleteAccReqModule,
     RedisModule,

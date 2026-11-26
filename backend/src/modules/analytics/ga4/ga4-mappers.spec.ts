@@ -2,7 +2,13 @@ import { AssetType } from '@/modules/assetData/schemas/assetData.schema';
 import { sinkOf } from '@/modules/store/purchase/store-purchase.service';
 import type { ServerAnalyticsEvent } from '../types/analytics-event.types';
 import {
+  SUBSCRIPTION_KINDS,
+  subStatusOf,
+  type SubscriptionKind,
+} from '@/modules/config/keys/subscriptions.schema';
+import {
   ANALYTICS_ITEM_CATEGORIES,
+  EV007_STATES,
   EV004_SOURCES,
   EV005_SINKS,
   GA4_EVENT_SPECS,
@@ -17,6 +23,16 @@ const U = '65a1b2c3d4e5f60718293a4b';
 
 /** One sample per server event, as the emitting module sends it. */
 const SAMPLES: Record<ServerAnalyticsEvent['name'], ServerAnalyticsEvent> = {
+  subscription_state: {
+    name: 'subscription_state',
+    userId: U,
+    params: { sku: 'royal_vault', state: 'renew', cycle_n: 2, co_hold: true },
+  },
+  vault_claim: {
+    name: 'vault_claim',
+    userId: U,
+    params: { sku: 'falcon_vault', rg: 75, streak_days: 3, banked: false },
+  },
   iap_purchase: {
     name: 'iap_purchase',
     userId: U,
@@ -221,6 +237,14 @@ const SAMPLES: Record<ServerAnalyticsEvent['name'], ServerAnalyticsEvent> = {
 
 const EXPECTED: Record<ServerAnalyticsEvent['name'], Record<string, unknown>> =
   {
+    // GDD examples: sku=royal_vault, state=renew, co_hold=true; sku=falcon_vault, rg=75
+    subscription_state: {
+      sku: 'royal_vault',
+      state: 'renew',
+      cycle_n: 2,
+      co_hold: 1,
+    },
+    vault_claim: { sku: 'falcon_vault', rg: 75, streak_days: 3, banked: 0 },
     iap_purchase: {
       sku: 'rg_1999',
       pillar: 'rg_pack',
@@ -379,6 +403,26 @@ describe('GA4 event mappers (M25, Analytics Events sheet)', () => {
     },
   );
 
+  it('EV-004: vault_instant / vault_claim carry the vault as sku (Maulik §64.1)', () => {
+    for (const source of ['vault_instant', 'vault_claim'] as const) {
+      const issues: Ga4MapIssue[] = [];
+      const out = toGa4Event(
+        {
+          ...SAMPLES.currency_earn,
+          params: {
+            ...SAMPLES.currency_earn.params,
+            currency: 'rg',
+            source,
+            sku: 'royal_vault',
+          },
+        } as ServerAnalyticsEvent,
+        issues,
+      );
+      expect(out!.params).toMatchObject({ source, sku: 'royal_vault' });
+      expect(issues).toEqual([]);
+    }
+  });
+
   it('EV-004: no referral source; an unknown source goes out as other', () => {
     expect(EV004_SOURCES).not.toContain('referral');
     const issues: Ga4MapIssue[] = [];
@@ -456,6 +500,45 @@ describe('GA4 event mappers (M25, Analytics Events sheet)', () => {
     expect(normalizeSubStatus('gold')).toBeNull();
   });
 
+  it('§63 EV-006: every subscription pillar goes out as itself', () => {
+    for (const pillar of ['falcon_vault', 'royal_vault', 'vip'] as const) {
+      const out = toGa4Event({
+        ...SAMPLES.iap_purchase,
+        params: { ...SAMPLES.iap_purchase.params, pillar },
+      } as ServerAnalyticsEvent);
+      expect(out!.params.pillar).toBe(pillar);
+    }
+  });
+
+  it('§63 EV-007: the five GDD states; an unknown state is reported', () => {
+    expect([...EV007_STATES]).toEqual([
+      'start',
+      'renew',
+      'cancel',
+      'lapse',
+      'resub',
+    ]);
+    const issues: Ga4MapIssue[] = [];
+    toGa4Event(
+      {
+        ...SAMPLES.subscription_state,
+        params: { ...SAMPLES.subscription_state.params, state: 'grace' },
+      } as unknown as ServerAnalyticsEvent,
+      issues,
+    );
+    expect(issues.map((i) => i.kind)).toContain('enum_other');
+  });
+
+  it('§63 sub_status: every value M19 subStatusOf writes is a known value', () => {
+    const subsets: SubscriptionKind[][] = [[]];
+    for (const k of SUBSCRIPTION_KINDS)
+      for (const s of [...subsets]) subsets.push([...s, k]);
+    for (const kinds of subsets) {
+      const v = subStatusOf(kinds);
+      expect(normalizeSubStatus(v)).toBe(v);
+    }
+  });
+
   it('drops params that are not in the spec (no PII by accident)', () => {
     const issues: Ga4MapIssue[] = [];
     const out = toGa4Event(
@@ -480,7 +563,8 @@ describe('GA4 event mappers (M25, Analytics Events sheet)', () => {
     const issues: Ga4MapIssue[] = [];
     const out = toGa4Event(
       {
-        name: 'subscription_state',
+        // A future event with no spec yet (EV-007 got its spec in §63).
+        name: 'future_event',
         userId: U,
         params: {
           sku: 'royal_vault',
@@ -501,9 +585,12 @@ describe('GA4 event mappers (M25, Analytics Events sheet)', () => {
       cycle_n: 3,
       co_hold: 1,
     });
-    expect(issues.filter((i) => i.kind === 'pii').map((i) => i.param)).toEqual(
-      ['email', 'display_name', 'note', 'device_id'],
-    );
+    expect(issues.filter((i) => i.kind === 'pii').map((i) => i.param)).toEqual([
+      'email',
+      'display_name',
+      'note',
+      'device_id',
+    ]);
   });
 
   it('cuts long strings to 100 chars and refuses bad names', () => {

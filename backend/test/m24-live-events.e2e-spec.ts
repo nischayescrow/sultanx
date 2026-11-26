@@ -19,6 +19,9 @@
  *   2nd buy in the event is refused, short of RG is refused by M17; a partly
  *   owned set is shown disabled and not sold.
  * `store.bundles_enabled` is read through a config stub (never written).
+ * - M26 §65 M7: a `live_events` draft or validate whose window crosses a
+ *   season reset is refused by the server (409 + boundary date); refusal
+ *   only, nothing is stored (its audit rows are removed).
  * Throwaway guests (`pc2_m24-*`) and their rows are removed afterwards.
  *
  * Run: npm run test:e2e -- --runInBand --testPathPatterns=m24-live-events
@@ -53,6 +56,7 @@ import type {
 } from '../src/modules/live-events/types/live-events.types';
 import type { LiveEventPurchasePort } from '../src/modules/live-events/live-events-purchase.port';
 import { RemoteConfigService } from '../src/modules/config/config.service';
+import { UserRole } from '../src/modules/user/schemas/user.schema';
 import { WalletService } from '../src/modules/wallet/wallet.service';
 import {
   WalletCurrency,
@@ -564,5 +568,60 @@ describe('M24 Live Events (e2e)', () => {
     clock = new Date('2027-01-21T00:00:00Z');
     const list = await get<LiveEventsListView>(captain, '');
     expect(list.events.map((e) => e.id)).toEqual(['m24_later']);
+  });
+
+  it('M26 M7: the server refuses a live_events window across a season reset (409 + boundary)', async () => {
+    const ops = await h.auth('pc2_m24-ops');
+    const opsId = new Types.ObjectId(ops.mongoId);
+    await h.connection
+      .collection('users')
+      .updateOne({ _id: opsId }, { $set: { role: UserRole.LIVE_OPS } });
+    const reason = 'pc2 m24 season boundary e2e';
+    const before = await h.connection
+      .collection('config_entries')
+      .countDocuments({ key: 'live_events' });
+    const payload = {
+      event_sets_enabled: false,
+      events: [
+        fixtureEvent({
+          id: 'm24_cross',
+          template: 'lxp_boost',
+          starts_at: '2027-02-27T00:00:00.000Z',
+          ends_at: '2027-03-03T00:00:00.000Z',
+        }),
+      ],
+    };
+    try {
+      const draft = await request(h.server)
+        .post('/config/admin/live_events/drafts')
+        .set(h.authHeader(ops.accessToken))
+        .send({ payload, reason });
+      expect(draft.status).toBe(409);
+      expect(draft.body).toMatchObject({
+        code: 'LIVE_EVENT_SEASON_BOUNDARY',
+        event_id: 'm24_cross',
+        // Season 3 starts 2027-03-01 00:00 Riyadh.
+        boundary: '2027-02-28T21:00:00.000Z',
+      });
+      const check = await request(h.server)
+        .post('/config/admin/live_events/validate')
+        .set(h.authHeader(ops.accessToken))
+        .send({ payload });
+      expect(check.status).toBe(200);
+      expect(check.body.data.valid).toBe(false);
+      expect(JSON.stringify(check.body.data.issues)).toContain(
+        '2027-02-28T21:00:00.000Z',
+      );
+      expect(
+        await h.connection
+          .collection('config_entries')
+          .countDocuments({ key: 'live_events' }),
+      ).toBe(before);
+    } finally {
+      await h.connection
+        .collection('admin_audit_log')
+        .deleteMany({ actorId: opsId })
+        .catch(() => undefined);
+    }
   });
 });

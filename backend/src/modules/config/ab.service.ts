@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createHash } from 'node:crypto';
 import { RemoteConfigService } from './config.service';
+import { abFreezeIssue } from './ab-governance';
 import {
   AB_BUCKETS,
   AB_ELIM_POSITION_MULT_PARAM,
@@ -142,6 +143,17 @@ export class AbService implements OnModuleInit {
         throw new BadRequestException({
           message: `${exp.exp_id}: Elimination position multipliers can only be tested in soft launch (EL-R15)`,
           code: 'AB_SOFT_LAUNCH_ONLY',
+        });
+      }
+    });
+    // A/B Freeze windows are calendar-enforced in the ramp API (M26 §65 M4).
+    this.config.registerGuard('ab', async (next, current, at) => {
+      const cal = await this.config.get('calendar_windows');
+      const issue = abFreezeIssue(next, current, cal, at);
+      if (issue) {
+        throw new BadRequestException({
+          message: issue,
+          code: 'AB_FREEZE_WINDOW',
         });
       }
     });

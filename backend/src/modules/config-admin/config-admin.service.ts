@@ -23,6 +23,8 @@ import {
 import { MaintenanceService } from '@/modules/app-status/maintenance.service';
 import { VersionPolicyService } from '@/modules/app-status/version-policy.service';
 import type { Types } from 'mongoose';
+import { abChangeActions } from '@/modules/config/ab-governance';
+import type { AbRoleAction } from '@/modules/config/keys/ab-roles.schema';
 import { UserRole } from '@/modules/user/schemas/user.schema';
 import type { HistoryQuery } from './dto/config-admin.schemas';
 import type {
@@ -36,6 +38,11 @@ export const CONFIG_NOT_EDITOR = 'CONFIG_NOT_EDITOR';
 export const CONFIG_DEDICATED_ROUTE = 'CONFIG_DEDICATED_ROUTE';
 export const CONFIG_REASON_REQUIRED = 'CONFIG_REASON_REQUIRED';
 export const CONFIG_APPROVAL_REQUIRED = 'CONFIG_APPROVAL_REQUIRED';
+export const CONFIG_NOT_APPROVER = 'CONFIG_NOT_APPROVER';
+export const AB_ROLE_DENIED = 'AB_ROLE_DENIED';
+
+/** Keys whose writers come from `ab_roles` per action, not `editors`. */
+const AB_KEY: ConfigKey = 'ab';
 
 /** The staff member calling the admin API (AdminGuard sets the role). */
 export interface StaffActor extends ConfigActor {
@@ -46,7 +53,10 @@ export interface StaffActor extends ConfigActor {
  * Generic config admin API (T35): list, read, validate, draft, approve,
  * activate, history and rollback for every key in `CONFIG_REGISTRY`.
  *
- * - Drafting and activating need the key's registry `editors` (ADMIN always).
+ * - Drafting and activating need the key's registry `editors` (ADMIN always);
+ *   `ab` instead needs the `ab_roles` list of each action the change makes
+ *   (M26, Maulik §65 M1).
+ * - Approving needs LEAD or ADMIN; for `ab`, the `ab_roles.approve` list.
  * - Changes the registry `approval` rule flags need a LEAD (or ADMIN)
  *   sign-off on that version before they go live (admin decisions 2026-10-22).
  * - `RemoteConfigService` writes the audit rows, publishes `config:changed`
@@ -129,7 +139,10 @@ export class ConfigAdminService {
     return this.view(key, row, active.payload, true);
   }
 
-  /** Schema and transition rules only; nothing is written. */
+  /**
+   * Schema and transition rules only; nothing is written. Guard refusals
+   * (400, or 409 such as the M7 season boundary) come back as issues.
+   */
   async validate(raw: string, payload: unknown): Promise<ConfigValidation> {
     const key = keyOf(raw);
     try {
@@ -140,7 +153,12 @@ export class ConfigAdminService {
         approval_required: approvalReason(key, next, active.payload),
       };
     } catch (err) {
-      if (!(err instanceof BadRequestException)) throw err;
+      if (
+        !(err instanceof BadRequestException) &&
+        !(err instanceof ConflictException)
+      ) {
+        throw err;
+      }
       return { valid: false, issues: issuesOf(err) };
     }
   }
@@ -152,6 +170,9 @@ export class ConfigAdminService {
   ): Promise<ConfigVersionView> {
     const key = keyOf(raw);
     assertCanWrite(key, actor);
+    if (key === AB_KEY) {
+      await this.assertAbRoles(this.config.validate(key, payload), actor);
+    }
     const draft = await this.config.createDraft(key, payload, actor);
     return this.version(key, draft.version);
   }
@@ -163,6 +184,14 @@ export class ConfigAdminService {
     actor: StaffActor,
   ): Promise<ConfigVersionView> {
     const key = keyOf(raw);
+    if (key === AB_KEY) {
+      await this.assertAbAction(['approve'], actor);
+    } else if (actor.role !== UserRole.ADMIN && actor.role !== UserRole.LEAD) {
+      throw new ForbiddenException({
+        code: CONFIG_NOT_APPROVER,
+        message: `${roleName(actor.role)} cannot approve config "${key}"`,
+      });
+    }
     await this.config.approve(key, version, actor);
     return this.version(key, version);
   }
@@ -210,6 +239,7 @@ export class ConfigAdminService {
   ): Promise<ConfigVersionView> {
     if (row.status !== ConfigEntryStatus.ACTIVE) {
       const next = this.config.validate(key, upgradeStored(key, row.payload));
+      if (key === AB_KEY) await this.assertAbRoles(next, actor);
       const active = await this.config.getActive(key, { fresh: true });
       const reason = approvalReason(key, next, active.payload);
       if (reason && !row.approvedAt) {
@@ -223,6 +253,42 @@ export class ConfigAdminService {
       await this.push(key);
     }
     return this.version(key, row.version);
+  }
+
+  /**
+   * The actor's role must be in `ab_roles` for every action this `ab`
+   * change makes (a change with no effect counts as `edit`).
+   */
+  private async assertAbRoles(next: unknown, actor: StaffActor): Promise<void> {
+    const active = await this.config.getActive('ab', { fresh: true });
+    const actions = [
+      ...abChangeActions(
+        next as Parameters<typeof abChangeActions>[0],
+        active.payload,
+      ),
+    ];
+    await this.assertAbAction(actions.length > 0 ? actions : ['edit'], actor);
+  }
+
+  private async assertAbAction(
+    actions: AbRoleAction[],
+    actor: StaffActor,
+  ): Promise<void> {
+    const roles = (await this.config.getActive('ab_roles', { fresh: true }))
+      .payload;
+    const name = roleName(actor.role);
+    const denied = actions.filter(
+      (a) => !(roles[a] as readonly string[]).includes(name),
+    );
+    if (denied.length > 0) {
+      throw new ForbiddenException({
+        code: AB_ROLE_DENIED,
+        message: `${name} cannot ${denied.join(', ')} experiments (ab_roles: ${denied
+          .map((a) => `${a} = ${roles[a].join(', ')}`)
+          .join('; ')})`,
+        actions: denied,
+      });
+    }
   }
 
   /** Client pushes for the keys that gate the whole app. */
@@ -284,6 +350,7 @@ function assertCanWrite(key: ConfigKey, actor: StaffActor): void {
     });
   }
   if (
+    key !== AB_KEY &&
     actor.role !== UserRole.ADMIN &&
     !CONFIG_REGISTRY[key].editors.includes(actor.role)
   ) {
@@ -313,7 +380,7 @@ function approvalReason(
 }
 
 function issuesOf(
-  err: BadRequestException,
+  err: BadRequestException | ConflictException,
 ): Array<{ path: string; message: string }> {
   const body = err.getResponse() as {
     message?: unknown;

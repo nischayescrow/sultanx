@@ -49,6 +49,8 @@ export const EV004_SOURCES = [
   'challenge_prizes',
   'tournament_prizes',
   'milestone_rewards',
+  // Maulik §64.1: the subscription instant RG and the daily claim (sku = vault).
+  'vault_instant',
   'vault_claim',
   'pack',
   'refund',
@@ -134,14 +136,28 @@ export const IAP_PILLARS = [
   'vip',
 ] as const;
 
-/** User property `sub_status` values (Server & Backend #13). */
+/**
+ * User property `sub_status` values (Server & Backend #13), as M19's
+ * `subStatusOf` writes them: VIP leads, then the vaults held.
+ */
 export const SUB_STATUSES = [
   'falcon',
   'royal',
   'both',
   'vip',
+  'vip+falcon',
   'vip+royal',
+  'vip+both',
   'none',
+] as const;
+
+/** EV-007 `subscription_state.state`. */
+export const EV007_STATES = [
+  'start',
+  'renew',
+  'cancel',
+  'lapse',
+  'resub',
 ] as const;
 
 /** `sub_status` with the old circle aliases mapped to `vip` (unknown → null). */
@@ -175,6 +191,20 @@ export const GA4_EVENT_SPECS: Readonly<
     lower: ['pillar'],
     map: { pillar: (v) => (typeof v === 'string' ? (VIP_ALIASES[v] ?? v) : v) },
   },
+  // EV-007
+  subscription_state: {
+    params: {
+      sku: 'str',
+      state: EV007_STATES,
+      cycle_n: 'int',
+      co_hold: 'bool',
+    },
+    lower: ['state'],
+  },
+  // EV-008
+  vault_claim: {
+    params: { sku: 'str', rg: 'int', streak_days: 'int', banked: 'bool' },
+  },
   // EV-039 (AB Testing › Architecture: once per user per experiment, at the
   // experiment's exposure point)
   experiment_exposure: {
@@ -189,6 +219,7 @@ export const GA4_EVENT_SPECS: Readonly<
       balance_after: 'int',
       mode: 'str',
       ref_id: 'str',
+      sku: 'str',
     },
     lower: ['currency'],
   },

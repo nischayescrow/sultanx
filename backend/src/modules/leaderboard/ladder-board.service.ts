@@ -10,7 +10,10 @@ import { LocalizationService } from '../localization/localization.service';
 import { LocalizedText } from '../localization/schema/localizedText.schema';
 import { RankedMode } from '../rank-config/types/rank-xp.types';
 import { PlayerRankNo } from '../user/schemas/user.schema';
-import { seasonLadderRxp } from '../crew-season-score/crew-score';
+import {
+  CREW_MIN_QUALIFIED_MEMBERS,
+  seasonLadderRxp,
+} from '../crew-season-score/crew-score';
 import { ANONYMISED_CAPTAIN_NAME } from '../config/keys/account-privacy.schema';
 import {
   LadderCard,
@@ -23,8 +26,11 @@ import {
   firstMatch,
   LADDER_MIN_MATCHES,
   LADDER_TOP,
+  LADDER_WINDOW,
   LEADERBOARD_SHOW_OTHERS_RXP,
   matchesSearch,
+  PERCENT_MIN_QUALIFIED,
+  rankThresholds,
   SEASONAL_SNAPSHOT_MS,
   STAT_MIN_MATCHES,
   STAT_SNAPSHOT_MS,
@@ -94,6 +100,32 @@ export class LadderBoardService {
     private readonly gameSettingService: GameSettingService,
     private readonly localizationService: LocalizationService,
   ) {}
+
+  /**
+   * ADM-50 (M26, view-only): the live board rules and the rank thresholds
+   * from the active rank ladder. Nothing here is editable (A4).
+   */
+  async adminSettings() {
+    const ladder = (await this.rankConfig.getActive()).ladder;
+    return {
+      data: {
+        seasonal: {
+          min_matches: LADDER_MIN_MATCHES,
+          top: LADDER_TOP,
+          window: LADDER_WINDOW,
+          percent_min_qualified: PERCENT_MIN_QUALIFIED,
+          refresh_s: SEASONAL_SNAPSHOT_MS / 1000,
+        },
+        stats: {
+          min_matches: STAT_MIN_MATCHES,
+          refresh_s: STAT_SNAPSHOT_MS / 1000,
+        },
+        crew: { min_members: CREW_MIN_QUALIFIED_MEMBERS },
+        // A23 / M6: no show_others_rxp toggle on ADM-50 until Ashish answers (§65 M6).
+        thresholds: rankThresholds(ladder),
+      },
+    };
+  }
 
   async getBoard(
     userId: string,
