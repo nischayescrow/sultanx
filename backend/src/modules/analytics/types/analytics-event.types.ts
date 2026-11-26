@@ -231,7 +231,7 @@ export interface TestDriveEvent {
   };
 }
 
-/** EV-016 `rental_event`: start / expire / convert / nudge_3rd (G07). */
+/** EV-016 `rental_event`: grant / start / expire / convert / nudge_3rd (G07); `kind` daily (Day 5) / paid. */
 export interface RentalEvent {
   name: 'rental_event';
   userId: string;
@@ -241,7 +241,7 @@ export interface RentalEvent {
     days: number;
     rg: number;
     rental_n: number;
-    /** `daily` (Day 5) or `paid`. */
+    /** `daily` (Day 5) or `paid` (the GA4 spec sends anything else as `other`). */
     kind: string;
   };
 }

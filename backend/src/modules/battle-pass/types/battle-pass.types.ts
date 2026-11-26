@@ -84,6 +84,12 @@ export type BattlePassLobbyState = 'active' | 'grace' | 'next' | 'none';
 export type BattlePassView = {
   server_now: string;
   lobby: BattlePassLobbyState;
+  /**
+   * Battle Pass #26: rewards reached and not claimed yet, on the live pass and
+   * the pass in its grace week (both tracks). > 0 = the Lobby Battle Pass
+   * tile's red dot.
+   */
+  unclaimed: number;
   tier_bpxp: number;
   tiers: number;
   /** RG balance (display; routes 08a/08b, 09a/09b). */

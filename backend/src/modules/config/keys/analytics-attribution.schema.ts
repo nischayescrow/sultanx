@@ -1,17 +1,23 @@
 import * as z from 'zod';
-import { UA_SOURCES } from '@/modules/analytics/schemas/analytics-user.schema';
+import {
+  isUaSource,
+  type UaSource,
+} from '@/modules/analytics/schemas/analytics-user.schema';
 
 const utm = z
   .string()
   .regex(/^[a-z0-9][a-z0-9_.-]{0,63}$/, 'lower-case utm_source, ≤ 64 chars');
-const uaSource = z.enum(UA_SOURCES);
+const uaSource = z.custom<UaSource>((v) => isUaSource(v), {
+  message: 'creator_<code> / meta / tiktok / snap / google / organic',
+});
 
 /**
- * `analytics_attribution` key (Maulik §53, Nischay Q3): the raw Play install
- * referrer `utm_source` the client sends once → user property `ua_source`
- * (creator_x / meta / organic). Exact values first, then prefixes in order;
- * anything else is `organic`. The creator_x link format is still open
- * (Ashish §39), so the creator rules are config, not code.
+ * `analytics_attribution` key (Maulik §53, Nischay Q3; Analytics › User
+ * Properties, GDD 2026-11-26): the raw Play install referrer `utm_source` the
+ * client sends once → user property `ua_source` (`creator_<code>` / meta /
+ * tiktok / snap / google / organic). Links carry the value itself, so a raw
+ * value that already is one maps to itself; the config adds aliases (exact
+ * values first, then prefixes in order). Anything else is `organic`.
  */
 export const analyticsAttributionSchema = z.strictObject({
   exact: z
@@ -23,22 +29,28 @@ export const analyticsAttributionSchema = z.strictObject({
 export type AnalyticsAttribution = z.infer<typeof analyticsAttributionSchema>;
 
 export const ANALYTICS_ATTRIBUTION_DEFAULTS: AnalyticsAttribution = {
-  exact: { creator_x: 'creator_x', meta: 'meta', organic: 'organic' },
+  exact: {},
   prefixes: [],
 };
 
 /**
- * Raw `utm_source` → `ua_source` (unknown → organic). Empty or missing is
- * null: nothing was reported, so `ua_source` stays open (Nischay review #4).
+ * Raw `utm_source` → `ua_source`: config alias, else the value itself when
+ * it is a `ua_source` (an unlisted, well-formed `creator_<code>` is kept,
+ * Maulik §71.2), else organic, reported to `onOrganic` so the caller can log
+ * it (§71.3). Empty or missing is null: nothing was reported, so `ua_source`
+ * stays open (Nischay review #4).
  */
 export function mapUtmSource(
   raw: string | null | undefined,
   cfg: AnalyticsAttribution,
-): (typeof UA_SOURCES)[number] | null {
+  onOrganic?: (value: string) => void,
+): UaSource | null {
   const v = (raw ?? '').trim().toLowerCase();
   if (!v) return null;
   const hit = cfg.exact[v];
   if (hit) return hit;
   for (const p of cfg.prefixes) if (v.startsWith(p.prefix)) return p.source;
+  if (isUaSource(v)) return v;
+  onOrganic?.(v);
   return 'organic';
 }

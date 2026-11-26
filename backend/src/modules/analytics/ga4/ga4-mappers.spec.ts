@@ -13,8 +13,10 @@ import {
   EV005_SINKS,
   GA4_EVENT_SPECS,
   GA4_MAX_STRING,
+  IAP_PILLARS,
   itemCategorySlug,
   normalizeSubStatus,
+  SUB_STATUSES,
   toGa4Event,
   type Ga4MapIssue,
 } from './ga4-mappers';
@@ -537,6 +539,44 @@ describe('GA4 event mappers (M25, Analytics Events sheet)', () => {
       const v = subStatusOf(kinds);
       expect(normalizeSubStatus(v)).toBe(v);
     }
+  });
+
+  it('BF20 (GDD 2026-11-26): sub_status, EV-006 vip, EV-016 grant + kind daily / paid', () => {
+    expect([...SUB_STATUSES].sort()).toEqual(
+      [
+        'none',
+        'falcon',
+        'royal',
+        'both',
+        'vip',
+        'vip+falcon',
+        'vip+royal',
+        'vip+both',
+      ].sort(),
+    );
+    expect(IAP_PILLARS).toContain('vip');
+    for (const kind of ['daily', 'paid']) {
+      const issues: Ga4MapIssue[] = [];
+      const out = toGa4Event(
+        {
+          ...SAMPLES.rental_event,
+          params: { ...SAMPLES.rental_event.params, action: 'grant', kind },
+        } as ServerAnalyticsEvent,
+        issues,
+      );
+      expect(out!.params).toMatchObject({ action: 'grant', kind });
+      expect(issues).toEqual([]);
+    }
+    const issues: Ga4MapIssue[] = [];
+    const out = toGa4Event(
+      {
+        ...SAMPLES.rental_event,
+        params: { ...SAMPLES.rental_event.params, kind: 'rental' },
+      } as ServerAnalyticsEvent,
+      issues,
+    );
+    expect(out!.params.kind).toBe('other');
+    expect(issues.map((i) => i.kind)).toEqual(['enum_other']);
   });
 
   it('drops params that are not in the spec (no PII by accident)', () => {
