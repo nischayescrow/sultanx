@@ -398,7 +398,24 @@ export class StoreFrontRepository {
   async voteCounts(
     rounds: ReadonlyMap<string, number>,
   ): Promise<Map<string, number>> {
-    if (!rounds.size) return new Map();
+    const split = await this.voteSplit(rounds);
+    return new Map([...split].map(([c, v]) => [c, v.free + v.rentals]));
+  }
+
+  /**
+   * Votes per item in its current round, split into free votes (1 per item
+   * per player) and paid rentals of a resting car (Surfacing #24; A12).
+   */
+  async voteSplit(
+    rounds: ReadonlyMap<string, number>,
+  ): Promise<Map<string, { free: number; rentals: number }>> {
+    const out = new Map<string, { free: number; rentals: number }>();
+    if (!rounds.size) return out;
+    const row = (c: string) => {
+      let v = out.get(c);
+      if (!v) out.set(c, (v = { free: 0, rentals: 0 }));
+      return v;
+    };
     const rows = await this.votes.aggregate<{
       _id: { c: string; r: number };
       n: number;
@@ -406,9 +423,8 @@ export class StoreFrontRepository {
       { $match: { itemCode: { $in: [...rounds.keys()] } } },
       { $group: { _id: { c: '$itemCode', r: '$cycle' }, n: { $sum: 1 } } },
     ]);
-    const out = new Map<string, number>();
     for (const r of rows) {
-      if (rounds.get(r._id.c) === r._id.r) out.set(r._id.c, r.n);
+      if (rounds.get(r._id.c) === r._id.r) row(r._id.c).free += r.n;
     }
     // G07: each paid rental of a resting car is a vote of its round (Surfacing #24)
     const rented = await this.rentals.aggregate<{
@@ -425,9 +441,7 @@ export class StoreFrontRepository {
       { $group: { _id: { c: '$carCode', r: '$voteCycle' }, n: { $sum: 1 } } },
     ]);
     for (const r of rented) {
-      if (rounds.get(r._id.c) === r._id.r) {
-        out.set(r._id.c, (out.get(r._id.c) ?? 0) + r.n);
-      }
+      if (rounds.get(r._id.c) === r._id.r) row(r._id.c).rentals += r.n;
     }
     return out;
   }

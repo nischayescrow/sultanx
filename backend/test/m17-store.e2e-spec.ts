@@ -46,6 +46,7 @@ import { ClockService } from '../src/modules/clock/clock.service';
 import { STORE_ITEMS } from '../src/modules/store/front/store-items';
 import { FIELD_BY_TYPE } from '../src/modules/player-inventory/inventory.fields';
 import { AssetType } from '../src/modules/assetData/schemas/assetData.schema';
+import { UserRole } from '../src/modules/user/schemas/user.schema';
 
 const DAY = 86_400_000;
 /** Saturday in the Night Falcon drop week (released 18 Feb), 44 days after launch. */
@@ -360,6 +361,244 @@ describe('M17 store + purchase pipeline (e2e)', () => {
         },
       });
     expect(rcRows).toBe(0);
+  });
+
+  // Before the Daily Deal / Sale tests: no deal of this run is on the cooldown yet.
+  it('ADM-12 (M26): deals overview + Discount Engine checks, staff only', async () => {
+    const ops = await guest('m17-liveops');
+    await h.connection
+      .collection('users')
+      .updateOne(
+        { _id: new Types.ObjectId(ops.mongoId) },
+        { $set: { role: UserRole.LIVE_OPS } },
+      );
+    storeCfg = {
+      ...BASE_CFG,
+      sales: [
+        {
+          id: 'SAL-98',
+          name: 'Check Sale',
+          starts_at: '2027-03-24T00:00:00.000Z',
+          ends_at: '2027-03-27T00:00:00.000Z',
+          items: [{ item: 'UGL-005', pct: 30 }],
+        },
+      ],
+    };
+    storeAt(new Date('2027-03-20T08:00:00.000Z'));
+    const check = (q: string) =>
+      call(ops, 'get', `/store/admin/deal-check?${q}`);
+    const failed = (body: {
+      data: { checks: { id: string; ok: boolean }[] };
+    }) => body.data.checks.filter((c) => !c.ok).map((c) => c.id);
+    try {
+      expect((await call(cap, 'get', '/store/admin/deals')).status).toBe(403);
+      expect(
+        (
+          await call(
+            cap,
+            'get',
+            '/store/admin/deal-check?item=UGL-005&instrument=daily_deal&pct=25',
+          )
+        ).status,
+      ).toBe(403);
+
+      const ov = await call(ops, 'get', '/store/admin/deals');
+      expect(ov.status).toBe(200);
+      expect(ov.body.data).toMatchObject({
+        dailyDeal: null,
+        sale: null,
+        onDeal: 0,
+        shareCapPct: 10,
+        bundlesEnabled: false,
+        nextSale: { id: 'SAL-98', name: 'Check Sale', items: 1 },
+      });
+      expect(ov.body.data.rgCatalog).toBeGreaterThan(0);
+
+      // A Daily Deal the day after: every check passes; 2,000 RG at 25 % → 1,500.
+      const ok = await check(
+        'item=UGL-005&instrument=daily_deal&pct=25&day=2027-03-21',
+      );
+      expect(ok.status).toBe(200);
+      expect(ok.body.data).toMatchObject({
+        itemCode: 'UGL-005',
+        listRg: 2000,
+        priceRg: 1500,
+        ok: true,
+      });
+      // Inside SAL-98: no stacking (#10), catalog share 30 % (#9).
+      const stacked = await check(
+        'item=UGL-005&instrument=daily_deal&pct=25&day=2027-03-25',
+      );
+      expect(failed(stacked.body)).toEqual(['stacking']);
+      expect(stacked.body.data.shareCapPct).toBe(30);
+      // Out of the Daily Deal band (#6).
+      const deep = await check(
+        'item=UGL-005&instrument=daily_deal&pct=35&day=2027-03-21',
+      );
+      expect(failed(deep.body)).toEqual(['band']);
+      // The sale row re-checked against its own sale: no stacking with itself.
+      const own = await check(
+        'item=UGL-005&instrument=seasonal_sale&pct=30&sale=SAL-98&startsAt=2027-03-24T00:00:00.000Z&endsAt=2027-03-27T00:00:00.000Z',
+      );
+      expect(own.body.data.ok).toBe(true);
+
+      expect(
+        (await check('item=XXX-999&instrument=daily_deal&pct=25')).status,
+      ).toBe(400);
+      expect(
+        (await check('item=UGL-005&instrument=bundle&pct=25')).status,
+      ).toBe(400);
+    } finally {
+      storeAt(STORE_DAY);
+      storeCfg = BASE_CFG;
+    }
+  });
+
+  it('ADM-13 (M26): Friday retro read, staff only; next week pick is reported', async () => {
+    const ops = await guest('m17-retro');
+    await h.connection
+      .collection('users')
+      .updateOne(
+        { _id: new Types.ObjectId(ops.mongoId) },
+        { $set: { role: UserRole.LIVE_OPS } },
+      );
+    try {
+      expect((await call(cap, 'get', '/store/admin/retro')).status).toBe(403);
+      const r = await call(ops, 'get', '/store/admin/retro');
+      expect(r.status).toBe(200);
+      const d = r.body.data;
+      expect(d.pools.cars).toBeGreaterThan(0);
+      expect(d.pools.carCap).toBe(48);
+      expect(d.pools.accessoryCap).toBe(100);
+      expect(d.guaranteeDays).toBe(21);
+      expect(d.coveragePct).toBeGreaterThanOrEqual(0);
+      expect(d.coveragePct).toBeLessThanOrEqual(100);
+      expect(d.pick).toBeNull();
+      expect(Array.isArray(d.restCandidates)).toBe(true);
+      expect(Array.isArray(d.redropPicks)).toBe(true);
+      // A12: veto month on the GST clock; protected rows carry their reason;
+      // Re-Drop votes split into free votes + rentals.
+      expect(d.vetoMonth).toMatch(/^\d{4}-\d{2}$/);
+      for (const r of d.restCandidates as { protected: unknown }[]) {
+        expect([null, 'new', 'earned_edition', 'live_deal']).toContain(
+          r.protected,
+        );
+      }
+      for (const p of d.redropPicks as Record<string, number>[]) {
+        expect(p.votes).toBe(p.freeVotes + p.rentals);
+      }
+      // Next drop week: within 7 days of now (Surfacing #8).
+      const ahead = Date.parse(d.weekOf) - Date.parse(d.now);
+      expect(ahead).toBeGreaterThan(0);
+      expect(ahead).toBeLessThanOrEqual(7 * DAY);
+      // Up to 3 cars; none when every pool car was on a pedestal in the last
+      // 6 weeks (shared dev data), so the rows are checked only when present.
+      const curated = d.curated as { itemCode: string; picked: boolean }[];
+      expect(curated.length).toBeLessThanOrEqual(3);
+      for (const c of curated) {
+        expect(c).toMatchObject({
+          itemCode: expect.stringMatching(/^CAR-\d{3}$/),
+          picked: false,
+        });
+      }
+
+      // Live-ops picks for that week land in `store.pedestals`.
+      const first = curated[0]?.itemCode ?? 'CAR-001';
+      storeCfg = {
+        ...BASE_CFG,
+        pedestals: [{ week_of: d.weekOf, mirage: null, curated: [first] }],
+      } as typeof BASE_CFG;
+      const again = await call(ops, 'get', '/store/admin/retro');
+      expect(again.body.data.pick).toEqual({ mirage: null, curated: [first] });
+      if (curated.length) {
+        const picked = (
+          again.body.data.curated as { itemCode: string; picked: boolean }[]
+        ).find((c) => c.itemCode === first);
+        expect(picked?.picked).toBe(true);
+      }
+    } finally {
+      storeCfg = BASE_CFG;
+    }
+  });
+
+  it('ADM-02 (M26): Overview KPIs + decision queues, any staff role, counts only', async () => {
+    const viewer = await guest('m26-overview');
+    await h.connection
+      .collection('users')
+      .updateOne(
+        { _id: new Types.ObjectId(viewer.mongoId) },
+        { $set: { role: UserRole.VIEWER } },
+      );
+    expect((await call(cap, 'get', '/admin/overview')).status).toBe(403);
+    const r = await call(viewer, 'get', '/admin/overview');
+    expect(r.status).toBe(200);
+    const d = r.body.data;
+    // Master Index #11: 7 modes, Training / Drift Club / Duel / Elimination at launch.
+    expect(d.kpis.modes.total).toBe(7);
+    expect(d.kpis.modes.live).toBe(d.kpis.modes.codes.length);
+    expect(['none', 'scheduled', 'warning', 'active']).toContain(
+      d.kpis.maintenance.phase,
+    );
+    expect(typeof d.kpis.prosperity.index).toBe('number');
+    expect(typeof d.kpis.push.global_enabled).toBe('boolean');
+    expect(d.kpis.experiments.running).toBeGreaterThanOrEqual(0);
+    expect(d.kpis.experiments.paused).toBeGreaterThanOrEqual(0);
+    const queues = d.queues as {
+      key: string;
+      open: number;
+      oldest_at: string | null;
+    }[];
+    expect(queues.map((q) => q.key)).toEqual([
+      'reports',
+      'anti_cheat',
+      'appeals',
+      'tickets',
+      'campaigns',
+      'experiments',
+      'rest',
+      'coverage',
+    ]);
+    for (const q of queues) {
+      expect(q.open).toBeGreaterThanOrEqual(0);
+      if (q.oldest_at !== null) {
+        expect(Date.parse(q.oldest_at)).toBeLessThanOrEqual(Date.parse(d.now));
+      }
+    }
+    // Counts only: no player ids or names leave this route.
+    expect(JSON.stringify(d)).not.toMatch(/userId|playerId|mongoId/);
+  });
+
+  it('ADM-50 (M26): leaderboard settings, view-only, live rank thresholds', async () => {
+    const lead = await guest('m26-lb-settings');
+    await h.connection
+      .collection('users')
+      .updateOne(
+        { _id: new Types.ObjectId(lead.mongoId) },
+        { $set: { role: UserRole.LEAD } },
+      );
+    const path = '/leaderboard/admin/settings';
+    expect((await call(cap, 'get', path)).status).toBe(403);
+    const r = await call(lead, 'get', path);
+    expect(r.status).toBe(200);
+    // Leaderboards R3/R4/R6/R18/R19/R21, R31 crew minimum, A2 thresholds.
+    expect(r.body.data).toEqual({
+      seasonal: {
+        min_matches: 5,
+        top: 100,
+        window: 25,
+        percent_min_qualified: 1000,
+        refresh_s: 60,
+      },
+      stats: { min_matches: 1, refresh_s: 300 },
+      crew: { min_members: 3 },
+      thresholds: [
+        { rank: 5, rxp: 200 },
+        { rank: 4, rxp: 1700 },
+        { rank: 3, rxp: 3950 },
+        { rank: 2, rxp: 6950 },
+        { rank: 1, rxp: 12950 },
+      ],
+    });
   });
 
   it('Daily Deal: 25 % off the RG price, rounded down to 10; RC price stays full', async () => {

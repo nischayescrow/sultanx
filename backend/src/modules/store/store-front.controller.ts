@@ -18,6 +18,7 @@ import { UserRole } from '../user/schemas/user.schema';
 import {
   CAR_CODE,
   ITEM_CODE,
+  StoreDealCheckQueryDto,
   StoreDetailQueryDto,
   StoreListQueryDto,
   StorePurchaseDto,
@@ -33,6 +34,8 @@ import { StoreRentalService } from './rental/store-rental.service';
 import { StoreRentService } from './rental/store-rent.service';
 import { StoreTestDriveService } from './rental/store-test-drive.service';
 import { WishlistNoticeService } from './front/wishlist-notice.service';
+import { StoreDealsAdminService } from './front/store-deals-admin.service';
+import { StoreRetroAdminService } from './front/store-retro-admin.service';
 
 const SESSION = /^[0-9a-f-]{36}$/;
 const sessionId = (raw: string) => {
@@ -68,6 +71,8 @@ export class StoreFrontController {
     private readonly rent: StoreRentService,
     private readonly testDrives: StoreTestDriveService,
     private readonly wishNotices: WishlistNoticeService,
+    private readonly deals: StoreDealsAdminService,
+    private readonly retro: StoreRetroAdminService,
   ) {}
 
   @Get('front')
@@ -271,6 +276,27 @@ export class StoreFrontController {
   @Get('admin/redrop-candidates')
   adminRedropCandidates() {
     return this.front.adminRedropCandidates();
+  }
+
+  /** ADM-13 Friday retro: pools, coverage, next week's curated proposals, rest + Re-Drop picks (M26). */
+  @AdminRead(UserRole.LIVE_OPS, UserRole.LEAD)
+  @Get('admin/retro')
+  adminRetro() {
+    return this.retro.retro();
+  }
+
+  /** ADM-12 Deals and bundles: live now, catalog share, next sale (M26). */
+  @AdminRead(UserRole.LIVE_OPS, UserRole.LEAD)
+  @Get('admin/deals')
+  adminDeals() {
+    return this.deals.overview();
+  }
+
+  /** ADM-12 Checks panel: Discount Engine rules for one proposed deal row. */
+  @AdminRead(UserRole.LIVE_OPS, UserRole.LEAD)
+  @Get('admin/deal-check')
+  adminDealCheck(@Query() q: StoreDealCheckQueryDto) {
+    return this.deals.check(q);
   }
 
   @AdminOnly(UserRole.LIVE_OPS)

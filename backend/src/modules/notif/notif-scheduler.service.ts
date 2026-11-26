@@ -484,6 +484,10 @@ export class NotifSchedulerService implements OnModuleInit {
         );
       case 'SG-05':
         return this.sources.lapsed(now, after, limit);
+      case 'SG-06':
+        return this.sources.subStatusSegment('SG-06', now, after, limit);
+      case 'SG-07':
+        return this.sources.subStatusSegment('SG-07', now, after, limit);
       default:
         return [];
     }

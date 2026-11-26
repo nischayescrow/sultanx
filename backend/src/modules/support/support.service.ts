@@ -14,6 +14,7 @@ import { UserService } from '../user/user.service';
 import { NotifTriggerService } from '../notif/notif-trigger.service';
 import { InboxMessageType } from '../inbox/types/inbox.types';
 import { PlayerReportService } from '../player-report/player-report.service';
+import { VipStatusService } from '../player-inventory/vip-status.service';
 import { SupportTicket } from './schemas/support-ticket.schema';
 import { Suspension } from './schemas/suspension.schema';
 import {
@@ -118,6 +119,8 @@ export class SupportService {
     @Inject(forwardRef(() => PlayerReportService))
     private readonly reports: PlayerReportService,
     private readonly clock: ClockService,
+    @Inject(forwardRef(() => VipStatusService))
+    private readonly vip: VipStatusService,
   ) {}
 
   /** `POST /support/tickets`: SET-16c Contact, SET-18 match, SET-18b purchase. */
@@ -125,11 +128,15 @@ export class SupportService {
     userId: string,
     dto: CreateTicketDto,
   ): Promise<{ data: PlayerTicketView }> {
+    // Payment first (both are 24 h); then Sultan's VIP Circle priority
+    // support (Subscriptions, 24 h; membership active or in store grace, M19).
+    // VipStatusService fails closed: unknown membership = standard.
     const sla =
       dto.category === TicketCategory.PURCHASES
         ? TicketSla.PAYMENT
-        : // Sultan's VIP Circle membership arrives with M19 subscriptions.
-          TicketSla.STANDARD;
+        : (await this.vip.isActive(userId))
+          ? TicketSla.VIP
+          : TicketSla.STANDARD;
     const row = await this.open({
       userId,
       body: dto,

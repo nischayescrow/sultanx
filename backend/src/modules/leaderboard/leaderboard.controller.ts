@@ -11,7 +11,8 @@ import { LeaderboardService } from './leaderboard.service';
 import { LeaderboardPeriod } from './schemas/leaderboard.schema';
 import { GetLeaderboardTableQueryDto } from './dto/get-leaderboard-table.query.dto';
 import type { FastifyRequest } from 'fastify';
-import { AdminOnly } from '@/common/decorators/admin-only.decorator';
+import { AdminOnly, AdminRead } from '@/common/decorators/admin-only.decorator';
+import { UserRole } from '@/modules/user/schemas/user.schema';
 import { LadderBoardService } from './ladder-board.service';
 
 @Controller('leaderboard')
@@ -48,6 +49,14 @@ export class LeaderboardController {
       req.user,
       query.global !== false,
     );
+  }
+
+  /** ADM-50 Leaderboard settings, view-only (M26): config readers. */
+  @AdminRead(UserRole.LIVE_OPS, UserRole.DESIGN, UserRole.LEAD)
+  @Get('admin/settings')
+  @HttpCode(HttpStatus.OK)
+  adminSettings() {
+    return this.ladderBoards.adminSettings();
   }
 
   // TODO: remove it on production

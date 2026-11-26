@@ -9,6 +9,7 @@
  * - campaign: LIVE_OPS builds, LEAD approves with the password, the
  *   scheduler sends it to the segment; test send to an allow-listed device;
  * - read APIs (segments, guardrails, monitor, scorecard) and role refusals;
+ * - §63 SG-06 / SG-07 from the subscriptions held now (sub_status);
  * - the account purge has a `notif` step.
  *
  * Run: npm run test:e2e -- --runInBand --testPathPatterns=notif --testPathIgnorePatterns=prod-live-api
@@ -58,6 +59,7 @@ describe('Notifications (e2e, M07)', () => {
   const created: Array<{ key: string; version: number }> = [];
   const campaignIds: string[] = [];
   const templateIds: string[] = [];
+  const subTokens: string[] = [];
   let notifBefore = 0;
 
   const token = (s: string) => `${s}-${'x'.repeat(40)}`;
@@ -123,6 +125,7 @@ describe('Notifications (e2e, M07)', () => {
         campaignId: { $in: campaignIds.map((id) => new Types.ObjectId(id)) },
       });
       await h.connection.collection('notif_test_devices').deleteMany({ userId: { $in: users } });
+      await h.connection.collection('subscriptions').deleteMany({ purchaseToken: { $in: subTokens } });
       await h.connection.collection('notif_campaigns').deleteMany({
         _id: { $in: campaignIds.map((id) => new Types.ObjectId(id)) },
       });
@@ -416,7 +419,7 @@ describe('Notifications (e2e, M07)', () => {
       const sg01 = seg.body.data.find((s: { id: string }) => s.id === 'SG-01');
       expect(sg01.available).toBe(true);
       expect(sg01.players).toBeGreaterThanOrEqual(1);
-      expect(seg.body.data.find((s: { id: string }) => s.id === 'SG-07').players).toBeNull();
+      expect(seg.body.data.find((s: { id: string }) => s.id === 'SG-08').players).toBeNull();
       for (const path of ['/v1/admin/notif/guardrails', '/v1/admin/campaigns/running', '/v1/admin/notif/schedule?month=2026-12', '/v1/admin/analytics/categories', '/v1/admin/notif/catalog']) {
         const res = await request(h.server).get(path).set(as(staff.VIEWER));
         expect({ path, status: res.status }).toEqual({ path, status: 200 });
@@ -425,6 +428,59 @@ describe('Notifications (e2e, M07)', () => {
       expect(g.body.data.guardrails).toMatchObject({ daily_cap: 2, weekly_cap: 6, quiet_hours: { start: '23:00', end: '09:00' } });
       // Players get 403 everywhere.
       expect((await request(h.server).get('/v1/admin/segments').set(as(a))).status).toBe(403);
+    });
+
+    it('§63 SG-06 / SG-07: sub_status from the subscriptions held now', async () => {
+      const now = Date.now();
+      const row = (who: GuestSession, kind: string, over: Record<string, unknown> = {}) => ({
+        userId: new Types.ObjectId(who.mongoId),
+        platform: 'google',
+        purchaseToken: `${h.cleanup.authIdPrefix}-sub-${who.mongoId}-${kind}-${subTokens.length}`,
+        productId: `e2e_${kind}`,
+        kind,
+        state: 'active',
+        autoRenewing: true,
+        startedAt: new Date(now - 86_400_000),
+        expiresAt: new Date(now + 86_400_000),
+        isTest: true,
+        terms: [],
+        ...over,
+      });
+      const rows = [
+        row(a, 'royal'), // a: royal → SG-06
+        row(b, 'vip'), // b: vip+royal → SG-07 only
+        row(b, 'royal'),
+        row(staff.VIEWER, 'falcon', { state: 'expired' }), // lapsed: neither
+        row(staff.LEAD, 'royal', { expiresAt: new Date(now - 60_000) }), // ran out: neither
+      ];
+      for (const r of rows) subTokens.push(r.purchaseToken);
+      await h.connection.collection('subscriptions').insertMany(rows);
+      const scheduler = h.app.get(NotifSchedulerService);
+      const all = async (id: string) => {
+        const out: string[] = [];
+        let after: string | null = null;
+        for (;;) {
+          const page = await scheduler.segmentPage(id, after, 500);
+          out.push(...page);
+          if (page.length < 500) return out;
+          after = page[page.length - 1];
+        }
+      };
+      const sg06 = await all('SG-06');
+      const sg07 = await all('SG-07');
+      expect(sg06).toContain(a.mongoId);
+      expect(sg06).not.toContain(b.mongoId);
+      expect(sg07).toContain(b.mongoId);
+      expect(sg07).not.toContain(a.mongoId);
+      for (const s of [staff.VIEWER, staff.LEAD]) {
+        expect(sg06).not.toContain(s.mongoId);
+        expect(sg07).not.toContain(s.mongoId);
+      }
+      const seg = await request(h.server).get('/v1/admin/segments').set(as(staff.VIEWER));
+      const sg = (id: string) => seg.body.data.find((x: { id: string }) => x.id === id);
+      expect(sg('SG-06')).toMatchObject({ available: true });
+      expect(sg('SG-06').players).toBeGreaterThanOrEqual(1);
+      expect(sg('SG-07').players).toBeGreaterThanOrEqual(1);
     });
   });
 

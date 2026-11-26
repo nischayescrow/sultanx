@@ -3,6 +3,7 @@ import {
   ArrayMinSize,
   IsArray,
   IsIn,
+  IsISO8601,
   IsInt,
   IsOptional,
   IsString,
@@ -12,6 +13,7 @@ import {
   MaxLength,
   Min,
 } from 'class-validator';
+import { Type } from 'class-transformer';
 import { PRICE_VERSION } from '../front/price-version';
 
 /** Permanent catalog item id (PREFIX-###, STK-S##). */
@@ -160,4 +162,44 @@ export class StoreRestDto {
   @ArrayMaxSize(50)
   @Matches(ITEM_CODE, { each: true })
   items: string[];
+}
+
+/** ADM-12 (M26): `GET /store/admin/deal-check`, one proposed deal row. */
+export class StoreDealCheckQueryDto {
+  @IsString()
+  @Matches(/^(CAR-\d{3}|[A-Z]{3}-(\d{3}|S\d{2}|M\d{2}))$/)
+  item: string;
+
+  @IsIn(['daily_deal', 'seasonal_sale'])
+  instrument: 'daily_deal' | 'seasonal_sale';
+
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(90)
+  pct: number;
+
+  /** Daily Deal: Riyadh day. */
+  @IsOptional()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  day?: string;
+
+  @IsOptional()
+  @IsISO8601({ strict: true })
+  startsAt?: string;
+
+  @IsOptional()
+  @IsISO8601({ strict: true })
+  endsAt?: string;
+
+  @IsOptional()
+  @Matches(/^SAL-\d{2}$/)
+  sale?: string;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(1000)
+  others?: number;
 }

@@ -9,8 +9,11 @@ const isoInstant = z.iso.datetime();
  * config"). Read by Notifications, A/B Testing and Live Ops.
  * - `ramadan`: the Ramadan dates + the SG-14 fasting-observance geos;
  *   null = not set.
- * - `freeze_windows`: A/B and Live Ops freezes (e.g. GCC launch month);
- *   stored here, enforced by the A/B calendar (M25).
+ * - `freeze_windows`: A/B and Live Ops freezes (e.g. GCC launch month).
+ *   `applies_to` says which A/B rule the game enforces in the window
+ *   (A/B Freeze windows, M26 Maulik §65 M4): `med_high` = no Medium/High
+ *   starts, `economy_pricing` = no economy or pricing tests; null = listed
+ *   only. The `ramadan` dates also count as an `economy_pricing` window.
  * ADMIN only, reason required.
  */
 export const calendarWindowsSchema = z
@@ -40,6 +43,10 @@ export const calendarWindowsSchema = z
           label: z.string().trim().min(1).max(80),
           from: isoInstant,
           to: isoInstant,
+          applies_to: z
+            .enum(['med_high', 'economy_pricing'])
+            .nullable()
+            .default(null),
         }),
       )
       .max(50),
@@ -67,9 +74,30 @@ export const calendarWindowsSchema = z
 
 export type CalendarWindows = z.infer<typeof calendarWindowsSchema>;
 
+/**
+ * Seeded from the A/B Testing calendar (FREEZE rows), Riyadh days: GCC
+ * launch month 2027-01-01…01-31 and Ramadan 2027-02-08…03-10. The launch
+ * date moved, so Ashish confirms these (§50). `ramadan` (Notifications send
+ * window + SG-14 geos) stays unset here; Notifications owns it.
+ */
 export const CALENDAR_WINDOWS_DEFAULTS: CalendarWindows = {
   ramadan: null,
-  freeze_windows: [],
+  freeze_windows: [
+    {
+      id: 'gcc_launch_2027',
+      label: 'GCC launch month: no Medium/High starts',
+      from: '2026-12-31T21:00:00.000Z',
+      to: '2027-01-31T21:00:00.000Z',
+      applies_to: 'med_high',
+    },
+    {
+      id: 'ramadan_2027',
+      label: 'Ramadan: no economy or pricing tests',
+      from: '2027-02-07T21:00:00.000Z',
+      to: '2027-03-10T21:00:00.000Z',
+      applies_to: 'economy_pricing',
+    },
+  ],
 };
 
 /**

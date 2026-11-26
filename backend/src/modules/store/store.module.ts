@@ -21,6 +21,8 @@ import { StoreFrontDataModule } from './store-front-data.module';
 import { StoreFrontRepository } from './repositories/store-front.repository';
 import { StoreContextService } from './front/store-context.service';
 import { StoreFrontService } from './front/store-front.service';
+import { StoreDealsAdminService } from './front/store-deals-admin.service';
+import { StoreRetroAdminService } from './front/store-retro-admin.service';
 import { StoreGrantService } from './purchase/store-grant.service';
 import { StorePurchaseService } from './purchase/store-purchase.service';
 import { M17BattlePassPurchase } from './purchase/battle-pass-purchase.adapter';
@@ -73,6 +75,8 @@ import { ClockModule } from '../clock/clock.module';
     StoreRepository,
     StoreContextService,
     StoreFrontService,
+    StoreDealsAdminService,
+    StoreRetroAdminService,
     StoreGrantService,
     StorePurchaseService,
     M17BattlePassPurchase,
@@ -90,6 +94,8 @@ import { ClockModule } from '../clock/clock.module';
     M17BattlePassPurchase,
     // M19: VIP member cars go in / out like timed cars (source `vip`).
     TimedCarService,
+    // M26 ADM-02 Overview: rest + coverage queue counts.
+    StoreRetroAdminService,
   ],
 })
 export class StoreModule implements OnModuleInit {
