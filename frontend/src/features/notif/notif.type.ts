@@ -109,6 +109,8 @@ export type Campaign = {
   channel: "push" | "inbox";
   copies: CampaignCopy[];
   split_percent: number | null;
+  /** BF14: LY-05 test (EX-034 / EX-035) that picks the copy arm; null = none (older rows lack it). */
+  exp_id?: string | null;
   holdout_percent: number;
   vars: Record<string, string>;
   deeplink: string | null;
@@ -133,11 +135,28 @@ export type CampaignBody = {
   nt: string;
   variants: string[];
   split_percent: number | null;
+  /** BF14: an LY-05 campaign test; replaces split_percent (needs the test's two variants). */
+  exp_id: string | null;
   holdout_percent: number;
   vars: Record<string, string>;
   deeplink: string | null;
   segment_id: string;
   schedule: CampaignSchedule;
+};
+
+/** BF14: a campaign test from the game's experiment registry (`ab` config). */
+export type CampaignExperiment = {
+  exp_id: string;
+  /** The NT the test runs on (AB Testing #19: EX-034 NT-010, EX-035 NT-023). */
+  nt: string;
+  /** False until the experiment is created in the registry. */
+  in_registry: boolean;
+  name: string | null;
+  layer: string | null;
+  state: string | null;
+  traffic_bp: number | null;
+  control: string | null;
+  variants: { id: string; control: boolean; weight_bp: number }[];
 };
 
 export type CapsPreview = {

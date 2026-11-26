@@ -110,6 +110,7 @@ const NotifReview = () => {
               <Kv k="Eligible" v={seg ? `${seg.id} · ${seg.name}` : c.segment_id} />
               <Kv k="Send window" v={scheduleText(c.schedule)} />
               <Kv k="Holdout" v={`${c.holdout_percent}% · permanent`} />
+              <Kv k="A/B split" v={c.exp_id ? `${c.exp_id} (LY-05 assignment)` : c.split_percent != null ? `B ${c.split_percent}%` : "Off"} />
               <Kv k="Cost estimate" v={<Tbd>[COST]</Tbd>} />
             </Panel>
             <Panel label="Approval" tone="hi" right={<Badge tone="acc">{c.approvals_needed} needed{c.approvals_needed > 1 ? " · 100k+" : ""}</Badge>}>
