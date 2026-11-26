@@ -88,6 +88,8 @@ export interface VaultView {
   paymentPending: boolean;
   /** BF15: claims banked while the payment is pending (not claimable yet). */
   pendingClaims: number;
+  /** BF15b · #20: their RG (LOB-05d "Claims saved" amount); granted when the payment goes through. */
+  pendingRg: number;
   dailyRg: number;
   /** Claims ready now, banked days included, and their RG. */
   readyClaims: number;

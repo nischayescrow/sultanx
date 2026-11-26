@@ -87,6 +87,13 @@ export interface VaultReminderDue {
   rgDaily: number;
   /** "Falcon Vault", "Royal Vault" or both (Copy `{sku_name}`). */
   skuName: string;
+  /**
+   * BF15b · Copy B "Banked note" (Notifications Copy, GDD 2026-11-26: a
+   * state rule, not an A/B test): set when the Captain has 1+ unclaimed
+   * earlier days banked in the current term = the days left in that term
+   * (`{bank_days}`); null → Copy A.
+   */
+  bankDays: number | null;
 }
 
 /**
@@ -680,8 +687,9 @@ export class NotifSchedulerService implements OnModuleInit {
    * Push, Monetization, P0, at 19:00 local to Captains whose sub_status has
    * falcon / royal and who have not claimed today; claimed and cancelled-
    * pending vaults excluded; expires at the daily reset (Asia/Riyadh). Copy
-   * A. Copy B ("Banked note", Falcon only) has no rule for who gets it (no
-   * A/B test in the GDD) and is not sent. EX-033 (existence holdout) stays
+   * A; BF15b: Copy B "Banked note" instead when the Captain has 1+ unclaimed
+   * earlier days banked in the current term (a state rule, not an A/B test;
+   * `{bank_days}` = days left in the term). EX-033 (existence holdout) stays
    * listed only. Caps, quiet hours, the Monetization toggle and the 20 h
    * dedupe are the send service's.
    */
@@ -702,15 +710,22 @@ export class NotifSchedulerService implements OnModuleInit {
         const due = await a.vaultReminders(userIds, this.clock.now());
         if (!due.length) return;
         await this.send.sendMany(
-          due.map((d) => ({
-            userId: d.userId,
-            nt: 'NT-004',
-            variant: 'A',
-            triggerRef: `vault:${day}`,
-            vars: { rg_daily: d.rgDaily, sku_name: d.skuName },
-            deeplink: 'sultanx://house/vault',
-            expiresAt: reset.toISOString(),
-          })),
+          due.map((d): SendRequest => {
+            // BF15b: B "Banked note" when earlier days are banked, else A.
+            const vars: Record<string, string | number> =
+              d.bankDays !== null
+                ? { rg_daily: d.rgDaily, bank_days: d.bankDays }
+                : { rg_daily: d.rgDaily, sku_name: d.skuName };
+            return {
+              userId: d.userId,
+              nt: 'NT-004',
+              variant: d.bankDays !== null ? 'B' : 'A',
+              triggerRef: `vault:${day}`,
+              vars,
+              deeplink: 'sultanx://house/vault',
+              expiresAt: reset.toISOString(),
+            };
+          }),
         );
       },
     );

@@ -240,6 +240,38 @@ describe('M19 / BF15 member rewards (Subscriptions #7, #13, #16, #17, #19)', () 
     void inventory;
   });
 
+  it('BF15b #17: in grace on day 1, grace ends unpaid (account hold) → no car, also when the job runs again', async () => {
+    const { svc, timedCars, vipSub } = setup();
+    const graceEnd = new Date('2026-12-08T00:00:00+03:00');
+    const s = vipSub(
+      { endAt: DAY1 },
+      { state: SubscriptionState.GRACE, expiresAt: graceEnd },
+    );
+    s.terms.push({
+      orderId: 'O0..1',
+      startAt: DAY1,
+      endAt: graceEnd,
+      instantRg: 0,
+      dailyRg: 0,
+      claims: 0,
+      claimed: 0,
+      rewards: [],
+      awaitingPayment: true,
+    } as SubscriptionTerm);
+    await svc.grantDue(s, SUBSCRIPTIONS_DEFAULTS, DAY1, S1M1);
+    // grace ends unpaid: the store moves to account hold (= lapse, #15)
+    s.state = SubscriptionState.ON_HOLD;
+    s.terms[1].paymentFailedAt = graceEnd;
+    for (const d of [
+      '2026-12-08T03:40:00+03:00',
+      '2026-12-20T03:40:00+03:00',
+    ]) {
+      await svc.grantDue(s, SUBSCRIPTIONS_DEFAULTS, new Date(d), S1M1);
+    }
+    expect(timedCars.add).not.toHaveBeenCalled();
+    expect(s.terms.flatMap((t) => t.rewards)).toEqual([]);
+  });
+
   it('VIP Name Frame + Title join the collection (source vip)', async () => {
     const { svc, inventory, vipSub } = setup();
     const s = vipSub({});
@@ -255,7 +287,7 @@ describe('M19 / BF15 member rewards (Subscriptions #7, #13, #16, #17, #19)', () 
     );
   });
 
-  it('month 2: a paid term that starts in month 2 gets the accessory when configured (RIM-M01 placeholder), once', async () => {
+  it('#7: a paid term that starts in Season 2 month 2 gets Rims (RIM-M01, default config), once; nothing when no accessory is set', async () => {
     const { svc, timedCars, inventory, vipSub } = setup();
     const s = vipSub(
       {
@@ -266,18 +298,7 @@ describe('M19 / BF15 member rewards (Subscriptions #7, #13, #16, #17, #19)', () 
       },
       { expiresAt: new Date('2027-03-03') },
     );
-    // the defaults have no Season 2 entry: nothing
     await svc.grantDue(s, SUBSCRIPTIONS_DEFAULTS, FEB_3, S2M2);
-    expect(timedCars.add).not.toHaveBeenCalled();
-    expect(s.terms[0].rewards).toEqual([]);
-    const cfg: SubscriptionsConfig = {
-      ...SUBSCRIPTIONS_DEFAULTS,
-      member_rewards: [
-        { season: 2, car_code: 'CAR-M01', accessory_code: 'RIM-M01' },
-      ],
-    };
-    inventory.pushOwnedIfAbsent.mockClear();
-    await svc.grantDue(s, cfg, FEB_3, S2M2);
     expect(inventory.pushOwnedIfAbsent).toHaveBeenCalledWith(
       String(USER),
       'ownRims',
@@ -291,14 +312,41 @@ describe('M19 / BF15 member rewards (Subscriptions #7, #13, #16, #17, #19)', () 
         season: 2,
       }),
     ]);
-    await svc.grantDue(s, cfg, FEB_3, S2M2);
+    await svc.grantDue(s, SUBSCRIPTIONS_DEFAULTS, FEB_3, S2M2);
     expect(s.terms[0].rewards).toHaveLength(1);
     expect(timedCars.add).not.toHaveBeenCalled();
+
+    // a season without an accessory: nothing
+    const { svc: svc2, vipSub: vipSub2 } = setup();
+    const s2 = vipSub2(
+      {
+        startAt: FEB_3,
+        endAt: new Date('2027-03-03'),
+        season: 2,
+        seasonMonth: 2,
+      },
+      { expiresAt: new Date('2027-03-03') },
+    );
+    const none: SubscriptionsConfig = {
+      ...SUBSCRIPTIONS_DEFAULTS,
+      member_rewards: [{ season: 2, car_code: null, accessory_code: null }],
+    };
+    await svc2.grantDue(s2, none, FEB_3, S2M2);
+    expect(s2.terms[0].rewards).toEqual([]);
   });
 
-  it('the defaults pair the RIM-M01 placeholder with CAR-M01 (Season 1)', () => {
+  it('#7: the one-month Season 1 gives no accessory (month 2 never comes), only the car', async () => {
+    const { svc, timedCars, vipSub } = setup();
+    const s = vipSub({});
+    await svc.grantDue(s, SUBSCRIPTIONS_DEFAULTS, DAY1, S1M1);
+    expect(timedCars.add).toHaveBeenCalledTimes(1);
+    expect(s.terms[0].rewards.map((r) => r.kind)).toEqual(['car']);
+  });
+
+  it('#7 defaults: the one-month Season 1 gives the car only; RIM-M01 starts the rotation in Season 2 month 2', () => {
     expect(SUBSCRIPTIONS_DEFAULTS.member_rewards).toEqual([
-      { season: 1, car_code: 'CAR-M01', accessory_code: 'RIM-M01' },
+      { season: 1, car_code: 'CAR-M01', accessory_code: null },
+      { season: 2, car_code: null, accessory_code: 'RIM-M01' },
     ]);
   });
 
