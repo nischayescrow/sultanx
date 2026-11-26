@@ -82,6 +82,18 @@ export function claimsBanked(term: ClaimTerm, now: Date): number {
   return Math.max(0, claimsByDate(term, now, false) - term.claimed);
 }
 
+/**
+ * BF15b · NT-004 Copy B `{bank_days}`: whole days left in the term (a part
+ * day counts as one; 0 once it has ended). Unclaimed days bank until then.
+ */
+export function termDaysLeft(
+  term: Pick<ClaimTerm, 'endAt'>,
+  now: Date,
+): number {
+  const ms = new Date(term.endAt).getTime() - now.getTime();
+  return ms > 0 ? Math.ceil(ms / DAY_MS) : 0;
+}
+
 /** When the next claim unlocks (null when none is left to unlock, or the payment is pending). */
 export function nextClaimAt(term: ClaimTerm, now: Date): Date | null {
   if (term.revokedAt || term.claims <= 0 || !termPaid(term)) return null;

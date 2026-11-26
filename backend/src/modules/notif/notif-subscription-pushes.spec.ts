@@ -1,5 +1,6 @@
 import { riyadhDayKey, riyadhStartOfNextDay } from '@/modules/clock/clock.util';
 import { findNt } from './notif.catalog';
+import { NotifSourcesRepository } from './repositories/notif-sources.repository';
 import { lintCopy, hasLintErrors } from './notif-linter';
 import {
   NotifSchedulerService,
@@ -57,7 +58,9 @@ function setup(now: { t: Date }) {
       Promise.resolve(after ? [] : U),
     ),
     vaultReminders: jest.fn(() =>
-      Promise.resolve([{ userId: U[0], rgDaily: 50, skuName: 'Royal Vault' }]),
+      Promise.resolve([
+        { userId: U[0], rgDaily: 50, skuName: 'Royal Vault', bankDays: null },
+      ]),
     ),
     vipMembers: jest.fn((after: string | null) =>
       Promise.resolve(after ? [] : U),
@@ -88,6 +91,33 @@ describe('BF15 · NT-004 vault reminder (19:00 local)', () => {
     now.t = riyadh('2026-12-01', 19, 20);
     await svc.vaultReminder();
     expect(send.sendMany).toHaveBeenCalledTimes(1);
+  });
+
+  it('BF15b: copy B "Banked note" when earlier days are banked: {rg_daily} + {bank_days}', async () => {
+    const now = { t: riyadh('2026-12-03', 19, 5) };
+    const { svc, send, audience } = setup(now);
+    audience.vaultReminders.mockResolvedValueOnce([
+      { userId: U[0], rgDaily: 75, skuName: 'Falcon Vault', bankDays: 5 },
+      { userId: U[1], rgDaily: 50, skuName: 'Royal Vault', bankDays: null },
+    ]);
+    await svc.vaultReminder();
+    expect(send.sendMany).toHaveBeenCalledWith([
+      expect.objectContaining({
+        userId: U[0],
+        nt: 'NT-004',
+        variant: 'B',
+        vars: { rg_daily: 75, bank_days: 5 },
+      }),
+      expect.objectContaining({
+        userId: U[1],
+        variant: 'A',
+        vars: { rg_daily: 50, sku_name: 'Royal Vault' },
+      }),
+    ]);
+    const b = findNt('NT-004')!.variants.find((v) => v.variant === 'B')!;
+    expect(b.body).toBe(
+      '{rg_daily} RG today. Unclaimed days bank for {bank_days} days.',
+    );
   });
 
   it('nothing before 19:00, after the window (quiet hours) or when nobody is due', async () => {
@@ -129,6 +159,46 @@ describe('BF15 · NT-004 vault reminder (19:00 local)', () => {
         '{rg_daily} RG today. Unclaimed days bank for {bank_days} days.',
       ],
     ]);
+  });
+});
+
+describe('BF15b · NT-020 plate interest (bids, Remind me, bought / won plates; never 4235)', () => {
+  it('queries bids, escrows, reminders and registry plates from the shop / Drop Day / auction only', async () => {
+    const calls: {
+      name: string;
+      field: string;
+      filter: Record<string, unknown>;
+    }[] = [];
+    const db = {
+      collection: (name: string) => ({
+        distinct: (field: string, filter: Record<string, unknown>) => {
+          calls.push({ name, field, filter });
+          return Promise.resolve(
+            name === 'plates'
+              ? [U[1]]
+              : name === 'plate_reminders'
+                ? [U[0]]
+                : [],
+          );
+        },
+      }),
+    };
+    const repo = new NotifSourcesRepository(db as never);
+    const keen = await repo.plateInterest([...U, 'not-an-id']);
+    expect([...keen].sort()).toEqual([...U].sort());
+    expect(calls.map((c) => c.name).sort()).toEqual([
+      'plate_bids',
+      'plate_escrows',
+      'plate_reminders',
+      'plates',
+    ]);
+    const plates = calls.find((c) => c.name === 'plates')!;
+    expect(plates.field).toBe('ownerId');
+    expect(plates.filter).toMatchObject({
+      source: { $in: ['plate_shop', 'edition_drop', 'crown_auction'] },
+      plateNo: { $ne: 4235 },
+    });
+    expect(await repo.plateInterest([])).toEqual(new Set());
   });
 });
 
