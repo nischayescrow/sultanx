@@ -25,7 +25,6 @@ const day = (iso: string) => Date.parse(`${iso}T00:00:00Z`);
 const SPAN_FROM = day(AB_CALENDAR_SPAN.from);
 const SPAN_DAYS = (day(AB_CALENDAR_SPAN.to) - SPAN_FROM) / DAY + 1;
 const MONTHS = [
-  { label: "Dec", from: "2026-12-01" },
   { label: "Jan", from: "2027-01-01" },
   { label: "Feb", from: "2027-02-01" },
   { label: "Mar", from: "2027-03-01" },
@@ -78,7 +77,7 @@ const ExpCalendar = () => {
     <ExpPage
       data={data}
       title="Experiment calendar"
-      subtitle="GDD calendar, all Planned. Freeze windows enforced: GCC launch month (1–31 Jan, no Medium or High starts) and Ramadan (8 Feb – 10 Mar, no economy or pricing tests)."
+      subtitle="GDD calendar, all Planned. Freeze windows enforced: GCC launch month (1–28 Feb, no Medium or High starts) and Ramadan (8 Feb – 10 Mar, no economy or pricing tests)."
     >
       {(ab) => (
         <>

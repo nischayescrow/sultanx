@@ -182,22 +182,25 @@ export type AbExposures = { experiments: AbExposureRow[]; days: string[] };
 
 export type CollisionIssue = { level: "error" | "warning"; text: string };
 
-/** GDD A/B Testing › Calendar sheet (A8): planned tests and the freeze windows, Dec 2026 – Mar 2027. */
+/**
+ * GDD A/B Testing › Calendar sheet (A8; GDD 2026-11-26, BF19): planned tests and the freeze windows,
+ * Jan – Mar 2027. Soft launch (EG + MA) 1 Jan, global launch 1 Feb; soft-launch tests run on days 1–29.
+ */
 export const AB_CALENDAR: { row: string; from: string; to: string; text: string; freeze?: boolean }[] = [
-  { row: "LY-01 · EX-002", from: "2026-12-01", to: "2026-12-10", text: "1–10 Dec" },
-  { row: "LY-01 · EX-001", from: "2026-12-11", to: "2026-12-26", text: "11–26 Dec" },
-  { row: "LY-02 · EX-006", from: "2026-12-03", to: "2026-12-16", text: "3–16 Dec" },
-  { row: "LY-02 · EX-007", from: "2026-12-17", to: "2026-12-30", text: "17–30 Dec" },
-  { row: "LY-03 · EX-013", from: "2026-12-02", to: "2026-12-30", text: "2–30 Dec" },
+  { row: "LY-01 · EX-002", from: "2027-01-01", to: "2027-01-10", text: "1–10 Jan" },
+  { row: "LY-01 · EX-001", from: "2027-01-11", to: "2027-01-26", text: "11–26 Jan" },
+  { row: "LY-02 · EX-006", from: "2027-01-02", to: "2027-01-15", text: "2–15 Jan" },
+  { row: "LY-02 · EX-007", from: "2027-01-16", to: "2027-01-29", text: "16–29 Jan" },
+  { row: "LY-03 · EX-013", from: "2027-01-01", to: "2027-01-29", text: "1–29 Jan · EG + MA only" },
   { row: "LY-03 · EX-010", from: "2027-03-11", to: "2027-03-31", text: "11–31 Mar" },
-  { row: "LY-03 · EX-011", from: "2026-12-04", to: "2027-01-29", text: "Switchback · 4 Dec – 29 Jan" },
-  { row: "LY-06 · EX-017", from: "2026-12-08", to: "2026-12-22", text: "8–22 Dec" },
-  { row: "LY-06 · EX-005", from: "2026-12-23", to: "2027-01-08", text: "23 Dec – 8 Jan" },
-  { row: "LY-05 · EX-031..", from: "2026-12-01", to: "2027-03-31", text: "Notification suite · rolling" },
-  { row: "Freeze · GCC launch", from: "2027-01-01", to: "2027-01-31", text: "No Medium/High starts", freeze: true },
+  { row: "LY-03 · EX-011", from: "2027-01-04", to: "2027-01-29", text: "Switchback · 4–29 Jan" },
+  { row: "LY-06 · EX-017", from: "2027-01-08", to: "2027-01-22", text: "8–22 Jan" },
+  { row: "LY-06 · EX-005", from: "2027-01-23", to: "2027-02-08", text: "23 Jan – 8 Feb" },
+  { row: "LY-05 · EX-031..", from: "2027-01-01", to: "2027-03-31", text: "Notification suite · rolling" },
+  { row: "Freeze · GCC launch", from: "2027-02-01", to: "2027-02-28", text: "No Medium/High starts", freeze: true },
   { row: "Freeze · Ramadan", from: "2027-02-08", to: "2027-03-10", text: "No economy or pricing", freeze: true },
 ];
-export const AB_CALENDAR_SPAN = { from: "2026-12-01", to: "2027-03-31" };
+export const AB_CALENDAR_SPAN = { from: "2027-01-01", to: "2027-03-31" };
 
 /** Approvers by person per tier (A1, GDD Governance sheet); who signed is stored later (Maulik M1 / M2). */
 export const TIER_APPROVERS: Record<AbRiskTier, { who: string; does: "review" | "approves" }[]> = {
