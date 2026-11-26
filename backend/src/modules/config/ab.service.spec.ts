@@ -546,9 +546,24 @@ describe('AB #19 notification suite (EX-031…038 = Notifications EX-02…09, LY
     ).toMatch(/invalid store override/);
   });
 
-  it('EX-033 / EX-038, and EX-031 / 032 / 034 / 035 until PC-1 BF14, are listed only: drafted, never run', async () => {
+  it('EX-034 / EX-035 run on campaigns since PC-1 BF14 (copy arms, no params)', async () => {
     const { config } = await setup();
-    for (const id of ['EX-031', 'EX-032', 'EX-033', 'EX-034', 'EX-035', 'EX-038']) {
+    for (const id of ['EX-034', 'EX-035']) {
+      for (const state of ['running', 'paused'] as const) {
+        expect(
+          issues(() =>
+            config.validate('ab', {
+              experiments: [notifExp(id, {}, { state })],
+            }),
+          ),
+        ).toEqual([]);
+      }
+    }
+  });
+
+  it('EX-033 / EX-038, and EX-031 / 032 until PC-1 BF17, are listed only: drafted, never run', async () => {
+    const { config } = await setup();
+    for (const id of ['EX-031', 'EX-032', 'EX-033', 'EX-038']) {
       for (const state of ['running', 'paused', 'rolled_out'] as const) {
         expect(
           issues(() =>

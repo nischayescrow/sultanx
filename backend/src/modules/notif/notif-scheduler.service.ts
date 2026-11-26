@@ -3,9 +3,12 @@ import {
   Injectable,
   Logger,
   OnModuleInit,
+  Optional,
   forwardRef,
 } from '@nestjs/common';
+import { AnalyticsExposureService } from '@/modules/analytics/analytics-exposure.service';
 import { ClockService } from '@/modules/clock/clock.service';
+import { AbService } from '@/modules/config/ab.service';
 import { RemoteConfigService } from '@/modules/config/config.service';
 import { InboxService } from '@/modules/inbox/inbox.service';
 import { InboxMessageType } from '@/modules/inbox/types/inbox.types';
@@ -20,7 +23,11 @@ import {
   zoneOf,
 } from './notif-policy';
 import { NotifQueueService } from './notif-queue.service';
-import { NotifSendService, type SendRequest } from './notif-send.service';
+import {
+  NotifSendService,
+  type SendRequest,
+  type SendResult,
+} from './notif-send.service';
 import { NotifService } from './notif.service';
 import { DeviceTokenRepository } from './repositories/device-token.repository';
 import { NotifProfileRepository } from './repositories/notif-profile.repository';
@@ -31,13 +38,20 @@ import {
 } from './repositories/notif-admin.repositories';
 import { NotifSourcesRepository } from './repositories/notif-sources.repository';
 import {
+  type CampaignCopy,
   CampaignChannel,
   CampaignRepeat,
   CampaignStatus,
 } from './schemas/notif-campaign.schema';
 import { abArm } from './notif-policy';
+import {
+  type CampaignArm,
+  campaignArmOf,
+  controlVariantOf,
+} from './notif-experiments';
+import { findNt } from './notif.catalog';
 import { findSegment } from './notif-segments';
-import { SendOutcome } from './types/notif.types';
+import { SendOutcome, SuppressReason } from './types/notif.types';
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
@@ -96,6 +110,8 @@ export class NotifSchedulerService implements OnModuleInit {
     private readonly clock: ClockService,
     @Inject(forwardRef(() => InboxService))
     private readonly inbox: InboxService,
+    @Optional() private readonly ab?: AbService,
+    @Optional() private readonly exposures?: AnalyticsExposureService,
   ) {}
 
   onModuleInit(): void {
@@ -257,31 +273,60 @@ export class NotifSchedulerService implements OnModuleInit {
         continue;
       }
 
-      const requests: SendRequest[] = ids.map((userId) => {
-        const arm = c.splitPercent ? abArm(userId, id, c.splitPercent) : 'A';
-        const copy = arm === 'B' && c.copies[1] ? c.copies[1] : c.copies[0];
-        return {
-          userId,
-          nt: c.nt,
-          variant: copy.variant,
-          vars: c.vars,
-          triggerRef: ref,
-          copy: {
-            en: { title: copy.title_en, body: copy.body_en, cta: copy.cta_en },
-            ar:
-              copy.title_ar && copy.body_ar
-                ? { title: copy.title_ar, body: copy.body_ar, cta: copy.cta_ar }
-                : null,
-            imageUrl: copy.image_url,
-          },
-          deeplink: c.deeplink,
-          campaignId: id,
-          templateId: copy.template_en,
-          holdoutPercent: c.holdoutPercent,
-          allowDefer: false,
-        };
+      const request = (
+        userId: string,
+        copy: CampaignCopy,
+        over: Partial<SendRequest> = {},
+      ): SendRequest => ({
+        userId,
+        nt: c.nt,
+        variant: copy.variant,
+        vars: c.vars,
+        triggerRef: ref,
+        copy: {
+          en: { title: copy.title_en, body: copy.body_en, cta: copy.cta_en },
+          ar:
+            copy.title_ar && copy.body_ar
+              ? { title: copy.title_ar, body: copy.body_ar, cta: copy.cta_ar }
+              : null,
+          imageUrl: copy.image_url,
+        },
+        deeplink: c.deeplink,
+        campaignId: id,
+        templateId: copy.template_en,
+        holdoutPercent: c.holdoutPercent,
+        allowDefer: false,
+        ...over,
       });
+
+      let requests: SendRequest[];
+      let arms: Map<string, CampaignArm> | null = null;
+      if (c.expId) {
+        // BF14: the LY-05 assignment picks the arm (sticky), not split_percent.
+        arms = await this.experimentArms(c.expId, c.copies, ids);
+        requests = ids.map((userId) => {
+          const arm = arms!.get(userId)!;
+          if (arm.kind === 'holdout') {
+            // Nothing sent (AB #19): the send path logs it as a holdout
+            // suppression with variant `holdout` (100 = always held out).
+            return request(userId, c.copies[0], {
+              variant: arm.variant,
+              holdoutPercent: 100,
+            });
+          }
+          return request(userId, copyOf(c.copies, arm.variant));
+        });
+      } else {
+        requests = ids.map((userId) => {
+          const arm = c.splitPercent ? abArm(userId, id, c.splitPercent) : 'A';
+          const copy = arm === 'B' && c.copies[1] ? c.copies[1] : c.copies[0];
+          return request(userId, copy);
+        });
+      }
       const results = await this.send.sendMany(requests);
+      if (c.expId && arms) {
+        await this.exposeCampaignTest(c.expId, c, arms, results);
+      }
       const inc: Record<string, number> = { targeted: ids.length };
       for (const r of results) {
         const key =
@@ -292,6 +337,100 @@ export class NotifSchedulerService implements OnModuleInit {
       }
       await this.campaigns.incCounters(c._id, inc);
     }
+  }
+
+  /**
+   * BF14: each Captain's place in an `exp_id` campaign, from Kanak's A/B
+   * service (LY-05 `hash(user_id + "ly05_" + exp_id)`; GH checked first).
+   * No A/B service or an unreadable registry → the control copy, no exposure.
+   */
+  private async experimentArms(
+    expId: string,
+    copies: CampaignCopy[],
+    ids: string[],
+  ): Promise<Map<string, CampaignArm>> {
+    let control = copies[0]?.variant ?? 'A';
+    try {
+      const ab = await this.config.get('ab');
+      control =
+        controlVariantOf(ab.experiments.find((e) => e.exp_id === expId)) ??
+        control;
+    } catch {
+      // registry unreadable: control copy (experimentFor is null too)
+    }
+    const arms = new Map<string, CampaignArm>();
+    await Promise.all(
+      ids.map(async (userId) => {
+        const assignment =
+          (await this.ab?.experimentFor(userId, expId)) ?? null;
+        const holdout =
+          !assignment && ((await this.ab?.holdoutFor(userId, expId)) ?? false);
+        arms.set(userId, campaignArmOf(assignment, holdout, control));
+      }),
+    );
+    return arms;
+  }
+
+  /**
+   * BF14 exposure points (AB #19): EX-034 / EX-035 = the Captain's first
+   * NT-010 / NT-023 send in the test campaign → EV-039 with the arm. A
+   * holdout Captain is exposed at the same point with nothing sent, unless
+   * the kill switch stopped the run or they opted out of the category (an
+   * arm Captain who opted out gets no send, so no exposure either). Kanak's
+   * exposure service keeps it to once per Captain per experiment.
+   */
+  private async exposeCampaignTest(
+    expId: string,
+    c: CampaignRow,
+    arms: Map<string, CampaignArm>,
+    results: SendResult[],
+  ): Promise<void> {
+    if (!this.exposures) return;
+    const category = findNt(c.nt)?.category ?? null;
+    const held = results.filter(
+      (r) =>
+        r.outcome === SendOutcome.SUPPRESSED &&
+        r.reason === SuppressReason.HOLDOUT &&
+        arms.get(r.userId)?.kind === 'holdout',
+    );
+    const profiles = new Map(
+      held.length
+        ? (await this.profiles.findByUsers(held.map((r) => r.userId))).map(
+            (p) => [String(p.userId), p],
+          )
+        : [],
+    );
+    const exposures: Promise<boolean>[] = [];
+    for (const r of results) {
+      const arm = arms.get(r.userId);
+      if (!arm || arm.kind === 'control') continue;
+      if (arm.kind === 'arm') {
+        // Sent with this arm's own copy (a registry edit can leave an arm
+        // without a copy: it got the control copy and is not exposed).
+        if (
+          r.outcome === SendOutcome.SENT &&
+          c.copies.some((x) => x.variant === arm.variant)
+        ) {
+          exposures.push(
+            this.exposures.exposeOnce(r.userId, expId, arm.variant),
+          );
+        }
+        continue;
+      }
+      if (
+        r.outcome !== SendOutcome.SUPPRESSED ||
+        r.reason !== SuppressReason.HOLDOUT
+      ) {
+        continue;
+      }
+      const p = profiles.get(r.userId);
+      const optedOut =
+        !!p && (!p.pushEnabled || (category && !p.categories?.[category]));
+      if (!optedOut) {
+        exposures.push(this.exposures.exposeOnce(r.userId, expId, arm.variant));
+      }
+    }
+    await Promise.all(exposures);
   }
 
   /** Segment members in id order (Mongo-backed segments only). */
@@ -649,6 +788,11 @@ export class NotifSchedulerService implements OnModuleInit {
       this.logger.error(`notif scheduler ${job}: ${String(err)}`);
     }
   }
+}
+
+/** BF14: the campaign copy of an arm; the first copy when the arm has none. */
+export function copyOf(copies: CampaignCopy[], variant: string): CampaignCopy {
+  return copies.find((c) => c.variant === variant) ?? copies[0];
 }
 
 /** The local date (`YYYY-MM-DD`) the campaign owes a run for, from `nextRunAt`. */
