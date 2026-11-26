@@ -55,7 +55,7 @@ export const en = {
     pause: "Pause video",
     play: "Play video",
     close: "Close trailer",
-    note: "In-development footage. Final game may differ.",
+    note: "In development. Final game may differ.",
   },
   game: {
     kicker: "The game",

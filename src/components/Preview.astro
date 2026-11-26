@@ -1,11 +1,15 @@
 ---
 // Game preview: a full-bleed muted footage loop with the logo, one line, "Watch trailer",
 // "Learn more" and platforms, in the style of a console game page (Rockstar's GTA VI page).
-// The loop only loads once the section scrolls into view, so it never slows the first paint.
+// Media is either the featured car on the lobby plaza ("stage") or a footage loop ("video"),
+// set in src/data/preview.ts. The loop only loads once the section scrolls into view.
 import { Image, Picture } from "astro:assets";
-import poster from "../assets/hero/key-art.webp";
+import poster from "../assets/hero/night-road.webp";
+import plaza from "../assets/hero/lobby-plaza.jpg";
+import featuredCar from "../assets/cars/03-falcon-gt.webp";
 import logo from "../assets/brand/logo.png";
 import Icon from "./Icon.astro";
+import CarStage from "./CarStage.astro";
 import { PREVIEW } from "../data/preview";
 import { getCopy, type Lang } from "../i18n";
 
@@ -15,24 +19,41 @@ interface Props {
 const { lang } = Astro.props;
 const t = getCopy(lang).preview;
 const trailer = PREVIEW.trailer;
+const isVideo = PREVIEW.media === "video";
 ---
 
-<section class="pv" id="preview" aria-labelledby="pv-title" data-preview>
+<section class:list={["pv", isVideo ? "pv--video" : "pv--stage"]} id="preview" aria-labelledby="pv-title" data-preview>
   <div class="pv__media" aria-hidden="true">
-    <Picture
-      src={poster}
-      alt=""
-      formats={["avif", "webp"]}
-      fallbackFormat="webp"
-      widths={[640, 960, 1280, 1920]}
-      sizes="(min-width: 768px) 100vw, 170vw"
-      loading="lazy"
-      decoding="async"
-    />
-    <video class="pv__video" data-src={PREVIEW.loop} muted loop playsinline preload="none" disablepictureinpicture
-    ></video>
+    {
+      isVideo ? (
+        <>
+          <Picture
+            src={poster}
+            alt=""
+            formats={["avif", "webp"]}
+            fallbackFormat="webp"
+            widths={[640, 960, 1280, 1920]}
+            sizes="(min-width: 768px) 100vw, 170vw"
+            loading="lazy"
+            decoding="async"
+          />
+          <video
+            class="pv__video"
+            data-src={PREVIEW.loop}
+            muted
+            loop
+            playsinline
+            preload="none"
+            disablepictureinpicture
+          />
+        </>
+      ) : (
+        <CarStage scene={plaza} car={featuredCar} />
+      )
+    }
   </div>
 
+  {isVideo && (
   <button
     type="button"
     class="pv__toggle"
@@ -45,6 +66,7 @@ const trailer = PREVIEW.trailer;
     <svg class="pv__icon-pause" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"></rect><rect x="14" y="5" width="4" height="14" rx="1"></rect></svg>
     <svg class="pv__icon-play" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"></path></svg>
   </button>
+  )}
 
   <div class="pv__bar sx-container" data-reveal>
     <div class="pv__logo">
@@ -100,59 +122,74 @@ const trailer = PREVIEW.trailer;
 
 <script>
   document.querySelectorAll<HTMLElement>("[data-preview]").forEach((root) => {
+    // Featured car rolls in the first time the section is on screen.
+    if ("IntersectionObserver" in window) {
+      const once = new IntersectionObserver(
+        ([e]) => {
+          if (e.isIntersecting) {
+            root.classList.add("is-inview");
+            once.disconnect();
+          }
+        },
+        { threshold: 0.3 },
+      );
+      once.observe(root);
+    } else {
+      root.classList.add("is-inview");
+    }
+
     const video = root.querySelector<HTMLVideoElement>(".pv__video");
     const toggle = root.querySelector<HTMLButtonElement>("[data-pv-toggle]");
-    if (!video || !toggle) return;
-
     const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
     let userPaused = calm; // reduced motion: never autoplay, the visitor can press play
     let inView = false;
 
+    const play = () => {
+      if (!video) return;
+      if (!video.src && video.dataset.src) video.src = video.dataset.src;
+      video.play().catch(() => setToggle(false));
+    };
     const setToggle = (playing: boolean) => {
+      if (!toggle) return;
       toggle.setAttribute("aria-pressed", String(!playing));
       toggle.setAttribute("aria-label", (playing ? toggle.dataset.labelPause : toggle.dataset.labelPlay) ?? "");
       root.classList.toggle("is-paused", !playing);
     };
-    const load = () => {
-      if (!video.src && video.dataset.src) video.src = video.dataset.src;
-    };
-    const play = () => {
-      load();
-      video.play().catch(() => setToggle(false));
-    };
 
-    video.addEventListener("playing", () => {
-      root.classList.add("is-playing");
-      setToggle(true);
-    });
-    video.addEventListener("pause", () => setToggle(false));
-    setToggle(!userPaused);
+    if (video && toggle) {
+      video.addEventListener("playing", () => {
+        root.classList.add("is-playing");
+        setToggle(true);
+      });
+      video.addEventListener("pause", () => setToggle(false));
+      setToggle(!userPaused);
 
-    toggle.addEventListener("click", () => {
-      if (video.paused) {
-        userPaused = false;
-        play();
-      } else {
-        userPaused = true;
-        video.pause();
+      toggle.addEventListener("click", () => {
+        if (video.paused) {
+          userPaused = false;
+          play();
+        } else {
+          userPaused = true;
+          video.pause();
+        }
+      });
+
+      // Load and play only while the section is on screen.
+      if ("IntersectionObserver" in window) {
+        new IntersectionObserver(
+          ([e]) => {
+            inView = e.isIntersecting;
+            if (inView && !userPaused) play();
+            else if (!inView && !video.paused) video.pause();
+          },
+          { threshold: 0.25 },
+        ).observe(root);
       }
-    });
-
-    // Load and play only while the section is on screen.
-    if ("IntersectionObserver" in window) {
-      new IntersectionObserver(
-        ([e]) => {
-          inView = e.isIntersecting;
-          if (inView && !userPaused) play();
-          else if (!inView && !video.paused) video.pause();
-        },
-        { threshold: 0.25 },
-      ).observe(root);
+      document.addEventListener("visibilitychange", () => {
+        if (document.hidden) video.pause();
+        else if (inView && !userPaused) play();
+      });
     }
-    document.addEventListener("visibilitychange", () => {
-      if (document.hidden) video.pause();
-      else if (inView && !userPaused) play();
-    });
 
     // Trailer pop-up: an MP4 file, or a YouTube id written as "youtube:ID".
     const dialog = root.querySelector<HTMLDialogElement>("[data-pv-dialog]");
@@ -176,7 +213,7 @@ const trailer = PREVIEW.trailer;
           v.playsInline = true;
           player.append(v);
         }
-        if (!video.paused) video.pause();
+        if (video && !video.paused) video.pause();
         dialog.showModal();
         window.dispatchEvent(new CustomEvent("sx:video-play", { detail: { src } }));
       });
@@ -205,8 +242,8 @@ const trailer = PREVIEW.trailer;
     background: var(--sx-bg-void);
   }
   .pv__media,
-  .pv__media :global(picture),
-  .pv__media :global(img),
+  .pv--video .pv__media :global(picture),
+  .pv--video .pv__media :global(img),
   .pv__video {
     position: absolute;
     inset: 0;
@@ -216,7 +253,7 @@ const trailer = PREVIEW.trailer;
   .pv__media {
     z-index: -1;
   }
-  .pv__media :global(img),
+  .pv--video .pv__media :global(img),
   .pv__video {
     object-fit: cover;
     /* Keep the car in frame on phones. Footage never mirrors in RTL. */
@@ -428,7 +465,7 @@ const trailer = PREVIEW.trailer;
       min-height: 100svh;
       padding-bottom: 64px;
     }
-    .pv__media :global(img),
+    .pv--video .pv__media :global(img),
     .pv__video {
       object-position: 50% 50%;
     }
@@ -443,6 +480,68 @@ const trailer = PREVIEW.trailer;
     }
     .pv__logo :global(img) {
       width: 260px;
+    }
+  }
+  /* ---------- Stage mode: featured car on the lobby plaza ---------- */
+  .pv--stage .pv__media {
+    /* Car placement on the plaza (see CarStage). Phone: car on the gold circle, centred. */
+    --fx: 0.5;
+    --fy: 0.6;
+    --cx: 0.5;
+    --cw: 0.46;
+    --cb: 25%;
+    --car-filter: brightness(0.97) saturate(1.04);
+  }
+  .pv--stage .pv__media::after {
+    background:
+      linear-gradient(180deg, var(--sx-bg-void) 0%, rgba(7, 9, 11, 0) 16%),
+      linear-gradient(0deg, var(--sx-bg-void) 0%, rgba(7, 9, 11, 0.5) 14%, rgba(7, 9, 11, 0) 34%);
+  }
+  :global(.js) .pv--stage :global(.cs__car) {
+    opacity: 0;
+    transform: translateX(10%);
+    transition:
+      opacity 900ms var(--sx-ease-enter),
+      transform 1.3s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  :global(:root[dir="rtl"]) .pv--stage :global(.cs__car) {
+    transform: translateX(-10%);
+  }
+  .pv--stage.is-inview :global(.cs__car) {
+    opacity: 1;
+    transform: none;
+  }
+
+  /* Phone: picture on top, copy below it (like the hero), so text never covers the car */
+  @media (max-width: 899px) {
+    .pv--stage {
+      min-height: 0;
+      align-content: start;
+    }
+    .pv--stage .pv__media {
+      position: relative;
+      height: 58svh;
+      min-height: 340px;
+    }
+    .pv--stage .pv__bar {
+      margin-top: -56px;
+      position: relative;
+    }
+    .pv--stage .pv__note {
+      position: static;
+      margin: 18px var(--sx-gutter) 0;
+    }
+  }
+  @media (min-width: 900px) {
+    .pv--stage .pv__media {
+      --fy: 0.45;
+      --cw: 0.3;
+      --cb: 33%;
+    }
+    .pv--stage .pv__media::after {
+      background:
+        linear-gradient(180deg, var(--sx-bg-void) 0%, rgba(7, 9, 11, 0) 16%),
+        linear-gradient(0deg, var(--sx-bg-void) 0%, rgba(7, 9, 11, 0.72) 16%, rgba(7, 9, 11, 0) 34%);
     }
   }
 </style>

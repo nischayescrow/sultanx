@@ -1,8 +1,10 @@
 ---
-import { Image, Picture } from "astro:assets";
-import keyArt from "../assets/hero/key-art.webp";
+import { Image } from "astro:assets";
+import scene from "../assets/hero/night-road.webp";
+import heroCar from "../assets/cars/02-city-ghost.webp";
 import logo from "../assets/brand/logo.png";
 import Icon from "./Icon.astro";
+import CarStage from "./CarStage.astro";
 import { getCopy, type Lang } from "../i18n";
 
 interface Props {
@@ -14,17 +16,8 @@ const t = getCopy(lang);
 
 <section class="hero" aria-labelledby="hero-title">
   <div class="hero__art" aria-hidden="true">
-    <Picture
-      src={keyArt}
-      alt=""
-      formats={["avif", "webp"]}
-      fallbackFormat="webp"
-      widths={[640, 960, 1280, 1920]}
-      sizes="(min-width: 768px) 100vw, 180vw"
-      loading="eager"
-      fetchpriority="high"
-      decoding="async"
-    />
+    {/* Hero car: City Ghost on the night canyon road. Swap either image file to change it. */}
+    <CarStage scene={scene} car={heroCar} eager />
     <span class="hero__glow"></span>
   </div>
 
@@ -90,6 +83,13 @@ const t = getCopy(lang);
 
   /* Phone first: the car sits in the top part of the screen, copy below it. */
   .hero__art {
+    /* Car placement in the night-road scene (see CarStage). Phone: car centred, full width. */
+    --fx: 0.66;
+    --fy: 0.5;
+    --cx: 0.66;
+    --cw: 0.38;
+    --cb: 20%;
+    --car-filter: brightness(0.8) contrast(1.1) saturate(0.85);
     position: absolute;
     inset: 0 0 auto;
     height: 64svh;
@@ -97,19 +97,30 @@ const t = getCopy(lang);
     z-index: -1;
     overflow: hidden;
   }
-  .hero__art :global(picture),
-  .hero__art :global(img) {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-  }
-  .hero__art :global(img) {
-    object-fit: cover;
-    /* Headlights in frame on a tall phone. The art never mirrors in RTL. */
-    object-position: 46% 50%;
-    transform-origin: 50% 60%;
+  .hero__art :global(.cs__scene img) {
+    transform-origin: 70% 60%;
     animation: sx-settle 2.6s cubic-bezier(0.16, 1, 0.3, 1) var(--d0) both;
+  }
+  /* The car drifts in once: slides from the side and straightens up. Art never mirrors. */
+  .hero__art :global(.cs__car) {
+    --from: 12%;
+    animation: hero-drift-in 1.25s cubic-bezier(0.16, 1, 0.3, 1) calc(var(--d0) + 0.15s) both;
+  }
+  :global(:root[dir="rtl"]) .hero__art :global(.cs__car) {
+    --from: -12%;
+  }
+  .hero__art :global(.cs__shadow) {
+    animation: sx-fade 900ms ease calc(var(--d0) + 0.5s) both;
+  }
+  @keyframes hero-drift-in {
+    from {
+      opacity: 0;
+      transform: translateX(var(--from)) rotate(-2.5deg);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
   }
   .hero__art::after {
     content: "";
@@ -270,23 +281,30 @@ const t = getCopy(lang);
       padding-top: calc(var(--sx-header-h) + 24px);
     }
     .hero__art {
+      /* Car opposite the copy, its tail in the dust cloud */
+      --fx: 0.6;
+      --fy: 0.55;
+      --cx: 0.67;
+      --cw: 0.36;
+      --cb: 11%;
       inset: 0;
       height: auto;
     }
-    .hero__art :global(img) {
-      object-position: 50% 50%;
+    :global(:root[dir="rtl"]) .hero__art {
+      --fx: 0.42;
+      --cx: 0.335;
     }
     .hero__art::after {
       background:
         linear-gradient(180deg, rgba(7, 9, 11, 0.6) 0%, rgba(7, 9, 11, 0) 24%),
-        linear-gradient(0deg, var(--sx-bg-void) 0%, rgba(7, 9, 11, 0) 30%),
-        linear-gradient(90deg, rgba(7, 9, 11, 0.9) 0%, rgba(7, 9, 11, 0.5) 40%, rgba(7, 9, 11, 0) 68%);
+        linear-gradient(0deg, var(--sx-bg-void) 0%, rgba(7, 9, 11, 0) 22%),
+        linear-gradient(90deg, rgba(7, 9, 11, 0.9) 0%, rgba(7, 9, 11, 0.4) 34%, rgba(7, 9, 11, 0) 50%);
     }
     :global(:root[dir="rtl"]) .hero__art::after {
       background:
         linear-gradient(180deg, rgba(7, 9, 11, 0.6) 0%, rgba(7, 9, 11, 0) 24%),
-        linear-gradient(0deg, var(--sx-bg-void) 0%, rgba(7, 9, 11, 0) 30%),
-        linear-gradient(270deg, rgba(7, 9, 11, 0.9) 0%, rgba(7, 9, 11, 0.5) 40%, rgba(7, 9, 11, 0) 68%);
+        linear-gradient(0deg, var(--sx-bg-void) 0%, rgba(7, 9, 11, 0) 22%),
+        linear-gradient(270deg, rgba(7, 9, 11, 0.9) 0%, rgba(7, 9, 11, 0.4) 34%, rgba(7, 9, 11, 0) 50%);
     }
     .hero__inner {
       padding-top: 0;
