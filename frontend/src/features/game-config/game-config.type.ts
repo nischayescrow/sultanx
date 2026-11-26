@@ -355,9 +355,17 @@ export type LevelRewardRow = {
 /** `level_rewards` key (ADM-49, M08): one reward per level L1–L50. */
 export type LevelRewardsConfig = { levels: LevelRewardRow[] };
 
-/** `ua_source` values (Analytics › User Properties). */
-export const UA_SOURCES = ["creator_x", "meta", "organic"] as const;
-export type UaSource = (typeof UA_SOURCES)[number];
+/**
+ * `ua_source` values (Analytics › User Properties, GDD 2026-11-26):
+ * `creator_<code>` (one per creator) / meta / tiktok / snap / google / organic.
+ */
+export const UA_CHANNELS = ["meta", "tiktok", "snap", "google", "organic"] as const;
+export type UaChannel = (typeof UA_CHANNELS)[number];
+export type UaSource = UaChannel | `creator_${string}`;
+
+/** A creator code (Maulik §71.3): lower-case letters, digits and _, at most 28 chars (`creator_<code>` fits GA4's 36). Same rule as DriftGame. */
+export const CREATOR_CODE = /^[a-z0-9_]{1,28}$/;
+export const CREATOR_PREFIX = "creator_";
 
 /** Install attribution (`analytics_attribution`, ADMIN only; M25). */
 export type AnalyticsAttributionConfig = {

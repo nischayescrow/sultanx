@@ -8,7 +8,7 @@ const AnalyticsAttribution = () => (
     <ConfigKeyEditor<AnalyticsAttributionConfig>
       configKey="analytics_attribution"
       title="Install attribution"
-      intro="Maps the Play install referrer utm_source to the ua_source user property (Creator X, Meta or Organic)."
+      intro="Maps the Play install referrer utm_source to the ua_source user property (creator_<code>, Meta, TikTok, Snap, Google or Organic)."
       renderForm={(props) => <AnalyticsAttributionForm {...props} />}
     />
   </div>

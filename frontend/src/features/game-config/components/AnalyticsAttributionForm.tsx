@@ -5,8 +5,11 @@ import MenuItem from "@mui/material/MenuItem";
 import TextField from "@mui/material/TextField";
 import { MdArrowDownward, MdArrowUpward, MdDelete } from "react-icons/md";
 import {
-  UA_SOURCES,
+  CREATOR_CODE,
+  CREATOR_PREFIX,
+  UA_CHANNELS,
   type AnalyticsAttributionConfig,
+  type UaChannel,
   type UaSource,
 } from "../game-config.type";
 import type { ConfigFormProps } from "./ConfigKeyEditor";
@@ -16,37 +19,80 @@ const UTM = /^[a-z0-9][a-z0-9_.-]{0,63}$/;
 const MAX_EXACT = 500;
 const MAX_PREFIXES = 50;
 
-const SOURCE_LABEL: Record<UaSource, string> = {
-  creator_x: "Creator X",
+const CHANNEL_LABEL: Record<UaChannel, string> = {
   meta: "Meta",
+  tiktok: "TikTok",
+  snap: "Snap",
+  google: "Google",
   organic: "Organic",
 };
+const CREATOR = "creator";
 
+/**
+ * A ua_source: one of the channels, or Creator + its code (`creator_<code>`).
+ * `onChange` gets null while the creator code is missing or not valid.
+ */
 const SourceSelect = ({
   value,
   onChange,
   disabled,
 }: {
-  value: UaSource;
-  onChange: (next: UaSource) => void;
+  value: UaSource | null;
+  onChange: (next: UaSource | null) => void;
   disabled?: boolean;
-}) => (
-  <TextField
-    select
-    size="small"
-    label="ua_source"
-    value={value}
-    disabled={disabled}
-    sx={{ width: 160 }}
-    onChange={(event) => onChange(event.target.value as UaSource)}
-  >
-    {UA_SOURCES.map((s) => (
-      <MenuItem key={s} value={s}>
-        {SOURCE_LABEL[s]}
-      </MenuItem>
-    ))}
-  </TextField>
-);
+}) => {
+  const isCreator = !!value && value.startsWith(CREATOR_PREFIX);
+  const [creator, setCreator] = useState(isCreator);
+  const [code, setCode] = useState(isCreator ? value!.slice(CREATOR_PREFIX.length) : "");
+  const codeOk = CREATOR_CODE.test(code);
+  const emitCode = (raw: string) => {
+    const next = raw.trim().toLowerCase();
+    setCode(next);
+    onChange(CREATOR_CODE.test(next) ? (`${CREATOR_PREFIX}${next}` as UaSource) : null);
+  };
+  return (
+    <div className="flex gap-2 items-start">
+      <TextField
+        select
+        size="small"
+        label="ua_source"
+        value={creator ? CREATOR : (value ?? "")}
+        disabled={disabled}
+        sx={{ width: 160 }}
+        onChange={(event) => {
+          const next = event.target.value;
+          if (next === CREATOR) {
+            setCreator(true);
+            emitCode(code);
+          } else {
+            setCreator(false);
+            onChange(next as UaChannel);
+          }
+        }}
+      >
+        <MenuItem value={CREATOR}>Creator</MenuItem>
+        {UA_CHANNELS.map((s) => (
+          <MenuItem key={s} value={s}>
+            {CHANNEL_LABEL[s]}
+          </MenuItem>
+        ))}
+      </TextField>
+      {creator && (
+        <TextField
+          size="small"
+          label="Creator code"
+          placeholder="ahmed"
+          value={code}
+          disabled={disabled}
+          sx={{ width: 180 }}
+          onChange={(event) => emitCode(event.target.value)}
+          error={!codeOk}
+          helperText={codeOk ? `${CREATOR_PREFIX}${code}` : "a-z, 0-9, _ (max 28)"}
+        />
+      )}
+    </div>
+  );
+};
 
 /** A new `utm_source` value or prefix: trimmed, lower-case. */
 const useTokenInput = () => {
@@ -59,8 +105,9 @@ const useTokenInput = () => {
 /**
  * Install attribution (`analytics_attribution`, ADMIN only; Analytics › User
  * Properties `ua_source`, M25). The app sends the raw Play referrer
- * `utm_source` once per install; DriftGame maps it here: exact values first,
- * then prefixes in order; anything else is Organic. The mapped value is set
+ * `utm_source` once per install; DriftGame maps it: exact values first, then
+ * prefixes in order, then a value that already is a ua_source (creator_<code>
+ * / meta / tiktok / snap / google / organic); anything else is Organic. The mapped value is set
  * once per Captain, so a change here affects new installs only.
  */
 const AnalyticsAttributionForm = ({
@@ -69,9 +116,9 @@ const AnalyticsAttributionForm = ({
   disabled,
 }: ConfigFormProps<AnalyticsAttributionConfig>) => {
   const exactIn = useTokenInput();
-  const [exactSource, setExactSource] = useState<UaSource>("meta");
+  const [exactSource, setExactSource] = useState<UaSource | null>("meta");
   const prefixIn = useTokenInput();
-  const [prefixSource, setPrefixSource] = useState<UaSource>("creator_x");
+  const [prefixSource, setPrefixSource] = useState<UaSource | null>("meta");
 
   const exact = Object.entries(value.exact).sort(([a], [b]) => a.localeCompare(b));
   const exactFull = exact.length >= MAX_EXACT && !(exactIn.token in value.exact);
@@ -92,9 +139,10 @@ const AnalyticsAttributionForm = ({
   return (
     <div className="flex flex-col gap-5">
       <p className="text-sm text-slate-600">
-        The value is matched lower-case and trimmed. A Captain's ua_source is stored once, from
-        the first report, so changes here count for new installs only. Empty referrers are
-        ignored; values not listed below become Organic.
+        The value is matched lower-case and trimmed. Links carry utm_source = creator_&lt;code&gt;,
+        meta, tiktok, snap or google, and those map to themselves; list other referrer values
+        here. A Captain's ua_source is stored once, from the first report, so changes here count
+        for new installs only. Empty referrers are ignored; anything else becomes Organic.
       </p>
 
       <section className="flex flex-col gap-2">
@@ -123,7 +171,7 @@ const AnalyticsAttributionForm = ({
                     <SourceSelect
                       value={source}
                       disabled={disabled}
-                      onChange={(next) => setExact({ ...value.exact, [utm]: next })}
+                      onChange={(next) => next && setExact({ ...value.exact, [utm]: next })}
                     />
                   </td>
                   <td className="py-1">
@@ -160,8 +208,9 @@ const AnalyticsAttributionForm = ({
             <SourceSelect value={exactSource} onChange={setExactSource} />
             <Button
               variant="outlined"
-              disabled={!exactIn.valid || exactFull}
+              disabled={!exactIn.valid || exactFull || !exactSource}
               onClick={() => {
+                if (!exactSource) return;
                 setExact({ ...value.exact, [exactIn.token]: exactSource });
                 exactIn.setRaw("");
               }}
@@ -201,6 +250,7 @@ const AnalyticsAttributionForm = ({
                       value={p.source}
                       disabled={disabled}
                       onChange={(next) =>
+                        next &&
                         setPrefixes(
                           value.prefixes.map((q, i) => (i === index ? { ...q, source: next } : q)),
                         )
@@ -255,8 +305,14 @@ const AnalyticsAttributionForm = ({
             <SourceSelect value={prefixSource} onChange={setPrefixSource} />
             <Button
               variant="outlined"
-              disabled={!prefixIn.valid || prefixTaken || value.prefixes.length >= MAX_PREFIXES}
+              disabled={
+                !prefixIn.valid ||
+                prefixTaken ||
+                value.prefixes.length >= MAX_PREFIXES ||
+                !prefixSource
+              }
               onClick={() => {
+                if (!prefixSource) return;
                 setPrefixes([...value.prefixes, { prefix: prefixIn.token, source: prefixSource }]);
                 prefixIn.setRaw("");
               }}
