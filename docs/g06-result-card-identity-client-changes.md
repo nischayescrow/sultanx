@@ -20,7 +20,9 @@ The result also gains `blank_art: { photo, photo_frame }`: the art keys an empty
 
 The result also gains `identity`: the same five fields for the Captain the result belongs to. Training and Drift Club results have **no standings row** for the summary card (PST-11 / PST-12): that card reads `identity`.
 
-Results settled before this change have none of these fields: show the blank identity (grey photo, plain frame, plain plates) and no car name.
+Results settled before this change have none of these fields, and neither does a result that is still `"pending"` or is `"cancelled"`: show the blank identity (grey photo, plain frame, plain plates) and no car name.
+
+`title` and `car` are null when nothing is equipped (shown as objects in the schema below). Names are English only: they're saved when the match settles, so an Arabic client also gets the English name.
 
 ### Schema
 
@@ -44,22 +46,36 @@ Results settled before this change have none of these fields: show the blank ide
 }
 ```
 
-### Example (illustrative ids)
+### Example (Duel, the result of the Captain in slot 0)
 
 ```json
 {
   "standings": [
     {
-      "slot": 0, "player_id": "5923653187", "display_name": "Guest#9594240", "drift_points": 0,
-      "position": 1, "rank": "salik", "bot": false, "level": 1,
-      "photo_id": -1, "photo_frame_id": -1, "name_frame_id": 1000,
-      "title": { "id": 2000, "name": "Starter Captain" },
-      "car": { "car_id": 4, "skin_id": 1008, "name": "Desert Stallion" }
+      "slot": 0, "player_id": "5923653187", "display_name": "Guest#9594240", "drift_points": 18450,
+      "position": 1, "rank": "salik", "bot": false, "level": 3,
+      "photo_id": -1, "photo_frame_id": 0, "name_frame_id": 1,
+      "title": { "id": 46, "name": "Starter Captain" },
+      "car": { "car_id": 0, "skin_id": 0, "name": "Desert Stallion" }
+    },
+    {
+      "slot": 1, "player_id": "4471029385", "display_name": "Guest#3318820", "drift_points": 12210,
+      "position": 2, "rank": "salik", "bot": true, "level": 2,
+      "photo_id": 1, "photo_frame_id": -1, "name_frame_id": -1,
+      "title": null,
+      "car": null
     }
   ],
-  "blank_art": { "photo": "grey_photo", "photo_frame": "plain_frame" }
+  "blank_art": { "photo": "grey_photo", "photo_frame": "plain_frame" },
+  "identity": {
+    "photo_id": -1, "photo_frame_id": 0, "name_frame_id": 1,
+    "title": { "id": 46, "name": "Starter Captain" },
+    "car": { "car_id": 0, "skin_id": 0, "name": "Desert Stallion" }
+  }
 }
 ```
+
+The rest of the result (`match_id`, `stats`, `exp`, `rc`, `progress` and the others) is unchanged and left out above.
 
 Notes:
 - The identity is the one equipped **when the match settled** (a later change in the Garage doesn't rewrite old results).
@@ -68,7 +84,7 @@ Notes:
 
 ## Unity checklist
 
-- [ ] Parse the new `standings[]` fields and `blank_art` (absent = blank identity).
+- [ ] Parse the new `standings[]` fields, `blank_art` and `identity` (absent, including pending / cancelled results = blank identity; `title` / `car` null = no plate / no car strip).
 - [ ] Every result card (yours and rivals'): photo, photo frame, name frame and title plate from the ids (`CaptainArt`, `ProfileFlow.BindIdentitySlot`), -1 = the blank art; title text = `title.name`; car strip = `car.name`.
 - [ ] Elimination rows below the podium: photo, photo frame and name frame the same way.
 - [ ] Training / Drift Club summary card (no standings row): the result's `identity`.
