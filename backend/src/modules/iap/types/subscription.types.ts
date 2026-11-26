@@ -80,6 +80,14 @@ export interface VaultView {
   productId: string;
   name: string;
   active: boolean;
+  /**
+   * BF15 · Subscriptions #19: the renewal payment failed and the store is in
+   * its grace period (Falcon 3 days, Royal 7): the vault stays open, but the
+   * daily claims bank and pay out only once the payment goes through.
+   */
+  paymentPending: boolean;
+  /** BF15: claims banked while the payment is pending (not claimable yet). */
+  pendingClaims: number;
   dailyRg: number;
   /** Claims ready now, banked days included, and their RG. */
   readyClaims: number;

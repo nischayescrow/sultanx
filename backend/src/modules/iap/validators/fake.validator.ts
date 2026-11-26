@@ -178,6 +178,23 @@ export class FakeReceiptValidator implements ReceiptValidator {
     return this.subView(purchaseToken, sub);
   }
 
+  /**
+   * BF15 tests / local runs: the renewal payment fails and the store enters
+   * its grace period until `graceEnd`. Like Play's latest order (which also
+   * lists declined orders), the renewal's order id shows at once; then
+   * `setSubscription` moves it on: `active` (paid: grace recovered),
+   * `on_hold` (payment failed), or `active` with a new expiry later (hold
+   * recovered).
+   */
+  failRenewal(purchaseToken: string, graceEnd: Date): ValidatedSubscription {
+    this.guard();
+    const sub = this.mustSub(purchaseToken);
+    sub.renewals += 1;
+    sub.state = 'grace';
+    sub.expiresAt = graceEnd;
+    return this.subView(purchaseToken, sub);
+  }
+
   /** Tests / local runs: grace, hold, cancel (auto-renew off), expiry … */
   setSubscription(
     purchaseToken: string,

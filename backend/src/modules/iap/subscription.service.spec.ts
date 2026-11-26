@@ -131,6 +131,16 @@ function memRepo() {
     ),
     findStale: jest.fn(() => Promise.resolve([])),
     findEntitledVip: jest.fn(() => Promise.resolve([])),
+    findByUsers: jest.fn((us: string[], kinds: string[]) =>
+      Promise.resolve(
+        copy(
+          rows.filter(
+            (r) => us.includes(String(r.userId)) && kinds.includes(r.kind),
+          ),
+        ),
+      ),
+    ),
+    userPage: jest.fn(() => Promise.resolve([] as string[])),
   };
 }
 
@@ -216,7 +226,7 @@ function setup() {
   };
   const clock = { now: () => now.t };
   const rewards = {
-    grantForTerm: jest.fn(() => Promise.resolve(true)),
+    grantDue: jest.fn(() => Promise.resolve(true)),
     revokeTerm: jest.fn(() => Promise.resolve()),
   };
   const garage = { revertVipLapse: jest.fn(() => Promise.resolve(true)) };
@@ -240,6 +250,7 @@ function setup() {
       return Promise.resolve(cardRows.get(u));
     }),
   };
+  const scheduler = { setSubscriptionAudience: jest.fn() };
   const svc = new SubscriptionService(
     {} as never,
     repo as never,
@@ -257,8 +268,10 @@ function setup() {
     rewards as never,
     garage as never,
     inventory as never,
+    scheduler as never,
   );
   return {
+    scheduler,
     svc,
     repo,
     fake,
@@ -428,7 +441,13 @@ describe('M19 SubscriptionService', () => {
     const { svc, rewards, wallet, repo } = setup();
     await verify(svc, 'vip', 'fake.vip.m1aaaa');
     expect(wallet.grant).not.toHaveBeenCalled();
-    expect(rewards.grantForTerm).toHaveBeenCalledTimes(1);
+    expect(rewards.grantDue).toHaveBeenCalledTimes(1);
+    expect(rewards.grantDue).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: 'vip' }),
+      SUBSCRIPTIONS_DEFAULTS,
+      expect.any(Date),
+      { season: 1, month: 1 },
+    );
     expect(repo.rows[0].terms[0]).toMatchObject({
       season: 1,
       seasonMonth: 1,
@@ -498,8 +517,8 @@ describe('M19 SubscriptionService', () => {
     void fake;
   });
 
-  it('R16: a refunded VIP term revokes its member rewards; VIP ends', async () => {
-    const { svc, rewards } = setup();
+  it('R16: a refunded VIP term revokes its member rewards; VIP ends; NT-039 VIP variant (BF15)', async () => {
+    const { svc, rewards, inbox } = setup();
     await verify(svc, 'vip', 'fake.vip.x1aaaa');
     await svc.voidOrders([
       {
@@ -511,6 +530,37 @@ describe('M19 SubscriptionService', () => {
     ]);
     expect(rewards.revokeTerm).toHaveBeenCalledTimes(1);
     expect(await svc.vipActive(USER)).toBe(false);
+    // NT-039 "VIP refund" instead of variant A: perks + member items removed, CTA View VIP
+    const refunds = inbox.write.mock.calls
+      .map((c) => c[0] as Record<string, unknown>)
+      .filter((m) => m.type === InboxMessageType.REFUND);
+    expect(refunds).toEqual([
+      {
+        userId: USER,
+        type: InboxMessageType.REFUND,
+        sourceRef: 'sub:FAKE.x1aaaa',
+        template: 'vip',
+        vars: { store: 'Google Play', order_id: 'FAKE.x1aaaa' },
+        deeplink: 'sultanx://store/vip',
+      },
+    ]);
+  });
+
+  it('a refunded vault term keeps NT-039 variant A (not the VIP variant)', async () => {
+    const { svc, inbox } = setup();
+    await verify(svc, 'falcon_vault', 'fake.falcon_vault.y1aaaa');
+    await svc.voidOrders([
+      {
+        purchaseToken: 'fake.falcon_vault.y1aaaa',
+        orderId: 'FAKE.y1aaaa',
+        voidedAt: new Date(),
+        kind: 'subscription',
+      },
+    ]);
+    const refund = inbox.write.mock.calls
+      .map((c) => c[0] as Record<string, unknown>)
+      .find((m) => m.type === InboxMessageType.REFUND);
+    expect(refund?.template).toBe('rg_pack');
   });
 
   it('LOB-06 card after a win alternates; dismiss = 14 days', async () => {
@@ -543,5 +593,279 @@ describe('M19 SubscriptionService', () => {
     expect((await svc.offerCard(USER)).data.show).toBe(false);
     now.t = day('2026-12-24');
     expect((await svc.offerCard(USER)).data.show).toBe(true);
+  });
+});
+
+describe('BF15 · Subscriptions #18 / #19: grace, account hold, banked RG', () => {
+  beforeEach(() => delete process.env.MONGO_TRANSACTIONS);
+
+  const instantKeys = (wallet: ReturnType<typeof setup>['wallet']) =>
+    wallet.grant.mock.calls
+      .map((c) => (c[0] as { idempotencyKey: string }).idempotencyKey)
+      .filter((k) => k.startsWith('sub:instant:'));
+
+  it('grace: the renewal grants nothing (no instant RG, claims bank, no receipt); payment through → 750 once + the banked days in one claim', async () => {
+    const { svc, fake, now, wallet, inbox } = setup();
+    const token = 'fake.royal_vault.g1aaaa';
+    await verify(svc, 'royal_vault', token); // 1 Dec 10:00 → 1 Jan 10:00
+    now.t = day('2027-01-01', 11);
+    await svc.claim(USER); // term 1: all 30 claims (#18: banked RG after its end)
+
+    // renewal payment fails: grace until 8 Jan; Play shows the declined renewal order
+    fake.failRenewal(token, day('2027-01-08', 10));
+    await svc.onStoreNotification(token);
+    expect(instantKeys(wallet)).toEqual(['sub:instant:google:FAKE.g1aaaa']);
+    expect(
+      inbox.write.mock.calls.filter(
+        (c) =>
+          (c[0] as { type: string }).type ===
+          InboxMessageType.SUBSCRIPTION_RENEWAL,
+      ),
+    ).toHaveLength(0);
+    now.t = day('2027-01-04', 12);
+    let vaults = (await svc.vaults(USER)).data.vaults;
+    expect(vaults[0]).toMatchObject({
+      kind: 'royal',
+      active: true,
+      paymentPending: true,
+      pendingClaims: 4, // 1–4 Jan banked, not claimable
+      readyClaims: 0,
+      nextClaimAt: null,
+    });
+    await expect(svc.claim(USER)).rejects.toMatchObject({
+      response: { code: 'nothing_to_claim' },
+    });
+
+    // the payment goes through on 4 Jan (billing date kept: 1 Feb)
+    fake.setSubscription(token, {
+      state: 'active',
+      expiresAt: day('2027-02-01', 10),
+    });
+    await svc.onStoreNotification(token);
+    expect(instantKeys(wallet)).toEqual([
+      'sub:instant:google:FAKE.g1aaaa',
+      'sub:instant:google:FAKE.g1aaaa..1',
+    ]);
+    expect(inbox.write).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: InboxMessageType.SUBSCRIPTION_RENEWAL,
+        sourceRef: 'sub:FAKE.g1aaaa..1',
+      }),
+    );
+    vaults = (await svc.vaults(USER)).data.vaults;
+    expect(vaults[0]).toMatchObject({
+      paymentPending: false,
+      pendingClaims: 0,
+      readyClaims: 4,
+    });
+    const claimed = await svc.claim(USER);
+    expect(claimed.data.claimed).toEqual([
+      { kind: 'royal', claims: 4, rg: 200 },
+    ]);
+    expect(wallet.grant).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        idempotencyKey: 'sub:claim:google:FAKE.g1aaaa..1:0-4',
+      }),
+      undefined,
+    );
+    // the store says "paid" again (RTDN + resync): nothing twice
+    await svc.onStoreNotification(token);
+    await svc.onStoreNotification(token);
+    expect(instantKeys(wallet)).toHaveLength(2);
+    await expect(svc.claim(USER)).rejects.toMatchObject({
+      response: { code: 'nothing_to_claim' },
+    });
+  });
+
+  it('grace with no new order shown (latest successful order): nothing new until paid; the paid renewal starts where the last term ended, so the grace days bank', async () => {
+    const { svc, fake, now, wallet } = setup();
+    const token = 'fake.royal_vault.g2aaaa';
+    await verify(svc, 'royal_vault', token);
+    now.t = day('2027-01-01', 11);
+    fake.setSubscription(token, {
+      state: 'grace',
+      expiresAt: day('2027-01-08', 10),
+    });
+    await svc.onStoreNotification(token);
+    expect(instantKeys(wallet)).toHaveLength(1);
+    expect((await svc.vaults(USER)).data.vaults[0]).toMatchObject({
+      active: true,
+      paymentPending: true,
+    });
+    now.t = day('2027-01-04', 12);
+    fake.renewSubscription(token);
+    fake.setSubscription(token, { expiresAt: day('2027-02-01', 10) });
+    await svc.onStoreNotification(token);
+    expect(instantKeys(wallet)).toHaveLength(2);
+    const { data } = await svc.claim(USER);
+    // 30 from the first term (ended) + 4 grace days of the paid renewal
+    expect(data.claimed).toEqual([{ kind: 'royal', claims: 34, rg: 1700 }]);
+  });
+
+  it('payment fails: account hold = lapse (NT-005 once, vault closed); the unpaid renewal never pays; banked RG of the paid term stays claimable (#18)', async () => {
+    const { svc, fake, now, wallet, inbox } = setup();
+    const token = 'fake.falcon_vault.h1aaaa';
+    await verify(svc, 'falcon_vault', token); // 1 Dec 10:00 → 8 Dec 10:00
+    now.t = day('2026-12-08', 11);
+    fake.failRenewal(token, day('2026-12-11', 10)); // Falcon grace 3 days
+    await svc.onStoreNotification(token);
+    expect(await svc.heldKinds(USER)).toEqual(new Set(['falcon'])); // perks / vault open in grace
+    now.t = day('2026-12-11', 11);
+    fake.setSubscription(token, { state: 'on_hold' });
+    await svc.onStoreNotification(token);
+    expect(await svc.heldKinds(USER)).toEqual(new Set());
+    const lapses = () =>
+      inbox.write.mock.calls.filter(
+        (c) =>
+          (c[0] as { type: string }).type ===
+          InboxMessageType.SUBSCRIPTION_LAPSE,
+      );
+    expect(lapses()).toHaveLength(1);
+    // the paid week's 6 claims arrive in one lump after the lapse (#18); no new daily claims
+    const v = (await svc.vaults(USER)).data.vaults[0];
+    expect(v).toMatchObject({
+      active: false,
+      readyClaims: 6,
+      pendingClaims: 0,
+    });
+    expect((await svc.claim(USER)).data.claimed).toEqual([
+      { kind: 'falcon', claims: 6, rg: 450 },
+    ]);
+    now.t = day('2026-12-15', 12);
+    await svc.onStoreNotification(token);
+    await expect(svc.claim(USER)).rejects.toMatchObject({
+      response: { code: 'nothing_to_claim' },
+    });
+    expect(instantKeys(wallet)).toEqual(['sub:instant:google:FAKE.h1aaaa']);
+    expect(lapses()).toHaveLength(1);
+  });
+
+  it('account hold recovered: the renewal is paid once and its term restarts at the recovery (hold days never bank)', async () => {
+    const { svc, fake, now, wallet, repo } = setup();
+    const token = 'fake.falcon_vault.h2aaaa';
+    await verify(svc, 'falcon_vault', token);
+    now.t = day('2026-12-08', 11);
+    fake.failRenewal(token, day('2026-12-11', 10));
+    await svc.onStoreNotification(token);
+    now.t = day('2026-12-11', 11);
+    fake.setSubscription(token, { state: 'on_hold' });
+    await svc.onStoreNotification(token);
+    await svc.claim(USER); // the paid week
+
+    // recovered on 20 Dec: a new billing period 20 → 27 Dec
+    now.t = day('2026-12-20', 12);
+    fake.setSubscription(token, {
+      state: 'active',
+      expiresAt: day('2026-12-27', 12),
+    });
+    await svc.onStoreNotification(token);
+    expect(instantKeys(wallet)).toEqual([
+      'sub:instant:google:FAKE.h1aaaa'.replace('h1', 'h2'),
+      'sub:instant:google:FAKE.h2aaaa..1',
+    ]);
+    const term = repo.rows[0].terms[1];
+    expect(term).toMatchObject({ awaitingPayment: false });
+    expect(new Date(term.startAt).toISOString()).toBe(
+      day('2026-12-20', 12).toISOString(),
+    );
+    expect((await svc.claim(USER)).data.claimed).toEqual([
+      { kind: 'falcon', claims: 1, rg: 75 },
+    ]);
+    expect(await svc.heldKinds(USER)).toEqual(new Set(['falcon']));
+  });
+
+  it('VIP perks stay in grace (+10 %, early plate window); lapse only on hold', async () => {
+    const { svc, fake, now, garage } = setup();
+    const token = 'fake.vip.p1aaaa';
+    await verify(svc, 'vip', token); // 1 Dec → 1 Jan
+    now.t = day('2027-01-01', 11);
+    fake.failRenewal(token, day('2027-01-08', 10));
+    await svc.onStoreNotification(token);
+    expect(await svc.vipActive(USER)).toBe(true);
+    expect(garage.revertVipLapse).not.toHaveBeenCalled();
+    now.t = day('2027-01-08', 11);
+    fake.setSubscription(token, { state: 'on_hold' });
+    await svc.onStoreNotification(token);
+    expect(await svc.vipActive(USER)).toBe(false);
+    expect(garage.revertVipLapse).toHaveBeenCalled();
+  });
+});
+
+describe('BF15 · NT-004 / NT-020 audiences', () => {
+  beforeEach(() => delete process.env.MONGO_TRANSACTIONS);
+  const verifyAs = (
+    svc: SubscriptionService,
+    user: string,
+    productId: string,
+    token: string,
+  ) => svc.verifyGoogle(user, { productId, purchaseToken: token });
+
+  it('registers itself with the scheduler', () => {
+    const { svc, scheduler } = setup();
+    svc.onModuleInit();
+    expect(scheduler.setSubscriptionAudience).toHaveBeenCalledWith(svc);
+  });
+
+  it('NT-004: due when a paid, auto-renewing vault has a claim today not yet taken; skips claimed today, cancelled-pending, grace and lapsed vaults', async () => {
+    const { svc, fake, now } = setup();
+    const u = Array.from({ length: 6 }, () =>
+      new Types.ObjectId().toHexString(),
+    );
+    await verifyAs(svc, u[0], 'royal_vault', 'fake.royal_vault.a0aaaa');
+    await verifyAs(svc, u[1], 'falcon_vault', 'fake.falcon_vault.a1aaaa');
+    await verifyAs(svc, u[1], 'royal_vault', 'fake.royal_vault.a1aaaa');
+    await svc.claim(u[1], 'falcon'); // Falcon claimed today: only Royal is due
+    await verifyAs(svc, u[2], 'royal_vault', 'fake.royal_vault.a2aaaa');
+    await svc.claim(u[2]); // claimed today
+    await verifyAs(svc, u[3], 'falcon_vault', 'fake.falcon_vault.a3aaaa');
+    fake.setSubscription('fake.falcon_vault.a3aaaa', {
+      state: 'canceled',
+      autoRenewing: false,
+    });
+    await svc.onStoreNotification('fake.falcon_vault.a3aaaa');
+    await verifyAs(svc, u[4], 'royal_vault', 'fake.royal_vault.a4aaaa');
+    fake.setSubscription('fake.royal_vault.a4aaaa', { state: 'grace' });
+    await svc.onStoreNotification('fake.royal_vault.a4aaaa');
+    await verifyAs(svc, u[5], 'falcon_vault', 'fake.falcon_vault.a5aaaa');
+    await verifyAs(svc, u[5], 'royal_vault', 'fake.royal_vault.a5aaaa');
+
+    now.t = day('2026-12-01', 19);
+    expect(await svc.vaultReminders(u, now.t)).toEqual([
+      { userId: u[0], rgDaily: 50, skuName: 'Royal Vault' },
+      { userId: u[1], rgDaily: 50, skuName: 'Royal Vault' },
+      { userId: u[5], rgDaily: 125, skuName: 'Falcon Vault and Royal Vault' },
+    ]);
+    // next day the claimed Captain is due again (a new claim unlocked)
+    now.t = day('2026-12-02', 19);
+    expect(
+      (await svc.vaultReminders([u[2]], now.t)).map((d) => d.userId),
+    ).toEqual([u[2]]);
+    // a lapsed vault (banked RG only) is not a subscriber any more
+    now.t = day('2027-01-05', 19);
+    expect(await svc.vaultReminders([u[0]], now.t)).toEqual([]);
+  });
+
+  it('NT-004 / NT-020 pages: vault holders = active only; VIP members = active, cancelled-pending and grace', async () => {
+    const { svc, repo } = setup();
+    await svc.vaultHolders(null, 500);
+    expect(repo.userPage).toHaveBeenLastCalledWith(
+      ['falcon', 'royal'],
+      [SubscriptionState.ACTIVE],
+      expect.any(Date),
+      null,
+      500,
+    );
+    await svc.vipMembers('abc', 500);
+    expect(repo.userPage).toHaveBeenLastCalledWith(
+      ['vip'],
+      [
+        SubscriptionState.ACTIVE,
+        SubscriptionState.CANCELED,
+        SubscriptionState.GRACE,
+      ],
+      expect.any(Date),
+      'abc',
+      500,
+    );
   });
 });

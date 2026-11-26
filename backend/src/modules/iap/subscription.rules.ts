@@ -17,6 +17,15 @@ export interface ClaimTerm {
   claims: number;
   claimed: number;
   revokedAt?: Date | null;
+  /** BF15 · #19: the store has not taken this order's payment yet (grace) or it failed. */
+  awaitingPayment?: boolean | null;
+  /** BF15 · #19: the payment failed (account hold / expiry): nothing banks any more. */
+  paymentFailedAt?: Date | null;
+}
+
+/** BF15 · #19: the order behind the term is paid (rows before BF15 have no flag = paid). */
+export function termPaid(term: Pick<ClaimTerm, 'awaitingPayment'>): boolean {
+  return !term.awaitingPayment;
 }
 
 /** Whole Asia/Riyadh days from `from`'s day to `to`'s day (0 = same day). */
@@ -32,15 +41,30 @@ export function riyadhDaysBetween(from: Date, to: Date): number {
  * one per Asia/Riyadh day from the purchase day, and the rest of the term's
  * claims at its end, so a term always pays its 6 / 30 claims whatever its
  * length (Royal = 30 claims every term). Missed days bank; a paid term's
- * banked days stay claimable after it ends (nothing new after a lapse). A
- * refunded term unlocks nothing more.
+ * banked days stay claimable after it ends (#18: one lump on next open,
+ * nothing new after a lapse). A refunded term unlocks nothing more. A term
+ * whose payment the store has not taken (#19, grace) unlocks nothing until
+ * it is paid: its days bank (`claimsBanked`) and pay out at once then.
  */
 export function claimsUnlocked(term: ClaimTerm, now: Date): number {
+  if (!termPaid(term)) return Math.min(term.claimed, term.claims);
+  return claimsByDate(term, now);
+}
+
+/**
+ * Claims the term's days have reached by `now`. A paid term pays the rest of
+ * its claims at its end; unpaid days (grace) count only up to the end.
+ */
+function claimsByDate(term: ClaimTerm, now: Date, restAtEnd = true): number {
   if (term.claims <= 0) return 0;
   if (term.revokedAt) return Math.min(term.claimed, term.claims);
-  if (now >= term.endAt) return term.claims;
-  if (now < term.startAt) return 0;
-  return Math.min(term.claims, riyadhDaysBetween(term.startAt, now) + 1);
+  let at = now;
+  if (now >= term.endAt) {
+    if (restAtEnd) return term.claims;
+    at = new Date(new Date(term.endAt).getTime() - 1);
+  }
+  if (at < term.startAt) return 0;
+  return Math.min(term.claims, riyadhDaysBetween(term.startAt, at) + 1);
 }
 
 /** Claims ready now (banked days included). */
@@ -48,12 +72,40 @@ export function claimableNow(term: ClaimTerm, now: Date): number {
   return Math.max(0, claimsUnlocked(term, now) - term.claimed);
 }
 
-/** When the next claim unlocks (null when none is left to unlock). */
+/**
+ * BF15 · #19: days banked in grace, waiting for the renewal payment (0 on a
+ * paid term). They become claimable together the moment the store says paid,
+ * and never if the payment fails.
+ */
+export function claimsBanked(term: ClaimTerm, now: Date): number {
+  if (termPaid(term) || term.paymentFailedAt) return 0;
+  return Math.max(0, claimsByDate(term, now, false) - term.claimed);
+}
+
+/** When the next claim unlocks (null when none is left to unlock, or the payment is pending). */
 export function nextClaimAt(term: ClaimTerm, now: Date): Date | null {
-  if (term.revokedAt || term.claims <= 0) return null;
+  if (term.revokedAt || term.claims <= 0 || !termPaid(term)) return null;
   if (claimsUnlocked(term, now) >= term.claims) return null;
   const next = riyadhStartOfNextDay(now);
   return next < term.endAt ? next : term.endAt;
+}
+
+/**
+ * BF15 · Subscriptions #17: the season's member car is owed to a VIP whose
+ * paid membership covers a moment in month 1 of that season: the daily job
+ * on the season's first day (every active VIP), or the purchase / payment
+ * later in month 1. Once per season (the caller checks earlier grants).
+ * Null outside month 1, or when the season has no car configured.
+ */
+export function memberCarDue(
+  at: { season: number; month: number } | null,
+  cfg: Pick<SubscriptionsConfig, 'member_rewards'>,
+): { kind: 'car'; code: string; season: number } | null {
+  if (!at || at.month !== 1) return null;
+  const r = cfg.member_rewards.find((x) => x.season === at.season);
+  return r?.car_code
+    ? { kind: 'car', code: r.car_code, season: at.season }
+    : null;
 }
 
 /**
