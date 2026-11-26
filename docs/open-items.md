@@ -18,6 +18,8 @@ Last updated: 2026-11-26 (step 2). Placeholders stay in the site until each item
 | 10 | Ramadan pass names ("Desert Crown", "Night Falcon") | Not shown; the teaser says "Ramadan season" only | `season.cards` |
 | 11 | Privacy Policy and Terms text, consent wording, age (SX-079) | Placeholder pages ("being prepared with counsel") | `src/components/LegalPage.astro` |
 | 12 | Consent checkbox is required to pre-register | Required, since the form only collects email for news | `PreRegisterForm.astro` |
+| 13 | Keep the "First look" preview section? (added on request, after the hero) | Shown, looping the game's splash intro | Remove `<Preview>` from `src/components/Home.astro` |
+| 14 | Trailer for the "Watch trailer" button | "Trailer coming soon" | `src/data/preview.ts` → `trailer` (MP4 path or `youtube:ID`) |
 
 ## For Smit (art)
 
@@ -26,7 +28,7 @@ Last updated: 2026-11-26 (step 2). Placeholders stay in the site until each item
 - **Key art:** hero art with a portrait crop for phones.
 - **Car renders:** cleared high-res renders (transparent PNG). Some current bodies resemble real car models (car-01, car-02).
 - **Icons and share images:** favicon, app icon, and 1200×630 share images in AR and EN.
-- **Gameplay clip:** optional, from Maulik's build.
+- **Gameplay clip (Maulik):** a 10–20 s muted loop for the "First look" section (1920×1080, under ~4 MB). Replace `public/video/preview-loop.mp4`; it is the game's splash intro for now.
 
 ## For the native Arabic reviewer
 

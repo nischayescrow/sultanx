@@ -93,6 +93,10 @@ const t = getCopy(lang);
   .fair__chip {
     gap: 6px;
   }
+  .fair::before {
+    /* This panel clips its overflow and has no border, so keep the corners inside it. */
+    inset: 0;
+  }
   .fair__star {
     width: 40px;
     height: 40px;

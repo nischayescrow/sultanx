@@ -2,6 +2,7 @@
 import Base from "../layouts/Base.astro";
 import Header from "./Header.astro";
 import Hero from "./Hero.astro";
+import Preview from "./Preview.astro";
 import Game from "./Game.astro";
 import Modes from "./Modes.astro";
 import Garage from "./Garage.astro";
@@ -24,6 +25,7 @@ const { lang } = Astro.props;
   <Header lang={lang} />
   <main id="main">
     <Hero lang={lang} />
+    <Preview lang={lang} />
     <Game lang={lang} />
     <Modes lang={lang} />
     <Garage lang={lang} />

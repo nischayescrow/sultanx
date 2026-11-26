@@ -27,19 +27,22 @@
   pointer-events: none;
 }
 .sx-frame::before {
-  --c: var(--sx-accent);
+  /* A real rounded gold border, masked so only the four corners show.
+     The brackets follow the panel's corner radius instead of sitting square on it. */
   --s: 30px;
   inset: -1px;
+  border: 2px solid var(--sx-accent);
   border-radius: inherit;
-  background:
-    linear-gradient(var(--c), var(--c)) top left / var(--s) 2px no-repeat,
-    linear-gradient(var(--c), var(--c)) top left / 2px var(--s) no-repeat,
-    linear-gradient(var(--c), var(--c)) top right / var(--s) 2px no-repeat,
-    linear-gradient(var(--c), var(--c)) top right / 2px var(--s) no-repeat,
-    linear-gradient(var(--c), var(--c)) bottom left / var(--s) 2px no-repeat,
-    linear-gradient(var(--c), var(--c)) bottom left / 2px var(--s) no-repeat,
-    linear-gradient(var(--c), var(--c)) bottom right / var(--s) 2px no-repeat,
-    linear-gradient(var(--c), var(--c)) bottom right / 2px var(--s) no-repeat;
+  -webkit-mask:
+    linear-gradient(#000 0 0) top left / var(--s) var(--s) no-repeat,
+    linear-gradient(#000 0 0) top right / var(--s) var(--s) no-repeat,
+    linear-gradient(#000 0 0) bottom left / var(--s) var(--s) no-repeat,
+    linear-gradient(#000 0 0) bottom right / var(--s) var(--s) no-repeat;
+  mask:
+    linear-gradient(#000 0 0) top left / var(--s) var(--s) no-repeat,
+    linear-gradient(#000 0 0) top right / var(--s) var(--s) no-repeat,
+    linear-gradient(#000 0 0) bottom left / var(--s) var(--s) no-repeat,
+    linear-gradient(#000 0 0) bottom right / var(--s) var(--s) no-repeat;
   opacity: 0.85;
 }
 .sx-frame::after {
