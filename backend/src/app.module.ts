@@ -11,6 +11,7 @@ import { AuditInterceptor } from './common/interceptors/audit.interceptor';
 import { AuditModule } from './modules/audit/audit.module';
 import { GameConfigModule } from './modules/game-config/game-config.module';
 import { GameApiModule } from './modules/game-api/game-api.module';
+import { ItemCatalogModule } from './modules/item-catalog/item-catalog.module';
 import { StaffModule } from './modules/staff/staff.module';
 import { InboxModule } from './modules/inbox/inbox.module';
 import { AntiCheatModule } from './modules/anti-cheat/anti-cheat.module';
@@ -126,6 +127,8 @@ import { SupportModule } from './modules/support/support.module';
     AuditModule,
     GameApiModule,
     GameConfigModule,
+    // M26c: ADM-15 / 15b / 15c item catalog (DriftGame catalog admin API)
+    ItemCatalogModule,
     NotifModule,
     PlayerReportModule,
     SupportModule,

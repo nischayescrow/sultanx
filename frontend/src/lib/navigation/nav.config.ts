@@ -101,6 +101,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { to: "/live-events", label: "Events calendar", icon: MdOutlineEvent, area: "liveops" },
       { to: "/deals", label: "Deals & bundles", icon: MdOutlineLocalOffer, area: "liveops" },
       { to: "/surfacing-retro", label: "Surfacing retro", icon: MdOutlineViewCarousel, area: "liveops" },
+      { to: "/item-catalog", label: "Item catalog", icon: MdInventory2, area: "liveops" },
       { to: "/mission-boards", label: "Mission boards", icon: MdOutlineAssignment, area: "progression" },
       { to: "/gamemodes", label: "Game Modes", icon: IoGameController, area: "liveops" },
       { to: "/feedback-question", label: "Feedback Questions", icon: MdOutlineQuiz, area: "liveops" },
@@ -233,6 +234,9 @@ export const NAV_ITEMS: NavItem[] = NAV_GROUPS.flatMap((group) => group.items);
 export const SUB_PAGES: Pick<NavItem, "to" | "area" | "roles">[] = [
   { to: "/battle-passes/edit", area: "liveops" },
   { to: "/live-events/edit", area: "liveops" },
+  // M26c ADM-15b item editor + ADM-15c price change sign-off
+  { to: "/item-catalog/edit", area: "liveops" },
+  { to: "/item-catalog/price-changes", area: "liveops" },
 ];
 
 const canOpenItem = (role: number | null | undefined, item: Pick<NavItem, "area" | "roles">) =>
