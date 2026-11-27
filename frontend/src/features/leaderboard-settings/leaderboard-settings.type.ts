@@ -36,7 +36,8 @@ export const CHECKS: { ok: boolean; text: string }[] = [
   { ok: true, text: "Ranked matches only: Custom Rooms and Training never count" },
   {
     ok: false,
-    text: "No player placement rewards; Crew emblems at season end (Top 100 · Top 10 · #1) are the only placement reward",
+    // BF29 (Leaderboards #29 / #33, Crew System #15): the Top 10 stamp is the only season-end Crew reward.
+    text: "No player placement rewards; the Crew Top 10 stamp on that season's emblem is the only placement reward",
   },
   { ok: false, text: "Mode stat boards have Seasonal and All-Time tabs" },
   { ok: true, text: "Test accounts are hidden from every board" },
