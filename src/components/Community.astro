@@ -27,11 +27,6 @@ const socials = SOCIALS.filter((s) => s.url);
         </li>
       ))}
     </ul>
-
-    <div class="community__early">
-      <p>{t.community.early}</p>
-      <a class="sx-btn sx-btn--ghost" href="#pre-register">{t.community.cta}</a>
-    </div>
   </div>
 </section>
 
@@ -76,12 +71,5 @@ const socials = SOCIALS.filter((s) => s.url);
     color: var(--sx-accent-hi);
     box-shadow: inset 0 0 0 1px var(--sx-line);
     transform: translateY(-2px);
-  }
-  .community__early {
-    display: grid;
-    justify-items: center;
-    gap: 16px;
-    margin-top: 32px;
-    color: var(--sx-text-muted);
   }
 </style>

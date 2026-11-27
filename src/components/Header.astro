@@ -20,7 +20,6 @@ const links = [
   { id: "modes", label: t.nav.modes },
   { id: "garage", label: t.nav.garage },
   { id: "ranks", label: t.nav.ranks },
-  { id: "news", label: t.nav.news },
   { id: "partners", label: t.nav.partners },
   { id: "faq", label: t.nav.faq },
 ];
@@ -40,8 +39,8 @@ const links = [
           </li>
         ))}
       </ul>
-      <a class="sx-btn sx-btn--primary hdr__navcta" href={anchor("pre-register")} data-nav-link>
-        {t.nav.preregister}
+      <a class="sx-btn sx-btn--primary hdr__navcta" href={anchor("community")} data-nav-link>
+        {t.nav.follow}
       </a>
     </nav>
 
@@ -57,7 +56,7 @@ const links = [
         <Icon name="globe" size={18} />
         <span>{t.nav.switchLabel}</span>
       </a>
-      <a class="sx-btn sx-btn--primary sx-btn--sm hdr__cta" href={anchor("pre-register")}>{t.nav.preregister}</a>
+      <a class="sx-btn sx-btn--primary sx-btn--sm hdr__cta" href={anchor("community")}>{t.nav.follow}</a>
       <button
         class="hdr__burger"
         type="button"

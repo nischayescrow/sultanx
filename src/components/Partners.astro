@@ -37,7 +37,7 @@ const t = getCopy(lang).partners;
       <div class="cf__row">
         <div class="cf__field">
           <label for={`cf-name-${lang}`}>{t.name}</label>
-          <input id={`cf-name-${lang}`} name="name" type="text" autocomplete="name" required maxlength="120" data-msg-required={getCopy(lang).preregister.required} />
+          <input id={`cf-name-${lang}`} name="name" type="text" autocomplete="name" required maxlength="120" data-msg-required={getCopy(lang).form.required} />
         </div>
         <div class="cf__field">
           <label for={`cf-company-${lang}`}>{t.company} <span class="cf__opt">({t.optional})</span></label>
@@ -56,13 +56,13 @@ const t = getCopy(lang).partners;
             dir="ltr"
             required
             maxlength="254"
-            data-msg-required={getCopy(lang).preregister.required}
-            data-msg-invalid={getCopy(lang).preregister.invalidEmail}
+            data-msg-required={getCopy(lang).form.required}
+            data-msg-invalid={getCopy(lang).form.invalidEmail}
           />
         </div>
         <div class="cf__field">
           <label for={`cf-type-${lang}`}>{t.type}</label>
-          <select id={`cf-type-${lang}`} name="type" required data-msg-required={getCopy(lang).preregister.required}>
+          <select id={`cf-type-${lang}`} name="type" required data-msg-required={getCopy(lang).form.required}>
             <option value="" disabled selected>{t.typePlaceholder}</option>
             {t.types.map((p) => <option value={p.id}>{p.title}</option>)}
             <option value="other">{t.typeOther}</option>
@@ -71,7 +71,7 @@ const t = getCopy(lang).partners;
       </div>
       <div class="cf__field">
         <label for={`cf-message-${lang}`}>{t.message}</label>
-        <textarea id={`cf-message-${lang}`} name="message" rows="5" required maxlength="4000" data-msg-required={getCopy(lang).preregister.required}></textarea>
+        <textarea id={`cf-message-${lang}`} name="message" rows="5" required maxlength="4000" data-msg-required={getCopy(lang).form.required}></textarea>
       </div>
       <button class="sx-btn sx-btn--primary" type="submit" data-label={t.submit} data-sending={t.sending}>{t.submit}</button>
       <p class="cf__status" role="status" aria-live="polite" data-status data-ok={t.success} data-error={t.error}></p>

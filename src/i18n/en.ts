@@ -9,7 +9,7 @@ export const en = {
   meta: {
     title: "Sultan X: Royal Drift | Mobile multiplayer drift for MENA",
     description:
-      "Real-time ranked drift on your phone, built for Gulf car culture. Skill is the only crown: no pay-to-win. Arabic and English. Pre-register now for Android and iOS.",
+      "Real-time ranked drift on your phone, built for Gulf car culture. Skill is the only crown: no pay-to-win. Arabic and English. Coming soon to Android and iOS.",
   },
   a11y: {
     skip: "Skip to content",
@@ -24,11 +24,10 @@ export const en = {
     modes: "Modes",
     garage: "Garage",
     ranks: "Ranks",
-    news: "News",
     community: "Community",
     partners: "Partners",
     faq: "FAQ",
-    preregister: "Pre-register",
+    follow: "Follow us",
     switchLabel: "العربية",
     switchTitle: "اقرأ الصفحة بالعربية",
   },
@@ -37,7 +36,7 @@ export const en = {
     title: "Sultan X: Royal Drift",
     tagline: "Rule the drift.", // PLACEHOLDER: Ashish picks the tagline
     sub: "Real-time ranked drift on your phone, built for Gulf car culture. Your skill is the only thing that scores.",
-    cta: "Pre-register now",
+    cta: "Follow Sultan X",
     soon: "Coming soon",
     googlePlay: "Google Play",
     appStore: "App Store",
@@ -183,7 +182,7 @@ export const en = {
         id: "s1",
         tag: "Season 1",
         title: "Be on the grid from day one",
-        body: "The first season opens at launch. Pre-register to hear the moment it starts.",
+        body: "The first season opens at launch. Follow Sultan X to hear the moment it starts.",
       },
       {
         id: "ramadan",
@@ -193,41 +192,14 @@ export const en = {
       },
     ],
   },
-  preregister: {
-    kicker: "Pre-register",
-    title: "Claim your spot, Captain",
-    body: "Get launch news and early-access invites by email. You'll also be able to pre-register on Google Play and the App Store once the listings are live.",
-    email: "Email",
-    emailPlaceholder: "you@example.com",
-    country: "Country",
-    countryPlaceholder: "Select your country",
-    countryGroupMena: "Middle East & North Africa",
-    countryGroupRest: "Rest of the world",
-    platform: "Platform",
-    android: "Android",
-    ios: "iOS",
-    consent: "Yes, send me Sultan X news by email. I can unsubscribe at any time.",
-    privacy: "We only store what's in this form.",
-    privacyLink: "Privacy Policy",
-    submit: "Pre-register",
-    sending: "Sending…",
-    success: "You're on the list, Captain. Watch your inbox.",
-    error: "Something went wrong. Please try again.",
+  form: {
     invalidEmail: "Please enter a valid email address.",
     required: "Please fill in this field.",
-  },
-  news: {
-    kicker: "Latest",
-    title: "News & updates",
-    empty: "News is on its way. Pre-register to hear first.",
-    readMore: "Read more",
   },
   community: {
     kicker: "Community",
     title: "Join the Captains",
     body: "Follow Sultan X for first looks, clips and early-access news.",
-    early: "Want in early? Pre-register and we'll tell you when early access opens.",
-    cta: "Pre-register",
   },
   partners: {
     kicker: "Investors & partners",
@@ -275,11 +247,11 @@ export const en = {
       },
       {
         q: "Which countries can play?",
-        a: "Sultan X is built for the Middle East and North Africa. Pre-register and we'll tell you when it reaches your country.",
+        a: "Sultan X is built for the Middle East and North Africa. Follow Sultan X on social media to hear when it reaches your country.",
       },
       {
         q: "When does it launch?",
-        a: "Soon. Pre-register now to be first to know.",
+        a: "Soon. Follow Sultan X on social media to be first to know.",
       },
       {
         q: "Can I play with my friends?",
@@ -287,7 +259,7 @@ export const en = {
       },
       {
         q: "How do I get the latest news?",
-        a: "Pre-register for email news and follow Sultan X on social media.",
+        a: "Follow Sultan X on social media for first looks, clips and launch news.",
       },
     ],
   },
