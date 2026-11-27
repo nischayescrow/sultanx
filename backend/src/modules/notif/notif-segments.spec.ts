@@ -30,11 +30,11 @@ describe('§63 SG-06 / SG-07 (sub_status segments)', () => {
     [['royal'], 'royal', true, false],
     [['falcon', 'royal'], 'both', true, false],
     [['vip'], 'vip', false, true],
-    [['vip', 'royal'], 'vip+royal', false, true],
-    [['vip', 'falcon'], 'vip+falcon', false, true],
-    [['vip', 'falcon', 'royal'], 'vip+both', false, true],
+    [['vip', 'royal'], 'vip+royal', true, true],
+    [['vip', 'falcon'], 'vip+falcon', true, true],
+    [['vip', 'falcon', 'royal'], 'vip+both', true, true],
   ] as [SubscriptionKind[], string, boolean, boolean][])(
-    '%j → sub_status %s: SG-06 %s, SG-07 %s (GDD logic as written)',
+    '%j → sub_status %s: SG-06 %s, SG-07 %s (Notifications › Segments)',
     (kinds, status, sg06, sg07) => {
       expect(subStatusOf(kinds)).toBe(status);
       expect(inSubStatusSegment('SG-06', status)).toBe(sg06);
@@ -44,12 +44,10 @@ describe('§63 SG-06 / SG-07 (sub_status segments)', () => {
 
   it('the repository Mongo prefilter on kinds matches the sub_status rule', () => {
     // NotifSourcesRepository.subStatusSegment: SG-06 = holds falcon or royal
-    // and not vip; SG-07 = holds vip.
+    // (VIP or not); SG-07 = holds vip.
     for (const kinds of HOLDINGS) {
       const status = subStatusOf(kinds);
-      const sg06 =
-        kinds.some((k) => k === 'falcon' || k === 'royal') &&
-        !kinds.includes('vip');
+      const sg06 = kinds.some((k) => k === 'falcon' || k === 'royal');
       expect(inSubStatusSegment('SG-06', status)).toBe(sg06);
       expect(inSubStatusSegment('SG-07', status)).toBe(kinds.includes('vip'));
     }
