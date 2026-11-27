@@ -73,6 +73,11 @@ import {
   setContextLang,
 } from '@/common/request-context/request-context';
 import { SuspensionService } from '../support/suspension.service';
+import {
+  fakeGoogleAuthId,
+  fakeGoogleRefused,
+  isFakeGoogleCode,
+} from './fake-google-link';
 
 /** Error code on a refresh refused because the account is blocked/suspended. */
 export const ACCOUNT_NOT_ACTIVE = 'ACCOUNT_NOT_ACTIVE';
@@ -282,6 +287,8 @@ export class AuthService {
 
   /** Exchanges Google auth code for tokens and resolves Play Games player id. */
   async getUserDataGoogle(authCode: string): Promise<GoogleUserData> {
+    // Dev fake codes never reach Google and never sign anyone in (fake-google-link.ts).
+    if (isFakeGoogleCode(authCode)) throw fakeGoogleRefused();
     try {
       // Empty redirect_uri matches Android/Unity/Play Games server auth codes
       // (same as the old axios flow which omitted redirect_uri entirely).
@@ -1258,15 +1265,29 @@ export class AuthService {
       }
 
       let authId: string;
-      // let metaData: Record<string, any> = {};
+      let metaData: Record<string, unknown> | undefined;
 
       if (authType === AuthType.GOOGLE) {
         if (!auth_code) {
           throw new BadRequestException('Google auth code is required');
         }
 
-        const userData = await this.getUserDataGoogle(auth_code);
-        authId = userData.sub;
+        if (isFakeGoogleCode(auth_code)) {
+          // Editor purchase tests only (fake-google-link.ts): local dev server with fake receipts on.
+          const fakeId = fakeGoogleAuthId(auth_code);
+          if (!fakeId) {
+            this.logger.warn(`fake Google link refused userId=${userId}`);
+            throw fakeGoogleRefused();
+          }
+          this.logger.warn(
+            `fake Google link userId=${userId} (NODE_ENV=development, IAP_VALIDATOR=fake)`,
+          );
+          authId = fakeId;
+          metaData = { fake: true };
+        } else {
+          const userData = await this.getUserDataGoogle(auth_code);
+          authId = userData.sub;
+        }
       } else if (authType === AuthType.APPLE) {
         if (!access_token) {
           throw new BadRequestException('Apple token is required');
@@ -1296,6 +1317,7 @@ export class AuthService {
           userId,
           authType,
           authId,
+          ...(metaData ? { metaData } : {}),
         });
       } catch (error) {
         if (error instanceof ConflictException) {
