@@ -36,6 +36,9 @@ import {
   plusSeparate,
   bf30Prices,
   placeholderOf,
+  needsRelay,
+  relayTo30,
+  passesWithTenPack,
 } from "../features/battle-pass/battle-pass.logic";
 import {
   BP_CHAPTERS,
@@ -181,6 +184,10 @@ const PassEditor = ({ data, initial, isNew }: { data: Data; initial: BpPass; isN
   const shown = pass.tiers.slice(chapter * BP_CHAPTER_SIZE, (chapter + 1) * BP_CHAPTER_SIZE);
   const chapterDef = pass.chapters.find((c) => c.from === tabs[chapter].from && c.to === tabs[chapter].to);
   const off = !canEdit || busy;
+  /** BF30: a pass stored before the 30-tier layout (50 tiers, 10-tier chapters) is re-laid here first. */
+  const oldLayout = needsRelay(pass);
+  const relay = oldLayout ? relayTo30(pass) : null;
+  const tenPackElsewhere = passesWithTenPack(cfg, pass.id);
   const setChapterName = (name: BpChapter["name"]) =>
     patch({ chapters: pass.chapters.map((c) => (c === chapterDef ? { ...c, name } : c)) });
 
@@ -243,6 +250,37 @@ const PassEditor = ({ data, initial, isNew }: { data: Data; initial: BpPass; isN
       </div>
 
       {!canEdit && <Alert severity="info">Your role can view the passes but not change them.</Alert>}
+      {relay && (
+        <Alert
+          severity="warning"
+          action={
+            canEdit && (
+              <Button color="inherit" size="small" disabled={off} onClick={() => setPass(relay.pass)}>
+                Re-lay to {BP_TIERS} tiers
+              </Button>
+            )
+          }
+        >
+          <p className="font-semibold">
+            {pass.id || "This pass"} is laid out from before BF30 ({pass.tiers.length} tiers
+            {relay.droppedChapters ? `, ${relay.droppedChapters} chapter name(s) on the old 10-tier ranges` : ""}).
+          </p>
+          <p>
+            A pass now has {BP_TIERS} tiers in {BP_CHAPTERS} chapters of {BP_CHAPTER_SIZE}, and the game refuses
+            anything else. Re-lay keeps tiers 1–{BP_TIERS}
+            {relay.cut.length ? ` and removes the ${relay.cut.length} item(s) on the tiers after it (${relay.cut.slice(0, 8).join(", ")}${relay.cut.length > 8 ? ", …" : ""})` : ""}
+            {relay.droppedChapters ? "; chapter names that don't fit 1–6 … 25–30 are cleared" : ""}. Check the
+            tiers and the Checks panel before you save.
+          </p>
+        </Alert>
+      )}
+      {tenPackElsewhere.length > 0 && (
+        <Alert severity="info">
+          {tenPackElsewhere.join(", ")} still {tenPackElsewhere.length === 1 ? "has" : "have"} the removed 10-tier
+          catch-up pack. It is dropped from {tenPackElsewhere.length === 1 ? "that pass" : "those passes"} when you
+          save, because the game refuses it (BF30).
+        </Alert>
+      )}
       {data.draft && (
         <PassDraftBar
           draft={data.draft.row}
@@ -547,8 +585,11 @@ const PassEditor = ({ data, initial, isNew }: { data: Data; initial: BpPass; isN
               cumulative and read-only.
             </p>
             <p className="text-sm text-slate-500">
-              Chapter reveal: at tiers 10, 20, 30, 40 and 50 the player sees "Chapter n complete" with that
-              chapter's free + premium pair.
+              Chapter reveal: at tiers{" "}
+              {Array.from({ length: BP_CHAPTERS }, (_, i) => (i + 1) * BP_CHAPTER_SIZE)
+                .join(", ")
+                .replace(/, (\d+)$/, " and $1")}{" "}
+              the player sees "Chapter n complete" with that chapter's free + premium pair.
             </p>
           </Paper>
         </div>

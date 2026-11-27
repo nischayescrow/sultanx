@@ -57,6 +57,14 @@ const MissionBoardsForm = ({ value, onChange, disabled }: ConfigFormProps<Missio
 
   const pass = value.passes[passIdx];
   const missions = useMemo(() => pass?.missions ?? [], [pass]);
+  /** Every pass below what tier 30 needs (the game refuses the whole key if any is), not just the open tab. */
+  const short = useMemo(
+    () =>
+      value.passes
+        .map((p) => ({ id: p.pass_id, name: p.name, bpxp: p.missions.reduce((n, m) => n + m.bpxp, 0) }))
+        .filter((p) => p.bpxp < LAST_TIER_BPXP),
+    [value.passes],
+  );
   const firstWeek = Math.min(...missions.filter((m) => m.type === "weekly").map((m) => m.index));
   const firstDay = Math.min(...missions.filter((m) => m.type === "daily").map((m) => m.index));
   const rcOf = (m: MissionDef) => (rcTable ? rcTable[m.type][m.difficulty] : null);
@@ -88,6 +96,7 @@ const MissionBoardsForm = ({ value, onChange, disabled }: ConfigFormProps<Missio
         <ButtonGroup size="small">
           {value.passes.map((p, i) => (
             <Button key={p.pass_id} variant={i === passIdx ? "contained" : "outlined"}
+              color={short.some((s) => s.id === p.pass_id) ? "error" : "primary"}
               onClick={() => { setPassIdx(i); setWeek(1); }}>
               {p.name} · {p.month}
             </Button>
@@ -111,9 +120,13 @@ const MissionBoardsForm = ({ value, onChange, disabled }: ConfigFormProps<Missio
           <p className="text-sm text-slate-500">30 tiers × 170 BPXP</p>
         </Paper>
       </div>
-      {dxp + wxp < LAST_TIER_BPXP && (
+      {short.length > 0 && (
         <Alert severity="error">
-          Board BPXP {(dxp + wxp).toLocaleString()} is below the {LAST_TIER_BPXP.toLocaleString()} tier 30 needs.
+          {short
+            .map((s) => `${s.name}: ${s.bpxp.toLocaleString()} BPXP`)
+            .join(" · ")}{" "}
+          {short.length === 1 ? "is" : "are"} below the {LAST_TIER_BPXP.toLocaleString()} tier 30 needs. The game
+          refuses the whole setting until every pass reaches it.
         </Alert>
       )}
       {drc !== null && wrc !== null && drc + wrc !== PASS_RC && (

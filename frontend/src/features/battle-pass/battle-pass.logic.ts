@@ -10,6 +10,7 @@ import {
   BP_TIERS,
   BP_TIER_BPXP,
   type BattlePassesConfig,
+  type BpChapter,
   type BpPlaceholder,
   type BpPrices,
   type BpPass,
@@ -143,7 +144,12 @@ export const blankPass = (cfg: BattlePassesConfig, at: Date = new Date()): BpPas
     month: nextFreeMonth(cfg.passes, at),
     mission_board: "",
     test_rewards: false,
-    chapters: (last?.chapters ?? []).map((c) => ({ ...c, name: { ...c.name } })),
+    // Chapter names carry over only when the latest pass already has the 5 × 6 layout (a pass from
+    // before BF30 has 10-tier chapters the game refuses on a 30-tier pass).
+    chapters: (() => {
+      const fit = fitChapters(last?.chapters ?? []);
+      return fit.length === BP_CHAPTERS ? fit.map((c) => ({ ...c, name: { ...c.name } })) : [];
+    })(),
     tiers: Array.from({ length: BP_TIERS }, (_, i) => ({ tier: i + 1, free: null, premium: "" })),
     prices: bf30Prices(
       structuredClone(
@@ -163,6 +169,47 @@ export const bf30Prices = (p: BpPrices): BpPrices => {
   const { one_rg, five_rg, per_tier_rg, cap_rg } = p.catch_up;
   return { ...p, catch_up: { one_rg, five_rg, per_tier_rg, cap_rg } };
 };
+
+/** The chapters that sit exactly on a 6-tier tab (1–6 … 25–30); others are from before BF30. */
+export const fitChapters = (chapters: readonly BpChapter[]): BpChapter[] =>
+  chapters.filter(
+    (c) => c.from >= 1 && (c.from - 1) % BP_CHAPTER_SIZE === 0 && c.to === c.from + BP_CHAPTER_SIZE - 1 && c.to <= BP_TIERS,
+  );
+
+/** A pass stored before BF30: not 30 tiers, or chapter names on the old 10-tier ranges. */
+export const needsRelay = (pass: BpPass) =>
+  pass.tiers.length !== BP_TIERS ||
+  pass.tiers.some((t, i) => t.tier !== i + 1) ||
+  fitChapters(pass.chapters).length !== pass.chapters.length;
+
+/**
+ * BF30 re-lay in the editor (the game's migration stops on a pass it has no
+ * 30-tier layout for, "re-lay it in ADM-40 first"): keep tiers 1–30 (blank ones
+ * added if fewer), renumber them, and keep only chapter names on a 6-tier tab.
+ * `cut` lists the items on the removed tiers so the editor can show them.
+ */
+export const relayTo30 = (pass: BpPass): { pass: BpPass; cut: string[]; droppedChapters: number } => {
+  const cut = pass.tiers
+    .slice(BP_TIERS)
+    .flatMap((t) => [t.free, t.premium])
+    .filter((c): c is string => !!c);
+  const tiers = Array.from({ length: BP_TIERS }, (_, i) => {
+    const t = pass.tiers[i];
+    return { tier: i + 1, free: t?.free ?? null, premium: t?.premium ?? "" };
+  });
+  const chapters = fitChapters(pass.chapters);
+  // Placeholders of removed tiers can go too (their ids name the tier).
+  const kept = new Set(tiers.flatMap((t) => [t.free, t.premium]).filter(Boolean) as string[]);
+  const placeholders = Object.fromEntries(Object.entries(pass.placeholders ?? {}).filter(([code]) => kept.has(code)));
+  return {
+    pass: { ...pass, tiers, chapters, placeholders, prices: bf30Prices(pass.prices) },
+    cut,
+    droppedChapters: pass.chapters.length - chapters.length,
+  };
+};
+
+/** A Rename Card (`RNC-*`): DriftGame lets it repeat in a pass and across passes (free T16 in every pass). */
+export const isRenameCard = (code: string) => code.startsWith("RNC-");
 
 /** The placeholder id of a slot (`S1-03F`). */
 export const placeholderCode = (passId: string, tier: number, track: "free" | "premium") =>
@@ -304,7 +351,80 @@ export const validatePass = (
   if (!Number.isInteger(plus.tiers) || plus.tiers < 1 || plus.tiers > BP_TIERS - 1) {
     out.push(`Premium Plus tiers: a whole number 1–${BP_TIERS - 1}.`);
   }
+  out.push(...hardRuleProblems(pass, cfg));
   return out;
+};
+
+/**
+ * The GDD rules DriftGame's schema refuses outright on a real pass (BF29 / BF30):
+ * an item twice in the pass, more than 3 Drift Trails or 2 Rims, a category twice
+ * in a tier or within 2 tiers on a track, and an item another real pass holds.
+ * Rename Cards (`RNC-*`) may repeat. A test pass skips all of these, as in the game.
+ */
+export const hardRuleProblems = (pass: BpPass, cfg: BattlePassesConfig): string[] => {
+  if (pass.test_rewards) return [];
+  const out: string[] = [];
+  for (const d of duplicateItems(pass)) {
+    out.push(`Rule 14: ${d.code} is on ${d.at.join(" and ")}; each item once per pass.`);
+  }
+  const slots = slotsOf(pass);
+  const trails = slots.filter((s) => s.cat === "TRL").length;
+  if (trails > BP_MAX_TRAILS) out.push(`Rule 22: ${trails} Drift Trails; at most ${BP_MAX_TRAILS} per pass.`);
+  const rims = slots.filter((s) => s.cat === "RIM").length;
+  if (rims > BP_MAX_RIMS) out.push(`Rule 22: ${rims} standalone Rims; at most ${BP_MAX_RIMS} per pass.`);
+  const clash = categoryClashes(slots);
+  if (clash.length) {
+    out.push(
+      `Rule 20: same category twice in a tier or within 2 tiers on a track: ${clash.slice(0, 4).join("; ")}${
+        clash.length > 4 ? ` and ${clash.length - 4} more` : ""
+      }.`,
+    );
+  }
+  for (const [code, other] of reusedFromOtherPasses(pass, cfg)) {
+    out.push(`Rule 14: ${code} is already a reward of ${other}; every pass has its own items.`);
+  }
+  return out;
+};
+
+/** Every filled slot of the pass with its category (the placeholder's, else the id prefix). */
+const slotsOf = (pass: BpPass) =>
+  pass.tiers.flatMap((t) =>
+    (["free", "premium"] as const).flatMap((track) => {
+      const code = t[track];
+      return code ? [{ tier: t.tier, track, code, cat: slotCategory(pass, code) }] : [];
+    }),
+  );
+
+/** Rule 20 spacing, as DriftGame checks it: a category twice in one tier, or within 2 tiers on one track. */
+const categoryClashes = (slots: readonly { tier: number; track: "free" | "premium"; cat: string }[]): string[] => {
+  const clash: string[] = [];
+  slots.forEach((a, i) =>
+    slots.slice(i + 1).forEach((b) => {
+      if (a.cat !== b.cat) return;
+      const sameTier = a.tier === b.tier;
+      const near = a.track === b.track && Math.abs(a.tier - b.tier) <= 2;
+      if (sameTier || near) clash.push(`${a.cat} T${a.tier} ${a.track} / T${b.tier} ${b.track}`);
+    }),
+  );
+  return clash;
+};
+
+/** Items of this real pass that another real pass already holds (Rename Cards exempt), with that pass's id. */
+const reusedFromOtherPasses = (pass: BpPass, cfg: BattlePassesConfig): Map<string, string> => {
+  const reused = new Map<string, string>();
+  if (pass.test_rewards) return reused;
+  const mine = new Set(
+    pass.tiers.flatMap((t) => [t.free, t.premium]).filter((c): c is string => !!c && !isRenameCard(c)),
+  );
+  for (const o of cfg.passes) {
+    if (o.id === pass.id || o.test_rewards) continue;
+    for (const t of o.tiers) {
+      for (const c of [t.free, t.premium]) {
+        if (c && mine.has(c) && !reused.has(c)) reused.set(c, o.id);
+      }
+    }
+  }
+  return reused;
 };
 
 /** GDD Battle Pass rules that block Send for approval on a real pass (14 reuse, 18 blanks, 20 shape, 22 mix). */
@@ -410,17 +530,9 @@ export const passChecks = (
     22,
   );
 
-  const loose = slots.filter((s) => s.item && !s.item.placeholder && s.item.source !== "bp" && s.code !== "RNC-001");
-  // Another pass that holds the item counts unless that pass is a test pass; RNC-001 is always exempt.
-  const others = cfg.passes.filter((p) => p.id !== pass.id && !p.test_rewards);
-  const reused = new Map<string, string>();
-  for (const o of others) {
-    for (const t of o.tiers) {
-      for (const c of [t.free, t.premium]) {
-        if (c && c !== "RNC-001" && slots.some((s) => s.code === c)) reused.set(c, o.id);
-      }
-    }
-  }
+  const loose = slots.filter((s) => s.item && !s.item.placeholder && s.item.source !== "bp" && !isRenameCard(s.code));
+  // Another real pass that holds the item counts; test passes and Rename Cards (RNC-*) never do (as in the game).
+  const reused = reusedFromOtherPasses({ ...pass, test_rewards: false }, cfg);
   add(
     loose.length === 0 && reused.size === 0,
     loose.length || reused.size
@@ -487,14 +599,15 @@ export const passChecks = (
 
 /**
  * Items used on more than one slot of the pass (either track), with where:
- * `T2 premium`, `T30 free`. DriftGame's schema does not reject this (hand-off #32).
+ * `T2 premium`, `T30 free`. DriftGame's schema refuses this on a real pass since
+ * BF30 (Rule 14); Rename Cards (`RNC-*`) may repeat.
  */
 export const duplicateItems = (pass: BpPass): { code: string; at: string[] }[] => {
   const at = new Map<string, string[]>();
   for (const t of pass.tiers) {
     for (const track of ["free", "premium"] as const) {
       const code = t[track];
-      if (code) at.set(code, [...(at.get(code) ?? []), `T${t.tier} ${track}`]);
+      if (code && !isRenameCard(code)) at.set(code, [...(at.get(code) ?? []), `T${t.tier} ${track}`]);
     }
   }
   return [...at].filter(([, where]) => where.length > 1).map(([code, where]) => ({ code, at: where }));
@@ -529,16 +642,7 @@ const addShapeChecks = (slots: Slot[], add: (ok: boolean, text: string, rule?: B
       : "Premium milestones: T1 Legendary car, T6 Title, T12 Exhaust, T18 Horn, T24 Engine, T30 Royal trail",
     20,
   );
-  const clash: string[] = [];
-  const cat = slots;
-  cat.forEach((a, i) =>
-    cat.slice(i + 1).forEach((b) => {
-      if (a.cat !== b.cat) return;
-      const sameTier = a.tier === b.tier;
-      const near = a.track === b.track && Math.abs(a.tier - b.tier) <= 2;
-      if (sameTier || near) clash.push(`${a.cat} T${a.tier} ${a.track} / T${b.tier} ${b.track}`);
-    }),
-  );
+  const clash = categoryClashes(slots);
   add(
     clash.length === 0,
     clash.length
@@ -552,8 +656,8 @@ const addShapeChecks = (slots: Slot[], add: (ok: boolean, text: string, rule?: B
 
 /**
  * Checks that block Send for approval: a failed Rule 14 / 18 / 20 / 22 check
- * on a real pass. A test pass is never blocked (warnings only), and Save
- * draft is never blocked by these.
+ * on a real pass. A test pass is never blocked (warnings only). The ones the
+ * game refuses outright also block Save draft (`hardRuleProblems`).
  */
 export const sendBlockers = (pass: BpPass, checks: readonly Check[]): Check[] =>
   pass.test_rewards ? [] : checks.filter((c) => c.tone === "warn" && c.rule !== undefined);
@@ -609,13 +713,24 @@ export const approvalPreview = (
   return why.length > 0 ? why.join("; ") : null;
 };
 
-/** The pass in `cfg` with this id replaced, or appended when it is new. */
-export const withPass = (cfg: BattlePassesConfig, pass: BpPass): BattlePassesConfig => ({
-  ...cfg,
-  passes: cfg.passes.some((p) => p.id === pass.id)
-    ? cfg.passes.map((p) => (p.id === pass.id ? pass : p))
-    : [...cfg.passes, pass],
-});
+/**
+ * The pass in `cfg` with this id replaced, or appended when it is new. The whole
+ * key is saved, so every other pass also drops a stored 10-tier pack (`ten_rg`),
+ * which DriftGame refuses since BF30.
+ */
+export const withPass = (cfg: BattlePassesConfig, pass: BpPass): BattlePassesConfig => {
+  const clean = (p: BpPass) => ("ten_rg" in (p.prices.catch_up as object) ? { ...p, prices: bf30Prices(p.prices) } : p);
+  return {
+    ...cfg,
+    passes: cfg.passes.some((p) => p.id === pass.id)
+      ? cfg.passes.map((p) => (p.id === pass.id ? pass : clean(p)))
+      : [...cfg.passes.map(clean), pass],
+  };
+};
+
+/** Other passes in `cfg` that still carry the removed 10-tier pack (dropped when this pass is saved). */
+export const passesWithTenPack = (cfg: BattlePassesConfig, exceptId: string) =>
+  cfg.passes.filter((p) => p.id !== exceptId && "ten_rg" in (p.prices.catch_up as object)).map((p) => p.id);
 
 /** What the Review change panel lists for tiers: the track, old and new item. */
 export const tierChanges = (before: BpPass | undefined, after: BpPass) =>
