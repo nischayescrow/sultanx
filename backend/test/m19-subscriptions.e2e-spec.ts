@@ -151,8 +151,8 @@ describe('M19 subscriptions (e2e, fake validator)', () => {
     clock = h.app.get(ClockService);
     vipStatus = h.app.get(VipStatusService);
     expect(fake.name).toBe('fake');
-    // Season 1 = Dec 2026 (member car month); 10:00 Riyadh on Dec 1.
-    now = new Date('2026-12-01T07:00:00Z');
+    // Season 1 = Jan 2027 (BF19 launch calendar; member car month); 10:00 Riyadh on Jan 1.
+    now = new Date('2027-01-01T07:00:00Z');
     jest.spyOn(clock, 'now').mockImplementation(() => now);
     fake.now = () => now;
     guest = await newSession('m19-guest', false);
@@ -294,7 +294,7 @@ describe('M19 subscriptions (e2e, fake validator)', () => {
     ]);
     expect([a.status, b.status].sort()).toEqual([200, 409]);
     // long after the term: the rest of the 30 in one claim, never more
-    setNow(new Date('2027-01-20T09:00:00Z'));
+    setNow(new Date('2027-02-20T09:00:00Z'));
     fake.setSubscription(token('r', 'royal_vault'), {
       state: 'expired',
       autoRenewing: false,
@@ -316,7 +316,7 @@ describe('M19 subscriptions (e2e, fake validator)', () => {
   });
 
   it('Falcon renewal by RTDN → new term (250 RG) + NT-005 renewal; refund → RG back (may go below 0) + NT-039', async () => {
-    setNow(new Date('2027-01-20T10:00:00Z'));
+    setNow(new Date('2027-02-20T10:00:00Z'));
     const t = token('f', 'falcon_vault');
     expect((await subscribe(cap, 'falcon_vault', t)).status).toBe(200);
     const afterBuy = (await rgOf(cap)).totalRg;
@@ -371,7 +371,7 @@ describe('M19 subscriptions (e2e, fake validator)', () => {
   });
 
   it('VIP: member car + kit, VIP frame / title; {vip_bonus_rg} on a pack; the plate window opens', async () => {
-    setNow(new Date('2026-12-02T07:00:00Z')); // Season 1, month 1
+    setNow(new Date('2027-01-02T07:00:00Z')); // Season 1, month 1
     const t = token('v', 'vip');
     const res = await subscribe(vip, 'vip', t);
     expect(res.status).toBe(200);
@@ -606,7 +606,7 @@ describe('M19 subscriptions (e2e, fake validator)', () => {
 
   it("BF15 #17: the daily job gives the member car on the season's first day to a VIP who joined before the season (once)", async () => {
     const early = await newSession('bf15-day1', true);
-    setNow(new Date('2026-11-20T07:00:00Z')); // before Season 1
+    setNow(new Date('2026-12-20T07:00:00Z')); // before Season 1
     const t = token('d1', 'vip');
     expect((await subscribe(early, 'vip', t)).status).toBe(200);
     const owns801 = async () =>
@@ -618,11 +618,11 @@ describe('M19 subscriptions (e2e, fake validator)', () => {
       ).some((x) => x.assetId === 801 && x.source === 'vip');
     expect(await owns801()).toBe(false);
     const job = h.app.get(SubscriptionService);
-    setNow(new Date('2026-12-01T00:40:00Z')); // 03:40 Riyadh, Season 1 day 1
+    setNow(new Date('2027-01-01T00:40:00Z')); // 03:40 Riyadh, Season 1 day 1
     await job.grantDueRewards();
     expect(await owns801()).toBe(true);
     expect(await inboxOf(early, 'member_car')).toHaveLength(1);
-    setNow(new Date('2026-12-02T00:40:00Z'));
+    setNow(new Date('2027-01-02T00:40:00Z'));
     await job.grantDueRewards();
     expect(await inboxOf(early, 'member_car')).toHaveLength(1);
     const sub = await h.connection

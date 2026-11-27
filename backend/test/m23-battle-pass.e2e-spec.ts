@@ -1,8 +1,8 @@
 /**
  * M23 · Battle Pass (Battle Pass S1; Module_Plan § M23) against the
  * development Mongo. The pass clock (`BattlePassService.now`) is moved into
- * the BP1 month (Jan 2027) and then into BP1's grace week; nothing else
- * changes time. The `battle_passes` key is the registry default (= the
+ * the BP1 month (Feb 2027, BF19 launch calendar) and then into BP1's grace
+ * week; nothing else changes time. The `battle_passes` key is the registry default (= the
  * migration seed) when the dev DB has no entry yet.
  * - claim free / premium tiers, each into the M15 inventory with source
  *   `battle_pass`, once;
@@ -43,9 +43,9 @@ import { LedgerAsset } from '../src/modules/wallet/types/wallet.type';
 import { RewardGrantService } from '../src/modules/reward-grant/reward-grant.service';
 import type { BattlePassView } from '../src/modules/battle-pass/types/battle-pass.types';
 
-const IN_BP1 = new Date('2027-01-12T09:00:00Z');
-const BP1_GRACE = new Date('2027-02-03T09:00:00Z');
-const AFTER_GRACE = new Date('2027-02-08T09:00:00Z');
+const IN_BP1 = new Date('2027-02-12T09:00:00Z');
+const BP1_GRACE = new Date('2027-03-03T09:00:00Z');
+const AFTER_GRACE = new Date('2027-03-08T09:00:00Z');
 
 const BP1 = BATTLE_PASSES_DEFAULTS.passes.find((p) => p.id === 'BP1')!;
 const FIRST_FREE = BP1.tiers.find((t) => t.free)!;
