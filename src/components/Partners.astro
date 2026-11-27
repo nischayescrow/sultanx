@@ -1,7 +1,9 @@
 ---
 // Investors & partners (brief §4 row 10, §5.3). No numbers: no revenue, targets,
-// funding or dates. The form posts to /api/contact (built in step 4).
+// funding or dates. The form saves to a Google Sheet via Apps Script:
+// docs/google-sheets/SETUP.md (the URL lives in src/data/contact.ts).
 import Icon from "./Icon.astro";
+import { CONTACT_ENDPOINT } from "../data/contact";
 import { getCopy, type Lang } from "../i18n";
 
 interface Props {
@@ -31,9 +33,14 @@ const t = getCopy(lang).partners;
       </ul>
     </div>
 
-    <form class="cf sx-glass sx-frame" data-contact action="/api/contact" method="post" novalidate>
+    <form class="cf sx-glass sx-frame" data-contact action={CONTACT_ENDPOINT} method="post" novalidate>
       <h3 class="sx-h3">{t.formTitle}</h3>
       <input type="hidden" name="lang" value={lang} />
+      {/* Honeypot: hidden from people and screen readers; bots that fill it are dropped */}
+      <div class="cf__hp" aria-hidden="true">
+        <label for={`cf-website-${lang}`}>Website</label>
+        <input id={`cf-website-${lang}`} name="website" type="text" tabindex="-1" autocomplete="off" />
+      </div>
       <div class="cf__row">
         <div class="cf__field">
           <label for={`cf-name-${lang}`}>{t.name}</label>
@@ -199,6 +206,15 @@ const t = getCopy(lang).partners;
   }
   .cf select option {
     background: var(--sx-bg-night);
+  }
+  .cf__hp {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    opacity: 0;
+    pointer-events: none;
   }
   .cf__status:empty {
     display: none;

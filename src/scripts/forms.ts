@@ -1,5 +1,5 @@
-// Shared client logic for the pre-registration and contact forms:
-// localized validation messages, JSON POST, status line. Step 4 adds Turnstile.
+// Client logic for the Investors & partners form: localized validation messages,
+// POST to the Google Apps Script web app (docs/google-sheets/SETUP.md), status line.
 
 type Field = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
 
@@ -14,6 +14,12 @@ export function wireForm(form: HTMLFormElement, eventName: string) {
   form.dataset.wired = "1";
   const status = form.querySelector<HTMLElement>("[data-status]");
   const submit = form.querySelector<HTMLButtonElement>("button[type=submit]");
+
+  const showStatus = (state: "ok" | "error") => {
+    if (!status) return;
+    status.textContent = (state === "ok" ? status.dataset.ok : status.dataset.error) ?? "";
+    status.dataset.state = state;
+  };
 
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -32,47 +38,38 @@ export function wireForm(form: HTMLFormElement, eventName: string) {
     }
     if (!submit || !status) return;
 
+    const data = new FormData(form);
+    // Honeypot: only bots fill the hidden "website" field. Act as if it worked.
+    if (String(data.get("website") ?? "").trim()) {
+      showStatus("ok");
+      form.reset();
+      return;
+    }
+    data.set("page", location.pathname);
+
     submit.disabled = true;
     submit.textContent = submit.dataset.sending ?? "";
     status.textContent = "";
     status.dataset.state = "";
     try {
-      const res = await fetch(form.action, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(Object.fromEntries(new FormData(form))),
-      });
-      if (!res.ok) throw new Error(String(res.status));
-      status.textContent = status.dataset.ok ?? "";
-      status.dataset.state = "ok";
+      // Read the raw attribute: form.action falls back to the page URL when it's empty.
+      const endpoint = form.getAttribute("action");
+      if (!endpoint) throw new Error("No form endpoint set (src/data/contact.ts)");
+      // URL-encoded body keeps this a "simple" request, so Apps Script accepts it cross-site.
+      const body = new URLSearchParams();
+      data.forEach((v, k) => body.append(k, String(v)));
+      const res = await fetch(endpoint, { method: "POST", body });
+      const out = (await res.json().catch(() => null)) as { ok?: boolean } | null;
+      if (!res.ok || !out?.ok) throw new Error(`Form rejected (${res.status})`);
+      showStatus("ok");
       form.reset();
-      form.querySelectorAll<HTMLInputElement>("[data-utm]").forEach(fillUtm);
       window.dispatchEvent(new CustomEvent(eventName));
-    } catch {
-      status.textContent = status.dataset.error ?? "";
-      status.dataset.state = "error";
+    } catch (err) {
+      console.error(err);
+      showStatus("error");
     } finally {
       submit.disabled = false;
       submit.textContent = submit.dataset.label ?? "";
     }
   });
-}
-
-const UTM_KEYS = ["utm_source", "utm_medium", "utm_campaign"];
-
-/** Keep UTM tags from the landing URL for the whole visit (brief §5.4). */
-export function rememberUtm() {
-  try {
-    const params = new URLSearchParams(location.search);
-    UTM_KEYS.forEach((k) => {
-      const v = params.get(k);
-      if (v) sessionStorage.setItem(k, v.slice(0, 120));
-    });
-  } catch {}
-}
-
-export function fillUtm(input: HTMLInputElement) {
-  try {
-    input.value = sessionStorage.getItem(input.dataset.utm ?? "") ?? "";
-  } catch {}
 }
