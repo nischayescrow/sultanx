@@ -279,7 +279,7 @@ export const CONFIG_REGISTRY = {
     editors: [UserRole.LIVE_OPS],
     approval: (next, current) => liveBattlePassChange(next, current),
     description:
-      'Battle Passes: one per calendar month, 50 tiers x 100 BPXP, free + Premium rewards, Premium and catch-up RG prices, 7-day grace (Battle Pass S1; M23)',
+      'Battle Passes: one per calendar month, 30 tiers x 170 BPXP, free + Premium rewards, Premium and catch-up RG prices, 7-day grace (Battle Pass S1; M23)',
   }),
   season_trails: defineKey({
     schema: seasonTrailsSchema,

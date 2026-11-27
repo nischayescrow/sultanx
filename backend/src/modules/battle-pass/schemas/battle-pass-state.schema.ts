@@ -2,7 +2,8 @@ import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument, SchemaTypes, Types } from 'mongoose';
 
 /** How a Premium unlock or catch-up was paid: the M17 RG pipeline, or the dev-only grant (tests). */
-export type BattlePassPaidVia = 'm17' | 'dev_grant';
+/** `cap_free`: catch-up tiers at 0 RG once the catch-up cap is reached (Rules #8; no store order). */
+export type BattlePassPaidVia = 'm17' | 'dev_grant' | 'cap_free';
 
 export type BattlePassPurchaseKind = 'premium' | 'premium_plus' | 'catch_up';
 
@@ -24,7 +25,11 @@ export class BattlePassPurchase {
   @Prop({ type: Number, required: true })
   rg: number;
 
-  @Prop({ type: String, enum: ['m17', 'dev_grant'], required: true })
+  @Prop({
+    type: String,
+    enum: ['m17', 'dev_grant', 'cap_free'],
+    required: true,
+  })
   via: BattlePassPaidVia;
 
   /** Client idempotency key of the purchase. */

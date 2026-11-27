@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import {
   BATTLE_PASSES_DEFAULTS,
   type BattlePassesConfig,
@@ -93,9 +94,13 @@ function setup(
         p: string,
         purchase: State['purchases'][0],
         maxTiersBought: number,
+        _session: unknown = null,
+        expectPurchases: number | null = null,
       ) => {
         const s = row(p);
         if (s.purchases.some((x) => x.key === purchase.key)) return false;
+        if (expectPurchases != null && s.purchases.length !== expectPurchases)
+          return false;
         if (purchase.kind !== 'catch_up' && s.premium) return false;
         if (
           purchase.kind !== 'premium' &&
@@ -463,6 +468,7 @@ describe('BattlePassService', () => {
   });
 
   it('pass season comes from season_calendar by pass month; name null when unset (Ashish 12, Kanak 2026-11-18)', async () => {
+    process.env.BATTLE_PASS_ALLOW_PLACEHOLDERS = 'true'; // S1 unmapped: dev opt-in (BF30 guard)
     const plain = setup({ at: IN_S1 });
     const s1 = await plain.service.getView('u1');
     expect(s1.active?.season).toEqual({ id: 1, name: null });
@@ -496,6 +502,7 @@ describe('BattlePassService', () => {
   });
 
   it('BF30 S1 Sandstorm Trial: own item names on stand-in art; a claim grants the S1 code (pending catalog never blocks it)', async () => {
+    process.env.BATTLE_PASS_ALLOW_PLACEHOLDERS = 'true'; // S1 unmapped: dev opt-in (BF30 guard)
     const { service, row, grants } = setup({ at: IN_S1 });
     Object.assign(row('S1'), { bpxp: 2720, premium: true }); // tier 16
     const v = await service.getView(USER);
@@ -569,6 +576,7 @@ describe('BattlePassService', () => {
   });
 
   it('a test_rewards pass: [TEST REWARD] placeholders; a claim marks the tier but grants no item (Maulik 2026-11-18)', async () => {
+    process.env.BATTLE_PASS_ALLOW_PLACEHOLDERS = 'true'; // S1 unmapped: dev opt-in (BF30 guard)
     const passes = structuredClone(BATTLE_PASSES_DEFAULTS);
     const s1 = passes.passes.find((p) => p.id === 'S1')!;
     s1.test_rewards = true;
@@ -600,6 +608,85 @@ describe('BattlePassService', () => {
     expect(all.length).toBeGreaterThan(0);
     expect(all.every((c) => c.status === 'test_reward')).toBe(true);
     expect(grants.grant).not.toHaveBeenCalled();
+  });
+
+  it('BF30 guard (Maulik §81.2): S1 with unmapped placeholders is not live and not sold; mapped, it opens', async () => {
+    delete process.env.BATTLE_PASS_ALLOW_PLACEHOLDERS;
+    const errors = jest
+      .spyOn(Logger.prototype, 'error')
+      .mockImplementation(() => undefined);
+    const { service, row, purchase, wallet, grants } = setup({
+      at: IN_S1,
+      rg: 5000,
+    });
+    Object.assign(row('S1'), { bpxp: 2720 }); // tier 16
+    const v = await service.getView(USER);
+    expect(v.active).toBeNull();
+    expect(v.next?.id).toBe('BP1');
+    await service.getView(USER);
+    expect(errors).toHaveBeenCalledTimes(1); // logged once per pass
+    expect(String(errors.mock.calls[0][0])).toContain(
+      'BP_PASS_UNMAPPED pass=S1',
+    );
+    const unmapped = { response: { code: 'pass_unmapped' } };
+    await expect(
+      service.buyPremium(USER, 'S1', 'key-s1-0001'),
+    ).rejects.toMatchObject(unmapped);
+    await expect(
+      service.buyPremiumPlus(USER, 'S1', 'key-s1-0002'),
+    ).rejects.toMatchObject(unmapped);
+    await expect(
+      service.buyCatchUp(USER, 'S1', '1', 'key-s1-0003'),
+    ).rejects.toMatchObject(unmapped);
+    await expect(service.claim(USER, 'S1', 'free', 16)).rejects.toMatchObject(
+      unmapped,
+    );
+    expect(purchase.spend).not.toHaveBeenCalled();
+    expect(grants.grant).not.toHaveBeenCalled();
+    // no BPXP into a pass that is not live
+    await expect(
+      service.grantForMissionClaim(USER, BP1_MISSION()),
+    ).resolves.toBeNull();
+    expect(wallet.grant).not.toHaveBeenCalled();
+
+    // December: S1 still previews as next, art pending
+    const dec = await setup({
+      at: new Date('2026-12-10T09:00:00Z'),
+    }).service.getView(USER);
+    expect(dec.next?.id).toBe('S1');
+    expect(dec.next?.tiers[0].premium).toMatchObject({
+      code: 'S1-01P',
+      art_pending: true,
+    });
+
+    // production ignores the dev opt-in
+    process.env.BATTLE_PASS_ALLOW_PLACEHOLDERS = 'true';
+    process.env.NODE_ENV = 'production';
+    expect(
+      (await setup({ at: IN_S1 }).service.getView(USER)).active,
+    ).toBeNull();
+    process.env.NODE_ENV = 'test';
+    delete process.env.BATTLE_PASS_ALLOW_PLACEHOLDERS;
+
+    // every S1-<tier>F/P mapped to a final catalog id → live and on sale
+    const passes = structuredClone(BATTLE_PASSES_DEFAULTS);
+    const s1 = passes.passes.find((p) => p.id === 'S1')!;
+    for (const t of s1.tiers) {
+      if (t.free && s1.placeholders[t.free])
+        t.free = s1.placeholders[t.free].stand_in!;
+      if (s1.placeholders[t.premium])
+        t.premium = s1.placeholders[t.premium].stand_in!;
+    }
+    const mapped = setup({ at: IN_S1, rg: 5000, passes });
+    expect((await mapped.service.getView(USER)).active?.id).toBe('S1');
+    await mapped.service.buyPremium(USER, 'S1', 'key-s1-0004');
+    expect(mapped.purchase.spend).toHaveBeenCalledTimes(1);
+
+    // one slot left unmapped is enough to hold the pass
+    s1.tiers[2].free = 'S1-03F';
+    const one = setup({ at: IN_S1, rg: 5000, passes });
+    expect((await one.service.getView(USER)).active).toBeNull();
+    errors.mockRestore();
   });
 
   it('a real pass keeps item names and grants (no placeholders)', async () => {
@@ -908,6 +995,151 @@ describe('BattlePassService', () => {
     );
   });
 
+  it('Rules #8 catch-up cap (Ashish BF30 answer 3): priced down to what is left of 1,500; at the cap tiers cost 0 RG with no store order', async () => {
+    const { service, purchase, row, analytics, wallet } = setup({ rg: 5000 });
+    // 24 one-tier packs bought (1,440 RG): 60 left of the 1,500 cap
+    const s = row('BP1');
+    s.purchases.push(
+      ...Array.from({ length: 24 }, (_, i) => ({
+        kind: 'catch_up' as const,
+        tiers: 1,
+        rg: 60,
+        via: 'm17' as const,
+        key: `old-${i}`,
+        orderId: null,
+        at: IN_BP1,
+      })),
+    );
+    s.tiersBought = 24; // 1,440 spent, tier 24
+    const v = await service.getView(USER);
+    expect(v.active!.prices.catch_up).toEqual([
+      { id: '1', tiers: 1, rg: 60 },
+      { id: '5', tiers: 5, rg: 60 },
+      { id: 'rest', tiers: 6, rg: 60 },
+    ]);
+    await service.buyCatchUp(USER, 'BP1', '5', 'key-cap-0001');
+    expect(purchase.spend).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: 'catch_up', tiers: 5, rg: 60 }),
+      expect.any(Function),
+    );
+    expect(row('BP1').tiersBought).toBe(29); // 1,500 spent
+    // at the cap: the last tier costs nothing, no RG spend through M17
+    purchase.spend.mockClear();
+    const after = await service.buyCatchUp(USER, 'BP1', '1', 'key-cap-0002');
+    expect(purchase.spend).not.toHaveBeenCalled();
+    expect(row('BP1').tiersBought).toBe(30);
+    expect(row('BP1').purchases.at(-1)).toMatchObject({
+      kind: 'catch_up',
+      rg: 0,
+      via: 'cap_free',
+      key: 'key-cap-0002',
+    });
+    expect(after.active!.me.tier).toBe(30);
+    expect(wallet.grant).not.toHaveBeenCalled();
+    expect(analytics.emit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        params: expect.objectContaining({
+          action: 'catchup_buy',
+          rg_spent: 0,
+          pack: 'pack1_0',
+        }),
+      }),
+    );
+    // same key again: one purchase
+    await service.buyCatchUp(USER, 'BP1', '1', 'key-cap-0002');
+    expect(
+      row('BP1').purchases.filter((p) => p.key === 'key-cap-0002'),
+    ).toHaveLength(1);
+  });
+
+  it('Ashish BF30 Q5: Plus 50 RG counts toward the cap; after Plus + 1,440 the last tier is priced down to 10 (total 2,700)', async () => {
+    const { service, purchase, row } = setup({ rg: 5000 });
+    await service.buyPremiumPlus(USER, 'BP1', 'key-plus-0001'); // tier 5, 50 toward the cap
+    expect(purchase.spend).toHaveBeenLastCalledWith(
+      expect.objectContaining({ kind: 'premium_plus', rg: 1250 }),
+      expect.any(Function),
+    );
+    const s = row('BP1');
+    s.purchases.push(
+      ...Array.from({ length: 24 }, (_, i) => ({
+        kind: 'catch_up' as const,
+        tiers: 1,
+        rg: 60,
+        via: 'm17' as const,
+        key: `plus-old-${i}`,
+        orderId: null,
+        at: IN_BP1,
+      })),
+    );
+    s.tiersBought += 24; // tier 29, 1,490 counted
+    const v = await service.getView(USER);
+    expect(v.active!.prices.catch_up).toEqual([
+      { id: '1', tiers: 1, rg: 10 },
+      { id: 'rest', tiers: 1, rg: 10 },
+    ]);
+    await service.buyCatchUp(USER, 'BP1', '1', 'key-plus-0002');
+    expect(purchase.spend).toHaveBeenLastCalledWith(
+      expect.objectContaining({ kind: 'catch_up', tiers: 1, rg: 10 }),
+      expect.any(Function),
+    );
+    const paid = row('BP1').purchases.reduce(
+      (n, p) => n + (p as unknown as { rg: number }).rg,
+      0,
+    );
+    expect(paid).toBe(2_700);
+    expect(row('BP1').tiersBought).toBe(30);
+  });
+
+  it('Ashish BF30 Q5: Plus after 1,500 catch-up RG costs Premium only (1,200)', async () => {
+    const { service, purchase, row } = setup({ rg: 5000 });
+    const s = row('BP1');
+    s.purchases.push(
+      ...Array.from({ length: 25 }, (_, i) => ({
+        kind: 'catch_up' as const,
+        tiers: 0,
+        rg: 60,
+        via: 'm17' as const,
+        key: `cap-old-${i}`,
+        orderId: null,
+        at: IN_BP1,
+      })),
+    ); // 1,500 spent, tier 0
+    const v = await service.getView(USER);
+    expect(v.active!.prices.premium_plus).toMatchObject({
+      rg: 1200,
+      separate_rg: 1200,
+      save_rg: 0,
+    });
+    await service.buyPremiumPlus(USER, 'BP1', 'key-plus-0003');
+    expect(purchase.spend).toHaveBeenLastCalledWith(
+      expect.objectContaining({ kind: 'premium_plus', tiers: 5, rg: 1200 }),
+      expect.any(Function),
+    );
+  });
+
+  it('Rules #8 catch-up cap: a purchase recorded in between makes the write miss (conflict, nothing charged)', async () => {
+    const { service, repo, row } = setup({ rg: 5000 });
+    Object.assign(row('BP1'), { bpxp: 2040 }); // tier 12
+    repo.ensure.mockImplementationOnce(async (_u: string, p: string) => {
+      const snap = { ...row(p), purchases: [...row(p).purchases] };
+      // another buy lands after the price was worked out
+      const other = {
+        kind: 'catch_up' as const,
+        tiers: 1,
+        rg: 60,
+        via: 'm17' as const,
+        key: 'other',
+        orderId: null,
+        at: IN_BP1,
+      };
+      row(p).purchases.push(other);
+      return snap;
+    });
+    await expect(
+      service.buyCatchUp(USER, 'BP1', '1', 'key-race-0001'),
+    ).rejects.toMatchObject({ response: { code: 'purchase_conflict' } });
+  });
+
   it('purchase: nothing recorded inside the transaction rolls the spend back; a same-key replay does not', async () => {
     const { service, repo, row, analytics } = setup({ rg: 1200 });
     repo.applyPurchase.mockResolvedValueOnce(false);
@@ -951,6 +1183,7 @@ describe('BattlePassService', () => {
       expect.objectContaining({ kind: 'catch_up', tiers: 5, rg: 275 }),
       18,
       session,
+      0, // purchases the price was worked out from (Rules #8 cap)
     );
     expect(row('BP1').tiersBought).toBe(5);
   });

@@ -93,12 +93,19 @@ export class BattlePassStateRepository {
     purchase: BattlePassPurchase,
     maxTiersBought: number,
     session: ClientSession | null = null,
+    /**
+     * Catch-up (Rules #8 cap): the number of purchases the price was worked
+     * out from; another purchase in between makes this write miss (conflict,
+     * nothing charged), so two buys at once never pass the catch-up cap.
+     */
+    expectPurchases: number | null = null,
   ): Promise<boolean> {
     if (!session) await this.ensure(userId, passId);
     const filter: Record<string, unknown> = {
       ...this.key(userId, passId),
       'purchases.key': { $ne: purchase.key },
     };
+    if (expectPurchases != null) filter.purchases = { $size: expectPurchases };
     const update: Record<string, unknown> = { $push: { purchases: purchase } };
     // Premium / Premium Plus: the reward payout is owed from this write on (§31).
     const owed = purchase.payTo != null ? { payoutPending: true } : {};

@@ -2,10 +2,10 @@ import { Injectable, ServiceUnavailableException } from '@nestjs/common';
 import type { ClientSession } from 'mongoose';
 
 /**
- * Battle Pass Premium (1,200 RG), Premium Plus (1,450 RG = Premium + 10
- * tiers, Rules #5a) and tier catch-up (60 / 275 / 500 RG,
- * rest 50 per tier capped at 2,500) are RG spends (Battle Pass S1 Rules
- * #5, #8; Currency System). They go through PC-1's M17 purchase pipeline:
+ * Battle Pass Premium (1,200 RG), Premium Plus (1,250 RG = Premium + 5
+ * tiers, Rules #5a) and tier catch-up (60 / 275 RG, rest 50 per tier; total
+ * catch-up spend per pass capped at 1,500, a 0-RG catch-up never reaches
+ * this port) are RG spends (Battle Pass S1 Rules #5, #8; Currency System). They go through PC-1's M17 purchase pipeline:
  * RG ledger debit, idempotency key and the grant in one transaction.
  *
  * Until M17 is merged the default implementation refuses every spend

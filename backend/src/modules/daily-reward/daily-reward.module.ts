@@ -29,6 +29,7 @@ import { DailyClaim, DailyClaimSchema } from './schemas/daily-claim.schema';
 import { DailyClaimRepository } from './repository/daily-claim.repository';
 import { DailyCalendarService } from './daily-calendar.service';
 import { StoreFrontDataModule } from '../store/store-front-data.module';
+import { AbHooksModule } from '../ab-hooks/ab-hooks.module';
 
 @Module({
   imports: [
@@ -53,6 +54,8 @@ import { StoreFrontDataModule } from '../store/store-front-data.module';
     forwardRef(() => WalletModule),
     LxpBoostModule,
     AnalyticsModule,
+    // BF16: EX-006 Day 1 / Day 4 RC arm.
+    AbHooksModule,
   ],
   controllers: [DailyRewardController],
   providers: [

@@ -15,6 +15,7 @@ import {
   bpxpIntoTier,
   catchUpOptions,
   catchUpPrice,
+  catchUpSpent,
   chapterRevealsBetween,
   chaptersDone,
   claimableTiers,
@@ -22,15 +23,18 @@ import {
   daysLeft,
   isChapterEnd,
   isConsumable,
+  livePasses,
   maxTiersBought,
   monthEnd,
   monthStart,
   passPhase,
   passWindow,
+  placeholdersAllowed,
   premiumPlusOffer,
   purchasePayout,
   resolvePasses,
   tierReached,
+  unmappedPlaceholders,
 } from './battle-pass.rules';
 
 const cfg = BATTLE_PASSES_DEFAULTS;
@@ -420,6 +424,51 @@ describe('pass calendar (Rules #1, #11; Asia/Riyadh)', () => {
     expect(jan1.active?.pass.id).toBe('S1');
   });
 
+  it('BF30 guard (Maulik §81.2): S1 with unmapped placeholders is held from 1 Jan; BP1 / BP2 are not', () => {
+    const s1 = cfg.passes.find((p) => p.id === 'S1')!;
+    expect(unmappedPlaceholders(s1)).toHaveLength(49);
+    expect(unmappedPlaceholders(s1)).toContain('S1-03F');
+    for (const id of ['BP1', 'BP2'])
+      expect(
+        unmappedPlaceholders(cfg.passes.find((p) => p.id === id)!),
+      ).toEqual([]);
+    const jan = new Date('2027-01-10T09:00:00Z');
+    const held = livePasses(cfg, jan, false);
+    expect([held.active, held.grace]).toEqual([null, null]);
+    expect(held.held.map((w) => w.pass.id)).toEqual(['S1']);
+    expect(held.next?.pass.id).toBe('BP1');
+    expect(livePasses(cfg, jan, true).active?.pass.id).toBe('S1');
+    // S1 grace week (early Feb): held too; BP1 is live
+    const feb = livePasses(cfg, new Date('2027-02-03T09:00:00Z'), false);
+    expect([feb.active?.pass.id, feb.grace]).toEqual(['BP1', null]);
+    // before 1 Jan nothing is held: S1 previews as next
+    expect(
+      livePasses(cfg, new Date('2026-12-10T09:00:00Z'), false),
+    ).toMatchObject({ held: [], next: { pass: { id: 'S1' } } });
+  });
+
+  it('BF30 guard: placeholders go live only on a dev server that opts in, never in production', () => {
+    expect(placeholdersAllowed({})).toBe(false);
+    expect(
+      placeholdersAllowed({
+        BATTLE_PASS_ALLOW_PLACEHOLDERS: 'true',
+        NODE_ENV: 'development',
+      }),
+    ).toBe(true);
+    expect(
+      placeholdersAllowed({
+        BATTLE_PASS_ALLOW_PLACEHOLDERS: 'true',
+        NODE_ENV: 'production',
+      }),
+    ).toBe(false);
+    expect(
+      placeholdersAllowed({
+        BATTLE_PASS_ALLOW_PLACEHOLDERS: '1',
+        NODE_ENV: 'development',
+      }),
+    ).toBe(false);
+  });
+
   it('days left round up', () => {
     const at = new Date('2027-01-11T21:00:00Z');
     expect(daysLeft(monthEnd('2027-01'), at)).toBe(20);
@@ -480,6 +529,99 @@ describe('tiers and catch-up (Rules #3, #8, #9; BF30)', () => {
     expect(prices.premium_plus.rg + catchUpOptions(5, prices).at(-1)!.rg).toBe(
       2_500,
     );
+  });
+
+  it('Rules #8 (Ashish BF30 answer 3): total catch-up spend per pass capped at 1,500; a pack past it is priced down to what is left, 0 once reached', () => {
+    // 1-tier packs only: 25 × 60 = 1,500 at tier 25
+    const ones = Array.from({ length: 25 }, () => ({
+      kind: 'catch_up',
+      rg: 60,
+    }));
+    expect(catchUpSpent(ones, 1_200)).toBe(1_500);
+    expect(catchUpOptions(25, prices, 1_500)).toEqual([
+      { id: '1', tiers: 1, rg: 0 },
+      { id: '5', tiers: 5, rg: 0 },
+      { id: 'rest', tiers: 5, rg: 0 },
+    ]);
+    // 1,470 spent: 30 left, every pack priced down to 30
+    expect(catchUpOptions(20, prices, 1_470)).toEqual([
+      { id: '1', tiers: 1, rg: 30 },
+      { id: '5', tiers: 5, rg: 30 },
+      { id: 'rest', tiers: 10, rg: 30 },
+    ]);
+    // under the cap with room: list prices
+    expect(catchUpOptions(10, prices, 600)).toEqual([
+      { id: '1', tiers: 1, rg: 60 },
+      { id: '5', tiers: 5, rg: 275 },
+      { id: 'rest', tiers: 20, rg: 900 },
+    ]);
+    // rest after 1,000 spent: 20 × 50 = 1,000 → 500 left
+    expect(catchUpOptions(10, prices, 1_000).at(-1)).toEqual({
+      id: 'rest',
+      tiers: 20,
+      rg: 500,
+    });
+    // catch-up + Plus's tier part (1,250 − 1,200 = 50) count; Premium and 0-RG dev grants don't
+    expect(
+      catchUpSpent(
+        [
+          { kind: 'premium', rg: 1_200 },
+          { kind: 'premium_plus', rg: 1_250 },
+          { kind: 'catch_up', rg: 275 },
+          { kind: 'catch_up', rg: 0 },
+        ],
+        1_200,
+      ),
+    ).toBe(325);
+    // Premium + any catch-up path ≤ 2,700
+    let spent = 0;
+    for (let t = 0; t < 30; t++)
+      spent += catchUpOptions(t, prices, spent)[0].rg;
+    expect(prices.premium_rg + spent).toBe(2_700);
+  });
+
+  it('Ashish BF30 Q5: Premium Plus counts its 50 RG toward the cap; max 2,700 on every path', () => {
+    const P = prices.premium_rg;
+    // path 1: Premium 1,200 + catch-up 1,500 (single tiers)
+    let spent = 0;
+    for (let t = 0; t < 30; t++)
+      spent += catchUpOptions(t, prices, spent)[0].rg;
+    expect(P + spent).toBe(2_700);
+    // path 2: Plus 1,250 at tier 0 (50 toward the cap) + single tiers → 1,450 more
+    const plus = premiumPlusOffer(0, false, prices, 0)!;
+    expect(plus.rg).toBe(1_250);
+    let after = catchUpSpent([{ kind: 'premium_plus', rg: plus.rg }], P);
+    expect(after).toBe(50);
+    let more = 0;
+    for (let t = 5; t < 30; t++) {
+      const rg = catchUpOptions(t, prices, after)[0].rg;
+      more += rg;
+      after += rg;
+    }
+    expect(more).toBe(1_450);
+    expect(plus.rg + more).toBe(2_700);
+    // priced down after Plus: 24 single tiers (1,440) + Plus's 50 → 10 left
+    expect(catchUpOptions(29, prices, 50 + 1_440)).toEqual([
+      { id: '1', tiers: 1, rg: 10 },
+      { id: 'rest', tiers: 1, rg: 10 },
+    ]);
+    // Plus then complete-the-rest at tier 5: 25 × 50 = 1,250 (under the 1,450 left)
+    expect(catchUpOptions(5, prices, 50).at(-1)!.rg).toBe(1_250);
+    // Plus after catch-up: its tier part is priced down too
+    expect(premiumPlusOffer(20, false, prices, 1_470)).toMatchObject({
+      rg: 1_230,
+      separate_rg: 1_230,
+      save_rg: 0,
+    });
+    expect(premiumPlusOffer(20, false, prices, 1_500)!.rg).toBe(1_200);
+    // under the cap with room: list price and saving
+    expect(premiumPlusOffer(10, false, prices, 300)).toMatchObject({
+      rg: 1_250,
+      separate_rg: 1_475,
+      save_rg: 225,
+    });
+    // the day-one buyout is still 2,700
+    expect(dayOneBuyoutRg(prices)).toBe(2_700);
   });
 
   it('packs larger than the tiers left are not offered; none at tier 30', () => {

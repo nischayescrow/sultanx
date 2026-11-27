@@ -5,6 +5,7 @@ import {
   HttpCode,
   HttpStatus,
   Post,
+  Query,
   Req,
 } from '@nestjs/common';
 import type { FastifyRequest } from 'fastify';
@@ -22,10 +23,17 @@ import { SubscriptionService } from './subscription.service';
 export class SubscriptionController {
   constructor(private readonly subs: SubscriptionService) {}
 
-  /** STO-21 / STO-22: products, what the Captain holds, VIP's season rewards and perks. */
+  /**
+   * STO-21 / STO-22: products, what the Captain holds, VIP's season rewards
+   * and perks. BF16: optional `country` = the Play Billing store country
+   * (ISO 3166-1 alpha-2), for the EX-013 Falcon Vault price test (EG + MA).
+   */
   @Get('subscriptions')
-  subscriptions(@Req() req: FastifyRequest) {
-    return this.subs.view(req.user);
+  subscriptions(
+    @Req() req: FastifyRequest,
+    @Query('country') country?: string,
+  ) {
+    return this.subs.view(req.user, { country, expose: true });
   }
 
   /** Validate a Play subscription purchase and record / grant its term (also the restore path). */
@@ -50,8 +58,8 @@ export class SubscriptionController {
 
   /** LOB-06a / 06b: the lobby offer card after a win (or none). */
   @Get('subscription-card')
-  card(@Req() req: FastifyRequest) {
-    return this.subs.offerCard(req.user);
+  card(@Req() req: FastifyRequest, @Query('country') country?: string) {
+    return this.subs.offerCard(req.user, { country });
   }
 
   /** LOB-06 ✕: 14 days of quiet. */

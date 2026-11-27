@@ -39,6 +39,7 @@ import { missionRc } from './mission-board.rules';
 import { nextMissionResets } from './mission-window.util';
 import { LocalizedText } from '../localization/schema/localizedText.schema';
 import { BattlePassService } from '../battle-pass/battle-pass.service';
+import { AbHooksService } from '../ab-hooks/ab-hooks.service';
 
 type WindowProgressChange =
   | { kind: 'insert'; item: MissionProgressItemDto }
@@ -85,6 +86,8 @@ export class MissionBoardService {
     @Optional()
     @Inject(forwardRef(() => BattlePassService))
     private readonly battlePass?: BattlePassService,
+    // BF16 (PC-2): EX-007 daily mission RC arm per Captain and mission day.
+    @Optional() private readonly abHooks?: AbHooksService,
   ) {}
 
   /**
@@ -122,6 +125,16 @@ export class MissionBoardService {
 
     const rewardCache = new Map<string, MissionBoardReward>();
     const economy = await this.config.get('economy');
+    // BF16 EX-007: the Captain's daily RC row for this mission day (Riyadh).
+    const resets = nextMissionResets(season);
+    const missionDay = new Date(resets.daily.getTime() - 86_400_000);
+    const { table: rcTable, arm: rcArm } = this.abHooks
+      ? await this.abHooks.missionTable(
+          userId,
+          missionDay,
+          economy.mission_rc_table,
+        )
+      : { table: economy.mission_rc_table, arm: null };
     // M23: BPXP per mission from the active pass's board (null without a pass).
     const bpxpOf = this.battlePass ? await this.battlePass.bpxpLookup() : null;
 
@@ -162,11 +175,7 @@ export class MissionBoardService {
         assetId: reward.assetId,
         assetType: reward.assetType,
         difficulty: DIFFICULTY_NAME[mission.difficulty] ?? 'easy',
-        rc: missionRc(
-          mission.type,
-          mission.difficulty,
-          economy.mission_rc_table,
-        ),
+        rc: missionRc(mission.type, mission.difficulty, rcTable),
         bpxp: bpxpOf
           ? bpxpOf({
               seasonId: mission.seasonId,
@@ -183,7 +192,11 @@ export class MissionBoardService {
       });
     }
 
-    const resets = nextMissionResets(season);
+    // BF16 EX-007 exposure (EV-010 assigned): the Captain is shown the day's
+    // daily missions with the arm's RC (once per Captain, EV-039).
+    if (rcArm && items.some((i) => i.type === MissionType.DAILY)) {
+      await this.abHooks!.exposeMissionAssigned(userId, rcArm.variant);
+    }
     return {
       resets: {
         daily: resets.daily.toISOString(),

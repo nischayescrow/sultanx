@@ -15,6 +15,7 @@ import { LocalizationModule } from '../localization/localization.module';
 import { GameSettingModule } from '../game-setting/game-setting.module';
 import { UserModule } from '../user/user.module';
 import { BattlePassModule } from '../battle-pass/battle-pass.module';
+import { AbHooksModule } from '../ab-hooks/ab-hooks.module';
 
 @Module({
   imports: [
@@ -28,6 +29,8 @@ import { BattlePassModule } from '../battle-pass/battle-pass.module';
     forwardRef(() => UserModule),
     RemoteConfigModule,
     forwardRef(() => BattlePassModule),
+    // BF16: EX-007 daily mission RC arm.
+    AbHooksModule,
   ],
   controllers: [MissionController],
   providers: [
