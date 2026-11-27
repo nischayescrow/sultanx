@@ -161,13 +161,14 @@ describe('InboxService.write (P7.18.2 idempotent writer)', () => {
       /no "car" template/,
     ],
     [
-      'type without copy yet',
+      // BF29: NT-026 has GDD copy now (every type has); its vars are required.
+      'NT-026 crew digest without its vars',
       {
         ...receipt(),
         type: InboxMessageType.CREW_DIGEST,
         template: undefined,
       },
-      /no "default" template/,
+      /missing vars: crew_name, dp, name/,
     ],
     ['missing var', { ...support(), vars: {} }, /missing vars: ticket_no/],
     ['missing text', { ...support(), text: undefined }, /needs text/],

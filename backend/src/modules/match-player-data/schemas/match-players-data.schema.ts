@@ -143,6 +143,14 @@ export class MatchPlayerData {
   @Prop({ type: Boolean, required: true, default: false })
   reachedFinal3: boolean;
 
+  /**
+   * BF29: the match ended in a draw (server settle). A draw keeps a win
+   * streak (Achievements R7, Player Statistics "Current Win Streak").
+   * Rows written before BF29 have no value (read as false).
+   */
+  @Prop({ type: Boolean, default: false })
+  isDraw?: boolean;
+
   @Prop({ type: Boolean, required: true, default: false, index: true })
   settled: boolean;
 

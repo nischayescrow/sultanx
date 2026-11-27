@@ -327,6 +327,7 @@ describe('BattlePassService', () => {
     expect(analytics.emit.mock.calls.map(([e]) => e.name)).toEqual([
       'car_acquired',
       'car_acquired',
+      'bp_event', // BF29: EV-009 auto_claim
     ]); // no other event (and the service has no Inbox path)
 
     // a grant that already existed (retry): no second EV-017
@@ -345,6 +346,39 @@ describe('BattlePassService', () => {
       ),
     ).toHaveLength(0);
     expect(grants.grant).toHaveBeenCalledTimes(4);
+  });
+
+  it('BF29 EV-009: the grace-end auto-grant sends bp_event action auto_claim once per Captain and pass, only when it granted something', async () => {
+    const AFTER_GRACE = new Date('2027-03-08T09:00:00Z');
+    const { service, row, analytics } = setup({ at: AFTER_GRACE });
+    Object.assign(row('BP1'), { bpxp: 500 });
+    expect(await service.autoGrantEnded()).toBeGreaterThan(0);
+    expect(bpCalls(analytics)).toEqual([
+      [
+        expect.objectContaining({
+          name: 'bp_event',
+          userId: USER,
+          params: {
+            action: 'auto_claim',
+            pass_id: 'BP1',
+            tier: 5,
+            rg_spent: 0,
+            pack: '',
+          },
+        }),
+      ],
+    ]);
+    // settled: the next tick sends nothing
+    analytics.emit.mockClear();
+    expect(await service.autoGrantEnded()).toBe(0);
+    expect(bpCalls(analytics)).toEqual([]);
+
+    // everything already claimed: settled with no event
+    const all = setup({ at: AFTER_GRACE });
+    Object.assign(all.row('BP1'), { bpxp: 300, claimedFree: [1, 2, 3] });
+    expect(await all.service.autoGrantEnded()).toBe(0);
+    expect(bpCalls(all.analytics)).toEqual([]);
+    expect(all.row('BP1').graceSettledAt).toEqual(AFTER_GRACE);
   });
 
   it('BP #26 grace end: no Premium → free track only; a failed grant leaves the row for the next tick', async () => {

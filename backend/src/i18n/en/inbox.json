@@ -146,5 +146,11 @@
       "title": "Your crew name was changed",
       "body": "Moderation removed your crew name (reason: {category}). Your crew is now {crew_name}. Rename it once for free in Crew › Settings."
     }
+  },
+  "crew_digest": {
+    "default": {
+      "title": "Crew weekly",
+      "body": "{crew_name}: top drift {dp} by {name}."
+    }
   }
 }

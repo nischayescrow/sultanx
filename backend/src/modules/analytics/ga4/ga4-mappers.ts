@@ -247,6 +247,7 @@ export const GA4_EVENT_SPECS: Readonly<
         'catchup_buy',
         'grace_buy',
         'complete',
+        'auto_claim',
       ],
       pass_id: 'str',
       tier: 'int',

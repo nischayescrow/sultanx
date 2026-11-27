@@ -5,7 +5,9 @@
  * Max bid: each Captain's max is held in escrow; the system bids for them
  * up to it. The leader is the highest max (the earlier max wins a tie); the
  * price is one step above the second-highest max, capped by the leader's
- * max. A single bidder holds the opening bid.
+ * max. A single bidder pays the reserve (the opening bid: Crown 1,000 RG,
+ * 2-digit 500 RG); with equal maxes the earlier max wins and pays that
+ * amount (#14, Ashish via Maulik §77 BF29).
  */
 
 export interface MaxEntry {

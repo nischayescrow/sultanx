@@ -74,9 +74,14 @@ export const INBOX_TEMPLATES: Readonly<
   [InboxMessageType.ADMIN_NOTICE]: {
     default: { vars: [], text: true },
   },
-  // Copy sheet rows (NT-026 has no copy yet: not writable).
+  // Copy sheet rows.
   [InboxMessageType.SEASON_ENDING]: {
     default: { vars: ['days_left'] },
+  },
+  // BF29 · NT-026 'Crew weekly' (Notifications Copy, GDD 2026-11-26): Inbox
+  // only, Fri 17:00 local; `dp` = the week's top drift points.
+  [InboxMessageType.CREW_DIGEST]: {
+    default: { vars: ['crew_name', 'dp', 'name'] },
   },
   // BF18 · NT-013 'Your vote won' (Notifications Copy 2026-11-26); `id` = the
   // Re-Drop for the View link (store/drop/{id}).
