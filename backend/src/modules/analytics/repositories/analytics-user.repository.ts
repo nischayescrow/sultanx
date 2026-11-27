@@ -134,6 +134,17 @@ export class AnalyticsUserRepository {
     }
   }
 
+  /** BF16: the variant this Captain was exposed to in one experiment, or null. */
+  async exposureOf(userId: string, expId: string): Promise<string | null> {
+    const row = await this.model
+      .findOne(
+        { userId: new Types.ObjectId(userId), 'exposures.expId': expId },
+        { 'exposures.$': 1 },
+      )
+      .lean<{ exposures?: { variant: string }[] }>();
+    return row?.exposures?.[0]?.variant ?? null;
+  }
+
   /**
    * ADM-33 / 35: EV-039 rows per experiment and variant, all-time and per UTC
    * day from `since`. One row per Captain per experiment, so a count is a

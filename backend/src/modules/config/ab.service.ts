@@ -5,13 +5,18 @@ import { RemoteConfigService } from './config.service';
 import { abFreezeIssue } from './ab-governance';
 import {
   AB_BUCKETS,
+  AB_DAILY_SHAPE_EXP,
+  AB_DEFAULTS,
   AB_ELIM_POSITION_MULT_PARAM,
+  AB_FALCON_PRICE_EXP,
+  AB_HOOK_PARAMS,
   AB_LAYER_SALT,
   AB_LIVE_STATES,
   type AbConfig,
   type AbExperiment,
   type AbVariant,
 } from './keys/ab.schema';
+import { liveRcShape, variantFalconProduct, variantRcShape } from './ab-hooks';
 
 /**
  * Global long-term holdout (Layers sheet GH): 5 % of all users, sticky
@@ -58,6 +63,12 @@ export function pickVariant(variants: AbVariant[], pick: number): AbVariant {
 export interface AbUnitContext {
   /** SOFT_LAUNCH=true: Elimination multiplier params may be served (EL-R15). */
   softLaunch: boolean;
+  /**
+   * The Captain's country (ISO alpha-2) when the hook knows it (BF16 EX-013).
+   * A geo-fenced test assigns only units whose country is in its fence; with
+   * no country, never.
+   */
+  country?: string | null;
 }
 
 export interface AbAssignment {
@@ -75,6 +86,9 @@ export function assignUnit(
   ctx: AbUnitContext,
 ): AbAssignment | null {
   if (!AB_LIVE_STATES.has(exp.state)) return null;
+  if (exp.geos && !(ctx.country && exp.geos.includes(ctx.country))) {
+    return null;
+  }
   const [inTest, pick] = abBuckets(
     `${unitId}${AB_LAYER_SALT[exp.layer]}${exp.exp_id}`,
   );
@@ -157,6 +171,49 @@ export class AbService implements OnModuleInit {
         });
       }
     });
+    // BF16: a hooked test runs only with variant values its hook can apply
+    // to the live config (else every Captain would silently get control).
+    this.config.registerGuard('ab', async (next) => {
+      const issue = await this.hookValueIssue(next);
+      if (issue) {
+        throw new BadRequestException({
+          message: issue,
+          code: 'AB_HOOK_VALUE',
+        });
+      }
+    });
+  }
+
+  /** Why a live BF16 test's variant cannot be applied to the live config, or null. */
+  async hookValueIssue(next: AbConfig): Promise<string | null> {
+    const live = (id: string) =>
+      next.experiments.find(
+        (e) => e.exp_id === id && AB_LIVE_STATES.has(e.state),
+      );
+    const values = (e: AbExperiment) =>
+      e.variants
+        .filter((v) => !v.control)
+        .map((v) => v.params[AB_HOOK_PARAMS[e.exp_id]]);
+
+    const shapeExp = live(AB_DAILY_SHAPE_EXP);
+    if (shapeExp) {
+      const daily = liveRcShape(await this.config.get('daily_reward'));
+      if (!daily) {
+        return `${AB_DAILY_SHAPE_EXP}: Day 1 and Day 4 must both be RC days in daily_reward`;
+      }
+      if (values(shapeExp).some((v) => !variantRcShape(v, daily))) {
+        return `${AB_DAILY_SHAPE_EXP}: each shape keeps the weekly ${daily.day1 + daily.day4} RC on Day 1 + Day 4 (faucet fixed)`;
+      }
+    }
+    const priceExp = live(AB_FALCON_PRICE_EXP);
+    if (priceExp) {
+      const subs = await this.config.get('subscriptions');
+      const bad = values(priceExp).find((v) => !variantFalconProduct(v, subs));
+      if (bad !== undefined) {
+        return `${AB_FALCON_PRICE_EXP}: ${String(bad)} is not an enabled Falcon product in subscriptions (add it to alt_products once it exists in Play Console)`;
+      }
+    }
+    return null;
   }
 
   softLaunch(): boolean {
@@ -228,6 +285,75 @@ export class AbService implements OnModuleInit {
     } catch {
       return false;
     }
+  }
+
+  /**
+   * BF16: this user's unpaused arm of a user-unit test under the registry
+   * that was active at `at` (the start of the term the arm decides: the
+   * Daily Reward week, the mission day). A test started, ramped, paused or
+   * stopped mid-term changes nothing until the next term ("never mid-term
+   * changes", Maulik §70 item 4). `at` at or after `now` = the live registry.
+   * Null = control: not in the test, global holdout, paused or unknown.
+   */
+  async assignmentAt(
+    userId: string,
+    expId: string,
+    at: Date,
+    now: Date,
+    ctx: { country?: string | null } = {},
+  ): Promise<AbAssignment | null> {
+    if (inGlobalHoldout(userId)) return null;
+    let ab: AbConfig;
+    try {
+      ab = await this.registryAt(at, now);
+    } catch {
+      return null;
+    }
+    const exp = ab.experiments.find((e) => e.exp_id === expId);
+    if (!exp || exp.unit !== 'user') return null;
+    const a = assignUnit(exp, userId, {
+      softLaunch: this.softLaunch(),
+      country: ctx.country ?? null,
+    });
+    return a && !a.paused ? a : null;
+  }
+
+  private readonly registryCache = new Map<number, AbConfig>();
+
+  /**
+   * The `ab` registry that was active at `at`, from the key's version
+   * history (activated at or before `at`, not retired by then). No version
+   * found (before the first one, or an interval a rollback overwrote) = no
+   * tests. Past answers are cached: later activations cannot change them.
+   */
+  async registryAt(at: Date, now: Date): Promise<AbConfig> {
+    const t = at.getTime();
+    if (t >= now.getTime()) return (await this.config.getActive('ab')).payload;
+    const cached = this.registryCache.get(t);
+    if (cached) return cached;
+    let found: AbConfig | null = null;
+    for (let skip = 0; !found;) {
+      const { rows, total } = await this.config.history('ab', {
+        limit: 50,
+        skip,
+      });
+      for (const r of rows) {
+        const on = r.activatedAt ? new Date(r.activatedAt).getTime() : NaN;
+        const off = r.retiredAt ? new Date(r.retiredAt).getTime() : Infinity;
+        if (on <= t && off > t) {
+          found = (await this.config.getVersion('ab', r.version)).payload;
+          break;
+        }
+      }
+      skip += rows.length;
+      if (rows.length === 0 || skip >= total) break;
+    }
+    const registry = found ?? AB_DEFAULTS;
+    if (this.registryCache.size >= 64) {
+      this.registryCache.delete(this.registryCache.keys().next().value!);
+    }
+    this.registryCache.set(t, registry);
+    return registry;
   }
 
   /** Variant of a room-unit experiment (e.g. Car Grab cadence, A/B R14). */

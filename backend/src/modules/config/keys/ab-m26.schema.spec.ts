@@ -25,11 +25,13 @@ const issues = (e: AbExperiment) => {
 };
 
 describe('ab schema · M26 M5', () => {
-  it.each(['EX-006', 'EX-007', 'EX-010', 'EX-013'])(
-    '%s is listed only until BF16: drafted, never running',
+  // BF16: EX-006 and EX-013 left the list once their hooks applied the
+  // arm (ab-bf16.schema.spec.ts); EX-007 waits for mission RC from the table.
+  it.each(['EX-007', 'EX-010'])(
+    '%s is listed only until its hook pays: drafted, never running',
     (id) => {
-      const geos = id === 'EX-013' ? ['EG', 'MA'] : null;
-      const layer = id === 'EX-006' || id === 'EX-007' ? 'LY-02' : 'LY-03';
+      const geos = null;
+      const layer = id === 'EX-007' ? 'LY-02' : 'LY-03';
       expect(issues(exp({ exp_id: id, layer, geos }))).toBe('');
       expect(
         issues(exp({ exp_id: id, layer, geos, state: 'running' })),
@@ -65,8 +67,24 @@ describe('ab schema · M26 M5', () => {
   });
 
   it('EX-013 is fenced to EG + MA, never GCC, and needs the fence before review', () => {
+    const variants = [
+      { id: 'A', control: true, weight_bp: 5_000, params: {} },
+      {
+        id: 'B',
+        control: false,
+        weight_bp: 5_000,
+        params: { 'subscriptions.falcon_product': 'falcon_vault_399' },
+      },
+    ];
     expect(
-      issues(exp({ exp_id: 'EX-013', geos: ['EG', 'MA'], state: 'review' })),
+      issues(
+        exp({
+          exp_id: 'EX-013',
+          geos: ['EG', 'MA'],
+          state: 'review',
+          variants,
+        }),
+      ),
     ).toBe('');
     expect(issues(exp({ exp_id: 'EX-013', state: 'review' }))).toMatch(
       /needs its geo fence/,

@@ -76,6 +76,22 @@ const productSchema = z.strictObject({
   enabled: z.boolean(),
 });
 
+/**
+ * BF16 EX-013: a second Play product for a vault (A/B Compliance "real store
+ * SKU pairs"; Falcon $3.99 vs $4.99). It is the same vault: kind, name,
+ * period, RG and claims come from the main product of its kind; only the
+ * Play id and the USD list price differ. Never remove one that Captains may
+ * hold (their renewals still verify against it): set `enabled` false to stop
+ * offering it.
+ */
+const altProductSchema = z.strictObject({
+  kind: z.enum(['falcon']),
+  product_id: z.string().regex(IAP_PRODUCT_ID),
+  usd: z.number().positive().max(1000),
+  /** Offered to the test arm that names it; a disabled one still verifies. */
+  enabled: z.boolean(),
+});
+
 /** One season's member rewards (Subscriptions #7; Content Plan › Reward Plan · VIP). */
 const memberRewardSchema = z.strictObject({
   /** Season number on `season_calendar` (1 = soft launch, Jan 2027; 2 = Ramadan season). */
@@ -108,6 +124,11 @@ const ACCESSORY_TYPES = new Set<AssetType>([
 export const subscriptionsSchema = z
   .strictObject({
     products: z.array(productSchema).min(1).max(6),
+    /**
+     * BF16: extra Play products mapped to a vault (EX-013 Falcon price test).
+     * Optional on write so stored versions and older editors still save.
+     */
+    alt_products: z.array(altProductSchema).max(4).default([]),
     /** LOB-06 lobby card (Subscriptions #11; Onboarding #5). */
     offer_card: z.strictObject({
       /** From Match N (completed matches). */
@@ -151,6 +172,23 @@ export const subscriptionsSchema = z
           code: 'custom',
           path: ['products', i, 'claims'],
           message: 'a vault needs daily claims and daily RG',
+        });
+      }
+    });
+    cfg.alt_products.forEach((a, i) => {
+      if (products.has(a.product_id)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['alt_products', i, 'product_id'],
+          message: `duplicate product id ${a.product_id}`,
+        });
+      }
+      products.add(a.product_id);
+      if (!kinds.has(a.kind)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['alt_products', i, 'kind'],
+          message: `no ${a.kind} product to map ${a.product_id} to`,
         });
       }
     });
@@ -232,6 +270,9 @@ export const SUBSCRIPTIONS_DEFAULTS: SubscriptionsConfig = {
       enabled: true,
     },
   ],
+  // BF16 EX-013: the $3.99 Falcon product is added here once Bilkesh has
+  // created it in Play Console (its id is config, never code).
+  alt_products: [],
   offer_card: { min_matches: 20, every_days: 7, dismiss_days: 14 },
   // Subscriptions #7 (GDD 2026-11-26; BF15b): a one-month season (the
   // soft-launch Season 1) gives the member car only (placeholder CAR-M01,
@@ -251,7 +292,27 @@ export function subscriptionsPriceChange(
   next: SubscriptionsConfig,
   current: SubscriptionsConfig,
 ): string | null {
-  return JSON.stringify(next.products) === JSON.stringify(current.products)
+  return JSON.stringify(next.products) === JSON.stringify(current.products) &&
+    JSON.stringify(next.alt_products ?? []) ===
+      JSON.stringify(current.alt_products ?? [])
     ? null
     : 'Subscriptions (prices / product ids / vault RG)';
+}
+
+/**
+ * The vault a Play product id buys: a main product, or (BF16 EX-013) an
+ * alternate product read as its kind's main product with its own id and USD
+ * price. Null when the id is unknown.
+ */
+export function subscriptionProductById(
+  cfg: SubscriptionsConfig,
+  productId: string,
+): SubscriptionProductConfig | null {
+  const main = cfg.products.find((p) => p.product_id === productId);
+  if (main) return main;
+  const alt = (cfg.alt_products ?? []).find((a) => a.product_id === productId);
+  const base = alt && cfg.products.find((p) => p.kind === alt.kind);
+  return alt && base
+    ? { ...base, product_id: alt.product_id, usd: alt.usd }
+    : null;
 }

@@ -2,7 +2,10 @@ import { Types } from 'mongoose';
 import { IAP_DEFAULTS } from '../config/keys/iap.schema';
 import { PLATES_DEFAULTS } from '../config/keys/plates.schema';
 import { SEASON_CALENDAR_DEFAULTS } from '../config/keys/season-calendar.schema';
-import { SUBSCRIPTIONS_DEFAULTS } from '../config/keys/subscriptions.schema';
+import {
+  SUBSCRIPTIONS_DEFAULTS,
+  subscriptionsSchema,
+} from '../config/keys/subscriptions.schema';
 import { InboxMessageType } from '../inbox/types/inbox.types';
 import { AuthType } from '../user-auth-provider/schemas/user-auth-provider.schema';
 import {
@@ -271,6 +274,7 @@ function setup() {
     scheduler as never,
   );
   return {
+    config,
     scheduler,
     svc,
     repo,
@@ -920,5 +924,80 @@ describe('BF15 · NT-004 / NT-020 audiences', () => {
       'abc',
       500,
     );
+  });
+});
+
+describe('BF16 · EX-013 Falcon Vault price (second Play product)', () => {
+  const ALT = 'falcon_vault_399';
+  const SUBS = subscriptionsSchema.parse({
+    ...SUBSCRIPTIONS_DEFAULTS,
+    alt_products: [
+      { kind: 'falcon', product_id: ALT, usd: 3.99, enabled: true },
+    ],
+  });
+
+  function withHooks(arm: { variant: string; value: string } | null) {
+    const t = setup();
+    const base = t.config.get.getMockImplementation()!;
+    t.config.get.mockImplementation((k: string) =>
+      k === 'subscriptions' ? Promise.resolve(SUBS) : base(k),
+    );
+    const hooks = {
+      falconProduct: jest.fn(async () => arm),
+      exposeFalconPrice: jest.fn(async () => true),
+    };
+    Object.assign(t.svc, { abHooks: hooks });
+    return { ...t, hooks };
+  }
+
+  it('B: the Vaults page offers the Falcon Vault as the second product, same RG; exposure on the page only', async () => {
+    const { svc, hooks } = withHooks({ variant: 'B', value: ALT });
+    const { data } = await svc.view(USER, { country: 'EG', expose: true });
+    const falcon = data.products.find((p) => p.kind === 'falcon')!;
+    const main = SUBS.products.find((p) => p.kind === 'falcon')!;
+    expect(falcon.productId).toBe(ALT);
+    expect(falcon.totalRg).toBe(main.instant_rg + main.daily_rg * main.claims);
+    expect(data.products.map((p) => p.productId)).toEqual(
+      expect.arrayContaining(['royal_vault', 'vip']),
+    );
+    expect(hooks.falconProduct).toHaveBeenCalledWith(
+      USER,
+      expect.objectContaining({ country: 'EG', subscriber: false }),
+    );
+    expect(hooks.exposeFalconPrice).toHaveBeenCalledWith(USER, 'B');
+    // The verify reply re-reads the page without logging an exposure.
+    hooks.exposeFalconPrice.mockClear();
+    await svc.view(USER);
+    expect(hooks.exposeFalconPrice).not.toHaveBeenCalled();
+  });
+
+  it('the second product records as the Falcon Vault (kind, 30 claims, RG only)', async () => {
+    const { svc, repo, wallet } = withHooks(null);
+    const { data } = await verify(svc, ALT, `fake.${ALT}.b1aaaa`);
+    expect(repo.rows[0]).toMatchObject({ kind: 'falcon', productId: ALT });
+    expect(data.holdings.falcon).toMatchObject({ active: true });
+    for (const c of wallet.grant.mock.calls)
+      expect(c[0].asset).toBe(LedgerAsset.RG);
+  });
+
+  it('without alt_products the second product is unknown', async () => {
+    const { svc } = setup();
+    await expect(verify(svc, ALT, `fake.${ALT}.c1aaaa`)).rejects.toThrow();
+  });
+
+  it('control / outside the test: the live Falcon product; LOB-06 card follows the arm without exposure', async () => {
+    let t = withHooks(null);
+    expect(
+      (
+        await t.svc.view(USER, { country: 'EG', expose: true })
+      ).data.products.find((p) => p.kind === 'falcon')!.productId,
+    ).toBe('falcon_vault');
+    expect(t.hooks.exposeFalconPrice).not.toHaveBeenCalled();
+
+    t = withHooks({ variant: 'B', value: ALT });
+    const card = (await t.svc.offerCard(USER, { country: 'MA' })).data;
+    expect(card).toMatchObject({ show: true, kind: 'vaults' });
+    expect(card.products.find((p) => p.kind === 'falcon')!.productId).toBe(ALT);
+    expect(t.hooks.exposeFalconPrice).not.toHaveBeenCalled();
   });
 });

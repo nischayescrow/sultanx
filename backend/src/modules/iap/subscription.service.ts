@@ -21,11 +21,13 @@ import { riyadhDayKey } from '../clock/clock.util';
 import { RemoteConfigService } from '../config/config.service';
 import { pickText } from '../config/keys/localized-text';
 import {
+  subscriptionProductById,
   VAULT_KINDS,
   type SubscriptionKind,
   type SubscriptionProductConfig,
   type SubscriptionsConfig,
 } from '../config/keys/subscriptions.schema';
+import { AbHooksService, type AbArm } from '../ab-hooks/ab-hooks.service';
 import { Language } from '../game-setting/schemas/game-setting.schema';
 import { InboxService } from '../inbox/inbox.service';
 import { InboxMessageType } from '../inbox/types/inbox.types';
@@ -235,6 +237,8 @@ export class SubscriptionService implements OnModuleInit, SubscriptionAudience {
     @Optional()
     @Inject(forwardRef(() => NotifSchedulerService))
     private readonly scheduler?: NotifSchedulerService,
+    // BF16 (PC-2): EX-013 Falcon Vault price arm (which Play product is offered).
+    @Optional() private readonly abHooks?: AbHooksService,
   ) {}
 
   /** BF15: NT-004 / NT-020 audiences for the notification scheduler. */
@@ -354,8 +358,16 @@ export class SubscriptionService implements OnModuleInit, SubscriptionAudience {
 
   // ----------------------------------------------------- STO-21 / STO-22
 
-  /** GET /iap/subscriptions: products, what the Captain holds, VIP's season rewards. */
-  async view(userId: string): Promise<{ data: SubscriptionsView }> {
+  /**
+   * GET /iap/subscriptions: products, what the Captain holds, VIP's season
+   * rewards. BF16 EX-013: `country` is the client's store country (the
+   * Falcon Vault price test runs in EG + MA only); `expose` logs the
+   * exposure (the Vaults page GET only, not the verify reply).
+   */
+  async view(
+    userId: string,
+    opts: { country?: unknown; expose?: boolean } = {},
+  ): Promise<{ data: SubscriptionsView }> {
     const now = this.clock.now();
     const [cfg, linked, rows, iapCfg, platesCfg, calendar] = await Promise.all([
       this.config.get('subscriptions'),
@@ -366,6 +378,13 @@ export class SubscriptionService implements OnModuleInit, SubscriptionAudience {
       this.config.get('season_calendar'),
     ]);
     const lang = getContextLang(userId) ?? Language.ENGLISH;
+    const falcon = await this.falconArm(userId, cfg, {
+      country: opts.country,
+      subscriber: rows.some((r) => isEntitled(r, now)),
+    });
+    if (falcon && opts.expose) {
+      await this.abHooks!.exposeFalconPrice(userId, falcon.variant);
+    }
     const holdings = {} as SubscriptionsView['holdings'];
     for (const p of cfg.products) {
       holdings[p.kind] = this.holding(p.kind, rows, now);
@@ -386,7 +405,7 @@ export class SubscriptionService implements OnModuleInit, SubscriptionAudience {
               (await this.users.getPlayerIdByUserId(userId)) ?? '',
             )
           : null,
-        products: cfg.products
+        products: this.offered(cfg, falcon)
           .filter((p) => p.enabled)
           .map((p) => this.productView(p, lang)),
         holdings,
@@ -442,7 +461,8 @@ export class SubscriptionService implements OnModuleInit, SubscriptionAudience {
     }
     const cfg = await this.config.get('subscriptions');
     // A product live ops has just hidden still records: the Captain paid.
-    const product = cfg.products.find((p) => p.product_id === dto.productId);
+    // BF16: an `alt_products` id (EX-013 B price) is that kind's product.
+    const product = subscriptionProductById(cfg, dto.productId);
     if (!product) throw iapError(IapErrorCode.UNKNOWN_PRODUCT);
 
     const v = await this.validate(dto.purchaseToken);
@@ -966,7 +986,7 @@ export class SubscriptionService implements OnModuleInit, SubscriptionAudience {
   private async refresh(row: SubscriptionRow): Promise<void> {
     const cfg = await this.config.get('subscriptions');
     const product =
-      cfg.products.find((p) => p.product_id === row.productId) ??
+      subscriptionProductById(cfg, row.productId) ??
       cfg.products.find((p) => p.kind === row.kind);
     if (!product) {
       this.logger.error(`subscription product missing sub=${String(row._id)}`);
@@ -1283,8 +1303,15 @@ export class SubscriptionService implements OnModuleInit, SubscriptionAudience {
 
   // ------------------------------------------------------------ LOB-06
 
-  /** GET /iap/subscription-card: the lobby offer card after a win (or none). */
-  async offerCard(userId: string): Promise<{ data: SubscriptionCardView }> {
+  /**
+   * GET /iap/subscription-card: the lobby offer card after a win (or none).
+   * BF16 EX-013: the Falcon Vault is offered at the Captain's arm (no
+   * exposure here: the Specs exposure point is the Vaults page).
+   */
+  async offerCard(
+    userId: string,
+    opts: { country?: unknown } = {},
+  ): Promise<{ data: SubscriptionCardView }> {
     const now = this.clock.now();
     const [cfg, held, card, user] = await Promise.all([
       this.config.get('subscriptions'),
@@ -1326,11 +1353,18 @@ export class SubscriptionService implements OnModuleInit, SubscriptionAudience {
       });
     }
     const lang = getContextLang(userId) ?? Language.ENGLISH;
+    const falcon =
+      d.kind === 'vip'
+        ? null
+        : await this.falconArm(userId, cfg, {
+            country: opts.country,
+            subscriber: held.size > 0,
+          });
     return {
       data: {
         show: true,
         kind: d.kind,
-        products: cfg.products
+        products: this.offered(cfg, falcon)
           .filter(
             (p) =>
               p.enabled &&
@@ -1355,6 +1389,28 @@ export class SubscriptionService implements OnModuleInit, SubscriptionAudience {
   }
 
   // ------------------------------------------------------------- helpers
+
+  /** BF16 EX-013: the Captain's Falcon Vault product arm (null = live product). */
+  private async falconArm(
+    userId: string,
+    cfg: SubscriptionsConfig,
+    input: { country: unknown; subscriber: boolean },
+  ): Promise<AbArm<string> | null> {
+    if (!this.abHooks) return null;
+    return this.abHooks.falconProduct(userId, { ...input, cfg });
+  }
+
+  /** The products offered: the Falcon Vault as the Captain's EX-013 product. */
+  private offered(
+    cfg: SubscriptionsConfig,
+    falcon: AbArm<string> | null,
+  ): SubscriptionProductConfig[] {
+    const alt = falcon && subscriptionProductById(cfg, falcon.value);
+    if (!alt || alt.kind !== 'falcon') return cfg.products;
+    return cfg.products.map((p) =>
+      p.kind === 'falcon' ? { ...alt, enabled: p.enabled } : p,
+    );
+  }
 
   private productView(
     p: SubscriptionProductConfig,

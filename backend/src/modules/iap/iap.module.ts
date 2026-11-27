@@ -45,6 +45,7 @@ import { IapRtdnEventRepository } from './repositories/iap-rtdn-event.repository
 import { IapReviewFlagRepository } from './repositories/iap-review-flag.repository';
 import { RECEIPT_VALIDATOR } from './validators/receipt-validator';
 import { createReceiptValidator } from './validators/validator.factory';
+import { AbHooksModule } from '../ab-hooks/ab-hooks.module';
 
 /**
  * M18 · Payments: IAP, RG packs (P6.16–P6.17). Bundles and the Starter Pack
@@ -73,6 +74,8 @@ import { createReceiptValidator } from './validators/validator.factory';
     forwardRef(() => PlayerInventoryModule),
     forwardRef(() => CarConfigModule),
     forwardRef(() => StoreModule),
+    // BF16: EX-013 Falcon Vault price arm.
+    AbHooksModule,
   ],
   controllers: [IapController, SubscriptionController],
   providers: [

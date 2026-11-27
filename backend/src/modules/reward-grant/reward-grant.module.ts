@@ -25,6 +25,7 @@ import { RewardGrantController } from './reward-grant.controller';
 import { UserModule } from '../user/user.module';
 import { AccountPurgeModule } from '../account-purge/account-purge.module';
 import { RenameCardCreditsModule } from '../rename-card/rename-card-credits.module';
+import { AbHooksModule } from '../ab-hooks/ab-hooks.module';
 import { AccountPurgeRegistry } from '../account-purge/account-purge.registry';
 
 /**
@@ -51,6 +52,8 @@ import { AccountPurgeRegistry } from '../account-purge/account-purge.registry';
     forwardRef(() => UserModule),
     AccountPurgeModule,
     RenameCardCreditsModule,
+    // BF16: EX-007 daily mission RC arm.
+    AbHooksModule,
   ],
   controllers: [RewardGrantController],
   providers: [
