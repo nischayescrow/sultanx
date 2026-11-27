@@ -125,14 +125,21 @@ export interface ClubActivityEvent {
 
 /**
  * EV-009 `bp_event` (M23): tier up, Premium unlock, catch-up buy, grace-week
- * buy, pass complete. `pack` names the catch-up pack (`pack5_275`).
+ * buy, pass complete, and (BF29) `auto_claim` when the grace week's end
+ * grants a Captain's unclaimed rewards. `pack` names the catch-up pack
+ * (`pack5_275`).
  */
 export interface BpEvent {
   name: 'bp_event';
   userId: string;
   params: {
     action:
-      'tier_up' | 'premium_buy' | 'catchup_buy' | 'grace_buy' | 'complete';
+      | 'tier_up'
+      | 'premium_buy'
+      | 'catchup_buy'
+      | 'grace_buy'
+      | 'complete'
+      | 'auto_claim';
     pass_id: string;
     tier: number;
     rg_spent: number;

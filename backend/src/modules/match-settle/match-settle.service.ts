@@ -1420,6 +1420,8 @@ export class MatchSettleService implements OnModuleInit, OnModuleDestroy {
         match.mode === GameModeCode.ELIMINATION &&
         plan.rewardExit === 'completed' &&
         (plan.position ?? 5) <= 3,
+      // BF29: a draw keeps the win streak (leaderboard Longest Win Streak).
+      isDraw: plan.draw,
       settledAt: this.clock.now(),
     });
   }

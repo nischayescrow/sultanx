@@ -120,6 +120,31 @@ describe('battle_passes seed (Battle Pass S1)', () => {
     expect(battlePassesSchema.safeParse(order).success).toBe(false);
   });
 
+  it('BF29 · BP Rule 2: the S1 test pass is sold like any pass; a pass that grants items has its own items', () => {
+    // Sold like any pass: Premium, Premium Plus and catch-up at BP1's prices.
+    expect(pass('S1').prices).toEqual(pass('BP1').prices);
+    // Placeholder until Ashish's S1 content (Maulik §25): BP1 layout, grants nothing.
+    expect(pass('S1').test_rewards).toBe(true);
+    expect(battlePassesSchema.safeParse(cfg).success).toBe(true);
+
+    // S1 turned into a real pass while it still holds BP1's items: refused.
+    const real = structuredClone(cfg);
+    real.passes.find((p) => p.id === 'S1')!.test_rewards = false;
+    const r = battlePassesSchema.safeParse(real);
+    expect(r.success).toBe(false);
+    expect(r.error?.issues[0].message).toMatch(
+      /already a reward of (S1|BP1); every pass has its own items/,
+    );
+
+    // BP2 reusing a BP1 item: refused; the Rename Card (free T26) is exempt.
+    const reuse = structuredClone(cfg);
+    const bp2 = reuse.passes.find((p) => p.id === 'BP2')!;
+    bp2.tiers[1].premium = pass('BP1').tiers[1].premium;
+    expect(battlePassesSchema.safeParse(reuse).success).toBe(false);
+    expect(pass('BP1').tiers[25].free).toBe('RNC-001');
+    expect(pass('BP2').tiers[25].free).toBe('RNC-001');
+  });
+
   it('LEAD approval for a live pass change, a price change and the rules (Rules #24)', () => {
     const at = new Date('2027-02-10T12:00:00Z');
     expect(liveBattlePassChange(cfg, cfg, at)).toBeNull();

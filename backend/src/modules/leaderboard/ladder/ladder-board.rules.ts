@@ -95,6 +95,8 @@ export type StatRow = {
   driftScore: number;
   longestDriftTime: number;
   win: boolean;
+  /** BF29: a finished draw keeps the run (neither adds nor resets). */
+  draw?: boolean;
 };
 
 export type StatValues = {
@@ -109,7 +111,9 @@ export type StatValues = {
 /**
  * R15 values from one Captain's ranked rows of a mode, oldest first: best
  * match drift points, longest drift (s, 1 decimal) and longest win run, each
- * with the time it was first reached.
+ * with the time it was first reached. Win run (BF29, Achievements R7 and
+ * Player Statistics): a win adds 1, a draw keeps the run, a loss or a quit
+ * resets it.
  */
 export function statValues(oldestFirst: readonly StatRow[]): StatValues {
   const out: StatValues = {
@@ -131,6 +135,7 @@ export function statValues(oldestFirst: readonly StatRow[]): StatValues {
       out.longest_drift = drift;
       out.longest_drift_at = row.createdAt;
     }
+    if (row.draw) continue;
     run = row.win ? run + 1 : 0;
     if (run > out.win_streak) {
       out.win_streak = run;

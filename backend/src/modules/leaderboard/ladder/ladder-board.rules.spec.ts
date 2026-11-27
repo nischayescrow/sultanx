@@ -82,6 +82,33 @@ describe('M14 ladder board rules (GDD Leaderboards)', () => {
     expect(sorted.map((s) => s.userId)).toEqual(['z', 'y', 'x']);
   });
 
+  it('BF29 win streak: a draw keeps the run, a loss or a quit resets it (Achievements R7, Statistics)', () => {
+    const row = (createdAt: number, win: boolean, draw = false) => ({
+      createdAt,
+      driftScore: 0,
+      longestDriftTime: 0,
+      win,
+      draw,
+    });
+    // W W D W → 3 (the draw neither adds nor resets)
+    expect(
+      statValues([row(1, true), row(2, true), row(3, false, true), row(4, true)])
+        .win_streak,
+    ).toBe(3);
+    // W W L W → 2 (a loss resets; a quit reaches here as a non-win row)
+    const v = statValues([
+      row(1, true),
+      row(2, true),
+      row(3, false),
+      row(4, true),
+    ]);
+    expect([v.win_streak, v.win_streak_at]).toEqual([2, 2]);
+    // D D → 0 (draws alone never start a run)
+    expect(
+      statValues([row(1, false, true), row(2, false, true)]).win_streak,
+    ).toBe(0);
+  });
+
   it('R8: search by name (any case) or exact Player ID', () => {
     expect(matchesSearch('layla', 'Layla Nasser', '1234567890')).toBe(true);
     expect(matchesSearch('1234567890', 'Layla Nasser', '1234567890')).toBe(
