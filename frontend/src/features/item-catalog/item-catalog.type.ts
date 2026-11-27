@@ -189,6 +189,32 @@ export const fmtPrice = (p: { priceRc: number | null; priceRg: number | null }) 
     .filter(Boolean)
     .join(" · ") || "—";
 
+/**
+ * Lifecycle moves DriftGame allows (`catalog-admin.rules.ts` MOVES): once Live an
+ * item never goes back to Draft / Scheduled (Captains may own it); Archived can be re-listed.
+ */
+export const LIFECYCLE_MOVES: Record<Lifecycle, Lifecycle[]> = {
+  draft: ["draft", "scheduled", "live", "archived"],
+  scheduled: ["draft", "scheduled", "live", "archived"],
+  live: ["live", "archived"],
+  archived: ["archived", "live"],
+};
+
+/** Longest reason / note DriftGame's catalog API keeps (zod `max(500)`). */
+export const CATALOG_REASON_MAX = 500;
+/** Longest search text DriftGame's catalog list takes (`q` max 80). */
+export const CATALOG_SEARCH_MAX = 80;
+
+/** DriftGame's error code (`CATALOG_STALE`, `CATALOG_ID_TAKEN`, …) passed through by the admin API. */
+export const apiCode = (error: unknown): string | undefined =>
+  (error as { response?: { data?: { code?: unknown } } } | null)?.response?.data?.code as string | undefined;
+
+/** An ISO instant cut to the minute (the editor's release input has no seconds). */
+export const toMinute = (iso: string) => {
+  const t = Date.parse(iso);
+  return Number.isNaN(t) ? iso : new Date(Math.floor(t / 60_000) * 60_000).toISOString();
+};
+
 export const lifecycleLabel = (l: Lifecycle) =>
   l === "draft" ? "Draft" : l === "scheduled" ? "Scheduled" : l === "live" ? "Live" : "Archived";
 

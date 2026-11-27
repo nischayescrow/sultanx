@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, type MouseEvent, type ReactNode } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useSelector } from "react-redux";
 import toast from "react-hot-toast";
@@ -23,12 +23,16 @@ import {
   fetchNextId,
 } from "../features/item-catalog/services/item-catalog.service";
 import {
+  CATALOG_REASON_MAX,
+  LIFECYCLE_MOVES,
   NEW_ITEM_PREFIXES,
   RARITIES,
   RARITY_COLOR,
+  apiCode,
   cap,
   fmtPrice,
   lifecycleLabel,
+  toMinute,
   type Band,
   type EditItemBody,
   type ItemCheck,
@@ -100,10 +104,15 @@ const ItemEdit = () => {
   const [detail, setDetail] = useState<ItemDetail | null>(null);
   const [form, setForm] = useState<Form>(EMPTY);
   const [nextId, setNextId] = useState<{ code: string; assetId: number } | null>(null);
+  /** Bumped to fetch the next free ID again (someone else took it). */
+  const [idRound, setIdRound] = useState(0);
   const [models, setModels] = useState<{ code: string; name: string }[]>([]);
-  const [check, setCheck] = useState<ItemCheck | null>(null);
+  /** The last check and the exact body it was run for: a check of an older body is not shown. */
+  const [checked, setChecked] = useState<{ key: string; result: ItemCheck } | null>(null);
   const [askReason, setAskReason] = useState(false);
   const [busy, setBusy] = useState(false);
+  /** Someone else saved this item first (409 CATALOG_STALE). */
+  const [stale, setStale] = useState(false);
 
   const scope = isNew ? "all" : (detail?.scope ?? "none");
   const textOk = canWrite && scope !== "none";
@@ -114,6 +123,7 @@ const ItemEdit = () => {
     try {
       const d = (await fetchCatalogItem(code)).data.data;
       setDetail(d);
+      setStale(false);
       setForm({
         prefix: d.code.slice(0, 3),
         name: d.name,
@@ -143,11 +153,12 @@ const ItemEdit = () => {
     return () => {
       live = false;
     };
-  }, [isNew, form.prefix]);
+  }, [isNew, form.prefix, idRound]);
 
   useEffect(() => {
     if (!isNew || form.prefix !== "CAR") return;
-    fetchCatalog({ tab: "Cars" })
+    // Car models are a few rows of the Cars tab: ask for the game's largest page.
+    fetchCatalog({ tab: "Cars", limit: 500 })
       .then((r) =>
         setModels(r.data.data.filter((x) => x.type === "car_model").map((x) => ({ code: x.code, name: x.name }))),
       )
@@ -185,34 +196,54 @@ const ItemEdit = () => {
       if (num(form.priceRc) !== detail.priceRc) b.priceRc = num(form.priceRc);
       if (num(form.priceRg) !== detail.priceRg) b.priceRg = num(form.priceRg);
       if (form.lifecycle !== detail.lifecycle) b.lifecycle = form.lifecycle;
-      const was = detail.release.mode === "date" ? detail.release.at : null;
-      if ((releaseAt ?? null) !== (was ? new Date(was).toISOString() : null)) b.releaseAt = releaseAt;
+      // The game keeps seconds (a Live item is released "now"); the input has minutes only,
+      // so compare by the minute or the form would always look changed.
+      const was = detail.release.mode === "date" && detail.release.at ? toMinute(detail.release.at) : null;
+      if ((releaseAt ?? null) !== was) b.releaseAt = releaseAt;
     }
     return b;
   }, [detail, form, scope, releaseAt]);
   const changed = isNew || (!!editBody && Object.keys(editBody).length > 1);
+  const dirty = isNew ? JSON.stringify(form) !== JSON.stringify(EMPTY) : changed;
+
+  /** What the Checks panel must be run for; a new ID round re-runs it too. */
+  const checkKey = useMemo(
+    () => (!canWrite || (!isNew && (!detail || !changed)) ? null : JSON.stringify([isNew ? newBody : editBody, idRound])),
+    [canWrite, isNew, detail, changed, newBody, editBody, idRound],
+  );
+  const check = checked && checked.key === checkKey ? checked.result : null;
+  /** Inputs changed and the game has not answered for them yet. */
+  const checking = checkKey !== null && !check;
 
   useEffect(() => {
-    if (!canWrite || (!isNew && (!detail || !changed))) {
-      setCheck(null);
-      return;
-    }
+    if (checkKey === null) return;
     let live = true;
     const t = setTimeout(() => {
       const req = isNew ? checkNewItem(newBody) : checkEdit(detail!.code, editBody!);
       req
-        .then((r) => live && setCheck(r.data.data))
-        .catch((e) => live && setCheck({ code: "", assetId: null, idOk: false, issues: [apiError(e)], warnings: [], artAttached: false, signOff: false, band: { kind: "band", rc: null, rg: null }, kit: [] }));
+        .then((r) => live && setChecked({ key: checkKey, result: r.data.data }))
+        .catch(
+          (e) =>
+            live &&
+            setChecked({
+              key: checkKey,
+              result: { code: "", assetId: null, idOk: false, issues: [apiError(e)], warnings: [], artAttached: false, signOff: false, band: { kind: "band", rc: null, rg: null }, kit: [] },
+            }),
+        );
     }, 350);
     return () => {
       live = false;
       clearTimeout(t);
     };
-  }, [canWrite, isNew, detail, changed, newBody, editBody]);
+    // checkKey covers newBody / editBody / detail; the bodies are read for the request only.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [checkKey]);
 
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setForm((f) => ({ ...f, [k]: v }));
   const issues = check?.issues ?? [];
   const signOff = !!check?.signOff;
+  /** The ID the game will give a new item: the fresh check's answer, else the next-id lookup. */
+  const newCode = check?.code || nextId?.code || null;
 
   const save = async (reason: string) => {
     setBusy(true);
@@ -229,6 +260,18 @@ const ItemEdit = () => {
       }
       setAskReason(false);
     } catch (error) {
+      const code = apiCode(error);
+      if (code === "CATALOG_STALE") {
+        // Someone else saved (or Bilkesh applied a price) since this page loaded.
+        setStale(true);
+        setAskReason(false);
+      } else if (code === "CATALOG_ID_TAKEN") {
+        // Another person added the same kind of item first: fetch the next free ID.
+        setIdRound((n) => n + 1);
+        setAskReason(false);
+        toast.error("That ID was just taken by someone else. The next free ID is shown: save again.");
+        return;
+      }
       toast.error(apiError(error));
     } finally {
       setBusy(false);
@@ -236,7 +279,33 @@ const ItemEdit = () => {
   };
 
   const band = check?.band ?? detail?.band;
-  const lifecycles: Lifecycle[] = isNew ? ["draft", "scheduled", "live"] : ["draft", "scheduled", "live", "archived"];
+  /** Moves the game allows from where the item is now. */
+  const lifecycles: Lifecycle[] = useMemo(() => {
+    if (isNew || !detail) return ["draft", "scheduled", "live"];
+    const moves = LIFECYCLE_MOVES[detail.lifecycle] ?? [detail.lifecycle];
+    // A GDD store item waiting for its drop goes Live with that drop; "Live" here would be ignored.
+    if (detail.seed && detail.lifecycle === "scheduled") return moves.filter((l) => l !== "live");
+    return moves;
+  }, [isNew, detail]);
+  /**
+   * A Live item on a release date can't switch to "Via a Drop": with no drop that lists it
+   * (a car added here, say) the game makes it Scheduled and takes it off sale.
+   */
+  const lockDate = !isNew && detail?.lifecycle === "live" && detail.release.mode === "date" && form.lifecycle === "live";
+  /** Local issues the game's check does not raise (shown with its issues, block Save). */
+  const localIssues = [
+    ...(lockDate && form.releaseMode === "drop"
+      ? ["Keep a release date on a Live item: switching it to a drop can take it off sale. Archive it instead."]
+      : []),
+    ...(form.releaseMode === "date" && !form.releaseLocal && (isNew || scope === "all")
+      ? ["Pick the release date and time (Riyadh), or choose Via a Drop."]
+      : []),
+  ];
+  const goBack = (event: MouseEvent) => {
+    if (dirty && !busy && !window.confirm("Leave without saving? Your changes to this item are lost.")) {
+      event.preventDefault();
+    }
+  };
 
   return (
     <div className="flex-1 flex flex-col p-6 gap-4">
@@ -247,9 +316,23 @@ const ItemEdit = () => {
           <p className="text-sm text-slate-600">New item or edit. The ID is set once, from the Categories prefix, and never changes.</p>
         </div>
         <div className="flex gap-2 items-start">
-          <Button component={Link} to="/item-catalog" variant="outlined">Back to catalog</Button>
+          <Button component={Link} to="/item-catalog" variant="outlined" onClick={goBack}>Back to catalog</Button>
         </div>
       </div>
+
+      {stale && (
+        <Alert
+          severity="warning"
+          action={
+            <Button color="inherit" size="small" disabled={busy} onClick={() => void loadDetail()}>
+              Reload item
+            </Button>
+          }
+        >
+          {detail?.code} was changed by someone else (or a signed-off price was applied) after you opened it. Reload
+          to see the latest version, then make your change again.
+        </Alert>
+      )}
 
       {!isNew && detail?.scope === "none" && (
         <Alert severity="info">{detail.code} comes from the GDD and is read-only here ({detail.note ?? "starter"}).</Alert>
@@ -265,7 +348,7 @@ const ItemEdit = () => {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             <TextField
               label="Item ID"
-              value={isNew ? (nextId?.code ?? "…") : (detail?.code ?? "")}
+              value={isNew ? (newCode ?? "…") : (detail?.code ?? "")}
               slotProps={{ input: { readOnly: true } }}
               helperText={isNew ? "Next free ID for the category prefix; locked after save." : `Asset id ${detail?.assetId ?? "—"} · never changes`}
             />
@@ -297,15 +380,32 @@ const ItemEdit = () => {
             <TextField label="Price RC" type="number" value={form.priceRc} disabled={!allOk} onChange={(e) => set("priceRc", e.target.value)} helperText={band ? bandText(band, form.rarity) : " "} />
             <TextField label="Price RG" type="number" value={form.priceRg} disabled={!allOk} onChange={(e) => set("priceRg", e.target.value)} helperText=" " />
             <TextField select label="Release" value={form.releaseMode} disabled={!allOk} onChange={(e) => set("releaseMode", e.target.value as Form["releaseMode"])}
-              helperText={!isNew && detail?.release.releasedAt ? `In the store since ${riyadhLabel(detail.release.releasedAt)} (Riyadh)` : detail?.release.gdd ? `GDD: ${detail.release.gdd}` : " "}>
-              <MenuItem value="drop">Via a Drop (ADM-11)</MenuItem>
+              helperText={
+                lockDate
+                  ? "A Live item keeps a release date: with no drop listing it, it would go off sale."
+                  : !isNew && detail?.release.releasedAt
+                    ? `In the store since ${riyadhLabel(detail.release.releasedAt)} (Riyadh)`
+                    : isNew && form.lifecycle === "live" && form.releaseMode === "drop"
+                      ? "Live with no date = released now."
+                      : detail?.release.gdd
+                        ? `GDD: ${detail.release.gdd}`
+                        : " "
+              }>
+              <MenuItem value="drop" disabled={lockDate}>Via a Drop (ADM-11)</MenuItem>
               <MenuItem value="date">On a date</MenuItem>
             </TextField>
             {form.releaseMode === "date" && (
               <TextField label="Release (Riyadh time)" type="datetime-local" value={form.releaseLocal} disabled={!allOk} onChange={(e) => set("releaseLocal", e.target.value)} slotProps={{ inputLabel: { shrink: true } }} />
             )}
-            <TextField select label="Lifecycle" value={form.lifecycle} disabled={!allOk} onChange={(e) => set("lifecycle", e.target.value as Lifecycle)} helperText="Draft · Scheduled · Live · Archived (never deleted).">
-              {lifecycles.map((l) => (
+            <TextField select label="Lifecycle" value={form.lifecycle} disabled={!allOk} onChange={(e) => set("lifecycle", e.target.value as Lifecycle)}
+              helperText={
+                !isNew && detail?.lifecycle === "live"
+                  ? "Live items can only be archived (Captains may own them)."
+                  : !isNew && detail?.seed && detail.lifecycle === "scheduled"
+                    ? "Goes Live with the drop that lists it."
+                    : "Draft · Scheduled · Live · Archived (never deleted)."
+              }>
+              {(lifecycles.includes(form.lifecycle) ? lifecycles : [form.lifecycle, ...lifecycles]).map((l) => (
                 <MenuItem key={l} value={l}>{lifecycleLabel(l)}</MenuItem>
               ))}
             </TextField>
@@ -322,10 +422,10 @@ const ItemEdit = () => {
         <Paper className="p-4 flex-1 min-w-[300px] flex flex-col gap-2 border-2 border-sky-200">
           <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Checks</p>
           <Kv k="ID unique, prefix valid" v={isNew ? (nextId ? "OK" : "—") : "OK"} tone={isNew && !nextId ? "warn" : "ok"} />
-          <Kv k="Prices inside rarity band" v={!check ? (changed ? "…" : "OK") : issues.length ? "No" : "OK"} tone={issues.length ? "bad" : "ok"} />
+          <Kv k="Prices inside rarity band" v={checking ? "Checking…" : !check ? "OK" : issues.length ? "No" : "OK"} tone={issues.length ? "bad" : checking ? undefined : "ok"} />
           <Kv k="Art attached" v={isNew ? (form.art.trim() ? "OK" : "No art key yet") : "OK"} tone={isNew && !form.art.trim() ? "warn" : "ok"} />
-          <Kv k="Price change on a live item" v={signOff ? "Needs sign-off → ADM-15c" : "No sign-off needed"} tone={signOff ? "warn" : undefined} />
-          {issues.map((m) => (
+          <Kv k="Price change on a live item" v={checking ? "Checking…" : signOff ? "Needs sign-off → ADM-15c" : "No sign-off needed"} tone={signOff ? "warn" : undefined} />
+          {[...localIssues, ...issues].map((m) => (
             <Alert key={m} severity="error" className="text-sm">{m}</Alert>
           ))}
           {(check?.warnings ?? []).map((m) => (
@@ -336,7 +436,11 @@ const ItemEdit = () => {
               {fmtPrice(detail.pending.to)} {detail.pending.status === "waiting" ? "waits for Bilkesh's sign-off" : `signed off; applies after the deal (${detail.pending.effectiveAt ? riyadhLabel(detail.pending.effectiveAt) : ""})`}.
             </Alert>
           )}
-          <Button variant="contained" disabled={!canWrite || busy || !changed || issues.length > 0 || (isNew && !form.name.trim())} onClick={() => setAskReason(true)}>
+          <Button
+            variant="contained"
+            disabled={!canWrite || busy || stale || !changed || checking || issues.length > 0 || localIssues.length > 0 || (isNew && !form.name.trim())}
+            onClick={() => setAskReason(true)}
+          >
             {signOff ? "Save · send price for sign-off" : isNew ? "Add item" : "Save"}
           </Button>
           <p className="text-sm text-slate-500">Name, art and release changes publish at once and are logged. Price changes wait for Bilkesh.</p>
@@ -367,8 +471,9 @@ const ItemEdit = () => {
       <ReasonDialog
         open={askReason}
         busy={busy}
-        title={isNew ? `Add ${nextId?.code ?? "item"}` : signOff ? `Send ${detail?.code} price for sign-off` : `Save ${detail?.code}`}
+        title={isNew ? `Add ${newCode ?? "item"}` : signOff ? `Send ${detail?.code} price for sign-off` : `Save ${detail?.code}`}
         confirmLabel={signOff ? "Send for sign-off" : "Save"}
+        maxReason={CATALOG_REASON_MAX}
         onClose={() => setAskReason(false)}
         onConfirm={(reason) => void save(reason)}
       >

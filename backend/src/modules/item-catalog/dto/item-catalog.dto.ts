@@ -12,8 +12,10 @@ export class PriceChangeApproveDto {
   @MaxLength(128)
   password: string;
 
+  /** DriftGame keeps 3–500 characters (`decideBody`). */
   @IsOptional()
   @IsString()
+  @MinLength(3)
   @MaxLength(500)
   reason?: string;
 }

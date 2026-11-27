@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useSelector } from "react-redux";
 import toast from "react-hot-toast";
@@ -7,6 +7,7 @@ import Autocomplete from "@mui/material/Autocomplete";
 import Button from "@mui/material/Button";
 import Chip from "@mui/material/Chip";
 import MenuItem from "@mui/material/MenuItem";
+import Pagination from "@mui/material/Pagination";
 import Paper from "@mui/material/Paper";
 import TextField from "@mui/material/TextField";
 import { MdInfoOutline } from "react-icons/md";
@@ -16,11 +17,14 @@ import ReasonDialog from "../components/ui/ReasonDialog";
 import { apiError } from "../features/push-notification/push-notification.type";
 import { httpStatus } from "../features/game-config/datetime";
 import {
+  CATALOG_PAGE_SIZE,
   fetchCatalog,
   fetchCatalogDefaults,
   saveCatalogDefaults,
 } from "../features/item-catalog/services/item-catalog.service";
 import {
+  CATALOG_REASON_MAX,
+  CATALOG_SEARCH_MAX,
   CATALOG_TABS,
   DEFAULT_ART_INFO,
   RARITY_COLOR,
@@ -110,7 +114,10 @@ const ItemCatalog = () => {
   const [tab, setTab] = useState<CatalogTab>("All");
   const [q, setQ] = useState("");
   const [lifecycle, setLifecycle] = useState("");
+  const [page, setPage] = useState(1);
   const [list, setList] = useState<CatalogList | null>(null);
+  /** Only the newest request may fill the table (fast tab clicks / typing). */
+  const lastRequest = useRef(0);
   const [failed, setFailed] = useState(false);
   const [defaults, setDefaults] = useState<CatalogDefaults | null>(null);
   const [photo, setPhoto] = useState("");
@@ -119,14 +126,25 @@ const ItemCatalog = () => {
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
+    const id = ++lastRequest.current;
     try {
-      setList((await fetchCatalog({ tab, q, lifecycle: lifecycle || undefined })).data);
+      const res = await fetchCatalog({ tab, q: q.trim(), lifecycle: lifecycle || undefined, page });
+      if (id !== lastRequest.current) return;
+      setList(res.data);
       setFailed(false);
     } catch (error) {
+      if (id !== lastRequest.current) return;
       setFailed(true);
       if (httpStatus(error) !== 401) toast.error(apiError(error));
     }
-  }, [tab, q, lifecycle]);
+  }, [tab, q, lifecycle, page]);
+
+  /** A new filter starts on page 1. */
+  const filterBy = <T,>(setter: (v: T) => void) => (v: T) => {
+    setter(v);
+    setPage(1);
+  };
+  const pages = list ? Math.max(1, Math.ceil(list.total / CATALOG_PAGE_SIZE)) : 1;
 
   const loadDefaults = useCallback(async () => {
     try {
@@ -217,7 +235,7 @@ const ItemCatalog = () => {
             color={t === tab ? "primary" : "default"}
             variant={t === tab ? "filled" : "outlined"}
             aria-pressed={t === tab}
-            onClick={() => setTab(t)}
+            onClick={() => filterBy(setTab)(t)}
           />
         ))}
         <span className="flex-1" />
@@ -225,14 +243,15 @@ const ItemCatalog = () => {
           size="small"
           label="Search id or name"
           value={q}
-          onChange={(e) => setQ(e.target.value)}
+          onChange={(e) => filterBy(setQ)(e.target.value)}
+          slotProps={{ htmlInput: { maxLength: CATALOG_SEARCH_MAX } }}
         />
         <TextField
           size="small"
           select
           label="Lifecycle"
           value={lifecycle}
-          onChange={(e) => setLifecycle(e.target.value)}
+          onChange={(e) => filterBy(setLifecycle)(e.target.value)}
           className="min-w-[150px]"
         >
           <MenuItem value="">Any</MenuItem>
@@ -296,9 +315,16 @@ const ItemCatalog = () => {
           </tbody>
         </table>
         {list && (
-          <p className="p-2 text-xs text-slate-500">
-            {list.total} item{list.total === 1 ? "" : "s"}
-          </p>
+          <div className="p-2 flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs text-slate-500">
+              {list.total === 0
+                ? "0 items"
+                : `${(page - 1) * CATALOG_PAGE_SIZE + 1}–${Math.min(page * CATALOG_PAGE_SIZE, list.total)} of ${list.total} item${list.total === 1 ? "" : "s"}`}
+            </p>
+            {pages > 1 && (
+              <Pagination size="small" count={pages} page={Math.min(page, pages)} onChange={(_, p) => setPage(p)} />
+            )}
+          </div>
         )}
       </Paper>
 
@@ -366,6 +392,7 @@ const ItemCatalog = () => {
         busy={busy}
         title="Save the default photo / frame"
         confirmLabel="Save"
+        maxReason={CATALOG_REASON_MAX}
         onClose={() => setAskReason(false)}
         onConfirm={(reason) => void saveDefaults(reason)}
       >

@@ -13,9 +13,25 @@ import type {
 /** M26c · ADM-15 / 15b / 15c through the admin API (DriftGame `catalog/admin/*`). */
 const BASE = "/admin/item-catalog";
 
-export const fetchCatalog = (query: { tab: CatalogTab; q?: string; lifecycle?: string }) =>
+/** Rows per catalog page (DriftGame allows up to 500; the seed alone is ~480). */
+export const CATALOG_PAGE_SIZE = 100;
+/** Rows per ADM-15c page (DriftGame allows up to 100). */
+export const PRICE_CHANGES_PAGE_SIZE = 50;
+
+export const fetchCatalog = (query: {
+  tab: CatalogTab;
+  q?: string;
+  lifecycle?: string;
+  page?: number;
+  limit?: number;
+}) =>
   api.get<CatalogList>(`${BASE}/items`, {
-    params: { ...query, limit: 500, q: query.q || undefined },
+    params: {
+      ...query,
+      page: query.page ?? 1,
+      limit: query.limit ?? CATALOG_PAGE_SIZE,
+      q: query.q || undefined,
+    },
   });
 
 export const fetchCatalogItem = (code: string) =>
@@ -41,9 +57,9 @@ export const editItem = (code: string, body: EditItemBody) =>
     body,
   );
 
-export const fetchPriceChanges = (status?: string) =>
+export const fetchPriceChanges = (status?: string, page = 1) =>
   api.get<{ data: PriceChange[]; total: number }>(`${BASE}/price-changes`, {
-    params: { status: status || undefined, limit: 100 },
+    params: { status: status || undefined, page, limit: PRICE_CHANGES_PAGE_SIZE },
   });
 
 export const approvePriceChange = (id: string, password: string, reason?: string) =>

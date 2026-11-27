@@ -5,6 +5,7 @@ import toast from "react-hot-toast";
 import Alert from "@mui/material/Alert";
 import Button from "@mui/material/Button";
 import Chip from "@mui/material/Chip";
+import Pagination from "@mui/material/Pagination";
 import Paper from "@mui/material/Paper";
 import type { RootState } from "../store/store";
 import { STAFF_ROLE_KEYS, StaffRole } from "../lib/access/permissions";
@@ -13,11 +14,30 @@ import { apiError } from "../features/push-notification/push-notification.type";
 import { httpStatus } from "../features/game-config/datetime";
 import { riyadhLabel } from "../features/deals/deals.logic";
 import {
+  PRICE_CHANGES_PAGE_SIZE,
   approvePriceChange,
   fetchPriceChanges,
   rejectPriceChange,
 } from "../features/item-catalog/services/item-catalog.service";
-import { cap, fmtPrice, type PriceChange } from "../features/item-catalog/item-catalog.type";
+import { CATALOG_REASON_MAX, cap, fmtPrice, type PriceChange } from "../features/item-catalog/item-catalog.type";
+
+/** What the game did with the decision (a race can end in another state than the one asked for). */
+const outcomeText = (c: PriceChange) => {
+  switch (c.status) {
+    case "applied":
+      return `${c.code} is now ${fmtPrice(c.to)}`;
+    case "approved":
+      return c.effectiveAt
+        ? `Signed off · applies when the deal ends (${riyadhLabel(c.effectiveAt)})`
+        : "Signed off · applies shortly";
+    case "superseded":
+      return "Not applied: a newer price change replaced this one";
+    case "rejected":
+      return "Rejected · the price stays as it is";
+    default:
+      return "Saved";
+  }
+};
 
 const FILTERS = [
   { id: "waiting,approved", label: "Open" },
@@ -42,6 +62,8 @@ const PriceChanges = () => {
   const me = useSelector((state: RootState) => state.user.data?.id);
   const canSign = role === StaffRole.ADMIN || role === StaffRole.LEAD;
   const [filter, setFilter] = useState<string>("waiting,approved");
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
   const [rows, setRows] = useState<PriceChange[]>([]);
   const [selId, setSelId] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
@@ -50,15 +72,18 @@ const PriceChanges = () => {
 
   const load = useCallback(async () => {
     try {
-      const data = (await fetchPriceChanges(filter)).data.data;
+      const res = (await fetchPriceChanges(filter, page)).data;
+      const data = res.data;
       setRows(data);
+      setTotal(res.total ?? data.length);
       setSelId((id) => (id && data.some((r) => r.id === id) ? id : (data[0]?.id ?? null)));
       setFailed(false);
     } catch (error) {
       setFailed(true);
       if (httpStatus(error) !== 401) toast.error(apiError(error));
     }
-  }, [filter]);
+  }, [filter, page]);
+  const pages = Math.max(1, Math.ceil(total / PRICE_CHANGES_PAGE_SIZE));
 
   useEffect(() => void load(), [load]);
 
@@ -76,13 +101,8 @@ const PriceChanges = () => {
           ? await approvePriceChange(sel.id, password ?? "", reason)
           : await rejectPriceChange(sel.id, reason);
       const c = res.data.data;
-      toast.success(
-        c.status === "applied"
-          ? `${c.code} is now ${fmtPrice(c.to)}`
-          : c.status === "approved"
-            ? `Signed off · applies when the deal ends`
-            : "Rejected",
-      );
+      if (c.status === "superseded") toast(outcomeText(c));
+      else toast.success(outcomeText(c));
       setDialog(null);
       await load();
     } catch (error) {
@@ -112,7 +132,16 @@ const PriceChanges = () => {
 
       <div className="flex gap-2">
         {FILTERS.map((f) => (
-          <Chip key={f.id} label={f.label} color={f.id === filter ? "primary" : "default"} variant={f.id === filter ? "filled" : "outlined"} onClick={() => setFilter(f.id)} />
+          <Chip
+            key={f.id}
+            label={f.label}
+            color={f.id === filter ? "primary" : "default"}
+            variant={f.id === filter ? "filled" : "outlined"}
+            onClick={() => {
+              setFilter(f.id);
+              setPage(1);
+            }}
+          />
         ))}
       </div>
 
@@ -147,6 +176,11 @@ const PriceChanges = () => {
               )}
             </tbody>
           </table>
+          {pages > 1 && (
+            <div className="p-2 flex justify-end">
+              <Pagination size="small" count={pages} page={Math.min(page, pages)} onChange={(_, p) => setPage(p)} />
+            </div>
+          )}
         </Paper>
 
         {sel && (
@@ -194,6 +228,7 @@ const PriceChanges = () => {
         askPassword={dialog === "approve"}
         title={dialog === "approve" ? `Approve ${sel?.code} at ${sel ? fmtPrice(sel.to) : ""}` : `Reject ${sel?.code} price change`}
         confirmLabel={dialog === "approve" ? "Approve" : "Reject"}
+        maxReason={CATALOG_REASON_MAX}
         onClose={() => setDialog(null)}
         onConfirm={(reason, extras) => void decide(reason, extras.password)}
       >
