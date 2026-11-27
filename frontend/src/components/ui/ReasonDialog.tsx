@@ -14,6 +14,8 @@ type ReasonFormProps = {
   askPassword?: boolean;
   /** Economy and rank changes need the GDD row that holds the new value. */
   askGddRef?: boolean;
+  /** Longest reason the receiving API takes (default 1000). */
+  maxReason?: number;
   onClose: () => void;
   onConfirm: (reason: string, extras: ReasonExtras) => void;
 };
@@ -24,6 +26,7 @@ const ReasonForm = ({
   children,
   askPassword,
   askGddRef,
+  maxReason = 1000,
   onClose,
   onConfirm,
 }: ReasonFormProps) => {
@@ -55,7 +58,7 @@ const ReasonForm = ({
         multiline
         minRows={2}
         autoFocus
-        slotProps={{ htmlInput: { maxLength: 1000 } }}
+        slotProps={{ htmlInput: { maxLength: maxReason } }}
         helperText={reason.trim().length >= 3 ? " " : "At least 3 characters"}
       />
       {askPassword && (

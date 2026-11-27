@@ -43,6 +43,9 @@ import BattlePassEdit from "../pages/BattlePassEdit";
 import LiveEvents from "../pages/LiveEvents";
 import LiveEventEdit from "../pages/LiveEventEdit";
 import Deals from "../pages/Deals";
+import ItemCatalog from "../pages/ItemCatalog";
+import ItemEdit from "../pages/ItemEdit";
+import PriceChanges from "../pages/PriceChanges";
 import SurfacingRetro from "../pages/SurfacingRetro";
 import LevelRewards from "../pages/LevelRewards";
 import Staff from "../pages/Staff";
@@ -250,6 +253,9 @@ const AppRouter = createBrowserRouter([
       dashboardRoute("/live-events/edit", <LiveEventEdit />),
       dashboardRoute("/deals", <Deals />),
       dashboardRoute("/surfacing-retro", <SurfacingRetro />),
+      dashboardRoute("/item-catalog", <ItemCatalog />),
+      dashboardRoute("/item-catalog/edit", <ItemEdit />),
+      dashboardRoute("/item-catalog/price-changes", <PriceChanges />),
       dashboardRoute("/experiments/builder", <ExpBuilder />),
       dashboardRoute("/experiments/review", <ExpReview />),
       dashboardRoute("/experiments/layers", <ExpLayers />),
