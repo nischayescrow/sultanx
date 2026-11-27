@@ -34,7 +34,14 @@ export class SendLogRepository {
           isTest: false,
           at: { $gte: new Date(now.getTime() - 8 * DAY) },
         },
-        { userId: 1, nt: 1, at: 1, capExempt: 1, priorityBand: 1 },
+        {
+          userId: 1,
+          nt: 1,
+          triggerRef: 1,
+          at: 1,
+          capExempt: 1,
+          priorityBand: 1,
+        },
       )
       .lean<SendLogRow[]>();
     const out = new Map<string, RecentPush[]>();
@@ -43,6 +50,7 @@ export class SendLogRepository {
       const list = out.get(key) ?? [];
       list.push({
         nt: r.nt,
+        triggerRef: r.triggerRef ?? null,
         at: r.at,
         capExempt: r.capExempt,
         priorityBand: r.priorityBand,
@@ -201,7 +209,10 @@ export class SendLogRepository {
     return rows.map((r) => ({ minute: r._id, sent: r.n }));
   }
 
-  /** Sent pushes that landed in quiet hours (should be zero, ADM-28b). */
+  /**
+   * Marketing-class pushes sent in quiet hours (should be zero, ADM-28b).
+   * Transactional pushes are sent at once, quiet hours or not (Rules #7).
+   */
   countQuietViolations(
     since: Date,
     start: number,
@@ -219,6 +230,7 @@ export class SendLogRepository {
     return this.model.countDocuments({
       outcome: SendOutcome.SENT,
       isTest: false,
+      capExempt: { $ne: true },
       at: { $gte: since },
       localMinute: { $ne: null },
       ...inQuiet,

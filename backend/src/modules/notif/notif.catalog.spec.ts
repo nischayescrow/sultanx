@@ -4,12 +4,12 @@ import { lintCopy, hasLintErrors } from './notif-linter';
 import { NOTIF_CATEGORIES, NotifCategory } from './types/notif.types';
 
 describe('NT catalogue (Notifications › Catalog, M07)', () => {
-  it('has 37 types: NT-009 removed, NT-031/033/034/035/036/037/038 present, ids unique', () => {
+  it('has 38 types: NT-009 removed, NT-031/033/034/035/036/037/038/039 present, ids unique', () => {
     const ids = NOTIF_CATALOG.map((i) => i.id);
-    expect(ids).toHaveLength(37);
-    expect(new Set(ids).size).toBe(37);
+    expect(ids).toHaveLength(38);
+    expect(new Set(ids).size).toBe(38);
     expect(ids).not.toContain('NT-009');
-    for (const id of ['NT-018', 'NT-031', 'NT-033', 'NT-034', 'NT-035', 'NT-036', 'NT-037', 'NT-038']) {
+    for (const id of ['NT-018', 'NT-031', 'NT-033', 'NT-034', 'NT-035', 'NT-036', 'NT-037', 'NT-038', 'NT-039']) {
       expect(ids).toContain(id);
     }
   });
@@ -111,16 +111,35 @@ describe('NT catalogue (Notifications › Catalog, M07)', () => {
   it('every Inbox NT has an Inbox type with the R19 retention', () => {
     const inboxNts = NOTIF_CATALOG.filter((i) => i.inbox).map((i) => i.id).sort();
     expect(inboxNts).toEqual(
-      ['NT-005', 'NT-008', 'NT-013', 'NT-015', 'NT-018', 'NT-019', 'NT-022', 'NT-026', 'NT-027', 'NT-028', 'NT-029', 'NT-030', 'NT-031', 'NT-034', 'NT-037', 'NT-038'],
+      ['NT-005', 'NT-008', 'NT-013', 'NT-015', 'NT-018', 'NT-019', 'NT-022', 'NT-026', 'NT-027', 'NT-028', 'NT-029', 'NT-030', 'NT-031', 'NT-034', 'NT-037', 'NT-038', 'NT-039'],
     );
     const typed = new Set(Object.values(INBOX_TYPES).map((d) => d.nt));
     for (const nt of inboxNts) expect(typed).toContain(nt);
     const life = Object.values(INBOX_TYPES)
       .filter((d) => d.retention === InboxRetention.LIFE)
       .map((d) => d.nt);
-    for (const nt of ['NT-030', 'NT-005', 'NT-018', 'NT-019', 'NT-031']) {
+    for (const nt of ['NT-030', 'NT-005', 'NT-018', 'NT-019', 'NT-031', 'NT-039']) {
       expect(life).toContain(nt);
     }
+  });
+
+  it('BF28 · Rules #7: the transactional class = NT-005, NT-018 Won / Refund, NT-029, NT-030, NT-037, NT-038, NT-039', () => {
+    const transactional = NOTIF_CATALOG.filter((i) => i.capExempt).map((i) => i.id).sort();
+    expect(transactional).toEqual(['NT-005', 'NT-029', 'NT-030', 'NT-037', 'NT-038', 'NT-039']);
+    expect(findNt('NT-018')?.capExemptVariants).toEqual(['B', 'C']);
+    expect(findNt('NT-039')).toMatchObject({
+      name: 'Purchase refunded',
+      category: NotifCategory.SYSTEM,
+      channel: 'Inbox',
+      push: false,
+      inbox: true,
+      priority: 'P0',
+      deeplink: 'store/rg',
+    });
+    expect(findNt('NT-039')?.variants.map((v) => [v.variant, v.label, v.cta])).toEqual([
+      ['A', null, 'View balance'],
+      ['B', 'VIP refund', 'View VIP'],
+    ]);
   });
 
   it('GDD copy passes the linter (no fake urgency, no "coins")', () => {

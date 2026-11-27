@@ -48,6 +48,7 @@ import { PlayerlevelService } from '../playerlevel/playerlevel.service';
 import { PlayerInventoryService } from '../player-inventory/player-inventory.service';
 import { PlayerRankService } from '../player-rank/player-rank.service';
 import { DeleteAccReqService } from '../delete-acc-req/delete-acc-req.service';
+import { ACCOUNT_DELETION_GRACE_MS } from '../delete-acc-req/delete-acc-req.constants';
 import { FeedbackService } from '../feedback/feedback.service';
 import { GameOpenService } from '../game-open/game-open.service';
 import { MatchPlayerDataService } from '../match-player-data/match-player-data.service';
@@ -1579,15 +1580,17 @@ export class UserService {
       );
   }
 
-  /** Creates a delayed account-deletion job instead of immediate hard delete. */
+  /**
+   * Schedules account deletion after the 30-day grace (Legal #3); signing
+   * back in within it cancels the request (AuthService.getUserAccDelReq).
+   */
   async deleteById(id: string) {
     try {
-      //created delete account request
+      const requestedAt = new Date(Date.now());
       await this.delAccReqService.create({
         userId: String(id),
-        requestedAt: new Date(Date.now()),
-        // deleteAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
-        deleteAt: new Date(Date.now() + 30 * 1000),
+        requestedAt,
+        deleteAt: new Date(requestedAt.getTime() + ACCOUNT_DELETION_GRACE_MS),
       });
 
       const userLang = await this.gameSettingService.getUserLang(id);

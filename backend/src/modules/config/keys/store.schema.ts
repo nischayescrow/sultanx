@@ -259,6 +259,9 @@ export const storeSchema = z
     }
     const ids = new Set<string>();
     const cars = new Set<string>();
+    // Store Design #21: the launch drop (the earliest) goes live at soft
+    // launch, which need not be the drop weekday / hour; every other drop is.
+    const launchAt = Math.min(...cfg.drops.map((d) => Date.parse(d.at)));
     cfg.drops.forEach((d, i) => {
       if (ids.has(d.id)) {
         ctx.addIssue({
@@ -269,11 +272,15 @@ export const storeSchema = z
       }
       ids.add(d.id);
       const wh = gstWeekdayHour(new Date(d.at));
-      if (wh.weekday !== cfg.drop_weekday || wh.hour !== cfg.drop_hour_gst) {
+      if (
+        Date.parse(d.at) !== launchAt &&
+        (wh.weekday !== cfg.drop_weekday || wh.hour !== cfg.drop_hour_gst)
+      ) {
         ctx.addIssue({
           code: 'custom',
           path: ['drops', i, 'at'],
-          message: 'a drop opens on the drop weekday and hour (GST)',
+          message:
+            'a drop opens on the drop weekday and hour (GST); only the launch drop may open at soft launch',
         });
       }
       d.cars.forEach((c, j) => {

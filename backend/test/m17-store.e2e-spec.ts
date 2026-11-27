@@ -947,9 +947,9 @@ describe('M17 store + purchase pipeline (e2e)', () => {
       linked?.mockRestore();
     });
 
-    it('Premium Plus: one order, 1,450 RG, never discounted, never RC; a retry charges nothing', async () => {
+    it('Premium Plus: one order, 1,250 RG (BF30), never discounted, never RC; a retry charges nothing', async () => {
       const s = await guest('m17-bp-plus');
-      await credit(s, 'RG', 1450);
+      await credit(s, 'RG', 1250);
       const before = await balances(s);
       const k = `m17-plus-${Date.now()}`;
       const res = await call(s, 'post', '/battle-pass/premium-plus', {
@@ -964,14 +964,14 @@ describe('M17 store + purchase pipeline (e2e)', () => {
           sku: 'bp:BP1:premium_plus',
           kind: 'battle_pass',
           currency: 'RG',
-          price: 1450,
+          price: 1250,
           deal: null,
           status: 'complete',
         }),
       ]);
       expect(await balances(s)).toEqual({
         rc: before.rc,
-        rg: before.rg - 1450,
+        rg: before.rg - 1250,
       });
       const again = await call(s, 'post', '/battle-pass/premium-plus', {
         passId: 'BP1',
@@ -979,7 +979,7 @@ describe('M17 store + purchase pipeline (e2e)', () => {
       });
       expect(again.status).toBe(200);
       expect(await orders(s)).toHaveLength(1);
-      expect((await balances(s)).rg).toBe(before.rg - 1450);
+      expect((await balances(s)).rg).toBe(before.rg - 1250);
     });
 
     it('Premium: 1,200 RG through the pipeline', async () => {

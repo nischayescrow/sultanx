@@ -333,7 +333,7 @@ describe('Unified ledger (WalletService.grant)', () => {
     expect(prosperity.indexFor).not.toHaveBeenCalled();
   });
 
-  it('cap 29/30 + 3 → grants 1 (cap counts base RC)', async () => {
+  it('cap 29/30 + 3 → grants 1 (cap counts RC paid)', async () => {
     const { service, state } = world();
     for (let i = 0; i < 29; i++) {
       await service.grantCapped(
@@ -352,8 +352,10 @@ describe('Unified ledger (WalletService.grant)', () => {
     });
 
     expect(res).toMatchObject({
-      base: 1,
+      base: 3,
       granted: 1,
+      counted: 1,
+      cut: true,
       today: 30,
       capped: true,
       cap: 30,
@@ -365,15 +367,221 @@ describe('Unified ledger (WalletService.grant)', () => {
     });
     expect(after).toMatchObject({
       granted: 0,
+      counted: 0,
       transactionId: null,
       capped: true,
     });
     expect(state.balances.get(USER)!.RC).toBe(30);
     expect(state.rows.at(-1)).toMatchObject({
       capKey: 'club_rc',
-      base: 1,
+      base: 3,
       amount: 1,
+      meta: expect.objectContaining({ cap_cut: true }),
     });
+  });
+
+  describe('BF28 · Drift Club #9: the 30 RC/day cap counts RC paid (after the Index)', () => {
+    const club = (amount: number, key: string) => ({
+      ...grant({
+        amount,
+        source: WalletSource.CLUB_CHALLENGE,
+        idempotencyKey: key,
+      }),
+      capKey: 'club_rc',
+      cap: 30,
+    });
+
+    /** Brings today's counted RC to `paid` with 1 RC prizes at ×1.00. */
+    async function fillTo(
+      service: WalletService,
+      rate: { value: ProsperityRate },
+      paid: number,
+    ) {
+      const saved = rate.value;
+      rate.value = { index: 1, index_bp: 10_000, fine_tune_bp: 10_000 };
+      for (let i = 0; i < paid; i++) {
+        await service.grantCapped(club(1, `f:${i}`));
+      }
+      rate.value = saved;
+    }
+
+    it.each([
+      // [RC paid so far, prize, paid now, today after, cut]
+      [27, 3, 3, 30, false],
+      [29, 3, 1, 30, true],
+      [30, 3, 0, 30, true],
+    ])(
+      'at ×1.00: %p paid + a %p RC prize → pays %p, today %p',
+      async (before, prize, paid, today, cut) => {
+        const { service, rate } = world();
+        await fillTo(service, rate, before);
+        const res = await service.grantCapped(club(prize, 'x'));
+        expect(res).toMatchObject({ granted: paid, counted: paid, today, cut });
+      },
+    );
+
+    it('31 is never reached: a 3 RC prize at 29 pays 1, the next pays 0', async () => {
+      const { service, state, rate } = world();
+      await fillTo(service, rate, 29);
+      const a = await service.grantCapped(club(3, 'a'));
+      const b = await service.grantCapped(club(3, 'b'));
+      expect([a.granted, b.granted]).toEqual([1, 0]);
+      expect(b.today).toBe(30);
+      expect(state.balances.get(USER)!.RC).toBe(30);
+    });
+
+    it('×1.50: the counter moves by RC paid, not base (3 RC prize → 4 paid, 4 counted)', async () => {
+      const { service, rate } = world();
+      rate.value = { index: 1.5, index_bp: 15_000, fine_tune_bp: 10_000 };
+      const res = await service.grantCapped(club(3, 'p'));
+      expect(res).toMatchObject({
+        base: 3,
+        granted: 4,
+        counted: 4,
+        today: 4,
+        cut: false,
+        prosperityIndex: 1.5,
+      });
+    });
+
+    it('×1.50 with 29 RC paid today: a 3 RC prize (4 paid) pays 1, today 30', async () => {
+      const { service, rate } = world();
+      rate.value = { index: 1.5, index_bp: 15_000, fine_tune_bp: 10_000 };
+      await fillTo(service, rate, 29);
+      const res = await service.grantCapped(club(3, 'q'));
+      expect(res).toMatchObject({
+        granted: 1,
+        counted: 1,
+        today: 30,
+        cut: true,
+      });
+    });
+
+    it('×0.80 with 28 RC paid today: a 3 RC prize pays 2 and fits (today 30)', async () => {
+      const { service, rate } = world();
+      rate.value = { index: 0.8, index_bp: 8_000, fine_tune_bp: 10_000 };
+      await fillTo(service, rate, 28);
+      const res = await service.grantCapped(club(3, 'r'));
+      expect(res).toMatchObject({
+        granted: 2,
+        counted: 2,
+        today: 30,
+        cut: false,
+      });
+    });
+
+    it('resets at midnight Asia/Riyadh with no rollover', async () => {
+      const { service, rate, now } = world();
+      // 23:59 Riyadh = 20:59 UTC.
+      now.value = new Date('2026-10-19T20:59:00Z');
+      await fillTo(service, rate, 30);
+      expect((await service.grantCapped(club(3, 'late'))).granted).toBe(0);
+      // 00:00 Riyadh the next day: a fresh 30, nothing carried over.
+      now.value = new Date('2026-10-19T21:00:00Z');
+      const res = await service.grantCapped(club(3, 'next'));
+      expect(res).toMatchObject({ granted: 3, today: 3 });
+      expect(await service.dailyCounter('club_rc', USER)).toBe(3);
+    });
+
+    it('an LXP cap still counts base LXP (Training 150 LXP unchanged)', async () => {
+      const { service } = world();
+      const res = await service.grantCapped({
+        ...grant({
+          asset: LedgerAsset.LXP,
+          amount: 40,
+          source: WalletSource.TRAINING,
+          multiplier: 2,
+        }),
+        capKey: 'training_lxp',
+        cap: 150,
+      });
+      expect(res).toMatchObject({
+        base: 40,
+        granted: 80,
+        counted: 40,
+        today: 40,
+      });
+    });
+  });
+
+  describe('BF28 · Tycoon #13: the Index on each Income line, each rounded down', () => {
+    it('×1.05: Duel 18 → 18 + Base pay 10 → 10 = 28 RC, not 29', async () => {
+      const { service, state, rate } = world();
+      rate.value = { index: 1.05, index_bp: 10_500, fine_tune_bp: 10_000 };
+      const res = await service.grant(grant({ amount: 28, lines: [18, 10] }));
+      expect(res).toMatchObject({
+        base: 28,
+        granted: 28,
+        linesGranted: [18, 10],
+        prosperityIndex: 1.05,
+      });
+      expect(state.rows[0]).toMatchObject({
+        amount: 28,
+        base: 28,
+        meta: expect.objectContaining({
+          lines: [18, 10],
+          lines_paid: [18, 10],
+        }),
+      });
+      // Without lines the whole amount is one line: floor(28 × 1.05) = 29.
+      const one = await service.grant(grant({ amount: 28 }));
+      expect(one.granted).toBe(29);
+    });
+
+    it('×1.25: 17 → 21 + 10 → 12 = 33', async () => {
+      const { service, rate } = world();
+      rate.value = { index: 1.25, index_bp: 12_500, fine_tune_bp: 10_000 };
+      const res = await service.grant(grant({ amount: 27, lines: [17, 10] }));
+      expect(res).toMatchObject({ granted: 33, linesGranted: [21, 12] });
+    });
+
+    it('a replay returns the same per-line amounts', async () => {
+      const { service, rate } = world();
+      rate.value = { index: 1.05, index_bp: 10_500, fine_tune_bp: 10_000 };
+      const params = grant({
+        amount: 28,
+        lines: [18, 10],
+        idempotencyKey: 'm:L',
+      });
+      await service.grant(params);
+      const again = await service.grant(params);
+      expect(again).toMatchObject({
+        idempotentReplay: true,
+        granted: 28,
+        linesGranted: [18, 10],
+      });
+    });
+
+    it('refuses lines that do not add up to the amount, or on a non-RC asset', async () => {
+      const { service } = world();
+      await expect(
+        service.grant(grant({ amount: 28, lines: [18, 9] })),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      await expect(
+        service.grant(
+          grant({ asset: LedgerAsset.LXP, amount: 28, lines: [18, 10] }),
+        ),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    });
+
+    it.each([
+      [WalletSource.MISSION, 'mission'],
+      [WalletSource.DAILY_BONUS, 'daily_bonus'],
+      [WalletSource.CLUB_CHALLENGE, 'club_challenge'],
+      [WalletSource.MILESTONE, 'milestone'],
+    ])(
+      '%s RC is one Income line: floor(base × Index) (×1.05: 150 → 157)',
+      async (source, prosperitySource) => {
+        const { service, rate, prosperity } = world();
+        rate.value = { index: 1.05, index_bp: 10_500, fine_tune_bp: 10_000 };
+        const res = await service.grant(grant({ amount: 150, source }));
+        expect(res).toMatchObject({ base: 150, granted: 157 });
+        expect(prosperity.indexFor).toHaveBeenCalledWith(
+          prosperitySource,
+          expect.any(Date),
+        );
+      },
+    );
   });
 
   it.each([

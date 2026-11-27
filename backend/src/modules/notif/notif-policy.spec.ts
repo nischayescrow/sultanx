@@ -4,10 +4,11 @@ import {
   upgradeStoredNotifGuardrails,
 } from '@/modules/config/keys/notif-guardrails.schema';
 import { inRamadan } from '@/modules/config/keys/calendar-windows.schema';
+import { inGlobalHoldout } from '@/modules/config/ab.service';
 import {
   abArm,
   decide,
-  holdoutBucket,
+  inNotifHoldout,
   localClock,
   localInstant,
   type PolicyInput,
@@ -15,6 +16,7 @@ import {
   zoneOf,
 } from './notif-policy';
 import { NotifCategory, SuppressReason } from './types/notif.types';
+import { isCapExempt, priorityBand } from './notif.catalog';
 
 const H = 60 * 60 * 1000;
 
@@ -92,10 +94,37 @@ describe('notif policy (Notifications Guardrails)', () => {
       expect(decide(input({ now, zone: 'America/Los_Angeles' })).reason).toBeNull(); // 14:30
     });
 
-    it('applies to transactional pushes too', () => {
-      expect(decide(input({ now: at('01:00'), capExempt: true, priorityBand: 0 })).reason).toBe(
-        SuppressReason.QUIET,
-      );
+    it('BF28 · Rules #7: transactional pushes are exempt and sent at once (01:00 and 23:30)', () => {
+      for (const now of [at('01:00'), at('23:30'), at('08:59')]) {
+        const d = decide(input({ now, nt: 'NT-029', capExempt: true, priorityBand: 0 }));
+        expect(d.reason).toBeNull();
+        expect(d.deferUntil).toBeNull();
+      }
+      // Marketing-class pushes still wait for 09:00.
+      expect(decide(input({ now: at('01:00') })).reason).toBe(SuppressReason.QUIET);
+    });
+
+    it.each([
+      ['NT-005', null],
+      ['NT-018', 'B'],
+      ['NT-018', 'C'],
+      ['NT-029', null],
+      ['NT-030', null],
+      ['NT-037', null],
+      ['NT-038', null],
+      ['NT-039', null],
+    ])('BF28 · %s %s is transactional in the catalog (no quiet hours)', (nt, variant) => {
+      expect(isCapExempt(nt, variant)).toBe(true);
+      expect(priorityBand(nt, variant)).toBe(0);
+      const capExempt = isCapExempt(nt, variant);
+      expect(decide(input({ now: at('02:00'), nt, capExempt, priorityBand: 0 })).reason).toBeNull();
+    });
+
+    it('BF28 · NT-018 T-1h (variant A) is not transactional: quiet hours still apply', () => {
+      expect(isCapExempt('NT-018', 'A')).toBe(false);
+      expect(
+        decide(input({ now: at('02:00'), nt: 'NT-018', capExempt: isCapExempt('NT-018', 'A') })).reason,
+      ).toBe(SuppressReason.QUIET);
     });
   });
 
@@ -164,6 +193,50 @@ describe('notif policy (Notifications Guardrails)', () => {
     });
   });
 
+  describe('BF28 · Rules #9: dedupe key = user + NT + trigger', () => {
+    const withRef = (nt: string, triggerRef: string, hoursAgo: number): RecentPush => ({
+      ...sent(nt, new Date(at('12:00').getTime() - hoursAgo * H), 1),
+      triggerRef,
+    });
+
+    it('blocks a repeat of the same NT for the same trigger within 72 h', () => {
+      const history = [withRef('NT-017', 'outbid:auction-1', 10)];
+      expect(
+        decide(input({ nt: 'NT-017', triggerRef: 'outbid:auction-1', history, capExempt: true })).reason,
+      ).toBe(SuppressReason.DEDUPE);
+    });
+
+    it('lets the same NT through for another trigger (outbid on auction 2 after auction 1)', () => {
+      const history = [withRef('NT-017', 'outbid:auction-1', 10)];
+      expect(
+        decide(input({ nt: 'NT-017', triggerRef: 'outbid:auction-2', history, capExempt: true })).reason,
+      ).toBeNull();
+    });
+
+    it('the same trigger passes again after 72 h (others) / 20 h (daily types)', () => {
+      expect(
+        decide(input({ nt: 'NT-017', triggerRef: 't', history: [withRef('NT-017', 't', 73)], capExempt: true })).reason,
+      ).toBeNull();
+      expect(
+        decide(
+          input({ nt: 'NT-004', daily: true, triggerRef: 'vault:d1', history: [withRef('NT-004', 'vault:d1', 19)] }),
+        ).reason,
+      ).toBe(SuppressReason.DEDUPE);
+      expect(
+        decide(
+          input({ nt: 'NT-004', daily: true, triggerRef: 'vault:d1', history: [withRef('NT-004', 'vault:d1', 21)] }),
+        ).reason,
+      ).toBeNull();
+    });
+
+    it('another NT with the same trigger ref is not a duplicate', () => {
+      const history = [withRef('NT-013', 'redrop:w3', 1)];
+      expect(
+        decide(input({ nt: 'NT-012', triggerRef: 'redrop:w3', history, capExempt: true })).reason,
+      ).toBeNull();
+    });
+  });
+
   describe('dedupe: same NT 20 h (daily) / 72 h (others)', () => {
     it('blocks within the window and passes after', () => {
       const daily = [sent('NT-004', new Date(at('12:00').getTime() - 19 * H), 1)];
@@ -175,12 +248,20 @@ describe('notif policy (Notifications Guardrails)', () => {
     });
   });
 
-  it('holdout buckets and A/B arms are stable', () => {
-    expect(holdoutBucket('u1')).toBe(holdoutBucket('u1'));
-    const buckets = Array.from({ length: 2000 }, (_, i) => holdoutBucket(`user-${i}`));
-    const share = buckets.filter((b) => b < 5).length / buckets.length;
-    expect(share).toBeGreaterThan(0.03);
-    expect(share).toBeLessThan(0.07);
+  it('BF17: the notification holdout is the A/B global holdout (one 5 % group)', () => {
+    const users = Array.from({ length: 4000 }, (_, i) => `user-${i}`);
+    // 5 % (the campaign default) = exactly GH, Captain by Captain.
+    for (const u of users) expect(inNotifHoldout(u, 5)).toBe(inGlobalHoldout(u));
+    const share = users.filter((u) => inNotifHoldout(u, 5)).length / users.length;
+    expect(share).toBeGreaterThan(0.035);
+    expect(share).toBeLessThan(0.065);
+    // Above 5 %: GH plus a sticky slice of the others; 0 = nobody.
+    const at20 = users.filter((u) => inNotifHoldout(u, 20));
+    expect(users.filter((u) => inGlobalHoldout(u)).every((u) => inNotifHoldout(u, 20))).toBe(true);
+    expect(at20.length / users.length).toBeGreaterThan(0.17);
+    expect(at20.length / users.length).toBeLessThan(0.23);
+    expect(inNotifHoldout(at20[0], 20)).toBe(true);
+    expect(users.some((u) => inNotifHoldout(u, 0))).toBe(false);
     expect(abArm('u1', 'c1', 50)).toBe(abArm('u1', 'c1', 50));
   });
 });

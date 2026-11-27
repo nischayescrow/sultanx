@@ -285,4 +285,49 @@ describe('User account delete purge (e2e)', () => {
     expect(kept).toHaveLength(boardRows);
     expect(kept.every((r) => r.eligible === true)).toBe(true);
   }, 120000);
+
+  it('BF28 · Legal #3: deleteAt = request + 30 days; signing back in within the grace cancels it', async () => {
+    const guest = await guestWithMongoId('bf28-grace');
+    const before = Date.now();
+    const delRes = await request(h.server)
+      .delete('/user/delete/me')
+      .set(h.authHeader(guest.accessToken));
+    expect(delRes.status).toBe(200);
+
+    let reqDoc = await findDeleteReq(guest.mongoId);
+    expect(reqDoc?.status).toBe(DeleteAccReqStatus.PENDING);
+    const DAY = 24 * 60 * 60 * 1000;
+    const delay =
+      new Date(reqDoc!.deleteAt as Date).getTime() -
+      new Date(reqDoc!.requestedAt as Date).getTime();
+    expect(delay).toBe(30 * DAY);
+    expect(new Date(reqDoc!.deleteAt as Date).getTime()).toBeGreaterThanOrEqual(
+      before + 30 * DAY - 1000,
+    );
+
+    // The cron leaves it alone inside the grace.
+    await userTask.processPendingAccDeletions();
+    reqDoc = await findDeleteReq(guest.mongoId);
+    expect(reqDoc?.status).toBe(DeleteAccReqStatus.PENDING);
+
+    // Signing back in (same guest) cancels the request; the account stays.
+    const again = await request(h.server)
+      .post('/auth/login/guest')
+      .send({ auth_id: guest.authId, primaryPlatform: 0 });
+    expect(again.status).toBe(200);
+    reqDoc = await findDeleteReq(guest.mongoId);
+    expect(reqDoc?.status).toBe(DeleteAccReqStatus.CANCELLED);
+    expect(reqDoc?.cancelledAt).toBeTruthy();
+
+    // Even once the old due time passes, a cancelled request is never purged.
+    await h.connection
+      .collection('account-deletion-requests')
+      .updateOne({ _id: reqDoc!._id }, { $set: { deleteAt: new Date(0) } });
+    await userTask.processPendingAccDeletions();
+    const user = await findUser(guest.mongoId);
+    expect(user?.accStatus).toBe(UserAccStatus.ACTIVE);
+    await h.connection
+      .collection('account-deletion-requests')
+      .deleteOne({ _id: reqDoc!._id });
+  }, 120000);
 });

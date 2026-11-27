@@ -39,7 +39,7 @@ describe('mission_boards key (ADM-48, MF5)', () => {
     });
   });
 
-  it('6,500 BPXP per pass (3,250 + 3,250), above the 5,000 tier 50 needs; BPXP ramps (R13)', () => {
+  it('6,500 BPXP per pass (3,250 + 3,250), above the 5,100 tier 30 needs (127 %); BPXP ramps (R13)', () => {
     for (const pass of MISSION_BOARDS_DEFAULTS.passes) {
       expect(pass.missions.reduce((n, m) => n + m.bpxp, 0)).toBe(6_500);
       expect(bpxpRampIssues(pass.missions.map(toBoardRow))).toEqual([]);
@@ -58,7 +58,7 @@ describe('mission_boards key (ADM-48, MF5)', () => {
 
     const low = clone();
     low.passes[1].missions.forEach((m) => (m.bpxp = Math.floor(m.bpxp / 2)));
-    expect(issuesOf(low)).toMatch(/below the 5000/);
+    expect(issuesOf(low)).toMatch(/below the 5100 that tier 30 needs/);
   });
 
   it.each([
@@ -111,7 +111,11 @@ describe('mission_boards key (ADM-48, MF5)', () => {
     expect(liveMissionPassChange(bp2, MISSION_BOARDS_DEFAULTS, feb)).toBeNull();
     // Before the season every pass is editable without approval.
     expect(
-      liveMissionPassChange(bp1, MISSION_BOARDS_DEFAULTS, new Date('2026-10-24')),
+      liveMissionPassChange(
+        bp1,
+        MISSION_BOARDS_DEFAULTS,
+        new Date('2026-10-24'),
+      ),
     ).toBeNull();
     // The registry rule uses the server clock.
     expect(

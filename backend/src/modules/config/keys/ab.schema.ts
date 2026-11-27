@@ -109,8 +109,8 @@ export const AB_TARGET_KEYS = {
  * hooks: EX-036 (cap) and EX-037 (NT-015 timing); EX-034 / 035 (NT-010 /
  * NT-023 copy) run on admin campaigns with `exp_id` (PC-1 BF14). EX-033
  * (NT-004 existence, M19 holdout) and EX-038 (Ramadan windows) are listed
- * only: never run. EX-031 / 032 (NT-001 time / copy, app side) stay listed
- * only until PC-1 BF17 builds the NT-001 local notification and its hooks.
+ * only: never run. EX-031 / 032 (NT-001 time / copy) run since BF17: the
+ * server plans the NT-001 local notification per arm (`notif-local`).
  */
 export const AB_NOTIF_CAP_EXP = 'EX-036';
 /** EV-039 variant logged for the global holdout (GH) at an exposure point. */
@@ -118,24 +118,38 @@ export const AB_HOLDOUT_VARIANT = 'holdout';
 export const AB_NOTIF_CAP_PARAM = 'notif_guardrails.daily_cap';
 export const AB_RENTAL_NOTICE_EXP = 'EX-037';
 export const AB_RENTAL_NOTICE_PARAM = 'store.rental_notice_7d';
+/**
+ * BF17: NT-001 send time (EX-031: A 20:00 local, B player-typical hour) and
+ * copy (EX-032: A plain, B week progress). The arm is the variant id, so
+ * both must be user-unit LY-05 tests with exactly A (control) and B.
+ */
+export const AB_NT001_EXPS: ReadonlySet<string> = new Set(['EX-031', 'EX-032']);
 export const AB_LISTED_ONLY: ReadonlySet<string> = new Set([
-  'EX-031',
-  'EX-032',
   'EX-033',
   'EX-038',
 ]);
 
 /**
- * M26 (Maulik §65 M5): listed only until PC-1 BF16 builds their server
- * hooks (daily calendar, mission RC table, rental price curve, Falcon price;
- * EX-013 also needs a second Falcon store product). The param each hook is
- * expected to read is in `AB_PENDING_HOOK_PARAMS`.
+ * Listed only until their hooks exist, so the admin panel cannot start a
+ * test while nothing applies its variant:
+ * - M26 (Maulik §65 M5): EX-006 / 007 / 010 / 013 wait for PC-1 BF16 (daily
+ *   calendar, mission RC table, rental price curve, Falcon price; EX-013 also
+ *   needs a second Falcon store product). The param each hook is expected to
+ *   read is in `AB_PENDING_HOOK_PARAMS`.
+ * - BF26 wave 1 (Maulik §78 / §79 item 1; BF26 on hold): EX-002 FTU-03
+ *   preselection, EX-001 FTUE ladder, EX-017 Car Grab cadence, EX-005 MMR
+ *   band, EX-011 drop hour. Each leaves only once its hook is built and tested.
  */
 export const AB_AWAITING_HOOKS: ReadonlySet<string> = new Set([
   'EX-006',
   'EX-007',
   'EX-010',
   'EX-013',
+  'EX-002',
+  'EX-001',
+  'EX-017',
+  'EX-005',
+  'EX-011',
 ]);
 
 /** Param names the BF16 hooks should read (proposal, docs/status/PC2.md § M26). */
@@ -292,8 +306,22 @@ const experimentSchema = z
       ctx.addIssue({
         code: 'custom',
         path: ['state'],
-        message: `${exp.exp_id} is listed only until its server hook exists (PC-1 BF16)`,
+        message: `${exp.exp_id} is listed only until its hook exists (PC-1 BF16 / BF26)`,
       });
+    }
+    if (AB_NT001_EXPS.has(exp.exp_id)) {
+      const ids = exp.variants.map((v) => `${v.id}${v.control ? '*' : ''}`);
+      if (
+        exp.layer !== 'LY-05' ||
+        exp.unit !== 'user' ||
+        ids.sort().join(',') !== 'A*,B'
+      ) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['variants'],
+          message: `${exp.exp_id} is a user-unit LY-05 test with arms A (control) and B (BF17)`,
+        });
+      }
     }
     if (exp.traffic_bp > AB_LAYER_MAX_TRAFFIC[exp.layer]) {
       ctx.addIssue({

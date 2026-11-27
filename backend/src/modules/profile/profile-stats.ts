@@ -22,26 +22,32 @@ export const isWin = (row: ProfileMatchRow) =>
 const percent = (part: number, whole: number) =>
   whole > 0 ? Math.round((part / whole) * 100) : 0;
 
+/** A finished draw (Drift Duel tie, Elimination R17): neither a win nor a loss for the streak. */
+const isDraw = (row: ProfileMatchRow) => finished(row) && row.isDraw === true;
+
 /**
- * Current win streak from the newest match back. A win adds 1; a loss or a
- * quit ends it (a draw keeps it, decision 2026-10-22, but settle rows have no
- * draw flag yet, so every non-win ends it).
+ * Current win streak from the newest match back (Player Statistics, Ashish
+ * §54 #5, BF28): a win adds 1; a draw keeps it (adds nothing, does not end
+ * it); a loss or a quit ends it.
  */
 export function currentStreak(newestFirst: ProfileMatchRow[]): number {
   let streak = 0;
   for (const row of newestFirst) {
+    if (isDraw(row)) continue;
     if (!isWin(row)) break;
     streak += 1;
   }
   return streak;
 }
 
-/** Longest run of wins over every match of the mode (All-Time only). */
+/** Longest run of wins over every match of the mode (All-Time only); a draw keeps the run. */
 export function bestStreak(newestFirst: ProfileMatchRow[]): number {
   let best = 0;
   let run = 0;
   for (let i = newestFirst.length - 1; i >= 0; i -= 1) {
-    run = isWin(newestFirst[i]) ? run + 1 : 0;
+    const row = newestFirst[i];
+    if (isDraw(row)) continue;
+    run = isWin(row) ? run + 1 : 0;
     best = Math.max(best, run);
   }
   return best;
@@ -61,7 +67,11 @@ export function computeModeStats(
   all: ProfileMatchRow[],
 ): ProfileStatsView {
   const matches = period.length;
-  const wins = period.filter(isWin).length;
+  // Player Statistics (BF28): a Drift Duel draw is a match, not a win (Wins,
+  // Win Rate). An Elimination draw (R17) is a shared 1st-place finish.
+  const wins = period.filter(
+    (row) => isWin(row) && !(mode === 'duel' && row.isDraw === true),
+  ).length;
   const done = period.filter(finished);
 
   let positions: ProfileStatsView['positions'] = null;

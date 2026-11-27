@@ -4,7 +4,7 @@
  * challenge result → leave → session summary). The clock is virtual.
  * - DC-R15/R17: 60 s challenge after 120 s free roam; top 3 win 3 / 2 / 1 RC,
  *   a tie shares the higher prize; ranked by the server from telemetry.
- * - RC only in public rooms with ≥ 2 human Captains; 30 base RC a Riyadh day
+ * - RC only in public rooms with ≥ 2 human Captains; 30 RC paid a Riyadh day
  *   (partial credit at the cap); no Base pay, EXP, LXP or RXP.
  * - Room closed mid-challenge → cancelled, 0 RC (DC-R12).
  * - Car Grab slot from `club_car_grab.grab_slot_frequency` (DC-R20).
@@ -98,6 +98,8 @@ describe('G04 Drift Club (e2e)', () => {
   let fusionSeq = 0;
   let realGet: RemoteConfigService['get'];
   let grabOverride: Record<string, unknown> | null = null;
+  /** BF28: a Prosperity Index in force for one test (in memory; dev config untouched). */
+  let prosperityOverride: number | null = null;
 
   const at = (ms: number) => {
     clock.value = new Date(T0.getTime() + ms);
@@ -265,6 +267,34 @@ describe('G04 Drift Club (e2e)', () => {
     realGet = cfg.get.bind(cfg);
     jest.spyOn(cfg, 'get').mockImplementation((async (key: string) => {
       const value = await realGet(key as never);
+      if (key === 'prosperity' && prosperityOverride !== null) {
+        return {
+          ...(value as object),
+          changes: [
+            {
+              index: prosperityOverride,
+              effective_from: '2026-01-01T00:00:00.000Z',
+              emergency: false,
+              statement: { en: 'BF28 e2e', ar: '' },
+              disclosure: null,
+            },
+          ],
+          source_fine_tune: {
+            match: 1,
+            mission: 1,
+            daily_bonus: 1,
+            club_challenge: 1,
+            milestone: 1,
+          },
+          applies_to: [
+            'match',
+            'mission',
+            'daily_bonus',
+            'club_challenge',
+            'milestone',
+          ],
+        };
+      }
       return key === 'club_car_grab' && grabOverride
         ? { ...(value as object), ...grabOverride }
         : value;
@@ -505,7 +535,7 @@ describe('G04 Drift Club (e2e)', () => {
     expect(r1.result.rows).toEqual([]);
   }, 300_000);
 
-  it('daily cap: partial credit up to 30 base RC (DC-R10), then "limit reached"', async () => {
+  it('daily cap: partial credit up to 30 RC paid (DC-R9/R10), then "limit reached"', async () => {
     await h.connection
       .collection('daily_counters')
       .updateOne({ key: 'club_rc', userId: oid(A) }, { $set: { count: 29 } });
@@ -538,6 +568,70 @@ describe('G04 Drift Club (e2e)', () => {
     expect(row?.meta?.position).toBe(1);
     await leave(B, tb);
     await leave(A, ta);
+  }, 300_000);
+
+  it('BF28 · Drift Club #9 at Prosperity ×1.5: the cap counts RC paid (28 + 3 RC prize → 4 paid → cut to 2)', async () => {
+    const dayKey = h.app.get(ClockService).dayKey();
+    const counters = h.connection.collection('daily_counters');
+    const setCount = (s: GuestSession, count: number) =>
+      counters.updateOne(
+        { key: 'club_rc', userId: oid(s), dayKey },
+        { $set: { count } },
+        { upsert: true },
+      );
+    await setCount(A, 28);
+    await setCount(B, 0);
+    prosperityOverride = 1.5;
+    try {
+      const room = newRoom();
+      const base = 30 * 60 * SEC;
+      at(base);
+      const ta = await ticket(A, room);
+      const tb = await ticket(B, room);
+      await accept(0, [A, ta], [B, tb]);
+      const v = (await call('get', A, ta, 'club')).body.data;
+      const s0 = v.roam_s * 20;
+      const end0 = s0 + v.challenge_s * 20;
+      at(base + (end0 / 20 + 1) * SEC);
+      await stream(
+        A,
+        ta,
+        drive(track([{ at: s0 + 40, s: 4 }], end0), { x: 0 }),
+      );
+      await stream(
+        B,
+        tb,
+        drive(track([{ at: s0 + 40, s: 2 }], end0), { x: 5_000_000 }),
+      );
+      // A: 1st, 3 RC × 1.5 = 4 paid, only 2 left under the cap.
+      const ra = (await call('post', A, ta, 'club/slots/0')).body.data;
+      expect(ra.result.me).toMatchObject({
+        position: 1,
+        prize_rc: 3,
+        granted_rc: 2,
+        capped: true,
+      });
+      expect(ra.result.rc).toMatchObject({ today: 30, cap: 30, capped: true });
+      // B: 2nd, 2 RC × 1.5 = 3 paid; the counter (HUD 'x / 30 RC today') moves by 3, not 2.
+      const rb = (await call('post', B, tb, 'club/slots/0')).body.data;
+      expect(rb.result.me).toMatchObject({
+        position: 2,
+        prize_rc: 2,
+        granted_rc: 3,
+        capped: false,
+      });
+      expect(rb.result.rc).toMatchObject({ today: 3, capped: false });
+      const hud = (await call('get', B, tb, 'club')).body.data;
+      expect(hud.rc).toMatchObject({ today: 3, cap: 30 });
+      const row = (await clubLedger(A)).find(
+        (t) => t.meta?.match_id === ta.claims.match_id && t.meta?.cap_cut,
+      );
+      expect(row).toMatchObject({ amount: 2, base: 3, prosperityIndex: 1.5 });
+      await leave(B, tb);
+      await leave(A, ta);
+    } finally {
+      prosperityOverride = null;
+    }
   }, 300_000);
 
   it('Car Grab on every Nth slot from club_car_grab (frequency 3 here); a grab slot pays nothing', async () => {

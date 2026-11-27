@@ -86,6 +86,12 @@ type GrantOutcome = {
   granted: number;
   prosperityIndex: number | null;
   today: number | null;
+  /** Units this grant added to the cap counter (capped grants only). */
+  counted?: number;
+  /** The cap cut this grant (capped grants only). */
+  cut?: boolean;
+  /** Per Income line paid, when the grant had `lines` (Tycoon #13). */
+  linesGranted?: number[];
   replay: boolean;
   /** RC credited today including this grant; set on new RC grants only. */
   rcToday?: number;
@@ -608,7 +614,8 @@ export class WalletService {
   /**
    * Credits RC, RG, LXP, RXP or BPXP through the ledger. Idempotent by key.
    * RC from MATCH / MISSION / DAILY_BONUS / CLUB_CHALLENGE / MILESTONE is
-   * multiplied by the Prosperity Index: granted = floor(base × index) (H-#4, G-12).
+   * multiplied by the Prosperity Index: granted = floor(base × index) (H-#4, G-12),
+   * per Income line when `lines` is given: Σ floor(line × index) (Tycoon #13).
    *
    * Pass `session` to join the caller's Mongo transaction (match settlement);
    * the caller must then call `afterGrantCommit` once it commits.
@@ -622,9 +629,11 @@ export class WalletService {
   }
 
   /**
-   * Grant limited by a daily cap in base units per Riyadh day (Drift Club
-   * 30 RC, Training 150 LXP). The cap counts base RC, before the index (H-#4).
-   * Parallel grants never pass the cap (compare-and-set on `daily_counters`).
+   * Grant limited by a daily cap per Riyadh day (Drift Club 30 RC, Training
+   * 150 LXP). An RC cap counts RC paid, after the Prosperity Index (Drift
+   * Club #9, Tycoon #13): a prize that would pass it pays only up to the cap.
+   * An LXP cap counts base LXP (unchanged). Parallel grants never pass the cap
+   * (compare-and-set on `daily_counters`).
    */
   async grantCapped(
     params: LedgerCappedGrantParams,
@@ -645,10 +654,15 @@ export class WalletService {
         params.userId,
         outcome.row?.dayKey ?? this.clock.dayKey(),
       ));
+    const counted =
+      outcome.counted ??
+      (params.asset === LedgerAsset.RC ? outcome.granted : outcome.base);
     return {
       ...this.toGrantResult(params.asset, outcome),
       cap: params.cap,
       today,
+      counted,
+      cut: outcome.cut ?? false,
       capped: today >= params.cap,
     };
   }
@@ -719,6 +733,17 @@ export class WalletService {
     }
     if (!params.idempotencyKey) {
       throw new BadRequestException('Grant needs an idempotency key!');
+    }
+    if (params.lines) {
+      const ok =
+        params.asset === LedgerAsset.RC &&
+        params.lines.every((l) => Number.isInteger(l) && l >= 0) &&
+        params.lines.reduce((sum, l) => sum + l, 0) === params.amount;
+      if (!ok) {
+        throw new BadRequestException(
+          'Income lines must be whole RC amounts ≥ 0 that add up to the amount!',
+        );
+      }
     }
     assertCreditAllowed({
       userId: params.userId,
@@ -807,22 +832,37 @@ export class WalletService {
   ): Promise<GrantOutcome> {
     let base = params.amount;
     let today: number | null = null;
+    let counted: number | undefined;
+    let cut: boolean | undefined;
+    const linesGranted = this.linesGranted(params, ctx);
+    let granted = linesGranted
+      ? linesGranted.reduce((sum, l) => sum + l, 0)
+      : this.grantedAmount(params.asset, base, ctx);
     if (cap) {
+      const want = this.capWant(params, ctx);
       const taken =
         preTaken ??
         (await this.counterRepo.take(
           cap.capKey,
           params.userId,
           ctx.dayKey,
-          base,
+          want,
           cap.cap,
           session,
         ));
-      base = taken.taken;
       today = taken.total;
+      counted = taken.taken;
+      cut = taken.taken < want;
+      if (params.asset === LedgerAsset.RC) {
+        // Drift Club #9 / Tycoon #13: the cap counts RC paid; partial credit
+        // up to the cap. `base` stays the prize before the index.
+        granted = taken.taken;
+      } else {
+        base = taken.taken;
+        granted = this.grantedAmount(params.asset, base, ctx);
+      }
     }
 
-    let granted = this.grantedAmount(params.asset, base, ctx);
     const prosperityIndex = ctx.rate
       ? (ctx.rate.index_bp * ctx.rate.fine_tune_bp) / 100_000_000
       : null;
@@ -833,6 +873,8 @@ export class WalletService {
         granted: 0,
         prosperityIndex,
         today,
+        counted,
+        cut,
         replay: false,
       };
     }
@@ -868,10 +910,24 @@ export class WalletService {
           granted: 0,
           prosperityIndex,
           today,
+          counted,
+          cut,
           replay: false,
         };
       }
     }
+
+    const meta: Record<string, unknown> | undefined =
+      levelCapped || linesGranted || cut
+        ? {
+            ...params.meta,
+            ...(levelCapped ? { level_cap: true } : {}),
+            ...(linesGranted
+              ? { lines: params.lines, lines_paid: linesGranted }
+              : {}),
+            ...(cut ? { cap_cut: true } : {}),
+          }
+        : params.meta;
 
     try {
       const row = await this.walletTrxnRepo.create(
@@ -886,7 +942,7 @@ export class WalletService {
           referenceType: params.referenceType,
           referenceId: params.referenceId,
           idempotencyKey: params.idempotencyKey,
-          meta: levelCapped ? { ...params.meta, level_cap: true } : params.meta,
+          meta,
           dayKey: ctx.dayKey,
           seasonId: params.seasonId ?? undefined,
           capKey: cap?.capKey,
@@ -906,6 +962,9 @@ export class WalletService {
         granted,
         prosperityIndex,
         today,
+        counted,
+        cut,
+        linesGranted,
         replay: false,
         rcToday,
       };
@@ -937,7 +996,7 @@ export class WalletService {
       cap.capKey,
       params.userId,
       ctx.dayKey,
-      params.amount,
+      this.capWant(params, ctx),
       cap.cap,
     );
     try {
@@ -951,6 +1010,32 @@ export class WalletService {
       );
       throw error;
     }
+  }
+
+  /**
+   * Tycoon #13: with Income lines, the index is applied to each line
+   * separately, each rounded down (1.05: 18 → 18, 10 → 10, total 28, not 29).
+   */
+  private linesGranted(
+    params: LedgerGrantParams,
+    ctx: GrantContext,
+  ): number[] | undefined {
+    if (!params.lines || params.asset !== LedgerAsset.RC) return undefined;
+    return params.lines.map((line) =>
+      this.grantedAmount(LedgerAsset.RC, line, ctx),
+    );
+  }
+
+  /**
+   * What a capped grant asks of the cap counter: RC paid after the index
+   * (Drift Club #9 counts RC paid), LXP in base units.
+   */
+  private capWant(params: LedgerGrantParams, ctx: GrantContext): number {
+    if (params.asset !== LedgerAsset.RC) return params.amount;
+    const lines = this.linesGranted(params, ctx);
+    return lines
+      ? lines.reduce((sum, l) => sum + l, 0)
+      : this.grantedAmount(LedgerAsset.RC, params.amount, ctx);
   }
 
   private grantedAmount(
@@ -1044,12 +1129,21 @@ export class WalletService {
   }
 
   private replayOutcome(row: MongoEntity<WalletTransaction>): GrantOutcome {
+    const meta = (row.meta ?? {}) as {
+      lines_paid?: unknown;
+      cap_cut?: unknown;
+    };
+    const linesPaid = Array.isArray(meta.lines_paid)
+      ? (meta.lines_paid as number[])
+      : undefined;
     return {
       row,
       base: row.base ?? row.amount,
       granted: row.amount,
       prosperityIndex: row.prosperityIndex ?? null,
       today: null,
+      cut: meta.cap_cut === true,
+      linesGranted: linesPaid,
       replay: true,
     };
   }
@@ -1065,6 +1159,7 @@ export class WalletService {
       granted: outcome.granted,
       prosperityIndex: outcome.prosperityIndex,
       idempotentReplay: outcome.replay,
+      ...(outcome.linesGranted ? { linesGranted: outcome.linesGranted } : {}),
     };
   }
 

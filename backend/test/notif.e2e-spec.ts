@@ -34,6 +34,7 @@ import {
   type FcmTransport,
 } from '../src/modules/notif/fcm/fcm.transport';
 import { NotifSendService } from '../src/modules/notif/notif-send.service';
+import { ClockService } from '../src/modules/clock/clock.service';
 import { NotifSchedulerService } from '../src/modules/notif/notif-scheduler.service';
 import { NotifTriggerService } from '../src/modules/notif/notif-trigger.service';
 import { USER_PURGE_STEPS } from '../src/modules/user/user.service';
@@ -251,7 +252,7 @@ describe('Notifications (e2e, M07)', () => {
       sendEach.mockClear();
       emit.mockClear();
       const send = h.app.get(NotifSendService);
-      // A transactional push (NT-018 Won) is outside caps and the slot; quiet hours may still defer it.
+      // A transactional push (NT-018 Won) is outside caps, the slot and quiet hours (Rules #7, BF28): sent at once.
       const [r] = await send.sendMany([
         {
           userId: a.mongoId,
@@ -262,14 +263,64 @@ describe('Notifications (e2e, M07)', () => {
           allowDefer: false,
         },
       ]);
-      if (r.outcome === 'sent') {
-        const msgs = pushesTo([token('a1'), token('a2')]);
-        expect(msgs).toHaveLength(2);
-        expect(msgs[0]).toMatchObject({ category: 'social', title: 'D 7 is yours' });
-        expect(emit).toHaveBeenCalledWith(a.mongoId, 'notif:push', expect.objectContaining({ nt: 'NT-018' }));
-      } else {
-        expect(r.reason).toBe('quiet'); // run during 23:00–09:00 Riyadh
-      }
+      expect(r.outcome).toBe('sent');
+      const msgs = pushesTo([token('a1'), token('a2')]);
+      expect(msgs).toHaveLength(2);
+      expect(msgs[0]).toMatchObject({ category: 'social', title: 'D 7 is yours' });
+      expect(emit).toHaveBeenCalledWith(a.mongoId, 'notif:push', expect.objectContaining({ nt: 'NT-018' }));
+    });
+  });
+
+  describe('BF28 · quiet hours and dedupe (Notifications Rules #7, #9; Ashish §54 #11–12)', () => {
+    /** The next 22:30 UTC = 01:30 Riyadh (the Captain has no device zone: the server clock). */
+    const quietNow = () => {
+      const d = new Date();
+      d.setUTCHours(22, 30, 0, 0);
+      if (d.getTime() <= Date.now()) d.setUTCDate(d.getUTCDate() + 1);
+      return d;
+    };
+    const reply = (triggerRef: string) => ({
+      userId: a.mongoId,
+      nt: 'NT-029',
+      triggerRef,
+      vars: { ticket_no: 'SX-1001', reply_preview: 'We have restored your Royal Gold.', id: 'SX-1001' },
+      allowDefer: false,
+    });
+
+    let clockSpy: jest.SpyInstance | null = null;
+    afterEach(() => {
+      clockSpy?.mockRestore();
+      clockSpy = null;
+    });
+
+    it('at 01:30 Riyadh a support reply (NT-029, transactional) is sent at once; a marketing push waits', async () => {
+      clockSpy = jest.spyOn(h.app.get(ClockService), 'now').mockReturnValue(quietNow());
+      sendEach.mockClear();
+      const send = h.app.get(NotifSendService);
+      const [tx] = await send.sendMany([reply(`bf28:reply:${new Types.ObjectId().toHexString()}`)]);
+      expect(tx).toMatchObject({ outcome: 'sent', reason: null });
+      expect(pushesTo([token('a1'), token('a2')])).toHaveLength(2);
+      const [mk] = await send.sendMany([
+        {
+          userId: a.mongoId,
+          nt: 'NT-017',
+          triggerRef: `bf28:outbid:${new Types.ObjectId().toHexString()}`,
+          vars: { plate_number: 'D 7', current_bid: 900, id: 'x' },
+          allowDefer: false,
+        },
+      ]);
+      expect(mk).toMatchObject({ outcome: 'suppressed', reason: 'quiet' });
+    });
+
+    it('the 72 h dedupe blocks the same NT for the same trigger only', async () => {
+      const send = h.app.get(NotifSendService);
+      const ref = `bf28:reply:${new Types.ObjectId().toHexString()}`;
+      const [first] = await send.sendMany([reply(ref)]);
+      expect(first.outcome).toBe('sent');
+      const [again] = await send.sendMany([reply(ref)]);
+      expect(again).toMatchObject({ outcome: 'suppressed', reason: 'dedupe' });
+      const [other] = await send.sendMany([reply(`bf28:reply:${new Types.ObjectId().toHexString()}`)]);
+      expect(other.outcome).toBe('sent');
     });
   });
 
@@ -448,7 +499,7 @@ describe('Notifications (e2e, M07)', () => {
       });
       const rows = [
         row(a, 'royal'), // a: royal → SG-06
-        row(b, 'vip'), // b: vip+royal → SG-07 only
+        row(b, 'vip'), // b: vip+royal → SG-06 and SG-07
         row(b, 'royal'),
         row(staff.VIEWER, 'falcon', { state: 'expired' }), // lapsed: neither
         row(staff.LEAD, 'royal', { expiresAt: new Date(now - 60_000) }), // ran out: neither
@@ -469,7 +520,7 @@ describe('Notifications (e2e, M07)', () => {
       const sg06 = await all('SG-06');
       const sg07 = await all('SG-07');
       expect(sg06).toContain(a.mongoId);
-      expect(sg06).not.toContain(b.mongoId);
+      expect(sg06).toContain(b.mongoId);
       expect(sg07).toContain(b.mongoId);
       expect(sg07).not.toContain(a.mongoId);
       for (const s of [staff.VIEWER, staff.LEAD]) {

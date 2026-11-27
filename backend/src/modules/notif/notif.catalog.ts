@@ -39,7 +39,7 @@ export interface NotifCatalogItem {
   daily: boolean;
   /** A real expiring state: urgency copy is allowed (Guardrails, no fake urgency). */
   expiring: boolean;
-  /** Transactional: outside the daily/weekly caps (Guardrails). */
+  /** Transactional: outside the daily/weekly caps and sent at once, quiet hours or not (Rules #7). */
   capExempt: boolean;
   /** Only these variants are transactional (NT-018 Won / Refund). */
   capExemptVariants?: string[];
@@ -47,15 +47,16 @@ export interface NotifCatalogItem {
 }
 
 /**
- * Notifications › Catalog + Copy + Triggers (37 types; NT-009 removed,
+ * Notifications › Catalog + Copy + Triggers (38 types; NT-009 removed,
  * NT-033/034 added; NT-035/036 added by hand from the drive GDD until the
  * accepted `gdd_txt` has them; NT-037/038 added by hand from the drive GDD
  * (Ashish 2026-11-24) until the accepted `gdd_txt` has them). Generated from
  * `docs/gdd_txt/Sultan_X_Notifications.txt`; regenerate from the GDD rather
  * than editing copy by hand.
  * Flags from the Guardrails/Rules sheets: daily = NT-001/002/004;
- * cap-exempt = NT-005, NT-018 Won/Refund, NT-029, NT-030,
- * NT-037/038; expiring = season
+ * cap-exempt (transactional: no caps, quiet hours or Ramadan window, Rules
+ * #7) = NT-005, NT-018 Won/Refund, NT-029, NT-030, NT-037/038/039 (NT-039
+ * added by BF28); expiring = season
  * (NT-008), rest (NT-011), rental (NT-015), auctions (NT-017/018), grace
  * week (NT-028).
  */
@@ -73,7 +74,7 @@ export const NOTIF_CATALOG: readonly NotifCatalogItem[] = [
     deeplink: 'home/daily_bonus',
     trigger: 'Time/state: 20:00 local if daily_bonus_claim absent today',
     source: 'Client (local)',
-    variables: ['day_index', 'rc_amount', 'streak_days', 'reward_name'],
+    variables: ['day_index', 'rc_amount', 'n', 'reward_name'],
     daily: true,
     expiring: false,
     capExempt: false,
@@ -86,11 +87,12 @@ export const NOTIF_CATALOG: readonly NotifCatalogItem[] = [
         cta: 'Collect',
         tone: 'Warm, matter-of-fact',
       },
+      // BF17: drive GDD Copy "(B) Week progress" (no streak: Daily Reward #1).
       {
         variant: 'B',
         label: null,
-        title: 'Streak protect',
-        body: "{streak_days}-day streak. Today's {rc_amount} RC keeps it alive.",
+        title: 'Week progress',
+        body: "{n} of 7 days claimed this week. Today's {rc_amount} RC is waiting.",
         cta: 'Collect',
         tone: 'Light stakes',
       },
@@ -1200,6 +1202,46 @@ export const NOTIF_CATALOG: readonly NotifCatalogItem[] = [
       },
     ],
   },
+  // BF28 (Notifications Catalog / Triggers / Copy, GDD 2026-11-26): System,
+  // Inbox only, P0, "Immediate - transactional, exempt from caps"; kept for
+  // the life of the account (moves RG, Rules #19). The Inbox row is written
+  // by M18b / BF12 (inbox type REFUND); the VIP variant by BF15.
+  {
+    id: 'NT-039',
+    name: 'Purchase refunded',
+    category: NotifCategory.SYSTEM,
+    channel: 'Inbox',
+    push: false,
+    inbox: true,
+    local: false,
+    inApp: false,
+    priority: 'P0',
+    deeplink: 'store/rg',
+    trigger: 'Event: store refund notice',
+    source: 'Backend event',
+    variables: ['store', 'pack_name', 'rg_amount', 'balance_rg'],
+    daily: false,
+    expiring: false,
+    capExempt: true,
+    variants: [
+      {
+        variant: 'A',
+        label: null,
+        title: 'Purchase refunded',
+        body: '{store} refunded your {pack_name}. {rg_amount} RG has been removed from your balance.',
+        cta: 'View balance',
+        tone: 'Neutral, factual',
+      },
+      {
+        variant: 'B',
+        label: 'VIP refund',
+        title: 'Purchase refunded',
+        body: "{store} refunded your VIP membership. This term's VIP perks and member items have been removed.",
+        cta: 'View VIP',
+        tone: 'Neutral, factual',
+      },
+    ],
+  },
 ];
 
 /** "Remind me" pushes (Number Plate Economy #34): one push when the drop / auction opens. */
@@ -1226,7 +1268,7 @@ export function ntVariant(
   return item.variants.find((v) => v.variant === variant) ?? null;
 }
 
-/** Transactional send: outside the caps, the collision slot and the Ramadan window. */
+/** Transactional send: outside the caps, the collision slot, quiet hours and the Ramadan window (Rules #7). */
 export function isCapExempt(
   id: string | null | undefined,
   variant?: string | null,

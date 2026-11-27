@@ -129,6 +129,62 @@ describe('profile-stats (M09, Stats & History)', () => {
       expect(s.streak_current).toBe(2);
       expect(s.streak_best).toBe(3);
     });
+
+    describe('BF28 · Player Statistics: a draw keeps the streak; a loss or quit resets it', () => {
+      // Settle stores a draw as position 1 with isDraw: true (BF29 flag).
+      const draw = () => row({ position: 1, isDraw: true });
+
+      it('W D W (newest first) = 2: the draw neither adds nor ends it', () => {
+        expect(currentStreak([win(), draw(), win()])).toBe(2);
+      });
+
+      it('a draw on top of a streak keeps it: D W W = 2', () => {
+        expect(currentStreak([draw(), win(), win()])).toBe(2);
+      });
+
+      it('a loss resets: W L W W = 1; a quit resets: W Q W W = 1', () => {
+        expect(currentStreak([win(), row(), win(), win()])).toBe(1);
+        expect(
+          currentStreak([
+            win(),
+            row({ position: 1, dnfReason: 2 }),
+            win(),
+            win(),
+          ]),
+        ).toBe(1);
+      });
+
+      it('best ever: a draw keeps the run (W W D W L W = 3)', () => {
+        // newest first: W L W D W W → oldest first W W D W L W
+        expect(bestStreak([win(), row(), win(), draw(), win(), win()])).toBe(3);
+      });
+
+      it('only draws: streak 0, never counted as wins', () => {
+        expect(currentStreak([draw(), draw()])).toBe(0);
+        expect(bestStreak([draw(), draw()])).toBe(0);
+      });
+
+      it('Drift Duel: a draw is a match, not a win (matches +1, wins +0, Win Rate = Wins ÷ Matches)', () => {
+        const base = [win(), row()];
+        const before = computeModeStats('duel', null, base, base);
+        expect(before).toMatchObject({ matches: 2, wins: 1, win_rate: 50 });
+        const withDraw = [draw(), ...base];
+        const after = computeModeStats('duel', null, withDraw, withDraw);
+        expect(after).toMatchObject({ matches: 3, wins: 1, win_rate: 33 });
+        // Newest first D W L: the draw keeps the streak of the win before it.
+        expect(after.streak_current).toBe(1);
+      });
+
+      it('Elimination: an R17 draw (everyone 1st) stays a 1st-place finish', () => {
+        const rows = [draw(), row({ position: 3 })];
+        expect(computeModeStats('elimination', null, rows, rows)).toMatchObject(
+          {
+            matches: 2,
+            wins: 1,
+          },
+        );
+      });
+    });
   });
 
   describe('Match History rows (board SOC-07)', () => {

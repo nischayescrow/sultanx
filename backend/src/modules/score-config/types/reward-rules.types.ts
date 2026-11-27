@@ -49,7 +49,7 @@ export interface TrainingRewardRule {
 export interface ClubRewardRule {
   /** DC-R17: top 3 get 3 / 2 / 1 RC. */
   prizes_rc: number[];
-  /** DC-R9: 30 RC per player per Riyadh day, counted on base RC (H-#4). */
+  /** DC-R9: 30 RC per player per Riyadh day, counted on RC paid after the Prosperity Index (Drift Club #9). */
   daily_cap_rc: number;
   /** H-#10: RC challenges pay only with ≥ 2 human players. */
   min_humans: number;

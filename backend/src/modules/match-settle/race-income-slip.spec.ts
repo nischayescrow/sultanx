@@ -10,8 +10,9 @@ import { duelExp, eliminationExp, matchRc } from './match-exp.calculator';
 /**
  * M22 ECO-01 Race Income slip (Tycoon Economy R6 + R13): the slip shows what
  * settle computes. Base pay + floor(EXP ÷ 5) is the base; the Prosperity Index
- * multiplies the whole base at grant time and floors once:
- * RC = floor((floor(EXP ÷ 5) + Base pay) × Index) (canvas 3 Post-P1n note).
+ * is applied to each Income line separately, each rounded down, so the slip
+ * adds up (Tycoon #13, Ashish §54 #2, BF28):
+ * RC = floor(floor(EXP ÷ 5) × Index) + floor(Base pay × Index).
  * Cup prizes are outside the Index.
  */
 const DUEL = DEFAULT_REWARD_RULES[GameModeCode.DRIFT_DUEL]!;
@@ -96,24 +97,47 @@ describe('M22 ECO-01 Race Income slip', () => {
     });
 
     it.each([1.05, 0.95, 1.25, 0.8])(
-      'Index %p: granted = floor(base × Index) (one floor, on the total)',
+      'Index %p: each Income line floored separately, the lines add up',
       (index) => {
         const rate = rateOf(withIndex(index), 'match', AT);
         expect(rate.index).toBe(index);
-        expect(applyRate(slip.base, rate)).toBe(
-          Math.floor(Math.round(slip.base * index * 10_000) / 10_000),
+        const fromExp = applyRate(slip.from_exp, rate);
+        const basePay = applyRate(slip.base_pay, rate);
+        expect(fromExp).toBe(
+          Math.floor(Math.round(slip.from_exp * index * 10_000) / 10_000),
+        );
+        expect(basePay).toBe(
+          Math.floor(Math.round(slip.base_pay * index * 10_000) / 10_000),
+        );
+        // Never more than one floor on the total.
+        expect(fromExp + basePay).toBeLessThanOrEqual(
+          applyRate(slip.base, rate),
         );
       },
     );
   });
 
-  it('worked numbers at ×1.05: 28→29, 15→15, 27→28, 26→27, 13→13, 11→11', () => {
+  it('Tycoon #13 example at ×1.05: Duel 18 → 18 + Base pay 10 → 10 = 28, not 29', () => {
+    const rate = rateOf(withIndex(1.05), 'match', AT);
+    const slip = matchRc(DUEL, EXAMPLES[0][1], 'completed', BASE_PAY);
+    expect(slip).toEqual({ from_exp: 18, base_pay: 10, base: 28 });
+    expect(applyRate(slip.from_exp, rate)).toBe(18);
+    expect(applyRate(slip.base_pay, rate)).toBe(10);
+    expect(
+      applyRate(slip.from_exp, rate) + applyRate(slip.base_pay, rate),
+    ).toBe(28);
+    // The old one-floor-on-the-total rule would have paid 29.
+    expect(applyRate(slip.base, rate)).toBe(29);
+  });
+
+  it('worked numbers at ×1.05 (per line): 28, 15, 27, 26, 13, 11', () => {
     const rate = rateOf(withIndex(1.05), 'match', AT);
     expect(
-      EXAMPLES.map(([, exp, rules]) =>
-        applyRate(matchRc(rules, exp, 'completed', BASE_PAY).base, rate),
-      ),
-    ).toEqual([29, 15, 28, 27, 13, 11]);
+      EXAMPLES.map(([, exp, rules]) => {
+        const s = matchRc(rules, exp, 'completed', BASE_PAY);
+        return applyRate(s.from_exp, rate) + applyRate(s.base_pay, rate);
+      }),
+    ).toEqual([28, 15, 27, 26, 13, 11]);
   });
 
   it.each(['quit', 'disconnect'] as const)(

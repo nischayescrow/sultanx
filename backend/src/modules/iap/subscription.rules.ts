@@ -136,6 +136,20 @@ export function seasonMonthOf(
   };
 }
 
+/**
+ * The season whose member rewards the VIP page (STO-22) shows: the current
+ * one, or Season 1 before it starts. A Captain who joins before Season 1 gets
+ * its car on the season's first day (Subscriptions #17), so that is the car
+ * to show. Display only: grants keep using seasonMonthOf.
+ */
+export function seasonShownOf(
+  at: Date,
+  seasons: readonly SeasonDef[],
+): { season: number; month: number } | null {
+  if (seasons.length === 0) return null;
+  return seasonMonthOf(at, seasons) ?? { season: seasons[0].id, month: 1 };
+}
+
 export type OfferCardKind = 'vaults' | 'vip';
 
 export interface OfferCardInput {
