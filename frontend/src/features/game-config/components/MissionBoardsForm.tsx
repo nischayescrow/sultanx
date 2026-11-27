@@ -8,8 +8,8 @@ import type { EconomyConfig, MissionBoardsConfig, MissionDef } from "../game-con
 import type { ConfigFormProps } from "./ConfigKeyEditor";
 import { NumberField } from "./fields";
 
-/** BPXP a pass needs for tier 50 (50 tiers × 100 BPXP). */
-const TIER_50_BPXP = 5000;
+/** BPXP a pass needs for its last tier (BF30: 30 tiers × 170 BPXP). */
+const LAST_TIER_BPXP = 5100;
 /** Mission Machine Overview #3. */
 const PASS_RC = 2640;
 
@@ -107,13 +107,13 @@ const MissionBoardsForm = ({ value, onChange, disabled }: ConfigFormProps<Missio
         </Paper>
         <Paper className="p-3 min-w-56">
           <p className="text-sm text-slate-500">Pass needs</p>
-          <p className="text-xl font-semibold">{TIER_50_BPXP.toLocaleString()}</p>
-          <p className="text-sm text-slate-500">50 tiers × 100 BPXP</p>
+          <p className="text-xl font-semibold">{LAST_TIER_BPXP.toLocaleString()}</p>
+          <p className="text-sm text-slate-500">30 tiers × 170 BPXP</p>
         </Paper>
       </div>
-      {dxp + wxp < TIER_50_BPXP && (
+      {dxp + wxp < LAST_TIER_BPXP && (
         <Alert severity="error">
-          Board BPXP {(dxp + wxp).toLocaleString()} is below the {TIER_50_BPXP.toLocaleString()} tier 50 needs.
+          Board BPXP {(dxp + wxp).toLocaleString()} is below the {LAST_TIER_BPXP.toLocaleString()} tier 30 needs.
         </Alert>
       )}
       {drc !== null && wrc !== null && drc + wrc !== PASS_RC && (

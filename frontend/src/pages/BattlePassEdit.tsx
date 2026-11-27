@@ -34,8 +34,18 @@ import {
   withPass,
   plusOf,
   plusSeparate,
+  bf30Prices,
+  placeholderOf,
 } from "../features/battle-pass/battle-pass.logic";
-import { BP_TIERS, type BpChapter, type BpPass, type BpTier } from "../features/battle-pass/battle-pass.type";
+import {
+  BP_CHAPTERS,
+  BP_CHAPTER_SIZE,
+  BP_TIERS,
+  type BpChapter,
+  type BpPass,
+  type BpPlaceholder,
+  type BpTier,
+} from "../features/battle-pass/battle-pass.type";
 import { BATTLE_PASSES_KEY, useBattlePassData } from "../features/battle-pass/useBattlePassData";
 
 type Data = ReturnType<typeof useBattlePassData>;
@@ -43,8 +53,8 @@ type Data = ReturnType<typeof useBattlePassData>;
 const TONE_ICON = { ok: "✓", warn: "!", info: "i" } as const;
 const TONE_COLOR = { ok: "#16a34a", warn: "#d97706", info: "#2563eb" } as const;
 const MAX_LISTED_CHANGES = 12;
-/** DriftGame `battle-passes.schema.ts`: `chapters` max 10. */
-const MAX_CHAPTERS = 10;
+/** DriftGame `battle-passes.schema.ts`: 5 chapters of 6 tiers (BF30). */
+const MAX_CHAPTERS = BP_CHAPTERS;
 
 const Kv = ({ label, children }: { label: string; children: ReactNode }) => (
   <div className="flex justify-between gap-4 text-sm py-0.5">
@@ -53,13 +63,14 @@ const Kv = ({ label, children }: { label: string; children: ReactNode }) => (
   </div>
 );
 
-/** One tier slot: the item id box, then the catalog name and rarity under it. */
+/** One tier slot: the item id box, then the catalog name and rarity under it (a placeholder: its own name, art pending). */
 const ItemCell = ({
   code,
   blankLabel,
   disabled,
   data,
   also,
+  ph,
   onChange,
 }: {
   code: string | null;
@@ -68,9 +79,15 @@ const ItemCell = ({
   data: Data;
   /** Other slots of this pass that hold the same item (a Rule 14 problem). */
   also?: string[];
+  /** The pass's placeholder entry for this id (BF30), if it is one. */
+  ph?: BpPlaceholder;
   onChange: (next: string) => void;
 }) => {
-  const item = code ? data.catalog.get(code) : undefined;
+  const item = ph
+    ? { name: ph.name, rarity: ph.rarity ?? (ph.stand_in ? data.catalog.get(ph.stand_in)?.rarity : null) ?? null }
+    : code
+      ? data.catalog.get(code)
+      : undefined;
   const unknown = !!code && data.catalogLoaded && !item;
   const twice = !!also && also.length > 0;
   return (
@@ -82,7 +99,7 @@ const ItemCell = ({
         disabled={disabled}
         error={unknown || twice}
         sx={{ width: 120 }}
-        slotProps={{ htmlInput: { maxLength: 7, "aria-label": blankLabel ?? "Item id" } }}
+        slotProps={{ htmlInput: { maxLength: 21, "aria-label": blankLabel ?? "Item id" } }}
         onChange={(event) => onChange(event.target.value.toUpperCase().trim())}
       />
       {item ? (
@@ -91,6 +108,12 @@ const ItemCell = ({
           <span style={{ color: RARITY_COLOR[item.rarity ?? ""] ?? "inherit" }} className="whitespace-nowrap">
             {rarityLabel(item.rarity)}
           </span>
+          {ph && (
+            <span className="text-slate-500 whitespace-nowrap">
+              {" "}
+              · art pending{ph.stand_in ? ` (stand-in ${ph.stand_in})` : ""}
+            </span>
+          )}
         </span>
       ) : unknown ? (
         <span className="text-sm text-red-700">Not in the catalog</span>
@@ -106,7 +129,11 @@ const PassEditor = ({ data, initial, isNew }: { data: Data; initial: BpPass; isN
   const navigate = useNavigate();
   const { working, active, seasons, catalog, canEdit, canApprove, serverNow } = data;
   const cfg = working!;
-  const [pass, setPass] = useState<BpPass>(() => structuredClone(initial));
+  // BF30: a pass stored with the removed 10-tier pack drops it on open (the game refuses `ten_rg`).
+  const [pass, setPass] = useState<BpPass>(() => {
+    const p = structuredClone(initial);
+    return { ...p, prices: bf30Prices(p.prices) };
+  });
   const [chapter, setChapter] = useState(0);
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
@@ -151,7 +178,7 @@ const PassEditor = ({ data, initial, isNew }: { data: Data; initial: BpPass; isN
   const freeCount = pass.tiers.filter((t) => !!t.free).length;
   const premiumCount = pass.tiers.filter((t) => !!t.premium).length;
   const themes = [...new Set(cfg.passes.map((p) => p.theme))];
-  const shown = pass.tiers.slice(chapter * 10, chapter * 10 + 10);
+  const shown = pass.tiers.slice(chapter * BP_CHAPTER_SIZE, (chapter + 1) * BP_CHAPTER_SIZE);
   const chapterDef = pass.chapters.find((c) => c.from === tabs[chapter].from && c.to === tabs[chapter].to);
   const off = !canEdit || busy;
   const setChapterName = (name: BpChapter["name"]) =>
@@ -495,6 +522,7 @@ const PassEditor = ({ data, initial, isNew }: { data: Data; initial: BpPass; isN
                           disabled={off}
                           data={data}
                           also={dupAt.get(`T${t.tier} free`)}
+                          ph={placeholderOf(pass, t.free)}
                           onChange={(code) => setTier(t.tier, "free", code)}
                         />
                       </td>
@@ -505,6 +533,7 @@ const PassEditor = ({ data, initial, isNew }: { data: Data; initial: BpPass; isN
                           disabled={off}
                           data={data}
                           also={dupAt.get(`T${t.tier} premium`)}
+                          ph={placeholderOf(pass, t.premium)}
                           onChange={(code) => setTier(t.tier, "premium", code)}
                         />
                       </td>
@@ -560,18 +589,6 @@ const PassEditor = ({ data, initial, isNew }: { data: Data; initial: BpPass; isN
                 width={180}
                 onChange={(v) =>
                   patch({ prices: { ...pass.prices, catch_up: { ...pass.prices.catch_up, five_rg: v ?? 0 } } })
-                }
-              />
-              <NumberField
-                label="Catch-up · 10 tiers"
-                min={1}
-                max={100000}
-                value={pass.prices.catch_up.ten_rg}
-                disabled={off}
-                helper=" "
-                width={180}
-                onChange={(v) =>
-                  patch({ prices: { ...pass.prices, catch_up: { ...pass.prices.catch_up, ten_rg: v ?? 0 } } })
                 }
               />
               <NumberField
