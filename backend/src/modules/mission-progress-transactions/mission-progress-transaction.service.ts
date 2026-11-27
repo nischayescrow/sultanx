@@ -10,8 +10,6 @@ import {
 import { MissionProgressTransactionRepository } from './repositories/mission-progress-transaction.repository';
 import { MissionProgressService } from '../mission-progress/mission-progress.service';
 import { MissionService } from '../mission/mission.service';
-import { GameDataService } from '../gameData/gameData.service';
-import { GameDataTrxnService } from '../game-data-transaction/game-data-transaction.service';
 import {
   ClaimMissionRewardDto,
   CompleteMissionDto,
@@ -20,10 +18,11 @@ import {
 } from './dto/mission-progress-transaction.dto';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
 import { MissionProgressTransaction } from './schemas/mission-progress-transaction.schema';
-import { MissionProgressStatus } from '../mission/types/mission.type';
-import { CreateGameDataTrxnDto } from '../game-data-transaction/dto/game-data-transaction.dto';
-import { GameDataSource } from '../gameData/schemas/gameData.schema';
-import { GameDataTrxnType } from '../game-data-transaction/schemas/game-data-transaction.schema';
+import {
+  MissionDifficulty,
+  MissionProgressStatus,
+  MissionType,
+} from '../mission/types/mission.type';
 import { removeUndefined } from '@/utils/helperFunctions';
 import { LocalizationService } from '../localization/localization.service';
 import { GameSettingService } from '../game-setting/game-setting.service';
@@ -31,6 +30,7 @@ import {
   BattlePassService,
   type ClaimedMission,
 } from '../battle-pass/battle-pass.service';
+import { MissionRewardService } from '../reward-grant/mission-reward.service';
 
 @Injectable()
 export class MissionProgressTransactionService {
@@ -38,10 +38,11 @@ export class MissionProgressTransactionService {
     private readonly trxnRepo: MissionProgressTransactionRepository,
     private readonly missionProgressService: MissionProgressService,
     private readonly missionService: MissionService,
-    private readonly gameDataService: GameDataService,
-    private readonly gameDataTrxnService: GameDataTrxnService,
     private readonly localService: LocalizationService,
     private readonly gameSettingService: GameSettingService,
+    // BF16 (Maulik §83 #2): the claim pays the mission RC table.
+    @Inject(forwardRef(() => MissionRewardService))
+    private readonly missionRc: MissionRewardService,
     @Optional()
     @Inject(forwardRef(() => BattlePassService))
     private readonly battlePass?: BattlePassService,
@@ -280,7 +281,9 @@ export class MissionProgressTransactionService {
    * Grants the reward once when gameDataTrnxId is missing.
    * When the reward id is already stored, only the progress status becomes CLAIMED.
    */
-  async repairReachedMission(dto: CompleteMissionDto): Promise<MissionProgressStatus> {
+  async repairReachedMission(
+    dto: CompleteMissionDto,
+  ): Promise<MissionProgressStatus> {
     try {
       const completed = await this.completeMission(dto);
       const progressDoc = completed.progress;
@@ -369,13 +372,21 @@ export class MissionProgressTransactionService {
   }
 
   /**
-   * Claims mission reward (same grant path as daily reward).
-   * Must be sequential: client needs confirmation and gameDataTrnxId audit link.
+   * Claims mission reward. BF16 (Maulik §83 #2, Mission Machine: missions
+   * give RC + BPXP, no item): pays `economy.mission_rc_table` RC for the
+   * mission's cadence and difficulty (EX-007 arm, × Prosperity per Income
+   * line) through the ledger; the mission's legacy `rewardId` coins are no
+   * longer paid (the table replaces them). `gameDataTrnxId` now holds the
+   * reward-grant id (audit link).
+   * Must be sequential: client needs confirmation and the audit link.
    */
   async claimReward(dto: ClaimMissionRewardDto) {
     try {
       // Deleted missions must fail before progress/ledger work so Unity gets a clear 404.
-      let mission: { rewardId: unknown; isActive?: boolean } & Partial<ClaimedMission>;
+      let mission: {
+        rewardId: unknown;
+        isActive?: boolean;
+      } & Partial<ClaimedMission>;
       try {
         const resolved = await this.missionService.findBySeasonAndMissionId(
           dto.seasonId,
@@ -443,35 +454,6 @@ export class MissionProgressTransactionService {
         );
       }
 
-      const rewardDoc = await this.gameDataService.getGameAndAssetFullDoc(
-        String(mission.rewardId),
-      );
-
-      const payload: CreateGameDataTrxnDto = {
-        userId: dto.userId,
-        source: GameDataSource.REWARD_SYSTEM,
-        assetName: rewardDoc.assetData.assetName,
-        assetType: rewardDoc.assetData.assetType,
-        assetId: rewardDoc.assetData.assetId,
-        assetDescription:
-          rewardDoc.assetData.description !== null
-            ? rewardDoc.assetData.description
-            : undefined,
-        quantity: rewardDoc.gameData.quantity,
-        transactionType: GameDataTrxnType.CREDIT,
-        isConsumable: rewardDoc.gameData.isConsumable,
-        isTradable: rewardDoc.gameData.isTradable,
-        expiresAt: rewardDoc.gameData.expiresAt,
-      };
-
-      if (rewardDoc.assetData.currencyType !== undefined) {
-        payload.currencyType = rewardDoc.assetData.currencyType;
-      }
-
-      if (rewardDoc.assetData.rarity !== undefined) {
-        payload.rarity = rewardDoc.assetData.rarity;
-      }
-
       const claimedAt = new Date();
       const reserved = await this.trxnRepo.tryReserveClaim(
         String(ledger._id),
@@ -482,15 +464,29 @@ export class MissionProgressTransactionService {
         throw new BadRequestException('Mission reward already claimed');
       }
 
-      let rewardTrxn;
+      let grant;
       try {
-        rewardTrxn = await this.gameDataTrxnService.create(payload);
+        grant = await this.missionRc.grantClaimedMission(dto.userId, {
+          seasonId: dto.seasonId,
+          missionId: dto.missionId,
+          type:
+            mission.type === MissionType.WEEKLY
+              ? MissionType.WEEKLY
+              : MissionType.DAILY,
+          difficulty:
+            (mission.difficulty as MissionDifficulty | undefined) ??
+            MissionDifficulty.EASY,
+          // The EX-007 day: the Riyadh day the mission was completed.
+          completedAt: ledger.completedAt
+            ? new Date(ledger.completedAt)
+            : claimedAt,
+        });
       } catch (grantError) {
         await this.trxnRepo.releaseClaim(String(ledger._id));
         throw grantError;
       }
 
-      const gameDataTrnxId = String(rewardTrxn.id ?? rewardTrxn._id);
+      const gameDataTrnxId = grant.grantId;
 
       const transaction = await this.trxnRepo.attachGameDataTrnxId(
         String(ledger._id),
@@ -526,6 +522,9 @@ export class MissionProgressTransactionService {
         transaction,
         progress: updatedProgress ?? progress,
         gameDataTrnxId,
+        rc: grant.rc
+          ? { base: grant.rc.base, granted: grant.rc.granted ?? 0 }
+          : { base: 0, granted: 0 },
         bpxp,
       };
     } catch (error) {

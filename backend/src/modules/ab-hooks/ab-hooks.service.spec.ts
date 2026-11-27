@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import { ClockService } from '../clock/clock.service';
 import { DAILY_REWARD_DEFAULTS } from '../config/keys/daily-reward.schema';
 import { ECONOMY_DEFAULTS } from '../config/keys/economy.schema';
@@ -20,9 +21,16 @@ const NOW = new Date('2027-01-06T09:00:00Z');
 
 function make(opts: {
   assignment?: { variant: string; params: Record<string, unknown> } | null;
-  user?: { createdAt?: Date; completedMatches?: number } | null;
+  user?: {
+    createdAt?: Date;
+    completedMatches?: number;
+    isTestAccount?: boolean;
+  } | null;
   exposed?: string | null;
   throws?: boolean;
+  cheat?: boolean;
+  /** The live registry's arm (read at NOW); default = the term-start arm. */
+  live?: { variant: string; params: Record<string, unknown> } | null;
 }) {
   const calls: { at: Date; country?: string | null }[] = [];
   const ab = {
@@ -36,9 +44,11 @@ function make(opts: {
       ) => {
         if (opts.throws) throw new Error('down');
         calls.push({ at, country: ctx.country });
-        return opts.assignment === undefined
-          ? null
-          : opts.assignment && { ...opts.assignment, paused: false };
+        const src =
+          opts.live !== undefined && at.getTime() === NOW.getTime()
+            ? opts.live
+            : opts.assignment;
+        return src === undefined ? null : src && { ...src, paused: false };
       },
     ),
   };
@@ -47,19 +57,30 @@ function make(opts: {
   const exposures = {
     exposeOnce: jest.fn(async () => true),
     exposureOf: jest.fn(async () => opts.exposed ?? null),
+    notePurchase: jest.fn(async () => ({ bought: false, flagged: false })),
+    flagCounts: jest.fn(
+      async (): Promise<{ buyers: number; flagged: number } | null> => ({
+        buyers: 0,
+        flagged: 0,
+      }),
+    ),
   };
   const users = {
     findById: jest.fn(() => ({
       lean: async () => (opts.user === undefined ? null : opts.user),
     })),
   };
+  const exclusions = {
+    cheatFlagged: jest.fn(async () => opts.cheat === true),
+  };
   const svc = new AbHooksService(
     ab as never,
     clock,
     exposures as never,
     users as never,
+    exclusions as never,
   );
-  return { svc, ab, calls, exposures };
+  return { svc, ab, calls, exposures, exclusions };
 }
 
 const old = {
@@ -153,6 +174,39 @@ describe('AbHooksService · EX-007 daily mission RC', () => {
     expect(r.arm?.variant).toBe('B');
   });
 
+  it('excludes test accounts and cheat-flagged Captains (judged now)', async () => {
+    const test = make({
+      assignment: B,
+      user: { completedMatches: 40, isTestAccount: true },
+    });
+    expect((await test.svc.missionTable(USER, WEEK, T)).arm).toBeNull();
+    const cheat = make({ assignment: B, user: old, cheat: true });
+    expect(await cheat.svc.missionTable(USER, WEEK, T)).toEqual({
+      table: T,
+      arm: null,
+    });
+    expect(cheat.exclusions.cheatFlagged).toHaveBeenCalledWith(USER, NOW);
+  });
+
+  it('a Captain already exposed keeps the arm (exclusions apply at assignment)', async () => {
+    const m = make({
+      assignment: B,
+      user: { completedMatches: 3, isTestAccount: true },
+      cheat: true,
+      exposed: 'B',
+    });
+    const r = await m.svc.missionTable(USER, WEEK, T);
+    expect(r.arm?.variant).toBe('B');
+    expect(r.table.daily).toEqual({ easy: 15, medium: 25, hard: 35 });
+    expect(m.exclusions.cheatFlagged).not.toHaveBeenCalled();
+  });
+
+  it('a failing cheat check falls back to control', async () => {
+    const m = make({ assignment: B, user: old });
+    m.exclusions.cheatFlagged.mockRejectedValueOnce(new Error('down'));
+    expect((await m.svc.missionTable(USER, WEEK, T)).arm).toBeNull();
+  });
+
   it('below 10 matches, outside or failing: the live table, no arm', async () => {
     for (const m of [
       make({ assignment: B, user: { completedMatches: 9 } }),
@@ -172,11 +226,11 @@ describe('AbHooksService · EX-013 Falcon Vault price', () => {
   const input = (over = {}) => ({
     country: 'eg',
     cfg: SUBS,
-    subscriber: false,
+    falconEver: false,
     ...over,
   });
 
-  it('Match-15+ non-subscribers in B are offered the second product; country passed upper-case', async () => {
+  it('Match-15+ Captains in B are offered the second product; country passed upper-case', async () => {
     const { svc, calls } = make({
       assignment: B,
       user: { completedMatches: 15 },
@@ -199,12 +253,12 @@ describe('AbHooksService · EX-013 Falcon Vault price', () => {
     });
   });
 
-  it('excludes subscribers and Captains under 15 matches, unless already exposed', async () => {
+  it('excludes current or past Falcon Vault holders and Captains under 15 matches, unless already exposed', async () => {
     expect(
       await make({
         assignment: B,
         user: { completedMatches: 30 },
-      }).svc.falconProduct(USER, input({ subscriber: true })),
+      }).svc.falconProduct(USER, input({ falconEver: true })),
     ).toBeNull();
     expect(
       await make({
@@ -212,13 +266,13 @@ describe('AbHooksService · EX-013 Falcon Vault price', () => {
         user: { completedMatches: 14 },
       }).svc.falconProduct(USER, input()),
     ).toBeNull();
-    // Sticky: a B Captain who subscribed keeps B.
+    // Sticky: a B Captain who bought the Falcon Vault keeps B.
     expect(
       await make({
         assignment: B,
         user: { completedMatches: 30 },
         exposed: 'B',
-      }).svc.falconProduct(USER, input({ subscriber: true })),
+      }).svc.falconProduct(USER, input({ falconEver: true })),
     ).toEqual({ variant: 'B', value: ALT });
   });
 
@@ -236,5 +290,121 @@ describe('AbHooksService · EX-013 Falcon Vault price', () => {
         input(),
       ),
     ).toBeNull();
+  });
+});
+
+describe('AbHooksService · pause / stop mid-term (Maulik §83 #3)', () => {
+  const B6 = {
+    variant: 'B',
+    params: { 'daily_reward.bonus_rc_shape': { day1: 175, day4: 175 } },
+  };
+  const B7 = {
+    variant: 'B',
+    params: {
+      'economy.mission_rc_table.daily': { easy: 15, medium: 25, hard: 35 },
+    },
+  };
+  const T = ECONOMY_DEFAULTS.mission_rc_table;
+
+  it('EX-006 paused mid-week: no new assignment; an exposed Captain finishes the week', async () => {
+    const fresh = make({ assignment: B6, user: old, live: null });
+    expect(
+      await fresh.svc.dailyShape(USER, WEEK, DAILY_REWARD_DEFAULTS),
+    ).toBeNull();
+    expect(fresh.calls.map((c) => c.at)).toEqual([WEEK, NOW]);
+
+    const inArm = make({ assignment: B6, user: old, live: null, exposed: 'B' });
+    expect(
+      (await inArm.svc.dailyShape(USER, WEEK, DAILY_REWARD_DEFAULTS))?.variant,
+    ).toBe('B');
+  });
+
+  it('EX-007 stopped or ramped down mid-day: control for Captains not yet in the arm', async () => {
+    for (const live of [null, { variant: 'A', params: {} }]) {
+      const m = make({ assignment: B7, user: old, live });
+      expect(await m.svc.missionTable(USER, WEEK, T)).toEqual({
+        table: T,
+        arm: null,
+      });
+    }
+    const inArm = make({ assignment: B7, user: old, live: null, exposed: 'B' });
+    expect((await inArm.svc.missionTable(USER, WEEK, T)).table.daily).toEqual({
+      easy: 15,
+      medium: 25,
+      hard: 35,
+    });
+  });
+
+  it('the next term reads the paused registry: control for everyone', async () => {
+    const m = make({ assignment: null, user: old, exposed: 'B' });
+    expect(await m.svc.missionTable(USER, WEEK, T)).toEqual({
+      table: T,
+      arm: null,
+    });
+  });
+});
+
+describe('AbHooksService · EX-013 purchase: buyers and country mismatch (Maulik §84)', () => {
+  const USER = '64b000000000000000000001';
+
+  function withLog() {
+    const t = make({});
+    const error = jest
+      .spyOn((t.svc as unknown as { logger: Logger }).logger, 'error')
+      .mockImplementation(() => undefined);
+    return { ...t, error };
+  }
+
+  it('a mismatch flags the EX-013 exposure country_mismatch (arm untouched)', async () => {
+    const t = withLog();
+    t.exposures.notePurchase.mockResolvedValueOnce({
+      bought: true,
+      flagged: true,
+    });
+    t.exposures.flagCounts.mockResolvedValueOnce({ buyers: 100, flagged: 1 });
+    await t.svc.noteFalconPurchase(USER, { countryMismatch: true });
+    expect(t.exposures.notePurchase).toHaveBeenCalledWith(
+      USER,
+      'EX-013',
+      'country_mismatch',
+    );
+    expect(t.exposures.exposeOnce).not.toHaveBeenCalled();
+    expect(t.error).not.toHaveBeenCalled();
+  });
+
+  it('no mismatch: only the buyer mark', async () => {
+    const t = withLog();
+    await t.svc.noteFalconPurchase(USER, { countryMismatch: false });
+    expect(t.exposures.notePurchase).toHaveBeenCalledWith(
+      USER,
+      'EX-013',
+      undefined,
+    );
+    // Nothing written (not exposed): no count read.
+    expect(t.exposures.flagCounts).not.toHaveBeenCalled();
+  });
+
+  it('one alert when the share first goes above 2 %, none after, no personal data', async () => {
+    const t = withLog();
+    t.exposures.notePurchase.mockResolvedValue({ bought: true, flagged: true });
+    t.exposures.flagCounts.mockResolvedValueOnce({ buyers: 51, flagged: 2 });
+    await t.svc.noteFalconPurchase(USER, { countryMismatch: true });
+    expect(t.error).toHaveBeenCalledTimes(1);
+    expect(String(t.error.mock.calls[0][0])).toContain('2 / 51');
+    expect(String(t.error.mock.calls[0][0])).not.toContain(USER);
+    t.exposures.flagCounts.mockResolvedValueOnce({ buyers: 52, flagged: 3 });
+    await t.svc.noteFalconPurchase(USER, { countryMismatch: true });
+    expect(t.error).toHaveBeenCalledTimes(1);
+  });
+
+  it('a count read failure skips the alert check', async () => {
+    const t = withLog();
+    t.exposures.notePurchase.mockResolvedValueOnce({
+      bought: true,
+      flagged: true,
+    });
+    t.exposures.flagCounts.mockResolvedValueOnce(null);
+    await t.svc.noteFalconPurchase(USER, { countryMismatch: true });
+    expect(t.error).not.toHaveBeenCalled();
   });
 });

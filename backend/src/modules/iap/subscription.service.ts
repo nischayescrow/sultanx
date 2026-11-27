@@ -28,6 +28,8 @@ import {
   type SubscriptionsConfig,
 } from '../config/keys/subscriptions.schema';
 import { AbHooksService, type AbArm } from '../ab-hooks/ab-hooks.service';
+import { countryCodeOf } from '../config/ab-hooks';
+import { AB_EX013_GEOS } from '../config/keys/ab.schema';
 import { Language } from '../game-setting/schemas/game-setting.schema';
 import { InboxService } from '../inbox/inbox.service';
 import { InboxMessageType } from '../inbox/types/inbox.types';
@@ -362,25 +364,28 @@ export class SubscriptionService implements OnModuleInit, SubscriptionAudience {
    * GET /iap/subscriptions: products, what the Captain holds, VIP's season
    * rewards. BF16 EX-013: `country` is the client's store country (the
    * Falcon Vault price test runs in EG + MA only); `expose` logs the
-   * exposure (the Vaults page GET only, not the verify reply).
+   * exposure (the Vaults page GET, not the verify reply; the LOB-06 card
+   * exposes too).
    */
   async view(
     userId: string,
     opts: { country?: unknown; expose?: boolean } = {},
   ): Promise<{ data: SubscriptionsView }> {
     const now = this.clock.now();
-    const [cfg, linked, rows, iapCfg, platesCfg, calendar] = await Promise.all([
-      this.config.get('subscriptions'),
-      this.accountLinked(userId),
-      this.repo.findByUser(userId),
-      this.config.get('iap'),
-      this.config.get('plates'),
-      this.config.get('season_calendar'),
-    ]);
+    const [cfg, linked, rows, iapCfg, platesCfg, calendar, country] =
+      await Promise.all([
+        this.config.get('subscriptions'),
+        this.accountLinked(userId),
+        this.repo.findByUser(userId),
+        this.config.get('iap'),
+        this.config.get('plates'),
+        this.config.get('season_calendar'),
+        this.storeCountry(userId, opts.country),
+      ]);
     const lang = getContextLang(userId) ?? Language.ENGLISH;
     const falcon = await this.falconArm(userId, cfg, {
-      country: opts.country,
-      subscriber: rows.some((r) => isEntitled(r, now)),
+      country,
+      falconEver: rows.some((r) => r.kind === 'falcon'),
     });
     if (falcon && opts.expose) {
       await this.abHooks!.exposeFalconPrice(userId, falcon.variant);
@@ -482,8 +487,66 @@ export class SubscriptionService implements OnModuleInit, SubscriptionAudience {
         throw iapError(IapErrorCode.ACCOUNT_MISMATCH);
       }
     }
+    const countryMismatch = await this.checkStoreRegion(
+      userId,
+      cfg,
+      dto.productId,
+      v.regionCode,
+    );
     const row = await this.sync(userId, product, dto.purchaseToken, v, cfg);
     await this.acknowledge(row, v);
+    // Maulik §84: a new purchase by an EX-013-exposed Captain counts as an
+    // EX-013 buyer; a mismatch flags the exposure (arm and purchase kept).
+    if (!existing && this.abHooks) {
+      await this.abHooks.noteFalconPurchase(userId, { countryMismatch });
+    }
+  }
+
+  /**
+   * BF16 (Maulik §83 #1, §84 #4): the purchase-time store country check.
+   * The Captain's saved store country is compared with the `regionCode`
+   * Play returns; an EX-013 B product (`alt_products`) is only for EG / MA.
+   * A mismatch is logged (no personal data) and the purchase is kept (never
+   * refuse or reverse money taken; Play Console availability is the hard
+   * fence). Play is the authority: its region becomes the Captain's store
+   * country (future eligibility). True on a mismatch (saved country set and
+   * different). Never throws.
+   */
+  private async checkStoreRegion(
+    userId: string,
+    cfg: SubscriptionsConfig,
+    productId: string,
+    regionCode: string | null | undefined,
+  ): Promise<boolean> {
+    const region = countryCodeOf(regionCode);
+    if (!region) return false;
+    try {
+      const alt = (cfg.alt_products ?? []).some(
+        (a) => a.product_id === productId,
+      );
+      if (alt && !AB_EX013_GEOS.has(region)) {
+        this.logger.warn(
+          `EX-013 B product ${productId} bought outside EG/MA (store ${region})`,
+        );
+      }
+      const u = await this.users.findLeanById(userId, { storeCountry: 1 });
+      const saved = countryCodeOf(
+        (u as { storeCountry?: unknown } | null)?.storeCountry,
+      );
+      const mismatch = !!saved && saved !== region;
+      if (mismatch) {
+        this.logger.warn(
+          `Store country mismatch at purchase: saved ${saved}, Play ${region}`,
+        );
+      }
+      if (saved !== region) await this.users.setStoreCountry(userId, region);
+      return mismatch;
+    } catch (err) {
+      this.logger.warn(
+        `Store country check skipped: ${(err as Error)?.message ?? err}`,
+      );
+      return false;
+    }
   }
 
   // ---------------------------------------------------------------- sync
@@ -541,6 +604,9 @@ export class SubscriptionService implements OnModuleInit, SubscriptionAudience {
       ...(v.latestOrderId ? { latestOrderId: v.latestOrderId } : {}),
       ...(v.linkedPurchaseToken
         ? { linkedPurchaseToken: v.linkedPurchaseToken }
+        : {}),
+      ...(countryCodeOf(v.regionCode)
+        ? { regionCode: countryCodeOf(v.regionCode)! }
         : {}),
     });
     const id = String(row._id);
@@ -1305,26 +1371,32 @@ export class SubscriptionService implements OnModuleInit, SubscriptionAudience {
 
   /**
    * GET /iap/subscription-card: the lobby offer card after a win (or none).
-   * BF16 EX-013: the Falcon Vault is offered at the Captain's arm (no
-   * exposure here: the Specs exposure point is the Vaults page).
+   * BF16 EX-013: the Falcon Vault is offered at the Captain's arm; a card
+   * that shows a Falcon Vault price exposes (first render on any surface,
+   * Ashish 2026-11-27).
    */
   async offerCard(
     userId: string,
     opts: { country?: unknown } = {},
   ): Promise<{ data: SubscriptionCardView }> {
     const now = this.clock.now();
-    const [cfg, held, card, user] = await Promise.all([
+    const [cfg, rows, card, user] = await Promise.all([
       this.config.get('subscriptions'),
-      this.heldKinds(userId),
+      this.repo.findByUser(userId),
       this.cards.find(userId),
       this.users.findByIdFullDoc(userId, false, undefined, {
         completedMatches: 1,
         lastMatch: 1,
+        storeCountry: 1,
       }),
     ]);
+    const held = new Set(
+      rows.filter((r) => isEntitled(r, now)).map((r) => r.kind),
+    );
     const u = user as unknown as {
       completedMatches?: number;
       lastMatch?: { matchId: string; outcome: string | null } | null;
+      storeCountry?: string | null;
     };
     const d = offerCardDecision({
       completedMatches: u?.completedMatches ?? 0,
@@ -1357,20 +1429,25 @@ export class SubscriptionService implements OnModuleInit, SubscriptionAudience {
       d.kind === 'vip'
         ? null
         : await this.falconArm(userId, cfg, {
-            country: opts.country,
-            subscriber: held.size > 0,
+            country: await this.storeCountry(
+              userId,
+              opts.country,
+              u?.storeCountry,
+            ),
+            falconEver: rows.some((r) => r.kind === 'falcon'),
           });
+    const products = this.offered(cfg, falcon).filter(
+      (p) =>
+        p.enabled && (d.kind === 'vip' ? p.kind === 'vip' : p.kind !== 'vip'),
+    );
+    if (falcon && products.some((p) => p.kind === 'falcon')) {
+      await this.abHooks!.exposeFalconPrice(userId, falcon.variant);
+    }
     return {
       data: {
         show: true,
         kind: d.kind,
-        products: this.offered(cfg, falcon)
-          .filter(
-            (p) =>
-              p.enabled &&
-              (d.kind === 'vip' ? p.kind === 'vip' : p.kind !== 'vip'),
-          )
-          .map((p) => this.productView(p, lang)),
+        products: products.map((p) => this.productView(p, lang)),
       },
     };
   }
@@ -1390,11 +1467,42 @@ export class SubscriptionService implements OnModuleInit, SubscriptionAudience {
 
   // ------------------------------------------------------------- helpers
 
+  /**
+   * BF16 (Maulik §83 #1): the Captain's Play store country. A valid `sent`
+   * (Play Billing `BillingConfig.countryCode`) is saved on the Captain
+   * (`storeCountry`) and used; else the saved one. `saved` skips the read
+   * when the caller already has it. A read or write failure falls back to
+   * `sent` (no country = control for EX-013).
+   */
+  private async storeCountry(
+    userId: string,
+    sent: unknown,
+    saved?: unknown,
+  ): Promise<string | null> {
+    const code = countryCodeOf(sent);
+    try {
+      if (code) {
+        if (code !== saved) await this.users.setStoreCountry(userId, code);
+        return code;
+      }
+      if (saved !== undefined) return countryCodeOf(saved);
+      const u = await this.users.findLeanById(userId, { storeCountry: 1 });
+      return countryCodeOf(
+        (u as { storeCountry?: unknown } | null)?.storeCountry,
+      );
+    } catch (err) {
+      this.logger.warn(
+        `Store country read/write failed: ${(err as Error)?.message ?? err}`,
+      );
+      return code;
+    }
+  }
+
   /** BF16 EX-013: the Captain's Falcon Vault product arm (null = live product). */
   private async falconArm(
     userId: string,
     cfg: SubscriptionsConfig,
-    input: { country: unknown; subscriber: boolean },
+    input: { country: unknown; falconEver: boolean },
   ): Promise<AbArm<string> | null> {
     if (!this.abHooks) return null;
     return this.abHooks.falconProduct(userId, { ...input, cfg });

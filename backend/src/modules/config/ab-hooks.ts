@@ -136,3 +136,36 @@ export function countryCodeOf(value: unknown): string | null {
   const v = value.trim().toUpperCase();
   return /^[A-Z]{2}$/.test(v) ? v : null;
 }
+
+const RIYADH_OFFSET_MS = 3 * 3_600_000;
+const DAY_MS = 86_400_000;
+
+/**
+ * BF16 (Maulik §83 #3): term length of the term-based tests: EX-006 the
+ * Mon–Sun Daily Reward week, EX-007 the mission day (both Riyadh). Other
+ * tests have no term.
+ */
+const AB_TERM_DAYS: Readonly<Record<string, number>> = {
+  'EX-006': 7,
+  'EX-007': 1,
+};
+
+/** The start of the term that holds `at` (Riyadh), or null when the test has no term. */
+export function abTermStart(expId: string, at: Date): Date | null {
+  const days = AB_TERM_DAYS[expId];
+  if (!days) return null;
+  const local = new Date(at.getTime() + RIYADH_OFFSET_MS);
+  const midnight = Date.UTC(
+    local.getUTCFullYear(),
+    local.getUTCMonth(),
+    local.getUTCDate(),
+  );
+  const back = days === 7 ? (local.getUTCDay() + 6) % 7 : 0; // Monday start
+  return new Date(midnight - back * DAY_MS - RIYADH_OFFSET_MS);
+}
+
+/** The start of the next term after `at`, or null when the test has no term. */
+export function abNextTermStart(expId: string, at: Date): Date | null {
+  const start = abTermStart(expId, at);
+  return start && new Date(start.getTime() + AB_TERM_DAYS[expId] * DAY_MS);
+}

@@ -15,6 +15,7 @@ import { GameDataTrxnModule } from '../game-data-transaction/game-data-transacti
 import { LocalizationModule } from '../localization/localization.module';
 import { GameSettingModule } from '../game-setting/game-setting.module';
 import { BattlePassModule } from '../battle-pass/battle-pass.module';
+import { RewardGrantModule } from '../reward-grant/reward-grant.module';
 
 @Module({
   imports: [
@@ -32,6 +33,8 @@ import { BattlePassModule } from '../battle-pass/battle-pass.module';
     GameSettingModule,
     AccountPurgeModule,
     forwardRef(() => BattlePassModule),
+    // BF16: the claim pays the mission RC table (MissionRewardService).
+    forwardRef(() => RewardGrantModule),
   ],
   providers: [
     MissionProgressTransactionService,

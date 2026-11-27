@@ -9,6 +9,8 @@ import {
   type AbExperiment,
 } from './keys/ab.schema';
 import {
+  abNextTermStart,
+  abTermStart,
   applyRcShape,
   countryCodeOf,
   falconProductIds,
@@ -249,7 +251,7 @@ describe('BF16 · subscriptions.alt_products (EX-013 second Play product)', () =
 });
 
 describe('BF16 · ab schema', () => {
-  it('EX-006 and EX-013 run once their hook param is set; EX-007 waits for mission RC from the table', () => {
+  it('EX-006, EX-007 and EX-013 run once their hook param is set', () => {
     expect(schemaIssues(ex006())).toBe('');
     expect(schemaIssues(ex013())).toBe('');
     const ex007 = ex006({
@@ -272,7 +274,8 @@ describe('BF16 · ab schema', () => {
       ],
     });
     expect(schemaIssues({ ...ex007, state: 'approved' })).toBe('');
-    expect(schemaIssues(ex007)).toMatch(/listed only until its hook exists/);
+    // Maulik §83 #2: the mission claim pays RC from the table, so it runs.
+    expect(schemaIssues(ex007)).toBe('');
   });
 
   it('a hooked test is a user-unit test in its layer and sets only its hook param', () => {
@@ -411,5 +414,29 @@ describe('BF16 · AbService', () => {
     const now = new Date();
     expect(await ab.assignmentAt(gh, 'EX-006', now, now)).toBeNull();
     expect(await ab.assignmentAt(gh, 'EX-999', now, now)).toBeNull();
+  });
+});
+
+describe('BF16 · term boundaries (Maulik §83 #3)', () => {
+  it('EX-006 = the Riyadh Mon–Sun week, EX-007 = the Riyadh day, others none', () => {
+    // Wed 2027-01-06 01:30 Riyadh.
+    const at = new Date('2027-01-05T22:30:00Z');
+    expect(abTermStart('EX-006', at)).toEqual(new Date('2027-01-03T21:00:00Z'));
+    expect(abNextTermStart('EX-006', at)).toEqual(
+      new Date('2027-01-10T21:00:00Z'),
+    );
+    expect(abTermStart('EX-007', at)).toEqual(new Date('2027-01-05T21:00:00Z'));
+    expect(abNextTermStart('EX-007', at)).toEqual(
+      new Date('2027-01-06T21:00:00Z'),
+    );
+    // Sunday 23:59 Riyadh is still the same week; Monday 00:00 starts the next.
+    expect(abTermStart('EX-006', new Date('2027-01-10T20:59:00Z'))).toEqual(
+      new Date('2027-01-03T21:00:00Z'),
+    );
+    expect(abTermStart('EX-006', new Date('2027-01-10T21:00:00Z'))).toEqual(
+      new Date('2027-01-10T21:00:00Z'),
+    );
+    expect(abTermStart('EX-013', at)).toBeNull();
+    expect(abNextTermStart('EX-013', at)).toBeNull();
   });
 });

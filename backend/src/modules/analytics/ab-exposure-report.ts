@@ -11,6 +11,44 @@ import {
 
 /** AB Testing › Rules / Q-A02: SRM p < 0.001 invalidates a test. */
 export const AB_SRM_P_FAIL = 0.001;
+/** BF16 (Maulik §84): EX-013 exposure flag for a store-country mismatch at purchase. */
+export const EX013_COUNTRY_MISMATCH = 'country_mismatch';
+/** BF16 (Maulik §84): one alert above this share of EX-013 buyers (%). */
+export const EX013_MISMATCH_ALERT_PCT = 2;
+
+/** EX-013 store-country check shown in the A/B monitor (Maulik §84). */
+export interface CountryCheck {
+  /** EX-013-exposed Captains who bought a subscription. */
+  buyers: number;
+  /** Of them, flagged `country_mismatch` (left out of the analysis). */
+  mismatched: number;
+  /** mismatched / buyers x 100, 2 decimals (0 with no buyers). */
+  pct: number;
+  /** pct above EX013_MISMATCH_ALERT_PCT. */
+  alert: boolean;
+}
+
+/** True when the mismatch share is above 2 % of EX-013 buyers. */
+export function ex013MismatchAlert(c: {
+  buyers: number;
+  flagged: number;
+}): boolean {
+  return c.buyers > 0 && c.flagged * 100 > EX013_MISMATCH_ALERT_PCT * c.buyers;
+}
+
+/** The monitor's EX-013 store-country check from the raw counts. */
+export function countryCheckOf(c: {
+  buyers: number;
+  flagged: number;
+}): CountryCheck {
+  return {
+    buyers: c.buyers,
+    mismatched: c.flagged,
+    pct: c.buyers > 0 ? Math.round((c.flagged * 10_000) / c.buyers) / 100 : 0,
+    alert: ex013MismatchAlert(c),
+  };
+}
+
 /** Days in the "exposed per day" series. */
 export const AB_EXPOSURE_DAYS = 7;
 
@@ -38,6 +76,8 @@ export interface ExposureExperimentRow {
   /** Arms only (holdout not counted). */
   total: number;
   srm: SrmResult | null;
+  /** EX-013 only (Maulik §84): store-country mismatches at purchase. */
+  country_check?: CountryCheck;
 }
 
 export interface ExposureReport {

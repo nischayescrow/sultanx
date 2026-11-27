@@ -25,13 +25,13 @@ const issues = (e: AbExperiment) => {
 };
 
 describe('ab schema · M26 M5', () => {
-  // BF16: EX-006 and EX-013 left the list once their hooks applied the
-  // arm (ab-bf16.schema.spec.ts); EX-007 waits for mission RC from the table.
-  it.each(['EX-007', 'EX-010'])(
+  // BF16: EX-006, EX-007 and EX-013 left the list once their hooks applied
+  // the arm (ab-bf16.spec.ts).
+  it.each(['EX-010'])(
     '%s is listed only until its hook pays: drafted, never running',
     (id) => {
       const geos = null;
-      const layer = id === 'EX-007' ? 'LY-02' : 'LY-03';
+      const layer = 'LY-03';
       expect(issues(exp({ exp_id: id, layer, geos }))).toBe('');
       expect(
         issues(exp({ exp_id: id, layer, geos, state: 'running' })),

@@ -50,7 +50,17 @@ export type RewardGrantSpec = {
   /** Unique per payout; also the ledger idempotency key. */
   grantKey: string;
   /** RC through the ledger (× Prosperity Index for milestone/mission sources). */
-  rc?: { base: number; source: WalletSource; referenceType: string } | null;
+  rc?: {
+    base: number;
+    source: WalletSource;
+    referenceType: string;
+    /**
+     * Income lines that make up `base` (Tycoon #13): the index is applied to
+     * each line, rounded down. Ignored when they do not add up to the stored
+     * base (a replay), which then pays as one line.
+     */
+    lines?: number[];
+  } | null;
   /**
    * One item through inventory; an item the player owns is not granted again,
    * except a consumable (Rename Card), which stacks.
@@ -124,6 +134,12 @@ export class RewardGrantService {
     }
 
     if (row.rc && spec.rc && !row.rc.transactionId) {
+      const base = row.rc.base;
+      const lines = spec.rc.lines
+        ? spec.rc.lines.reduce((sum, l) => sum + l, 0) === base
+          ? spec.rc.lines
+          : [base]
+        : undefined;
       const paid = await this.wallet.grant({
         userId: spec.userId,
         asset: LedgerAsset.RC,
@@ -133,6 +149,7 @@ export class RewardGrantService {
         referenceType: spec.rc.referenceType,
         referenceId: String(row._id),
         meta: { kind: row.kind, ...row.meta },
+        ...(lines ? { lines } : {}),
       });
       const rc = {
         base: row.rc.base,

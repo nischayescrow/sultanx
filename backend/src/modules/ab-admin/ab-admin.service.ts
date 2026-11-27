@@ -5,9 +5,12 @@ import {
   Injectable,
   NotFoundException,
   OnModuleInit,
+  Optional,
 } from '@nestjs/common';
 import { Types } from 'mongoose';
 import { RemoteConfigService } from '../config/config.service';
+import { AbService } from '../config/ab.service';
+import { abNextTermStart, abTermStart } from '../config/ab-hooks';
 import type { AbRoleAction } from '../config/keys/ab-roles.schema';
 import type { AbConfig, AbExperiment } from '../config/keys/ab.schema';
 import { UserRole } from '../user/schemas/user.schema';
@@ -32,6 +35,9 @@ export interface AbStaff {
   role: UserRole;
 }
 
+/** States that stop a test (pause, stop): term tests finish the term first. */
+const AB_STOPPED = new Set<string>(['paused', 'concluded', 'rolled_out']);
+
 /** States in which the Builder spec may still change (before approval). */
 const SPEC_OPEN = new Set<string | null>([null, 'draft', 'review']);
 
@@ -54,6 +60,8 @@ export class AbAdminService implements OnModuleInit {
   constructor(
     private readonly config: RemoteConfigService,
     private readonly repo: AbAdminRepository,
+    // BF16 (Maulik §83 #3): registry at a term start, for `takes_effect_at`.
+    @Optional() private readonly ab?: AbService,
   ) {}
 
   onModuleInit(): void {
@@ -73,13 +81,17 @@ export class AbAdminService implements OnModuleInit {
     const spec = new Map(specs.map((s) => [s.expId, s]));
     const decision = new Map(decisions.map((d) => [d.expId, d]));
     const registry = new Set(ab.experiments.map((e) => e.exp_id));
+    const effect = await Promise.all(
+      ab.experiments.map((e) => this.takesEffectAt(e)),
+    );
     return {
-      experiments: ab.experiments.map((e) =>
+      experiments: ab.experiments.map((e, i) =>
         this.view(
           e,
           spec.get(e.exp_id) ?? null,
           notes.filter((n) => n.expId === e.exp_id),
           decision.get(e.exp_id) ?? null,
+          effect[i],
         ),
       ),
       /** Specs saved in the Builder whose experiment is not in `ab` yet. */
@@ -101,7 +113,7 @@ export class AbAdminService implements OnModuleInit {
       throw new NotFoundException(`${expId} is not in the registry`);
     return {
       ...(exp
-        ? this.view(exp, spec, notes, decision)
+        ? this.view(exp, spec, notes, decision, await this.takesEffectAt(exp))
         : {
             exp_id: expId,
             registered: false,
@@ -358,6 +370,31 @@ export class AbAdminService implements OnModuleInit {
     }
   }
 
+  /**
+   * BF16 (Maulik §83 #3): a pause or stop of a term-based test (EX-006 Daily
+   * Reward week, EX-007 mission day) stops new assignments at once; Captains
+   * already in an arm finish the current term. While that term runs, this is
+   * when they get control (the next term start, ISO); else null (in effect
+   * for everyone, still running, or not a term-based test).
+   */
+  private async takesEffectAt(exp: AbExperiment): Promise<string | null> {
+    if (!this.ab || exp.state === 'running' || !AB_STOPPED.has(exp.state)) {
+      return null;
+    }
+    const now = new Date();
+    const start = abTermStart(exp.exp_id, now);
+    if (!start) return null;
+    try {
+      const then = (await this.ab.registryAt(start, now)).experiments.find(
+        (e) => e.exp_id === exp.exp_id,
+      );
+      if (then?.state !== 'running') return null;
+    } catch {
+      return null;
+    }
+    return abNextTermStart(exp.exp_id, now)?.toISOString() ?? null;
+  }
+
   private async registryExp(expId: string): Promise<AbExperiment | undefined> {
     return (await this.config.get('ab')).experiments.find(
       (e) => e.exp_id === expId,
@@ -381,6 +418,7 @@ export class AbAdminService implements OnModuleInit {
     spec: AbSpecRow | null,
     notes: AbVariantRow[],
     decision: AbDecisionRow | null,
+    takesEffectAt: string | null = null,
   ) {
     const note = new Map(notes.map((n) => [n.variantId, n]));
     return {
@@ -406,6 +444,8 @@ export class AbAdminService implements OnModuleInit {
       approval_gap: approvalGap(exp, spec),
       autostop_armed: spec?.autostopArmed ?? true,
       decision: decision ? decisionView(decision) : null,
+      /** BF16 (Maulik §83 #3): see `takesEffectAt`. */
+      takes_effect_at: takesEffectAt,
     };
   }
 }

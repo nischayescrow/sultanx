@@ -20,6 +20,8 @@ interface FakeSubscription {
   autoRenewing: boolean;
   isTest: boolean;
   linkedPurchaseToken: string | null;
+  /** BF16: Play store country at purchase (`subscriptionsv2.regionCode`). */
+  regionCode: string | null;
 }
 
 /** Subscriptions › list prices (fake `{price}`). */
@@ -68,6 +70,9 @@ export class FakeReceiptValidator implements ReceiptValidator {
     productId.includes('falcon') || productId.includes('week')
       ? 'week'
       : 'month';
+
+  /** Test seam (BF16): store country given to new fake subscriptions. */
+  regionCode: string | null = null;
 
   constructor(private readonly allowed: () => boolean) {}
 
@@ -145,6 +150,7 @@ export class FakeReceiptValidator implements ReceiptValidator {
           autoRenewing: m[1] !== 'fake-cancelled',
           isTest: m[1] === 'fake-test',
           linkedPurchaseToken: null,
+          regionCode: this.regionCode,
         };
         this.subs.set(purchaseToken, sub);
       }
@@ -201,7 +207,11 @@ export class FakeReceiptValidator implements ReceiptValidator {
     patch: Partial<
       Pick<
         FakeSubscription,
-        'state' | 'expiresAt' | 'autoRenewing' | 'linkedPurchaseToken'
+        | 'state'
+        | 'expiresAt'
+        | 'autoRenewing'
+        | 'linkedPurchaseToken'
+        | 'regionCode'
       >
     >,
   ): ValidatedSubscription {
@@ -253,6 +263,7 @@ export class FakeReceiptValidator implements ReceiptValidator {
       acknowledged: this.acknowledged.has(token),
       obfuscatedAccountId: null,
       isTest: sub.isTest,
+      regionCode: sub.regionCode,
     };
   }
 

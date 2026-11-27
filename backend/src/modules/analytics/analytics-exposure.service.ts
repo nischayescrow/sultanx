@@ -34,6 +34,46 @@ export class AnalyticsExposureService {
     }
   }
 
+  /**
+   * BF16 (Maulik §84): marks a purchase on the Captain's exposure in `expId`
+   * (first one only) and, when `flag` is set, the analysis flag. No exposure
+   * = nothing written. Returns what changed. Never throws.
+   */
+  async notePurchase(
+    userId: string,
+    expId: string,
+    flag?: string,
+  ): Promise<{ bought: boolean; flagged: boolean }> {
+    try {
+      const bought = await this.repo.markExposureBought(
+        userId,
+        expId,
+        this.clock.now(),
+      );
+      const flagged = flag
+        ? await this.repo.flagExposure(userId, expId, flag)
+        : false;
+      return { bought, flagged };
+    } catch (err) {
+      this.logger.warn(
+        `exposure ${expId} purchase not noted: ${(err as Error)?.message ?? err}`,
+      );
+      return { bought: false, flagged: false };
+    }
+  }
+
+  /** BF16 (Maulik §84): exposed buyers and flagged ones; null on a read failure. */
+  async flagCounts(
+    expId: string,
+    flag: string,
+  ): Promise<{ buyers: number; flagged: number } | null> {
+    try {
+      return await this.repo.exposureFlagCounts(expId, flag);
+    } catch {
+      return null;
+    }
+  }
+
   /** True when this call logged the exposure. Never throws. */
   async exposeOnce(
     userId: string,

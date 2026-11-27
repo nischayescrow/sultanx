@@ -465,6 +465,19 @@ export class UserRepository {
    * Leaves IN_GAME, IN_ROOM, and IN_PRIVATE_ROOM unchanged so a reconnect
    * cannot overwrite a friend who is already in a match or lobby.
    */
+  /** BF16: sets `storeCountry` when it differs (null = unchanged or unknown id). */
+  async setStoreCountry(
+    id: string,
+    country: string,
+  ): Promise<UserDocument | null> {
+    if (!Types.ObjectId.isValid(id)) return null;
+    return this.userModel.findOneAndUpdate(
+      { _id: new Types.ObjectId(id), storeCountry: { $ne: country } },
+      { $set: { storeCountry: country } },
+      { returnDocument: 'after' },
+    );
+  }
+
   async setLiveStatusIfOffline(id: string): Promise<UserDocument | null> {
     if (!Types.ObjectId.isValid(id)) return null;
 
