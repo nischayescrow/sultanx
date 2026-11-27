@@ -672,7 +672,25 @@ export class BattlePassService {
       if (!pass) continue;
       const userId = String(row.userId);
       try {
-        granted += await this.grantUnclaimed(userId, pass, row, cfg.tier_bpxp);
+        const n = await this.grantUnclaimed(userId, pass, row, cfg.tier_bpxp);
+        // EV-009 `auto_claim` (BF29, Analytics › Events): once per Captain and
+        // pass, only when something was granted. Sent before the row is
+        // marked, so a retry (claims already marked) never sends it again.
+        // Still no Inbox note (Maulik §71.4).
+        if (n > 0) {
+          this.analytics.emit({
+            name: 'bp_event',
+            userId,
+            params: {
+              action: 'auto_claim',
+              pass_id: pass.id,
+              tier: tierReached(row.bpxp, row.tiersBought, cfg.tier_bpxp),
+              rg_spent: 0,
+              pack: '',
+            },
+          });
+        }
+        granted += n;
         await this.repo.markGraceSettled(userId, pass.id, at);
       } catch (e) {
         this.logger.warn(

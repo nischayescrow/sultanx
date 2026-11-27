@@ -11,6 +11,23 @@ import {
 const t = (m: number) => new Date(Date.UTC(2026, 10, 22, 12, m));
 
 describe('Crown auction rules (Number Plate Economy #13–#16, #31)', () => {
+  it('BF29 #14: a single bidder pays the reserve; equal maxes → the earlier max wins at that amount (2-digit grid too)', () => {
+    // 2-digit: reserve 500, +50 (#31)
+    expect(
+      standing([{ userId: 'solo', max: 4000, setAt: t(0) }], 500, 50).price,
+    ).toBe(500);
+    expect(
+      standing(
+        [
+          { userId: 'late', max: 1500, setAt: t(9) },
+          { userId: 'early', max: 1500, setAt: t(2) },
+        ],
+        500,
+        50,
+      ),
+    ).toEqual({ leaderId: 'early', leaderMax: 1500, price: 1500 });
+  });
+
   describe('standing (Max bid)', () => {
     it('no bids: no leader, no price', () => {
       expect(standing([], 1000, 100)).toEqual({

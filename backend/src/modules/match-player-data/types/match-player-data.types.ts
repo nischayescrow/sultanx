@@ -79,6 +79,8 @@ export interface MatchDataPayloadType {
   longestDriftTime: number;
   highestSingleDriftScore?: number;
   reachedFinal3?: boolean;
+  /** BF29: the match ended in a draw (server settle only). */
+  isDraw?: boolean;
   settled?: boolean;
   settledAt?: Date | null;
   /** True for FreeToPlay multi-row joins; false for competitive unique constraint. */

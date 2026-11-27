@@ -3,6 +3,7 @@ import { ClockService } from '@/modules/clock/clock.service';
 import { AbService } from '@/modules/config/ab.service';
 import { RemoteConfigService } from '@/modules/config/config.service';
 import type { AbConfig, AbExperiment } from '@/modules/config/keys/ab.schema';
+import { CALENDAR_WINDOWS_LAUNCH_2027 } from '@/modules/config/keys/calendar-windows.schema';
 import {
   fakeRedis,
   InMemoryConfigEntries,
@@ -66,7 +67,23 @@ async function setup(now = new Date('2026-11-25T09:00:00.000Z')) {
     await service.approve('ab', d.version, as(UserRole.ADMIN));
     return service.activate('ab', d.version, as(UserRole.ADMIN));
   };
-  return { service, config, live };
+  /**
+   * The launch calendar (BF19 §75.8): the migration leaves a draft; an ADMIN
+   * activates it in admin with a reason.
+   */
+  const launchCalendar = async () => {
+    const d = await service.createDraft(
+      'calendar_windows',
+      CALENDAR_WINDOWS_LAUNCH_2027,
+      as(UserRole.ADMIN, 'BF19 launch calendar'),
+    );
+    return service.activate(
+      'calendar_windows',
+      d.version,
+      as(UserRole.ADMIN, 'BF19 launch calendar'),
+    );
+  };
+  return { service, config, live, launchCalendar };
 }
 
 const err = async (p: Promise<unknown>) => {
@@ -201,11 +218,13 @@ describe('ConfigAdminService · ab_roles (M26 §65 M1)', () => {
 });
 
 describe('ab freeze windows (M26 §65 M4)', () => {
-  const inGcc = new Date('2027-01-10T09:00:00.000Z');
-  const inRamadan = new Date('2027-02-20T09:00:00.000Z');
+  // BF19: GCC launch month 1–28 Feb; Ramadan 8 Feb – 10 Mar (pick days in one window only).
+  const inGcc = new Date('2027-02-03T09:00:00.000Z');
+  const inRamadan = new Date('2027-03-05T09:00:00.000Z');
 
   it('GCC launch month: no Medium/High starts; Low runs', async () => {
-    const { service, live } = await setup(inGcc);
+    const { service, live, launchCalendar } = await setup(inGcc);
+    await launchCalendar();
     await live(
       ab(
         exp({ state: 'approved' }),
@@ -255,12 +274,45 @@ describe('ab freeze windows (M26 §65 M4)', () => {
   });
 
   it('Ramadan: no economy test starts; validate reports it', async () => {
-    const { service, live } = await setup(inRamadan);
+    const { service, live, launchCalendar } = await setup(inRamadan);
+    await launchCalendar();
     const econ = exp({ exp_id: 'EX-008', layer: 'LY-02', risk_tier: 'low' });
     await live(ab({ ...econ, state: 'approved' }));
     const v = await service.validate('ab', ab({ ...econ, state: 'running' }));
     expect(v).toMatchObject({ valid: false });
     expect(JSON.stringify(v)).toMatch(/economy\/pricing/);
+  });
+
+  it('no dates until an ADMIN activates the launch calendar (§75.8)', async () => {
+    const { service, config, live } = await setup(inGcc);
+    await live(ab(exp({ state: 'approved' })));
+    const run = ab(exp({ state: 'running' }));
+    await expect(service.validate('ab', run)).resolves.toMatchObject({
+      valid: true,
+    });
+    const d = await service.createDraft(
+      'calendar_windows',
+      CALENDAR_WINDOWS_LAUNCH_2027,
+      as(UserRole.ADMIN, 'BF19 launch calendar'),
+    );
+    expect(d.status).toBe(ConfigEntryStatus.DRAFT);
+    const denied = await err(
+      service.activate('calendar_windows', d.version, as(UserRole.LEAD)),
+    );
+    expect(denied).toBeInstanceOf(ForbiddenException);
+    await service.activate(
+      'calendar_windows',
+      d.version,
+      as(UserRole.ADMIN, 'BF19 launch calendar'),
+    );
+    expect((await config.get('calendar_windows')).ramadan).toEqual({
+      from: '2027-02-07T21:00:00.000Z',
+      to: '2027-03-10T21:00:00.000Z',
+      geos: [],
+    });
+    await expect(service.validate('ab', run)).resolves.toMatchObject({
+      valid: false,
+    });
   });
 
   it('outside the windows the same start is allowed', async () => {

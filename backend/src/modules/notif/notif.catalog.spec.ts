@@ -154,6 +154,27 @@ describe('NT catalogue (Notifications › Catalog, M07)', () => {
       }
     }
   });
+
+  it('BF29: NT-002/011/021/024/025/026 carry the Notifications › Copy rows (EN; keyed by NT + variant)', () => {
+    const rows: Record<string, [string, string, string, string[]]> = {
+      'NT-002': ['New contracts', '2 fresh daily missions are waiting.', 'Play', []],
+      'NT-011': ['Last call', '{car_name} rests in the Archive in 48 h.', 'View', ['car_name']],
+      'NT-021': ['Car Grab night', "Tonight's Drift Club stack: {car_name}.", 'Join', ['car_name']],
+      'NT-024': ['Your garage misses you', 'Your Weekly Income is waiting, Captain.', 'Open', []],
+      'NT-025': ["You're invited", '{name} wants you in {crew_or_friends}.', 'View', ['name', 'crew_or_friends']],
+      'NT-026': ['Crew weekly', '{crew_name}: top drift {dp} by {name}.', 'Open', ['crew_name', 'dp', 'name']],
+    };
+    for (const [nt, [title, body, cta, vars]] of Object.entries(rows)) {
+      const item = findNt(nt)!;
+      expect(item.variants).toEqual([
+        { variant: 'A', label: null, title, body, cta, tone: 'Neutral' },
+      ]);
+      expect(item.variables).toEqual(vars);
+      // every {var} in the copy is a declared variable
+      const used = [...`${title} ${body}`.matchAll(/\{(\w+)\}/g)].map((m) => m[1]);
+      expect(used.every((v) => vars.includes(v))).toBe(true);
+    }
+  });
 });
 
 describe('copy linter', () => {

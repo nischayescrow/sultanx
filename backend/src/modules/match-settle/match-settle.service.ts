@@ -972,9 +972,16 @@ export class MatchSettleService implements OnModuleInit, OnModuleDestroy {
     }
     const userId = String(p.userId);
     const [state, config] = await Promise.all([
-      this.rankStates.ensureForUser(userId),
+      this.rankStates.ensureForCurrentSeason(userId),
       this.rankConfig.getActive(),
     ]);
+    if (!state) {
+      // BF19 §75.9: no current season, so no RXP; the rest of the match settles.
+      console.error(
+        `match ${String(match._id)}: no active season, RXP skipped for ${userId}`,
+      );
+      return null;
+    }
     const self = state.rank;
     const botSlots = new Set((match.bots ?? []).map((b) => b.slot));
     // Peers at their rank when the match started; a bot counts as the
@@ -1419,6 +1426,8 @@ export class MatchSettleService implements OnModuleInit, OnModuleDestroy {
         match.mode === GameModeCode.ELIMINATION &&
         plan.rewardExit === 'completed' &&
         (plan.position ?? 5) <= 3,
+      // BF29: a draw keeps the win streak (leaderboard Longest Win Streak).
+      isDraw: plan.draw,
       settledAt: this.clock.now(),
     });
   }

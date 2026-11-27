@@ -44,6 +44,8 @@ export type StatSourceRow = {
   driftScore: number;
   longestDriftTime: number;
   win: boolean;
+  /** BF29: a finished draw (keeps the win run). */
+  draw: boolean;
 };
 
 /**
@@ -151,6 +153,7 @@ export class LadderSourceRepository {
       longestDriftTime: number;
       position: number;
       dnfReason: number;
+      isDraw: boolean;
     }>([
       {
         $match: {
@@ -182,18 +185,24 @@ export class LadderSourceRepository {
           longestDriftTime: { $ifNull: ['$longestDriftTime', 0] },
           position: 1,
           dnfReason: { $ifNull: ['$dnfReason', 0] },
+          isDraw: { $ifNull: ['$isDraw', false] },
         },
       },
     ]);
-    return rows.map((row) => ({
-      userId: String(row.userId),
-      createdAt: time(row.createdAt),
-      driftScore: Number(row.driftScore ?? 0),
-      longestDriftTime: Number(row.longestDriftTime ?? 0),
-      win:
-        Number(row.dnfReason ?? 0) === Number(DoNotFinishReason.NONE) &&
-        row.position === 1,
-    }));
+    return rows.map((row) => {
+      const finished =
+        Number(row.dnfReason ?? 0) === Number(DoNotFinishReason.NONE);
+      // BF29: a finished draw (everyone 1st) keeps the run; a quit resets it.
+      const draw = finished && row.isDraw === true;
+      return {
+        userId: String(row.userId),
+        createdAt: time(row.createdAt),
+        driftScore: Number(row.driftScore ?? 0),
+        longestDriftTime: Number(row.longestDriftTime ?? 0),
+        win: finished && !draw && row.position === 1,
+        draw,
+      };
+    });
   }
 
   /**

@@ -122,7 +122,17 @@ export const NOTIF_CATALOG: readonly NotifCatalogItem[] = [
     daily: true,
     expiring: false,
     capExempt: false,
-    variants: [],
+    variants: [
+      // BF29: Notifications › Copy (GDD 2026-11-26, Maulik §77.7).
+      {
+        variant: 'A',
+        label: null,
+        title: 'New contracts',
+        body: '2 fresh daily missions are waiting.',
+        cta: 'Play',
+        tone: 'Neutral',
+      },
+    ],
   },
   {
     id: 'NT-003',
@@ -358,11 +368,21 @@ export const NOTIF_CATALOG: readonly NotifCatalogItem[] = [
     deeplink: 'store/showroom/{car}',
     trigger: 'State: item_view>=2 or test_drive on car AND rotation T-48h',
     source: 'Backend (BQ segment)',
-    variables: [],
+    variables: ['car_name'],
     daily: false,
     expiring: true,
     capExempt: false,
-    variants: [],
+    variants: [
+      // BF29: Notifications › Copy (GDD 2026-11-26, Maulik §77.7).
+      {
+        variant: 'A',
+        label: null,
+        title: 'Last call',
+        body: '{car_name} rests in the Archive in 48 h.',
+        cta: 'View',
+        tone: 'Neutral',
+      },
+    ],
   },
   {
     id: 'NT-012',
@@ -653,11 +673,21 @@ export const NOTIF_CATALOG: readonly NotifCatalogItem[] = [
     deeplink: 'drift_club',
     trigger: 'Scheduler: LiveOps campaign, evening local',
     source: 'Admin campaign',
-    variables: [],
+    variables: ['car_name'],
     daily: false,
     expiring: false,
     capExempt: false,
-    variants: [],
+    variants: [
+      // BF29: Notifications › Copy (GDD 2026-11-26, Maulik §77.7).
+      {
+        variant: 'A',
+        label: null,
+        title: 'Car Grab night',
+        body: "Tonight's Drift Club stack: {car_name}.",
+        cta: 'Join',
+        tone: 'Neutral',
+      },
+    ],
   },
   {
     id: 'NT-022',
@@ -747,7 +777,17 @@ export const NOTIF_CATALOG: readonly NotifCatalogItem[] = [
     daily: false,
     expiring: false,
     capExempt: false,
-    variants: [],
+    variants: [
+      // BF29: Notifications › Copy (GDD 2026-11-26, Maulik §77.7).
+      {
+        variant: 'A',
+        label: null,
+        title: 'Your garage misses you',
+        body: 'Your Weekly Income is waiting, Captain.',
+        cta: 'Open',
+        tone: 'Neutral',
+      },
+    ],
   },
   {
     id: 'NT-025',
@@ -762,11 +802,21 @@ export const NOTIF_CATALOG: readonly NotifCatalogItem[] = [
     deeplink: 'social/invites',
     trigger: 'Event: social invite (server)',
     source: 'Backend event',
-    variables: [],
+    variables: ['name', 'crew_or_friends'],
     daily: false,
     expiring: false,
     capExempt: false,
-    variants: [],
+    variants: [
+      // BF29: Notifications › Copy (GDD 2026-11-26, Maulik §77.7).
+      {
+        variant: 'A',
+        label: null,
+        title: "You're invited",
+        body: '{name} wants you in {crew_or_friends}.',
+        cta: 'View',
+        tone: 'Neutral',
+      },
+    ],
   },
   {
     id: 'NT-026',
@@ -781,11 +831,21 @@ export const NOTIF_CATALOG: readonly NotifCatalogItem[] = [
     deeplink: 'crew',
     trigger: 'Scheduler: weekly, inbox only',
     source: 'Backend scheduler',
-    variables: [],
+    variables: ['crew_name', 'dp', 'name'],
     daily: false,
     expiring: false,
     capExempt: false,
-    variants: [],
+    variants: [
+      // BF29: Notifications › Copy (GDD 2026-11-26, Maulik §77.7).
+      {
+        variant: 'A',
+        label: null,
+        title: 'Crew weekly',
+        body: '{crew_name}: top drift {dp} by {name}.',
+        cta: 'Open',
+        tone: 'Neutral',
+      },
+    ],
   },
   {
     id: 'NT-027',

@@ -691,4 +691,36 @@ describe('AchievementProgressService', () => {
       expect(mockRedis.del.mock.calls.map((c) => c[0])).toContain(key);
     });
   });
+
+  describe('BF29 · ACH-002 Win in a row (Achievements R7)', () => {
+    const streakAfter = async (
+      prev: number,
+      match: { won: boolean; draw?: boolean },
+    ) => {
+      const doc = progressDoc('u-streak', {
+        [AchievementTaskKey.WIN_IN_ROW]: {
+          value: prev,
+          unlockedTiers: [],
+          unlockedAt: {},
+        },
+      });
+      mockRepo.findByUserId.mockResolvedValue(doc);
+      mockRepo.findOneAndUpdateByUserId.mockResolvedValue(doc);
+      const detail = await service.recordServerMatchDetailed('u-streak', {
+        mode: 'drift_duel',
+        won: match.won,
+        draw: match.draw ?? false,
+        position: match.won ? 1 : 2,
+      });
+      return detail[AchievementTaskKey.WIN_IN_ROW]?.after ?? prev;
+    };
+
+    it('a win adds 1, a draw keeps the run, a loss or a quit resets it', async () => {
+      expect(await streakAfter(3, { won: true })).toBe(4);
+      expect(await streakAfter(3, { won: false, draw: true })).toBe(3);
+      expect(await streakAfter(3, { won: false })).toBe(0); // loss
+      // a quit settles as a non-win, non-draw Drift Duel row
+      expect(await streakAfter(3, { won: false, draw: false })).toBe(0);
+    });
+  });
 });

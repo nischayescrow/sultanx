@@ -1050,8 +1050,8 @@ export class UserService {
           //create player default inventory
           this.playerInvService.create(created.id),
 
-          // seasonal RankXP ladder state (temp season 1)
-          this.playerRankStateService.ensureForUser(created.id),
+          // seasonal RankXP ladder state (skipped when no season is current)
+          this.playerRankStateService.ensureForCurrentSeason(created.id),
         ]);
       } catch (seedError) {
         this.logger.error(

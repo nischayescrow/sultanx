@@ -75,26 +75,43 @@ export const calendarWindowsSchema = z
 export type CalendarWindows = z.infer<typeof calendarWindowsSchema>;
 
 /**
- * Seeded from the A/B Testing calendar (FREEZE rows), Riyadh days: GCC
- * launch month 2027-01-01…01-31 and Ramadan 2027-02-08…03-10. The launch
- * date moved, so Ashish confirms these (§50). `ramadan` (Notifications send
- * window + SG-14 geos) stays unset here; Notifications owns it.
+ * Registry seed: an empty calendar. Dates never go live through a seed or a
+ * migration; they arrive as a draft (`bf19cCalendarWindowsDraft`) and an
+ * ADMIN activates them with a reason (BF19, Maulik §75.8).
  */
 export const CALENDAR_WINDOWS_DEFAULTS: CalendarWindows = {
   ramadan: null,
+  freeze_windows: [],
+};
+
+/** Ramadan 2027-02-08…03-10 (Riyadh days, end day included). */
+const RAMADAN_2027 = {
+  from: '2027-02-07T21:00:00.000Z',
+  to: '2027-03-10T21:00:00.000Z',
+};
+
+/**
+ * The launch calendar draft (BF19), from the A/B Testing Calendar sheet
+ * (FREEZE rows) and Governance #7, Riyadh days, end day included: GCC launch
+ * month 2027-02-01…02-28 and Ramadan 2027-02-08…03-10 (GDD 2026-11-26).
+ * `ramadan` holds only the dates (Maulik §75.5): who gets the window stays
+ * with Notifications (SG-14); `geos: []` because the server stores no
+ * country yet.
+ */
+export const CALENDAR_WINDOWS_LAUNCH_2027: CalendarWindows = {
+  ramadan: { ...RAMADAN_2027, geos: [] },
   freeze_windows: [
     {
       id: 'gcc_launch_2027',
       label: 'GCC launch month: no Medium/High starts',
-      from: '2026-12-31T21:00:00.000Z',
-      to: '2027-01-31T21:00:00.000Z',
+      from: '2027-01-31T21:00:00.000Z',
+      to: '2027-02-28T21:00:00.000Z',
       applies_to: 'med_high',
     },
     {
       id: 'ramadan_2027',
       label: 'Ramadan: no economy or pricing tests',
-      from: '2027-02-07T21:00:00.000Z',
-      to: '2027-03-10T21:00:00.000Z',
+      ...RAMADAN_2027,
       applies_to: 'economy_pricing',
     },
   ],

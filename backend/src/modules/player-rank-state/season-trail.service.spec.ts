@@ -12,8 +12,8 @@ import {
   SeasonTrailService,
 } from './season-trail.service';
 
-/** S1 = Dec 2026, ends 2027-01-01 00:00 Riyadh (= 2026-12-31T21:00Z). */
-const S1_END = new Date('2026-12-31T21:00:00.000Z');
+/** S1 = Jan 2027 (BF19), ends 2027-02-01 00:00 Riyadh (= 2027-01-31T21:00Z). */
+const S1_END = new Date('2027-01-31T21:00:00.000Z');
 const TRAILS_S1 = {
   season_id: 1,
   trails: {
@@ -167,7 +167,7 @@ describe('SeasonTrailService (Rank Rewards R4, MF5)', () => {
   it('runEndedSeasons stops at the first season still running', async () => {
     const t = setup();
     expect(
-      await t.service.runEndedSeasons(new Date('2026-12-15T00:00:00Z')),
+      await t.service.runEndedSeasons(new Date('2027-01-15T00:00:00Z')),
     ).toEqual([]);
     const [s1] = await t.service.runEndedSeasons(S1_END);
     expect(s1).toMatchObject({ seasonId: 1, status: 'done' });

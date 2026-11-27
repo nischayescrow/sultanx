@@ -17,9 +17,9 @@ import {
 } from './battle-pass.service';
 
 const USER = '64b000000000000000000001';
-const IN_BP1 = new Date('2027-01-12T09:00:00Z');
-const BP1_GRACE = new Date('2027-02-03T09:00:00Z');
-const IN_S1 = new Date('2026-12-10T09:00:00Z');
+const IN_BP1 = new Date('2027-02-12T09:00:00Z');
+const BP1_GRACE = new Date('2027-03-03T09:00:00Z');
+const IN_S1 = new Date('2027-01-10T09:00:00Z');
 
 type State = {
   passId: string;
@@ -266,7 +266,7 @@ describe('BattlePassService', () => {
   });
 
   it('BP #26 grace end: unclaimed rewards granted automatically, once, nothing lost', async () => {
-    const AFTER_GRACE = new Date('2027-02-08T09:00:00Z');
+    const AFTER_GRACE = new Date('2027-03-08T09:00:00Z');
     const { service, row, grants, repo } = setup({ at: AFTER_GRACE });
     Object.assign(row('BP1'), {
       bpxp: 2600,
@@ -307,7 +307,7 @@ describe('BattlePassService', () => {
   });
 
   it('Maulik §71.4: a car reward sends EV-017 car_acquired (bp) once, from a claim or the grace-end auto-grant; no Inbox', async () => {
-    const AFTER_GRACE = new Date('2027-02-08T09:00:00Z');
+    const AFTER_GRACE = new Date('2027-03-08T09:00:00Z');
     const { service, row, grants, analytics } = setup({ at: AFTER_GRACE });
     Object.assign(row('BP1'), { bpxp: 300, premium: true });
     const cars = () =>
@@ -327,6 +327,7 @@ describe('BattlePassService', () => {
     expect(analytics.emit.mock.calls.map(([e]) => e.name)).toEqual([
       'car_acquired',
       'car_acquired',
+      'bp_event', // BF29: EV-009 auto_claim
     ]); // no other event (and the service has no Inbox path)
 
     // a grant that already existed (retry): no second EV-017
@@ -347,8 +348,41 @@ describe('BattlePassService', () => {
     expect(grants.grant).toHaveBeenCalledTimes(4);
   });
 
+  it('BF29 EV-009: the grace-end auto-grant sends bp_event action auto_claim once per Captain and pass, only when it granted something', async () => {
+    const AFTER_GRACE = new Date('2027-03-08T09:00:00Z');
+    const { service, row, analytics } = setup({ at: AFTER_GRACE });
+    Object.assign(row('BP1'), { bpxp: 500 });
+    expect(await service.autoGrantEnded()).toBeGreaterThan(0);
+    expect(bpCalls(analytics)).toEqual([
+      [
+        expect.objectContaining({
+          name: 'bp_event',
+          userId: USER,
+          params: {
+            action: 'auto_claim',
+            pass_id: 'BP1',
+            tier: 5,
+            rg_spent: 0,
+            pack: '',
+          },
+        }),
+      ],
+    ]);
+    // settled: the next tick sends nothing
+    analytics.emit.mockClear();
+    expect(await service.autoGrantEnded()).toBe(0);
+    expect(bpCalls(analytics)).toEqual([]);
+
+    // everything already claimed: settled with no event
+    const all = setup({ at: AFTER_GRACE });
+    Object.assign(all.row('BP1'), { bpxp: 300, claimedFree: [1, 2, 3] });
+    expect(await all.service.autoGrantEnded()).toBe(0);
+    expect(bpCalls(all.analytics)).toEqual([]);
+    expect(all.row('BP1').graceSettledAt).toEqual(AFTER_GRACE);
+  });
+
   it('BP #26 grace end: no Premium → free track only; a failed grant leaves the row for the next tick', async () => {
-    const AFTER_GRACE = new Date('2027-02-08T09:00:00Z');
+    const AFTER_GRACE = new Date('2027-03-08T09:00:00Z');
     const { service, row, grants } = setup({ at: AFTER_GRACE });
     Object.assign(row('BP1'), { bpxp: 500 });
     const bp1 = BATTLE_PASSES_DEFAULTS.passes.find((p) => p.id === 'BP1')!;
@@ -362,10 +396,10 @@ describe('BattlePassService', () => {
   });
 
   it('BP #26 grace end runs on the server clock, never BATTLE_PASS_DEV_NOW', async () => {
-    process.env.BATTLE_PASS_DEV_NOW = '2027-02-08T09:00:00Z';
+    process.env.BATTLE_PASS_DEV_NOW = '2027-03-08T09:00:00Z';
     const { service, row, grants } = setup({ at: IN_BP1 });
     Object.assign(row('BP1'), { bpxp: 500 });
-    expect(service.now().toISOString()).toBe('2027-02-08T09:00:00.000Z');
+    expect(service.now().toISOString()).toBe('2027-03-08T09:00:00.000Z');
     expect(await service.autoGrantEnded()).toBe(0);
     expect(grants.grant).not.toHaveBeenCalled();
   });
@@ -417,14 +451,14 @@ describe('BattlePassService', () => {
       seasons: [
         {
           id: 1,
-          start: '2026-12',
+          start: '2027-01',
           months: 1,
           passes: 1,
           name: { en: 'Season 1', ar: null },
         },
         {
           id: 2,
-          start: '2027-01',
+          start: '2027-02',
           months: 2,
           passes: 2,
           name: { en: 'Ramadan season', ar: null },
@@ -924,12 +958,12 @@ describe('BattlePassService', () => {
   it('Lobby state from the server (Battle Pass Rule 25): active, next, none (+ grace week)', async () => {
     const at = async (iso: string) =>
       (await setup({ at: new Date(iso) }).service.getView(USER)).lobby;
-    await expect(at('2027-01-12T09:00:00Z')).resolves.toBe('active'); // BP1 live
-    await expect(at('2026-11-17T09:00:00Z')).resolves.toBe('next'); // before S1 (Dec): next pass scheduled
-    await expect(at('2027-03-03T09:00:00Z')).resolves.toBe('grace'); // BP2 ended, its grace week, no pass live
-    await expect(at('2027-04-15T09:00:00Z')).resolves.toBe('none'); // nothing live or scheduled
+    await expect(at('2027-02-12T09:00:00Z')).resolves.toBe('active'); // BP1 live
+    await expect(at('2026-11-17T09:00:00Z')).resolves.toBe('next'); // before S1 (Jan): next pass scheduled
+    await expect(at('2027-04-03T09:00:00Z')).resolves.toBe('grace'); // BP2 ended, its grace week, no pass live
+    await expect(at('2027-05-15T09:00:00Z')).resolves.toBe('none'); // nothing live or scheduled
     const none = await setup({
-      at: new Date('2027-04-15T09:00:00Z'),
+      at: new Date('2027-05-15T09:00:00Z'),
     }).service.getView(USER);
     expect([none.active, none.grace, none.next]).toEqual([null, null, null]);
   });

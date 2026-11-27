@@ -343,10 +343,10 @@ describe('M19 / BF15 member rewards (Subscriptions #7, #13, #16, #17, #19)', () 
     expect(s.terms[0].rewards.map((r) => r.kind)).toEqual(['car']);
   });
 
-  it('#7 defaults: the one-month Season 1 gives the car only; RIM-M01 starts the rotation in Season 2 month 2', () => {
+  it('#7 defaults: the one-month Season 1 gives the car only; Season 2 = CAR-M02, then RIM-M01 starts the rotation in month 2 (#21)', () => {
     expect(SUBSCRIPTIONS_DEFAULTS.member_rewards).toEqual([
       { season: 1, car_code: 'CAR-M01', accessory_code: null },
-      { season: 2, car_code: null, accessory_code: 'RIM-M01' },
+      { season: 2, car_code: 'CAR-M02', accessory_code: 'RIM-M01' },
     ]);
   });
 

@@ -438,7 +438,8 @@ describe('M19 SubscriptionService', () => {
   });
 
   it('VIP terms get their member rewards (season month); VIP grants no RG', async () => {
-    const { svc, rewards, wallet, repo } = setup();
+    const { svc, rewards, wallet, repo, now } = setup();
+    now.t = day('2027-01-05', 10); // Season 1 month 1 (BF19: S1 = Jan 2027)
     await verify(svc, 'vip', 'fake.vip.m1aaaa');
     expect(wallet.grant).not.toHaveBeenCalled();
     expect(rewards.grantDue).toHaveBeenCalledTimes(1);

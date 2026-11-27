@@ -177,7 +177,10 @@ export function collisions(
     out.push({
       kind: 'freeze',
       severity: 'block',
-      message: `${w.label} (${w.from.slice(0, 10)} to ${w.to.slice(0, 10)} UTC) overlaps the planned run`,
+      message:
+        w.applies_to === 'med_high'
+          ? `the planned start falls in ${w.label} (${w.from.slice(0, 10)} to ${w.to.slice(0, 10)} UTC)`
+          : `${w.label} (${w.from.slice(0, 10)} to ${w.to.slice(0, 10)} UTC) overlaps the planned run`,
     });
   }
   return out;

@@ -53,7 +53,7 @@ const DAY = 86_400_000;
 const STORE_DAY = new Date('2027-02-20T08:00:00.000Z');
 /** A Seasonal Sale day. */
 const SALE_DAY = new Date('2027-03-25T08:00:00.000Z');
-const IN_BP1 = new Date('2027-01-12T09:00:00Z');
+const IN_BP1 = new Date('2027-02-12T09:00:00Z'); // BP1 = Feb 2027 (BF19 launch calendar)
 
 type Card = {
   itemCode: string;

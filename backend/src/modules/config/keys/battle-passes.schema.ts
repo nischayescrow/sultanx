@@ -85,6 +85,12 @@ const passDef = z.strictObject({
    * Test pass (S1, BP Rule 2; Maulik 2026-11-18, Pass-07e board): the tiers
    * show "[TEST REWARD]" placeholders and a claim marks the tier claimed but
    * grants no item. The tier items stay as the stand-in shape / art.
+   *
+   * BF29 (BP Rule 2, GDD 2026-11-26): the Season 1 test pass is sold like any
+   * pass (Premium, Premium Plus, catch-up) and its rewards are its own items
+   * on the BP1 tier layout. TODO(Maulik §25, Ashish): the S1 items are not in
+   * the GDD yet. When they are, Live Ops sets S1's tiers to them and turns
+   * `test_rewards` off; the schema then refuses any item another pass uses.
    */
   test_rewards: z.boolean().default(false),
   chapters: z.array(chapterDef).max(10).default([]),
@@ -108,6 +114,7 @@ export const battlePassesSchema = z.strictObject({
   passes: z.array(passDef).superRefine((passes, ctx) => {
     const ids = new Set<string>();
     const months = new Set<string>();
+    const owner = new Map<string, string>();
     passes.forEach((pass, p) => {
       if (ids.has(pass.id)) {
         ctx.addIssue({
@@ -125,6 +132,26 @@ export const battlePassesSchema = z.strictObject({
         });
       }
       months.add(pass.month);
+      // BF29 · BP Rules #2 / #14: a pass that grants items has its own items;
+      // they never return in a later pass. Exempt: test passes (they grant
+      // nothing) and the Rename Card (free T26 in every pass, Rules #22).
+      if (!pass.test_rewards) {
+        pass.tiers.forEach((t, i) => {
+          for (const code of [t.free, t.premium]) {
+            if (!code || code.startsWith('RNC-')) continue;
+            const other = owner.get(code);
+            if (other && other !== pass.id) {
+              ctx.addIssue({
+                code: 'custom',
+                path: [p, 'tiers', i],
+                message: `${code} is already a reward of ${other}; every pass has its own items`,
+              });
+            } else {
+              owner.set(code, pass.id);
+            }
+          }
+        });
+      }
       pass.tiers.forEach((t, i) => {
         if (t.tier !== i + 1) {
           ctx.addIssue({
@@ -149,7 +176,7 @@ export const battlePassesSchema = z.strictObject({
 
 export type BattlePassesConfig = z.infer<typeof battlePassesSchema>;
 
-/** The GDD seed (Battle Pass S1: S1 test pass = BP1 table, BP1 Jan 2027, BP2 Feb 2027). */
+/** The GDD seed (Battle Pass S1 Rules #2: S1 test pass Jan 2027 = BP1 table, BP1 Feb 2027, BP2 Mar 2027). */
 export const BATTLE_PASSES_DEFAULTS: BattlePassesConfig =
   battlePassesSchema.parse(seedJson);
 

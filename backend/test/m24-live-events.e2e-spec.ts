@@ -586,8 +586,8 @@ describe('M24 Live Events (e2e)', () => {
         fixtureEvent({
           id: 'm24_cross',
           template: 'lxp_boost',
-          starts_at: '2027-02-27T00:00:00.000Z',
-          ends_at: '2027-03-03T00:00:00.000Z',
+          starts_at: '2027-03-29T00:00:00.000Z',
+          ends_at: '2027-04-03T00:00:00.000Z',
         }),
       ],
     };
@@ -600,8 +600,8 @@ describe('M24 Live Events (e2e)', () => {
       expect(draft.body).toMatchObject({
         code: 'LIVE_EVENT_SEASON_BOUNDARY',
         event_id: 'm24_cross',
-        // Season 3 starts 2027-03-01 00:00 Riyadh.
-        boundary: '2027-02-28T21:00:00.000Z',
+        // Season 3 starts 2027-04-01 00:00 Riyadh (BF19 launch calendar).
+        boundary: '2027-03-31T21:00:00.000Z',
       });
       const check = await request(h.server)
         .post('/config/admin/live_events/validate')
@@ -610,7 +610,7 @@ describe('M24 Live Events (e2e)', () => {
       expect(check.status).toBe(200);
       expect(check.body.data.valid).toBe(false);
       expect(JSON.stringify(check.body.data.issues)).toContain(
-        '2027-02-28T21:00:00.000Z',
+        '2027-03-31T21:00:00.000Z',
       );
       expect(
         await h.connection

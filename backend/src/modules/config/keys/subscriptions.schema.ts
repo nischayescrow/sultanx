@@ -78,7 +78,7 @@ const productSchema = z.strictObject({
 
 /** One season's member rewards (Subscriptions #7; Content Plan › Reward Plan · VIP). */
 const memberRewardSchema = z.strictObject({
-  /** Season number on `season_calendar` (1 = soft launch, Dec 2026). */
+  /** Season number on `season_calendar` (1 = soft launch, Jan 2027; 2 = Ramadan season). */
   season: z.number().int().min(1),
   /** Month 1 (on join or renewal): the Legendary member car (CAR-M##, with its kit). */
   car_code: z
@@ -236,12 +236,13 @@ export const SUBSCRIPTIONS_DEFAULTS: SubscriptionsConfig = {
   // Subscriptions #7 (GDD 2026-11-26; BF15b): a one-month season (the
   // soft-launch Season 1) gives the member car only (placeholder CAR-M01,
   // user 2026-11-25); the accessory rotation starts with Rims in Season 2
-  // month 2 (placeholder RIM-M01, Ashish §48 item 2). Season 2's car waits
-  // for its Asset Catalog name. Seeds new databases only; a live config
-  // changes in admin (dev: BF19, with the new season calendar).
+  // month 2 (placeholder RIM-M01, Ashish §48 item 2). The Ramadan season car
+  // is placeholder CAR-M02 + kit (Subscriptions #21; Ashish BF19 answer 2).
+  // Seeds new databases only; a live config changes in admin (dev: BF19 +
+  // bf19bMemberCarM02).
   member_rewards: [
     { season: 1, car_code: 'CAR-M01', accessory_code: null },
-    { season: 2, car_code: null, accessory_code: 'RIM-M01' },
+    { season: 2, car_code: 'CAR-M02', accessory_code: 'RIM-M01' },
   ],
 };
 
