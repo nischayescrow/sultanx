@@ -31,7 +31,7 @@ const ids = (n: number, prefix = 'u') =>
 
 function exp(over: Partial<AbExperiment> = {}): AbExperiment {
   return {
-    exp_id: 'EX-017',
+    exp_id: 'EX-019',
     name: 'Car Grab cadence',
     layer: 'LY-04',
     unit: 'user',
@@ -213,7 +213,7 @@ describe('ab registry key validation (LC-R2, A/B R4)', () => {
     const payload = {
       experiments: [
         exp({
-          exp_id: 'EX-005',
+          exp_id: 'EX-020',
           layer: 'LY-06',
           traffic_bp: 5_000,
           variants: [
@@ -452,7 +452,7 @@ describe('AbService + GET /config/experiments', () => {
     const res = await controller.getExperiments({ user: id } as never);
     expect(res.data.registry_version).toBe(2);
     expect(res.data.holdout).toBe(false);
-    expect(res.data.experiments['EX-017']).toEqual(assignUnit(exp(), id, ctx));
+    expect(res.data.experiments['EX-019']).toEqual(assignUnit(exp(), id, ctx));
     await expect(controller.getExperiments({} as never)).rejects.toThrow();
   });
 

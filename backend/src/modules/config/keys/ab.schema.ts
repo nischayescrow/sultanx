@@ -126,16 +126,26 @@ export const AB_LISTED_ONLY: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * M26 (Maulik §65 M5): listed only until PC-1 BF16 builds their server
- * hooks (daily calendar, mission RC table, rental price curve, Falcon price;
- * EX-013 also needs a second Falcon store product). The param each hook is
- * expected to read is in `AB_PENDING_HOOK_PARAMS`.
+ * Listed only until their hooks exist, so the admin panel cannot start a
+ * test while nothing applies its variant:
+ * - M26 (Maulik §65 M5): EX-006 / 007 / 010 / 013 wait for PC-1 BF16 (daily
+ *   calendar, mission RC table, rental price curve, Falcon price; EX-013 also
+ *   needs a second Falcon store product). The param each hook is expected to
+ *   read is in `AB_PENDING_HOOK_PARAMS`.
+ * - BF26 wave 1 (Maulik §78 / §79 item 1; BF26 on hold): EX-002 FTU-03
+ *   preselection, EX-001 FTUE ladder, EX-017 Car Grab cadence, EX-005 MMR
+ *   band, EX-011 drop hour. Each leaves only once its hook is built and tested.
  */
 export const AB_AWAITING_HOOKS: ReadonlySet<string> = new Set([
   'EX-006',
   'EX-007',
   'EX-010',
   'EX-013',
+  'EX-002',
+  'EX-001',
+  'EX-017',
+  'EX-005',
+  'EX-011',
 ]);
 
 /** Param names the BF16 hooks should read (proposal, docs/status/PC2.md § M26). */
@@ -292,7 +302,7 @@ const experimentSchema = z
       ctx.addIssue({
         code: 'custom',
         path: ['state'],
-        message: `${exp.exp_id} is listed only until its server hook exists (PC-1 BF16)`,
+        message: `${exp.exp_id} is listed only until its hook exists (PC-1 BF16 / BF26)`,
       });
     }
     if (exp.traffic_bp > AB_LAYER_MAX_TRAFFIC[exp.layer]) {
