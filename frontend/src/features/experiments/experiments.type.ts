@@ -179,6 +179,8 @@ export type AbExposureRow = {
   holdout: number;
   total: number;
   srm: { chi_sq: number; df: number; p: number; fail: boolean } | null;
+  /** EX-013 only (BF16, Maulik §84): store-country mismatches at purchase. */
+  country_check?: { buyers: number; mismatched: number; pct: number; alert: boolean };
 };
 export type AbExposures = { experiments: AbExposureRow[]; days: string[] };
 

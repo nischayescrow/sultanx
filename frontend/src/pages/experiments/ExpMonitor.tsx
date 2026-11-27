@@ -8,6 +8,19 @@ import type { AbConfig, AbExposureRow, AbExposures } from "../../features/experi
 import { useExpChange } from "../../features/experiments/useExpChange";
 import { useExperimentsData, type ExperimentsData } from "../../features/experiments/useExperimentsData";
 
+/** BF16 (Maulik §83 #3): tests whose arm lasts a term (Riyadh). */
+const TERM: Record<string, string> = { "EX-006": "Daily Reward week", "EX-007": "mission day" };
+
+const riyadh = (iso: string) =>
+  new Date(iso).toLocaleString("en-GB", {
+    timeZone: "Asia/Riyadh",
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  }) + " Riyadh";
+
 /** Exposures of the most recent UTC day in the feed (today, still counting). */
 const lastDay = (row: AbExposureRow | undefined) =>
   row ? row.variants.reduce((sum, v) => sum + (v.daily[v.daily.length - 1] ?? 0), 0) : null;
@@ -36,6 +49,7 @@ const Rows = ({ data, ab, exposures }: { data: ExperimentsData; ab: AbConfig; ex
             {live.map((e) => {
               const row = exposures?.experiments.find((x) => x.exp_id === e.exp_id);
               const up = nextRamp(e);
+              const effectAt = data.govOf(e.exp_id)?.takes_effect_at ?? null;
               return (
                 <tr key={e.exp_id} className="border-t border-slate-100 align-middle">
                   <td className="py-2 pr-4 font-semibold">
@@ -45,6 +59,12 @@ const Rows = ({ data, ab, exposures }: { data: ExperimentsData; ab: AbConfig; ex
                     <span className="ml-2">
                       <StateChip state={e.state} />
                     </span>
+                    {effectAt && (
+                      <div className="text-xs font-normal text-amber-700">
+                        Takes effect at {riyadh(effectAt)}: new assignments stopped; Captains already in an arm finish
+                        this {TERM[e.exp_id] ?? "term"}.
+                      </div>
+                    )}
                   </td>
                   <td className="py-2 pr-4">{e.layer}</td>
                   <td className="py-2 pr-4 whitespace-nowrap">{pct(e.traffic_bp)}</td>
@@ -60,7 +80,18 @@ const Rows = ({ data, ab, exposures }: { data: ExperimentsData; ab: AbConfig; ex
                       "—"
                     )}
                   </td>
-                  <td className="py-2 pr-4 text-slate-400">—</td>
+                  <td className="py-2 pr-4">
+                    {row?.country_check ? (
+                      <Chip
+                        size="small"
+                        color={row.country_check.alert ? "error" : "default"}
+                        title="Store country ≠ Play region at purchase; these Captains are left out of the EX-013 analysis. Alert above 2 % of EX-013 buyers."
+                        label={`Country mismatch ${row.country_check.mismatched.toLocaleString("en-US")} / ${row.country_check.buyers.toLocaleString("en-US")} buyers (${row.country_check.pct}%)${row.country_check.alert ? " · above 2 %" : ""}`}
+                      />
+                    ) : (
+                      <span className="text-slate-400">—</span>
+                    )}
+                  </td>
                   <td className="py-2 text-right whitespace-nowrap">
                     {e.state === "running" ? (
                       <Button
@@ -71,7 +102,9 @@ const Rows = ({ data, ab, exposures }: { data: ExperimentsData; ab: AbConfig; ex
                             e,
                             { state: "paused" },
                             `Pause ${e.exp_id}`,
-                            "Kill switch: a paused test serves control to everyone once this draft is live.",
+                            TERM[e.exp_id]
+                              ? `New assignments stop once this draft is live. Captains already in an arm finish the current ${TERM[e.exp_id]} on it, then get control (no mid-term change).`
+                              : "Kill switch: a paused test serves control to everyone once this draft is live.",
                           )
                         }
                       >

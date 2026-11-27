@@ -59,6 +59,12 @@ export type AbGovRow = Omit<AbExperiment, "variants"> & {
   approval_gap: string | null;
   autostop_armed: boolean;
   decision: AbDecision | null;
+  /**
+   * BF16 (Maulik §83 #3): a paused / stopped EX-006 (week) or EX-007 (mission
+   * day) stops new assignments at once; Captains already in an arm get
+   * control at this time (the next term start, ISO). Null = in effect.
+   */
+  takes_effect_at?: string | null;
 };
 
 export type AbGovList = {
