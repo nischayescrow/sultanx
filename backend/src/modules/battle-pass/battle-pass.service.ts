@@ -32,6 +32,7 @@ import type { MissionDef } from '../config/keys/mission-boards.schema';
 import {
   bpxpIntoTier,
   catchUpOptions,
+  catchUpSpent,
   chaptersDone,
   claimableTiers,
   isChapterEnd,
@@ -266,7 +267,9 @@ export class BattlePassService {
       },
       prices: {
         premium_rg: w.pass.prices.premium_rg,
-        catch_up: open ? catchUpOptions(tier, w.pass.prices) : [],
+        catch_up: open
+          ? catchUpOptions(tier, w.pass.prices, catchUpSpent(state.purchases))
+          : [],
         premium_plus: open
           ? premiumPlusOffer(tier, state.premium, w.pass.prices)
           : null,
@@ -785,9 +788,12 @@ export class BattlePassService {
       return this.getView(userId);
     }
     const tier = tierReached(state.bpxp, state.tiersBought, cfg.tier_bpxp);
-    const offer = catchUpOptions(tier, w.pass.prices).find(
-      (o) => o.id === option,
-    );
+    // Rules #8: priced down to what is left of the catch-up cap (0 once reached).
+    const offer = catchUpOptions(
+      tier,
+      w.pass.prices,
+      catchUpSpent(state.purchases),
+    ).find((o) => o.id === option);
     if (!offer) {
       throw new BadRequestException({
         code: 'catch_up_unavailable',
@@ -795,35 +801,53 @@ export class BattlePassService {
       });
     }
     await this.assertCanSpend(userId, offer.rg);
-    await this.purchase.spend(
-      {
+    const record = (session: Parameters<typeof this.repo.applyPurchase>[4]) =>
+      this.repo.applyPurchase(
         userId,
         passId,
-        kind: 'catch_up',
-        tiers: offer.tiers,
-        rg: offer.rg,
-        sku: `bp:${passId}:catch_up:${offer.id}`,
+        {
+          kind: 'catch_up',
+          tiers: offer.tiers,
+          rg: offer.rg,
+          via: offer.rg > 0 ? 'm17' : 'cap_free',
+          key: idempotencyKey,
+          orderId: null,
+          at: this.now(),
+        },
+        maxTiersBought(state.bpxp, cfg.tier_bpxp),
+        session,
+        state.purchases.length,
+      );
+    if (offer.rg === 0) {
+      // Cap reached: the tiers cost nothing; no RG debit, no store order
+      // (the M17 pipeline sells at 1 RG or more). Same exactly-once key.
+      await this.assertApplied(
+        await record(null),
+        userId,
+        passId,
         idempotencyKey,
-      },
-      async (session) => {
-        const applied = await this.repo.applyPurchase(
+      );
+    } else {
+      await this.purchase.spend(
+        {
           userId,
           passId,
-          {
-            kind: 'catch_up',
-            tiers: offer.tiers,
-            rg: offer.rg,
-            via: 'm17',
-            key: idempotencyKey,
-            orderId: null,
-            at: this.now(),
-          },
-          maxTiersBought(state.bpxp, cfg.tier_bpxp),
-          session,
-        );
-        await this.assertApplied(applied, userId, passId, idempotencyKey);
-      },
-    );
+          kind: 'catch_up',
+          tiers: offer.tiers,
+          rg: offer.rg,
+          sku: `bp:${passId}:catch_up:${offer.id}`,
+          idempotencyKey,
+        },
+        async (session) => {
+          await this.assertApplied(
+            await record(session),
+            userId,
+            passId,
+            idempotencyKey,
+          );
+        },
+      );
+    }
     this.emitBuy(
       userId,
       passId,

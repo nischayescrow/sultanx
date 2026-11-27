@@ -246,7 +246,7 @@ export const NOTIF_CATALOG: readonly NotifCatalogItem[] = [
     inApp: true,
     priority: 'P1',
     deeplink: 'battle_pass',
-    trigger: 'State: session start, BP behind pace for T50 by >5 tiers',
+    trigger: 'State: session start, BP behind pace for T30 by >5 tiers',
     source: 'Client in-app',
     variables: ['tier_now', 'tiers_per_week', 'target_tier'],
     daily: false,

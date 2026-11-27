@@ -179,19 +179,36 @@ export type CatchUpOption = {
 export function catchUpOptions(
   tier: number,
   prices: BattlePassPrices,
+  spent = 0,
 ): CatchUpOption[] {
   const left = BP_TIERS - tier;
   if (left <= 0) return [];
   const c = prices.catch_up;
+  // Rules #8 (Ashish, BF30 answer 3): total catch-up spend per pass is capped;
+  // a pack that would pass the cap is priced down to what is left (0 once reached).
+  const room = Math.max(0, c.cap_rg - spent);
+  const at = (rg: number) => Math.min(rg, room);
   const out: CatchUpOption[] = [];
-  if (left >= 1) out.push({ id: '1', tiers: 1, rg: c.one_rg });
-  if (left >= 5) out.push({ id: '5', tiers: 5, rg: c.five_rg });
+  if (left >= 1) out.push({ id: '1', tiers: 1, rg: at(c.one_rg) });
+  if (left >= 5) out.push({ id: '5', tiers: 5, rg: at(c.five_rg) });
   out.push({
     id: 'rest',
     tiers: left,
-    rg: Math.min(c.cap_rg, left * c.per_tier_rg),
+    rg: at(Math.min(c.cap_rg, left * c.per_tier_rg)),
   });
   return out;
+}
+
+/**
+ * RG a Captain already spent on catch-up for one pass (Rules #8: capped at
+ * `cap_rg` in total, whatever packs). Premium / Premium Plus are not catch-up.
+ */
+export function catchUpSpent(
+  purchases: readonly { kind: string; rg: number }[],
+): number {
+  return purchases
+    .filter((p) => p.kind === 'catch_up')
+    .reduce((n, p) => n + (p.rg ?? 0), 0);
 }
 
 /** RG for `n` catch-up tiers bought on their own (Rules #8): the 1 / 5 packs, else per tier with the cap. */

@@ -15,6 +15,7 @@ import {
   bpxpIntoTier,
   catchUpOptions,
   catchUpPrice,
+  catchUpSpent,
   chapterRevealsBetween,
   chaptersDone,
   claimableTiers,
@@ -528,6 +529,52 @@ describe('tiers and catch-up (Rules #3, #8, #9; BF30)', () => {
     expect(prices.premium_plus.rg + catchUpOptions(5, prices).at(-1)!.rg).toBe(
       2_500,
     );
+  });
+
+  it('Rules #8 (Ashish BF30 answer 3): total catch-up spend per pass capped at 1,500; a pack past it is priced down to what is left, 0 once reached', () => {
+    // 1-tier packs only: 25 × 60 = 1,500 at tier 25
+    const ones = Array.from({ length: 25 }, () => ({
+      kind: 'catch_up',
+      rg: 60,
+    }));
+    expect(catchUpSpent(ones)).toBe(1_500);
+    expect(catchUpOptions(25, prices, 1_500)).toEqual([
+      { id: '1', tiers: 1, rg: 0 },
+      { id: '5', tiers: 5, rg: 0 },
+      { id: 'rest', tiers: 5, rg: 0 },
+    ]);
+    // 1,470 spent: 30 left, every pack priced down to 30
+    expect(catchUpOptions(20, prices, 1_470)).toEqual([
+      { id: '1', tiers: 1, rg: 30 },
+      { id: '5', tiers: 5, rg: 30 },
+      { id: 'rest', tiers: 10, rg: 30 },
+    ]);
+    // under the cap with room: list prices
+    expect(catchUpOptions(10, prices, 600)).toEqual([
+      { id: '1', tiers: 1, rg: 60 },
+      { id: '5', tiers: 5, rg: 275 },
+      { id: 'rest', tiers: 20, rg: 900 },
+    ]);
+    // rest after 1,000 spent: 20 × 50 = 1,000 → 500 left
+    expect(catchUpOptions(10, prices, 1_000).at(-1)).toEqual({
+      id: 'rest',
+      tiers: 20,
+      rg: 500,
+    });
+    // only catch-up counts; dev grants (0 RG) add nothing
+    expect(
+      catchUpSpent([
+        { kind: 'premium', rg: 1_200 },
+        { kind: 'premium_plus', rg: 1_250 },
+        { kind: 'catch_up', rg: 275 },
+        { kind: 'catch_up', rg: 0 },
+      ]),
+    ).toBe(275);
+    // Premium + any catch-up path ≤ 2,700
+    let spent = 0;
+    for (let t = 0; t < 30; t++)
+      spent += catchUpOptions(t, prices, spent)[0].rg;
+    expect(prices.premium_rg + spent).toBe(2_700);
   });
 
   it('packs larger than the tiers left are not offered; none at tier 30', () => {

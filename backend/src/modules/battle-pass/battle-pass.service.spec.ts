@@ -94,9 +94,13 @@ function setup(
         p: string,
         purchase: State['purchases'][0],
         maxTiersBought: number,
+        _session: unknown = null,
+        expectPurchases: number | null = null,
       ) => {
         const s = row(p);
         if (s.purchases.some((x) => x.key === purchase.key)) return false;
+        if (expectPurchases != null && s.purchases.length !== expectPurchases)
+          return false;
         if (purchase.kind !== 'catch_up' && s.premium) return false;
         if (
           purchase.kind !== 'premium' &&
@@ -991,6 +995,86 @@ describe('BattlePassService', () => {
     );
   });
 
+  it('Rules #8 catch-up cap (Ashish BF30 answer 3): priced down to what is left of 1,500; at the cap tiers cost 0 RG with no store order', async () => {
+    const { service, purchase, row, analytics, wallet } = setup({ rg: 5000 });
+    // 24 one-tier packs bought (1,440 RG): 60 left of the 1,500 cap
+    const s = row('BP1');
+    s.purchases.push(
+      ...Array.from({ length: 24 }, (_, i) => ({
+        kind: 'catch_up' as const,
+        tiers: 1,
+        rg: 60,
+        via: 'm17' as const,
+        key: `old-${i}`,
+        orderId: null,
+        at: IN_BP1,
+      })),
+    );
+    s.tiersBought = 24; // 1,440 spent, tier 24
+    const v = await service.getView(USER);
+    expect(v.active!.prices.catch_up).toEqual([
+      { id: '1', tiers: 1, rg: 60 },
+      { id: '5', tiers: 5, rg: 60 },
+      { id: 'rest', tiers: 6, rg: 60 },
+    ]);
+    await service.buyCatchUp(USER, 'BP1', '5', 'key-cap-0001');
+    expect(purchase.spend).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: 'catch_up', tiers: 5, rg: 60 }),
+      expect.any(Function),
+    );
+    expect(row('BP1').tiersBought).toBe(29); // 1,500 spent
+    // at the cap: the last tier costs nothing, no RG spend through M17
+    purchase.spend.mockClear();
+    const after = await service.buyCatchUp(USER, 'BP1', '1', 'key-cap-0002');
+    expect(purchase.spend).not.toHaveBeenCalled();
+    expect(row('BP1').tiersBought).toBe(30);
+    expect(row('BP1').purchases.at(-1)).toMatchObject({
+      kind: 'catch_up',
+      rg: 0,
+      via: 'cap_free',
+      key: 'key-cap-0002',
+    });
+    expect(after.active!.me.tier).toBe(30);
+    expect(wallet.grant).not.toHaveBeenCalled();
+    expect(analytics.emit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        params: expect.objectContaining({
+          action: 'catchup_buy',
+          rg_spent: 0,
+          pack: 'pack1_0',
+        }),
+      }),
+    );
+    // same key again: one purchase
+    await service.buyCatchUp(USER, 'BP1', '1', 'key-cap-0002');
+    expect(
+      row('BP1').purchases.filter((p) => p.key === 'key-cap-0002'),
+    ).toHaveLength(1);
+  });
+
+  it('Rules #8 catch-up cap: a purchase recorded in between makes the write miss (conflict, nothing charged)', async () => {
+    const { service, repo, row } = setup({ rg: 5000 });
+    Object.assign(row('BP1'), { bpxp: 2040 }); // tier 12
+    repo.ensure.mockImplementationOnce(async (_u: string, p: string) => {
+      const snap = { ...row(p), purchases: [...row(p).purchases] };
+      // another buy lands after the price was worked out
+      const other = {
+        kind: 'catch_up' as const,
+        tiers: 1,
+        rg: 60,
+        via: 'm17' as const,
+        key: 'other',
+        orderId: null,
+        at: IN_BP1,
+      };
+      row(p).purchases.push(other);
+      return snap;
+    });
+    await expect(
+      service.buyCatchUp(USER, 'BP1', '1', 'key-race-0001'),
+    ).rejects.toMatchObject({ response: { code: 'purchase_conflict' } });
+  });
+
   it('purchase: nothing recorded inside the transaction rolls the spend back; a same-key replay does not', async () => {
     const { service, repo, row, analytics } = setup({ rg: 1200 });
     repo.applyPurchase.mockResolvedValueOnce(false);
@@ -1034,6 +1118,7 @@ describe('BattlePassService', () => {
       expect.objectContaining({ kind: 'catch_up', tiers: 5, rg: 275 }),
       18,
       session,
+      0, // purchases the price was worked out from (Rules #8 cap)
     );
     expect(row('BP1').tiersBought).toBe(5);
   });
