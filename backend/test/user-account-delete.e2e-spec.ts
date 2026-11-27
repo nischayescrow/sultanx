@@ -337,4 +337,47 @@ describe('User account delete purge (e2e)', () => {
       .collection('account-deletion-requests')
       .deleteOne({ _id: reqDoc!._id });
   }, 120000);
+
+  it('BF32 · client flow: the old session can neither refresh nor cancel; without a sign-in it stays pending; a tapped sign-in cancels', async () => {
+    const guest = await guestWithMongoId('bf32-client');
+    const delRes = await request(h.server)
+      .delete('/user/delete/me')
+      .set(h.authHeader(guest.accessToken));
+    expect(delRes.status).toBe(200);
+
+    // What a client's automatic paths would send (launch / resume / the
+    // 10-minute timer refresh with the saved refresh token; any API call with
+    // the saved access token): both refused, and neither cancels the request.
+    const refresh = await request(h.server)
+      .post('/auth/refresh')
+      .set('Authorization', `Bearer ${guest.refreshToken}`);
+    expect(refresh.status).toBe(401);
+    expect(refresh.body?.access_token).toBeUndefined();
+    const find = await request(h.server)
+      .get('/user/find')
+      .set(h.authHeader(guest.accessToken));
+    expect(find.status).toBe(401);
+
+    // No sign-in → still pending (the cron leaves it inside the grace).
+    let reqDoc = await findDeleteReq(guest.mongoId);
+    expect(reqDoc?.status).toBe(DeleteAccReqStatus.PENDING);
+    await userTask.processPendingAccDeletions();
+    reqDoc = await findDeleteReq(guest.mongoId);
+    expect(reqDoc?.status).toBe(DeleteAccReqStatus.PENDING);
+    expect(reqDoc?.cancelledAt).toBeFalsy();
+
+    // The Captain taps Play as Guest (the client kept the guest pair): the
+    // sign-in cancels the deletion and the account stays.
+    const again = await request(h.server)
+      .post('/auth/login/guest')
+      .send({ auth_id: guest.authId, primaryPlatform: 0 });
+    expect(again.status).toBe(200);
+    reqDoc = await findDeleteReq(guest.mongoId);
+    expect(reqDoc?.status).toBe(DeleteAccReqStatus.CANCELLED);
+    const user = await findUser(guest.mongoId);
+    expect(user?.accStatus).toBe(UserAccStatus.ACTIVE);
+    await h.connection
+      .collection('account-deletion-requests')
+      .deleteOne({ _id: reqDoc!._id });
+  }, 120000);
 });
