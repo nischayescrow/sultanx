@@ -22,7 +22,7 @@ import {
 } from '../rental/store-test-drive.service';
 import { canRent, canTestDrive, rentPrices } from '../rental/rental-rules';
 import { StoreRentalStatus } from '../schemas/store-front.schema';
-import { DAY_MS } from './store-calendar';
+import { DAY_MS, nextRedropSlot } from './store-calendar';
 import { priceOf } from './discount';
 import {
   ACCESSORY_TYPES,
@@ -80,6 +80,8 @@ interface Player {
   rg: number;
   wishlist: { code: string; at: Date }[];
   views: { code: string; at: Date }[];
+  /** BF18: cars whose STO-08 nudge was already shown. */
+  rentNudged: Set<string>;
 }
 
 const PEDESTAL_TAG: Record<PedestalSlot, string> = {
@@ -206,6 +208,7 @@ export class StoreFrontService {
         code: v.code,
         at: new Date(v.at),
       })),
+      rentNudged: new Set((sp?.rentNudged ?? []).map((n) => n.code)),
     };
   }
 
@@ -1087,8 +1090,11 @@ export class StoreFrontService {
               rental: paid,
               /** Car Trial #10: this Captain's paid rentals of the car so far. */
               history,
-              /** STO-08 at the 3rd rental: 'Rented 3× for … RG'. */
-              nudge: history.count === 2,
+              /**
+               * STO-08 before paying for the 3rd rental: 'Rented 3× for … RG'.
+               * Once per car (BF18, Car Trial #10): off once it was shown.
+               */
+              nudge: history.count === 2 && !p.rentNudged.has(item.code),
             }
           : null,
         dailyRental: daily,
@@ -1219,6 +1225,12 @@ export class StoreFrontService {
         redrop: ctx.redrop
           ? { ...ctx.redrop.redrop, endsAt: ctx.redrop.endsAt.toISOString() }
           : null,
+        /** BF18 · Store Design #13: the next 3rd-Thursday slot a Re-Drop must use (ADM). */
+        nextRedropSlot: nextRedropSlot(
+          ctx.now,
+          ctx.cfg.drop_weekday,
+          ctx.cfg.drop_hour_gst,
+        ).toISOString(),
         pools: {
           cars: ctx.carPool.length,
           carCap: s.car_pool_cap,

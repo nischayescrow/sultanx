@@ -59,8 +59,8 @@ describe('BF11 Garage loadout blank art', () => {
     expect(data.identity.photo).toBeNull();
     expect(data.identity.photoFrame).toBeNull();
     expect(data.blankArt).toEqual({
-      photo: 'grey_photo',
-      photoFrame: 'plain_frame',
+      photo: 'profile_100',
+      photoFrame: 'frame_01',
     });
     // the starter name frame / title are the real equipped items (NFR-S01 / TTL-S01), not placeholders
     expect(data.identity.nameFrame).toBe(id('NFR-S01'));
@@ -75,17 +75,15 @@ describe('BF11 Garage loadout blank art', () => {
   });
 
   it('the admin config is what the loadout sends', async () => {
-    const starter = jest
-      .fn()
-      .mockResolvedValue({
-        blank_photo: 'grey_photo_v2',
-        blank_frame: 'plain_frame_v2',
-      });
+    const starter = jest.fn().mockResolvedValue({
+      default_photo: 'profile_100_v2',
+      default_frame: 'frame_01_v2',
+    });
     const { data } = await make({}, starter).loadout(USER);
     expect(starter).toHaveBeenCalledWith('starter');
     expect(data.blankArt).toEqual({
-      photo: 'grey_photo_v2',
-      photoFrame: 'plain_frame_v2',
+      photo: 'profile_100_v2',
+      photoFrame: 'frame_01_v2',
     });
   });
 
@@ -93,8 +91,8 @@ describe('BF11 Garage loadout blank art', () => {
     const starter = jest.fn().mockRejectedValue(new Error('redis down'));
     const { data } = await make({}, starter).loadout(USER);
     expect(data.blankArt).toEqual({
-      photo: 'grey_photo',
-      photoFrame: 'plain_frame',
+      photo: 'profile_100',
+      photoFrame: 'frame_01',
     });
   });
 });

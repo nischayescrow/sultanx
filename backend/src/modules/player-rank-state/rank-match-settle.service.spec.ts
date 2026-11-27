@@ -33,7 +33,7 @@ describe('RankMatchSettleService', () => {
     applyToUser: jest.fn(),
   };
   const mockState = {
-    ensureForUser: jest.fn(),
+    ensureForCurrentSeason: jest.fn(),
   };
   const mockConfig = {
     getActive: jest.fn(),
@@ -66,7 +66,7 @@ describe('RankMatchSettleService', () => {
   beforeEach(async () => {
     jest.clearAllMocks();
     mockAssetData.findActiveByItemCodes.mockImplementation(catalogRows);
-    mockState.ensureForUser.mockResolvedValue({
+    mockState.ensureForCurrentSeason.mockResolvedValue({
       seasonId: 1,
       rank: PlayerRankNo.SALIK,
       subTier: RankSubTier.NONE,
@@ -173,6 +173,36 @@ describe('RankMatchSettleService', () => {
     ).resolves.toBeNull();
 
     expect(mockProgression.applyToUser).not.toHaveBeenCalled();
+  });
+
+  it('BF19 §75.9: no current season = no RankXP, no crash', async () => {
+    mockState.ensureForCurrentSeason.mockResolvedValueOnce(null);
+    const errorSpy = jest
+      .spyOn(console, 'error')
+      .mockImplementation(() => undefined);
+    const result = await service.applyForSettledMatch({
+      userId: USER_ID,
+      matchId: MATCH_ID,
+      gameModeIdentity: RankedMode.DRIFT_DUEL,
+      roomType: RoomType.ONLINE_ROOM,
+      dto: {
+        match_id: MATCH_ID,
+        position: 1,
+        dnf_reason: DoNotFinishReason.NONE,
+        drift_score: 3000,
+        peak_drift_speed: 140,
+        highest_single_drift_score: 800,
+      },
+      peers: [
+        { userId: USER_ID, driftScore: 3000, position: 1 },
+        { userId: OPP_ID, driftScore: 1200, position: 2 },
+      ],
+    });
+    expect(result).toBeNull();
+    expect(mockCalc.calculate).not.toHaveBeenCalled();
+    expect(mockProgression.applyToUser).not.toHaveBeenCalled();
+    expect(errorSpy).toHaveBeenCalled();
+    errorSpy.mockRestore();
   });
 
   it('applies Drift Duel RankXP with streak and matchId', async () => {

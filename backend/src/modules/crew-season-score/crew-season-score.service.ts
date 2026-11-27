@@ -484,9 +484,9 @@ export class CrewSeasonScoreService
     }
   }
 
+  /** Null when no season is current (BF19 §75.9: never an ended season). */
   private async activeSeason(): Promise<MongoEntity<Season> | null> {
-    const { data } = await this.seasonService.findActive();
-    return data[0] ?? null;
+    return this.seasonService.currentSeason();
   }
 
   private seasonView(

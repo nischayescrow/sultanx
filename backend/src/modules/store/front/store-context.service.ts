@@ -22,6 +22,8 @@ import {
   currentRedrop,
   nextDrop,
   nextRedrop,
+  redropNoticeFrom,
+  redropScheduleIssues,
   weekStartGst,
   type DropDef,
   type DropState,
@@ -143,9 +145,13 @@ export class StoreContextService implements OnModuleInit {
   onModuleInit(): void {
     // BF10 (Kanak M21 #9): a Daily Deal / Seasonal Sale pick can't be an Earned
     // Edition (RC only, never discounted); the store schema can't see the roster.
-    this.config.registerGuard('store', async (next, _current, at) => {
+    this.config.registerGuard('store', async (next, current, at) => {
       const earned = earnedCodes(await this.config.get('earned_editions'));
-      const issues = earnedDealIssues(next, earned, this.clock.dayKey(at), at);
+      const issues = [
+        ...earnedDealIssues(next, earned, this.clock.dayKey(at), at),
+        // BF18 · Store Design #13: a new or moved Re-Drop opens on the 3rd Thursday
+        ...redropScheduleIssues(next, current),
+      ];
       if (issues.length > 0) {
         throw new BadRequestException({
           message: 'Invalid payload for config "store"',
@@ -716,10 +722,112 @@ export class StoreContextService implements OnModuleInit {
   }
 
   /**
+   * The items of a Re-Drop that really return at its time: listed items that
+   * have rested `restMinDays`+ by then (Surfacing #21, #24), with the vote
+   * round each was voted in.
+   */
+  private async returningItems(
+    r: RedropDef,
+    rel: ReleaseIndex,
+    restMinDays: number,
+  ): Promise<{
+    items: string[];
+    skipped: string[];
+    rounds: Map<string, number>;
+  }> {
+    const rows = await this.repo.archiveRows();
+    const rounds = new Map(rows.map((x) => [x.itemCode, x.cycle]));
+    const at = new Date(r.at);
+    const lastReturn = new Map(
+      rows
+        .filter((x) => x.returnedAt)
+        .map((x) => [x.itemCode, new Date(x.returnedAt!)] as const),
+    );
+    const limited = new Map(
+      limitedResting(rel, at, new Set(), lastReturn).map((l) => [
+        l.code,
+        l.restedAt,
+      ]),
+    );
+    const restedSince = (code: string): Date | null => {
+      const row = rows.find(
+        (x) => x.itemCode === code && x.status === StoreArchiveStatus.RESTING,
+      );
+      return row ? new Date(row.restedAt) : (limited.get(code) ?? null);
+    };
+    const items = r.items.filter((code) => {
+      const since = restedSince(code);
+      return (
+        since !== null && at.getTime() - since.getTime() >= restMinDays * DAY_MS
+      );
+    });
+    return {
+      items,
+      skipped: r.items.filter((c) => !items.includes(c)),
+      rounds,
+    };
+  }
+
+  /**
+   * BF18 · NT-013 (Notifications Copy 2026-11-26): planned Re-Drops whose
+   * week has started and that open later, not yet announced, with each
+   * returning item and the Captains who voted for it in its current round
+   * (EV-030 voters). The caller sends, then calls `markRedropNoticed`.
+   */
+  async redropNoticesDue(): Promise<
+    { redrop: RedropDef; items: { code: string; voters: string[] }[] }[]
+  > {
+    const now = this.clock.now();
+    const cfg = await this.config.get('store');
+    const due = cfg.redrops.filter(
+      (r) =>
+        redropNoticeFrom(r).getTime() <= now.getTime() &&
+        now.getTime() < Date.parse(r.at),
+    );
+    if (!due.length) return [];
+    const rel = releaseIndex(cfg.drops);
+    const out: {
+      redrop: RedropDef;
+      items: { code: string; voters: string[] }[];
+    }[] = [];
+    for (const r of due) {
+      if (await this.repo.findSlot('redrop_notice', r.id)) continue;
+      const { items, rounds } = await this.returningItems(
+        r,
+        rel,
+        cfg.surfacing.rest_min_days,
+      );
+      const list: { code: string; voters: string[] }[] = [];
+      for (const code of items) {
+        list.push({
+          code,
+          voters: await this.repo.votersOf(code, rounds.get(code) ?? 0),
+        });
+      }
+      out.push({ redrop: r, items: list });
+    }
+    return out;
+  }
+
+  /** NT-013 went out for this Re-Drop (once; a parallel sweep's row wins). */
+  async markRedropNoticed(
+    r: RedropDef,
+    sent: Record<string, number>,
+  ): Promise<void> {
+    await this.repo.insertSlot({
+      slot: 'redrop_notice',
+      period: r.id,
+      shared: Object.keys(sent),
+      backfill: [],
+      meta: { name: r.name, sent },
+      startsAt: new Date(r.at),
+    });
+  }
+
+  /**
    * Re-Drops whose time has come: the items return at full price and their
    * votes reset (Surfacing #26), once per Re-Drop. The voters are kept on the
-   * Re-Drop row for NT-013: its Inbox / push copy is not written yet
-   * (Notifications Copy, UIX-296), so nothing is sent until it is.
+   * Re-Drop row; NT-013 went out in the Re-Drop week (`redropNoticesDue`).
    */
   private async applyRedrops(
     redrops: readonly RedropDef[],
@@ -730,35 +838,12 @@ export class StoreContextService implements OnModuleInit {
     for (const r of redrops) {
       if (Date.parse(r.at) > now.getTime()) continue;
       if (await this.repo.findSlot('redrop', r.id)) continue;
-      const rows = await this.repo.archiveRows();
-      const rounds = new Map(rows.map((x) => [x.itemCode, x.cycle]));
-      // Surfacing #21, #24: only items that have rested 60+ days return.
       const at = new Date(r.at);
-      const lastReturn = new Map(
-        rows
-          .filter((x) => x.returnedAt)
-          .map((x) => [x.itemCode, new Date(x.returnedAt!)] as const),
+      const { items, skipped, rounds } = await this.returningItems(
+        r,
+        rel,
+        restMinDays,
       );
-      const limited = new Map(
-        limitedResting(rel, at, new Set(), lastReturn).map((l) => [
-          l.code,
-          l.restedAt,
-        ]),
-      );
-      const restedSince = (code: string): Date | null => {
-        const row = rows.find(
-          (x) => x.itemCode === code && x.status === StoreArchiveStatus.RESTING,
-        );
-        return row ? new Date(row.restedAt) : (limited.get(code) ?? null);
-      };
-      const items = r.items.filter((code) => {
-        const since = restedSince(code);
-        return (
-          since !== null &&
-          at.getTime() - since.getTime() >= restMinDays * DAY_MS
-        );
-      });
-      const skipped = r.items.filter((c) => !items.includes(c));
       if (skipped.length) {
         this.logger.warn(
           `Re-Drop ${r.id}: left out ${skipped.join(', ')} (not resting ${restMinDays}+ days)`,
@@ -768,18 +853,19 @@ export class StoreContextService implements OnModuleInit {
       for (const code of items) {
         voters[code] = await this.repo.votersOf(code, rounds.get(code) ?? 0);
       }
+      const noticed = Boolean(await this.repo.findSlot('redrop_notice', r.id));
       const { created } = await this.repo.insertSlot({
         slot: 'redrop',
         period: r.id,
         shared: items,
         backfill: [],
-        meta: { name: r.name, voters, nt013: 'pending_copy' },
+        meta: { name: r.name, voters, nt013: noticed ? 'sent' : 'not_sent' },
         startsAt: new Date(r.at),
       });
       if (!created) continue;
       await this.repo.markReturned(items, r.id, at);
       this.logger.log(
-        `Re-Drop ${r.id} applied: ${items.join(', ')}; NT-013 voters kept (${Object.values(voters).flat().length})`,
+        `Re-Drop ${r.id} applied: ${items.join(', ')}; voters kept (${Object.values(voters).flat().length}), NT-013 ${noticed ? 'sent' : 'not sent'}`,
       );
     }
   }

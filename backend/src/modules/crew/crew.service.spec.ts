@@ -70,7 +70,16 @@ describe('CrewService', () => {
       ]),
     }),
   };
-  const seasonService = { findActive: jest.fn() };
+  const findActive = jest.fn();
+  const seasonService = {
+    findActive,
+    /** Like SeasonService: the first active season (tests use open seasons). */
+    currentSeason: jest.fn(
+      async () =>
+        ((await findActive()) as { data: unknown[] } | undefined)?.data[0] ??
+        null,
+    ),
+  };
   const localService = {
     translateByI18: jest.fn().mockReturnValue('Crew created successfully'),
   };

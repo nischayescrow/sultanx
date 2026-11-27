@@ -95,6 +95,12 @@
       "body": "Ranks soft-reset at season end. Climb as high as you can before it does."
     }
   },
+  "redrop_vote": {
+    "default": {
+      "title": "Your vote won",
+      "body": "{item_name} is back in the Store this Thursday."
+    }
+  },
   "rental_expiring": {
     "default": {
       "title": "Keep your build",

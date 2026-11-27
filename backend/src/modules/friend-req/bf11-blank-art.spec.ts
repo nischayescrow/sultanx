@@ -57,18 +57,16 @@ describe('BF11 friend card blank art', () => {
       -1, -1, 10,
     ]);
     expect(card.blank_art).toEqual({
-      photo: 'grey_photo',
-      photo_frame: 'plain_frame',
+      photo: 'profile_100',
+      photo_frame: 'frame_01',
     });
   });
 
   it('the admin config is read once per batch and every card carries it', async () => {
-    const starter = jest
-      .fn()
-      .mockResolvedValue({
-        blank_photo: 'grey_photo_v2',
-        blank_frame: 'plain_frame_v2',
-      });
+    const starter = jest.fn().mockResolvedValue({
+      default_photo: 'profile_100_v2',
+      default_frame: 'frame_01_v2',
+    });
     const svc = build(
       profile({ photo_id: -1, photo_frame_id: 3, name_frame_id: 10 }),
       starter,
@@ -78,8 +76,8 @@ describe('BF11 friend card blank art', () => {
     expect(starter).toHaveBeenCalledWith('starter');
     for (const id of ['u1', 'u2']) {
       expect(cards.get(id)!.card.blank_art).toEqual({
-        photo: 'grey_photo_v2',
-        photo_frame: 'plain_frame_v2',
+        photo: 'profile_100_v2',
+        photo_frame: 'frame_01_v2',
       });
       expect(cards.get(id)!.card.photo_frame_id).toBe(3);
     }
@@ -102,8 +100,8 @@ describe('BF11 friend card blank art', () => {
     const svc = build(profile({ photo_id: -1, photo_frame_id: -1 }), starter);
     const card = (await svc.cards('viewer', ['u1'])).get('u1')!.card;
     expect(card.blank_art).toEqual({
-      photo: 'grey_photo',
-      photo_frame: 'plain_frame',
+      photo: 'profile_100',
+      photo_frame: 'frame_01',
     });
   });
 });

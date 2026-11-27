@@ -11,6 +11,7 @@ import {
   catalogItem,
   catalogItemByRef,
   catalogMetaData,
+  type CatalogItem,
   virtualAssetRow,
   virtualRowByRef,
 } from '../catalog/catalog.data';
@@ -394,4 +395,85 @@ export class AssetDataService {
     }
     return out;
   }
+
+  /**
+   * M26c · keeps the `assetData` mirror row of a catalog item in step with an
+   * ADM-15 edit (name, description, rarity, prices, flags), or adds the row of
+   * an item added in ADM-15b, then drops its Redis copies. Ownership is never
+   * touched: owned items keep their row and stay active (never taken back).
+   * Refuses a type + asset id held by another item (409 via the caller).
+   */
+  async syncCatalogMirror(
+    item: CatalogItem,
+  ): Promise<'updated' | 'inserted' | 'skipped'> {
+    if (!item.type || item.assetId === null || item.assetId === undefined) {
+      return 'skipped';
+    }
+    const existing = await this.assetDataRepo.findOneByRef(
+      item.type,
+      item.assetId,
+    );
+    const holder = existing?.metaData?.itemCode;
+    if (existing && holder && holder !== item.code) {
+      throw new Error(
+        `assetData ${item.type}:${item.assetId} belongs to ${holder}, not ${item.code}`,
+      );
+    }
+    const meta = catalogMetaData(item);
+    let id: string;
+    let result: 'updated' | 'inserted';
+    if (existing) {
+      const set: Record<string, unknown> = {
+        'assetName.en': item.name,
+        'description.en': item.description,
+      };
+      const unset: string[] = [];
+      if (item.rarity) set.rarity = item.rarity;
+      for (const [key, value] of Object.entries(meta)) {
+        set[`metaData.${key}`] = value;
+      }
+      for (const key of MIRROR_OPTIONAL_META) {
+        if (!(key in meta)) unset.push(`metaData.${key}`);
+      }
+      await this.assetDataRepo.updateMirror(existing._id, set, unset);
+      id = String(existing._id);
+      result = 'updated';
+    } else {
+      id = await this.assetDataRepo.insertMirror({
+        assetName: { en: item.name, ar: null },
+        assetType: item.type,
+        assetId: item.assetId,
+        description: { en: item.description, ar: null },
+        rarity: item.rarity ?? undefined,
+        metaData: meta,
+        isActive: true,
+      } as unknown as Partial<AssetData>);
+      result = 'inserted';
+    }
+    await Promise.all([
+      this.redisService.del(this.redisTypeKey(item.type, item.assetId)),
+      this.redisService.del(`assetData:${id}`),
+    ]);
+    return result;
+  }
+
+  /** M26c: the item id that holds a type + asset id in the database, if any. */
+  async refHolder(
+    assetType: AssetType,
+    assetId: number,
+  ): Promise<{ exists: boolean; itemCode: string | null }> {
+    const row = await this.assetDataRepo.findOneByRef(assetType, assetId);
+    return { exists: !!row, itemCode: row?.metaData?.itemCode ?? null };
+  }
 }
+
+/** Catalog meta fields that go away when the item no longer has them (M26c mirror). */
+const MIRROR_OPTIONAL_META = [
+  'priceRc',
+  'priceRg',
+  'limited',
+  'hidden',
+  'neverSold',
+  'earnedEdition',
+  'placeholder',
+] as const;

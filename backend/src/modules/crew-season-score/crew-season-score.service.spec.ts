@@ -28,8 +28,13 @@ describe('CrewSeasonScoreService', () => {
     rankPositions: jest.fn(),
     rankedMatchCounts: jest.fn(),
   };
+  const findActive = jest.fn();
   const seasonService = {
-    findActive: jest.fn(),
+    findActive,
+    /** Like SeasonService: the first active season (tests use open seasons). */
+    currentSeason: jest.fn(
+      async () => ((await findActive()) as { data: unknown[] }).data[0] ?? null,
+    ),
     requireActiveSeason: jest.fn(),
     findBySeasonId: jest.fn(),
   };

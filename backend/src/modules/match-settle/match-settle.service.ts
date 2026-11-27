@@ -966,9 +966,16 @@ export class MatchSettleService implements OnModuleInit, OnModuleDestroy {
     }
     const userId = String(p.userId);
     const [state, config] = await Promise.all([
-      this.rankStates.ensureForUser(userId),
+      this.rankStates.ensureForCurrentSeason(userId),
       this.rankConfig.getActive(),
     ]);
+    if (!state) {
+      // BF19 §75.9: no current season, so no RXP; the rest of the match settles.
+      console.error(
+        `match ${String(match._id)}: no active season, RXP skipped for ${userId}`,
+      );
+      return null;
+    }
     const self = state.rank;
     const botSlots = new Set((match.bots ?? []).map((b) => b.slot));
     // Peers at their rank when the match started; a bot counts as the

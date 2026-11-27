@@ -19,7 +19,7 @@ describe('RankDecayService', () => {
     getActive: jest.fn().mockResolvedValue(buildDefaultRankConfigPayload()),
   };
   const mockState = {
-    resolveSeasonId: jest.fn().mockResolvedValue(1),
+    currentSeasonId: jest.fn().mockResolvedValue(1),
     updateState: jest.fn().mockResolvedValue({}),
   };
   const mockRepo = {
@@ -42,6 +42,21 @@ describe('RankDecayService', () => {
     }).compile();
 
     service = module.get(RankDecayService);
+  });
+
+  it('BF19 §75.9: no current season = nothing scanned, no crash', async () => {
+    mockState.currentSeasonId.mockResolvedValueOnce(null);
+    const errorSpy = jest
+      .spyOn(console, 'error')
+      .mockImplementation(() => undefined);
+    await expect(service.runDailyDecay()).resolves.toEqual({
+      seasonId: null,
+      scanned: 0,
+      decayed: 0,
+    });
+    expect(mockRepo.findDecayCandidates).not.toHaveBeenCalled();
+    expect(errorSpy).toHaveBeenCalled();
+    errorSpy.mockRestore();
   });
 
   it('decays Sultan X RankXP, writes DECAY audit, does not change rank', async () => {

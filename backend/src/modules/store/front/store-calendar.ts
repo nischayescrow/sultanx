@@ -230,6 +230,119 @@ export function currentRedrop(
     : null;
 }
 
+/** Store Design #13: the Re-Drop goes live on the 3rd drop weekday of the month. */
+export const REDROP_WEEK_OF_MONTH = 3;
+
+/**
+ * BF18 · Store Design #13 (GDD 2026-11-26, Ashish §30 #11): the Re-Drop
+ * instant of a GST month = the 3rd drop weekday (Thursday) of that month at
+ * the drop hour, alongside that week's car drop. `month0` is 0-based.
+ */
+export function redropSlot(
+  year: number,
+  month0: number,
+  weekday = 4,
+  hourGst = 20,
+): Date {
+  const first = new Date(Date.UTC(year, month0, 1)).getUTCDay();
+  const day = 1 + ((weekday - first + 7) % 7) + (REDROP_WEEK_OF_MONTH - 1) * 7;
+  return new Date(Date.UTC(year, month0, day, hourGst) - GST_OFFSET_MS);
+}
+
+/** The first Re-Drop slot after `now` (this GST month's, else next month's). */
+export function nextRedropSlot(now: Date, weekday = 4, hourGst = 20): Date {
+  const g = new Date(now.getTime() + GST_OFFSET_MS);
+  const here = redropSlot(
+    g.getUTCFullYear(),
+    g.getUTCMonth(),
+    weekday,
+    hourGst,
+  );
+  if (here.getTime() > now.getTime()) return here;
+  const y =
+    g.getUTCMonth() === 11 ? g.getUTCFullYear() + 1 : g.getUTCFullYear();
+  return redropSlot(y, (g.getUTCMonth() + 1) % 12, weekday, hourGst);
+}
+
+/**
+ * Why a planned Re-Drop breaks the monthly slot, else null: it opens on the
+ * 3rd drop weekday of its GST month at the drop hour, and its id names that
+ * month (`RD-YYYY-MM`, one Re-Drop per month).
+ */
+export function redropSlotIssue(
+  r: Pick<RedropDef, 'id' | 'at'>,
+  weekday = 4,
+  hourGst = 20,
+): string | null {
+  const at = new Date(r.at);
+  const g = new Date(at.getTime() + GST_OFFSET_MS);
+  const slot = redropSlot(
+    g.getUTCFullYear(),
+    g.getUTCMonth(),
+    weekday,
+    hourGst,
+  );
+  if (slot.getTime() !== at.getTime()) {
+    return `${r.id} must open on the 3rd drop day of its month: ${slot.toISOString()}`;
+  }
+  const month = `${g.getUTCFullYear()}-${String(g.getUTCMonth() + 1).padStart(2, '0')}`;
+  if (r.id !== `RD-${month}`)
+    return `${r.id} opens in ${month}: id RD-${month}`;
+  return null;
+}
+
+/**
+ * The `store` write guard's Re-Drop part: every Re-Drop that is new or moved
+ * (id or time differ from the live config) must sit on its monthly slot, and
+ * no month holds two. Unchanged rows saved before BF18 are left alone.
+ */
+export function redropScheduleIssues(
+  next: {
+    drop_weekday: number;
+    drop_hour_gst: number;
+    redrops: readonly Pick<RedropDef, 'id' | 'at'>[];
+  },
+  current: { redrops: readonly Pick<RedropDef, 'id' | 'at'>[] } | null,
+): { path: string; message: string }[] {
+  const before = new Set(
+    (current?.redrops ?? []).map((r) => `${r.id}@${ms(r.at)}`),
+  );
+  const issues: { path: string; message: string }[] = [];
+  const months = new Map<string, string>();
+  next.redrops.forEach((r, i) => {
+    if (!before.has(`${r.id}@${ms(r.at)}`)) {
+      const issue = redropSlotIssue(r, next.drop_weekday, next.drop_hour_gst);
+      if (issue) issues.push({ path: `redrops.${i}.at`, message: issue });
+    }
+    const g = new Date(ms(r.at) + GST_OFFSET_MS);
+    const month = `${g.getUTCFullYear()}-${g.getUTCMonth()}`;
+    const other = months.get(month);
+    if (other && other !== r.id) {
+      issues.push({
+        path: `redrops.${i}.id`,
+        message: `${r.id} and ${other} are in the same month (one Re-Drop per month)`,
+      });
+    }
+    months.set(month, r.id);
+  });
+  return issues;
+}
+
+/**
+ * NT-013 'Your vote won · {item_name} is back in the Store this Thursday':
+ * sent once the Re-Drop is in its own week (from Monday 00:00 GST before the
+ * Thursday slot, or at once when planned later than that), never after it
+ * opens (Notifications NT-013: expires on drop day).
+ */
+export function redropNoticeFrom(r: Pick<RedropDef, 'at'>): Date {
+  const g = new Date(ms(r.at) + GST_OFFSET_MS);
+  const back = (g.getUTCDay() + 6) % 7; // days since Monday (GST)
+  return new Date(
+    Date.UTC(g.getUTCFullYear(), g.getUTCMonth(), g.getUTCDate() - back) -
+      GST_OFFSET_MS,
+  );
+}
+
 /** The next planned re-drop after `now` ('Next Re-Drop · in [time]'), else null. */
 export function nextRedrop(
   redrops: readonly RedropDef[],

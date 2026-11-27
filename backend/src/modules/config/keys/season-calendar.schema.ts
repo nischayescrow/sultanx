@@ -17,10 +17,12 @@ const seasonDef = z.strictObject({
 
 /**
  * `season_calendar` key (B8): the season list, in order and back to back.
- * Season 1 (soft launch, Dec 2026) is 1 month with 1 pass; the Ramadan season
- * (Jan–Feb 2027) is the first full season, 2 months with 2 passes (Rank
- * Algorithm overview #3). After the last listed season the clock repeats the
- * last season's length, so add seasons before the list runs out.
+ * Battle Pass S1 Rules #2 (GDD 2026-11-26, BF19): Season 1 = the soft-launch
+ * season, Jan 1–31 2027, 1 month with 1 test pass; the Ramadan season starts
+ * at global launch, Feb 1 – Mar 31 2027, 2 months with 2 passes (BP1 Feb,
+ * BP2 Mar); then 2-month seasons (GTM Launch Calendar: Apr 2027 →). After the
+ * last listed season the clock repeats the last season's length, so add
+ * seasons before the list runs out.
  */
 export const seasonCalendarSchema = z.strictObject({
   seasons: z
@@ -59,7 +61,14 @@ export type SeasonDef = SeasonCalendarConfig['seasons'][number];
 
 export const SEASON_CALENDAR_DEFAULTS: SeasonCalendarConfig = {
   seasons: [
-    { id: 1, start: '2026-12', months: 1, passes: 1 },
-    { id: 2, start: '2027-01', months: 2, passes: 2 },
+    { id: 1, start: '2027-01', months: 1, passes: 1 },
+    {
+      id: 2,
+      start: '2027-02',
+      months: 2,
+      passes: 2,
+      name: { en: 'Ramadan season', ar: null },
+    },
+    { id: 3, start: '2027-04', months: 2, passes: 2 },
   ],
 };

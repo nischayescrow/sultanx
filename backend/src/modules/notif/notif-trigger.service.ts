@@ -159,6 +159,41 @@ export class NotifTriggerService {
   }
 
   /**
+   * NT-013 'Your vote won' (BF18; Store Design #12–13, Surfacing #26;
+   * Notifications Copy 2026-11-26): a Captain's Archive vote picked an item
+   * for this month's Re-Drop. Inbox (90 days) + push, once per Captain per
+   * item of the Re-Drop (`redrop:<id>:<item>`); View opens the Featured page
+   * Re-Drop band (`store/drop/{id}`). The push is dropped once the Re-Drop
+   * has opened (expires on drop day).
+   */
+  async redropVoteWon(e: {
+    userId: string;
+    redropId: string;
+    itemCode: string;
+    itemName: string;
+    opensAt: Date;
+  }): Promise<void> {
+    const ref = `redrop:${e.redropId}:${e.itemCode}`;
+    await this.safe('NT-013', async () => {
+      await this.writeInbox({
+        userId: e.userId,
+        type: InboxMessageType.REDROP_VOTE,
+        sourceRef: ref,
+        vars: { item_name: e.itemName, id: e.redropId },
+        deeplink: `sultanx://store/drop/${e.redropId}`,
+      });
+      await this.push({
+        userId: e.userId,
+        nt: 'NT-013',
+        variant: 'A',
+        triggerRef: ref,
+        vars: { item_name: e.itemName, id: e.redropId },
+        expiresAt: e.opensAt.toISOString(),
+      });
+    });
+  }
+
+  /**
    * NT-035 Drop Day reminder (Number Plate Economy #34): one push when a drop
    * the Captain set Remind me on opens. In quiet hours the send service shifts
    * it to the end of the window; it is dropped once the drop has closed.

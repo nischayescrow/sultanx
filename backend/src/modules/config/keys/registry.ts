@@ -99,7 +99,11 @@ import {
   liveEventPriceChange,
   liveEventsSchema,
 } from './live-events.schema';
-import { STARTER_DEFAULTS, starterSchema } from './starter.schema';
+import {
+  STARTER_DEFAULTS,
+  starterSchema,
+  upgradeStoredStarter,
+} from './starter.schema';
 import {
   ANALYTICS_ATTRIBUTION_DEFAULTS,
   analyticsAttributionSchema,
@@ -489,10 +493,12 @@ export const CONFIG_REGISTRY = {
   starter: defineKey({
     schema: starterSchema,
     defaults: STARTER_DEFAULTS,
-    // Design sets the Starter Loadout art; no admin board yet (Ashish §38).
-    editors: [UserRole.DESIGN],
+    // M26c: ADM-15 Item catalog › Defaults (Live Ops screen); Design kept from BF11.
+    editors: [UserRole.LIVE_OPS, UserRole.DESIGN],
+    // BF11 payloads (`blank_photo` / `blank_frame`) read as the GDD names.
+    upgradeStored: upgradeStoredStarter,
     description:
-      'Starter Loadout placeholders: the default blank image (art key) an empty Photo / Photo Frame slot shows, grey photo + plain frame; not an item, never in inventory or the Garage grid (Garage System › Starter Loadout, Equip Slots; BF11)',
+      'Starter Loadout placeholders (ADM-15 › Defaults): `default_photo` / `default_frame` = the art key an empty Photo / Photo Frame slot shows, final art Profile_100 + Frame_01; not an item, never in inventory or the Garage grid (Garage System › Starter Loadout, Equip Slots; BF11, M26c)',
   }),
   analytics_attribution: defineKey({
     schema: analyticsAttributionSchema,

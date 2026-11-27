@@ -390,21 +390,21 @@ describe('ProfileService (M09 read model)', () => {
       cfg.get = jest.fn().mockRejectedValue(new Error('config down'));
       const { data } = await service.getProfile(SELF, '3170582941');
       expect([data.photo_id, data.photo_frame_id]).toEqual([-1, -1]);
-      expect(data.blank_art).toEqual({ photo: 'grey_photo', photo_frame: 'plain_frame' });
+      expect(data.blank_art).toEqual({ photo: 'profile_100', photo_frame: 'frame_01' });
     });
 
     it('an admin change is what the read sends', async () => {
-      cfg.get = jest.fn().mockResolvedValue({ blank_photo: 'grey_photo_v2', blank_frame: 'plain_frame_v2' });
+      cfg.get = jest.fn().mockResolvedValue({ default_photo: 'profile_100_v2', default_frame: 'frame_01_v2' });
       const { data } = await service.getProfile(SELF, '4829105736');
       expect(cfg.get).toHaveBeenCalledWith('starter');
-      expect(data.blank_art).toEqual({ photo: 'grey_photo_v2', photo_frame: 'plain_frame_v2' });
+      expect(data.blank_art).toEqual({ photo: 'profile_100_v2', photo_frame: 'frame_01_v2' });
     });
 
     it('owned photo 0 / frame 0 stay real items next to the placeholder', async () => {
       inventory.findByUserIdMongoDoc.mockResolvedValue({ eqpAvatar: 0, eqpAvatarFrame: 0, eqpNameFrame: 10 });
       const { data } = await service.getProfile(SELF, '3170582941');
       expect([data.photo_id, data.photo_frame_id]).toEqual([0, 0]);
-      expect(data.blank_art.photo).toBe('grey_photo');
+      expect(data.blank_art.photo).toBe('profile_100');
     });
   });
 

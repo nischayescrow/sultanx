@@ -115,6 +115,20 @@ export class PlayerRankStateService {
     await this.redisService.delPattern(playerRankStateUserPattern(userId));
   }
 
+  /**
+   * Seasonal state on the current season, or null when no season is current
+   * (BF19 §75.9): sign-up and match settlement skip rank instead of failing.
+   */
+  async ensureForCurrentSeason(userId: string) {
+    const seasonId = await this.currentSeasonId();
+    return seasonId === null ? null : this.ensureForUser(userId, seasonId);
+  }
+
+  /** The current season id, or null when none is current (BF19 §75.9). */
+  async currentSeasonId(now?: Date): Promise<number | null> {
+    return (await this.seasonService.currentSeason(now))?.seasonId ?? null;
+  }
+
   /** Resolves target season: explicit id, otherwise the active season. */
   async resolveSeasonId(seasonId?: number): Promise<number> {
     if (seasonId !== undefined) {

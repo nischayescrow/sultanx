@@ -7,7 +7,7 @@ import { Types } from 'mongoose';
 import { ClockService } from '../clock/clock.service';
 import { RemoteConfigService } from '../config/config.service';
 import type { AbConfig, AbExperiment } from '../config/keys/ab.schema';
-import { CALENDAR_WINDOWS_DEFAULTS } from '../config/keys/calendar-windows.schema';
+import { CALENDAR_WINDOWS_LAUNCH_2027 } from '../config/keys/calendar-windows.schema';
 import { SEASON_CALENDAR_DEFAULTS } from '../config/keys/season-calendar.schema';
 import {
   fakeRedis,
@@ -61,8 +61,8 @@ const spec = (over: Partial<AbSpecLike> = {}): AbSpecLike => ({
   hypothesis: { if: 'If x', then: 'then y', because: 'because z' },
   primaryMetricId: 'MT-01',
   decisionRule: 'Ship if lift > 0 with CI above 0',
-  plannedStart: new Date('2026-12-01T00:00:00.000Z'),
-  plannedEnd: new Date('2026-12-10T00:00:00.000Z'),
+  plannedStart: new Date('2027-01-01T00:00:00.000Z'),
+  plannedEnd: new Date('2027-01-10T00:00:00.000Z'),
   approvals: [],
   ...over,
 });
@@ -127,20 +127,20 @@ describe('ab-admin rules', () => {
 
   it('collisions: layer, drop calendar, season reset (warn); freeze (block)', () => {
     const seasons = SEASON_CALENDAR_DEFAULTS.seasons;
-    const cal = CALENDAR_WINDOWS_DEFAULTS;
+    const cal = CALENDAR_WINDOWS_LAUNCH_2027;
     const plans = new Map([
       [
         'EX-002',
         {
-          start: new Date('2026-12-05T00:00:00.000Z'),
-          end: new Date('2026-12-15T00:00:00.000Z'),
+          start: new Date('2027-01-05T00:00:00.000Z'),
+          end: new Date('2027-01-15T00:00:00.000Z'),
         },
       ],
       [
         'EX-011',
         {
-          start: new Date('2026-12-04T00:00:00.000Z'),
-          end: new Date('2027-01-29T00:00:00.000Z'),
+          start: new Date('2027-01-04T00:00:00.000Z'),
+          end: new Date('2027-02-28T00:00:00.000Z'),
         },
       ],
     ]);
@@ -157,9 +157,18 @@ describe('ab-admin rules', () => {
     expect(
       kinds(
         exp({ exp_id: 'EX-012', layer: 'LY-03' }),
-        spec({ plannedEnd: new Date('2027-01-05T00:00:00.000Z') }),
+        spec({ plannedEnd: new Date('2027-02-05T00:00:00.000Z') }),
       ),
-    ).toEqual(['drop_calendar:warn', 'season:warn', 'freeze:block']);
+    ).toEqual(['drop_calendar:warn', 'season:warn']); // §75.3: started before the GCC month
+    expect(
+      kinds(
+        exp({ exp_id: 'EX-012', layer: 'LY-03' }),
+        spec({
+          plannedStart: new Date('2027-02-02T00:00:00.000Z'),
+          plannedEnd: new Date('2027-02-06T00:00:00.000Z'),
+        }),
+      ),
+    ).toEqual(['drop_calendar:warn', 'freeze:block']); // a Medium start inside the GCC month
     expect(kinds(exp(), spec({ plannedStart: null }))).toEqual([
       'freeze:block',
     ]);
@@ -248,7 +257,7 @@ function fakeRepo() {
   return repo as unknown as AbAdminRepository;
 }
 
-async function setup(now = new Date('2026-11-25T09:00:00.000Z')) {
+async function setup(now = new Date('2026-12-25T09:00:00.000Z')) {
   const clock = new ClockService();
   jest.spyOn(clock, 'now').mockImplementation(() => now);
   const redis = fakeRedis();
@@ -279,8 +288,8 @@ const body = (over: Partial<SpecBody> = {}): SpecBody => ({
   decision_rule: 'Ship if lift > 0',
   exposure_event: 'EV-039',
   owner: 'Product',
-  planned_start: '2026-12-01T00:00:00.000Z',
-  planned_end: '2026-12-10T00:00:00.000Z',
+  planned_start: '2027-01-01T00:00:00.000Z',
+  planned_end: '2027-01-10T00:00:00.000Z',
   sample_size: 20_000,
   variants: [
     { id: 'A', name: 'Current banner', notes: '' },
@@ -378,13 +387,20 @@ describe('AbAdminService (M26 §65 M2)', () => {
   });
 
   it('review is refused when the planned run hits a freeze window', async () => {
-    const { service, write } = await setup();
+    const { service, config, write } = await setup();
+    // The launch calendar, activated in admin (BF19 §75.8: seeded as a draft).
+    const cal = await config.createDraft(
+      'calendar_windows',
+      CALENDAR_WINDOWS_LAUNCH_2027,
+      { reason: 'test' },
+    );
+    await config.activate('calendar_windows', cal.version, { reason: 'test' });
     await write(ab(exp()));
     await service.saveSpec(
       'EX-001',
       body({
-        planned_start: '2027-01-05T00:00:00.000Z',
-        planned_end: '2027-01-20T00:00:00.000Z',
+        planned_start: '2027-02-05T00:00:00.000Z',
+        planned_end: '2027-02-20T00:00:00.000Z',
       }),
       LEAD,
     );

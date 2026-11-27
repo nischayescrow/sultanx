@@ -9,7 +9,7 @@
         "ar": null
       },
       "theme": "test_pass",
-      "month": "2026-12",
+      "month": "2027-01",
       "mission_board": "BP1",
       "test_rewards": true,
       "chapters": [
@@ -128,7 +128,7 @@
         "ar": null
       },
       "theme": "desert_crown",
-      "month": "2027-01",
+      "month": "2027-02",
       "mission_board": "BP1",
       "test_rewards": false,
       "chapters": [
@@ -247,7 +247,7 @@
         "ar": null
       },
       "theme": "night_falcon",
-      "month": "2027-02",
+      "month": "2027-03",
       "mission_board": "BP2",
       "test_rewards": false,
       "chapters": [

@@ -60,13 +60,13 @@ describe('purchasePayout (Maulik §31)', () => {
 });
 
 describe('battle_passes seed (Battle Pass S1)', () => {
-  it('has S1 (Dec 2026), BP1 (Jan 2027), BP2 (Feb 2027) with 50 tiers x 100 BPXP and a 7-day grace', () => {
+  it('has S1 (Jan 2027), BP1 (Feb 2027), BP2 (Mar 2027; BF19) with 50 tiers x 100 BPXP and a 7-day grace', () => {
     expect(cfg.tier_bpxp).toBe(100);
     expect(cfg.grace_days).toBe(7);
     expect(cfg.passes.map((p) => [p.id, p.month])).toEqual([
-      ['S1', '2026-12'],
-      ['BP1', '2027-01'],
-      ['BP2', '2027-02'],
+      ['S1', '2027-01'],
+      ['BP1', '2027-02'],
+      ['BP2', '2027-03'],
     ]);
     for (const p of cfg.passes) expect(p.tiers).toHaveLength(50);
   });
@@ -121,7 +121,7 @@ describe('battle_passes seed (Battle Pass S1)', () => {
   });
 
   it('LEAD approval for a live pass change, a price change and the rules (Rules #24)', () => {
-    const at = new Date('2027-01-10T12:00:00Z');
+    const at = new Date('2027-02-10T12:00:00Z');
     expect(liveBattlePassChange(cfg, cfg, at)).toBeNull();
 
     const live = structuredClone(cfg);
@@ -154,22 +154,22 @@ describe('pass calendar (Rules #1, #11; Asia/Riyadh)', () => {
 
   it('active in its month, grace for 7 days after, then closed', () => {
     const w = passWindow(pass('BP1'), 7);
-    expect(passPhase(w, new Date('2026-12-31T20:59:59Z'))).toBe('upcoming');
-    expect(passPhase(w, new Date('2026-12-31T21:00:00Z'))).toBe('active');
-    expect(passPhase(w, new Date('2027-01-31T20:59:59Z'))).toBe('active');
-    expect(passPhase(w, new Date('2027-01-31T21:00:00Z'))).toBe('grace');
-    expect(passPhase(w, new Date('2027-02-07T20:59:59Z'))).toBe('grace');
-    expect(passPhase(w, new Date('2027-02-07T21:00:00Z'))).toBe('closed');
+    expect(passPhase(w, new Date('2027-01-31T20:59:59Z'))).toBe('upcoming');
+    expect(passPhase(w, new Date('2027-01-31T21:00:00Z'))).toBe('active');
+    expect(passPhase(w, new Date('2027-02-28T20:59:59Z'))).toBe('active');
+    expect(passPhase(w, new Date('2027-02-28T21:00:00Z'))).toBe('grace');
+    expect(passPhase(w, new Date('2027-03-07T20:59:59Z'))).toBe('grace');
+    expect(passPhase(w, new Date('2027-03-07T21:00:00Z'))).toBe('closed');
   });
 
   it('during the grace week the new pass is active and the ended one is in grace', () => {
-    const r = resolvePasses(cfg, new Date('2027-02-03T09:00:00Z'));
+    const r = resolvePasses(cfg, new Date('2027-03-03T09:00:00Z'));
     expect(r.active?.pass.id).toBe('BP2');
     expect(r.grace?.pass.id).toBe('BP1');
     expect(r.next).toBeNull();
   });
 
-  it('before December: no active pass, S1 is next', () => {
+  it('before January 2027: no active pass, S1 is next', () => {
     const r = resolvePasses(cfg, new Date('2026-11-17T09:00:00Z'));
     expect(r.active).toBeNull();
     expect(r.grace).toBeNull();
