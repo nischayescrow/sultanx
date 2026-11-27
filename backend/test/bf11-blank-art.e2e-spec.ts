@@ -84,8 +84,8 @@ describe('BF11 blank photo / frame placeholder (e2e)', () => {
     expect(d.name_frame_id).toBe(NFR_S01);
     expect(d.title?.id).toBe(TTL_S01);
     expect(d.blank_art).toEqual({
-      photo: 'grey_photo',
-      photo_frame: 'plain_frame',
+      photo: 'profile_100',
+      photo_frame: 'frame_01',
     });
     // another Captain's profile (the Mini-Card / SOC-03 read) carries it too
     const theirs = await get(other, `/profile/${captain.playerId}`);
@@ -102,8 +102,8 @@ describe('BF11 blank photo / frame placeholder (e2e)', () => {
     expect(d.identity.nameFrame).toBe(NFR_S01);
     expect(d.identity.title).toBe(TTL_S01);
     expect(d.blankArt).toEqual({
-      photo: 'grey_photo',
-      photoFrame: 'plain_frame',
+      photo: 'profile_100',
+      photoFrame: 'frame_01',
     });
   });
 
@@ -114,8 +114,8 @@ describe('BF11 blank photo / frame placeholder (e2e)', () => {
     expect(card.player_id).toBe(captain.playerId);
     expect([card.photo_id, card.photo_frame_id]).toEqual([-1, -1]);
     expect(card.blank_art).toEqual({
-      photo: 'grey_photo',
-      photo_frame: 'plain_frame',
+      photo: 'profile_100',
+      photo_frame: 'frame_01',
     });
   });
 
@@ -148,28 +148,28 @@ describe('BF11 blank photo / frame placeholder (e2e)', () => {
       ),
     ).toEqual([]);
     const text = JSON.stringify(items);
-    expect(text).not.toContain('grey_photo');
-    expect(text).not.toContain('plain_frame');
+    expect(text).not.toContain('profile_100');
+    expect(text).not.toContain('frame_01');
   });
 
   it('a config change is what the profile, loadout and friend-card reads send', async () => {
-    starter = { blank_photo: 'grey_photo_v2', blank_frame: 'plain_frame_v2' };
+    starter = { default_photo: 'profile_100_v2', default_frame: 'frame_01_v2' };
     const [profile, loadout, search] = await Promise.all([
       get(captain, `/profile/${captain.playerId}`),
       get(captain, '/inventory/user/loadout'),
       get(other, `/friends/search?q=${captain.playerId}`),
     ]);
     expect(profile.body.data.blank_art).toEqual({
-      photo: 'grey_photo_v2',
-      photo_frame: 'plain_frame_v2',
+      photo: 'profile_100_v2',
+      photo_frame: 'frame_01_v2',
     });
     expect(loadout.body.data.blankArt).toEqual({
-      photo: 'grey_photo_v2',
-      photoFrame: 'plain_frame_v2',
+      photo: 'profile_100_v2',
+      photoFrame: 'frame_01_v2',
     });
     expect(search.body.data.player.blank_art).toEqual({
-      photo: 'grey_photo_v2',
-      photo_frame: 'plain_frame_v2',
+      photo: 'profile_100_v2',
+      photo_frame: 'frame_01_v2',
     });
     // the ids never change with the art
     expect(profile.body.data.photo_id).toBe(-1);
@@ -184,8 +184,8 @@ describe('BF11 blank photo / frame placeholder (e2e)', () => {
 
     it('Design validates a good payload', async () => {
       const res = await validate(design, {
-        blank_photo: 'grey_photo_v2',
-        blank_frame: 'plain_frame',
+        default_photo: 'profile_100_v2',
+        default_frame: 'frame_01',
       });
       expect(res.status).toBe(200);
       expect(res.body.data).toMatchObject({
@@ -197,21 +197,21 @@ describe('BF11 blank photo / frame placeholder (e2e)', () => {
     it.each([
       [
         'an item id',
-        { blank_photo: 3, blank_frame: 'plain_frame' },
-        'blank_photo',
+        { default_photo: 3, default_frame: 'frame_01' },
+        'default_photo',
       ],
       [
         'a URL',
         {
-          blank_photo: 'https://cdn.example/a.png',
-          blank_frame: 'plain_frame',
+          default_photo: 'https://cdn.example/a.png',
+          default_frame: 'frame_01',
         },
-        'blank_photo',
+        'default_photo',
       ],
       [
         'an empty frame',
-        { blank_photo: 'grey_photo', blank_frame: '' },
-        'blank_frame',
+        { default_photo: 'profile_100', default_frame: '' },
+        'default_frame',
       ],
       ['an unknown field', { ...STARTER_DEFAULTS, item_code: 'PHO-000' }, ''],
     ])('refuses %s', async (_label, payload, path) => {

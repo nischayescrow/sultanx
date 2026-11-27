@@ -33,6 +33,12 @@ export interface CatalogItemRes {
   /** Photo packs: build photo asset ids in the pack, and photos still to make. */
   photos: number[] | null;
   photosToMake: number | null;
+  /** M26c · ADM-15 lifecycle (`live` for GDD seed items); drafts are never served. */
+  lifecycle: 'scheduled' | 'live' | 'archived';
+  /** M26c · a date release set in admin (ISO), else null (drop calendar). */
+  releaseAt: string | null;
+  /** M26c · admin art key, else null (the asset id's art). */
+  art: string | null;
 }
 
 /**
@@ -41,9 +47,12 @@ export interface CatalogItemRes {
  */
 @Injectable()
 export class CatalogService {
-  private readonly items: CatalogItemRes[] = CATALOG.items.map((item) =>
-    CatalogService.toRes(item),
-  );
+  /** M26c: the live catalog (ADM-15 edits included); drafts are never served. */
+  private get items(): CatalogItemRes[] {
+    return CATALOG.items
+      .filter((item) => item.lifecycle !== 'draft')
+      .map((item) => CatalogService.toRes(item));
+  }
 
   static toRes(item: CatalogItem): CatalogItemRes {
     return {
@@ -69,6 +78,12 @@ export class CatalogService {
       placeholder: item.placeholder,
       photos: item.photos ?? null,
       photosToMake: item.photos ? (item.photosToMake ?? 0) : null,
+      lifecycle:
+        item.lifecycle === 'archived' || item.lifecycle === 'scheduled'
+          ? item.lifecycle
+          : 'live',
+      releaseAt: item.releaseAt ?? null,
+      art: item.art ?? null,
     };
   }
 
@@ -100,7 +115,9 @@ export class CatalogService {
 
   findByCode(code: string): { data: CatalogItemRes } {
     const item = catalogItem(code);
-    if (!item) throw new NotFoundException(`Unknown item id ${code}`);
+    if (!item || item.lifecycle === 'draft') {
+      throw new NotFoundException(`Unknown item id ${code}`);
+    }
     return { data: CatalogService.toRes(item) };
   }
 }

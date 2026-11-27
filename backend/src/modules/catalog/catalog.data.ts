@@ -30,6 +30,13 @@ export type CatalogSource =
 export type KitSlot =
   'rims' | 'underglow' | 'exhaust' | 'engine' | 'horn' | 'decal' | 'trail';
 
+/**
+ * M26c · ADM-15 lifecycle (Lobby Config #31): Draft · Scheduled · Live ·
+ * Archived, never deleted. GDD seed items carry none (published; the drop
+ * calendar releases them).
+ */
+export type CatalogLifecycle = 'draft' | 'scheduled' | 'live' | 'archived';
+
 export interface CatalogItem {
   /** Permanent GDD item id, e.g. DEC-041, CAR-004, CAR-004-K2, STK-S01. */
   code: string;
@@ -75,6 +82,12 @@ export interface CatalogItem {
   photos?: number[];
   /** Photo packs: photos still to be made (art). */
   photosToMake?: number;
+  /** M26c · ADM-15 lifecycle; unset = published (seed items). */
+  lifecycle?: CatalogLifecycle;
+  /** M26c · a date release set in ADM-15b (ISO); unset = the drop calendar. */
+  releaseAt?: string | null;
+  /** M26c · ADM-15b art key (art the client ships); unset = the asset id's art. */
+  art?: string | null;
 }
 
 export interface CatalogFile {
@@ -90,6 +103,15 @@ export interface CatalogFile {
 }
 
 export const CATALOG: CatalogFile = catalogJson as unknown as CatalogFile;
+
+/**
+ * M26c · the GDD seed as built (catalog.items.json), never changed at run
+ * time. `CATALOG.items` is the live catalog: this seed plus the ADM-15 edits
+ * and new items (`catalog-overlay.ts`), refreshed in place.
+ */
+export const SEED_ITEMS: readonly Readonly<CatalogItem>[] = Object.freeze(
+  structuredClone(CATALOG.items).map((item) => Object.freeze(item)),
+);
 
 /** GCC plate countries (Number Plate Economy #5). */
 export const PLATE_COUNTRIES = CATALOG.defaultPlate.countries;

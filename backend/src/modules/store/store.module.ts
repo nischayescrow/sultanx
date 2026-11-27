@@ -99,6 +99,8 @@ import { ClockModule } from '../clock/clock.module';
     TimedCarService,
     // M26 ADM-02 Overview: rest + coverage queue counts.
     StoreRetroAdminService,
+    // M26c ADM-15c: a live deal on an item holds its approved price change until the deal ends.
+    StoreContextService,
   ],
 })
 export class StoreModule implements OnModuleInit {
