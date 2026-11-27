@@ -201,14 +201,20 @@ export function catchUpOptions(
 
 /**
  * RG a Captain already spent on catch-up for one pass (Rules #8: capped at
- * `cap_rg` in total, whatever packs). Premium / Premium Plus are not catch-up.
+ * `cap_rg` in total, whatever packs). Premium Plus counts its tier part, the
+ * RG over Premium (1,250 − 1,200 = 50; Ashish BF30 Q5), so Premium + catch-up
+ * is at most 2,700 on every path. Premium itself is not catch-up.
  */
 export function catchUpSpent(
   purchases: readonly { kind: string; rg: number }[],
+  premiumRg: number,
 ): number {
-  return purchases
-    .filter((p) => p.kind === 'catch_up')
-    .reduce((n, p) => n + (p.rg ?? 0), 0);
+  return purchases.reduce((n, p) => {
+    if (p.kind === 'catch_up') return n + (p.rg ?? 0);
+    if (p.kind === 'premium_plus')
+      return n + Math.max(0, (p.rg ?? 0) - premiumRg);
+    return n;
+  }, 0);
 }
 
 /** RG for `n` catch-up tiers bought on their own (Rules #8): the 1 / 5 packs, else per tier with the cap. */
@@ -264,22 +270,30 @@ export type PremiumPlusOffer = {
 /**
  * Premium Plus (Rules #5a, #5b; PRG-08): Premium + `tiers` tiers at once,
  * offered beside Premium only while Premium is not owned and every bonus
- * tier fits (tier ≤ 30 − tiers, i.e. ≤ 25). Fixed price, never discounted;
- * the same in grace week (#12, #13). Null when not offered.
+ * tier fits (tier ≤ 30 − tiers, i.e. ≤ 25). Never discounted; the same in
+ * grace week (#12, #13). Its tier part (RG over Premium) counts toward the
+ * catch-up cap and, past it, is priced down to what is left (Rules #8;
+ * Ashish BF30 Q5): after 1,500 catch-up RG, Plus costs Premium's 1,200.
+ * `spent` = {@link catchUpSpent}. Null when not offered.
  */
 export function premiumPlusOffer(
   tier: number,
   premium: boolean,
   prices: BattlePassPrices,
+  spent = 0,
 ): PremiumPlusOffer | null {
   const plus = prices.premium_plus;
   if (premium || tier > BP_TIERS - plus.tiers) return null;
-  const separate = prices.premium_rg + catchUpPrice(plus.tiers, prices);
+  const room = Math.max(0, prices.catch_up.cap_rg - spent);
+  const tierPart = Math.min(Math.max(0, plus.rg - prices.premium_rg), room);
+  const rg = prices.premium_rg + tierPart;
+  const separate =
+    prices.premium_rg + Math.min(catchUpPrice(plus.tiers, prices), room);
   return {
-    rg: plus.rg,
+    rg,
     tiers: plus.tiers,
     separate_rg: separate,
-    save_rg: Math.max(0, separate - plus.rg),
+    save_rg: Math.max(0, separate - rg),
   };
 }
 

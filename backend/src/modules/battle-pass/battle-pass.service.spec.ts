@@ -1052,6 +1052,71 @@ describe('BattlePassService', () => {
     ).toHaveLength(1);
   });
 
+  it('Ashish BF30 Q5: Plus 50 RG counts toward the cap; after Plus + 1,440 the last tier is priced down to 10 (total 2,700)', async () => {
+    const { service, purchase, row } = setup({ rg: 5000 });
+    await service.buyPremiumPlus(USER, 'BP1', 'key-plus-0001'); // tier 5, 50 toward the cap
+    expect(purchase.spend).toHaveBeenLastCalledWith(
+      expect.objectContaining({ kind: 'premium_plus', rg: 1250 }),
+      expect.any(Function),
+    );
+    const s = row('BP1');
+    s.purchases.push(
+      ...Array.from({ length: 24 }, (_, i) => ({
+        kind: 'catch_up' as const,
+        tiers: 1,
+        rg: 60,
+        via: 'm17' as const,
+        key: `plus-old-${i}`,
+        orderId: null,
+        at: IN_BP1,
+      })),
+    );
+    s.tiersBought += 24; // tier 29, 1,490 counted
+    const v = await service.getView(USER);
+    expect(v.active!.prices.catch_up).toEqual([
+      { id: '1', tiers: 1, rg: 10 },
+      { id: 'rest', tiers: 1, rg: 10 },
+    ]);
+    await service.buyCatchUp(USER, 'BP1', '1', 'key-plus-0002');
+    expect(purchase.spend).toHaveBeenLastCalledWith(
+      expect.objectContaining({ kind: 'catch_up', tiers: 1, rg: 10 }),
+      expect.any(Function),
+    );
+    const paid = row('BP1').purchases.reduce(
+      (n, p) => n + (p as unknown as { rg: number }).rg,
+      0,
+    );
+    expect(paid).toBe(2_700);
+    expect(row('BP1').tiersBought).toBe(30);
+  });
+
+  it('Ashish BF30 Q5: Plus after 1,500 catch-up RG costs Premium only (1,200)', async () => {
+    const { service, purchase, row } = setup({ rg: 5000 });
+    const s = row('BP1');
+    s.purchases.push(
+      ...Array.from({ length: 25 }, (_, i) => ({
+        kind: 'catch_up' as const,
+        tiers: 0,
+        rg: 60,
+        via: 'm17' as const,
+        key: `cap-old-${i}`,
+        orderId: null,
+        at: IN_BP1,
+      })),
+    ); // 1,500 spent, tier 0
+    const v = await service.getView(USER);
+    expect(v.active!.prices.premium_plus).toMatchObject({
+      rg: 1200,
+      separate_rg: 1200,
+      save_rg: 0,
+    });
+    await service.buyPremiumPlus(USER, 'BP1', 'key-plus-0003');
+    expect(purchase.spend).toHaveBeenLastCalledWith(
+      expect.objectContaining({ kind: 'premium_plus', tiers: 5, rg: 1200 }),
+      expect.any(Function),
+    );
+  });
+
   it('Rules #8 catch-up cap: a purchase recorded in between makes the write miss (conflict, nothing charged)', async () => {
     const { service, repo, row } = setup({ rg: 5000 });
     Object.assign(row('BP1'), { bpxp: 2040 }); // tier 12

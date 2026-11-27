@@ -268,10 +268,19 @@ export class BattlePassService {
       prices: {
         premium_rg: w.pass.prices.premium_rg,
         catch_up: open
-          ? catchUpOptions(tier, w.pass.prices, catchUpSpent(state.purchases))
+          ? catchUpOptions(
+              tier,
+              w.pass.prices,
+              catchUpSpent(state.purchases, w.pass.prices.premium_rg),
+            )
           : [],
         premium_plus: open
-          ? premiumPlusOffer(tier, state.premium, w.pass.prices)
+          ? premiumPlusOffer(
+              tier,
+              state.premium,
+              w.pass.prices,
+              catchUpSpent(state.purchases, w.pass.prices.premium_rg),
+            )
           : null,
       },
       bpxp_frozen: phase !== 'active',
@@ -516,7 +525,13 @@ export class BattlePassService {
       });
     }
     const tier = tierReached(state.bpxp, state.tiersBought, cfg.tier_bpxp);
-    const offer = premiumPlusOffer(tier, false, w.pass.prices);
+    // Rules #8 (Ashish BF30 Q5): Plus's tier part counts toward the catch-up cap.
+    const offer = premiumPlusOffer(
+      tier,
+      false,
+      w.pass.prices,
+      catchUpSpent(state.purchases, w.pass.prices.premium_rg),
+    );
     if (!offer) {
       throw new BadRequestException({
         code: 'premium_plus_unavailable',
@@ -551,6 +566,7 @@ export class BattlePassService {
           },
           maxTiersBought(state.bpxp, cfg.tier_bpxp),
           session,
+          state.purchases.length, // priced from this state (Rules #8 cap)
         );
         await this.assertApplied(applied, userId, passId, idempotencyKey);
       },
@@ -792,7 +808,7 @@ export class BattlePassService {
     const offer = catchUpOptions(
       tier,
       w.pass.prices,
-      catchUpSpent(state.purchases),
+      catchUpSpent(state.purchases, w.pass.prices.premium_rg),
     ).find((o) => o.id === option);
     if (!offer) {
       throw new BadRequestException({
