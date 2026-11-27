@@ -109,8 +109,8 @@ export const AB_TARGET_KEYS = {
  * hooks: EX-036 (cap) and EX-037 (NT-015 timing); EX-034 / 035 (NT-010 /
  * NT-023 copy) run on admin campaigns with `exp_id` (PC-1 BF14). EX-033
  * (NT-004 existence, M19 holdout) and EX-038 (Ramadan windows) are listed
- * only: never run. EX-031 / 032 (NT-001 time / copy, app side) stay listed
- * only until PC-1 BF17 builds the NT-001 local notification and its hooks.
+ * only: never run. EX-031 / 032 (NT-001 time / copy) run since BF17: the
+ * server plans the NT-001 local notification per arm (`notif-local`).
  */
 export const AB_NOTIF_CAP_EXP = 'EX-036';
 /** EV-039 variant logged for the global holdout (GH) at an exposure point. */
@@ -118,9 +118,13 @@ export const AB_HOLDOUT_VARIANT = 'holdout';
 export const AB_NOTIF_CAP_PARAM = 'notif_guardrails.daily_cap';
 export const AB_RENTAL_NOTICE_EXP = 'EX-037';
 export const AB_RENTAL_NOTICE_PARAM = 'store.rental_notice_7d';
+/**
+ * BF17: NT-001 send time (EX-031: A 20:00 local, B player-typical hour) and
+ * copy (EX-032: A plain, B week progress). The arm is the variant id, so
+ * both must be user-unit LY-05 tests with exactly A (control) and B.
+ */
+export const AB_NT001_EXPS: ReadonlySet<string> = new Set(['EX-031', 'EX-032']);
 export const AB_LISTED_ONLY: ReadonlySet<string> = new Set([
-  'EX-031',
-  'EX-032',
   'EX-033',
   'EX-038',
 ]);
@@ -304,6 +308,20 @@ const experimentSchema = z
         path: ['state'],
         message: `${exp.exp_id} is listed only until its hook exists (PC-1 BF16 / BF26)`,
       });
+    }
+    if (AB_NT001_EXPS.has(exp.exp_id)) {
+      const ids = exp.variants.map((v) => `${v.id}${v.control ? '*' : ''}`);
+      if (
+        exp.layer !== 'LY-05' ||
+        exp.unit !== 'user' ||
+        ids.sort().join(',') !== 'A*,B'
+      ) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['variants'],
+          message: `${exp.exp_id} is a user-unit LY-05 test with arms A (control) and B (BF17)`,
+        });
+      }
     }
     if (exp.traffic_bp > AB_LAYER_MAX_TRAFFIC[exp.layer]) {
       ctx.addIssue({

@@ -1,3 +1,9 @@
+import {
+  abBuckets,
+  AB_GLOBAL_HOLDOUT_BUCKETS,
+  inGlobalHoldout,
+} from '@/modules/config/ab.service';
+import { AB_BUCKETS } from '@/modules/config/keys/ab.schema';
 import type { NotifGuardrails } from '@/modules/config/keys/notif-guardrails.schema';
 import { isTimeZone } from '@/modules/config/keys/notif-guardrails.schema';
 
@@ -264,14 +270,30 @@ export function decide(input: PolicyInput): PolicyDecision {
   return out(null);
 }
 
-/** Deterministic bucket 0–99 per Captain (the permanent holdout is the lowest buckets). */
-export function holdoutBucket(userId: string): number {
-  let h = 2166136261;
-  for (const ch of `holdout:${userId}`) {
-    h ^= ch.charCodeAt(0);
-    h = Math.imul(h, 16777619);
-  }
-  return (h >>> 0) % 100;
+/** The A/B global holdout GH: 5 % of all Captains (Layers sheet). */
+export const NOTIF_GLOBAL_HOLDOUT_PERCENT =
+  (AB_GLOBAL_HOLDOUT_BUCKETS / AB_BUCKETS) * 100;
+
+/**
+ * BF17: the permanent notification holdout IS the A/B global holdout (AB
+ * Layers GH "shares holdout infra"; Notifications: one permanent 5 %
+ * group), so a campaign's `holdout_percent` always holds out GH first.
+ * Above 5 %, a sticky per-Captain slice of the other Captains is added so
+ * the total is `percent` of all Captains; 0 holds out nobody.
+ */
+export function inNotifHoldout(
+  userId: string,
+  percent: number | null | undefined,
+): boolean {
+  if (!percent || percent <= 0) return false;
+  if (inGlobalHoldout(userId)) return true;
+  if (percent <= NOTIF_GLOBAL_HOLDOUT_PERCENT) return false;
+  const share =
+    (percent - NOTIF_GLOBAL_HOLDOUT_PERCENT) /
+    (100 - NOTIF_GLOBAL_HOLDOUT_PERCENT);
+  return (
+    abBuckets(`${userId}notif_holdout`)[0] < Math.round(share * AB_BUCKETS)
+  );
 }
 
 /** A/B arm per Captain and campaign (stable). */

@@ -4,10 +4,11 @@ import {
   upgradeStoredNotifGuardrails,
 } from '@/modules/config/keys/notif-guardrails.schema';
 import { inRamadan } from '@/modules/config/keys/calendar-windows.schema';
+import { inGlobalHoldout } from '@/modules/config/ab.service';
 import {
   abArm,
   decide,
-  holdoutBucket,
+  inNotifHoldout,
   localClock,
   localInstant,
   type PolicyInput,
@@ -175,12 +176,20 @@ describe('notif policy (Notifications Guardrails)', () => {
     });
   });
 
-  it('holdout buckets and A/B arms are stable', () => {
-    expect(holdoutBucket('u1')).toBe(holdoutBucket('u1'));
-    const buckets = Array.from({ length: 2000 }, (_, i) => holdoutBucket(`user-${i}`));
-    const share = buckets.filter((b) => b < 5).length / buckets.length;
-    expect(share).toBeGreaterThan(0.03);
-    expect(share).toBeLessThan(0.07);
+  it('BF17: the notification holdout is the A/B global holdout (one 5 % group)', () => {
+    const users = Array.from({ length: 4000 }, (_, i) => `user-${i}`);
+    // 5 % (the campaign default) = exactly GH, Captain by Captain.
+    for (const u of users) expect(inNotifHoldout(u, 5)).toBe(inGlobalHoldout(u));
+    const share = users.filter((u) => inNotifHoldout(u, 5)).length / users.length;
+    expect(share).toBeGreaterThan(0.035);
+    expect(share).toBeLessThan(0.065);
+    // Above 5 %: GH plus a sticky slice of the others; 0 = nobody.
+    const at20 = users.filter((u) => inNotifHoldout(u, 20));
+    expect(users.filter((u) => inGlobalHoldout(u)).every((u) => inNotifHoldout(u, 20))).toBe(true);
+    expect(at20.length / users.length).toBeGreaterThan(0.17);
+    expect(at20.length / users.length).toBeLessThan(0.23);
+    expect(inNotifHoldout(at20[0], 20)).toBe(true);
+    expect(users.some((u) => inNotifHoldout(u, 0))).toBe(false);
     expect(abArm('u1', 'c1', 50)).toBe(abArm('u1', 'c1', 50));
   });
 });

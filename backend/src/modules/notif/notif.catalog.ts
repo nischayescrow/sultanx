@@ -73,7 +73,7 @@ export const NOTIF_CATALOG: readonly NotifCatalogItem[] = [
     deeplink: 'home/daily_bonus',
     trigger: 'Time/state: 20:00 local if daily_bonus_claim absent today',
     source: 'Client (local)',
-    variables: ['day_index', 'rc_amount', 'streak_days', 'reward_name'],
+    variables: ['day_index', 'rc_amount', 'n', 'reward_name'],
     daily: true,
     expiring: false,
     capExempt: false,
@@ -86,11 +86,12 @@ export const NOTIF_CATALOG: readonly NotifCatalogItem[] = [
         cta: 'Collect',
         tone: 'Warm, matter-of-fact',
       },
+      // BF17: drive GDD Copy "(B) Week progress" (no streak: Daily Reward #1).
       {
         variant: 'B',
         label: null,
-        title: 'Streak protect',
-        body: "{streak_days}-day streak. Today's {rc_amount} RC keeps it alive.",
+        title: 'Week progress',
+        body: "{n} of 7 days claimed this week. Today's {rc_amount} RC is waiting.",
         cta: 'Collect',
         tone: 'Light stakes',
       },
