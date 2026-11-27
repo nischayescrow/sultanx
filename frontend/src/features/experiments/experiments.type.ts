@@ -24,6 +24,8 @@ export type AbExperiment = {
   name: string;
   layer: AbLayer;
   unit: "user" | "room";
+  /** Geo fence (ISO alpha-2), null = every geo. BF16: EX-013 runs in EG + MA only. */
+  geos?: string[] | null;
   state: AbState;
   risk_tier: AbRiskTier | null;
   traffic_bp: number;

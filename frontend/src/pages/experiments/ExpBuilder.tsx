@@ -47,6 +47,8 @@ type Form = {
   name: string;
   layer: AbLayer;
   unit: "user" | "room";
+  /** BF16: the stored geo fence as comma text (blank = every geo); a save keeps it. */
+  geos: string;
   risk_tier: AbRiskTier | "";
   traffic: string;
   variants: VariantForm[];
@@ -57,6 +59,7 @@ const toForm = (exp: AbExperiment): Form => ({
   name: exp.name,
   layer: exp.layer,
   unit: exp.unit,
+  geos: (exp.geos ?? []).join(", "),
   risk_tier: exp.risk_tier ?? "",
   traffic: String(exp.traffic_bp / 100),
   variants: exp.variants.map((v) => ({
@@ -187,6 +190,11 @@ const fromForm = (form: Form, state: AbExperiment["state"]): { exp: AbExperiment
       params,
     };
   });
+  const geos = form.geos
+    .split(",")
+    .map((g) => g.trim().toUpperCase())
+    .filter(Boolean);
+  if (geos.some((g) => !/^[A-Z]{2}$/.test(g))) problems.push("Geo fence is a comma list of 2-letter country codes (e.g. EG, MA).");
   return {
     problems,
     exp: {
@@ -194,6 +202,7 @@ const fromForm = (form: Form, state: AbExperiment["state"]): { exp: AbExperiment
       name: form.name.trim(),
       layer: form.layer,
       unit: form.unit,
+      geos: geos.length ? geos : null,
       state,
       risk_tier: form.risk_tier || null,
       traffic_bp: bp(form.traffic, "Traffic"),
@@ -420,6 +429,14 @@ const Editor = ({
             <MenuItem value="user">User</MenuItem>
             <MenuItem value="room">Room</MenuItem>
           </TextField>
+          <TextField
+            label="Geo fence"
+            size="small"
+            value={form.geos}
+            disabled={!editable}
+            onChange={(event) => set("geos", event.target.value)}
+            helperText="Country codes, e.g. EG, MA (EX-013); blank = every geo"
+          />
           <TextField
             select
             label="Risk tier"
