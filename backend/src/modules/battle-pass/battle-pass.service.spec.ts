@@ -507,6 +507,11 @@ describe('BattlePassService', () => {
     Object.assign(row('S1'), { bpxp: 2720, premium: true }); // tier 16
     const v = await service.getView(USER);
     expect(v.active?.id).toBe('S1');
+    // Maulik §82.2: the client themes the pass from this key
+    expect(v.active).toMatchObject({
+      name: 'Sandstorm Trial',
+      theme: 'sandstorm_trial',
+    });
     expect(v.active!.tiers).toHaveLength(30);
     const items = v.active!.tiers.flatMap((t) =>
       t.free ? [t.free, t.premium] : [t.premium],
