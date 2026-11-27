@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import {
   BATTLE_PASSES_DEFAULTS,
   type BattlePassesConfig,
@@ -463,6 +464,7 @@ describe('BattlePassService', () => {
   });
 
   it('pass season comes from season_calendar by pass month; name null when unset (Ashish 12, Kanak 2026-11-18)', async () => {
+    process.env.BATTLE_PASS_ALLOW_PLACEHOLDERS = 'true'; // S1 unmapped: dev opt-in (BF30 guard)
     const plain = setup({ at: IN_S1 });
     const s1 = await plain.service.getView('u1');
     expect(s1.active?.season).toEqual({ id: 1, name: null });
@@ -496,6 +498,7 @@ describe('BattlePassService', () => {
   });
 
   it('BF30 S1 Sandstorm Trial: own item names on stand-in art; a claim grants the S1 code (pending catalog never blocks it)', async () => {
+    process.env.BATTLE_PASS_ALLOW_PLACEHOLDERS = 'true'; // S1 unmapped: dev opt-in (BF30 guard)
     const { service, row, grants } = setup({ at: IN_S1 });
     Object.assign(row('S1'), { bpxp: 2720, premium: true }); // tier 16
     const v = await service.getView(USER);
@@ -569,6 +572,7 @@ describe('BattlePassService', () => {
   });
 
   it('a test_rewards pass: [TEST REWARD] placeholders; a claim marks the tier but grants no item (Maulik 2026-11-18)', async () => {
+    process.env.BATTLE_PASS_ALLOW_PLACEHOLDERS = 'true'; // S1 unmapped: dev opt-in (BF30 guard)
     const passes = structuredClone(BATTLE_PASSES_DEFAULTS);
     const s1 = passes.passes.find((p) => p.id === 'S1')!;
     s1.test_rewards = true;
@@ -600,6 +604,85 @@ describe('BattlePassService', () => {
     expect(all.length).toBeGreaterThan(0);
     expect(all.every((c) => c.status === 'test_reward')).toBe(true);
     expect(grants.grant).not.toHaveBeenCalled();
+  });
+
+  it('BF30 guard (Maulik §81.2): S1 with unmapped placeholders is not live and not sold; mapped, it opens', async () => {
+    delete process.env.BATTLE_PASS_ALLOW_PLACEHOLDERS;
+    const errors = jest
+      .spyOn(Logger.prototype, 'error')
+      .mockImplementation(() => undefined);
+    const { service, row, purchase, wallet, grants } = setup({
+      at: IN_S1,
+      rg: 5000,
+    });
+    Object.assign(row('S1'), { bpxp: 2720 }); // tier 16
+    const v = await service.getView(USER);
+    expect(v.active).toBeNull();
+    expect(v.next?.id).toBe('BP1');
+    await service.getView(USER);
+    expect(errors).toHaveBeenCalledTimes(1); // logged once per pass
+    expect(String(errors.mock.calls[0][0])).toContain(
+      'BP_PASS_UNMAPPED pass=S1',
+    );
+    const unmapped = { response: { code: 'pass_unmapped' } };
+    await expect(
+      service.buyPremium(USER, 'S1', 'key-s1-0001'),
+    ).rejects.toMatchObject(unmapped);
+    await expect(
+      service.buyPremiumPlus(USER, 'S1', 'key-s1-0002'),
+    ).rejects.toMatchObject(unmapped);
+    await expect(
+      service.buyCatchUp(USER, 'S1', '1', 'key-s1-0003'),
+    ).rejects.toMatchObject(unmapped);
+    await expect(service.claim(USER, 'S1', 'free', 16)).rejects.toMatchObject(
+      unmapped,
+    );
+    expect(purchase.spend).not.toHaveBeenCalled();
+    expect(grants.grant).not.toHaveBeenCalled();
+    // no BPXP into a pass that is not live
+    await expect(
+      service.grantForMissionClaim(USER, BP1_MISSION()),
+    ).resolves.toBeNull();
+    expect(wallet.grant).not.toHaveBeenCalled();
+
+    // December: S1 still previews as next, art pending
+    const dec = await setup({
+      at: new Date('2026-12-10T09:00:00Z'),
+    }).service.getView(USER);
+    expect(dec.next?.id).toBe('S1');
+    expect(dec.next?.tiers[0].premium).toMatchObject({
+      code: 'S1-01P',
+      art_pending: true,
+    });
+
+    // production ignores the dev opt-in
+    process.env.BATTLE_PASS_ALLOW_PLACEHOLDERS = 'true';
+    process.env.NODE_ENV = 'production';
+    expect(
+      (await setup({ at: IN_S1 }).service.getView(USER)).active,
+    ).toBeNull();
+    process.env.NODE_ENV = 'test';
+    delete process.env.BATTLE_PASS_ALLOW_PLACEHOLDERS;
+
+    // every S1-<tier>F/P mapped to a final catalog id → live and on sale
+    const passes = structuredClone(BATTLE_PASSES_DEFAULTS);
+    const s1 = passes.passes.find((p) => p.id === 'S1')!;
+    for (const t of s1.tiers) {
+      if (t.free && s1.placeholders[t.free])
+        t.free = s1.placeholders[t.free].stand_in!;
+      if (s1.placeholders[t.premium])
+        t.premium = s1.placeholders[t.premium].stand_in!;
+    }
+    const mapped = setup({ at: IN_S1, rg: 5000, passes });
+    expect((await mapped.service.getView(USER)).active?.id).toBe('S1');
+    await mapped.service.buyPremium(USER, 'S1', 'key-s1-0004');
+    expect(mapped.purchase.spend).toHaveBeenCalledTimes(1);
+
+    // one slot left unmapped is enough to hold the pass
+    s1.tiers[2].free = 'S1-03F';
+    const one = setup({ at: IN_S1, rg: 5000, passes });
+    expect((await one.service.getView(USER)).active).toBeNull();
+    errors.mockRestore();
   });
 
   it('a real pass keeps item names and grants (no placeholders)', async () => {

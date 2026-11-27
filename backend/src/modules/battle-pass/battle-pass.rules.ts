@@ -6,6 +6,7 @@ import type {
 import {
   BP_CHAPTER_SIZE,
   BP_TIERS,
+  isPlaceholderCode,
 } from '@/modules/config/keys/battle-passes.schema';
 
 /**
@@ -80,6 +81,55 @@ export function resolvePasses(
       .sort((a, b) => b.end.getTime() - a.end.getTime())[0] ?? null;
   const next = windows.find((w) => passPhase(w, at) === 'upcoming') ?? null;
   return { active, grace, next };
+}
+
+/**
+ * BF30 guard (Maulik §81.2): the tier slots of a pass that still hold a
+ * placeholder id (`S1-03F`), i.e. not yet mapped to the final catalog id.
+ * Placeholder ids never become catalog ids (catalog ids are permanent).
+ */
+export function unmappedPlaceholders(pass: BattlePassDef): string[] {
+  const out: string[] = [];
+  for (const t of pass.tiers) {
+    if (t.free && isPlaceholderCode(t.free)) out.push(t.free);
+    if (isPlaceholderCode(t.premium)) out.push(t.premium);
+  }
+  return out;
+}
+
+/**
+ * A pass with unmapped placeholders may go live / be sold only on a dev
+ * server that opts in with `BATTLE_PASS_ALLOW_PLACEHOLDERS=true` (S1
+ * playtests; those test grants are rewritten by a dev migration when the
+ * mapping lands). Never in production.
+ */
+export function placeholdersAllowed(
+  env: NodeJS.ProcessEnv = process.env,
+): boolean {
+  return (
+    env.NODE_ENV !== 'production' &&
+    env.BATTLE_PASS_ALLOW_PLACEHOLDERS === 'true'
+  );
+}
+
+/**
+ * {@link resolvePasses} with the BF30 guard: a pass with an unmapped
+ * placeholder is not live (no active / grace window: no BPXP, claims or
+ * sales) unless `allowPlaceholders`. It still shows as `next` (preview with
+ * art pending). `held` lists the passes kept off.
+ */
+export function livePasses(
+  config: BattlePassesConfig,
+  at: Date,
+  allowPlaceholders: boolean,
+): ReturnType<typeof resolvePasses> & { held: PassWindow[] } {
+  const r = resolvePasses(config, at);
+  if (allowPlaceholders) return { ...r, held: [] };
+  const held = [r.active, r.grace].filter(
+    (w): w is PassWindow => !!w && unmappedPlaceholders(w.pass).length > 0,
+  );
+  const off = (w: PassWindow | null) => (w && held.includes(w) ? null : w);
+  return { active: off(r.active), grace: off(r.grace), next: r.next, held };
 }
 
 /** Whole days left, rounded up ("20 days left", "Last pass · 5 days"). */

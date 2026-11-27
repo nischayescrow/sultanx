@@ -22,15 +22,18 @@ import {
   daysLeft,
   isChapterEnd,
   isConsumable,
+  livePasses,
   maxTiersBought,
   monthEnd,
   monthStart,
   passPhase,
   passWindow,
+  placeholdersAllowed,
   premiumPlusOffer,
   purchasePayout,
   resolvePasses,
   tierReached,
+  unmappedPlaceholders,
 } from './battle-pass.rules';
 
 const cfg = BATTLE_PASSES_DEFAULTS;
@@ -418,6 +421,51 @@ describe('pass calendar (Rules #1, #11; Asia/Riyadh)', () => {
     expect(r.next?.pass.id).toBe('S1');
     const jan1 = resolvePasses(cfg, new Date('2026-12-31T21:00:00Z'));
     expect(jan1.active?.pass.id).toBe('S1');
+  });
+
+  it('BF30 guard (Maulik §81.2): S1 with unmapped placeholders is held from 1 Jan; BP1 / BP2 are not', () => {
+    const s1 = cfg.passes.find((p) => p.id === 'S1')!;
+    expect(unmappedPlaceholders(s1)).toHaveLength(49);
+    expect(unmappedPlaceholders(s1)).toContain('S1-03F');
+    for (const id of ['BP1', 'BP2'])
+      expect(
+        unmappedPlaceholders(cfg.passes.find((p) => p.id === id)!),
+      ).toEqual([]);
+    const jan = new Date('2027-01-10T09:00:00Z');
+    const held = livePasses(cfg, jan, false);
+    expect([held.active, held.grace]).toEqual([null, null]);
+    expect(held.held.map((w) => w.pass.id)).toEqual(['S1']);
+    expect(held.next?.pass.id).toBe('BP1');
+    expect(livePasses(cfg, jan, true).active?.pass.id).toBe('S1');
+    // S1 grace week (early Feb): held too; BP1 is live
+    const feb = livePasses(cfg, new Date('2027-02-03T09:00:00Z'), false);
+    expect([feb.active?.pass.id, feb.grace]).toEqual(['BP1', null]);
+    // before 1 Jan nothing is held: S1 previews as next
+    expect(
+      livePasses(cfg, new Date('2026-12-10T09:00:00Z'), false),
+    ).toMatchObject({ held: [], next: { pass: { id: 'S1' } } });
+  });
+
+  it('BF30 guard: placeholders go live only on a dev server that opts in, never in production', () => {
+    expect(placeholdersAllowed({})).toBe(false);
+    expect(
+      placeholdersAllowed({
+        BATTLE_PASS_ALLOW_PLACEHOLDERS: 'true',
+        NODE_ENV: 'development',
+      }),
+    ).toBe(true);
+    expect(
+      placeholdersAllowed({
+        BATTLE_PASS_ALLOW_PLACEHOLDERS: 'true',
+        NODE_ENV: 'production',
+      }),
+    ).toBe(false);
+    expect(
+      placeholdersAllowed({
+        BATTLE_PASS_ALLOW_PLACEHOLDERS: '1',
+        NODE_ENV: 'development',
+      }),
+    ).toBe(false);
   });
 
   it('days left round up', () => {
