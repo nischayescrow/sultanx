@@ -116,8 +116,9 @@ interface Entrant {
  *   CH-02 best single drift; the window clips drifts). Captains in the room at
  *   the end with a value > 0 place (user decision G04); top 3 win 3 / 2 / 1
  *   RC, ties share the higher prize (DC-R17).
- * - RC only in public rooms with ≥ 2 humans, 30 base RC a Riyadh day, × the
- *   Prosperity Index (DC-R9–R14, Lobby Config). No Base pay, EXP or LXP.
+ * - RC only in public rooms with ≥ 2 humans, × the Prosperity Index; the
+ *   30 RC a Riyadh day cap counts RC paid, after the Index (DC-R9–R14,
+ *   Drift Club #9, Tycoon #13, Lobby Config). No Base pay, EXP or LXP.
  */
 @Injectable()
 export class ClubService {
@@ -438,8 +439,9 @@ export class ClubService {
           },
         });
         granted = grant.granted;
-        counted = grant.base;
-        capped = grant.base < prize;
+        // Drift Club #9: the cap counts RC paid (after the Prosperity Index).
+        counted = grant.counted;
+        capped = grant.cut;
         index = grant.prosperityIndex;
       }
       results.push({

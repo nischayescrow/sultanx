@@ -772,6 +772,9 @@ export class MatchSettleService implements OnModuleInit, OnModuleDestroy {
       userId,
       asset: LedgerAsset.RC,
       amount: rc.base,
+      // Tycoon #13: the Prosperity Index is applied to each Income line
+      // separately, each rounded down, so the slip adds up.
+      lines: [rc.from_exp, rc.base_pay],
       source: WalletSource.MATCH,
       idempotencyKey: matchGrantKey(matchId, userId, LedgerAsset.RC),
       referenceType: 'match',
@@ -802,6 +805,9 @@ export class MatchSettleService implements OnModuleInit, OnModuleDestroy {
     });
     out.rc.granted = rcGrant.granted;
     out.rc.prosperity_index = rcGrant.prosperityIndex ?? 1;
+    if (rcGrant.linesGranted) {
+      [out.rc.from_exp_paid, out.rc.base_pay_paid] = rcGrant.linesGranted;
+    }
     out.lxp.multiplier = multiplier;
     out.lxp.granted = lxpGrant.granted;
     return out;

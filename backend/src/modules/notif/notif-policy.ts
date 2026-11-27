@@ -5,7 +5,8 @@ import { isTimeZone } from '@/modules/config/keys/notif-guardrails.schema';
  * Fixed GDD rules (not remote-config flags; Notifications Architecture lists
  * only the kill switch, caps and quiet-hour bounds as tunable):
  * - Ramadan mode: marketing-class sends only 19:30–23:30 local (Guardrails);
- * - dedupe: same NT to the same Captain 20 h (daily types) / 72 h (Rules #9);
+ * - dedupe: same NT to the same Captain for the same trigger 20 h (daily
+ *   types) / 72 h (Rules #9; key user + NT + trigger, Ashish §54 #11);
  * - priority: one winner per 4-hour slot (Rules #8);
  * - device zone unknown: the server clock, Asia/Riyadh.
  */
@@ -135,6 +136,8 @@ export function zoneOf(
 /** Recent push of the Captain, from send_log (sent rows only). */
 export interface RecentPush {
   nt: string;
+  /** Source event id; user + NT + trigger is the dedupe key (Rules #9). */
+  triggerRef?: string | null;
   at: Date;
   capExempt: boolean;
   priorityBand: number;
@@ -144,6 +147,8 @@ export interface PolicyInput {
   now: Date;
   zone: string;
   nt: string;
+  /** Source event id of this push (Rules #9 dedupe key with user + NT). */
+  triggerRef?: string | null;
   daily: boolean;
   capExempt: boolean;
   priorityBand: number;
@@ -187,8 +192,11 @@ export function capTestExposurePoint(input: PolicyInput): boolean {
  * Guardrails for one push, in the order the send service applies them after
  * the kill switch: caps, then the 4-hour priority slot → quiet hours → the
  * Ramadan window → dedupe. Category opt-outs are checked by the caller last.
- * Transactional types skip caps, the slot and the Ramadan window; quiet
- * hours apply to every push ("no sends land in window": shift or drop).
+ * Transactional types skip caps, the slot, quiet hours and the Ramadan
+ * window: they are sent at once (Rules #7, Ashish §54 #12: receipts, refunds,
+ * support replies, NT-005 / 029 / 030 / 037–039, NT-018 Won / Refund).
+ * Every other push keeps quiet hours ("no sends land in window": shift or
+ * drop). Dedupe blocks the same NT for the same trigger only (Rules #9).
  */
 export function decide(input: PolicyInput): PolicyDecision {
   const g = input.guardrails;
@@ -229,7 +237,7 @@ export function decide(input: PolicyInput): PolicyDecision {
 
   const quietStart = clockMinutes(g.quiet_hours.start);
   const quietEnd = clockMinutes(g.quiet_hours.end);
-  if (inWindow(clock.minutes, quietStart, quietEnd)) {
+  if (!input.capExempt && inWindow(clock.minutes, quietStart, quietEnd)) {
     const date =
       clock.minutes >= quietEnd && quietStart > quietEnd
         ? addDays(clock.date, 1)
@@ -253,9 +261,13 @@ export function decide(input: PolicyInput): PolicyDecision {
   }
 
   const gapMs = (input.daily ? DEDUPE_HOURS.daily : DEDUPE_HOURS.other) * HOUR;
+  const trigger = input.triggerRef ?? null;
   if (
     input.history.some(
-      (r) => r.nt === input.nt && r.at.getTime() > input.now.getTime() - gapMs,
+      (r) =>
+        r.nt === input.nt &&
+        (r.triggerRef ?? null) === trigger &&
+        r.at.getTime() > input.now.getTime() - gapMs,
     )
   ) {
     return out(SuppressReason.DEDUPE);

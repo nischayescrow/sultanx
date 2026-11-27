@@ -113,6 +113,11 @@ export interface ProfileMatchRow {
   roomType: RoomType;
   position: number;
   dnfReason: number;
+  /**
+   * The match ended in a draw (the BF29 settle flag `isDraw`). Player
+   * Statistics (BF28): a draw keeps the win streak; a Duel draw is no win.
+   */
+  isDraw?: boolean;
   driftScore: number;
   longestDriftTime: number;
   topSpeed: number;

@@ -25,6 +25,7 @@ import {
   redropNoticeFrom,
   redropScheduleIssues,
   weekStartGst,
+  SOFT_LAUNCH_AT,
   type DropDef,
   type DropState,
   type RedropDef,
@@ -82,8 +83,8 @@ export function keepSold(
   return { shared: keep, backfill: rest };
 }
 
-/** Fallback strip / cycle epoch before any drop is configured (launch Drop 01). */
-const FALLBACK_EPOCH = Date.UTC(2027, 0, 7, 16);
+/** Fallback strip / cycle epoch before any drop is configured (launch Drop 01, Store Design #21). */
+const FALLBACK_EPOCH = Date.parse(SOFT_LAUNCH_AT);
 const CYCLE_DAYS = 21;
 
 /**
@@ -269,7 +270,7 @@ export class StoreContextService implements OnModuleInit {
       now,
       cfg,
       rel,
-      drop: currentDrop(cfg.drops, now),
+      drop: currentDrop(cfg.drops, now, cfg.drop_weekday, cfg.drop_hour_gst),
       next: nextDrop(cfg.drops, now),
       redrop,
       nextRedrop: nextRedrop(cfg.redrops, now),

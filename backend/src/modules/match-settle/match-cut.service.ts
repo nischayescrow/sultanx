@@ -17,7 +17,7 @@ import { ScoringService } from '@/modules/scoring/scoring.service';
 import { TICK_MS } from '@/modules/scoring/scoring.types';
 import { TelemetryService } from '@/modules/telemetry/telemetry.service';
 import { decideElimination, type CutSlot } from './elimination-cuts';
-import { leaveTickOf } from './settle-plan';
+import { eliminationLeaveTickOf } from './settle-plan';
 
 /** P1 T19: how long a cut waits for every racing slot's batches to cover the window end. */
 export const CUT_TIMEOUT_MS = 3_000;
@@ -116,7 +116,7 @@ export class MatchCutService {
         to: win.end_tick,
       });
       const ticks = timeline.samples.vx.length;
-      const leaveTick = leaveTickOf(match, p);
+      const leaveTick = eliminationLeaveTickOf(match, p);
       if (leaveTick === null && timeline.tick_start + ticks < win.end_tick) {
         covered = false;
       }

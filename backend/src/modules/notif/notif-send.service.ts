@@ -327,6 +327,7 @@ export class NotifSendService implements OnModuleInit {
           now: batch.now,
           zone,
           nt: req.nt,
+          triggerRef: req.triggerRef,
           daily: item.daily,
           capExempt,
           priorityBand: band,

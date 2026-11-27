@@ -349,6 +349,7 @@ export class MatchPlayerDataRepository {
           roomType: 1,
           position: 1,
           dnfReason: { $ifNull: ['$dnfReason', 0] },
+          isDraw: { $ifNull: ['$isDraw', false] },
           driftScore: { $ifNull: ['$driftScore', 0] },
           longestDriftTime: { $ifNull: ['$longestDriftTime', 0] },
           topSpeed: { $ifNull: ['$topSpeed', 0] },

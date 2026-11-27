@@ -17,7 +17,7 @@ export interface ClubSlotResult {
   prize_rc: number;
   /** RC after the daily cap and the Prosperity Index. */
   granted_rc: number;
-  /** Base RC counted toward the daily cap (≤ prize_rc). */
+  /** RC paid counted toward the daily cap (= granted_rc; Drift Club #9 counts RC paid). */
   counted_rc: number;
   prosperity_index: number | null;
   /** The daily cap cut this prize (DC-R10/R11). */
