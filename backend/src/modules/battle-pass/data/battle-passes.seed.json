@@ -1,123 +1,518 @@
 {
-  "tier_bpxp": 100,
+  "tier_bpxp": 170,
   "grace_days": 7,
   "passes": [
     {
       "id": "S1",
       "name": {
-        "en": "[PASS NAME]",
+        "en": "Sandstorm Trial",
         "ar": null
       },
-      "theme": "test_pass",
+      "theme": "sandstorm_trial",
       "month": "2027-01",
       "mission_board": "BP1",
-      "test_rewards": true,
+      "test_rewards": false,
       "chapters": [
         {
           "name": {
-            "en": "Chapter 1",
+            "en": "The Challenger",
             "ar": null
           },
           "from": 1,
-          "to": 10
+          "to": 6
         },
         {
           "name": {
-            "en": "Chapter 2",
+            "en": "The Royal Circuit",
             "ar": null
           },
-          "from": 11,
-          "to": 20
+          "from": 7,
+          "to": 12
         },
         {
           "name": {
-            "en": "Chapter 3",
+            "en": "The Sultan's Test",
             "ar": null
           },
-          "from": 21,
+          "from": 13,
+          "to": 18
+        },
+        {
+          "name": {
+            "en": "Blood Of The Dunes",
+            "ar": null
+          },
+          "from": 19,
+          "to": 24
+        },
+        {
+          "name": {
+            "en": "The Crown",
+            "ar": null
+          },
+          "from": 25,
           "to": 30
-        },
-        {
-          "name": {
-            "en": "Chapter 4",
-            "ar": null
-          },
-          "from": 31,
-          "to": 40
-        },
-        {
-          "name": {
-            "en": "Chapter 5",
-            "ar": null
-          },
-          "from": 41,
-          "to": 50
         }
       ],
+      "placeholders": {
+        "S1-01P": {
+          "name": "Royal Circuit Hawk · Sandstorm",
+          "category": "CAR",
+          "rarity": "legendary",
+          "stand_in": "CAR-030"
+        },
+        "S1-02P": {
+          "name": "Sand Viper Exhaust FX · Sandstorm",
+          "category": "EXH",
+          "rarity": "common",
+          "stand_in": "EXH-007"
+        },
+        "S1-03F": {
+          "name": "Sultan's Ride · Sandstorm",
+          "category": "CAR",
+          "rarity": "rare",
+          "stand_in": "CAR-031"
+        },
+        "S1-03P": {
+          "name": "Dune Rider Decal · Sandstorm",
+          "category": "DEC",
+          "rarity": "common",
+          "stand_in": "DEC-011"
+        },
+        "S1-04P": {
+          "name": "Desert Haze Neon Underglow · Sandstorm",
+          "category": "UGL",
+          "rarity": "common",
+          "stand_in": "UGL-007"
+        },
+        "S1-05F": {
+          "name": "Challenger Name Frame · Sandstorm",
+          "category": "NFR",
+          "rarity": "common",
+          "stand_in": "NFR-005"
+        },
+        "S1-05P": {
+          "name": "Trial's Edge Photo Frame · Sandstorm",
+          "category": "PFR",
+          "rarity": "common",
+          "stand_in": "PFR-009"
+        },
+        "S1-06F": {
+          "name": "Dusty Roads Decal · Sandstorm",
+          "category": "DEC",
+          "rarity": "common",
+          "stand_in": "DEC-013"
+        },
+        "S1-06P": {
+          "name": "\"Sandstorm Challenger\" Title",
+          "category": "TTL",
+          "rarity": "epic",
+          "stand_in": "TTL-012"
+        },
+        "S1-07P": {
+          "name": "Palace Photo · Sandstorm",
+          "category": "PHO",
+          "rarity": "uncommon",
+          "stand_in": "PHO-007"
+        },
+        "S1-08F": {
+          "name": "Desert Dusk Photo Frame · Sandstorm",
+          "category": "PFR",
+          "rarity": "common",
+          "stand_in": "PFR-008"
+        },
+        "S1-08P": {
+          "name": "\"Burnout!\" Decal · Sandstorm",
+          "category": "DEC",
+          "rarity": "uncommon",
+          "stand_in": "DEC-051"
+        },
+        "S1-09F": {
+          "name": "Crown Spark Exhaust FX · Sandstorm",
+          "category": "EXH",
+          "rarity": "common",
+          "stand_in": "EXH-019"
+        },
+        "S1-09P": {
+          "name": "Caravan Call Horn · Sandstorm",
+          "category": "HRN",
+          "rarity": "uncommon",
+          "stand_in": "HRN-009"
+        },
+        "S1-10F": {
+          "name": "Sultan's First Plate Deco · Sandstorm",
+          "category": "PDC",
+          "rarity": "common",
+          "stand_in": "PDC-005"
+        },
+        "S1-10P": {
+          "name": "Sultan's Name Frame · Sandstorm",
+          "category": "NFR",
+          "rarity": "uncommon",
+          "stand_in": "NFR-008"
+        },
+        "S1-11P": {
+          "name": "Number One Plate Deco · Sandstorm",
+          "category": "PDC",
+          "rarity": "uncommon",
+          "stand_in": "PDC-006"
+        },
+        "S1-12F": {
+          "name": "Race Face Photo · Sandstorm",
+          "category": "PHO",
+          "rarity": "uncommon",
+          "stand_in": "PHO-006"
+        },
+        "S1-12P": {
+          "name": "Dusk Hunter Exhaust FX · Sandstorm",
+          "category": "EXH",
+          "rarity": "epic",
+          "stand_in": "EXH-010"
+        },
+        "S1-13F": {
+          "name": "\"Dune Dash!\" Sticker · Sandstorm",
+          "category": "STK",
+          "rarity": "uncommon",
+          "stand_in": "STK-013"
+        },
+        "S1-13P": {
+          "name": "Ember Drift Trail · Sandstorm",
+          "category": "TRL",
+          "rarity": "rare",
+          "stand_in": "TRL-015"
+        },
+        "S1-14P": {
+          "name": "Circuit Crown Rims · Sandstorm",
+          "category": "RIM",
+          "rarity": "rare",
+          "stand_in": "RIM-008"
+        },
+        "S1-15F": {
+          "name": "Victory Lap Decal · Sandstorm",
+          "category": "DEC",
+          "rarity": "uncommon",
+          "stand_in": "DEC-052"
+        },
+        "S1-15P": {
+          "name": "\"Wheel Spin!\" Sticker · Sandstorm",
+          "category": "STK",
+          "rarity": "rare",
+          "stand_in": "STK-001"
+        },
+        "S1-16P": {
+          "name": "Royal Crest Decal · Sandstorm",
+          "category": "DEC",
+          "rarity": "rare",
+          "stand_in": "DEC-015"
+        },
+        "S1-17F": {
+          "name": "Circuit Name Frame · Sandstorm",
+          "category": "NFR",
+          "rarity": "uncommon",
+          "stand_in": "NFR-006"
+        },
+        "S1-17P": {
+          "name": "Phantom Blue Neon Underglow · Sandstorm",
+          "category": "UGL",
+          "rarity": "rare",
+          "stand_in": "UGL-010"
+        },
+        "S1-18F": {
+          "name": "Royal Blue Neon Underglow · Sandstorm",
+          "category": "UGL",
+          "rarity": "uncommon",
+          "stand_in": "UGL-008"
+        },
+        "S1-18P": {
+          "name": "Royal Horn Sound · Sandstorm",
+          "category": "HRN",
+          "rarity": "epic",
+          "stand_in": "HRN-005"
+        },
+        "S1-19P": {
+          "name": "Sultan's Seal Name Frame · Sandstorm",
+          "category": "NFR",
+          "rarity": "rare",
+          "stand_in": "NFR-007"
+        },
+        "S1-20F": {
+          "name": "Desert Rider · Circuit Suit · Sandstorm",
+          "category": "CHR",
+          "rarity": "legendary",
+          "stand_in": "CHR-010"
+        },
+        "S1-20P": {
+          "name": "Battle Photo · Sandstorm",
+          "category": "PHO",
+          "rarity": "rare",
+          "stand_in": "PHO-010"
+        },
+        "S1-21F": {
+          "name": "Shadow Drift Trail · Sandstorm",
+          "category": "TRL",
+          "rarity": "rare",
+          "stand_in": "TRL-012"
+        },
+        "S1-21P": {
+          "name": "Sultan's Verdict Decal · Sandstorm",
+          "category": "DEC",
+          "rarity": "epic",
+          "stand_in": "DEC-045"
+        },
+        "S1-22P": {
+          "name": "Obsidian Photo Frame · Sandstorm",
+          "category": "PFR",
+          "rarity": "epic",
+          "stand_in": "PFR-015"
+        },
+        "S1-23F": {
+          "name": "Circuit Seal Decal · Sandstorm",
+          "category": "DEC",
+          "rarity": "rare",
+          "stand_in": "DEC-040"
+        },
+        "S1-23P": {
+          "name": "Sultan's Throne Rims · Sandstorm",
+          "category": "RIM",
+          "rarity": "epic",
+          "stand_in": "RIM-009"
+        },
+        "S1-24F": {
+          "name": "Crimson Sands Photo · Sandstorm",
+          "category": "PHO",
+          "rarity": "rare",
+          "stand_in": "PHO-008"
+        },
+        "S1-24P": {
+          "name": "V8 Phantom Engine Sound · Sandstorm",
+          "category": "ENG",
+          "rarity": "legendary",
+          "stand_in": "ENG-004"
+        },
+        "S1-25P": {
+          "name": "\"King Slide!\" Sticker · Sandstorm",
+          "category": "STK",
+          "rarity": "epic",
+          "stand_in": "STK-004"
+        },
+        "S1-26F": {
+          "name": "Heat Wave Exhaust FX · Sandstorm",
+          "category": "EXH",
+          "rarity": "rare",
+          "stand_in": "EXH-011"
+        },
+        "S1-26P": {
+          "name": "Falcon Plate Deco · Sandstorm",
+          "category": "PDC",
+          "rarity": "epic",
+          "stand_in": "PDC-008"
+        },
+        "S1-27F": {
+          "name": "Fury Sticker · Sandstorm",
+          "category": "STK",
+          "rarity": "rare",
+          "stand_in": "STK-003"
+        },
+        "S1-27P": {
+          "name": "\"Royal Drift!\" Decal · Sandstorm",
+          "category": "DEC",
+          "rarity": "legendary",
+          "stand_in": "DEC-053"
+        },
+        "S1-28P": {
+          "name": "Inferno Neon Underglow · Sandstorm",
+          "category": "UGL",
+          "rarity": "legendary",
+          "stand_in": "UGL-011"
+        },
+        "S1-29F": {
+          "name": "Crown Seal Decal · Sandstorm",
+          "category": "DEC",
+          "rarity": "epic",
+          "stand_in": "DEC-046"
+        },
+        "S1-29P": {
+          "name": "Desert Rider · Desert Sultan Outfit · Sandstorm",
+          "category": "CHR",
+          "rarity": "legendary",
+          "stand_in": "CHR-007"
+        },
+        "S1-30F": {
+          "name": "Palace Gold Neon Underglow · Sandstorm",
+          "category": "UGL",
+          "rarity": "legendary",
+          "stand_in": "UGL-024"
+        },
+        "S1-30P": {
+          "name": "Sultan's Crown Drift Trail · Sandstorm",
+          "category": "TRL",
+          "rarity": "royal",
+          "stand_in": "TRL-019"
+        }
+      },
       "tiers": [
-        { "tier": 1, "free": null, "premium": "CAR-030" },
-        { "tier": 2, "free": null, "premium": "EXH-007" },
-        { "tier": 3, "free": "CAR-031", "premium": "DEC-011" },
-        { "tier": 4, "free": null, "premium": "UGL-007" },
-        { "tier": 5, "free": "NFR-005", "premium": "PDC-009" },
-        { "tier": 6, "free": "DEC-013", "premium": "DEC-051" },
-        { "tier": 7, "free": null, "premium": "PFR-009" },
-        { "tier": 8, "free": "PFR-008", "premium": "DEC-043" },
-        { "tier": 9, "free": "EXH-019", "premium": "DEC-014" },
-        { "tier": 10, "free": "PDC-005", "premium": "TTL-012" },
-        { "tier": 11, "free": null, "premium": "EXH-008" },
-        { "tier": 12, "free": "DEC-052", "premium": "UGL-023" },
-        { "tier": 13, "free": null, "premium": "PHO-007" },
-        { "tier": 14, "free": "PHO-006", "premium": "HRN-009" },
-        { "tier": 15, "free": "NFR-006", "premium": "TRL-015" },
-        { "tier": 16, "free": null, "premium": "PDC-006" },
-        { "tier": 17, "free": "STK-013", "premium": "NFR-008" },
-        { "tier": 18, "free": "DEC-016", "premium": "STK-001" },
-        { "tier": 19, "free": null, "premium": "DEC-015" },
-        { "tier": 20, "free": "CHR-010", "premium": "EXH-010" },
-        { "tier": 21, "free": null, "premium": "RIM-008" },
-        { "tier": 22, "free": null, "premium": "UGL-010" },
-        { "tier": 23, "free": "UGL-008", "premium": "DEC-044" },
-        { "tier": 24, "free": null, "premium": "PHO-010" },
-        { "tier": 25, "free": "DEC-040", "premium": "PDC-020" },
-        { "tier": 26, "free": "RNC-001", "premium": "NFR-007" },
-        { "tier": 27, "free": "TRL-012", "premium": "EXH-009" },
-        { "tier": 28, "free": "PFR-010", "premium": "DEC-012" },
-        { "tier": 29, "free": "PHO-008", "premium": "STK-002" },
-        { "tier": 30, "free": "DEC-018", "premium": "HRN-005" },
-        { "tier": 31, "free": null, "premium": "UGL-009" },
-        { "tier": 32, "free": "STK-003", "premium": "PFR-015" },
-        { "tier": 33, "free": null, "premium": "PHO-011" },
-        { "tier": 34, "free": "PHO-009", "premium": "DEC-045" },
-        { "tier": 35, "free": "NFR-009", "premium": "EXH-020" },
-        { "tier": 36, "free": null, "premium": "RIM-009" },
-        { "tier": 37, "free": "EXH-011", "premium": "NFR-010" },
-        { "tier": 38, "free": null, "premium": "PDC-008" },
-        { "tier": 39, "free": "PDC-007", "premium": "TRL-016" },
-        { "tier": 40, "free": "DEC-046", "premium": "ENG-004" },
-        { "tier": 41, "free": "UGL-012", "premium": "DEC-053" },
-        { "tier": 42, "free": "PFR-013", "premium": "STK-004" },
-        { "tier": 43, "free": "DEC-020", "premium": "HRN-010" },
-        { "tier": 44, "free": null, "premium": "PFR-014" },
-        { "tier": 45, "free": "NFR-011", "premium": "DEC-019" },
-        { "tier": 46, "free": "EXH-012", "premium": "UGL-011" },
-        { "tier": 47, "free": null, "premium": "NFR-012" },
-        { "tier": 48, "free": "STK-005", "premium": "PDC-021" },
-        { "tier": 49, "free": null, "premium": "CHR-007" },
-        { "tier": 50, "free": "UGL-024", "premium": "TRL-019" }
+        {
+          "tier": 1,
+          "free": null,
+          "premium": "S1-01P"
+        },
+        {
+          "tier": 2,
+          "free": null,
+          "premium": "S1-02P"
+        },
+        {
+          "tier": 3,
+          "free": "S1-03F",
+          "premium": "S1-03P"
+        },
+        {
+          "tier": 4,
+          "free": null,
+          "premium": "S1-04P"
+        },
+        {
+          "tier": 5,
+          "free": "S1-05F",
+          "premium": "S1-05P"
+        },
+        {
+          "tier": 6,
+          "free": "S1-06F",
+          "premium": "S1-06P"
+        },
+        {
+          "tier": 7,
+          "free": null,
+          "premium": "S1-07P"
+        },
+        {
+          "tier": 8,
+          "free": "S1-08F",
+          "premium": "S1-08P"
+        },
+        {
+          "tier": 9,
+          "free": "S1-09F",
+          "premium": "S1-09P"
+        },
+        {
+          "tier": 10,
+          "free": "S1-10F",
+          "premium": "S1-10P"
+        },
+        {
+          "tier": 11,
+          "free": null,
+          "premium": "S1-11P"
+        },
+        {
+          "tier": 12,
+          "free": "S1-12F",
+          "premium": "S1-12P"
+        },
+        {
+          "tier": 13,
+          "free": "S1-13F",
+          "premium": "S1-13P"
+        },
+        {
+          "tier": 14,
+          "free": null,
+          "premium": "S1-14P"
+        },
+        {
+          "tier": 15,
+          "free": "S1-15F",
+          "premium": "S1-15P"
+        },
+        {
+          "tier": 16,
+          "free": "RNC-001",
+          "premium": "S1-16P"
+        },
+        {
+          "tier": 17,
+          "free": "S1-17F",
+          "premium": "S1-17P"
+        },
+        {
+          "tier": 18,
+          "free": "S1-18F",
+          "premium": "S1-18P"
+        },
+        {
+          "tier": 19,
+          "free": null,
+          "premium": "S1-19P"
+        },
+        {
+          "tier": 20,
+          "free": "S1-20F",
+          "premium": "S1-20P"
+        },
+        {
+          "tier": 21,
+          "free": "S1-21F",
+          "premium": "S1-21P"
+        },
+        {
+          "tier": 22,
+          "free": null,
+          "premium": "S1-22P"
+        },
+        {
+          "tier": 23,
+          "free": "S1-23F",
+          "premium": "S1-23P"
+        },
+        {
+          "tier": 24,
+          "free": "S1-24F",
+          "premium": "S1-24P"
+        },
+        {
+          "tier": 25,
+          "free": null,
+          "premium": "S1-25P"
+        },
+        {
+          "tier": 26,
+          "free": "S1-26F",
+          "premium": "S1-26P"
+        },
+        {
+          "tier": 27,
+          "free": "S1-27F",
+          "premium": "S1-27P"
+        },
+        {
+          "tier": 28,
+          "free": null,
+          "premium": "S1-28P"
+        },
+        {
+          "tier": 29,
+          "free": "S1-29F",
+          "premium": "S1-29P"
+        },
+        {
+          "tier": 30,
+          "free": "S1-30F",
+          "premium": "S1-30P"
+        }
       ],
       "prices": {
         "premium_rg": 1200,
         "catch_up": {
           "one_rg": 60,
           "five_rg": 275,
-          "ten_rg": 500,
           "per_tier_rg": 50,
-          "cap_rg": 2500
+          "cap_rg": 1500
         },
         "premium_plus": {
-          "rg": 1450,
-          "tiers": 10
+          "rg": 1250,
+          "tiers": 5
         }
       }
     },
@@ -138,105 +533,204 @@
             "ar": null
           },
           "from": 1,
-          "to": 10
+          "to": 6
         },
         {
           "name": {
             "en": "The Royal Circuit",
             "ar": null
           },
-          "from": 11,
-          "to": 20
+          "from": 7,
+          "to": 12
         },
         {
           "name": {
             "en": "The Sultan's Test",
             "ar": null
           },
-          "from": 21,
-          "to": 30
+          "from": 13,
+          "to": 18
         },
         {
           "name": {
             "en": "Blood Of The Dunes",
             "ar": null
           },
-          "from": 31,
-          "to": 40
+          "from": 19,
+          "to": 24
         },
         {
           "name": {
             "en": "The Crown",
             "ar": null
           },
-          "from": 41,
-          "to": 50
+          "from": 25,
+          "to": 30
         }
       ],
       "tiers": [
-        { "tier": 1, "free": null, "premium": "CAR-030" },
-        { "tier": 2, "free": null, "premium": "EXH-007" },
-        { "tier": 3, "free": "CAR-031", "premium": "DEC-011" },
-        { "tier": 4, "free": null, "premium": "UGL-007" },
-        { "tier": 5, "free": "NFR-005", "premium": "PDC-009" },
-        { "tier": 6, "free": "DEC-013", "premium": "DEC-051" },
-        { "tier": 7, "free": null, "premium": "PFR-009" },
-        { "tier": 8, "free": "PFR-008", "premium": "DEC-043" },
-        { "tier": 9, "free": "EXH-019", "premium": "DEC-014" },
-        { "tier": 10, "free": "PDC-005", "premium": "TTL-012" },
-        { "tier": 11, "free": null, "premium": "EXH-008" },
-        { "tier": 12, "free": "DEC-052", "premium": "UGL-023" },
-        { "tier": 13, "free": null, "premium": "PHO-007" },
-        { "tier": 14, "free": "PHO-006", "premium": "HRN-009" },
-        { "tier": 15, "free": "NFR-006", "premium": "TRL-015" },
-        { "tier": 16, "free": null, "premium": "PDC-006" },
-        { "tier": 17, "free": "STK-013", "premium": "NFR-008" },
-        { "tier": 18, "free": "DEC-016", "premium": "STK-001" },
-        { "tier": 19, "free": null, "premium": "DEC-015" },
-        { "tier": 20, "free": "CHR-010", "premium": "EXH-010" },
-        { "tier": 21, "free": null, "premium": "RIM-008" },
-        { "tier": 22, "free": null, "premium": "UGL-010" },
-        { "tier": 23, "free": "UGL-008", "premium": "DEC-044" },
-        { "tier": 24, "free": null, "premium": "PHO-010" },
-        { "tier": 25, "free": "DEC-040", "premium": "PDC-020" },
-        { "tier": 26, "free": "RNC-001", "premium": "NFR-007" },
-        { "tier": 27, "free": "TRL-012", "premium": "EXH-009" },
-        { "tier": 28, "free": "PFR-010", "premium": "DEC-012" },
-        { "tier": 29, "free": "PHO-008", "premium": "STK-002" },
-        { "tier": 30, "free": "DEC-018", "premium": "HRN-005" },
-        { "tier": 31, "free": null, "premium": "UGL-009" },
-        { "tier": 32, "free": "STK-003", "premium": "PFR-015" },
-        { "tier": 33, "free": null, "premium": "PHO-011" },
-        { "tier": 34, "free": "PHO-009", "premium": "DEC-045" },
-        { "tier": 35, "free": "NFR-009", "premium": "EXH-020" },
-        { "tier": 36, "free": null, "premium": "RIM-009" },
-        { "tier": 37, "free": "EXH-011", "premium": "NFR-010" },
-        { "tier": 38, "free": null, "premium": "PDC-008" },
-        { "tier": 39, "free": "PDC-007", "premium": "TRL-016" },
-        { "tier": 40, "free": "DEC-046", "premium": "ENG-004" },
-        { "tier": 41, "free": "UGL-012", "premium": "DEC-053" },
-        { "tier": 42, "free": "PFR-013", "premium": "STK-004" },
-        { "tier": 43, "free": "DEC-020", "premium": "HRN-010" },
-        { "tier": 44, "free": null, "premium": "PFR-014" },
-        { "tier": 45, "free": "NFR-011", "premium": "DEC-019" },
-        { "tier": 46, "free": "EXH-012", "premium": "UGL-011" },
-        { "tier": 47, "free": null, "premium": "NFR-012" },
-        { "tier": 48, "free": "STK-005", "premium": "PDC-021" },
-        { "tier": 49, "free": null, "premium": "CHR-007" },
-        { "tier": 50, "free": "UGL-024", "premium": "TRL-019" }
+        {
+          "tier": 1,
+          "free": null,
+          "premium": "CAR-030"
+        },
+        {
+          "tier": 2,
+          "free": null,
+          "premium": "EXH-007"
+        },
+        {
+          "tier": 3,
+          "free": "CAR-031",
+          "premium": "DEC-011"
+        },
+        {
+          "tier": 4,
+          "free": null,
+          "premium": "UGL-007"
+        },
+        {
+          "tier": 5,
+          "free": "NFR-005",
+          "premium": "PFR-009"
+        },
+        {
+          "tier": 6,
+          "free": "DEC-013",
+          "premium": "TTL-012"
+        },
+        {
+          "tier": 7,
+          "free": null,
+          "premium": "PHO-007"
+        },
+        {
+          "tier": 8,
+          "free": "PFR-008",
+          "premium": "DEC-051"
+        },
+        {
+          "tier": 9,
+          "free": "EXH-019",
+          "premium": "HRN-009"
+        },
+        {
+          "tier": 10,
+          "free": "PDC-005",
+          "premium": "NFR-008"
+        },
+        {
+          "tier": 11,
+          "free": null,
+          "premium": "PDC-006"
+        },
+        {
+          "tier": 12,
+          "free": "PHO-006",
+          "premium": "EXH-010"
+        },
+        {
+          "tier": 13,
+          "free": "STK-013",
+          "premium": "TRL-015"
+        },
+        {
+          "tier": 14,
+          "free": null,
+          "premium": "RIM-008"
+        },
+        {
+          "tier": 15,
+          "free": "DEC-052",
+          "premium": "STK-001"
+        },
+        {
+          "tier": 16,
+          "free": "RNC-001",
+          "premium": "DEC-015"
+        },
+        {
+          "tier": 17,
+          "free": "NFR-006",
+          "premium": "UGL-010"
+        },
+        {
+          "tier": 18,
+          "free": "UGL-008",
+          "premium": "HRN-005"
+        },
+        {
+          "tier": 19,
+          "free": null,
+          "premium": "NFR-007"
+        },
+        {
+          "tier": 20,
+          "free": "CHR-010",
+          "premium": "PHO-010"
+        },
+        {
+          "tier": 21,
+          "free": "TRL-012",
+          "premium": "DEC-045"
+        },
+        {
+          "tier": 22,
+          "free": null,
+          "premium": "PFR-015"
+        },
+        {
+          "tier": 23,
+          "free": "DEC-040",
+          "premium": "RIM-009"
+        },
+        {
+          "tier": 24,
+          "free": "PHO-008",
+          "premium": "ENG-004"
+        },
+        {
+          "tier": 25,
+          "free": null,
+          "premium": "STK-004"
+        },
+        {
+          "tier": 26,
+          "free": "EXH-011",
+          "premium": "PDC-008"
+        },
+        {
+          "tier": 27,
+          "free": "STK-003",
+          "premium": "DEC-053"
+        },
+        {
+          "tier": 28,
+          "free": null,
+          "premium": "UGL-011"
+        },
+        {
+          "tier": 29,
+          "free": "DEC-046",
+          "premium": "CHR-007"
+        },
+        {
+          "tier": 30,
+          "free": "UGL-024",
+          "premium": "TRL-019"
+        }
       ],
       "prices": {
         "premium_rg": 1200,
         "catch_up": {
           "one_rg": 60,
           "five_rg": 275,
-          "ten_rg": 500,
           "per_tier_rg": 50,
-          "cap_rg": 2500
+          "cap_rg": 1500
         },
         "premium_plus": {
-          "rg": 1450,
-          "tiers": 10
+          "rg": 1250,
+          "tiers": 5
         }
       }
     },
@@ -257,105 +751,204 @@
             "ar": null
           },
           "from": 1,
-          "to": 10
+          "to": 6
         },
         {
           "name": {
             "en": "City Of Lights",
             "ar": null
           },
-          "from": 11,
-          "to": 20
+          "from": 7,
+          "to": 12
         },
         {
           "name": {
             "en": "The Falcon's Hunt",
             "ar": null
           },
-          "from": 21,
-          "to": 30
+          "from": 13,
+          "to": 18
         },
         {
           "name": {
             "en": "Midnight Storm",
             "ar": null
           },
-          "from": 31,
-          "to": 40
+          "from": 19,
+          "to": 24
         },
         {
           "name": {
             "en": "The Dawn Crown",
             "ar": null
           },
-          "from": 41,
-          "to": 50
+          "from": 25,
+          "to": 30
         }
       ],
       "tiers": [
-        { "tier": 1, "free": null, "premium": "CAR-032" },
-        { "tier": 2, "free": null, "premium": "EXH-013" },
-        { "tier": 3, "free": "CAR-033", "premium": "DEC-023" },
-        { "tier": 4, "free": null, "premium": "UGL-015" },
-        { "tier": 5, "free": "NFR-015", "premium": "PDC-017" },
-        { "tier": 6, "free": "DEC-025", "premium": "DEC-054" },
-        { "tier": 7, "free": null, "premium": "PFR-019" },
-        { "tier": 8, "free": "PFR-018", "premium": "DEC-047" },
-        { "tier": 9, "free": "EXH-021", "premium": "DEC-026" },
-        { "tier": 10, "free": "PDC-013", "premium": "TTL-049" },
-        { "tier": 11, "free": null, "premium": "EXH-014" },
-        { "tier": 12, "free": "DEC-055", "premium": "UGL-025" },
-        { "tier": 13, "free": null, "premium": "PHO-016" },
-        { "tier": 14, "free": "PHO-015", "premium": "HRN-011" },
-        { "tier": 15, "free": "NFR-016", "premium": "TRL-031" },
-        { "tier": 16, "free": null, "premium": "PDC-014" },
-        { "tier": 17, "free": "STK-014", "premium": "NFR-018" },
-        { "tier": 18, "free": "DEC-028", "premium": "STK-007" },
-        { "tier": 19, "free": null, "premium": "DEC-027" },
-        { "tier": 20, "free": "CHR-011", "premium": "EXH-016" },
-        { "tier": 21, "free": null, "premium": "RIM-010" },
-        { "tier": 22, "free": null, "premium": "UGL-018" },
-        { "tier": 23, "free": "UGL-016", "premium": "DEC-048" },
-        { "tier": 24, "free": null, "premium": "PHO-019" },
-        { "tier": 25, "free": "DEC-042", "premium": "PDC-022" },
-        { "tier": 26, "free": "RNC-001", "premium": "NFR-017" },
-        { "tier": 27, "free": "TRL-028", "premium": "EXH-015" },
-        { "tier": 28, "free": "PFR-020", "premium": "DEC-024" },
-        { "tier": 29, "free": "PHO-017", "premium": "STK-008" },
-        { "tier": 30, "free": "DEC-030", "premium": "HRN-007" },
-        { "tier": 31, "free": null, "premium": "UGL-017" },
-        { "tier": 32, "free": "STK-009", "premium": "PFR-025" },
-        { "tier": 33, "free": null, "premium": "PHO-020" },
-        { "tier": 34, "free": "PHO-018", "premium": "DEC-049" },
-        { "tier": 35, "free": "NFR-019", "premium": "EXH-022" },
-        { "tier": 36, "free": null, "premium": "RIM-011" },
-        { "tier": 37, "free": "EXH-017", "premium": "NFR-020" },
-        { "tier": 38, "free": null, "premium": "PDC-016" },
-        { "tier": 39, "free": "PDC-015", "premium": "TRL-032" },
-        { "tier": 40, "free": "DEC-050", "premium": "ENG-005" },
-        { "tier": 41, "free": "UGL-020", "premium": "DEC-056" },
-        { "tier": 42, "free": "PFR-023", "premium": "STK-010" },
-        { "tier": 43, "free": "DEC-032", "premium": "HRN-012" },
-        { "tier": 44, "free": null, "premium": "PFR-024" },
-        { "tier": 45, "free": "NFR-021", "premium": "DEC-031" },
-        { "tier": 46, "free": "EXH-018", "premium": "UGL-019" },
-        { "tier": 47, "free": null, "premium": "NFR-022" },
-        { "tier": 48, "free": "STK-011", "premium": "PDC-023" },
-        { "tier": 49, "free": null, "premium": "CHR-009" },
-        { "tier": 50, "free": "UGL-026", "premium": "TRL-035" }
+        {
+          "tier": 1,
+          "free": null,
+          "premium": "CAR-032"
+        },
+        {
+          "tier": 2,
+          "free": null,
+          "premium": "EXH-013"
+        },
+        {
+          "tier": 3,
+          "free": "CAR-033",
+          "premium": "DEC-023"
+        },
+        {
+          "tier": 4,
+          "free": null,
+          "premium": "UGL-015"
+        },
+        {
+          "tier": 5,
+          "free": "NFR-015",
+          "premium": "PFR-019"
+        },
+        {
+          "tier": 6,
+          "free": "DEC-025",
+          "premium": "TTL-049"
+        },
+        {
+          "tier": 7,
+          "free": null,
+          "premium": "PHO-016"
+        },
+        {
+          "tier": 8,
+          "free": "PFR-018",
+          "premium": "DEC-054"
+        },
+        {
+          "tier": 9,
+          "free": "EXH-021",
+          "premium": "HRN-011"
+        },
+        {
+          "tier": 10,
+          "free": "PDC-013",
+          "premium": "NFR-018"
+        },
+        {
+          "tier": 11,
+          "free": null,
+          "premium": "PDC-014"
+        },
+        {
+          "tier": 12,
+          "free": "PHO-015",
+          "premium": "EXH-016"
+        },
+        {
+          "tier": 13,
+          "free": "STK-014",
+          "premium": "TRL-031"
+        },
+        {
+          "tier": 14,
+          "free": null,
+          "premium": "RIM-010"
+        },
+        {
+          "tier": 15,
+          "free": "DEC-055",
+          "premium": "STK-007"
+        },
+        {
+          "tier": 16,
+          "free": "RNC-001",
+          "premium": "DEC-027"
+        },
+        {
+          "tier": 17,
+          "free": "NFR-016",
+          "premium": "UGL-018"
+        },
+        {
+          "tier": 18,
+          "free": "UGL-016",
+          "premium": "HRN-007"
+        },
+        {
+          "tier": 19,
+          "free": null,
+          "premium": "NFR-017"
+        },
+        {
+          "tier": 20,
+          "free": "CHR-011",
+          "premium": "PHO-019"
+        },
+        {
+          "tier": 21,
+          "free": "TRL-028",
+          "premium": "DEC-049"
+        },
+        {
+          "tier": 22,
+          "free": null,
+          "premium": "PFR-025"
+        },
+        {
+          "tier": 23,
+          "free": "DEC-042",
+          "premium": "RIM-011"
+        },
+        {
+          "tier": 24,
+          "free": "PHO-017",
+          "premium": "ENG-005"
+        },
+        {
+          "tier": 25,
+          "free": null,
+          "premium": "STK-010"
+        },
+        {
+          "tier": 26,
+          "free": "EXH-017",
+          "premium": "PDC-016"
+        },
+        {
+          "tier": 27,
+          "free": "STK-009",
+          "premium": "DEC-056"
+        },
+        {
+          "tier": 28,
+          "free": null,
+          "premium": "UGL-019"
+        },
+        {
+          "tier": 29,
+          "free": "DEC-050",
+          "premium": "CHR-009"
+        },
+        {
+          "tier": 30,
+          "free": "UGL-026",
+          "premium": "TRL-035"
+        }
       ],
       "prices": {
         "premium_rg": 1200,
         "catch_up": {
           "one_rg": 60,
           "five_rg": 275,
-          "ten_rg": 500,
           "per_tier_rg": 50,
-          "cap_rg": 2500
+          "cap_rg": 1500
         },
         "premium_plus": {
-          "rg": 1450,
-          "tiers": 10
+          "rg": 1250,
+          "tiers": 5
         }
       }
     }

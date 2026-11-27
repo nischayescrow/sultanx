@@ -1,7 +1,7 @@
 import * as z from 'zod';
 import { riyadhMonthKey } from '@/modules/clock/clock.util';
 import {
-  BPXP_FOR_TIER_50,
+  BPXP_FOR_LAST_TIER,
   bpxpRampIssues,
   MISSIONS_PER_PASS,
   validateMissionBoard,
@@ -81,8 +81,8 @@ export function toBoardRow(m: MissionDef): MissionBoardRow {
  * daily board (2 slots a day) and 4 weekly boards (6 tasks), with BPXP per
  * mission. Missions are the only source of BPXP. Validation: 56 daily + 24
  * weekly per pass, unique ids, R5/R6/R8–R10 (board rules), R13 (BPXP rises
- * with difficulty and week by week) and at least 5,000 BPXP per pass (tier
- * 50). RC is not stored: it is the Economy table value by difficulty.
+ * with difficulty and week by week) and at least 5,100 BPXP per pass (tier
+ * 30, BF30). RC is not stored: it is the Economy table value by difficulty.
  * Editing a pass whose month has started needs LEAD approval (ADM-48: the
  * Live Ops manager approves a live pass).
  */
@@ -134,11 +134,11 @@ export const missionBoardsSchema = z.strictObject({
         });
       }
       const bpxp = pass.missions.reduce((n, m) => n + m.bpxp, 0);
-      if (bpxp < BPXP_FOR_TIER_50) {
+      if (bpxp < BPXP_FOR_LAST_TIER) {
         ctx.addIssue({
           code: 'custom',
           path: [p, 'missions'],
-          message: `${pass.pass_id} BPXP ${bpxp} is below the ${BPXP_FOR_TIER_50} that tier 50 needs`,
+          message: `${pass.pass_id} BPXP ${bpxp} is below the ${BPXP_FOR_LAST_TIER} that tier 30 needs`,
         });
       }
     });

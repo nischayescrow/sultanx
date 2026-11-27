@@ -45,8 +45,8 @@ export const SR6_MODES: ReadonlySet<MissionMode> = new Set([
  */
 export const DAILY_SR6_MAX_TARGET = 3;
 
-/** BPXP a pass needs for tier 50: 50 tiers × 100 BPXP (Battle Pass; ADM-48 check). */
-export const BPXP_FOR_TIER_50 = 5_000;
+/** BPXP a pass needs for its last tier: 30 tiers × 170 BPXP (Battle Pass Rules #3, BF30; ADM-48 check). */
+export const BPXP_FOR_LAST_TIER = 5_100;
 
 /** Per pass: 4 weekly boards × 6 + 28 days × 2 (Overview #1). */
 export const MISSIONS_PER_PASS = { weekly: 24, daily: 56 } as const;

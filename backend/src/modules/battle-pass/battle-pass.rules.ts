@@ -3,10 +3,13 @@ import type {
   BattlePassesConfig,
   BattlePassPrices,
 } from '@/modules/config/keys/battle-passes.schema';
-import { BP_TIERS } from '@/modules/config/keys/battle-passes.schema';
+import {
+  BP_CHAPTER_SIZE,
+  BP_TIERS,
+} from '@/modules/config/keys/battle-passes.schema';
 
 /**
- * Battle Pass engine rules (Battle Pass S1 Rules #1–#14), pure so specs and
+ * Battle Pass engine rules (Battle Pass Rules #1–#14; 30 tiers since BF30), pure so specs and
  * the service share them. Months and days are Asia/Riyadh (UTC+3, no DST).
  */
 
@@ -84,7 +87,7 @@ export function daysLeft(until: Date, at: Date): number {
   return Math.max(0, Math.ceil((until.getTime() - at.getTime()) / DAY_MS));
 }
 
-/** Tier reached: BPXP tiers plus tiers bought, capped at 50 (Rules #3, #8). */
+/** Tier reached: BPXP tiers plus tiers bought, capped at 30 (Rules #3, #8). */
 export function tierReached(
   bpxp: number,
   tiersBought: number,
@@ -93,14 +96,14 @@ export function tierReached(
   return Math.min(BP_TIERS, Math.floor(bpxp / tierBpxp) + tiersBought);
 }
 
-/** Most catch-up tiers a Captain can hold: never past tier 50 with the BPXP tiers. */
+/** Most catch-up tiers a Captain can hold: never past tier 30 with the BPXP tiers. */
 export function maxTiersBought(bpxp: number, tierBpxp: number): number {
   return Math.max(0, BP_TIERS - Math.floor(bpxp / tierBpxp));
 }
 
 /**
- * BPXP into the next tier for the YOU pill ("n/100 BPXP"); tier 50 shows
- * 100/100. Bought tiers do not change the BPXP into the tier.
+ * BPXP into the next tier for the YOU pill ("n/170 BPXP"); tier 30 shows
+ * 170/170. Bought tiers do not change the BPXP into the tier.
  */
 export function bpxpIntoTier(
   bpxp: number,
@@ -111,16 +114,17 @@ export function bpxpIntoTier(
 }
 
 export type CatchUpOption = {
-  /** `1`, `5`, `10` or `rest` (complete the pass). */
-  id: '1' | '5' | '10' | 'rest';
+  /** `1`, `5` or `rest` (complete the pass). No 10-tier pack (BF30). */
+  id: '1' | '5' | 'rest';
   tiers: number;
   rg: number;
 };
 
 /**
- * Catch-up offers at this tier (Rules #8; PRG-09: "tier 12: 38 tiers =
- * 1,900"): 1 / 5 / 10 tiers while that many are left, and "complete" = the
- * rest at 50 RG per tier, capped at 2,500. Same prices in grace (Rules #13).
+ * Catch-up offers at this tier (Rules #8, BF30): 1 tier (60) / 5 tiers (275)
+ * while that many are left, and "complete" = the rest at 50 RG per tier,
+ * capped at 1,500 (tier 12: 18 tiers = 900). No 10-tier pack. Same prices in
+ * grace (Rules #13).
  */
 export function catchUpOptions(
   tier: number,
@@ -132,7 +136,6 @@ export function catchUpOptions(
   const out: CatchUpOption[] = [];
   if (left >= 1) out.push({ id: '1', tiers: 1, rg: c.one_rg });
   if (left >= 5) out.push({ id: '5', tiers: 5, rg: c.five_rg });
-  if (left >= 10) out.push({ id: '10', tiers: 10, rg: c.ten_rg });
   out.push({
     id: 'rest',
     tiers: left,
@@ -141,28 +144,60 @@ export function catchUpOptions(
   return out;
 }
 
-/** RG for `n` catch-up tiers bought on their own (Rules #8): the 1 / 5 / 10 packs, else per tier with the cap. */
+/** RG for `n` catch-up tiers bought on their own (Rules #8): the 1 / 5 packs, else per tier with the cap. */
 export function catchUpPrice(n: number, prices: BattlePassPrices): number {
   const c = prices.catch_up;
   if (n === 1) return c.one_rg;
   if (n === 5) return c.five_rg;
-  if (n === 10) return c.ten_rg;
   return Math.min(c.cap_rg, n * c.per_tier_rg);
+}
+
+/**
+ * The full day-one buyout of one pass (Rules #8): Premium + "complete" from
+ * tier 0 (the catch-up cap): 1,200 + 1,500 = 2,700 RG.
+ */
+export function dayOneBuyoutRg(prices: BattlePassPrices): number {
+  return (
+    prices.premium_rg +
+    Math.min(prices.catch_up.cap_rg, BP_TIERS * prices.catch_up.per_tier_rg)
+  );
+}
+
+/**
+ * Chapter reveals (Rules #20): the chapter end tiers (6 / 12 / 18 / 24 / 30)
+ * the Captain has reached, i.e. the chapters complete at this tier.
+ */
+export function chaptersDone(tier: number): number {
+  return Math.floor(Math.min(BP_TIERS, Math.max(0, tier)) / BP_CHAPTER_SIZE);
+}
+
+/** True on a chapter's last tier (T6 / 12 / 18 / 24 / 30): the chapter reveal. */
+export function isChapterEnd(tier: number): boolean {
+  return tier >= 1 && tier <= BP_TIERS && tier % BP_CHAPTER_SIZE === 0;
+}
+
+/** Chapter end tiers crossed going from `from` to `to` (the reveals a tier-up shows). */
+export function chapterRevealsBetween(from: number, to: number): number[] {
+  const out: number[] = [];
+  for (let t = Math.max(1, from + 1); t <= Math.min(BP_TIERS, to); t++) {
+    if (isChapterEnd(t)) out.push(t);
+  }
+  return out;
 }
 
 export type PremiumPlusOffer = {
   rg: number;
   tiers: number;
-  /** Premium + the same tiers bought separately (struck price: 1,200 + 500 = 1,700). */
+  /** Premium + the same tiers bought separately (struck price: 1,200 + 275 = 1,475). */
   separate_rg: number;
-  /** "Save 250 RG". */
+  /** "Save 225 RG" (15 %). */
   save_rg: number;
 };
 
 /**
  * Premium Plus (Rules #5a, #5b; PRG-08): Premium + `tiers` tiers at once,
  * offered beside Premium only while Premium is not owned and every bonus
- * tier fits (tier ≤ 50 − tiers, i.e. ≤ 40). Fixed price, never discounted;
+ * tier fits (tier ≤ 30 − tiers, i.e. ≤ 25). Fixed price, never discounted;
  * the same in grace week (#12, #13). Null when not offered.
  */
 export function premiumPlusOffer(
