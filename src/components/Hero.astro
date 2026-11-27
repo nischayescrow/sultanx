@@ -1,10 +1,8 @@
 ---
-import { Image } from "astro:assets";
-import scene from "../assets/hero/night-road.webp";
-import heroCar from "../assets/cars/02-city-ghost.webp";
+import { Image, Picture } from "astro:assets";
+import heroBg from "../assets/hero/newHeroBg.png";
 import logo from "../assets/brand/logo.png";
 import Icon from "./Icon.astro";
-import CarStage from "./CarStage.astro";
 import { getCopy, type Lang } from "../i18n";
 
 interface Props {
@@ -16,19 +14,21 @@ const t = getCopy(lang);
 
 <section class="hero" aria-labelledby="hero-title">
   <div class="hero__art" aria-hidden="true">
-    {/* Hero car: City Ghost on the night canyon road. Swap either image file to change it. */}
-    <CarStage scene={scene} car={heroCar} eager>
-      {/* Light and dust tied to the car (positions are % of the car render) */}
-      <Fragment slot="car">
-        <span class="fx fx--beam"></span>
-        <span class="fx fx--hl fx--hl1"></span>
-        <span class="fx fx--hl fx--hl2"></span>
-        <span class="fx fx--flare"></span>
-        <span class="fx fx--dust fx--dust1"></span>
-        <span class="fx fx--dust fx--dust2"></span>
-        <span class="fx fx--dust fx--dust3"></span>
-      </Fragment>
-    </CarStage>
+    {/* Hero key art: the drift car on the night canyon road. Swap newHeroBg.png to change it. */}
+    <div class="hero__photo">
+      <Picture
+        src={heroBg}
+        alt=""
+        formats={["avif", "webp"]}
+        fallbackFormat="jpg"
+        widths={[640, 960, 1280, 1600, 2048]}
+        sizes="100vw"
+        quality={90}
+        loading="eager"
+        fetchpriority="high"
+      />
+    </div>
+    <span class="hero__shine"></span>
     <span class="hero__glow"></span>
   </div>
 
@@ -92,60 +92,72 @@ const t = getCopy(lang);
     --d0: 0.72s;
   }
 
-  /* Phone first: the car sits in the top part of the screen, copy below it. */
+  /* Phone first: the photo sits in the top part of the screen, copy below it. */
   .hero__art {
-    /* Car placement in the night-road scene (see CarStage). Phone: car centred, full width. */
-    --fx: 0.66;
-    --fy: 0.5;
-    --cx: 0.655;
-    --cw: 0.4;
-    --cb: 17%;
-    /* Night grade: cooler, darker, tinted windows, warm rim from the dust behind */
-    --car-filter: brightness(1.02) contrast(1.12) saturate(0.85);
-    --car-grade:
-      linear-gradient(180deg, rgba(0, 0, 0, 0) 4%, rgba(0, 0, 0, 0.62) 14%, rgba(0, 0, 0, 0.6) 36%, rgba(0, 0, 0, 0) 46%),
-      linear-gradient(180deg, #bccae4 0%, #96a4c0 100%);
-    --car-rim:
-      linear-gradient(270deg, rgba(255, 210, 150, 0.42) 0%, rgba(255, 210, 150, 0) 22%),
-      linear-gradient(180deg, rgba(150, 180, 255, 0.22) 0%, rgba(150, 180, 255, 0) 30%);
-    --mirror: 0.32;
     position: absolute;
     inset: 0 0 auto;
-    height: 64svh;
-    min-height: 360px;
+    height: 50svh;
+    min-height: 340px;
     z-index: -1;
     overflow: hidden;
+    background: var(--sx-bg-void);
   }
-  .hero__art :global(.cs__scene img) {
-    transform-origin: 70% 60%;
-    animation: sx-settle 2.6s cubic-bezier(0.16, 1, 0.3, 1) var(--d0) both;
+  .hero__photo,
+  .hero__photo :global(picture),
+  .hero__photo :global(img) {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
   }
-  /* The car drifts in once: slides from the side and straightens up. Art never mirrors. */
-  .hero__art :global(.cs__car) {
-    --from: 12%;
-    animation: hero-drift-in 1.25s cubic-bezier(0.16, 1, 0.3, 1) calc(var(--d0) + 0.15s) both;
+  .hero__photo {
+    /* Settles in once, then a very slow push-in keeps the scene alive */
+    animation:
+      sx-settle 2.6s cubic-bezier(0.16, 1, 0.3, 1) var(--d0) both,
+      hero-push 26s ease-in-out calc(var(--d0) + 2.6s) infinite alternate;
+    transform-origin: 66% 62%;
   }
-  :global(:root[dir="rtl"]) .hero__art :global(.cs__car) {
-    --from: -12%;
+  .hero__photo :global(img) {
+    object-fit: cover;
+    /* Phone: frame the car */
+    object-position: 76% 60%;
+    filter: contrast(1.06) saturate(1.08);
   }
-  .hero__art :global(.cs__shadow) {
-    animation: sx-fade 900ms ease calc(var(--d0) + 0.5s) both;
-  }
-  @keyframes hero-drift-in {
+  @keyframes hero-push {
     from {
-      opacity: 0;
-      transform: translateX(var(--from)) rotate(-2.5deg);
+      transform: scale(1);
     }
     to {
-      opacity: 1;
-      transform: none;
+      transform: scale(1.05);
+    }
+  }
+  /* A slow light sweep across the car body, like a showroom spotlight */
+  .hero__shine {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    background: linear-gradient(105deg, transparent 40%, rgba(200, 220, 255, 0.1) 50%, transparent 60%);
+    background-size: 250% 100%;
+    mix-blend-mode: screen;
+    animation: hero-shine 9s ease-in-out calc(var(--d0) + 1.8s) infinite;
+    pointer-events: none;
+  }
+  @keyframes hero-shine {
+    0% {
+      background-position: 120% 0;
+    }
+    45%,
+    100% {
+      background-position: -30% 0;
     }
   }
   .hero__art::after {
     content: "";
     position: absolute;
     inset: 0;
+    z-index: 2;
     background:
+      radial-gradient(ellipse 120% 90% at 62% 55%, transparent 55%, rgba(7, 9, 11, 0.55) 100%),
       linear-gradient(180deg, rgba(7, 9, 11, 0.7) 0%, rgba(7, 9, 11, 0) 26%),
       linear-gradient(0deg, var(--sx-bg-void) 0%, rgba(7, 9, 11, 0.6) 22%, rgba(7, 9, 11, 0) 48%);
   }
@@ -161,7 +173,7 @@ const t = getCopy(lang);
     display: grid;
     justify-items: start;
     gap: 12px;
-    padding-top: calc(64svh - 96px);
+    padding-top: calc(50svh - 56px);
   }
   .hero__inner > * {
     animation: sx-rise 640ms var(--sx-ease-enter) both;
@@ -302,27 +314,29 @@ const t = getCopy(lang);
       padding-top: calc(var(--sx-header-h) + 24px);
     }
     .hero__art {
-      /* Car opposite the copy, its tail in the dust cloud */
-      --fx: 0.6;
-      --fy: 0.55;
-      --cx: 0.68;
-      --cw: 0.48;
-      --cb: 4%;
       inset: 0;
       height: auto;
     }
-    :global(:root[dir="rtl"]) .hero__art {
-      --fx: 0.4;
-      --cx: 0.32;
+    .hero__photo :global(img) {
+      object-position: 55% 62%;
+    }
+    /* Arabic reads from the right: mirror the scene so the car sits opposite the copy */
+    :global(:root[dir="rtl"]) .hero__photo :global(img) {
+      transform: scaleX(-1);
+    }
+    :global(:root[dir="rtl"]) .hero__photo {
+      transform-origin: 34% 62%;
     }
     .hero__art::after {
       background:
+        radial-gradient(ellipse 110% 100% at 65% 55%, transparent 55%, rgba(7, 9, 11, 0.5) 100%),
         linear-gradient(180deg, rgba(7, 9, 11, 0.6) 0%, rgba(7, 9, 11, 0) 24%),
         linear-gradient(0deg, var(--sx-bg-void) 0%, rgba(7, 9, 11, 0) 22%),
         linear-gradient(90deg, rgba(7, 9, 11, 0.9) 0%, rgba(7, 9, 11, 0.4) 34%, rgba(7, 9, 11, 0) 50%);
     }
     :global(:root[dir="rtl"]) .hero__art::after {
       background:
+        radial-gradient(ellipse 110% 100% at 35% 55%, transparent 55%, rgba(7, 9, 11, 0.5) 100%),
         linear-gradient(180deg, rgba(7, 9, 11, 0.6) 0%, rgba(7, 9, 11, 0) 24%),
         linear-gradient(0deg, var(--sx-bg-void) 0%, rgba(7, 9, 11, 0) 22%),
         linear-gradient(270deg, rgba(7, 9, 11, 0.9) 0%, rgba(7, 9, 11, 0.4) 34%, rgba(7, 9, 11, 0) 50%);
@@ -334,73 +348,5 @@ const t = getCopy(lang);
     .hero__scroll {
       display: grid;
     }
-  }
-  /* ---------- Car light and dust (positions are % of the car render) ---------- */
-  .fx {
-    position: absolute;
-    pointer-events: none;
-    border-radius: 50%;
-  }
-  .fx--hl {
-    background: radial-gradient(closest-side, rgba(240, 248, 255, 0.95), rgba(170, 205, 255, 0.5) 38%, transparent);
-    mix-blend-mode: screen;
-    filter: blur(1.5px);
-  }
-  .fx--hl1 {
-    left: 22%;
-    top: 58.5%;
-    width: 18%;
-    height: 13%;
-  }
-  .fx--hl2 {
-    left: -2.5%;
-    top: 53%;
-    width: 11%;
-    height: 12%;
-  }
-  .fx--flare {
-    /* Anamorphic streak through the near headlight */
-    left: -12%;
-    top: 64.4%;
-    width: 86%;
-    height: 1.3%;
-    border-radius: 0;
-    background: linear-gradient(90deg, transparent, rgba(175, 205, 255, 0.55) 40%, rgba(230, 242, 255, 0.85) 50%, rgba(175, 205, 255, 0.55) 60%, transparent);
-    mix-blend-mode: screen;
-    filter: blur(1px);
-  }
-  .fx--beam {
-    /* Light pool thrown on the road ahead */
-    left: -38%;
-    top: 74%;
-    width: 80%;
-    height: 44%;
-    background: radial-gradient(ellipse 60% 50% at 66% 30%, rgba(170, 200, 255, 0.3), transparent 70%);
-    mix-blend-mode: screen;
-    filter: blur(10px);
-  }
-  .fx--dust {
-    background: radial-gradient(closest-side, rgba(210, 198, 182, 0.6), rgba(185, 175, 165, 0.28) 55%, transparent);
-    filter: blur(12px);
-  }
-  .fx--dust1 {
-    left: 72%;
-    top: 40%;
-    width: 50%;
-    height: 50%;
-  }
-  .fx--dust2 {
-    left: 90%;
-    top: 22%;
-    width: 44%;
-    height: 44%;
-    opacity: 0.7;
-  }
-  .fx--dust3 {
-    left: 58%;
-    top: 70%;
-    width: 56%;
-    height: 32%;
-    opacity: 0.55;
   }
 </style>
