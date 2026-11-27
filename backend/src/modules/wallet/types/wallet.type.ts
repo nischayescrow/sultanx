@@ -163,6 +163,13 @@ export type LedgerGrantParams = {
   asset: LedgerAsset;
   /** Base amount: RC before the Prosperity Index, LXP before any boost. */
   amount: number;
+  /**
+   * RC only: the Income lines that make up `amount` (e.g. match RC from EXP +
+   * Base pay). The Prosperity Index is applied to each line separately, each
+   * rounded down, so the winnings slip adds up (Tycoon #13). Must sum to
+   * `amount`. Without it the whole amount is one line.
+   */
+  lines?: number[];
   source: WalletSource;
   /** Required: a replay with the same key returns the first row. */
   idempotencyKey: string;
@@ -192,12 +199,21 @@ export type LedgerGrantResult = {
   granted: number;
   prosperityIndex: number | null;
   idempotentReplay: boolean;
+  /** Per Income line paid (same order as `lines`); set when `lines` was given. */
+  linesGranted?: number[];
 };
 
 export type LedgerCappedGrantResult = LedgerGrantResult & {
   cap: number;
-  /** Base units counted toward today's cap after this grant. */
+  /**
+   * Units counted toward today's cap after this grant: RC paid, after the
+   * Prosperity Index (Drift Club #9, Tycoon #13); LXP in base units.
+   */
   today: number;
+  /** Units this grant added to the cap counter. */
+  counted: number;
+  /** The cap cut this grant (it paid less than it would have without the cap). */
+  cut: boolean;
   capped: boolean;
 };
 

@@ -182,6 +182,10 @@ export interface MatchResultView {
     from_exp?: number;
     /** Base pay per completed Drift Duel / Elimination match (0 on a quit or disconnect). */
     base_pay?: number;
+    /** `from_exp` paid: floor(from_exp × index) (Tycoon #13, each line rounded down). */
+    from_exp_paid?: number;
+    /** `base_pay` paid: floor(base_pay × index); from_exp_paid + base_pay_paid = granted. */
+    base_pay_paid?: number;
     prosperity_index: number;
     granted: number;
     cap?: number | null;
@@ -251,7 +255,7 @@ export interface MatchClubView {
   won: number;
   second: number;
   third: number;
-  /** Base RC of this visit counted toward the daily cap. */
+  /** RC paid in this visit counted toward the daily cap (after the Prosperity Index, Drift Club #9). */
   rc_counted: number;
   /** RC paid in this visit (× Prosperity Index). */
   rc_granted: number;

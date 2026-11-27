@@ -7,6 +7,10 @@ import { CATALOG, type CatalogItem } from '../../catalog/catalog.data';
  * - A drop opens every Thursday 8 PM GST (UTC+4) and runs a 7-day window.
  * - Each drop is one themed car with its full kit; Drop 01 is the launch
  *   line-up (Desert Stallion, 3 sellable themes + the free starter).
+ * - Drop 01 goes live at soft launch (1 Jan 2027, a Friday); weekly Thursday
+ *   drops start 7 Jan (Store Design #21, BF28). The launch drop is the only
+ *   one off the weekly slot; it runs to the slot after its 7 days, when
+ *   Drop 02 opens (Year-1 Drop Calendar W2, Thu 14 Jan).
  * - The drop number is internal (`DROP-01` …); players see the name only.
  * - Cars are released from their drop; a car in no drop is never shown.
  * - Standalone accessories are released with the launch drop unless a drop
@@ -18,6 +22,14 @@ import { CATALOG, type CatalogItem } from '../../catalog/catalog.data';
 export const GST_OFFSET_MS = 4 * 3_600_000;
 export const DAY_MS = 86_400_000;
 export const DROP_WINDOW_DAYS = 7;
+
+/**
+ * Soft launch: 1 Jan 2027 00:00 Asia/Riyadh, the Season 1 start (Store
+ * Design #21, GTM Launch Calendar). Drop 01 goes live then. The Store
+ * Catalog sheet still says Drop 01 = 7 Jan; Store Design #21 wins (Ashish
+ * §56 #2).
+ */
+export const SOFT_LAUNCH_AT = '2026-12-31T21:00:00.000Z';
 
 export interface DropDef {
   /** Internal drop id (admin, calendar, analytics), never shown. */
@@ -115,6 +127,7 @@ const sellableStoreCar = (item: CatalogItem) =>
 export function defaultDrops(
   items: readonly CatalogItem[] = CATALOG.items,
   hourGst = 20,
+  launchAt: string = SOFT_LAUNCH_AT,
 ): DropDef[] {
   const byDay = new Map<string, CatalogItem[]>();
   for (const item of items) {
@@ -143,6 +156,9 @@ export function defaultDrops(
     });
     const headline = ordered[0];
     const launch = !debut && cars.length > 1;
+    // Store Design #21: the launch line-up goes live at soft launch.
+    const lineUp =
+      i === 0 && cars.some((c) => /\(launch\)/i.test(c.release ?? ''));
     return {
       id: `DROP-${String(i + 1).padStart(2, '0')}`,
       name: launch
@@ -150,7 +166,7 @@ export function defaultDrops(
         : headline.name,
       cars: ordered.map((c) => c.code),
       accessories: [],
-      at: gstInstant(day, hourGst).toISOString(),
+      at: lineUp ? launchAt : gstInstant(day, hourGst).toISOString(),
     };
   });
 }
@@ -168,16 +184,29 @@ export function sortedDrops(drops: readonly DropDef[]): DropDef[] {
   return [...drops].sort((a, b) => ms(a.at) - ms(b.at));
 }
 
-/** The drop whose 7-day window holds `now`, else null. */
+/**
+ * When a drop's window ends: 7 days on, at a drop slot. A drop on the slot
+ * ends 7 days later; the launch drop (off the slot, Store Design #21) runs
+ * on to the slot after its 7 days (Fri 1 Jan → Thu 14 Jan 8 PM GST).
+ */
+export function dropEndsAt(at: Date, weekday = 4, hourGst = 20): Date {
+  const minEnd = at.getTime() + DROP_WINDOW_DAYS * DAY_MS;
+  const slot = weekStartGst(new Date(minEnd), weekday, hourGst).getTime();
+  return new Date(slot >= minEnd ? slot : slot + 7 * DAY_MS);
+}
+
+/** The drop whose window holds `now`, else null. */
 export function currentDrop(
   drops: readonly DropDef[],
   now: Date,
+  weekday = 4,
+  hourGst = 20,
 ): DropState | null {
   const t = now.getTime();
   const open = sortedDrops(drops).filter((d) => ms(d.at) <= t);
   const last = open[open.length - 1];
   if (!last) return null;
-  const endsAt = ms(last.at) + DROP_WINDOW_DAYS * DAY_MS;
+  const endsAt = dropEndsAt(new Date(ms(last.at)), weekday, hourGst).getTime();
   return t < endsAt
     ? { drop: last, opensAt: new Date(ms(last.at)), endsAt: new Date(endsAt) }
     : null;

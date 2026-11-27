@@ -9,6 +9,7 @@ import {
   termPaid,
   offerCardDecision,
   seasonMonthOf,
+  seasonShownOf,
   type OfferCardInput,
 } from './subscription.rules';
 
@@ -83,6 +84,18 @@ describe('M19 season month (member car month 1, accessory month 2)', () => {
       month: 2,
     });
     expect(seasonMonthOf(riyadh('2026-12-20'), seasons)).toBeNull();
+  });
+
+  it('the VIP page shows Season 1 before it starts, then the current season', () => {
+    expect(seasonShownOf(riyadh('2026-11-27'), seasons)).toEqual({
+      season: 1,
+      month: 1,
+    });
+    expect(seasonShownOf(riyadh('2027-03-14'), seasons)).toEqual({
+      season: 2,
+      month: 2,
+    });
+    expect(seasonShownOf(riyadh('2026-11-27'), [])).toBeNull();
   });
 });
 

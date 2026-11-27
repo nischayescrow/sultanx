@@ -76,6 +76,7 @@ import {
   nextClaimAt,
   offerCardDecision,
   seasonMonthOf,
+  seasonShownOf,
   termDaysLeft,
   termPaid,
 } from './subscription.rules';
@@ -370,7 +371,8 @@ export class SubscriptionService implements OnModuleInit, SubscriptionAudience {
       holdings[p.kind] = this.holding(p.kind, rows, now);
     }
     const vip = holdings.vip;
-    const sm = seasonMonthOf(now, calendar.seasons);
+    // STO-22 shows Season 1's car before Season 1 starts (display only)
+    const sm = seasonShownOf(now, calendar.seasons);
     const season = sm
       ? cfg.member_rewards.find((r) => r.season === sm.season)
       : undefined;

@@ -293,8 +293,15 @@ describe('G01 match core (e2e)', () => {
       .find({ userId: oid(s), referenceId: matchId })
       .toArray();
 
-  const rcPaid = (base: number, index: number) =>
-    Math.floor(base * index + 1e-9);
+  /** Tycoon #13 (BF28): the Index on each Income line, each rounded down. */
+  const rcPaid = (rc: any) => {
+    const line = (n: number) => Math.floor(n * rc.prosperity_index + 1e-9);
+    const paid = line(rc.from_exp) + line(rc.base_pay);
+    expect(rc.from_exp_paid).toBe(line(rc.from_exp));
+    expect(rc.base_pay_paid).toBe(line(rc.base_pay));
+    expect(rc.from_exp_paid + rc.base_pay_paid).toBe(paid);
+    return paid;
+  };
 
   /** Two players race a Duel from `offsetMs`; returns the match id. */
   async function duel(
@@ -552,7 +559,7 @@ describe('G01 match core (e2e)', () => {
     ]);
     expect(b2.exp.final).toBe(28);
     expect(b2.rc).toMatchObject({ from_exp: 5, base_pay: 10, base: 15 });
-    expect(b2.rc.granted).toBe(rcPaid(15, b2.rc.prosperity_index));
+    expect(b2.rc.granted).toBe(rcPaid(b2.rc));
     expect(b2.lxp.base).toBe(28);
 
     // Match 3 (00:01 Riyadh, day 2, same play session): A's 3rd straight win + first Duel of the new day.
@@ -577,7 +584,7 @@ describe('G01 match core (e2e)', () => {
     ]);
     expect(a3.exp.final).toBe(93);
     expect(a3.rc).toMatchObject({ from_exp: 18, base_pay: 10, base: 28 });
-    expect(a3.rc.granted).toBe(rcPaid(28, a3.rc.prosperity_index));
+    expect(a3.rc.granted).toBe(rcPaid(a3.rc));
     expect(a3.lxp).toMatchObject({ base: 93 });
     // Level bar: before + granted LXP = after; every level reached is listed with its payout.
     const lv = a3.progress.level;
@@ -987,7 +994,7 @@ describe('G01 match core (e2e)', () => {
     expect(c.rc).toMatchObject({ from_exp: 1, base_pay: 10, base: 11 });
     expect((await result(EX, id)).position).toBe(2);
     expect((await result(EY, id)).position).toBe(4);
-    expect(c.rc.granted).toBe(rcPaid(11, c.rc.prosperity_index));
+    expect(c.rc.granted).toBe(rcPaid(c.rc));
   }, 600_000);
 
   it('Training: 200 pts = 1 LXP, 150 LXP per Riyadh day, no RC/RXP; GET /training/today', async () => {

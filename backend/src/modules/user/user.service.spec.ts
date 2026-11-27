@@ -14,6 +14,10 @@ import { PlayerlevelService } from '../playerlevel/playerlevel.service';
 import { PlayerInventoryService } from '../player-inventory/player-inventory.service';
 import { PlayerRankService } from '../player-rank/player-rank.service';
 import { DeleteAccReqService } from '../delete-acc-req/delete-acc-req.service';
+import {
+  ACCOUNT_DELETION_GRACE_DAYS,
+  ACCOUNT_DELETION_GRACE_MS,
+} from '../delete-acc-req/delete-acc-req.constants';
 import { FeedbackService } from '../feedback/feedback.service';
 import { GameOpenService } from '../game-open/game-open.service';
 import { MatchPlayerDataService } from '../match-player-data/match-player-data.service';
@@ -303,6 +307,66 @@ describe('UserService', () => {
 
       expect(await service.blockForSuspension(USER_ID)).toBe(false);
       expect(redis.del).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('BF28 · Legal #3: deletion waits a 30-day grace', () => {
+    const USER_ID = '65f000000000000000000004';
+    const delAccReqService = { create: jest.fn() };
+    const authService = { revokeSession: jest.fn() };
+    const socketService = { disconnectByUserId: jest.fn() };
+
+    beforeEach(() => {
+      jest.clearAllMocks();
+      Object.assign(service as unknown as Record<string, unknown>, {
+        delAccReqService,
+        authService,
+        socketService,
+        gameSettingService: { getUserLang: jest.fn(async () => 'en') },
+        localService: { translateByI18: jest.fn(() => 'ok') },
+      });
+    });
+
+    it('the request signs the Captain out (session + sockets), so only a fresh sign-in, which cancels it, gets back in', async () => {
+      await service.deleteById(USER_ID);
+      expect(delAccReqService.create).toHaveBeenCalledTimes(1);
+      expect(authService.revokeSession).toHaveBeenCalledWith(USER_ID);
+      expect(socketService.disconnectByUserId).toHaveBeenCalledWith(USER_ID);
+    });
+
+    it('a sign-out failure does not fail the stored request', async () => {
+      authService.revokeSession.mockRejectedValueOnce(new Error('redis down'));
+      socketService.disconnectByUserId.mockRejectedValueOnce(new Error('io'));
+      await expect(service.deleteById(USER_ID)).resolves.toEqual({
+        message: 'ok',
+      });
+      expect(delAccReqService.create).toHaveBeenCalledTimes(1);
+    });
+
+    it('no sign-out when the request is refused (already pending)', async () => {
+      delAccReqService.create.mockRejectedValueOnce(new Error('pending'));
+      await expect(service.deleteById(USER_ID)).rejects.toThrow('pending');
+      expect(authService.revokeSession).not.toHaveBeenCalled();
+    });
+
+    it('DELETE /user/delete/me schedules the purge 30 days after the request (not 30 s)', async () => {
+      const now = new Date('2026-12-01T10:00:00.000Z').getTime();
+      const clock = jest.spyOn(Date, 'now').mockReturnValue(now);
+      try {
+        await service.deleteById(USER_ID);
+      } finally {
+        clock.mockRestore();
+      }
+      const arg = delAccReqService.create.mock.calls[0][0] as {
+        userId: string;
+        requestedAt: Date;
+        deleteAt: Date;
+      };
+      expect(arg.userId).toBe(USER_ID);
+      expect(arg.requestedAt.toISOString()).toBe('2026-12-01T10:00:00.000Z');
+      expect(arg.deleteAt.toISOString()).toBe('2026-12-31T10:00:00.000Z');
+      expect(ACCOUNT_DELETION_GRACE_DAYS).toBe(30);
+      expect(ACCOUNT_DELETION_GRACE_MS).toBe(30 * 24 * 60 * 60 * 1000);
     });
   });
 

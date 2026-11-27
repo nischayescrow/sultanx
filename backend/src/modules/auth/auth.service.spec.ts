@@ -339,3 +339,60 @@ describe('refreshToken account status (APP-12)', () => {
     expect(revoke).not.toHaveBeenCalled();
   });
 });
+
+describe('BF28 · Legal #3: signing back in within the 30-day grace cancels the deletion', () => {
+  function withRequest(req: { _id: string; status: string } | null) {
+    const deleteAccReqService = {
+      findOpenByUserId: jest.fn(async () => req),
+      updateById: jest.fn(async () => ({})),
+    };
+    const none = {} as never;
+    const service = new AuthService(
+      none,
+      none,
+      none,
+      deleteAccReqService as never,
+      none,
+      none,
+      none,
+      none,
+      none,
+      none,
+      none,
+      none,
+      none,
+    );
+    return { service, deleteAccReqService };
+  }
+
+  it('a pending request is cancelled on sign-in (cancelledAt set)', async () => {
+    const { service, deleteAccReqService } = withRequest({
+      _id: 'r1',
+      status: 'pending',
+    });
+    await service.getUserAccDelReq('u1');
+    expect(deleteAccReqService.updateById).toHaveBeenCalledWith(
+      'r1',
+      expect.objectContaining({
+        status: 'cancelled',
+        cancelledAt: expect.any(Date),
+      }),
+    );
+  });
+
+  it('no open request: nothing to cancel', async () => {
+    const { service, deleteAccReqService } = withRequest(null);
+    await expect(service.getUserAccDelReq('u1')).resolves.toBeNull();
+    expect(deleteAccReqService.updateById).not.toHaveBeenCalled();
+  });
+
+  it('after the grace (purge running) the sign-in is refused, never cancelled', async () => {
+    const { service, deleteAccReqService } = withRequest({
+      _id: 'r1',
+      status: 'deleting',
+    });
+    jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    await expect(service.getUserAccDelReq('u1')).rejects.toThrow();
+    expect(deleteAccReqService.updateById).not.toHaveBeenCalled();
+  });
+});

@@ -1,5 +1,8 @@
 import { GameModeCode } from '@/modules/gamemode/types/game-mode-code';
-import { FINISH_EARLY_SLACK_MS } from '@/modules/match/match.constants';
+import {
+  FINISH_EARLY_SLACK_MS,
+  REJOIN_WINDOW_MS,
+} from '@/modules/match/match.constants';
 import { matchTick } from '@/modules/match/match.service';
 import type { MatchRow } from '@/modules/match/repositories/match.repository';
 import { ParticipantExit } from '@/modules/match/types/match.types';
@@ -71,6 +74,26 @@ export function leaveTickOf(
     return matchTick(match, p.lastSeenAt);
   }
   return null;
+}
+
+/**
+ * Elimination #21 (Ashish §55 #6, BF28): a Captain who quits leaves at the
+ * moment of quitting; a disconnect takes the lowest open position when the
+ * 90 s rejoin window runs out without a reconnect. Until then the Captain is
+ * still in the race, so a cut in those 90 s places them as usual (and the
+ * live cuts, which see no exit yet, agree with settlement).
+ */
+export function eliminationLeaveTickOf(
+  match: MatchRow,
+  p: MatchParticipant,
+): number | null {
+  const tick = leaveTickOf(match, p);
+  if (tick === null || p.exit !== ParticipantExit.DISCONNECTED) return tick;
+  const lastSeen = Math.max(
+    p.lastSeenAt.getTime(),
+    match.startedAt?.getTime() ?? 0,
+  );
+  return matchTick(match, new Date(lastSeen + REJOIN_WINDOW_MS));
 }
 
 function exitOf(p: MatchParticipant): SettleExit {
@@ -188,7 +211,7 @@ export function planMatch(
     }
   } else if (match.mode === GameModeCode.ELIMINATION) {
     const leaveBySlot = new Map(
-      humans.map((p) => [p.slot, leaveTickOf(match, p)]),
+      humans.map((p) => [p.slot, eliminationLeaveTickOf(match, p)]),
     );
     const decided = decideElimination(
       slots.map((s) => ({
@@ -211,6 +234,13 @@ export function planMatch(
       const pl = placements.find((x) => x.slot === p.slot) ?? null;
       const left = pl?.reason === 'left';
       const outTick = pl?.outTick ?? null;
+      // A disconnect placed by a cut (or the race end) inside its 90 s is
+      // still a disconnect for Base pay and RXP (Rules #7, #12) unless it
+      // came after the Captain was cut.
+      const dcTick =
+        p.exit === ParticipantExit.DISCONNECTED ? leaveTickOf(match, p) : null;
+      const dcBeforeOut =
+        dcTick !== null && (outTick === null || dcTick < outTick);
       const windowsPlayed =
         outTick === null
           ? match.windows.length
@@ -234,7 +264,7 @@ export function planMatch(
         position: pl?.position ?? null,
         draw: decided.draw,
         // Leaving after being eliminated still completes the match (R7, R12).
-        rewardExit: left ? exitOf(p) : 'completed',
+        rewardExit: left || dcBeforeOut ? exitOf(p) : 'completed',
         stats,
         placement: pl,
         outTick,
