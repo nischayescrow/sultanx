@@ -37,6 +37,7 @@ import {
   WishlistNoticeSchema,
 } from './schemas/wishlist-notice.schema';
 import { WishlistNoticeService } from './front/wishlist-notice.service';
+import { RedropNoticeService } from './front/redrop-notice.service';
 import { ClockModule } from '../clock/clock.module';
 
 /**
@@ -85,6 +86,8 @@ import { ClockModule } from '../clock/clock.module';
     StoreRentService,
     StoreTestDriveService,
     WishlistNoticeService,
+    // BF18: NT-013 'Your vote won' (minute sweep)
+    RedropNoticeService,
   ],
   // StoreGrantService: M24 Event Sets grant their items inside spend()'s apply (one transaction; Kanak §34)
   exports: [
@@ -96,6 +99,8 @@ import { ClockModule } from '../clock/clock.module';
     TimedCarService,
     // M26 ADM-02 Overview: rest + coverage queue counts.
     StoreRetroAdminService,
+    // M26c ADM-15c: a live deal on an item holds its approved price change until the deal ends.
+    StoreContextService,
   ],
 })
 export class StoreModule implements OnModuleInit {

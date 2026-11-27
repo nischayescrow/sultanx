@@ -158,6 +158,11 @@ export class StorePlayer {
   @Prop({ type: [StoreMark], default: [] }) wishlist: StoreMark[];
   /** Newest first, capped. */
   @Prop({ type: [StoreMark], default: [] }) views: StoreMark[];
+  /**
+   * BF18 · Car Trial #10: cars whose STO-08 honest-math nudge was shown
+   * (once per car, before paying for the 3rd rental).
+   */
+  @Prop({ type: [StoreMark], default: [] }) rentNudged: StoreMark[];
 }
 export type StorePlayerDocument = HydratedDocument<StorePlayer>;
 export const StorePlayerSchema = SchemaFactory.createForClass(StorePlayer);

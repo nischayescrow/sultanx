@@ -5,6 +5,7 @@ import {
   type CatalogItem,
 } from '../../catalog/catalog.data';
 import { isSellable } from '../../catalog/catalog.rules';
+import { onCatalogChange } from '../../catalog/catalog-overlay';
 import {
   DAY_MS,
   DROP_WINDOW_DAYS,
@@ -74,20 +75,38 @@ export const rarityRank = (item: Pick<CatalogItem, 'rarity'>) =>
  * Garage slot is empty when it holds null), so TRL-001, UGL-001, EXH-001,
  * ENG-001 and HRN-001 sell like any other item.
  */
-export const STORE_ITEMS: readonly CatalogItem[] = CATALOG.items.filter(
-  (item) => isSellable(item) && groupOf(item) !== 'other',
-);
+export const STORE_ITEMS: readonly CatalogItem[] = [];
 
-const STORE_BY_CODE = new Map(STORE_ITEMS.map((i) => [i.code, i]));
+const STORE_BY_CODE = new Map<string, CatalogItem>();
 
 export function storeItem(code: string): CatalogItem | undefined {
   return STORE_BY_CODE.get(code);
 }
 
 /** Catalog order (the Garage / board order inside a group). */
-export const CATALOG_ORDER: ReadonlyMap<string, number> = new Map(
-  CATALOG.items.map((item, i) => [item.code, i]),
-);
+export const CATALOG_ORDER: ReadonlyMap<string, number> = new Map();
+
+/**
+ * M26c: the lists above follow the live catalog (ADM-15 edits, new items,
+ * Draft / Archived), rebuilt in place on every catalog change.
+ */
+function rebuildStoreItems(): void {
+  const items = STORE_ITEMS as CatalogItem[];
+  items.length = 0;
+  items.push(
+    ...CATALOG.items.filter(
+      (item) => isSellable(item) && groupOf(item) !== 'other',
+    ),
+  );
+  STORE_BY_CODE.clear();
+  for (const item of items) STORE_BY_CODE.set(item.code, item);
+  const order = CATALOG_ORDER as Map<string, number>;
+  order.clear();
+  CATALOG.items.forEach((item, i) => order.set(item.code, i));
+}
+
+rebuildStoreItems();
+onCatalogChange(rebuildStoreItems);
 
 export interface ReleaseIndex {
   releasedAt(code: string): Date | null;
@@ -107,7 +126,11 @@ export function releaseIndex(drops: readonly DropDef[]): ReleaseIndex {
     releasedAt(code) {
       const item = STORE_BY_CODE.get(code);
       if (!item) return null;
+      // M26c · ADM-15b: a date release wins over the drop calendar.
+      if (item.releaseAt) return new Date(item.releaseAt);
       if (item.type === AssetType.CAR_SKIN) return cars.get(code) ?? null;
+      // A Scheduled item with no date waits for the drop that lists it.
+      if (item.lifecycle === 'scheduled') return accessories.get(code) ?? null;
       return accessories.get(code) ?? launch;
     },
   };

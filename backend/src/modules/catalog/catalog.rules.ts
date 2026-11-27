@@ -236,9 +236,121 @@ export function checkCatalog(items: readonly CatalogItem[]): CatalogCheck {
   return { errors, bandNotes };
 }
 
+/**
+ * M26c · ADM-15b price checks for one item (Lobby Config #31, Store Catalog
+ * #11, Categories › Rarity & Prices). `issues` refuse the change (a price
+ * outside the band needs a GDD change first); `warnings` are shown only
+ * (Rim = ¼ of the car price and the sticker ladder are pricing guides: the
+ * ADM-15c board itself reprices RIM-003 to 2,200 RC / 220 RG, "inside").
+ */
+export function priceChecks(item: CatalogItem): {
+  issues: string[];
+  warnings: string[];
+} {
+  const issues: string[] = [];
+  const warnings: string[] = [];
+  const rc = item.priceRc;
+  const rg = item.priceRg;
+  const priced = rc !== null || rg !== null;
+  const rarity = item.rarity ?? '';
+  const sold =
+    !item.neverSold &&
+    !item.free &&
+    !item.hidden &&
+    !UNPRICED_SOURCES.has(item.source);
+
+  for (const [label, v] of [
+    ['RC', rc],
+    ['RG', rg],
+  ] as const) {
+    if (v !== null && (!Number.isInteger(v) || v <= 0)) {
+      issues.push(`${label} price must be a whole number above 0`);
+    }
+  }
+  if (!sold) {
+    if (priced) issues.push('this item is never sold, so it has no price');
+    return { issues, warnings };
+  }
+  // The Rename Card (no type, no rarity) is priced per pack (Store Catalog #5).
+  if (!item.type) return { issues, warnings };
+  if (!priced) issues.push('a store item needs a price');
+  if (rarity === AssetRarity.UNCOMMON) {
+    issues.push('Uncommon is reward-only, never sold');
+    return { issues, warnings };
+  }
+  if (item.earnedEdition) {
+    if (rg !== null) issues.push('an Earned Edition is RC only');
+    if (rc === null || !inBand(rc, EARNED_EDITION_RC)) {
+      issues.push('an Earned Edition costs 5,000–10,000 RC');
+    }
+    return { issues, warnings };
+  }
+  if (rc !== null && !RC_RARITIES.has(rarity)) {
+    issues.push(
+      `RC buys Common and Rare only (this item is ${rarity || 'unrated'})`,
+    );
+  }
+  if (rg !== null && !RG_RARITIES.has(rarity)) {
+    issues.push(
+      `RG buys Rare and up only (this item is ${rarity || 'unrated'})`,
+    );
+  }
+  if (rarity === AssetRarity.RARE && priced && (rc === null || rg === null)) {
+    issues.push('a Rare item shows both prices (RC and RG)');
+  }
+  if (rarity === AssetRarity.ROYAL && !item.limited) {
+    issues.push('a sold Royal item is Limited');
+  }
+
+  if (item.type === AssetType.CAR_SKIN) {
+    const want = CAR_PRICES[rarity];
+    if (!want || (want.rc ?? null) !== rc || (want.rg ?? null) !== rg) {
+      const fmt = want
+        ? [want.rc && `${want.rc} RC`, want.rg && `${want.rg} RG`]
+            .filter(Boolean)
+            .join(' / ')
+        : 'none';
+      issues.push(`a ${rarity} car costs ${fmt} (Categories › car price)`);
+    }
+    return { issues, warnings };
+  }
+
+  const band = PRICE_BANDS[rarity];
+  if (rc !== null && band?.rc && !inBand(rc, band.rc)) {
+    issues.push(
+      `${rc} RC is outside the ${rarity} band ${band.rc[0]}–${band.rc[1]} RC`,
+    );
+  }
+  if (rg !== null && band?.rg && !inBand(rg, band.rg)) {
+    issues.push(
+      `${rg} RG is outside the ${rarity} band ${band.rg[0]}–${band.rg[1]} RG`,
+    );
+  }
+  if (item.type === AssetType.STICKER) {
+    const want = STICKER_PRICES[rarity];
+    if (want && ((want.rc ?? null) !== rc || (want.rg ?? null) !== rg)) {
+      warnings.push(`stickers sit at the floor of the ${rarity} band`);
+    }
+  }
+  if (item.type === AssetType.RIM) {
+    const car = CAR_PRICES[rarity];
+    const quarter = (v?: number) => (v === undefined ? null : v / 4);
+    if (quarter(car?.rc) !== rc || quarter(car?.rg) !== rg) {
+      warnings.push(`a ${rarity} rim is usually ¼ of the car price`);
+    }
+  }
+  return { issues, warnings };
+}
+
+/** M26c: Draft and Archived items are never offered (ADM-15 lifecycle). */
+export function isOffered(item: CatalogItem): boolean {
+  return item.lifecycle !== 'draft' && item.lifecycle !== 'archived';
+}
+
 /** True when the item may be offered for sale (store front, M17). */
 export function isSellable(item: CatalogItem): boolean {
   return (
+    isOffered(item) &&
     !item.neverSold &&
     !item.hidden &&
     !item.free &&

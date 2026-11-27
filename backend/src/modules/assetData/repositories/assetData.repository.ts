@@ -109,6 +109,37 @@ export class AssetDataRepository {
       .lean();
   }
 
+  /** M26c: the row at a type + asset id (catalog mirror). */
+  async findOneByRef(
+    assetType: AssetType,
+    assetId: number,
+  ): Promise<MongoEntity<AssetData> | null> {
+    return await this.assetDataModel.findOne({ assetType, assetId }).lean();
+  }
+
+  /** M26c: `$set` / `$unset` on a mirror row (ADM-15 edits). */
+  async updateMirror(
+    id: Types.ObjectId,
+    set: Record<string, unknown>,
+    unset: string[],
+  ): Promise<void> {
+    await this.assetDataModel.updateOne(
+      { _id: id },
+      {
+        $set: set,
+        ...(unset.length
+          ? { $unset: Object.fromEntries(unset.map((k) => [k, 1])) }
+          : {}),
+      },
+    );
+  }
+
+  /** M26c: the mirror row of an item added in ADM-15b. */
+  async insertMirror(doc: Partial<AssetData>): Promise<string> {
+    const created = await this.assetDataModel.create(doc);
+    return String(created._id);
+  }
+
   /** Returns every AssetData document of the given type. */
   async findByType(
     assetType: AssetType,

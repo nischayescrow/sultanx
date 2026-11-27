@@ -3,12 +3,14 @@ import { Cron } from '@nestjs/schedule';
 import { DailyCalendarService } from '../../daily-reward/daily-calendar.service';
 import { StoreRentService } from './store-rent.service';
 import { StoreTestDriveService } from './store-test-drive.service';
+import { RedropNoticeService } from '../front/redrop-notice.service';
 
 /**
  * M17: Day 5 claims made before the rental system (`pending_rental_system`)
  * get their drop-car rental on boot and hourly, while it can still start
  * (before the Monday reset). Idempotent (weekly key); safe on every instance.
  * G07: the minute sweep (rental ends, NT-015, quiet Test Drives).
+ * BF18: + NT-013 'Your vote won' in the Re-Drop week.
  */
 @Injectable()
 export class StoreRentalJob implements OnApplicationBootstrap {
@@ -18,6 +20,7 @@ export class StoreRentalJob implements OnApplicationBootstrap {
     private readonly calendar: DailyCalendarService,
     private readonly rent: StoreRentService,
     private readonly testDrives: StoreTestDriveService,
+    private readonly redropNotices: RedropNoticeService,
   ) {}
 
   onApplicationBootstrap(): void {
@@ -50,6 +53,12 @@ export class StoreRentalJob implements OnApplicationBootstrap {
       if (closed) this.logger.log(`Quiet test drives closed: ${closed}`);
     } catch (error) {
       this.logger.error(`Rental sweep failed: ${String(error)}`);
+    }
+    try {
+      const won = await this.redropNotices.sweep();
+      if (won) this.logger.log(`NT-013 Re-Drop vote notices: ${won}`);
+    } catch (error) {
+      this.logger.error(`NT-013 sweep failed: ${String(error)}`);
     }
   }
 }

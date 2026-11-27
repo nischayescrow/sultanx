@@ -412,6 +412,24 @@ export class StoreRentService {
     return { data: this.rentals.view(out!, now) };
   }
 
+  /**
+   * POST /store/rentals/nudge/:code — BF18 · Car Trial #10: STO-08 was shown
+   * for this car (once per car; `first` false on a repeat). The car detail's
+   * `rent.nudge` is off from now on.
+   */
+  async nudgeShown(
+    userId: string,
+    carCode: string,
+  ): Promise<{ data: { carCode: string; shown: true; first: boolean } }> {
+    const item = this.car(carCode);
+    const first = await this.repo.markRentNudged(
+      userId,
+      item.code,
+      this.clock.now(),
+    );
+    return { data: { carCode: item.code, shown: true, first } };
+  }
+
   /** POST /store/rentals/:id/seen — the INV-02 rental-ended notice was shown. */
   async seen(userId: string, rentalId: string): Promise<{ ok: boolean }> {
     await this.repo.markRentalSeen(rentalId, userId, this.clock.now());

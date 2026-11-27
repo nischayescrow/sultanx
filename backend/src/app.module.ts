@@ -30,6 +30,7 @@ import { PlayerlevelModule } from './modules/playerlevel/playerlevel.module';
 import { CarModule } from './modules/car/car.module';
 import { PlayerInventoryModule } from './modules/player-inventory/player-inventory.module';
 import { CatalogModule } from './modules/catalog/catalog.module';
+import { CatalogAdminModule } from './modules/catalog-admin/catalog-admin.module';
 import { TasksModule } from './modules/tasks/tasks.module';
 import { DailyRewardModule } from './modules/daily-reward/daily-reward.module';
 import { FeedbackQuestionModule } from './modules/feedback-question/feedback-question.module';
@@ -184,6 +185,8 @@ import { SupportModule } from './modules/support/support.module';
     PlayerlevelModule,
     PlayerInventoryModule,
     CatalogModule,
+    // M26c: ADM-15 / 15b / 15c item catalog admin API
+    CatalogAdminModule,
     CarConfigModule,
     TasksModule,
     DailyRewardModule,
