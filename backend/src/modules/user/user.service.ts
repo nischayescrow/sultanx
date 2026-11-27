@@ -1583,6 +1583,9 @@ export class UserService {
   /**
    * Schedules account deletion after the 30-day grace (Legal #3); signing
    * back in within it cancels the request (AuthService.getUserAccDelReq).
+   * The request also signs the Captain out (session + sockets), so the only
+   * way back in is a fresh sign-in, which cancels it: a Captain who kept
+   * playing on the old session would otherwise be purged mid-play.
    */
   async deleteById(id: string) {
     try {
@@ -1594,6 +1597,7 @@ export class UserService {
       });
 
       const userLang = await this.gameSettingService.getUserLang(id);
+      await this.signOutForDeletion(String(id));
 
       return {
         message: this.localService.translateByI18(
@@ -1604,6 +1608,27 @@ export class UserService {
     } catch (error) {
       console.log(error);
       throw error;
+    }
+  }
+
+  /**
+   * Ends the session and sockets after a deletion request. Best effort: the
+   * request is already stored, so a failure here is logged, not thrown.
+   */
+  private async signOutForDeletion(userId: string): Promise<void> {
+    try {
+      await this.authService.revokeSession(userId);
+    } catch (error) {
+      this.logger.warn(
+        `deleteById revokeSession failed for ${userId}: ${String(error)}`,
+      );
+    }
+    try {
+      await this.socketService.disconnectByUserId(userId);
+    } catch (error) {
+      this.logger.warn(
+        `deleteById disconnect failed for ${userId}: ${String(error)}`,
+      );
     }
   }
 
