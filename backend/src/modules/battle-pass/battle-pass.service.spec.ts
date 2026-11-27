@@ -1,4 +1,7 @@
-import { BATTLE_PASSES_DEFAULTS } from '../config/keys/battle-passes.schema';
+import {
+  BATTLE_PASSES_DEFAULTS,
+  type BattlePassesConfig,
+} from '../config/keys/battle-passes.schema';
 import { MISSION_BOARDS_DEFAULTS } from '../config/keys/mission-boards.schema';
 import {
   SEASON_CALENDAR_DEFAULTS,
@@ -46,6 +49,7 @@ function setup(
     rg?: number;
     guest?: boolean;
     seasons?: SeasonCalendarConfig;
+    passes?: BattlePassesConfig;
   } = {},
 ) {
   const states = new Map<string, State>();
@@ -138,7 +142,7 @@ function setup(
   const config = {
     get: jest.fn(async (key: string) =>
       key === 'battle_passes'
-        ? BATTLE_PASSES_DEFAULTS
+        ? (opts.passes ?? BATTLE_PASSES_DEFAULTS)
         : key === 'season_calendar'
           ? (opts.seasons ?? SEASON_CALENDAR_DEFAULTS)
           : MISSION_BOARDS_DEFAULTS,
@@ -207,13 +211,13 @@ describe('BattlePassService', () => {
 
   it('view: the active pass with tiers, prices, YOU pill and claimables', async () => {
     const { service, row } = setup({ rg: 1500 });
-    Object.assign(row('BP1'), { bpxp: 1250 });
+    Object.assign(row('BP1'), { bpxp: 2100 }); // tier 12 + 60 (170 BPXP a tier)
     const v = await service.getView(USER);
     expect(v.active?.id).toBe('BP1');
     expect(v.grace).toBeNull();
     expect(v.next?.id).toBe('BP2');
     // Next pass rewards for its preview (Onboarding Rule 11, Battle Pass Rule 25).
-    expect(v.next?.tiers).toHaveLength(50);
+    expect(v.next?.tiers).toHaveLength(30);
     expect(v.next?.tiers[0]).toMatchObject({
       tier: 1,
       free: null,
@@ -226,20 +230,36 @@ describe('BattlePassService', () => {
     expect(v.rg).toBe(1500);
     expect(v.account_linked).toBe(true);
     const me = v.active!.me;
-    expect([me.tier, me.into]).toEqual([12, 50]);
+    expect([me.tier, me.into]).toEqual([12, 60]);
+    expect(me.chapters_done).toBe(2);
+    expect(v.active!.chapters.map((c) => c.done)).toEqual([
+      true,
+      true,
+      false,
+      false,
+      false,
+    ]);
+    expect(
+      v.active!.tiers.filter((t) => t.chapter_end).map((t) => t.tier),
+    ).toEqual([6, 12, 18, 24, 30]);
     expect(me.claimable_premium).toEqual([]);
     expect(me.premium_reached_locked).toBe(12);
     expect(v.active!.prices.catch_up.at(-1)).toEqual({
       id: 'rest',
-      tiers: 38,
-      rg: 1900,
+      tiers: 18,
+      rg: 900,
     });
+    expect(v.active!.prices.catch_up.map((o) => o.id)).toEqual([
+      '1',
+      '5',
+      'rest',
+    ]); // no 10-tier pack (BF30)
     expect(v.active!.bpxp_frozen).toBe(false);
   });
 
   it('BP #26 Lobby red dot: `unclaimed` counts reached, unclaimed rewards (live + grace), 0 after Claim all', async () => {
     const { service, row } = setup();
-    Object.assign(row('BP1'), { bpxp: 1250 });
+    Object.assign(row('BP1'), { bpxp: 2100 });
     const v = await service.getView(USER);
     const free = v.active!.me.claimable_free.length;
     expect(free).toBeGreaterThan(0);
@@ -248,7 +268,7 @@ describe('BattlePassService', () => {
     expect((await service.getView(USER)).unclaimed).toBe(0);
 
     // Premium bought (dev row): the reached premium rewards count too
-    Object.assign(row('BP1'), { premium: true, bpxp: 1500 });
+    Object.assign(row('BP1'), { premium: true, bpxp: 2550 }); // tier 15
     const p = await service.getView(USER);
     expect(p.unclaimed).toBe(
       p.active!.me.claimable_free.length +
@@ -258,7 +278,7 @@ describe('BattlePassService', () => {
 
     // Grace week: the ended pass's unclaimed rewards still light the dot
     const g = setup({ at: BP1_GRACE });
-    Object.assign(g.row('BP1'), { bpxp: 300 });
+    Object.assign(g.row('BP1'), { bpxp: 510 }); // tier 3: free CAR-031
     const gv = await g.service.getView(USER);
     expect(gv.grace?.id).toBe('BP1');
     expect(gv.unclaimed).toBe(gv.grace!.me.claimable_free.length);
@@ -269,7 +289,7 @@ describe('BattlePassService', () => {
     const AFTER_GRACE = new Date('2027-03-08T09:00:00Z');
     const { service, row, grants, repo } = setup({ at: AFTER_GRACE });
     Object.assign(row('BP1'), {
-      bpxp: 2600,
+      bpxp: 4420, // tier 26
       premium: true,
       claimedFree: [26],
       claimedPremium: [1, 2],
@@ -309,7 +329,7 @@ describe('BattlePassService', () => {
   it('Maulik §71.4: a car reward sends EV-017 car_acquired (bp) once, from a claim or the grace-end auto-grant; no Inbox', async () => {
     const AFTER_GRACE = new Date('2027-03-08T09:00:00Z');
     const { service, row, grants, analytics } = setup({ at: AFTER_GRACE });
-    Object.assign(row('BP1'), { bpxp: 300, premium: true });
+    Object.assign(row('BP1'), { bpxp: 510, premium: true });
     const cars = () =>
       analytics.emit.mock.calls
         .map(([e]: [{ name: string; params: Record<string, unknown> }]) => e)
@@ -333,7 +353,7 @@ describe('BattlePassService', () => {
     // a grant that already existed (retry): no second EV-017
     analytics.emit.mockClear();
     const live = setup({ rg: 0 });
-    Object.assign(live.row('BP1'), { bpxp: 100, premium: true });
+    Object.assign(live.row('BP1'), { bpxp: 170, premium: true });
     live.grants.grant.mockResolvedValueOnce({
       created: false,
       item: { status: 'granted' },
@@ -351,7 +371,7 @@ describe('BattlePassService', () => {
   it('BF29 EV-009: the grace-end auto-grant sends bp_event action auto_claim once per Captain and pass, only when it granted something', async () => {
     const AFTER_GRACE = new Date('2027-03-08T09:00:00Z');
     const { service, row, analytics } = setup({ at: AFTER_GRACE });
-    Object.assign(row('BP1'), { bpxp: 500 });
+    Object.assign(row('BP1'), { bpxp: 850 }); // tier 5
     expect(await service.autoGrantEnded()).toBeGreaterThan(0);
     expect(bpCalls(analytics)).toEqual([
       [
@@ -375,7 +395,7 @@ describe('BattlePassService', () => {
 
     // everything already claimed: settled with no event
     const all = setup({ at: AFTER_GRACE });
-    Object.assign(all.row('BP1'), { bpxp: 300, claimedFree: [1, 2, 3] });
+    Object.assign(all.row('BP1'), { bpxp: 510, claimedFree: [3] });
     expect(await all.service.autoGrantEnded()).toBe(0);
     expect(bpCalls(all.analytics)).toEqual([]);
     expect(all.row('BP1').graceSettledAt).toEqual(AFTER_GRACE);
@@ -384,7 +404,7 @@ describe('BattlePassService', () => {
   it('BP #26 grace end: no Premium → free track only; a failed grant leaves the row for the next tick', async () => {
     const AFTER_GRACE = new Date('2027-03-08T09:00:00Z');
     const { service, row, grants } = setup({ at: AFTER_GRACE });
-    Object.assign(row('BP1'), { bpxp: 500 });
+    Object.assign(row('BP1'), { bpxp: 850 }); // tier 5
     const bp1 = BATTLE_PASSES_DEFAULTS.passes.find((p) => p.id === 'BP1')!;
     const freeDue = bp1.tiers.filter((t) => t.tier <= 5 && t.free).length;
     grants.grant.mockRejectedValueOnce(new Error('inventory down'));
@@ -406,18 +426,18 @@ describe('BattlePassService', () => {
 
   it('claim free: into the M15 inventory with source battle_pass, once per tier', async () => {
     const { service, row, grants } = setup();
-    Object.assign(row('BP1'), { bpxp: 2600 });
-    const res = await service.claim(USER, 'BP1', 'free', 26);
+    Object.assign(row('BP1'), { bpxp: 2720 }); // tier 16: RNC-001 (BF30)
+    const res = await service.claim(USER, 'BP1', 'free', 16);
     expect(res.item.code).toBe('RNC-001');
     expect(grants.grant).toHaveBeenCalledWith(
       expect.objectContaining({
         kind: RewardGrantKind.BATTLE_PASS,
-        grantKey: bpClaimKey(USER, 'BP1', 'free', 26),
+        grantKey: bpClaimKey(USER, 'BP1', 'free', 16),
         rc: null,
         item: { itemCode: 'RNC-001', consumable: true },
       }),
     );
-    expect(row('BP1').claimedFree).toEqual([26]);
+    expect(row('BP1').claimedFree).toEqual([16]);
   });
 
   it('claim refuses a tier not reached, a blank free tier and Premium without Premium', async () => {
@@ -475,44 +495,106 @@ describe('BattlePassService', () => {
     expect(s1n.active?.season).toEqual({ id: 1, name: 'Season 1' });
   });
 
-  it('S1 test pass: [TEST REWARD] placeholders; a claim marks the tier but grants no item (Maulik 2026-11-18)', async () => {
+  it('BF30 S1 Sandstorm Trial: own item names on stand-in art; a claim grants the S1 code (pending catalog never blocks it)', async () => {
     const { service, row, grants } = setup({ at: IN_S1 });
-    Object.assign(row('S1'), { bpxp: 2600, premium: true });
+    Object.assign(row('S1'), { bpxp: 2720, premium: true }); // tier 16
     const v = await service.getView(USER);
     expect(v.active?.id).toBe('S1');
+    expect(v.active!.tiers).toHaveLength(30);
     const items = v.active!.tiers.flatMap((t) =>
       t.free ? [t.free, t.premium] : [t.premium],
     );
-    // BP1 tier shape: 32 free + 50 premium, stand-in codes / types kept
-    expect(items).toHaveLength(82);
+    // 20 free + 30 premium; every slot but RNC-001 is an S1 placeholder
+    expect(items).toHaveLength(50);
+    expect(items.filter((i) => i.art_pending)).toHaveLength(49);
     expect(v.active!.tiers[0].premium).toMatchObject({
-      code: 'CAR-030',
-      name: TEST_REWARD_NAME,
-      placeholder: true,
+      code: 'S1-01P',
+      name: 'Royal Circuit Hawk · Sandstorm',
+      type: 'car_skin',
+      rarity: 'legendary',
+      placeholder: false,
+      art_pending: true,
+      stand_in: 'CAR-030',
     });
+    expect(v.active!.tiers[5].premium).toMatchObject({
+      code: 'S1-06P',
+      name: '"Sandstorm Challenger" Title',
+      type: 'player_title',
+      rarity: 'epic',
+    });
+    for (const it of items) {
+      expect(it.placeholder).toBe(false);
+      expect([TEST_REWARD_NAME, TEST_TITLE_NAME]).not.toContain(it.name);
+    }
+    expect(v.active!.chapters.map((c) => c.name)).toEqual([
+      'The Challenger',
+      'The Royal Circuit',
+      "The Sultan's Test",
+      'Blood Of The Dunes',
+      'The Crown',
+    ]);
+
+    // RNC-001 on free T16 is a real catalog item
+    const rnc = await service.claim(USER, 'S1', 'free', 16);
+    expect(rnc.item).toMatchObject({ code: 'RNC-001', art_pending: false });
+    expect(grants.grant).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        item: { itemCode: 'RNC-001', consumable: true },
+        rc: null,
+      }),
+    );
+    // a placeholder slot grants under its S1 code; the meta keeps the slot for the swap to the real id
+    grants.grant.mockResolvedValueOnce({
+      created: true,
+      item: { status: 'pending_catalog' },
+    });
+    const res = await service.claim(USER, 'S1', 'free', 3);
+    expect(res).toMatchObject({
+      pass_id: 'S1',
+      tier: 3,
+      status: 'pending_catalog',
+      created: true,
+      item: { code: 'S1-03F', art_pending: true, stand_in: 'CAR-031' },
+    });
+    expect(grants.grant).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        kind: RewardGrantKind.BATTLE_PASS,
+        grantKey: bpClaimKey(USER, 'S1', 'free', 3),
+        rc: null,
+        item: { itemCode: 'S1-03F', consumable: false },
+        meta: { passId: 'S1', track: 'free', tier: 3 },
+      }),
+    );
+    expect(row('S1').claimedFree).toEqual([16, 3]);
+  });
+
+  it('a test_rewards pass: [TEST REWARD] placeholders; a claim marks the tier but grants no item (Maulik 2026-11-18)', async () => {
+    const passes = structuredClone(BATTLE_PASSES_DEFAULTS);
+    const s1 = passes.passes.find((p) => p.id === 'S1')!;
+    s1.test_rewards = true;
+    const { service, row, grants } = setup({ at: IN_S1, passes });
+    Object.assign(row('S1'), { bpxp: 2720, premium: true });
+    const v = await service.getView(USER);
+    const items = v.active!.tiers.flatMap((t) =>
+      t.free ? [t.free, t.premium] : [t.premium],
+    );
+    expect(items).toHaveLength(50);
     for (const it of items) {
       expect(it.placeholder).toBe(true);
       expect(it.name).toBe(
         it.type === 'player_title' ? TEST_TITLE_NAME : TEST_REWARD_NAME,
       );
     }
-    expect(v.active!.chapters.map((c) => c.name)).toEqual([
-      'Chapter 1',
-      'Chapter 2',
-      'Chapter 3',
-      'Chapter 4',
-      'Chapter 5',
-    ]);
-    const res = await service.claim(USER, 'S1', 'free', 26);
+    const res = await service.claim(USER, 'S1', 'free', 16);
     expect(res).toMatchObject({
       pass_id: 'S1',
-      tier: 26,
+      tier: 16,
       status: 'test_reward',
       created: true,
       item: { code: 'RNC-001', placeholder: true },
     });
-    expect(row('S1').claimedFree).toEqual([26]);
-    const again = await service.claim(USER, 'S1', 'free', 26);
+    expect(row('S1').claimedFree).toEqual([16]);
+    const again = await service.claim(USER, 'S1', 'free', 16);
     expect(again.created).toBe(false);
     const all = await service.claimAll(USER, 'S1');
     expect(all.length).toBeGreaterThan(0);
@@ -542,7 +624,7 @@ describe('BattlePassService', () => {
 
   it('claim all: every reached tier on both tracks', async () => {
     const { service, row } = setup();
-    Object.assign(row('BP1'), { bpxp: 300, premium: true });
+    Object.assign(row('BP1'), { bpxp: 510, premium: true });
     const out = await service.claimAll(USER, 'BP1');
     expect(out.filter((c) => c.track === 'premium').map((c) => c.tier)).toEqual(
       [1, 2, 3],
@@ -588,42 +670,42 @@ describe('BattlePassService', () => {
     expect(purchase.spend).toHaveBeenCalledTimes(1);
   });
 
-  it('Premium Plus: 1,450 RG = Premium + 10 tiers in one spend (Rules #5a; Ashish 2026-11-19)', async () => {
-    const { service, purchase, row, analytics, grants } = setup({ rg: 1450 });
-    Object.assign(row('BP1'), { bpxp: 1250 });
+  it('Premium Plus: 1,250 RG = Premium + 5 tiers in one spend (Rules #5a; BF30)', async () => {
+    const { service, purchase, row, analytics, grants } = setup({ rg: 1250 });
+    Object.assign(row('BP1'), { bpxp: 2100 }); // tier 12
     const before = await service.getView(USER);
     expect(before.active?.prices.premium_plus).toEqual({
-      rg: 1450,
-      tiers: 10,
-      separate_rg: 1700,
-      save_rg: 250,
+      rg: 1250,
+      tiers: 5,
+      separate_rg: 1475,
+      save_rg: 225,
     });
     const view = await service.buyPremiumPlus(USER, 'BP1', 'key-00000101');
     expect(purchase.spend).toHaveBeenCalledWith(
       expect.objectContaining({
         kind: 'premium_plus',
-        tiers: 10,
-        rg: 1450,
+        tiers: 5,
+        rg: 1250,
         sku: 'bp:BP1:premium_plus',
       }),
       expect.any(Function),
     );
-    expect(row('BP1')).toMatchObject({ premium: true, tiersBought: 10 });
-    expect(view.active?.me).toMatchObject({ premium: true, tier: 22 });
-    // paid with the purchase (Maulik hand-off §31): premium 1–22 and the free rewards of the added tiers 13–22
+    expect(row('BP1')).toMatchObject({ premium: true, tiersBought: 5 });
+    expect(view.active?.me).toMatchObject({ premium: true, tier: 17 });
+    // paid with the purchase (Maulik hand-off §31): premium 1–17 and the free rewards of the added tiers 13–17
     const def = BATTLE_PASSES_DEFAULTS.passes.find((p) => p.id === 'BP1')!;
     const freeTiers = def.tiers
-      .filter((t) => t.tier > 12 && t.tier <= 22 && t.free)
+      .filter((t) => t.tier > 12 && t.tier <= 17 && t.free)
       .map((t) => t.tier);
     expect(row('BP1').payoutPending).toBe(false);
     expect(row('BP1').claimedPremium).toEqual(
-      Array.from({ length: 22 }, (_, i) => i + 1),
+      Array.from({ length: 17 }, (_, i) => i + 1),
     );
     expect(row('BP1').claimedFree).toEqual(freeTiers);
-    expect(grants.grant).toHaveBeenCalledTimes(22 + freeTiers.length);
+    expect(grants.grant).toHaveBeenCalledTimes(17 + freeTiers.length);
     expect(grants.grant).toHaveBeenCalledWith(
       expect.objectContaining({
-        grantKey: bpClaimKey(USER, 'BP1', 'premium', 22),
+        grantKey: bpClaimKey(USER, 'BP1', 'premium', 17),
         rc: null,
       }),
     );
@@ -639,16 +721,16 @@ describe('BattlePassService', () => {
         name: 'bp_event',
         params: expect.objectContaining({
           action: 'premium_buy',
-          tier: 22,
-          rg_spent: 1450,
-          pack: 'plus10_1450',
+          tier: 17,
+          rg_spent: 1250,
+          pack: 'plus5_1250',
         }),
       }),
     );
     // a retry with the same key is the same purchase: no second charge, no second payout
     await service.buyPremiumPlus(USER, 'BP1', 'key-00000101');
     expect(purchase.spend).toHaveBeenCalledTimes(1);
-    expect(grants.grant).toHaveBeenCalledTimes(22 + freeTiers.length);
+    expect(grants.grant).toHaveBeenCalledTimes(17 + freeTiers.length);
     // never RC: no wallet credit from the purchase or its rewards
     expect(
       (grants.grant.mock.calls as unknown as [{ rc: unknown }][]).every(
@@ -663,7 +745,7 @@ describe('BattlePassService', () => {
 
   it('Premium pays every premium reward already reached at once (BP #5; Maulik §31); later tiers keep the claim', async () => {
     const { service, row, grants } = setup({ rg: 1200 });
-    Object.assign(row('BP1'), { bpxp: 1750 }); // tier 17
+    Object.assign(row('BP1'), { bpxp: 2890 }); // tier 17
     const view = await service.buyPremium(USER, 'BP1', 'key-00000201');
     expect(row('BP1').claimedPremium).toEqual(
       Array.from({ length: 17 }, (_, i) => i + 1),
@@ -673,7 +755,7 @@ describe('BattlePassService', () => {
     expect(row('BP1').payoutPending).toBe(false);
     expect(view.active?.me.claimable_premium).toEqual([]);
     // tier 18 reached later in play: claimable, not paid by the purchase
-    row('BP1').bpxp = 1850;
+    row('BP1').bpxp = 3060;
     const later = await service.getView(USER);
     expect(later.active?.me.claimable_premium).toEqual([18]);
     expect(grants.grant).toHaveBeenCalledTimes(17);
@@ -682,15 +764,15 @@ describe('BattlePassService', () => {
   it('payout failure after the purchase: owed, then the retry / next read / sweep pays each reward once (Maulik §31)', async () => {
     const def = BATTLE_PASSES_DEFAULTS.passes.find((p) => p.id === 'BP1')!;
     const owed =
-      27 +
-      def.tiers.filter((t) => t.tier > 17 && t.tier <= 27 && t.free).length;
+      22 +
+      def.tiers.filter((t) => t.tier > 17 && t.tier <= 22 && t.free).length;
 
     // the grant service is down between the commit and the grants
-    const a = setup({ rg: 1450 });
-    Object.assign(a.row('BP1'), { bpxp: 1750 }); // tier 17
+    const a = setup({ rg: 1250 });
+    Object.assign(a.row('BP1'), { bpxp: 2890 }); // tier 17
     a.grants.grant.mockRejectedValue(new Error('reward-grant down'));
     const v = await a.service.buyPremiumPlus(USER, 'BP1', 'key-00000202');
-    expect(v.active?.me).toMatchObject({ premium: true, tier: 27 });
+    expect(v.active?.me).toMatchObject({ premium: true, tier: 22 });
     expect(a.row('BP1')).toMatchObject({
       payoutPending: true,
       claimedPremium: [],
@@ -704,7 +786,7 @@ describe('BattlePassService', () => {
     await a.service.getView(USER);
     expect(a.grants.grant).toHaveBeenCalledTimes(owed);
     expect(a.row('BP1').payoutPending).toBe(false);
-    expect(a.row('BP1').claimedPremium).toHaveLength(27);
+    expect(a.row('BP1').claimedPremium).toHaveLength(22);
     await a.service.getView(USER);
     // a retry with the same key charges nothing and pays nothing twice
     await a.service.buyPremiumPlus(USER, 'BP1', 'key-00000202');
@@ -717,8 +799,8 @@ describe('BattlePassService', () => {
     ).toBe(true);
 
     // the sweep finishes it without a read
-    const b = setup({ rg: 1450 });
-    Object.assign(b.row('BP1'), { bpxp: 1750 });
+    const b = setup({ rg: 1250 });
+    Object.assign(b.row('BP1'), { bpxp: 2890 });
     b.grants.grant.mockRejectedValue(new Error('reward-grant down'));
     await b.service.buyPremiumPlus(USER, 'BP1', 'key-00000203');
     b.grants.grant.mockReset();
@@ -732,8 +814,8 @@ describe('BattlePassService', () => {
     expect(b.grants.grant).toHaveBeenCalledTimes(owed);
 
     // and the retry alone finishes it too
-    const c = setup({ rg: 1450 });
-    Object.assign(c.row('BP1'), { bpxp: 1750 });
+    const c = setup({ rg: 1250 });
+    Object.assign(c.row('BP1'), { bpxp: 2890 });
     c.grants.grant.mockRejectedValue(new Error('reward-grant down'));
     await c.service.buyPremiumPlus(USER, 'BP1', 'key-00000204');
     c.grants.grant.mockReset();
@@ -747,9 +829,14 @@ describe('BattlePassService', () => {
     expect(c.row('BP1').payoutPending).toBe(false);
   });
 
-  it('Premium Plus refused: past tier 40, a guest, under 1,450 RG; tier 40 lands on 50 (complete)', async () => {
+  it('Premium Plus refused: past tier 25, a guest, under 1,250 RG; tier 25 lands on 30 (complete)', async () => {
     const late = setup({ rg: 5000 });
-    Object.assign(late.row('BP1'), { bpxp: 4100 });
+    Object.assign(late.row('BP1'), { bpxp: 4420 }); // tier 26
+    const at25 = setup({ rg: 5000 });
+    Object.assign(at25.row('BP1'), { bpxp: 4250 }); // tier 25: still offered
+    expect(
+      (await at25.service.getView(USER)).active?.prices.premium_plus?.rg,
+    ).toBe(1250);
     expect(
       (await late.service.getView(USER)).active?.prices.premium_plus,
     ).toBeNull();
@@ -762,41 +849,41 @@ describe('BattlePassService', () => {
     await expect(
       guest.service.buyPremiumPlus(USER, 'BP1', 'key-00000104'),
     ).rejects.toMatchObject({ response: { code: 'guest_must_link' } });
-    const poor = setup({ rg: 1449 });
+    const poor = setup({ rg: 1249 });
     await expect(
       poor.service.buyPremiumPlus(USER, 'BP1', 'key-00000105'),
     ).rejects.toMatchObject({ response: { code: 'insufficient_rg' } });
 
-    const t40 = setup({ rg: 1450 });
-    Object.assign(t40.row('BP1'), { bpxp: 3500, tiersBought: 5 });
-    await t40.service.buyPremiumPlus(USER, 'BP1', 'key-00000106');
-    expect(t40.row('BP1').tiersBought).toBe(15);
-    const actions = bpCalls(t40.analytics).map(
+    const t25 = setup({ rg: 1250 });
+    Object.assign(t25.row('BP1'), { bpxp: 3400, tiersBought: 5 }); // 20 + 5
+    await t25.service.buyPremiumPlus(USER, 'BP1', 'key-00000106');
+    expect(t25.row('BP1').tiersBought).toBe(10);
+    const actions = bpCalls(t25.analytics).map(
       ([e]: [{ params: { action: string; tier: number } }]) => [
         e.params.action,
         e.params.tier,
       ],
     );
     expect(actions).toEqual([
-      ['premium_buy', 50],
-      ['complete', 50],
+      ['premium_buy', 30],
+      ['complete', 30],
     ]);
   });
 
   it('Premium Plus in grace week at the same price (Rules #12)', async () => {
-    const { service, purchase, analytics } = setup({ at: BP1_GRACE, rg: 1450 });
+    const { service, purchase, analytics } = setup({ at: BP1_GRACE, rg: 1250 });
     const view = await service.getView(USER);
-    expect(view.grace?.prices.premium_plus?.rg).toBe(1450);
+    expect(view.grace?.prices.premium_plus?.rg).toBe(1250);
     await service.buyPremiumPlus(USER, 'BP1', 'key-00000107');
     expect(purchase.spend).toHaveBeenCalledWith(
-      expect.objectContaining({ kind: 'premium_plus', rg: 1450 }),
+      expect.objectContaining({ kind: 'premium_plus', rg: 1250 }),
       expect.any(Function),
     );
     expect(analytics.emit).toHaveBeenCalledWith(
       expect.objectContaining({
         params: expect.objectContaining({
           action: 'grace_buy',
-          pack: 'plus10_1450',
+          pack: 'plus5_1250',
         }),
       }),
     );
@@ -804,18 +891,18 @@ describe('BattlePassService', () => {
 
   it('catch-up: price from config at the current tier; never from the client', async () => {
     const { service, purchase, row, analytics } = setup({ rg: 5000 });
-    Object.assign(row('BP1'), { bpxp: 1200 });
+    Object.assign(row('BP1'), { bpxp: 2040 }); // tier 12
     await service.buyCatchUp(USER, 'BP1', 'rest', 'key-00000002');
     expect(purchase.spend).toHaveBeenCalledWith(
-      expect.objectContaining({ kind: 'catch_up', tiers: 38, rg: 1900 }),
+      expect.objectContaining({ kind: 'catch_up', tiers: 18, rg: 900 }),
       expect.any(Function),
     );
-    expect(row('BP1').tiersBought).toBe(38);
+    expect(row('BP1').tiersBought).toBe(18);
     expect(analytics.emit).toHaveBeenCalledWith(
       expect.objectContaining({
         params: expect.objectContaining({
           action: 'catchup_buy',
-          pack: 'rest_1900',
+          pack: 'rest_900',
         }),
       }),
     );
@@ -844,7 +931,7 @@ describe('BattlePassService', () => {
     expect(row('BP1').purchases).toHaveLength(1);
   });
 
-  it('purchase: the session reaches the pass write; catch-up never passes tier 50 with BPXP tiers', async () => {
+  it('purchase: the session reaches the pass write; catch-up never passes tier 30 with BPXP tiers; no 10-tier pack', async () => {
     const { service, repo, purchase, row } = setup({ rg: 5000 });
     const session = { id: 's1' };
     purchase.spend.mockImplementation(
@@ -853,21 +940,24 @@ describe('BattlePassService', () => {
         return { orderId: 'o1', created: true };
       },
     );
-    Object.assign(row('BP1'), { bpxp: 1200 });
-    await service.buyCatchUp(USER, 'BP1', '10', 'key-00000006');
+    Object.assign(row('BP1'), { bpxp: 2040 }); // tier 12
+    await expect(
+      service.buyCatchUp(USER, 'BP1', '10' as never, 'key-00000009'),
+    ).rejects.toBeDefined();
+    await service.buyCatchUp(USER, 'BP1', '5', 'key-00000006');
     expect(repo.applyPurchase).toHaveBeenLastCalledWith(
       USER,
       'BP1',
-      expect.objectContaining({ kind: 'catch_up', tiers: 10 }),
-      38,
+      expect.objectContaining({ kind: 'catch_up', tiers: 5, rg: 275 }),
+      18,
       session,
     );
-    expect(row('BP1').tiersBought).toBe(10);
+    expect(row('BP1').tiersBought).toBe(5);
   });
 
-  it('EV-009: premium_buy carries the tier reached; a catch-up to tier 50 also sends complete', async () => {
+  it('EV-009: premium_buy carries the tier reached; a catch-up to tier 30 also sends complete', async () => {
     const { service, row, analytics } = setup({ rg: 5000 });
-    Object.assign(row('BP1'), { bpxp: 1250 });
+    Object.assign(row('BP1'), { bpxp: 2100 }); // tier 12
     await service.buyPremium(USER, 'BP1', 'key-00000007');
     expect(bpCalls(analytics).at(-1)?.[0]).toEqual(
       expect.objectContaining({
@@ -883,8 +973,8 @@ describe('BattlePassService', () => {
     );
     expect(actions).toEqual([
       ['premium_buy', 12],
-      ['catchup_buy', 50],
-      ['complete', 50],
+      ['catchup_buy', 30],
+      ['complete', 30],
     ]);
   });
 
@@ -900,8 +990,8 @@ describe('BattlePassService', () => {
     expect(v.grace?.bpxp_frozen).toBe(true);
     expect(v.grace?.prices.catch_up.at(-1)).toEqual({
       id: 'rest',
-      tiers: 10,
-      rg: 500,
+      tiers: 7,
+      rg: 350,
     });
 
     await service.buyCatchUp(USER, 'BP1', '5', 'key-00000003');

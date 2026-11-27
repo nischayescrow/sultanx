@@ -73,7 +73,8 @@ export const NOTIF_SEGMENTS: readonly SegmentDef[] = [
   {
     id: 'SG-06',
     name: 'Vault subscribers',
-    logic: 'sub_status in (falcon, royal, both)',
+    logic:
+      'sub_status in (falcon, royal, both, vip+falcon, vip+royal, vip+both)',
     source: 'User property',
     refresh: 'Real-time',
     example: 'NT-004/005',
@@ -177,11 +178,18 @@ export const NOTIF_SEGMENTS: readonly SegmentDef[] = [
 /**
  * SG-06 / SG-07 membership from the Captain's `sub_status` (M19
  * `subStatusOf`: falcon / royal / both / vip / vip+falcon / vip+royal /
- * vip+both / none). SG-06 follows the GDD logic as written:
- * `sub_status in (falcon, royal, both)`, so a VIP who also holds a vault is
- * SG-07, not SG-06 (open question, Ashish).
+ * vip+both / none). SG-06 = Notifications › Segments (Ashish 2026-11-27,
+ * Bilkesh OK): `sub_status in (falcon, royal, both, vip+falcon, vip+royal,
+ * vip+both)`, so a VIP who also holds a vault is in SG-06 and SG-07.
  */
-export const SG06_SUB_STATUSES: readonly string[] = ['falcon', 'royal', 'both'];
+export const SG06_SUB_STATUSES: readonly string[] = [
+  'falcon',
+  'royal',
+  'both',
+  'vip+falcon',
+  'vip+royal',
+  'vip+both',
+];
 
 export function inSubStatusSegment(
   segmentId: 'SG-06' | 'SG-07',

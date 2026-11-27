@@ -499,7 +499,7 @@ describe('Notifications (e2e, M07)', () => {
       });
       const rows = [
         row(a, 'royal'), // a: royal → SG-06
-        row(b, 'vip'), // b: vip+royal → SG-07 only
+        row(b, 'vip'), // b: vip+royal → SG-06 and SG-07
         row(b, 'royal'),
         row(staff.VIEWER, 'falcon', { state: 'expired' }), // lapsed: neither
         row(staff.LEAD, 'royal', { expiresAt: new Date(now - 60_000) }), // ran out: neither
@@ -520,7 +520,7 @@ describe('Notifications (e2e, M07)', () => {
       const sg06 = await all('SG-06');
       const sg07 = await all('SG-07');
       expect(sg06).toContain(a.mongoId);
-      expect(sg06).not.toContain(b.mongoId);
+      expect(sg06).toContain(b.mongoId);
       expect(sg07).toContain(b.mongoId);
       expect(sg07).not.toContain(a.mongoId);
       for (const s of [staff.VIEWER, staff.LEAD]) {

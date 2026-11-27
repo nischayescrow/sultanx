@@ -41,7 +41,7 @@ const OPS: AbStaff = {
 };
 
 const exp = (over: Partial<AbExperiment> = {}): AbExperiment => ({
-  exp_id: 'EX-001',
+  exp_id: 'EX-003',
   name: 'Lobby banner copy',
   layer: 'LY-01',
   unit: 'user',
@@ -130,7 +130,7 @@ describe('ab-admin rules', () => {
     const cal = CALENDAR_WINDOWS_LAUNCH_2027;
     const plans = new Map([
       [
-        'EX-002',
+        'EX-004',
         {
           start: new Date('2027-01-05T00:00:00.000Z'),
           end: new Date('2027-01-15T00:00:00.000Z'),
@@ -146,7 +146,7 @@ describe('ab-admin rules', () => {
     ]);
     const reg = ab(
       exp(),
-      exp({ exp_id: 'EX-002' }),
+      exp({ exp_id: 'EX-004' }),
       exp({ exp_id: 'EX-011', layer: 'LY-03', unit: 'room' }),
     );
     const kinds = (e: AbExperiment, s: AbSpecLike | null) =>
@@ -317,7 +317,7 @@ describe('AbAdminService (M26 §65 M2)', () => {
     expect(noSpec).toBeInstanceOf(BadRequestException);
     expect(noSpec.getResponse().code).toBe('AB_SPEC_INCOMPLETE');
 
-    const saved = await service.saveSpec('EX-001', body(), LEAD);
+    const saved = await service.saveSpec('EX-003', body(), LEAD);
     expect(saved).toMatchObject({
       spec_gaps: [],
       variants: [{ id: 'A', name: 'Current banner' }, { id: 'B' }],
@@ -326,18 +326,18 @@ describe('AbAdminService (M26 §65 M2)', () => {
 
     // Medium: 2 approvers before → approved.
     await service.review(
-      'EX-001',
+      'EX-003',
       { decision: 'approve', comment: 'ok' },
       LEAD,
     );
     const early = await reject(write(ab(exp({ state: 'approved' }))));
     expect(early.getResponse().code).toBe('AB_APPROVALS_MISSING');
-    await service.review('EX-001', { decision: 'approve', comment: '' }, ADMIN);
+    await service.review('EX-003', { decision: 'approve', comment: '' }, ADMIN);
     await write(ab(exp({ state: 'approved' })));
 
     // The spec is fixed after approval.
     expect(
-      (await reject(service.saveSpec('EX-001', body(), LEAD))).getResponse()
+      (await reject(service.saveSpec('EX-003', body(), LEAD))).getResponse()
         .code,
     ).toBe('AB_SPEC_LOCKED');
 
@@ -345,7 +345,7 @@ describe('AbAdminService (M26 §65 M2)', () => {
     const noLog = await reject(write(ab(exp({ state: 'concluded' }))));
     expect(noLog.getResponse().code).toBe('AB_DECISION_REQUIRED');
     await service.decide(
-      'EX-001',
+      'EX-003',
       {
         decision: 'ship',
         results_summary: 'exposures only; metrics need BigQuery',
@@ -362,7 +362,7 @@ describe('AbAdminService (M26 §65 M2)', () => {
       (
         await reject(
           service.decide(
-            'EX-001',
+            'EX-003',
             {
               decision: 'kill',
               results_summary: 'x',
@@ -397,7 +397,7 @@ describe('AbAdminService (M26 §65 M2)', () => {
     await config.activate('calendar_windows', cal.version, { reason: 'test' });
     await write(ab(exp()));
     await service.saveSpec(
-      'EX-001',
+      'EX-003',
       body({
         planned_start: '2027-02-05T00:00:00.000Z',
         planned_end: '2027-02-20T00:00:00.000Z',
@@ -411,14 +411,14 @@ describe('AbAdminService (M26 §65 M2)', () => {
 
   it('roles come from ab_roles; verdicts only in review', async () => {
     const { service, write } = await setup();
-    const denied = await reject(service.saveSpec('EX-001', body(), OPS));
+    const denied = await reject(service.saveSpec('EX-003', body(), OPS));
     expect(denied).toBeInstanceOf(ForbiddenException);
     expect(denied.getResponse().code).toBe('AB_ROLE_DENIED');
     await write(ab(exp()));
-    await service.saveSpec('EX-001', body(), LEAD);
+    await service.saveSpec('EX-003', body(), LEAD);
     expect(
       await reject(
-        service.review('EX-001', { decision: 'approve', comment: '' }, LEAD),
+        service.review('EX-003', { decision: 'approve', comment: '' }, LEAD),
       ),
     ).toBeInstanceOf(ConflictException);
   });
@@ -428,13 +428,13 @@ describe('AbAdminService (M26 §65 M2)', () => {
     await write(
       ab(
         exp({ risk_tier: 'high' }),
-        exp({ exp_id: 'EX-002', risk_tier: 'low', layer: 'LY-04' }),
+        exp({ exp_id: 'EX-004', risk_tier: 'low', layer: 'LY-04' }),
       ),
     );
     expect(
-      (await reject(service.arm('EX-001', false, LEAD))).getResponse().code,
+      (await reject(service.arm('EX-003', false, LEAD))).getResponse().code,
     ).toBe('AB_AUTOSTOP_ALWAYS_ARMED');
-    await expect(service.arm('EX-002', false, LEAD)).resolves.toMatchObject({
+    await expect(service.arm('EX-004', false, LEAD)).resolves.toMatchObject({
       autostop_armed: false,
     });
     const rules = await service.autostopRules();

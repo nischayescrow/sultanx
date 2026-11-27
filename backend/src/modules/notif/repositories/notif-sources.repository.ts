@@ -372,7 +372,7 @@ export class NotifSourcesRepository {
     if (after) match.userId = { $gt: new Types.ObjectId(after) };
     const held =
       segmentId === 'SG-06'
-        ? { kinds: { $in: ['falcon', 'royal'], $nin: vip } }
+        ? { kinds: { $in: ['falcon', 'royal'] } }
         : { kinds: { $in: vip } };
     const rows = await this.col('subscriptions')
       .aggregate<{ _id: Types.ObjectId; kinds: string[] }>([

@@ -102,7 +102,7 @@ describe('BF19 launch calendar (GDD 2026-11-26, Riyadh server clock)', () => {
       ).toBeNull();
     });
 
-    it('1 Jan 00:00 Riyadh (31 Dec 21:00 UTC) = Season 1, S1 test pass live, member car CAR-M01 due', () => {
+    it('1 Jan 00:00 Riyadh (31 Dec 21:00 UTC) = Season 1, S1 Sandstorm Trial on sale (BF30), member car CAR-M01 due', () => {
       expect(riyadhSeasonAt(JAN_1, seasons)).toMatchObject({
         id: 1,
         start: '2027-01',
@@ -110,9 +110,10 @@ describe('BF19 launch calendar (GDD 2026-11-26, Riyadh server clock)', () => {
         passes: 1,
       });
       expect(passAt(JAN_1)).toEqual({ active: 'S1', grace: null, next: 'BP1' });
-      expect(
-        BATTLE_PASSES_DEFAULTS.passes.find((p) => p.id === 'S1')?.test_rewards,
-      ).toBe(true);
+      const s1 = BATTLE_PASSES_DEFAULTS.passes.find((p) => p.id === 'S1');
+      expect(s1?.name.en).toBe('Sandstorm Trial');
+      expect(s1?.test_rewards).toBe(false);
+      expect(s1?.tiers).toHaveLength(30);
       expect(
         memberCarDue(seasonMonthOf(JAN_1, seasons), SUBSCRIPTIONS_DEFAULTS),
       ).toEqual({

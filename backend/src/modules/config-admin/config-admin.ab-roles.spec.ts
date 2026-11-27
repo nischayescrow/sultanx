@@ -26,7 +26,7 @@ const as = (role: UserRole, reason = 'test'): StaffActor => ({
 });
 
 const exp = (over: Partial<AbExperiment> = {}): AbExperiment => ({
-  exp_id: 'EX-001',
+  exp_id: 'EX-003',
   name: 'Lobby banner copy',
   layer: 'LY-01',
   unit: 'user',
@@ -229,7 +229,7 @@ describe('ab freeze windows (M26 §65 M4)', () => {
       ab(
         exp({ state: 'approved' }),
         exp({
-          exp_id: 'EX-002',
+          exp_id: 'EX-004',
           layer: 'LY-04',
           state: 'approved',
           risk_tier: 'low',
@@ -242,7 +242,7 @@ describe('ab freeze windows (M26 §65 M4)', () => {
         ab(
           exp({ state: 'running' }),
           exp({
-            exp_id: 'EX-002',
+            exp_id: 'EX-004',
             layer: 'LY-04',
             state: 'approved',
             risk_tier: 'low',
@@ -254,7 +254,7 @@ describe('ab freeze windows (M26 §65 M4)', () => {
     expect(e).toBeInstanceOf(BadRequestException);
     expect(e.getResponse()).toMatchObject({ code: 'AB_FREEZE_WINDOW' });
     expect(e.getResponse().message).toMatch(
-      /EX-001 cannot start .* GCC launch month/,
+      /EX-003 cannot start .* GCC launch month/,
     );
     await expect(
       service.createDraft(
@@ -262,7 +262,7 @@ describe('ab freeze windows (M26 §65 M4)', () => {
         ab(
           exp({ state: 'approved' }),
           exp({
-            exp_id: 'EX-002',
+            exp_id: 'EX-004',
             layer: 'LY-04',
             state: 'running',
             risk_tier: 'low',

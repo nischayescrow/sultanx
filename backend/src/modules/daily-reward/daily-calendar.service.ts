@@ -44,6 +44,7 @@ import {
   CALENDAR_DAYS,
   calendarDayOf,
   type CalendarDay,
+  type DayReward,
   dayStateOf,
   hasReward,
   rewardFor,
@@ -309,6 +310,47 @@ export class DailyCalendarService implements OnModuleInit {
     return Array.from({ length: count }, (_, i) =>
       scheduleRow(weekPlanFor(weeks, addDays(current, i * 7)), i === 0),
     );
+  }
+
+  /**
+   * BF17 (NT-001 local notification, PC-2): today and the next `count − 1`
+   * server days with their reward, its English name (the NT-001 Fallback
+   * `{reward_name}`), whether the day is claimed and how many days of the
+   * same Mon–Sun week were claimed before it. Read only.
+   */
+  async upcomingDays(userId: string, count: number): Promise<DailyDayInfo[]> {
+    const now = this.clock.now();
+    const today = this.clock.startOfDay(now);
+    const starts = Array.from(
+      { length: count },
+      (_, i) => new Date(today.getTime() + i * 86_400_000),
+    );
+    const keys = starts.map((s) => this.clock.dayKey(s));
+    const firstWeek = this.clock.weekKey(today);
+    const [config, weeks, rows] = await Promise.all([
+      this.config.get('daily_reward'),
+      this.config.get('daily_reward_weeks'),
+      this.claims.findInRange(userId, firstWeek, keys[keys.length - 1]),
+    ]);
+    const claimed = new Set(rows.map((r) => r.dayKey));
+    return starts.map((startsAt, i) => {
+      const dayKey = keys[i];
+      const weekKey = this.clock.weekKey(startsAt);
+      const day = calendarDayOf(dayKey, weekKey);
+      const reward = rewardFor(config, day, weekPlanFor(weeks, weekKey).items);
+      let before = 0;
+      for (const k of claimed) if (k >= weekKey && k < dayKey) before++;
+      return {
+        dayKey,
+        day,
+        startsAt,
+        endsAt: this.clock.startOfNextDay(startsAt),
+        rc: reward.rc,
+        rewardName: rewardNameEn(reward),
+        claimed: claimed.has(dayKey),
+        claimedBeforeInWeek: before,
+      };
+    });
   }
 
   private plannedItem(
@@ -621,4 +663,34 @@ function scheduleRow(plan: WeekPlan, current: boolean): DailyWeekScheduleRow {
         ? 'No drop car: Day 5 has no reward'
         : null,
   };
+}
+
+/** BF17: one server day of the calendar for the NT-001 local notification. */
+export interface DailyDayInfo {
+  dayKey: string;
+  day: CalendarDay;
+  startsAt: Date;
+  /** The next daily reset (NT-001 expiry). */
+  endsAt: Date;
+  /** Base RC (Days 1 and 4); 0 on the other days. */
+  rc: number;
+  /** English reward name; null when the day gives nothing (DR R16). */
+  rewardName: string | null;
+  claimed: boolean;
+  claimedBeforeInWeek: number;
+}
+
+/** English name of a day's reward (NT-001 Fallback `{reward_name}`). */
+export function rewardNameEn(reward: DayReward): string | null {
+  if (reward.rc > 0) return `${reward.rc} RC`;
+  if (reward.lxp_boost) {
+    const h = Math.round((reward.lxp_boost.duration_s / 3600) * 10) / 10;
+    return `${reward.lxp_boost.multiplier}× LXP boost (${h} h)`;
+  }
+  if (reward.item) return reward.item.name.en;
+  if (reward.rental) {
+    const car = catalogItem(reward.rental.car_id)?.name ?? 'drop car';
+    return `${car} rental (${reward.rental.minutes} min)`;
+  }
+  return null;
 }

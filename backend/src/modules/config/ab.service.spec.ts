@@ -31,7 +31,7 @@ const ids = (n: number, prefix = 'u') =>
 
 function exp(over: Partial<AbExperiment> = {}): AbExperiment {
   return {
-    exp_id: 'EX-017',
+    exp_id: 'EX-019',
     name: 'Car Grab cadence',
     layer: 'LY-04',
     unit: 'user',
@@ -213,7 +213,7 @@ describe('ab registry key validation (LC-R2, A/B R4)', () => {
     const payload = {
       experiments: [
         exp({
-          exp_id: 'EX-005',
+          exp_id: 'EX-020',
           layer: 'LY-06',
           traffic_bp: 5_000,
           variants: [
@@ -452,7 +452,7 @@ describe('AbService + GET /config/experiments', () => {
     const res = await controller.getExperiments({ user: id } as never);
     expect(res.data.registry_version).toBe(2);
     expect(res.data.holdout).toBe(false);
-    expect(res.data.experiments['EX-017']).toEqual(assignUnit(exp(), id, ctx));
+    expect(res.data.experiments['EX-019']).toEqual(assignUnit(exp(), id, ctx));
     await expect(controller.getExperiments({} as never)).rejects.toThrow();
   });
 
@@ -561,9 +561,43 @@ describe('AB #19 notification suite (EX-031…038 = Notifications EX-02…09, LY
     }
   });
 
-  it('EX-033 / EX-038, and EX-031 / 032 until PC-1 BF17, are listed only: drafted, never run', async () => {
+  it('BF17: EX-031 / 032 run as user-unit LY-05 tests with arms A (control) and B', async () => {
     const { config } = await setup();
-    for (const id of ['EX-031', 'EX-032', 'EX-033', 'EX-038']) {
+    for (const id of ['EX-031', 'EX-032']) {
+      for (const state of ['running', 'paused'] as const) {
+        expect(
+          issues(() =>
+            config.validate('ab', {
+              experiments: [notifExp(id, {}, { state })],
+            }),
+          ),
+        ).toEqual([]);
+      }
+      const threeArms = notifExp(id, {}, { state: 'running' });
+      threeArms.variants = [
+        { id: 'A', control: true, weight_bp: 3_000, params: {} },
+        { id: 'B', control: false, weight_bp: 3_000, params: {} },
+        { id: 'C', control: false, weight_bp: 4_000, params: {} },
+      ];
+      expect(
+        issues(() =>
+          config.validate('ab', { experiments: [threeArms] }),
+        ).join(),
+      ).toMatch(/arms A \(control\) and B/);
+      const bControl = notifExp(id, {}, { state: 'running' });
+      bControl.variants = [
+        { id: 'A', control: false, weight_bp: 5_000, params: {} },
+        { id: 'B', control: true, weight_bp: 5_000, params: {} },
+      ];
+      expect(
+        issues(() => config.validate('ab', { experiments: [bControl] })).join(),
+      ).toMatch(/arms A \(control\) and B/);
+    }
+  });
+
+  it('EX-033 / EX-038 are listed only: drafted, never run', async () => {
+    const { config } = await setup();
+    for (const id of ['EX-033', 'EX-038']) {
       for (const state of ['running', 'paused', 'rolled_out'] as const) {
         expect(
           issues(() =>

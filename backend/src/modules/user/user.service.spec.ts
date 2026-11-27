@@ -313,14 +313,40 @@ describe('UserService', () => {
   describe('BF28 · Legal #3: deletion waits a 30-day grace', () => {
     const USER_ID = '65f000000000000000000004';
     const delAccReqService = { create: jest.fn() };
+    const authService = { revokeSession: jest.fn() };
+    const socketService = { disconnectByUserId: jest.fn() };
 
     beforeEach(() => {
       jest.clearAllMocks();
       Object.assign(service as unknown as Record<string, unknown>, {
         delAccReqService,
+        authService,
+        socketService,
         gameSettingService: { getUserLang: jest.fn(async () => 'en') },
         localService: { translateByI18: jest.fn(() => 'ok') },
       });
+    });
+
+    it('the request signs the Captain out (session + sockets), so only a fresh sign-in, which cancels it, gets back in', async () => {
+      await service.deleteById(USER_ID);
+      expect(delAccReqService.create).toHaveBeenCalledTimes(1);
+      expect(authService.revokeSession).toHaveBeenCalledWith(USER_ID);
+      expect(socketService.disconnectByUserId).toHaveBeenCalledWith(USER_ID);
+    });
+
+    it('a sign-out failure does not fail the stored request', async () => {
+      authService.revokeSession.mockRejectedValueOnce(new Error('redis down'));
+      socketService.disconnectByUserId.mockRejectedValueOnce(new Error('io'));
+      await expect(service.deleteById(USER_ID)).resolves.toEqual({
+        message: 'ok',
+      });
+      expect(delAccReqService.create).toHaveBeenCalledTimes(1);
+    });
+
+    it('no sign-out when the request is refused (already pending)', async () => {
+      delAccReqService.create.mockRejectedValueOnce(new Error('pending'));
+      await expect(service.deleteById(USER_ID)).rejects.toThrow('pending');
+      expect(authService.revokeSession).not.toHaveBeenCalled();
     });
 
     it('DELETE /user/delete/me schedules the purge 30 days after the request (not 30 s)', async () => {

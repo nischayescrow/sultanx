@@ -9,7 +9,9 @@ const migration =
   require('../../../migrations/20261118100000-m23S1TestRewards.js') as Migration;
 /* eslint-enable @typescript-eslint/no-require-imports */
 
-/** The stored S1 before this migration: no `test_rewards`, BP1's chapter names. */
+const SEED_S1 = BATTLE_PASSES_DEFAULTS.passes.find((x) => x.id === 'S1')!;
+
+/** The stored S1 before this migration: another `test_rewards`, BP1's chapter names. */
 function before(): Record<string, unknown> {
   const p = structuredClone(BATTLE_PASSES_DEFAULTS) as unknown as {
     passes: Record<string, unknown>[];
@@ -18,6 +20,8 @@ function before(): Record<string, unknown> {
   for (const pass of p.passes) delete pass.test_rewards;
   const s1 = p.passes.find((x) => x.id === 'S1')!;
   s1.chapters = structuredClone(bp1.chapters);
+  // the stored flag differs from the seed (since BF30 the seed's S1 is the real Sandstorm Trial, false)
+  s1.test_rewards = !SEED_S1.test_rewards;
   return p as unknown as Record<string, unknown>;
 }
 
@@ -33,7 +37,7 @@ describe('migration m23S1TestRewards (Maulik 2026-11-18)', () => {
     const next = migration.upgrade(cur) as { passes: Record<string, any>[] };
     expect(next.passes[0]).toMatchObject({
       id: 'S1',
-      test_rewards: true,
+      test_rewards: SEED_S1.test_rewards,
       prices: { premium_rg: 999 },
     });
     expect(next.passes[1]).toEqual(cur.passes[1]);

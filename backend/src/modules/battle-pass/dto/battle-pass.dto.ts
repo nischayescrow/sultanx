@@ -38,10 +38,10 @@ export class BuyPremiumDto extends PassRefDto {
   idempotencyKey: string;
 }
 
-/** `POST /battle-pass/catch-up` (PRG-09) */
+/** `POST /battle-pass/catch-up` (PRG-09). BF30: no 10-tier pack. */
 export class BuyCatchUpDto extends BuyPremiumDto {
-  @IsIn(['1', '5', '10', 'rest'])
-  option: '1' | '5' | '10' | 'rest';
+  @IsIn(['1', '5', 'rest'])
+  option: '1' | '5' | 'rest';
 }
 
 /** `POST /battle-pass/dev/grant` (dev-only; 404 in production). */

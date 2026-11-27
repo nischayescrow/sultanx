@@ -19,6 +19,15 @@ export type BattlePassItemView = {
   kit_count: number;
   /** Test pass: the name is a placeholder, the code is stand-in art only, a claim grants nothing. */
   placeholder: boolean;
+  /**
+   * BF30 placeholder item (S1 `S1-<tier>F/P`): real name and rarity, art not
+   * registered yet. `type` / `asset_id` / model fields are the stand-in's
+   * (the BP1 item it recolours); a claim still grants (held for the catalog,
+   * `pending_catalog`), so missing art never blocks it.
+   */
+  art_pending: boolean;
+  /** The stand-in item id whose art shows meanwhile (`art_pending`), else null. */
+  stand_in: string | null;
 };
 
 /** One tier's rewards as the client draws them (pass screen, FTU-07 preview). */
@@ -28,6 +37,8 @@ export type BattlePassTierView = {
   bpxp: number;
   free: BattlePassItemView | null;
   premium: BattlePassItemView;
+  /** Rules #20: the chapter's last tier (T6 / 12 / 18 / 24 / 30), the chapter reveal. */
+  chapter_end: boolean;
 };
 
 export type BattlePassPassView = {
@@ -47,12 +58,13 @@ export type BattlePassPassView = {
   grace_ends_at: string;
   /** Days left in the pass (active) or in the grace week (grace). */
   days_left: number;
-  chapters: { name: string; from: number; to: number }[];
+  /** Rules #20: 5 chapters of 6 tiers; `done` = the Captain reached its end tier (revealed). */
+  chapters: { name: string; from: number; to: number; done: boolean }[];
   tiers: BattlePassTierView[];
   me: {
     bpxp: number;
     tier: number;
-    /** BPXP into the next tier (YOU pill "n/100 BPXP"). */
+    /** BPXP into the next tier (YOU pill "n/170 BPXP"). */
     into: number;
     premium: boolean;
     tiers_bought: number;
@@ -61,11 +73,13 @@ export type BattlePassPassView = {
     claimable_free: number[];
     claimable_premium: number[];
     premium_reached_locked: number;
+    /** Chapters complete at this tier (0–5): end tiers 6 / 12 / 18 / 24 / 30 reached. */
+    chapters_done: number;
   };
   prices: {
     premium_rg: number;
     catch_up: CatchUpOption[];
-    /** PRG-08 Premium Plus card (Rules #5a/#5b); null while Premium is owned, past tier 40 or the pass is closed. */
+    /** PRG-08 Premium Plus card (Rules #5a/#5b); null while Premium is owned, past tier 25 or the pass is closed. */
     premium_plus: PremiumPlusOffer | null;
   };
   /** Grace week: BPXP frozen, purchases only (Rules #12). */

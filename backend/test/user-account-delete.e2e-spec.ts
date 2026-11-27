@@ -310,6 +310,13 @@ describe('User account delete purge (e2e)', () => {
     reqDoc = await findDeleteReq(guest.mongoId);
     expect(reqDoc?.status).toBe(DeleteAccReqStatus.PENDING);
 
+    // The request signs the Captain out: the old token no longer works, so
+    // they cannot keep playing on it and be purged mid-play.
+    const stale = await request(h.server)
+      .get('/user/find')
+      .set(h.authHeader(guest.accessToken));
+    expect(stale.status).toBe(401);
+
     // Signing back in (same guest) cancels the request; the account stays.
     const again = await request(h.server)
       .post('/auth/login/guest')

@@ -34,7 +34,7 @@ import {
   NOTIF_FALLBACK_TZ,
   capTestExposurePoint,
   decide,
-  holdoutBucket,
+  inNotifHoldout,
   localClock,
   zoneOf,
 } from './notif-policy';
@@ -304,10 +304,8 @@ export class NotifSendService implements OnModuleInit {
           suppress(SuppressReason.KILL_SWITCH);
           continue;
         }
-        if (
-          req.holdoutPercent &&
-          holdoutBucket(req.userId) < req.holdoutPercent
-        ) {
+        // BF17: GH first (one 5 % group with the A/B global holdout).
+        if (inNotifHoldout(req.userId, req.holdoutPercent)) {
           suppress(SuppressReason.HOLDOUT);
           continue;
         }

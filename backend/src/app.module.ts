@@ -95,6 +95,7 @@ import { CustomRoomModule } from './modules/custom-room/custom-room.module';
 import { ReplayModule } from './modules/replay/replay.module';
 import { InboxModule } from './modules/inbox/inbox.module';
 import { NotifModule } from './modules/notif/notif.module';
+import { LocalNotifModule } from './modules/notif-local/local-notif.module';
 import { SettingsModule } from './modules/settings/settings.module';
 import { SupportModule } from './modules/support/support.module';
 
@@ -247,6 +248,8 @@ import { SupportModule } from './modules/support/support.module';
     ReplayModule,
     InboxModule,
     NotifModule,
+    // BF17: NT-001 / NT-002 local notifications + EX-031 / 032 hooks.
+    LocalNotifModule,
     SettingsModule,
     SupportModule,
   ],

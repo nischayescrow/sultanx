@@ -9,19 +9,22 @@
  * - BPXP from a mission claim (the active pass's board row), once per mission;
  * - Premium via the dev-only grant; the purchase route refuses a guest
  *   (link first) and stays closed until M17 (`purchase_unavailable`);
- * - Premium Plus (1,450 RG = Premium + 10 tiers): offered while Premium is
+ * - Premium Plus (1,250 RG = Premium + 5 tiers; BF30): offered while Premium is
  *   not owned; refuses a guest, and refuses once Premium is owned;
  * - Premium / Premium Plus bought (Maulik hand-off §30/§31), through a
  *   stand-in for the M17 seam (same `spend(req, apply)` contract, `apply`
  *   runs, no RG ledger): Premium at tier 17 → premium 1–17 granted without a
- *   claim; Plus at tier 17 → tier 27, premium 1–27 + free 18–27 granted, one
+ *   claim; Plus at tier 17 → tier 22, premium 1–22 + free 18–22 granted, one
  *   spend per idempotency key; a grant failure after the commit is paid by
- *   the next read or the sweep, exactly once; refused at tier > 40; buyable
- *   in grace week; always 1,450 RG (never discounted); no RC;
+ *   the next read or the sweep, exactly once; refused at tier > 25; buyable
+ *   in grace week; always 1,250 RG (never discounted); no RC;
  * - fake month end → grace tab: BPXP frozen, same catch-up prices, claims
  *   still open; after the grace week the pass is closed;
  * - no RC anywhere in the pass.
  * Throwaway guests (`pc2_m23-*`) and their rows are removed afterwards.
+ *
+ * BF30: the dev DB's `battle_passes` must be the 30-tier layout (migration
+ * bf30BattlePass30Tiers) before this runs.
  *
  * Run: npm run test:e2e -- --runInBand --testPathPatterns=m23-battle-pass
  */
@@ -120,19 +123,26 @@ describe('M23 Battle Pass (e2e)', () => {
     await closeHarness(h);
   }, 180000);
 
-  it('state: BP1 active with 50 tiers, Premium 1,200 RG, tier 0, next BP2', async () => {
+  it('state: BP1 active with 30 tiers × 170 BPXP, Premium 1,200 RG, tier 0, next BP2', async () => {
     const v = await view(captain);
     expect(v.active?.id).toBe('BP1');
     expect(v.active?.phase).toBe('active');
-    expect(v.active?.tiers).toHaveLength(50);
+    expect(v.active?.tiers).toHaveLength(30);
+    expect([v.tiers, v.tier_bpxp]).toEqual([30, 170]);
     expect(v.active?.prices.premium_rg).toBe(1200);
-    // Premium Plus (Rules #5a/#5b): beside Premium while not owned and tier ≤ 40
+    // Premium Plus (Rules #5a/#5b): beside Premium while not owned and tier ≤ 25
     expect(v.active?.prices.premium_plus).toEqual({
-      rg: 1450,
-      tiers: 10,
-      separate_rg: 1700,
-      save_rg: 250,
+      rg: 1250,
+      tiers: 5,
+      separate_rg: 1475,
+      save_rg: 225,
     });
+    // no 10-tier pack (BF30)
+    expect(v.active?.prices.catch_up.map((o) => o.id)).toEqual([
+      '1',
+      '5',
+      'rest',
+    ]);
     expect(v.active?.me).toMatchObject({ bpxp: 0, tier: 0, premium: false });
     expect(v.next?.id).toBe('BP2');
     expect(v.account_linked).toBe(false);
@@ -314,7 +324,7 @@ describe('M23 Battle Pass (e2e)', () => {
             return { orderId: 'e2e-m17-stand-in', created: true };
           }),
         jest.spyOn(svc, 'accountLinked').mockResolvedValue(true),
-        jest.spyOn(svc, 'rgBalance').mockResolvedValue(1450),
+        jest.spyOn(svc, 'rgBalance').mockResolvedValue(1250),
       );
     });
     beforeEach(() => {
@@ -358,11 +368,11 @@ describe('M23 Battle Pass (e2e)', () => {
       expect(await rcRows(s)).toBe(0);
     });
 
-    it('Plus at tier 17: tier 27, premium 1–27 + free 18–27 granted, one spend per key, never RC', async () => {
+    it('Plus at tier 17: tier 22, premium 1–22 + free 18–22 granted, one spend per key, never RC', async () => {
       const s = await guest('pc2_m23-plus');
       await atTier(s, 17);
       const offer = (await view(s)).active?.prices.premium_plus;
-      expect(offer).toMatchObject({ rg: 1450, tiers: 10 });
+      expect(offer).toMatchObject({ rg: 1250, tiers: 5 });
 
       const res = await post(s, 'premium-plus', {
         passId: 'BP1',
@@ -370,20 +380,20 @@ describe('M23 Battle Pass (e2e)', () => {
       });
       expect(res.status).toBe(200);
       const me = (res.body as BattlePassView).active!.me;
-      expect(me).toMatchObject({ premium: true, tier: 27 });
+      expect(me).toMatchObject({ premium: true, tier: 22 });
       expect(me.claimable_premium).toEqual([]);
       // free 1–17 were reached in play: still the normal claim
       expect(me.claimable_free).toHaveLength(freeIn(0, 17));
       expect(spends).toEqual([
         expect.objectContaining({
           kind: 'premium_plus',
-          rg: 1450,
-          tiers: 10,
+          rg: 1250,
+          tiers: 5,
           sku: 'bp:BP1:premium_plus',
         }),
       ]);
-      expect(await grantsOf(s, 'premium')).toHaveLength(premiumTo(27));
-      expect(await grantsOf(s, 'free')).toHaveLength(freeIn(17, 27));
+      expect(await grantsOf(s, 'premium')).toHaveLength(premiumTo(22));
+      expect(await grantsOf(s, 'free')).toHaveLength(freeIn(17, 22));
 
       // same key = same purchase: no second spend, no second payout
       const again = await post(s, 'premium-plus', {
@@ -392,7 +402,7 @@ describe('M23 Battle Pass (e2e)', () => {
       });
       expect(again.status).toBe(200);
       expect(spends).toHaveLength(1);
-      expect(await grantsOf(s)).toHaveLength(premiumTo(27) + freeIn(17, 27));
+      expect(await grantsOf(s)).toHaveLength(premiumTo(22) + freeIn(17, 22));
 
       // Premium owned: no Plus card, a new key is refused
       expect(
@@ -412,7 +422,7 @@ describe('M23 Battle Pass (e2e)', () => {
 
     it('grant failure after the commit: owed; the next read pays each reward once, the sweep too; a retry charges nothing', async () => {
       const rewards = h.app.get(RewardGrantService);
-      const owed = premiumTo(27) + freeIn(17, 27);
+      const owed = premiumTo(22) + freeIn(17, 22);
       const down = () =>
         jest
           .spyOn(rewards, 'grant')
@@ -430,7 +440,7 @@ describe('M23 Battle Pass (e2e)', () => {
       expect(res.status).toBe(200);
       expect((res.body as BattlePassView).active?.me).toMatchObject({
         premium: true,
-        tier: 27,
+        tier: 22,
       });
       expect(await grantsOf(s)).toHaveLength(0);
       expect((await stateOf(s))?.payoutPending).toBe(true);
@@ -468,30 +478,30 @@ describe('M23 Battle Pass (e2e)', () => {
       expect(await rcRows(w)).toBe(0);
     });
 
-    it('tier > 40: no Plus offer and the route refuses', async () => {
-      const s = await guest('pc2_m23-plus41');
-      await atTier(s, 41);
+    it('tier > 25: no Plus offer and the route refuses', async () => {
+      const s = await guest('pc2_m23-plus26');
+      await atTier(s, 26);
       expect((await view(s)).active?.prices.premium_plus).toBeNull();
       const res = await post(s, 'premium-plus', {
         passId: 'BP1',
-        idempotencyKey: 'pc2-m23-plus41-0001',
+        idempotencyKey: 'pc2-m23-plus26-0001',
       });
       expect(res.status).toBe(400);
       expect(JSON.stringify(res.body)).toContain('premium_plus_unavailable');
       expect(spends).toEqual([]);
     });
 
-    it('grace week: Plus still on sale at 1,450 RG (never discounted), rewards paid', async () => {
+    it('grace week: Plus still on sale at 1,250 RG (never discounted), rewards paid', async () => {
       const s = await guest('pc2_m23-plusgrace');
       await view(s);
       now.mockReturnValue(BP1_GRACE);
       const v = await view(s);
       expect(v.grace?.id).toBe('BP1');
       expect(v.grace?.prices.premium_plus).toEqual({
-        rg: 1450,
-        tiers: 10,
-        separate_rg: 1700,
-        save_rg: 250,
+        rg: 1250,
+        tiers: 5,
+        separate_rg: 1475,
+        save_rg: 225,
       });
       const res = await post(s, 'premium-plus', {
         passId: 'BP1',
@@ -500,12 +510,12 @@ describe('M23 Battle Pass (e2e)', () => {
       expect(res.status).toBe(200);
       expect((res.body as BattlePassView).grace?.me).toMatchObject({
         premium: true,
-        tier: 10,
+        tier: 5,
       });
       expect(spends).toEqual([
-        expect.objectContaining({ kind: 'premium_plus', rg: 1450 }),
+        expect.objectContaining({ kind: 'premium_plus', rg: 1250 }),
       ]);
-      expect(await grantsOf(s)).toHaveLength(premiumTo(10) + freeIn(0, 10));
+      expect(await grantsOf(s)).toHaveLength(premiumTo(5) + freeIn(0, 5));
     });
   });
 
@@ -520,8 +530,8 @@ describe('M23 Battle Pass (e2e)', () => {
     const rest = v.grace!.prices.catch_up.find((o) => o.id === 'rest')!;
     expect(rest).toEqual({
       id: 'rest',
-      tiers: 50 - tier,
-      rg: Math.min(2500, (50 - tier) * 50),
+      tiers: 30 - tier,
+      rg: Math.min(1500, (30 - tier) * 50),
     });
     expect(v.grace!.prices.catch_up.find((o) => o.id === '1')?.rg).toBe(60);
 

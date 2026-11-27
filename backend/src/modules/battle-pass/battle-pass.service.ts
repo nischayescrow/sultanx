@@ -22,6 +22,7 @@ import { catalogItem } from '../catalog/catalog.data';
 import { AssetType } from '../assetData/schemas/assetData.schema';
 import type {
   BattlePassDef,
+  BattlePassPlaceholder,
   BattlePassesConfig,
 } from '../config/keys/battle-passes.schema';
 import { BP_TIERS } from '../config/keys/battle-passes.schema';
@@ -31,7 +32,9 @@ import type { MissionDef } from '../config/keys/mission-boards.schema';
 import {
   bpxpIntoTier,
   catchUpOptions,
+  chaptersDone,
   claimableTiers,
+  isChapterEnd,
   daysLeft,
   isConsumable,
   passPhase,
@@ -92,7 +95,6 @@ export const bpClaimKey = (
 const PACK = {
   '1': 'pack1',
   '5': 'pack5',
-  '10': 'pack10',
   rest: 'rest',
 } as const;
 
@@ -205,6 +207,7 @@ export class BattlePassService {
         name: c.name.en,
         from: c.from,
         to: c.to,
+        done: tier >= c.to,
       })),
       tiers: tierViews(w.pass, cfg.tier_bpxp),
       me: {
@@ -237,6 +240,7 @@ export class BattlePassService {
         premium_reached_locked: state.premium
           ? 0
           : claimableTiers(w.pass, 'premium', tier, true, []).length,
+        chapters_done: chaptersDone(tier),
       },
       prices: {
         premium_rg: w.pass.prices.premium_rg,
@@ -369,7 +373,7 @@ export class BattlePassService {
         pass_id: pass.id,
         track,
         tier,
-        item: itemView(itemCode, true),
+        item: itemView(itemCode, true, pass.placeholders[itemCode]),
         status: 'test_reward',
         created,
       };
@@ -389,7 +393,7 @@ export class BattlePassService {
       pass_id: pass.id,
       track,
       tier,
-      item: itemView(itemCode),
+      item: itemView(itemCode, false, pass.placeholders[itemCode]),
       status: grant.item?.status ?? 'pending',
       created: grant.created,
     };
@@ -1187,29 +1191,34 @@ export function lobbyState(
   return next ? 'next' : 'none';
 }
 
-/** A pass's tiers with item names / rarity (test pass: placeholders). */
+/** A pass's tiers with item names / rarity (test pass: placeholders), and the chapter reveals. */
 function tierViews(
   pass: BattlePassDef,
   tierBpxp: number,
 ): BattlePassTierView[] {
+  const view = (code: string) =>
+    itemView(code, pass.test_rewards, pass.placeholders[code]);
   return pass.tiers.map((t) => ({
     tier: t.tier,
     bpxp: t.tier * tierBpxp,
-    free: t.free ? itemView(t.free, pass.test_rewards) : null,
-    premium: itemView(t.premium, pass.test_rewards),
+    free: t.free ? view(t.free) : null,
+    premium: view(t.premium),
+    chapter_end: isChapterEnd(t.tier),
   }));
 }
 
 /**
  * Display fields of a pass item from the M15 item master (EN, Phase 1). A
  * test-pass item keeps its type / rarity / art as the stand-in and shows a
- * placeholder name.
+ * placeholder name. A BF30 placeholder item (`S1-03F`, `ph`) shows its own
+ * name and rarity on the stand-in's art (`art_pending`).
  */
 export function itemView(
   code: string,
   placeholder = false,
+  ph?: BattlePassPlaceholder,
 ): BattlePassItemView {
-  const it = catalogItem(code);
+  const it = catalogItem(ph?.stand_in ?? code);
   const type = it?.type ?? (code.startsWith('RNC-') ? 'rename_card' : null);
   return {
     code,
@@ -1217,14 +1226,16 @@ export function itemView(
       ? type === AssetType.PLAYER_TITLE
         ? TEST_TITLE_NAME
         : TEST_REWARD_NAME
-      : (it?.name ?? code),
+      : (ph?.name ?? it?.name ?? code),
     type,
-    rarity: it?.rarity ?? null,
+    rarity: ph?.rarity ?? it?.rarity ?? null,
     asset_id: it?.assetId ?? null,
     model_code: it?.modelCode ?? null,
     car_code: it?.carCode ?? null,
     kit_count: it?.kitCount ?? 0,
     placeholder,
+    art_pending: !!ph,
+    stand_in: ph ? (ph.stand_in ?? null) : null,
   };
 }
 
