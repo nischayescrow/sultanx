@@ -43,7 +43,6 @@ import {
   WalletTrxnDirection,
 } from './types/wallet.type';
 import { LedgerQueryDto, WalletTransactionsQueryDto } from './dto/wallet.dto';
-import type { AdminCreditBody } from './dto/admin-credit.schema';
 import { AdminAuditService } from '../admin-audit/admin-audit.service';
 import { assertCreditAllowed } from './ledger-policy';
 import { rgNegativeError } from './rg-negative';
@@ -112,36 +111,6 @@ export class WalletService {
     private readonly analytics: ServerAnalyticsService,
     private readonly audit: AdminAuditService,
   ) {}
-
-  /**
-   * ADMIN correction (`POST /wallet/admin/credit`): source `admin`, so the
-   * ledger policy applies; the old → new balance goes on the call's audit row.
-   */
-  async adminCredit(
-    body: AdminCreditBody,
-    actorId: string,
-  ): Promise<WalletApplyResult> {
-    // 404 before any write when the player does not exist.
-    await this.userService.getWalletBalances(body.user_id);
-    const result = await this.applyCredit({
-      userId: body.user_id,
-      currency: body.currency,
-      amount: body.amount,
-      source: WalletSource.ADMIN,
-      referenceType: 'admin_credit',
-      idempotencyKey: `admin:${body.idempotency_key}`,
-      meta: { reason: body.reason, actorId },
-    });
-    if (!result.idempotentReplay) {
-      await this.audit.record({
-        target: `wallet:${body.user_id}:${body.currency}`,
-        before: { balance: result.balanceBefore },
-        after: { balance: result.balanceAfter, amount: body.amount },
-        reason: body.reason,
-      });
-    }
-    return result;
-  }
 
   async getBalances(userId: string): Promise<{ data: WalletBalances }> {
     const balances = await this.userService.getWalletBalances(userId);

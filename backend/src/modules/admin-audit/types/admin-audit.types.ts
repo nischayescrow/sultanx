@@ -18,6 +18,7 @@ export type AdminAuditRole =
   | 'VIEWER'
   | 'LEAD'
   | 'SUPPORT'
+  | 'QA'
   | 'SYSTEM';
 
 /** Old → new values captured by a service inside an admin call (`AdminAuditService.record`). */

@@ -3,6 +3,7 @@ import { MongooseModule } from '@nestjs/mongoose';
 import { MatchModule } from '@/modules/match/match.module';
 import { ScoringModule } from '@/modules/scoring/scoring.module';
 import { TelemetryModule } from '@/modules/telemetry/telemetry.module';
+import { TestAccountLookupModule } from '@/modules/test-account/test-account-lookup.module';
 import { AntiCheatValidationService } from './validation.service';
 import { AntiCheatFlagRepository } from './repositories/anti-cheat-flag.repository';
 import {
@@ -19,6 +20,7 @@ import {
     MatchModule,
     TelemetryModule,
     ScoringModule,
+    TestAccountLookupModule,
   ],
   providers: [AntiCheatValidationService, AntiCheatFlagRepository],
   exports: [AntiCheatValidationService],

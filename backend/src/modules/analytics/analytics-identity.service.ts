@@ -16,8 +16,9 @@ export interface AnalyticsIdentity {
   /** User property `ab_group`: "EX-031:B,EX-036:A" (EV-039 exposures). */
   abGroup: string | null;
   /**
-   * User property `is_test_account` (Analytics #34). Read from the user's
-   * test flag if present (today `users.isTestAccount`; PC-1 M26c owns it).
+   * User property `is_test_account` (Analytics #34): `users.isTestAccount`,
+   * set by an Admin on ADM-17b (M26d). GA4 data is filtered on it; the A/B
+   * exposure report (ADM-33/35) leaves test accounts out server-side.
    */
   isTestAccount: boolean;
 }
@@ -163,7 +164,7 @@ export class AnalyticsIdentityService {
     this.cache.delete(userId);
   }
 
-  /** Analytics #34 stub until M26c: false when the flag is absent. */
+  /** Analytics #34: the M26d test-account flag (false when absent). */
   private async testFlag(userId: string): Promise<boolean> {
     if (!Types.ObjectId.isValid(userId)) return false;
     const u = await this.users

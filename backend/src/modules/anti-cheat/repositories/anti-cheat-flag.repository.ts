@@ -19,21 +19,29 @@ export class AntiCheatFlagRepository {
   /**
    * One row per match + slot. Re-validation refreshes an open (or closed)
    * row; a row an admin already released or voided is left as decided.
+   * `autoClosedReason` (M26d, `test_account`) stores the row already closed:
+   * it is logged but never reaches the review queue.
    */
-  async upsert(row: {
-    matchId: Types.ObjectId;
-    userId: string;
-    slot: number;
-    mode: string;
-    level: Verdict;
-    reasons: string[];
-    findings: Finding[];
-    physicsV: number;
-  }): Promise<void> {
+  async upsert(
+    row: {
+      matchId: Types.ObjectId;
+      userId: string;
+      slot: number;
+      mode: string;
+      level: Verdict;
+      reasons: string[];
+      findings: Finding[];
+      physicsV: number;
+    },
+    autoClosedReason: string | null = null,
+  ): Promise<void> {
     const fields = {
       ...row,
       userId: new Types.ObjectId(row.userId),
-      status: AntiCheatFlagStatus.OPEN,
+      status: autoClosedReason
+        ? AntiCheatFlagStatus.CLOSED
+        : AntiCheatFlagStatus.OPEN,
+      autoClosedReason,
     };
     const res = await this.model.updateOne(
       {

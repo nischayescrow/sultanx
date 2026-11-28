@@ -148,7 +148,7 @@ function memRepo() {
   };
 }
 
-function setup() {
+function setup(opts: { testAccount?: boolean } = {}) {
   const now = { t: day('2026-12-01', 10) };
   const repo = memRepo();
   const fake = new FakeReceiptValidator(() => true);
@@ -283,6 +283,11 @@ function setup() {
     garage as never,
     inventory as never,
     scheduler as never,
+    undefined,
+    // M26d: the test-account lookup.
+    {
+      isTest: jest.fn(() => Promise.resolve(opts.testAccount === true)),
+    } as never,
   );
   return {
     config,
@@ -347,6 +352,55 @@ describe('M19 SubscriptionService', () => {
     // never RC
     for (const c of wallet.grant.mock.calls)
       expect(c[0].asset).toBe(LedgerAsset.RG);
+  });
+
+  it('M26d: a test account may not subscribe for real money; a license-tester subscription is allowed', async () => {
+    const saved = process.env.IAP_ALLOW_TEST_PURCHASES;
+    delete process.env.IAP_ALLOW_TEST_PURCHASES;
+    try {
+      const { svc, wallet, repo } = setup({ testAccount: true });
+      const warn = jest
+        .spyOn(Logger.prototype, 'warn')
+        .mockImplementation();
+      await expect(
+        verify(svc, 'royal_vault', 'fake.royal_vault.r9aaaa'),
+      ).rejects.toMatchObject({
+        status: 403,
+        response: { code: 'test_account_real_purchase' },
+      });
+      expect(wallet.grant).not.toHaveBeenCalled();
+      expect(repo.rows).toHaveLength(0);
+
+      const log = jest.spyOn(Logger.prototype, 'log').mockImplementation();
+      await verify(svc, 'royal_vault', 'fake-test.royal_vault.r9bbbb');
+      expect(wallet.grant).toHaveBeenCalledTimes(1);
+      // Maulik §88 Q6: stored and logged as a test purchase.
+      expect(repo.rows).toEqual([expect.objectContaining({ isTest: true })]);
+      expect(log).toHaveBeenCalledWith(
+        'IAP_TEST_PURCHASE_ON_TEST_ACCOUNT product=royal_vault',
+      );
+      log.mockRestore();
+      warn.mockRestore();
+    } finally {
+      if (saved === undefined) delete process.env.IAP_ALLOW_TEST_PURCHASES;
+      else process.env.IAP_ALLOW_TEST_PURCHASES = saved;
+    }
+  });
+
+  it('Maulik §88 Q6: an unflagged account + license-tester subscription + setting off is refused', async () => {
+    const saved = process.env.IAP_ALLOW_TEST_PURCHASES;
+    delete process.env.IAP_ALLOW_TEST_PURCHASES;
+    try {
+      const { svc, wallet, repo } = setup({ testAccount: false });
+      await expect(
+        verify(svc, 'royal_vault', 'fake-test.royal_vault.r9cccc'),
+      ).rejects.toMatchObject({ response: { code: 'test_purchase_refused' } });
+      expect(wallet.grant).not.toHaveBeenCalled();
+      expect(repo.rows).toHaveLength(0);
+    } finally {
+      if (saved === undefined) delete process.env.IAP_ALLOW_TEST_PURCHASES;
+      else process.env.IAP_ALLOW_TEST_PURCHASES = saved;
+    }
   });
 
   it('guests must link first; tokens of other products / unknown products refused', async () => {

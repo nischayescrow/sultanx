@@ -37,6 +37,9 @@ export enum DevicePlatform {
  * may not change (Lobby_Config rule 2).
  * MARKETING, VIEWER and SUPPORT have no game permissions yet. LEAD (the Live
  * Ops manager) only approves the config changes that need sign-off (T35).
+ * QA (ADM-47, M26d) gives RC / RG / items to test accounts only and has no
+ * other game rights. Value 8: the admin staff-role migration remaps the old
+ * admin values 5→6, 4→5, 3→4, so 8 never collides with it.
  */
 export enum UserRole {
   ADMIN = 1,
@@ -46,6 +49,7 @@ export enum UserRole {
   VIEWER = 5,
   LEAD = 6,
   SUPPORT = 7,
+  QA = 8,
 }
 
 /** Every staff role; staff accounts are hidden from player-facing lists. */
@@ -57,6 +61,7 @@ export const STAFF_ROLES: readonly UserRole[] = [
   UserRole.VIEWER,
   UserRole.LEAD,
   UserRole.SUPPORT,
+  UserRole.QA,
 ];
 
 export function isStaffRole(role: UserRole | null | undefined): boolean {
@@ -161,9 +166,13 @@ export class User {
   tutorialProgress: number;
 
   /**
-   * QA test account (BF9 §39): may use QA "grant all" on dev / staging only.
-   * Set only by staff (ADMIN route `admin/qa/test-accounts/:userId`, audit
-   * row); the player can never set it and it never comes from live-ops.
+   * QA test account (Server & Backend #12, Customer Support #21; M26d). Set
+   * only by an Admin (ADM-17b, route `admin/qa/test-accounts/:userId`, audit
+   * row), refused on any account with a real purchase; the player can never
+   * set it and it never comes from live-ops. Gifts (RC / RG / items) go to
+   * these accounts only. Left out of leaderboards, crew score, analytics
+   * readouts and season-end rewards; anti-cheat cases auto-close. BF9 "grant
+   * all" also needs dev / staging.
    */
   @Prop({ type: Boolean, default: false })
   isTestAccount: boolean;
@@ -215,6 +224,19 @@ export class User {
 
 export type UserDocument = HydratedDocument<User>;
 export const UserSchema = SchemaFactory.createForClass(User);
+
+/**
+ * M26d · Test accounts are a handful of QA accounts: this partial index finds
+ * them all (A/B exposure report) without a collection scan. Existing
+ * databases get it from migration `m26dTestAccountIndex`.
+ */
+UserSchema.index(
+  { isTestAccount: 1 },
+  {
+    name: 'isTestAccount_true',
+    partialFilterExpression: { isTestAccount: true },
+  },
+);
 
 /**
  * M21 · Username is unique, ignoring case (Authentication data model: a DB

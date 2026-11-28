@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { MatchService } from '@/modules/match/match.service';
 import type { MatchRow } from '@/modules/match/repositories/match.repository';
 import {
@@ -13,6 +13,7 @@ import type {
   Timeline,
 } from '@/modules/scoring/scoring.types';
 import { TelemetryService } from '@/modules/telemetry/telemetry.service';
+import { TestAccountLookup } from '@/modules/test-account/test-account.lookup';
 import { AntiCheatFlagRepository } from './repositories/anti-cheat-flag.repository';
 import {
   clientDivergenceRule,
@@ -67,6 +68,8 @@ export class AntiCheatValidationService {
     private readonly telemetry: TelemetryService,
     private readonly scoring: ScoringService,
     private readonly flags: AntiCheatFlagRepository,
+    /** M26d: QA test accounts' cases are logged and auto-closed. */
+    @Optional() private readonly testAccounts?: TestAccountLookup,
   ) {}
 
   /**
@@ -143,7 +146,19 @@ export class AntiCheatValidationService {
       });
     }
 
-    await this.persist(match, participants, th);
+    // M26d (Customer Support #21): a QA test account's case is logged and
+    // auto-closed; settlement sees `none`, so it is never held or voided.
+    const autoClosed = new Map<number, Verdict>();
+    const testIds =
+      (await this.testAccounts?.testIdsIn(participants.map((p) => p.userId))) ??
+      new Set<string>();
+    for (const p of participants) {
+      if (!testIds.has(p.userId) || p.verdict === Verdict.NONE) continue;
+      autoClosed.set(p.slot, p.verdict);
+      p.verdict = Verdict.NONE;
+    }
+
+    await this.persist(match, participants, th, autoClosed);
     return {
       matchId: String(match._id),
       physics_v: th.v,
@@ -220,6 +235,7 @@ export class AntiCheatValidationService {
     match: MatchRow,
     participants: ParticipantValidation[],
     th: AntiCheatThresholds,
+    autoClosed: ReadonlyMap<number, Verdict> = new Map(),
   ): Promise<void> {
     for (const p of participants) {
       await this.matches.recordValidation(match, p.ticketId, {
@@ -227,6 +243,26 @@ export class AntiCheatValidationService {
         reasons: p.reasons,
         drift_points: p.score.stats.drift_points,
       });
+      const testVerdict = autoClosed.get(p.slot);
+      if (testVerdict !== undefined) {
+        this.logger.log(
+          `ANTI_CHEAT_TEST_ACCOUNT ${testVerdict} auto-closed match=${String(match._id)} slot=${p.slot}`,
+        );
+        await this.flags.upsert(
+          {
+            matchId: match._id,
+            userId: p.userId,
+            slot: p.slot,
+            mode: match.mode,
+            level: testVerdict,
+            reasons: p.reasons,
+            findings: p.findings,
+            physicsV: th.v,
+          },
+          'test_account',
+        );
+        continue;
+      }
       if (p.verdict === Verdict.NONE) {
         await this.flags.closeOpen(match._id, p.slot);
         continue;

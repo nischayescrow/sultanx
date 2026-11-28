@@ -19,7 +19,7 @@
  * `down`: removes the cases this migration made that are still active and
  * have no appeal, and puts each account's old `bannedAt` back.
  */
-const STAFF_ROLES = [1, 2, 3, 4, 5, 6, 7];
+const STAFF_ROLES = [1, 2, 3, 4, 5, 6, 7, 8]; // 8 = QA (M26d)
 const BLOCKED = 0;
 const OFFLINE = 0;
 const NO_CASE_BAN_REASON = 'other';

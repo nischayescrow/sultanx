@@ -261,31 +261,28 @@ describe('Unified ledger (WalletService.grant)', () => {
     expect(state.rows).toHaveLength(0);
   });
 
-  it('admin credit (MF1): source admin, audited once, a retry is a replay', async () => {
-    const { service, state, audit } = world();
-    const body = {
-      user_id: USER,
+  it('admin credit (source admin): a retry with the same key is a replay', async () => {
+    // M26d / Maulik §87: the admin route is now an alias of the test-account
+    // gift (QaTestAccountService); the ledger part stays the same.
+    const { service, state } = world();
+    const params = {
+      userId: USER,
       currency: WalletCurrency.RG,
       amount: 50,
-      reason: 'store outage refund',
-      idempotency_key: 'tkt-000123',
+      source: WalletSource.ADMIN,
+      referenceType: 'test_gift',
+      idempotencyKey: 'test_gift:tkt-000123:RG',
+      meta: { reason: 'store outage refund', actorId: 'admin-1' },
     };
-    const first = await service.adminCredit(body, 'admin-1');
+    const first = await service.applyCredit(params);
     expect(first).toMatchObject({ amount: 50, idempotentReplay: false });
     expect(state.rows[0]).toMatchObject({
       source: WalletSource.ADMIN,
-      idempotencyKey: 'admin:tkt-000123',
+      idempotencyKey: 'test_gift:tkt-000123:RG',
     });
-    expect(audit.record).toHaveBeenCalledWith(
-      expect.objectContaining({
-        target: `wallet:${USER}:RG`,
-        reason: 'store outage refund',
-      }),
-    );
-    const again = await service.adminCredit(body, 'admin-1');
+    const again = await service.applyCredit(params);
     expect(again.idempotentReplay).toBe(true);
     expect(state.rows).toHaveLength(1);
-    expect(audit.record).toHaveBeenCalledTimes(1);
   });
 
   it('RG from a match throws (RG is purchase-only)', async () => {

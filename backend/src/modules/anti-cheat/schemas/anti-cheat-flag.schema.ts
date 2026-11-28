@@ -49,6 +49,14 @@ export class AntiCheatFlag {
     default: AntiCheatFlagStatus.OPEN,
   })
   status: AntiCheatFlagStatus;
+
+  /**
+   * M26d: why the case was closed without a review. `test_account`: the
+   * Captain is a QA test account (Customer Support #21: anti-cheat cases are
+   * auto-closed). Null for every other row.
+   */
+  @Prop({ type: String, default: null })
+  autoClosedReason: string | null;
 }
 
 export type AntiCheatFlagDocument = HydratedDocument<AntiCheatFlag>;

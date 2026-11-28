@@ -3,7 +3,12 @@ import { IAP_DEFAULTS } from '../config/keys/iap.schema';
 import { AuthType } from '../user-auth-provider/schemas/user-auth-provider.schema';
 import { InboxMessageType } from '../inbox/types/inbox.types';
 import { LedgerAsset, WalletSource } from '../wallet/types/wallet.type';
-import { IapService, obfuscatedAccountIdFor } from './iap.service';
+import { Logger } from '@nestjs/common';
+import {
+  IapService,
+  obfuscatedAccountIdFor,
+  storePurchaseRefusal,
+} from './iap.service';
 import {
   IapPurchaseStatus,
   type IapPurchase,
@@ -23,7 +28,9 @@ const PLAYER_ID = '4821937465';
 
 type Row = IapPurchase & { _id: Types.ObjectId };
 
-function setup(opts: { linked?: boolean; rg?: number } = {}) {
+function setup(
+  opts: { linked?: boolean; rg?: number; testAccount?: boolean } = {},
+) {
   const rows = new Map<string, Row>();
   const repo = {
     findByToken: jest.fn((_p: string, token: string) =>
@@ -162,6 +169,10 @@ function setup(opts: { linked?: boolean; rg?: number } = {}) {
       vipActive: jest.fn(() => Promise.resolve(false)),
       voidOrders: jest.fn(() => Promise.resolve(0)),
     } as never,
+    // M26d: the test-account lookup.
+    {
+      isTest: jest.fn(() => Promise.resolve(opts.testAccount === true)),
+    } as never,
   );
   return {
     svc,
@@ -182,6 +193,25 @@ function setup(opts: { linked?: boolean; rg?: number } = {}) {
 const buy = (token = 'fake.rg_999.order0001', productId = 'rg_999') => ({
   productId,
   purchaseToken: token,
+});
+
+describe('M26d storePurchaseRefusal (Customer Support #21)', () => {
+  it.each([
+    [true, false, false, 'test_account_real_purchase'],
+    [true, false, true, 'test_account_real_purchase'],
+    [true, true, false, null],
+    [true, true, true, null],
+    [false, false, false, null],
+    [false, true, false, 'test_purchase_refused'],
+    [false, true, true, null],
+  ])(
+    'test account %s, tester purchase %s, allow %s → %s',
+    (testAccount, testPurchase, allowTestPurchases, expected) => {
+      expect(
+        storePurchaseRefusal({ testAccount, testPurchase, allowTestPurchases }),
+      ).toBe(expected);
+    },
+  );
 });
 
 describe('M18 IapService', () => {
@@ -354,6 +384,60 @@ describe('M18 IapService', () => {
       svc.verifyGoogle(USER, buy('fake.rg_0001.order0006', 'rg_0001')),
     ).rejects.toMatchObject({ response: { code: 'unknown_product' } });
     expect(wallet.grant).not.toHaveBeenCalled();
+  });
+
+  it('M26d: a test account may not make a real purchase (403), nothing granted; the flag stays', async () => {
+    const { svc, wallet, repo } = setup({ testAccount: true });
+    const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation();
+    await expect(svc.verifyGoogle(USER, buy())).rejects.toMatchObject({
+      status: 403,
+      response: { code: 'test_account_real_purchase' },
+    });
+    expect(repo.createPending).not.toHaveBeenCalled();
+    expect(wallet.grant).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledWith(
+      'IAP_REAL_PURCHASE_ON_TEST_ACCOUNT product=rg_999',
+    );
+    warn.mockRestore();
+  });
+
+  it('M26d: a test account may make a license-tester purchase (even with IAP_ALLOW_TEST_PURCHASES off)', async () => {
+    const saved = process.env.IAP_ALLOW_TEST_PURCHASES;
+    delete process.env.IAP_ALLOW_TEST_PURCHASES;
+    try {
+      const { svc, wallet, repo } = setup({ testAccount: true });
+      const log = jest.spyOn(Logger.prototype, 'log').mockImplementation();
+      const res = await svc.verifyGoogle(USER, buy('fake-test.rg_999.order0009'));
+      expect(res.data).toMatchObject({ rgGranted: 1200 });
+      expect(wallet.grant).toHaveBeenCalledTimes(1);
+      // Maulik §88 Q6: the normal product grant, stored and logged as a test purchase.
+      expect(repo.createPending).toHaveBeenCalledWith(
+        expect.objectContaining({ isTest: true }),
+      );
+      expect(log).toHaveBeenCalledWith(
+        'IAP_TEST_PURCHASE_ON_TEST_ACCOUNT product=rg_999',
+      );
+      log.mockRestore();
+    } finally {
+      if (saved === undefined) delete process.env.IAP_ALLOW_TEST_PURCHASES;
+      else process.env.IAP_ALLOW_TEST_PURCHASES = saved;
+    }
+  });
+
+  it('Maulik §88 Q6: an unflagged account + license tester + setting off is refused, nothing granted', async () => {
+    const saved = process.env.IAP_ALLOW_TEST_PURCHASES;
+    delete process.env.IAP_ALLOW_TEST_PURCHASES;
+    try {
+      const { svc, wallet, repo } = setup({ testAccount: false });
+      await expect(
+        svc.verifyGoogle(USER, buy('fake-test.rg_999.order0010')),
+      ).rejects.toMatchObject({ response: { code: 'test_purchase_refused' } });
+      expect(repo.createPending).not.toHaveBeenCalled();
+      expect(wallet.grant).not.toHaveBeenCalled();
+    } finally {
+      if (saved === undefined) delete process.env.IAP_ALLOW_TEST_PURCHASES;
+      else process.env.IAP_ALLOW_TEST_PURCHASES = saved;
+    }
   });
 
   it('a token used by another Captain is refused (409 token_used)', async () => {

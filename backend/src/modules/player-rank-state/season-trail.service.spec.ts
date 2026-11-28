@@ -25,7 +25,10 @@ const TRAILS_S1 = {
   },
 };
 
-function setup(trails: SeasonTrailsConfig = { seasons: [TRAILS_S1] }) {
+function setup(
+  trails: SeasonTrailsConfig = { seasons: [TRAILS_S1] },
+  testIds: string[] = [],
+) {
   let guard: ConfigTransitionGuard<'season_trails'> | null = null;
   const config = {
     get: jest.fn(async (key: string) =>
@@ -106,6 +109,11 @@ function setup(trails: SeasonTrailsConfig = { seasons: [TRAILS_S1] }) {
     rankStates as never,
     rankRewards as never,
     grants as never,
+    {
+      testIdsIn: jest.fn(
+        async (ids: string[]) => new Set(ids.filter((id) => testIds.includes(id))),
+      ),
+    } as never,
   );
   service.onModuleInit();
   return {
@@ -143,6 +151,13 @@ describe('SeasonTrailService (Rank Rewards R4, MF5)', () => {
       'u-malik': 'TRL-104',
       'u-sx': 'TRL-105',
     });
+  });
+
+  it('M26d: a QA test account gets no season-end trail', async () => {
+    const t = setup(undefined, ['u-malik']);
+    const r = await t.service.runSeasonEnd(1, S1_END);
+    expect(r).toMatchObject({ status: 'done', eligible: 2, pendingCatalog: 2 });
+    expect([...t.granted.keys()]).toEqual(['u-saqr', 'u-sx']);
   });
 
   it('is idempotent per season: a finished run is not run again', async () => {

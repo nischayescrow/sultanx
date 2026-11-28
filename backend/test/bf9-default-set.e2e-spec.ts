@@ -193,10 +193,11 @@ describe('BF9 §39 default set (e2e)', () => {
     expect(res.status).toBe(403);
     expect(JSON.stringify(res.body)).toContain('NOT_TEST_ACCOUNT');
 
-    // Production → refused (fail closed), nothing written.
+    // Production → "grant all" refused (fail closed), nothing written. The
+    // flag itself works on production since M26d (Maulik §87.1).
     process.env.NODE_ENV = 'production';
     try {
-      res = await call(admin, 'post', url(qa), { on: true, reason: 'bf9 e2e' });
+      res = await call(admin, 'post', url(qa, '/grant-all'), { reason: 'bf9 e2e' });
       expect(res.status).toBe(403);
       expect(JSON.stringify(res.body)).toContain('QA_NOT_ALLOWED');
     } finally {
