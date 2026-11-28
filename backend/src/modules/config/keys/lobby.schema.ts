@@ -74,8 +74,24 @@ const queuedMode = z.strictObject({
   auto_enabled: z.boolean(),
   custom_enabled: z.boolean(),
   bot_fill_wait_s: botFillWait,
-  /** MMR band width; null = not set yet (no GDD default). */
+  /**
+   * MMR band (±) at the search start; null = no band. BF26 (Maulik §89 #2):
+   * the EX-005 control arm A is the GDD baseline (AB Testing #52), so the
+   * default is ±100 (migration bf26Ex005MatchmakingBands).
+   */
   mmr_band: z.number().int().min(0).max(10_000).nullable(),
+  /**
+   * BF26 EX-005: the band widens by this much MMR per `mmr_band_widen_every_s`
+   * the anchor has waited (A/B Specs: A ±100 widening +25 / 30 s, B ±150
+   * widening +50 / 30 s); null = no widening. Default = arm A.
+   */
+  mmr_band_widen: z.number().int().min(0).max(10_000).nullable().default(25),
+  mmr_band_widen_every_s: z.number().int().min(1).max(600).default(30),
+  /**
+   * BF26 EX-005: the widened band never passes this (A/B Specs: "both cap at
+   * ±400 MMR, then normal bot-fill rules"); null = no cap. Default = arm A.
+   */
+  mmr_band_cap: z.number().int().min(0).max(10_000).nullable().default(400),
   /** New-player pool size in matches (default 10). */
   new_player_pool_matches: z.number().int().min(0).max(1_000),
   ...offState,
@@ -178,7 +194,11 @@ const queued = {
   auto_enabled: true,
   custom_enabled: true,
   bot_fill_wait_s: BOT_FILL_WAIT_S,
-  mmr_band: null,
+  // BF26 EX-005 arm A = the GDD baseline (Maulik §89 #2)
+  mmr_band: 100,
+  mmr_band_widen: 25,
+  mmr_band_widen_every_s: 30,
+  mmr_band_cap: 400,
   new_player_pool_matches: 10,
   ...off,
 };

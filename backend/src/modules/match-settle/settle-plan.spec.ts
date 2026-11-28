@@ -4,10 +4,13 @@ import type { MatchRow } from '@/modules/match/repositories/match.repository';
 import type { ScoreResult } from '@/modules/scoring/scoring.types';
 import { planMatch, type SlotScore } from './settle-plan';
 
-/** A Drift Duel row: two humans, started at T0, 120 s. */
-function duelMatch(exits: Array<ParticipantExit | null>): MatchRow {
+/** A Drift Duel row: two humans, started at T0, 120 s; leavers leave at `leaveS`. */
+function duelMatch(
+  exits: Array<ParticipantExit | null>,
+  leaveS = 60,
+): MatchRow {
   const T0 = new Date('2026-11-03T10:00:00.000Z');
-  const at = new Date(T0.getTime() + 60_000);
+  const at = new Date(T0.getTime() + leaveS * 1000);
   return {
     mode: GameModeCode.DRIFT_DUEL,
     startedAt: T0,
@@ -101,15 +104,17 @@ describe('planMatch Drift Duel: penalty only without a rejoin (BF22, Rank #4)', 
   });
 
   it('no return within 90 s: the disconnect result and the opponent wins, even when ahead on points', () => {
+    // Dropped at 20 s: the 90 s ran out at 110 s, before the 120 s end
+    // (a drop at 60 s ends inside the 90 s: no penalty, BF33).
     const plan = planMatch(
-      duelMatch([ParticipantExit.DISCONNECTED, null]),
+      duelMatch([ParticipantExit.DISCONNECTED, null], 20),
       [slot(0, 9_000), slot(1, 100)],
       50,
     );
     expect(plan.participants.find((p) => p.slot === 0)).toMatchObject({
       outcome: 'loss',
       rewardExit: 'disconnect',
-      outTick: 60 * 20,
+      outTick: 20 * 20,
     });
     expect(plan.participants.find((p) => p.slot === 1)!.outcome).toBe('win');
   });

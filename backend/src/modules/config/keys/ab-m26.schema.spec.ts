@@ -39,22 +39,6 @@ describe('ab schema · M26 M5', () => {
     },
   );
 
-  // BF26 on hold (Maulik §78 / §79 item 1): wave 1 can be drafted and
-  // approved, but nothing starts it until its hook exists.
-  it.each(['EX-002', 'EX-001', 'EX-017', 'EX-005', 'EX-011'])(
-    '%s (BF26 wave 1) is listed only until its hook exists',
-    (id) => {
-      for (const state of ['draft', 'review', 'approved'] as const) {
-        expect(issues(exp({ exp_id: id, state }))).toBe('');
-      }
-      for (const state of ['running', 'paused', 'rolled_out'] as const) {
-        expect(issues(exp({ exp_id: id, state }))).toMatch(
-          new RegExp(`${id} is listed only until its hook exists`),
-        );
-      }
-    },
-  );
-
   it('LY-03 pricing tests stop at 40 %; other LY-03 tests at 50 %', () => {
     expect(issues(exp({ exp_id: 'EX-009', traffic_bp: 4_000 }))).toBe('');
     expect(issues(exp({ exp_id: 'EX-009', traffic_bp: 4_001 }))).toMatch(

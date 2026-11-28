@@ -114,6 +114,7 @@ import {
 import { blankArtView, starterArt } from '../config/keys/starter.schema';
 import type { BlankArtView } from '../config/keys/starter.schema';
 import {
+  endedInsideRejoinWindow,
   planMatch,
   type MatchPlan,
   type ParticipantPlan,
@@ -682,7 +683,11 @@ export class MatchSettleService implements OnModuleInit, OnModuleDestroy {
     const base: ResultBody = {
       outcome: plan.outcome,
       position: plan.position,
-      exit: p.exit ?? ('finished' as MatchResultView['exit']),
+      // BF33 · Rank #4: a match that ended inside the Captain's 90 s counts
+      // as completed, so the result reads finished, not disconnected.
+      exit: endedInsideRejoinWindow(match, p)
+        ? ('finished' as MatchResultView['exit'])
+        : (p.exit ?? ('finished' as MatchResultView['exit'])),
       stats: plan.stats,
       exp: { lines: [], base: 0, position_multiplier_pct: 100, final: 0 },
       rc: {

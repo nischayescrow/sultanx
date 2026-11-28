@@ -53,9 +53,10 @@ const noStat = () => EMPTY_STAT;
 
 describe('M17 store calendar (Store Design #5–8, #21)', () => {
   it('parses catalog release text', () => {
-    expect(parseReleaseDay('Drop 01 · 07 Jan 2027 (launch)')).toBe(
-      '2027-01-07',
+    expect(parseReleaseDay('Drop 01 · 01 Jan 2027 (soft launch)')).toBe(
+      '2027-01-01',
     );
+    expect(parseReleaseDay('07 Jan 2027')).toBe('2027-01-07');
     expect(parseReleaseDay('04 Mar 2027 (City Ghost debut)')).toBe(
       '2027-03-04',
     );
@@ -83,7 +84,8 @@ describe('M17 store calendar (Store Design #5–8, #21)', () => {
     for (const d of drops.slice(1)) {
       expect(gstWeekdayHour(new Date(d.at))).toEqual({ weekday: 4, hour: 20 });
     }
-    expect(drops[1].at).toBe('2027-01-14T16:00:00.000Z');
+    // BF33 · Year-1 Drop Calendar W2 / CAR-005 Release 07 Jan 2027.
+    expect(drops[1].at).toBe('2027-01-07T16:00:00.000Z');
     // City Ghost debut week: Ghost Legend leads, Urban Camo joins the catalog.
     const ghost = drops.find((d) => d.cars.includes('CAR-010'))!;
     expect(ghost.cars).toEqual(['CAR-010', 'CAR-008']);
@@ -95,14 +97,14 @@ describe('M17 store calendar (Store Design #5–8, #21)', () => {
 
   it('opens a 7-day window and teases the next drop', () => {
     expect(currentDrop(drops, at(-6))?.drop.id).toBe('DROP-01');
-    expect(currentDrop(drops, at(0))?.drop.id).toBe('DROP-01');
-    expect(currentDrop(drops, at(6.9))?.drop.id).toBe('DROP-01');
-    expect(currentDrop(drops, at(7))?.drop.id).toBe('DROP-02');
-    expect(currentDrop(drops, at(13.9))?.drop.id).toBe('DROP-02');
-    expect(currentDrop(drops, at(13.9))?.endsAt.toISOString()).toBe(
-      at(14).toISOString(),
+    expect(currentDrop(drops, at(-0.01))?.drop.id).toBe('DROP-01');
+    expect(currentDrop(drops, at(0))?.drop.id).toBe('DROP-02');
+    expect(currentDrop(drops, at(6.9))?.drop.id).toBe('DROP-02');
+    expect(currentDrop(drops, at(6.9))?.endsAt.toISOString()).toBe(
+      at(7).toISOString(),
     );
-    expect(nextDrop(drops, at(1))?.id).toBe('DROP-02');
+    expect(nextDrop(drops, at(-1))?.id).toBe('DROP-02');
+    expect(nextDrop(drops, at(1))?.id).toBe(drops[2].id);
   });
 
   describe('BF28 · Store Design #21: Drop 01 live at soft launch (Fri 1 Jan 2027)', () => {
@@ -132,13 +134,39 @@ describe('M17 store calendar (Store Design #5–8, #21)', () => {
       ).toBe('NOT_RELEASED');
     });
 
-    it('Drop 01 runs to the slot after its 7 days: Thu 14 Jan 8 PM GST, when Drop 02 opens', () => {
-      const d = currentDrop(drops, new Date('2027-01-08T12:00:00.000Z'))!;
+    it('BF33: Drop 01 (Fri 1 Jan) ends when Drop 02 Stallion Gold opens, Thu 7 Jan 8 PM GST', () => {
+      const d = currentDrop(drops, new Date('2027-01-05T12:00:00.000Z'))!;
       expect(d.drop.id).toBe('DROP-01');
-      expect(d.endsAt.toISOString()).toBe('2027-01-14T16:00:00.000Z');
+      expect(d.endsAt.toISOString()).toBe('2027-01-07T16:00:00.000Z');
+      const thu = new Date('2027-01-07T16:00:00.000Z');
+      expect(currentDrop(drops, new Date(thu.getTime() - 1))?.drop.id).toBe(
+        'DROP-01',
+      );
+      const d2 = currentDrop(drops, thu)!;
+      expect(d2.drop).toMatchObject({ id: 'DROP-02', cars: ['CAR-005'] });
+      expect(d2.opensAt.toISOString()).toBe('2027-01-07T16:00:00.000Z');
+      expect(d2.endsAt.toISOString()).toBe('2027-01-14T16:00:00.000Z');
+      // CAR-005 (Legendary, 6,000 RG) is on sale from 7 Jan 8 PM GST.
+      expect(item('CAR-005')).toMatchObject({
+        rarity: 'legendary',
+        priceRg: 6000,
+      });
+      const none = new Set<string>();
+      expect(
+        saleBlock('CAR-005', rel, new Date(thu.getTime() - 1), none, none),
+      ).toBe('NOT_RELEASED');
+      expect(saleBlock('CAR-005', rel, thu, none, none)).toBeNull();
+      // With no next drop planned, the launch drop would run to the slot
+      // after its 7 days (safety net, never skip a week).
       expect(dropEndsAt(LAUNCH_AT).toISOString()).toBe(
         '2027-01-14T16:00:00.000Z',
       );
+      expect(
+        currentDrop(
+          [drops[0]],
+          new Date('2027-01-08T12:00:00.000Z'),
+        )?.endsAt.toISOString(),
+      ).toBe('2027-01-14T16:00:00.000Z');
       // A drop on the weekly slot still runs exactly 7 days.
       expect(
         dropEndsAt(new Date('2027-01-14T16:00:00.000Z')).toISOString(),
@@ -164,6 +192,8 @@ describe('M17 store calendar (Store Design #5–8, #21)', () => {
       expect(
         parse([drops[0], { ...drops[1], at: '2027-01-15T16:00:00.000Z' }]),
       ).toBe(false);
+      // BF33: Drop 02 on Thu 7 Jan 8 PM GST (the default) is accepted.
+      expect(parse([drops[0], drops[1]])).toBe(true);
     });
   });
 
@@ -195,8 +225,8 @@ describe('M17 what the store sells (Store Catalog #2, #9; MF4 Day 7)', () => {
     const none = new Set<string>();
     const day7 = STORE_ITEMS.find((i) => i.source === 'daily_exclusive');
     expect(day7).toBeUndefined();
-    expect(saleBlock('CAR-005', rel, at(1), none, none)).toBe('NOT_RELEASED');
-    expect(saleBlock('CAR-005', rel, at(8), none, none)).toBeNull();
+    expect(saleBlock('CAR-005', rel, at(-1), none, none)).toBe('NOT_RELEASED');
+    expect(saleBlock('CAR-005', rel, at(1), none, none)).toBeNull();
     expect(saleBlock('CAR-004', rel, at(1), new Set(['CAR-004']), none)).toBe(
       'RESTING',
     );

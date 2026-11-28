@@ -91,10 +91,13 @@ export const AB_TARGET_KEYS = {
       souk_catalog_enabled: z.boolean(),
       /** EX-037: NT-015 timing for 7-day rentals (A T-24h live rule). */
       rental_notice_7d: z.enum(['t24h', 't6h', 'both']),
+      /** BF26 EX-011: the drop go-live hour in GST for a switchback arm. */
+      drop_hour_gst: z.number().int().min(0).max(23),
     }),
     defaults: {
       souk_catalog_enabled: true,
       rental_notice_7d: 't24h' as 't24h' | 't6h' | 'both',
+      drop_hour_gst: 20,
     },
   },
   /**
@@ -181,6 +184,9 @@ export const AB_HOOK_LAYERS: Readonly<Record<string, AbLayer>> = {
  */
 export const AB_GEO_HOOKED_EXPS: ReadonlySet<string> = new Set([
   AB_FALCON_PRICE_EXP,
+  // BF26 EX-005 (Maulik §90: "Ranked queues, EG + MA"): the matchmaking
+  // search start passes the Captain's saved store country.
+  'EX-005',
 ]);
 
 /**
@@ -214,17 +220,15 @@ export const AB_LISTED_ONLY: ReadonlySet<string> = new Set([
  * - M26 (Maulik §65 M5) / BF16: EX-006 (daily calendar), EX-007 (mission RC;
  *   the claim pays the table since Maulik §83 #2) and EX-013 (Falcon price)
  *   left once their hooks were built (BF16). EX-010 (rental curve) is March.
- * - BF26 wave 1 (Maulik §78 / §79 item 1; BF26 on hold): EX-002 FTU-03
+ * - BF26 wave 1 (Maulik §73 item 2, resumed §85): EX-002 FTU-03
  *   preselection, EX-001 FTUE ladder, EX-017 Car Grab cadence, EX-005 MMR
- *   band, EX-011 drop hour. Each leaves only once its hook is built and tested.
+ *   band and EX-011 drop hour left once their hooks applied the variant.
  */
 export const AB_AWAITING_HOOKS: ReadonlySet<string> = new Set([
   'EX-010',
-  'EX-002',
-  'EX-001',
-  'EX-017',
-  'EX-005',
-  'EX-011',
+  // BF26 (Maulik §85): EX-002 / 001 (Unity client), EX-017 (Drift Club),
+  // EX-005 (matchmaking) and EX-011 (store drop, by `storeCountry`) left with
+  // their hooks (ab-bf26.spec.ts).
 ]);
 
 /** Param the EX-010 hook should read (proposal, docs/status/PC2.md § M26); BF16 params are `AB_HOOK_PARAMS`. */
@@ -254,6 +258,13 @@ export const AB_GCC_GEOS: ReadonlySet<string> = new Set([
 ]);
 /** EX-013 Specs: "EG+MA only". */
 export const AB_EX013_GEOS: ReadonlySet<string> = new Set(['EG', 'MA']);
+/** BF26 EX-005 Specs (Maulik §90): "Ranked queues, EG + MA". */
+export const AB_EX005_GEOS: ReadonlySet<string> = new Set(['EG', 'MA']);
+/** BF26 EX-017 (Maulik §90): `grab_slot_frequency` range 3-5 (Lobby Config). */
+export const AB_GRAB_FREQUENCY_RANGE = { min: 3, max: 5 } as const;
+
+/** BF26 EX-011: the drop go-live hour of a switchback arm (GST). */
+export const AB_DROP_HOUR_PARAM = 'store.drop_hour_gst';
 
 /** EX-026: the per-player Souk Catalog switch (Store Design #24). */
 export const AB_SOUK_CATALOG_PARAM = 'store.souk_catalog_enabled';
@@ -269,6 +280,37 @@ export const AB_CLIENT_NAMESPACE = 'client';
 export const AB_ELIM_POSITION_MULT_PARAM =
   'elimination.position_multiplier_pct';
 const elimPositionMult = z.array(z.number().int().min(0).max(100)).length(5);
+
+/**
+ * BF26 wave 1 client params (Unity reads them; the control arm sends none and
+ * the client keeps its compiled-in default):
+ * - EX-001 `client.ftue_ladder`: the FTU-12 beat matches Missions / Offers /
+ *   Garage / Friends (A 10/15/20/25 = the client default, B 7/12/18/25). It
+ *   moves only the FTUE beats; the Match-15 offer gate and the Match-20
+ *   subscription card stay fixed (A/B Specs EX-001).
+ * - EX-002 `client.ftu03_default_scheme`: the FTU-03 preselection (A Tap
+ *   buttons = the client default, B Steering wheel; both stay switchable).
+ */
+export const AB_FTUE_LADDER_PARAM = 'client.ftue_ladder';
+export const AB_FTU03_SCHEME_PARAM = 'client.ftu03_default_scheme';
+export const AB_FTU03_SCHEMES = ['tap_buttons', 'steering_wheel'] as const;
+const ftueLadder = z
+  .array(z.number().int().min(1).max(100))
+  .length(4)
+  .refine((l) => l.every((m, i) => i === 0 || m > l[i - 1]));
+const AB_CLIENT_PARAMS: Readonly<
+  Record<string, { schema: z.ZodType; message: string }>
+> = {
+  [AB_FTUE_LADDER_PARAM]: {
+    schema: ftueLadder,
+    message:
+      'needs 4 rising match counts 1-100 (Missions, Offers, Garage, Friends)',
+  },
+  [AB_FTU03_SCHEME_PARAM]: {
+    schema: z.enum(AB_FTU03_SCHEMES),
+    message: `needs one of ${AB_FTU03_SCHEMES.join(', ')}`,
+  },
+};
 
 const SEGMENT = /^(?:[a-z][a-z0-9_]{0,63}|\d{1,3})$/;
 const CLIENT_VALUE_MAX_CHARS = 4_000;
@@ -297,6 +339,11 @@ export function abParamError(path: string, value: unknown): string | null {
     return elimPositionMult.safeParse(value).success
       ? null
       : 'needs 5 whole percentages 0-100 (1st..5th)';
+  }
+
+  const known = AB_CLIENT_PARAMS[path];
+  if (known) {
+    return known.schema.safeParse(value).success ? null : known.message;
   }
 
   if (ns === AB_CLIENT_NAMESPACE) {
@@ -335,6 +382,86 @@ export function abParamError(path: string, value: unknown): string | null {
   return `invalid ${ns} override: ${parsed.error.issues[0]?.message ?? 'rejected'}`;
 }
 
+/**
+ * Randomisation units (A/B R14 "room-level for Car Grab, switchback for drop
+ * time, user-level elsewhere"; Maulik §77):
+ * - `user`: the Captain (account id);
+ * - `room`: a Drift Club room-day (EX-017);
+ * - `queue`: a mode queue × day switchback (EX-005, Ashish 2026-11-28): no
+ *   hashing, the `queue_switchback` plan decides the arm of each queued
+ *   mode per Riyadh day;
+ * - `country_drop`: a country × drop switchback (EX-011): no hashing, the
+ *   `switchback` block decides the arm.
+ */
+export const AB_UNITS = ['user', 'room', 'queue', 'country_drop'] as const;
+export type AbUnit = (typeof AB_UNITS)[number];
+
+/** EX-005 queue params: the MMR band and its widening, per queued mode. */
+const QUEUE_MODE_PARAMS = ['drift_duel', 'elimination'].flatMap((m) =>
+  ['mmr_band', 'mmr_band_widen', 'mmr_band_widen_every_s', 'mmr_band_cap'].map(
+    (f) => `lobby.modes.${m}.${f}`,
+  ),
+);
+
+/**
+ * BF26 wave 1 hooks: the unit and the only params each experiment may set
+ * (its hook reads nothing else, so any other param would do nothing).
+ */
+export const AB_HOOKS: Readonly<
+  Record<string, { unit: AbUnit; params: readonly string[] }>
+> = {
+  'EX-001': { unit: 'user', params: [AB_FTUE_LADDER_PARAM] },
+  'EX-002': { unit: 'user', params: [AB_FTU03_SCHEME_PARAM] },
+  'EX-017': { unit: 'room', params: ['club_car_grab.grab_slot_frequency'] },
+  'EX-005': { unit: 'queue', params: QUEUE_MODE_PARAMS },
+  'EX-011': { unit: 'country_drop', params: [AB_DROP_HOUR_PARAM] },
+};
+
+/**
+ * EX-011 switchback (A/B Specs: "EG and MA take opposite arms each drop,
+ * swapping weekly", unit = country × drop, 2 + 2 per country over 4 drops).
+ * `first` is the arm of `countries[0]` on `drops[0]`; which country starts
+ * on which arm is not in the GDD, so the panel sets it.
+ */
+const switchbackSchema = z.strictObject({
+  countries: z
+    .array(z.string().regex(/^[A-Z]{2}$/))
+    .length(2)
+    .refine((c) => c[0] !== c[1], { message: 'two different countries' }),
+  drops: z
+    .array(z.string().regex(/^DROP-\d{2,3}$/, 'expected DROP-##'))
+    .min(1)
+    .max(12)
+    .refine((d) => new Set(d).size === d.length, {
+      message: 'drops repeat',
+    }),
+  first: z.string().regex(/^[A-Za-z0-9_-]{1,32}$/),
+});
+export type AbSwitchback = z.infer<typeof switchbackSchema>;
+
+/** The queued modes of an EX-005 switchback, in plan order. */
+export const AB_QUEUE_MODES = ['drift_duel', 'elimination'] as const;
+export type AbQueueMode = (typeof AB_QUEUE_MODES)[number];
+
+/**
+ * EX-005 switchback (Ashish 2026-11-28, Bilkesh OK: "one arm per mode
+ * queue, switched daily"): Drift Duel and Elimination take opposite arms
+ * each Riyadh day and swap the next day, from `start` for `days` days
+ * (23–31 Jan 2027 = start 2027-01-23, 9 days). `first` is Drift Duel's arm
+ * on day 1. A search keeps the arm of the day it started on.
+ */
+const queueSwitchbackSchema = z.strictObject({
+  start: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, 'expected YYYY-MM-DD')
+    .refine((d) => !Number.isNaN(Date.parse(`${d}T00:00:00Z`)), {
+      message: 'not a date',
+    }),
+  days: z.number().int().min(1).max(31),
+  first: z.string().regex(/^[A-Za-z0-9_-]{1,32}$/),
+});
+export type AbQueueSwitchback = z.infer<typeof queueSwitchbackSchema>;
+
 const variantSchema = z.strictObject({
   id: z.string().regex(/^[A-Za-z0-9_-]{1,32}$/),
   /** The control arm serves the live config (no params). */
@@ -348,8 +475,12 @@ const experimentSchema = z
     exp_id: z.string().regex(/^EX-\d{3}$/, 'exp_id is EX-###'),
     name: z.string().trim().min(1).max(120),
     layer: z.enum(AB_LAYERS),
-    /** Randomisation unit (A/B R14): room-level for Car Grab, else user. */
-    unit: z.enum(['user', 'room']),
+    /** Randomisation unit (A/B R14, `AB_UNITS`). */
+    unit: z.enum(AB_UNITS),
+    /** The country × drop plan; set only when `unit` is `country_drop`. */
+    switchback: switchbackSchema.nullable().default(null),
+    /** The mode × day plan; set only when `unit` is `queue` (EX-005). */
+    queue_switchback: queueSwitchbackSchema.nullable().default(null),
     state: z.enum(AB_STATES),
     /**
      * A/B Governance risk tier (Data Model `risk_tier`); High needs LEAD
@@ -435,7 +566,118 @@ const experimentSchema = z
         }
       }
     });
-    if (exp.traffic_bp > AB_LAYER_MAX_TRAFFIC[exp.layer]) {
+    const hook = AB_HOOKS[exp.exp_id];
+    if (hook && exp.unit !== hook.unit) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['unit'],
+        message: `${exp.exp_id} is randomised by ${hook.unit} (A/B Specs, Maulik §77)`,
+      });
+    }
+    if (hook) {
+      exp.variants.forEach((v, i) => {
+        for (const p of Object.keys(v.params)) {
+          if (!hook.params.includes(p)) {
+            ctx.addIssue({
+              code: 'custom',
+              path: ['variants', i, 'params', p],
+              message: `${exp.exp_id}'s hook reads only ${hook.params.join(', ')}`,
+            });
+          }
+        }
+      });
+    }
+    const sw = exp.switchback;
+    if ((exp.unit === 'country_drop') !== (sw !== null)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['switchback'],
+        message: 'a country_drop test needs its switchback plan, and only it',
+      });
+    }
+    const qs = exp.queue_switchback;
+    if ((exp.unit === 'queue') !== (qs !== null)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['queue_switchback'],
+        message:
+          'a queue test needs its mode × day switchback plan, and only it',
+      });
+    }
+    for (const [plan, key] of [
+      [sw, 'switchback'],
+      [qs, 'queue_switchback'],
+    ] as const) {
+      if (!plan) continue;
+      if (exp.variants.length !== 2) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['variants'],
+          message: 'a switchback has exactly two arms',
+        });
+      }
+      if (!exp.variants.some((v) => v.id === plan.first)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: [key, 'first'],
+          message: `no variant "${plan.first}"`,
+        });
+      }
+    }
+    if (sw) {
+      if (exp.geos) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['geos'],
+          message:
+            'a switchback names its countries in the plan, not a geo fence',
+        });
+      }
+    }
+    if (exp.exp_id === 'EX-005') {
+      const outside = (exp.geos ?? []).filter((g) => !AB_EX005_GEOS.has(g));
+      if (outside.length > 0) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['geos'],
+          message: `EX-005 runs in EG and MA only (not ${outside.join(', ')})`,
+        });
+      }
+      if (exp.state !== 'draft' && !exp.geos) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['geos'],
+          message: 'EX-005 needs its geo fence (EG, MA) before review',
+        });
+      }
+    }
+    if (exp.exp_id === 'EX-017') {
+      const { min, max } = AB_GRAB_FREQUENCY_RANGE;
+      exp.variants.forEach((v, i) => {
+        const f = v.params['club_car_grab.grab_slot_frequency'];
+        if (f === undefined) return;
+        if (
+          typeof f !== 'number' ||
+          !Number.isInteger(f) ||
+          f < min ||
+          f > max
+        ) {
+          ctx.addIssue({
+            code: 'custom',
+            path: [
+              'variants',
+              i,
+              'params',
+              'club_car_grab.grab_slot_frequency',
+            ],
+            message: `EX-017 grab_slot_frequency is a whole number ${min}-${max}`,
+          });
+        }
+      });
+    }
+    // A switchback covers its countries / mode queues whole: traffic does
+    // not apply.
+    if (!sw && !qs && exp.traffic_bp > AB_LAYER_MAX_TRAFFIC[exp.layer]) {
       ctx.addIssue({
         code: 'custom',
         path: ['traffic_bp'],

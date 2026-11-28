@@ -278,7 +278,8 @@ export function lifecycleNote(item: CatalogItem): string | null {
 
 /**
  * Allowed lifecycle moves (never deleted). Once Live, an item can't go back
- * to Draft / Scheduled (Captains may own it); Archived can be re-listed.
+ * to Draft / Scheduled (Captains may own it). Archived → Live only through a
+ * Re-Drop (Store Design #13, BF33): `relistIssue` checks it.
  */
 const MOVES: Readonly<Record<CatalogLifecycle, readonly CatalogLifecycle[]>> = {
   draft: ['draft', 'scheduled', 'live', 'archived'],
@@ -292,6 +293,67 @@ export function lifecycleMoveIssue(
   to: CatalogLifecycle,
 ): string | null {
   return MOVES[from].includes(to) ? null : `a ${from} item can't move to ${to}`;
+}
+
+/** A Re-Drop row of the `store` config (`store.redrops`). */
+export interface RedropRow {
+  id: string;
+  name: string;
+  at: string;
+  items: readonly string[];
+}
+
+/** One Re-Drop week = the drop window (Store Design #6, #13). */
+const REDROP_WEEK_MS = 7 * 86_400_000;
+
+/**
+ * BF33 · Store Design #13 (Ashish §56 #3): the Re-Drop that lists `code`:
+ * the one open now (its week holds `now`), else the next planned one, else
+ * null. `open` = Live is allowed now.
+ */
+export function redropFor(
+  code: string,
+  redrops: readonly RedropRow[],
+  now: Date,
+): { id: string; name: string; at: string; open: boolean } | null {
+  const t = now.getTime();
+  const listing = redrops
+    .filter((r) => r.items.includes(code))
+    .map((r) => ({ r, at: Date.parse(r.at) }))
+    .filter(({ at }) => t < at + REDROP_WEEK_MS)
+    .sort((a, b) => a.at - b.at);
+  const open = listing.find(({ at }) => at <= t);
+  const pick = open ?? listing[0];
+  if (!pick) return null;
+  return {
+    id: pick.r.id,
+    name: pick.r.name,
+    at: new Date(pick.at).toISOString(),
+    open: Boolean(open),
+  };
+}
+
+/**
+ * BF33 · Store Design #13: "A Re-Drop is the only way an Archived item goes
+ * Live again" (never a silent return). Archived → Live is allowed only while
+ * a Re-Drop that lists the item (`store.redrops`) is open; any other relist
+ * is refused with this message. Null = allowed (or not an Archived → Live
+ * move).
+ */
+export function relistIssue(
+  code: string,
+  from: CatalogLifecycle,
+  to: CatalogLifecycle,
+  redrops: readonly RedropRow[],
+  now: Date,
+): string | null {
+  if (from !== 'archived' || to !== 'live') return null;
+  const rd = redropFor(code, redrops, now);
+  if (rd?.open) return null;
+  const base = `An Archived item goes Live again only through a Re-Drop (Store Design #13). ${code}`;
+  return rd
+    ? `${base} is in Re-Drop ${rd.id} "${rd.name}", which opens ${rd.at}: set it Live once that Re-Drop is open.`
+    : `${base} is in no Re-Drop: add it to a Re-Drop in the store config (store.redrops), then set it Live once that Re-Drop is open.`;
 }
 
 /** The fields a price sign-off covers (Lobby Config #31; ADM-15c). */
