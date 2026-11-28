@@ -691,6 +691,11 @@ const PassEditor = ({ data, initial, isNew }: { data: Data; initial: BpPass; isN
               discounted.
             </p>
             <p className="text-sm text-slate-500">
+              No 10-tier pack. Catch-up closes once a Captain's catch-up spend on this pass reaches the cap (
+              {pass.prices.catch_up.cap_rg.toLocaleString("en-US")} RG; Premium Plus's extra counts toward it): the
+              remaining tiers must be earned. A pack that would cross the cap costs only what is left.
+            </p>
+            <p className="text-sm text-slate-500">
               Grace-week prices equal in-season prices, never discounted. No RC anywhere in the pass. Never part of
               a subscription.
             </p>

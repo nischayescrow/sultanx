@@ -592,7 +592,7 @@ export const passChecks = (
   }
   checks.push({
     tone: "info",
-    text: `Max spend (Rules #8): day-one buyout ${dayOneBuyout(pass.prices).toLocaleString("en-US")} RG = Premium ${pass.prices.premium_rg.toLocaleString("en-US")} + the rest capped at ${pass.prices.catch_up.cap_rg.toLocaleString("en-US")} (GDD 2,700)`,
+    text: `Max spend (Rules #8): day-one buyout ${dayOneBuyout(pass.prices).toLocaleString("en-US")} RG = Premium ${pass.prices.premium_rg.toLocaleString("en-US")} + the rest capped at ${pass.prices.catch_up.cap_rg.toLocaleString("en-US")} (GDD 2,700); catch-up closes at the cap`,
   });
   return checks;
 };
