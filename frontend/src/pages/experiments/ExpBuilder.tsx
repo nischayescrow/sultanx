@@ -27,6 +27,8 @@ import {
   type AbExperiment,
   type AbLayer,
   type AbRiskTier,
+  type AbSwitchback,
+  type AbUnit,
 } from "../../features/experiments/experiments.type";
 import { useExperimentsData, type ExperimentsData } from "../../features/experiments/useExperimentsData";
 import { saveAbSpec, type AbSpec, type AbSpecBody } from "../../features/experiments/governance";
@@ -46,9 +48,13 @@ type Form = {
   exp_id: string;
   name: string;
   layer: AbLayer;
-  unit: "user" | "room";
+  unit: AbUnit;
   /** BF16: the stored geo fence as comma text (blank = every geo); a save keeps it. */
   geos: string;
+  /** BF26 EX-011 switchback: comma lists + the arm of countries[0] on drops[0]. */
+  swCountries: string;
+  swDrops: string;
+  swFirst: string;
   risk_tier: AbRiskTier | "";
   traffic: string;
   variants: VariantForm[];
@@ -60,6 +66,9 @@ const toForm = (exp: AbExperiment): Form => ({
   layer: exp.layer,
   unit: exp.unit,
   geos: (exp.geos ?? []).join(", "),
+  swCountries: exp.switchback?.countries.join(", ") ?? "",
+  swDrops: exp.switchback?.drops.join(", ") ?? "",
+  swFirst: exp.switchback?.first ?? "",
   risk_tier: exp.risk_tier ?? "",
   traffic: String(exp.traffic_bp / 100),
   variants: exp.variants.map((v) => ({
@@ -195,6 +204,19 @@ const fromForm = (form: Form, state: AbExperiment["state"]): { exp: AbExperiment
     .map((g) => g.trim().toUpperCase())
     .filter(Boolean);
   if (geos.some((g) => !/^[A-Z]{2}$/.test(g))) problems.push("Geo fence is a comma list of 2-letter country codes (e.g. EG, MA).");
+  const list = (text: string) =>
+    text
+      .split(",")
+      .map((x) => x.trim())
+      .filter(Boolean);
+  let switchback: AbSwitchback | null = null;
+  if (form.unit === "country_drop") {
+    switchback = { countries: list(form.swCountries).map((c) => c.toUpperCase()), drops: list(form.swDrops), first: form.swFirst.trim() };
+    if (switchback.countries.length !== 2) problems.push("A switchback names exactly two countries (e.g. EG, MA).");
+    if (switchback.drops.length === 0) problems.push("A switchback lists its drops (e.g. DROP-02, DROP-03).");
+    if (!variants.some((v) => v.id === switchback?.first)) problems.push("Switchback first arm must be one of the variant ids.");
+    if (geos.length) problems.push("A switchback names its countries in the plan, not a geo fence.");
+  }
   return {
     problems,
     exp: {
@@ -203,6 +225,7 @@ const fromForm = (form: Form, state: AbExperiment["state"]): { exp: AbExperiment
       layer: form.layer,
       unit: form.unit,
       geos: geos.length ? geos : null,
+      switchback,
       state,
       risk_tier: form.risk_tier || null,
       traffic_bp: bp(form.traffic, "Traffic"),
@@ -423,12 +446,42 @@ const Editor = ({
             size="small"
             value={form.unit}
             disabled={!editable}
-            onChange={(event) => set("unit", event.target.value as "user" | "room")}
-            helperText="Room-level for Car Grab, else user"
+            onChange={(event) => set("unit", event.target.value as AbUnit)}
+            helperText="Room-day for Car Grab, one search for MMR band, country × drop for the drop hour, else user"
           >
             <MenuItem value="user">User</MenuItem>
             <MenuItem value="room">Room</MenuItem>
+            <MenuItem value="queue">Queue (one search)</MenuItem>
+            <MenuItem value="country_drop">Country × drop (switchback)</MenuItem>
           </TextField>
+          {form.unit === "country_drop" && (
+            <>
+              <TextField
+                label="Switchback countries"
+                size="small"
+                value={form.swCountries}
+                disabled={!editable}
+                onChange={(event) => set("swCountries", event.target.value)}
+                helperText="Two ISO codes; they take opposite arms each drop"
+              />
+              <TextField
+                label="Switchback drops"
+                size="small"
+                value={form.swDrops}
+                disabled={!editable}
+                onChange={(event) => set("swDrops", event.target.value)}
+                helperText="Drop ids in order; the arms swap every drop"
+              />
+              <TextField
+                label="First arm"
+                size="small"
+                value={form.swFirst}
+                disabled={!editable}
+                onChange={(event) => set("swFirst", event.target.value)}
+                helperText="The first country's arm on the first drop"
+              />
+            </>
+          )}
           <TextField
             label="Geo fence"
             size="small"

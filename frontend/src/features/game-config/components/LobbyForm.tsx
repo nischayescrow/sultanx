@@ -27,6 +27,9 @@ type AnyMode = Partial<{
   ranked_enabled: boolean;
   bot_fill_wait_s: number;
   mmr_band: number | null;
+  mmr_band_widen: number | null;
+  mmr_band_widen_every_s: number;
+  mmr_band_cap: number | null;
   new_player_pool_matches: number;
 }> & { when_off: "hidden" | "locked"; message: LocalizedText | null; opens_at?: string | null };
 
@@ -116,6 +119,24 @@ const LobbyForm = ({ value, onChange, disabled }: ConfigFormProps<LobbyConfig>) 
                   <NumberField label="MMR band width" nullable min={0} max={10000}
                     value={mode.mmr_band ?? null} disabled={disabled}
                     onChange={(next) => setMode(key, { mmr_band: next })} />
+                )}
+                {has("mmr_band") && (
+                  // BF26 EX-005 (Maulik §89 #2): control arm A = ±100, +25 / 30 s, cap ±400.
+                  // The LiveOps lead checks these before 23 Jan.
+                  <>
+                    <NumberField label="MMR band widening" nullable min={0} max={10000}
+                      value={mode.mmr_band_widen ?? null} disabled={disabled}
+                      helper="+MMR per step (default 25; empty = no widening)"
+                      onChange={(next) => setMode(key, { mmr_band_widen: next })} />
+                    <NumberField label="Widen every (s)" min={1} max={600}
+                      value={mode.mmr_band_widen_every_s ?? 30} disabled={disabled}
+                      helper="Seconds per widening step (default 30)"
+                      onChange={(next) => setMode(key, { mmr_band_widen_every_s: next ?? 30 })} />
+                    <NumberField label="MMR band cap" nullable min={0} max={10000}
+                      value={mode.mmr_band_cap ?? null} disabled={disabled}
+                      helper="Widening stops here (default 400; empty = no cap)"
+                      onChange={(next) => setMode(key, { mmr_band_cap: next })} />
+                  </>
                 )}
                 {has("new_player_pool_matches") && (
                   <NumberField label="New-player pool (matches)" min={0} max={1000}

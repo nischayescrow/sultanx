@@ -19,13 +19,21 @@ export type AbVariant = {
   params: Record<string, unknown>;
 };
 
+/** Randomisation unit (A/B R14; BF26 adds queue and the EX-011 country × drop switchback). */
+export type AbUnit = "user" | "room" | "queue" | "country_drop";
+
+/** EX-011 switchback plan: countries[i] on drops[k] runs arm (first + i + k) mod 2. */
+export type AbSwitchback = { countries: string[]; drops: string[]; first: string };
+
 export type AbExperiment = {
   exp_id: string;
   name: string;
   layer: AbLayer;
-  unit: "user" | "room";
+  unit: AbUnit;
   /** Geo fence (ISO alpha-2), null = every geo. BF16: EX-013 runs in EG + MA only. */
   geos?: string[] | null;
+  /** BF26 EX-011: the country × drop plan; only on a `country_drop` test. */
+  switchback?: AbSwitchback | null;
   state: AbState;
   risk_tier: AbRiskTier | null;
   traffic_bp: number;

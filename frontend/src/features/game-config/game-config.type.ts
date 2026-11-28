@@ -46,6 +46,10 @@ export type QueuedMode = OffState & {
   custom_enabled: boolean;
   bot_fill_wait_s: number;
   mmr_band: number | null;
+  /** BF26 EX-005 (Maulik §89 #2): +MMR per `mmr_band_widen_every_s`, capped at `mmr_band_cap` (null = none). */
+  mmr_band_widen?: number | null;
+  mmr_band_widen_every_s?: number;
+  mmr_band_cap?: number | null;
   new_player_pool_matches: number;
 };
 
