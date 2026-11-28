@@ -21,7 +21,7 @@ interface FakeSlot {
   ingestFlags?: string[];
 }
 
-function setup(slots: FakeSlot[], progression = true) {
+function setup(slots: FakeSlot[], progression = true, testSlots: number[] = []) {
   const match = {
     _id: new Types.ObjectId(),
     mode: 'drift_duel',
@@ -89,6 +89,11 @@ function setup(slots: FakeSlot[], progression = true) {
     telemetry as never,
     new ScoringService(),
     flags as never,
+    {
+      testIdsIn: jest.fn(
+        async () => new Set(testSlots.map((slot) => users[slot])),
+      ),
+    } as never,
   );
   return { service, matches, telemetry, flags, match };
 }
@@ -137,6 +142,32 @@ describe('AntiCheatValidationService', () => {
       }),
     );
     expect(telemetry.retain).toHaveBeenCalledTimes(1);
+  });
+
+  it('M26d: a test account case is logged, auto-closed and never held or voided', async () => {
+    const { service, flags, telemetry, matches } = setup(
+      [
+        { samples: drive([{ ticks: 200, kmh: 320, deg: 20 }]) },
+        { samples: clean(5_000) },
+      ],
+      true,
+      [0],
+    );
+    const res = await service.validateMatch('m');
+    expect(res.participants.map((p) => p.verdict)).toEqual([
+      Verdict.NONE,
+      Verdict.NONE,
+    ]);
+    expect(flags.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({ slot: 0, level: Verdict.VOID }),
+      'test_account',
+    );
+    expect(matches.recordValidation).toHaveBeenCalledWith(
+      expect.anything(),
+      'T0',
+      expect.objectContaining({ level: Verdict.NONE }),
+    );
+    expect(telemetry.retain).not.toHaveBeenCalled();
   });
 
   it('60 m/s² unflagged deceleration: drift broken in the canonical score + hold', async () => {

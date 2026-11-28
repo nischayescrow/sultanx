@@ -200,11 +200,14 @@ export class CrewSeasonScoreService
     const target = season ?? (await this.activeSeason());
     if (!target) return null;
 
-    const [userIds, rules, rank] = await Promise.all([
+    const [memberIds, rules, rank] = await Promise.all([
       this.crewMemberService.listMemberUserIds(crewId),
       this.config.get('crew'),
       this.rankConfig.getActive(),
     ]);
+    // M26d: QA test accounts stay members but never score for the crew.
+    const testIds = await this.sources.testAccountIds(memberIds);
+    const userIds = memberIds.filter((id) => !testIds.has(id));
     const now = new Date();
     const since = new Date(target.startDate);
     const until = new Date(

@@ -206,8 +206,10 @@ export class LadderSourceRepository {
   }
 
   /**
-   * Captains who can't be listed: staff accounts and blocked accounts. A
-   * deleted Captain (no user doc) stays, unnamed (Legal Rule 3).
+   * Captains who can't be listed: staff accounts, blocked accounts and QA
+   * test accounts (M26d; Customer Support #21: "excluded from all
+   * leaderboards"). A deleted Captain (no user doc) stays, unnamed (Legal
+   * Rule 3).
    */
   async hiddenUserIds(userIds: string[]): Promise<Set<string>> {
     const ids = toObjectIds(userIds);
@@ -217,7 +219,7 @@ export class LadderSourceRepository {
       .collection('users')
       .find(
         { _id: { $in: ids } },
-        { projection: { _id: 1, role: 1, accStatus: 1 } },
+        { projection: { _id: 1, role: 1, accStatus: 1, isTestAccount: 1 } },
       )
       .toArray();
     for (const user of users) {
@@ -225,6 +227,7 @@ export class LadderSourceRepository {
       const status = user.accStatus as UserAccStatus | undefined;
       if (
         isStaffRole(role) ||
+        user.isTestAccount === true ||
         (status != null && status !== UserAccStatus.ACTIVE)
       ) {
         out.add(String(user._id));

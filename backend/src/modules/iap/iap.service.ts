@@ -7,6 +7,7 @@ import {
   Injectable,
   InternalServerErrorException,
   Logger,
+  Optional,
   ServiceUnavailableException,
   forwardRef,
 } from '@nestjs/common';
@@ -33,6 +34,7 @@ import { AdminAuditService } from '../admin-audit/admin-audit.service';
 import { RedisService } from '../redis/redis.service';
 import { UserAuthProviderService } from '../user-auth-provider/user-auth-provider.service';
 import { AuthType } from '../user-auth-provider/schemas/user-auth-provider.schema';
+import { TestAccountLookup } from '../test-account/test-account.lookup';
 import { UserService } from '../user/user.service';
 import { WalletService } from '../wallet/wallet.service';
 import {
@@ -93,6 +95,8 @@ export enum IapErrorCode {
   GRANT_FAILED = 'grant_failed',
   /** M19: no vault claim is ready (LOB-05). */
   NOTHING_TO_CLAIM = 'nothing_to_claim',
+  /** M26d: a real-money purchase on a test account (Customer Support #21). */
+  TEST_ACCOUNT_REAL_PURCHASE = 'test_account_real_purchase',
 }
 
 const MESSAGES: Record<IapErrorCode, string> = {
@@ -108,12 +112,38 @@ const MESSAGES: Record<IapErrorCode, string> = {
   store_unavailable: 'The store could not be reached; try again',
   grant_failed: 'The Royal Gold could not be added; try again',
   nothing_to_claim: 'Nothing to claim yet',
+  test_account_real_purchase: 'Real purchases are not accepted on a test account',
 };
+
+/**
+ * Which store purchases a Captain may verify (M26d; Customer Support #21,
+ * Server & Backend #12):
+ * - A flagged test account: store license-tester (sandbox) purchases only;
+ *   a real-money purchase is refused, and the flag stays.
+ * - Any other account: real purchases; a license-tester purchase only where
+ *   `IAP_ALLOW_TEST_PURCHASES=true` (unchanged).
+ * The store says which is which (Play `purchaseType` 0 / `testPurchase`).
+ * Returns the refusal, or null when the purchase may go on.
+ */
+export function storePurchaseRefusal(input: {
+  testAccount: boolean;
+  testPurchase: boolean;
+  allowTestPurchases: boolean;
+}): IapErrorCode | null {
+  if (input.testAccount) {
+    return input.testPurchase ? null : IapErrorCode.TEST_ACCOUNT_REAL_PURCHASE;
+  }
+  if (input.testPurchase && !input.allowTestPurchases) {
+    return IapErrorCode.TEST_PURCHASE_REFUSED;
+  }
+  return null;
+}
 
 export function iapError(code: IapErrorCode): HttpException {
   const body = { code, message: MESSAGES[code] };
   switch (code) {
     case IapErrorCode.GUEST_MUST_LINK:
+    case IapErrorCode.TEST_ACCOUNT_REAL_PURCHASE:
       return new ForbiddenException(body);
     case IapErrorCode.PURCHASE_PENDING:
     case IapErrorCode.TOKEN_USED:
@@ -182,6 +212,8 @@ export class IapService {
     private readonly audit: AdminAuditService,
     @Inject(forwardRef(() => SubscriptionService))
     private readonly subscriptions: SubscriptionService,
+    /** M26d: real purchases are refused on test accounts. */
+    @Optional() private readonly testAccounts?: TestAccountLookup,
   ) {}
 
   // ------------------------------------------------------------- STO-14
@@ -276,7 +308,7 @@ export class IapService {
     }
     if (!existing && !pack) throw iapError(IapErrorCode.UNKNOWN_PRODUCT);
 
-    const validated = await this.validate(dto);
+    const validated = await this.validate(dto, userId);
     await this.assertBelongsToPlayer(userId, validated);
 
     const record =
@@ -455,7 +487,10 @@ export class IapService {
     }
   }
 
-  private async validate(dto: IapVerifyDto): Promise<ValidatedPurchase> {
+  private async validate(
+    dto: IapVerifyDto,
+    userId: string,
+  ): Promise<ValidatedPurchase> {
     let v: ValidatedPurchase;
     try {
       v = await this.validator.validateProduct(
@@ -467,8 +502,25 @@ export class IapService {
     }
     if (v.state === 'pending') throw iapError(IapErrorCode.PURCHASE_PENDING);
     if (v.state !== 'purchased') throw iapError(IapErrorCode.PURCHASE_INVALID);
-    if (v.isTest && process.env.IAP_ALLOW_TEST_PURCHASES !== 'true') {
-      throw iapError(IapErrorCode.TEST_PURCHASE_REFUSED);
+    const testAccount = (await this.testAccounts?.isTest(userId)) === true;
+    const refusal = storePurchaseRefusal({
+      testAccount,
+      testPurchase: v.isTest,
+      allowTestPurchases: process.env.IAP_ALLOW_TEST_PURCHASES === 'true',
+    });
+    if (refusal === IapErrorCode.TEST_ACCOUNT_REAL_PURCHASE) {
+      this.logger.warn(
+        `IAP_REAL_PURCHASE_ON_TEST_ACCOUNT product=${dto.productId}`,
+      );
+    }
+    if (refusal) throw iapError(refusal);
+    if (testAccount && v.isTest) {
+      // Maulik §88 Q6: a licence-tester purchase on a flagged test account is
+      // accepted even with IAP_ALLOW_TEST_PURCHASES off. It is logged here,
+      // stored with `isTest: true`, and its GA4 events carry the user property
+      // `is_test_account`, so it stays out of revenue and every report / A/B
+      // readout (Analytics #34).
+      this.logger.log(`IAP_TEST_PURCHASE_ON_TEST_ACCOUNT product=${dto.productId}`);
     }
     return v;
   }

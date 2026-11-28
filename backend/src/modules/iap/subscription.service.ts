@@ -59,7 +59,9 @@ import {
   iapError,
   obfuscatedAccountIdFor,
   rgText,
+  storePurchaseRefusal,
 } from './iap.service';
+import { TestAccountLookup } from '../test-account/test-account.lookup';
 import {
   SubscriptionCardRepository,
   SubscriptionRepository,
@@ -241,6 +243,8 @@ export class SubscriptionService implements OnModuleInit, SubscriptionAudience {
     private readonly scheduler?: NotifSchedulerService,
     // BF16 (PC-2): EX-013 Falcon Vault price arm (which Play product is offered).
     @Optional() private readonly abHooks?: AbHooksService,
+    /** M26d: real purchases are refused on test accounts. */
+    @Optional() private readonly testAccounts?: TestAccountLookup,
   ) {}
 
   /** BF15: NT-004 / NT-020 audiences for the notification scheduler. */
@@ -478,8 +482,25 @@ export class SubscriptionService implements OnModuleInit, SubscriptionAudience {
     if (!existing && (!v.latestOrderId || v.state === 'expired')) {
       throw iapError(IapErrorCode.PURCHASE_INVALID);
     }
-    if (v.isTest && process.env.IAP_ALLOW_TEST_PURCHASES !== 'true') {
-      throw iapError(IapErrorCode.TEST_PURCHASE_REFUSED);
+    const testAccount = (await this.testAccounts?.isTest(userId)) === true;
+    const refusal = storePurchaseRefusal({
+      testAccount,
+      testPurchase: v.isTest,
+      allowTestPurchases: process.env.IAP_ALLOW_TEST_PURCHASES === 'true',
+    });
+    if (refusal === IapErrorCode.TEST_ACCOUNT_REAL_PURCHASE) {
+      this.logger.warn(
+        `IAP_REAL_PURCHASE_ON_TEST_ACCOUNT product=${dto.productId}`,
+      );
+    }
+    if (refusal) throw iapError(refusal);
+    if (testAccount && v.isTest) {
+      // Maulik §88 Q6: a licence-tester purchase on a flagged test account is
+      // accepted even with IAP_ALLOW_TEST_PURCHASES off. It is logged here,
+      // stored with `isTest: true`, and its GA4 events carry the user property
+      // `is_test_account`, so it stays out of revenue and every report / A/B
+      // readout (Analytics #34).
+      this.logger.log(`IAP_TEST_PURCHASE_ON_TEST_ACCOUNT product=${dto.productId}`);
     }
     if (v.obfuscatedAccountId) {
       const playerId = (await this.users.getPlayerIdByUserId(userId)) ?? '';

@@ -5,6 +5,7 @@ import {
   Injectable,
   Logger,
   OnModuleInit,
+  Optional,
 } from '@nestjs/common';
 import { isDeepStrictEqual } from 'node:util';
 import { RemoteConfigService } from '../config/config.service';
@@ -16,6 +17,7 @@ import { PlayerRankNo } from '../user/schemas/user.schema';
 import { RankRewardService } from '../reward-grant/rank-reward.service';
 import { RewardGrantService } from '../reward-grant/reward-grant.service';
 import { RewardGrantItemStatus } from '../reward-grant/schemas/reward-grant.schema';
+import { TestAccountLookup } from '../test-account/test-account.lookup';
 import { PlayerRankStateService } from './player-rank-state.service';
 
 export const SEASON_TRAIL_LOCKED = 'SEASON_TRAIL_LOCKED';
@@ -69,6 +71,8 @@ export class SeasonTrailService implements OnModuleInit {
     private readonly rankRewards: RankRewardService,
     @Inject(forwardRef(() => RewardGrantService))
     private readonly grants: RewardGrantService,
+    /** M26d: QA test accounts get no season-end rewards. */
+    @Optional() private readonly testAccounts?: TestAccountLookup,
   ) {}
 
   onModuleInit(): void {
@@ -181,7 +185,13 @@ export class SeasonTrailService implements OnModuleInit {
           limit: PAGE,
         });
         if (page.length === 0) break;
+        // M26d: QA test accounts get no season-end rewards (Customer Support #21).
+        const testIds =
+          (await this.testAccounts?.testIdsIn(
+            page.map((row) => String(row.userId)),
+          )) ?? new Set<string>();
         for (const row of page) {
+          if (testIds.has(String(row.userId))) continue;
           counts.eligible += 1;
           const result = await this.rankRewards.grantSeasonTrail(
             String(row.userId),

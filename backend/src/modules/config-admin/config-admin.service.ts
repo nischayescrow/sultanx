@@ -422,6 +422,7 @@ const ROLE_NAMES: Record<UserRole, StaffRoleName> = {
   [UserRole.VIEWER]: 'VIEWER',
   [UserRole.LEAD]: 'LEAD',
   [UserRole.SUPPORT]: 'SUPPORT',
+  [UserRole.QA]: 'QA',
 };
 
 function roleName(role: UserRole): StaffRoleName {

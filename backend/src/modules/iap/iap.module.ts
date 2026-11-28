@@ -1,3 +1,4 @@
+import { TestAccountLookupModule } from '../test-account/test-account-lookup.module';
 import { forwardRef, Logger, Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { RemoteConfigModule } from '../config/config.module';
@@ -76,6 +77,8 @@ import { AbHooksModule } from '../ab-hooks/ab-hooks.module';
     forwardRef(() => StoreModule),
     // BF16: EX-013 Falcon Vault price arm.
     AbHooksModule,
+    // M26d: real purchases are refused on test accounts.
+    TestAccountLookupModule,
   ],
   controllers: [IapController, SubscriptionController],
   providers: [

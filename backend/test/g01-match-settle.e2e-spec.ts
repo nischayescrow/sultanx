@@ -308,7 +308,13 @@ describe('G01 match core (e2e)', () => {
     offsetMs: number,
     a: { s: GuestSession; drive: DriveSegment[] },
     b: { s: GuestSession; drive: DriveSegment[] },
-    opts: { bQuitAtTick?: number; bDropAtTick?: number; bHud?: boolean } = {},
+    opts: {
+      bQuitAtTick?: number;
+      bDropAtTick?: number;
+      bHud?: boolean;
+      /** BF22: A ends early at this second (after B's 90 s ran out). */
+      aFinishAtS?: number;
+    } = {},
   ): Promise<string> {
     at(offsetMs);
     const fusion = `fs-g01-${Date.now().toString(36)}-${++fusionSeq}`;
@@ -342,8 +348,11 @@ describe('G01 match core (e2e)', () => {
       at(offsetMs + (opts.bDropAtTick / 20) * SEC + SEC);
       await stream(b.s, tb, sb, { upToTick: opts.bDropAtTick });
     }
-    at(offsetMs + 121 * SEC);
-    await stream(a.s, ta, sa);
+    at(offsetMs + (opts.aFinishAtS ?? 121) * SEC);
+    await stream(a.s, ta, sa, {
+      upToTick:
+        opts.aFinishAtS !== undefined ? opts.aFinishAtS * 20 : undefined,
+    });
     if (opts.bQuitAtTick === undefined && opts.bDropAtTick === undefined) {
       await stream(b.s, tb, sb, { badHud: opts.bHud });
     }
@@ -521,13 +530,23 @@ describe('G01 match core (e2e)', () => {
     expect(r1.exp.final).toBe(16 + 10 + 12 + 30 + 0 + 15);
     expect(r1.rc).toMatchObject({ from_exp: 16, base_pay: 10, base: 26 });
     // G06 progress block: a new Captain, L1 0 / 100 → +83 LXP, first Duel win = ACH-001 Bronze.
-    expect(r1.progress.level.before).toMatchObject({ level: 1, xp: 0, need: 100, is_max: false });
+    expect(r1.progress.level.before).toMatchObject({
+      level: 1,
+      xp: 0,
+      need: 100,
+      is_max: false,
+    });
     expect(r1.progress.level.after.total_xp).toBe(r1.lxp.granted);
     expect(r1.progress.level.ups).toEqual(
       r1.lxp.granted >= 100 ? [expect.objectContaining({ level: 2 })] : [],
     );
     const ach1 = r1.progress.achievements.find((a: any) => a.id === 'ACH-001');
-    expect(ach1).toMatchObject({ before: 0, after: 1, tier_before: 0, tier_after: 1 });
+    expect(ach1).toMatchObject({
+      before: 0,
+      after: 1,
+      tier_before: 0,
+      tier_after: 1,
+    });
     expect(ach1.grants).toEqual([expect.objectContaining({ tier: 1 })]);
     expect(Array.isArray(r1.progress.missions)).toBe(true);
     expect(r1.progress).toMatchObject({ rank_reward: null, bpxp: null });
@@ -590,7 +609,10 @@ describe('G01 match core (e2e)', () => {
     const lv = a3.progress.level;
     expect(lv.after.total_xp - lv.before.total_xp).toBe(a3.lxp.granted);
     expect(lv.ups.map((u: any) => u.level)).toEqual(
-      Array.from({ length: lv.after.level - lv.before.level }, (_, i) => lv.before.level + 1 + i),
+      Array.from(
+        { length: lv.after.level - lv.before.level },
+        (_, i) => lv.before.level + 1 + i,
+      ),
     );
     for (const u of lv.ups) expect(u.rc).toBeGreaterThan(0);
 
@@ -752,6 +774,35 @@ describe('G01 match core (e2e)', () => {
     expect((await result(E, id)).outcome).toBe('win');
   }, 300_000);
 
+  it('BF22: the rival drops at 10 s and is not back in 90 s; finishing early at 105 s is a win with Base pay, not a quit', async () => {
+    const [E, F] = [await h.auth('g01-e2'), await h.auth('g01-f2')];
+    at(3.5 * 3_600 * SEC);
+    await openSession(E);
+    await openSession(F);
+    const id = await duel(
+      3.5 * 3_600 * SEC,
+      { s: E, drive: DD_5000 },
+      { s: F, drive: DD_A },
+      { bDropAtTick: 200, aFinishAtS: 105 },
+    );
+    const e = await result(E, id);
+    expect(e).toMatchObject({
+      status: 'settled',
+      outcome: 'win',
+      exit: 'finished',
+    });
+    expect(e.rc.base_pay).toBe(10);
+    expect(e.rxp.total).toBeGreaterThan(0);
+    const f = await result(F, id);
+    expect(f).toMatchObject({
+      status: 'settled',
+      outcome: 'loss',
+      exit: 'disconnected',
+    });
+    expect(f.rxp.total).toBe(-20);
+    expect(f.rc.base_pay).toBe(0);
+  }, 300_000);
+
   it('voided (320 km/h) → no rows + validation_issue, the opponent wins vs 0; held (HUD off) → no rows until release', async () => {
     const [G, Hh] = [await h.auth('g01-g'), await h.auth('g01-h')];
     at(4 * 3_600 * SEC);
@@ -799,9 +850,7 @@ describe('G01 match core (e2e)', () => {
       .spyOn(config, 'resolve')
       .mockImplementation(async (snap: string, key: any) =>
         key === 'bot_skill'
-          ? (Object.fromEntries(
-              RANK_NAMES.map((r) => [r, fast]),
-            ) as never)
+          ? (Object.fromEntries(RANK_NAMES.map((r) => [r, fast])) as never)
           : resolve(snap, key),
       );
     const P = await h.auth('g01-p');

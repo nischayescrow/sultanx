@@ -20,6 +20,8 @@ export enum RewardGrantKind {
   BATTLE_PASS = 'battle_pass',
   /** Live Events: login calendar day or event-mission item (Live Events; M24). */
   LIVE_EVENT = 'live_event',
+  /** Admin / QA gift to a flagged test account (Currency #8; M26d, ADM-17b). */
+  TEST_GIFT = 'test_gift',
 }
 
 export enum RewardGrantStatus {

@@ -1,8 +1,9 @@
 /**
- * `POST /wallet/admin/credit` (MF1 A5): admin wallet corrections go through
- * the game ledger. ADMIN only (LIVE_OPS and SUPPORT get 403), ledger policy
- * applies, a retried key is a replay, and the change is audited.
- * Disposable guests only; their ledger rows are deleted afterwards.
+ * `POST /wallet/admin/credit` (MF1 A5), deprecated: since M26d (Maulik §87.3)
+ * a thin alias of the test-account gift. ADMIN only (LIVE_OPS and SUPPORT get
+ * 403), flagged test accounts only, a retried key is a replay, and the gift
+ * is audited with its reason. Disposable guests only; their ledger rows are
+ * deleted afterwards.
  *
  * Run: npm run test:e2e -- --runInBand --testPathPatterns=wallet-admin-credit
  */
@@ -37,6 +38,12 @@ describe('Admin wallet credit through the ledger (e2e)', () => {
     await setRole(admin, 1);
     await setRole(liveOps, 2);
     await setRole(support, 7);
+    await h.connection
+      .collection('users')
+      .updateOne(
+        { _id: new Types.ObjectId(player.mongoId) },
+        { $set: { isTestAccount: true } },
+      );
   }, 180000);
 
   afterAll(async () => {
@@ -75,6 +82,19 @@ describe('Admin wallet credit through the ledger (e2e)', () => {
     expect((await credit(player, body)).status).toBe(403);
   });
 
+  it('a real (unflagged) account is refused', async () => {
+    const real = await h.auth('wallet-admin-real');
+    const res = await credit(admin, {
+      user_id: real.mongoId,
+      currency: 'RG',
+      amount: 5,
+      reason: 'e2e real account',
+      idempotency_key: `e2e-${randomUUID().slice(0, 8)}`,
+    });
+    expect(res.status).toBe(403);
+    expect(JSON.stringify(res.body)).toContain('NOT_TEST_ACCOUNT');
+  });
+
   it('credits RG once per key and writes an audit row', async () => {
     const before = await rg();
     const key = `e2e-${randomUUID().slice(0, 8)}`;
@@ -87,6 +107,7 @@ describe('Admin wallet credit through the ledger (e2e)', () => {
     };
     const first = await credit(admin, body);
     expect(first.status).toBe(200);
+    expect(first.headers['deprecation']).toBe('true');
     expect(first.body.data).toMatchObject({
       amount: 5,
       balanceAfter: before + 5,
@@ -97,7 +118,7 @@ describe('Admin wallet credit through the ledger (e2e)', () => {
     expect(await rg()).toBe(before + 5);
 
     const audit = await h.connection.collection('admin_audit_log').findOne({
-      target: `wallet:${player.mongoId}:RG`,
+      target: `user:${player.mongoId}:test-gift`,
       reason: body.reason,
     });
     expect(audit).toMatchObject({ role: 'ADMIN', outcome: 'ok' });

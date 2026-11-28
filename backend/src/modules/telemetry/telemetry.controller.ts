@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Get,
   HttpCode,
   HttpStatus,
   Post,
@@ -11,7 +12,7 @@ import {
 import { MatchTicketGuard } from '@/modules/match/match-ticket.guard';
 import type { MatchTicketRequest } from '@/modules/match/match-ticket.guard';
 import { TelemetryService } from './telemetry.service';
-import type { TelemetryAck } from './telemetry.service';
+import type { TelemetryAck, TelemetryHead } from './telemetry.service';
 
 /** Decoded JSON size: the header when present, else the re-serialised body. */
 function bodyBytes(req: MatchTicketRequest, body: unknown): number {
@@ -40,5 +41,13 @@ export class TelemetryController {
         bodyBytes(req, body),
       ),
     };
+  }
+
+  /** BF22: the caller's chain head, for a relaunched app resuming after a rejoin. */
+  @Get(':id/telemetry/head')
+  @UseGuards(MatchTicketGuard)
+  async head(@Req() req: MatchTicketRequest): Promise<{ data: TelemetryHead }> {
+    if (!req.matchTicket) throw new UnauthorizedException();
+    return { data: await this.telemetry.head(req.matchTicket) };
   }
 }

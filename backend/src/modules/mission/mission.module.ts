@@ -16,6 +16,8 @@ import { GameSettingModule } from '../game-setting/game-setting.module';
 import { UserModule } from '../user/user.module';
 import { BattlePassModule } from '../battle-pass/battle-pass.module';
 import { AbHooksModule } from '../ab-hooks/ab-hooks.module';
+import { AnalyticsModule } from '../analytics/analytics.module';
+import { MissionAssignedService } from './mission-assigned.service';
 
 @Module({
   imports: [
@@ -31,6 +33,8 @@ import { AbHooksModule } from '../ab-hooks/ab-hooks.module';
     forwardRef(() => BattlePassModule),
     // BF16: EX-007 daily mission RC arm.
     AbHooksModule,
+    // BF16 (Maulik §86): EV-010 assigned.
+    forwardRef(() => AnalyticsModule),
   ],
   controllers: [MissionController],
   providers: [
@@ -38,6 +42,7 @@ import { AbHooksModule } from '../ab-hooks/ab-hooks.module';
     MissionRepository,
     MissionBoardService,
     MissionEvaluatorService,
+    MissionAssignedService,
   ],
   exports: [MissionService, MissionBoardService, MissionEvaluatorService],
 })

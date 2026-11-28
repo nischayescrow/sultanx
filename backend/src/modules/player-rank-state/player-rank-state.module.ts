@@ -25,6 +25,7 @@ import { GameSettingModule } from '../game-setting/game-setting.module';
 import { RewardGrantModule } from '../reward-grant/reward-grant.module';
 import { RemoteConfigModule } from '../config/config.module';
 import { ClockModule } from '../clock/clock.module';
+import { TestAccountLookupModule } from '../test-account/test-account-lookup.module';
 import { SeasonTrailService } from './season-trail.service';
 
 @Module({
@@ -46,6 +47,7 @@ import { SeasonTrailService } from './season-trail.service';
     forwardRef(() => RewardGrantModule),
     RemoteConfigModule,
     ClockModule,
+    TestAccountLookupModule,
   ],
   controllers: [PlayerRankStateController],
   providers: [

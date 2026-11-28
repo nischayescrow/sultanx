@@ -216,11 +216,24 @@ export class AnalyticsUserRepository {
     since: Date,
   ): Promise<{ totals: ExposureCountRow[]; daily: ExposureCountRow[] }> {
     if (expIds.length === 0) return { totals: [], daily: [] };
+    // M26d: QA test accounts never count in an A/B report (Customer Support
+    // #21: excluded from analytics). A handful of ids (partial index).
+    const testIds = (
+      await this.model.db
+        .collection('users')
+        .find({ isTestAccount: true }, { projection: { _id: 1 } })
+        .toArray()
+    ).map((row) => row._id);
     const [res] = await this.model.aggregate<{
       totals: { _id: { e: string; v: string }; n: number }[];
       daily: { _id: { e: string; v: string; d: string }; n: number }[];
     }>([
-      { $match: { 'exposures.expId': { $in: expIds } } },
+      {
+        $match: {
+          'exposures.expId': { $in: expIds },
+          ...(testIds.length > 0 ? { userId: { $nin: testIds } } : {}),
+        },
+      },
       { $unwind: '$exposures' },
       { $match: { 'exposures.expId': { $in: expIds } } },
       {

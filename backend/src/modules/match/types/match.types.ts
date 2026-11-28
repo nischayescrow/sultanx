@@ -130,11 +130,31 @@ export interface StartResponse {
   roster: RosterEntry[];
 }
 
-/** `POST /matches/:id/rejoin`: the same ticket plus the tick to resume at. */
+/**
+ * `POST /matches/:id/rejoin`: the same ticket plus the tick to resume at
+ * (BF22: also what a relaunched app needs to find its race again).
+ */
 export interface RejoinResponse extends TicketResponse {
   status: MatchStatus;
   resume_tick: number;
   server_time: number;
+  /** The Fusion session to join again; null for a solo match. */
+  fusion_session: string | null;
+  /** Match clock (ms, server time); null before the start. */
+  started_at: number | null;
+  ends_at: number | null;
+  /** Elimination cuts decided so far (the ones missed while away); [] otherwise. */
+  cuts: RejoinCutView[];
+}
+
+/** A decided Elimination cut, as `POST /matches/:id/cuts/:window` returns it. */
+export interface RejoinCutView {
+  window: number;
+  end_tick: number;
+  cut: number[];
+  position: number | null;
+  draw: boolean;
+  match_over: boolean;
 }
 
 /** `POST /matches/:id/finish` → 202. */

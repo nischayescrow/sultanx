@@ -3,7 +3,14 @@ import type { ConfigEntryStatus } from '@/modules/config/types/config.types';
 
 /** Role names as the admin shows them (shared enum, M26a). */
 export type StaffRoleName =
-  'ADMIN' | 'LIVE_OPS' | 'DESIGN' | 'MARKETING' | 'VIEWER' | 'LEAD' | 'SUPPORT';
+  | 'ADMIN'
+  | 'LIVE_OPS'
+  | 'DESIGN'
+  | 'MARKETING'
+  | 'VIEWER'
+  | 'LEAD'
+  | 'SUPPORT'
+  | 'QA';
 
 /** One row of `GET /config/admin`. */
 export interface ConfigKeySummary {

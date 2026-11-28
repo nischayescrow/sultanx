@@ -27,6 +27,7 @@ describe('CrewSeasonScoreService', () => {
   const sources = {
     rankPositions: jest.fn(),
     rankedMatchCounts: jest.fn(),
+    testAccountIds: jest.fn().mockResolvedValue(new Set<string>()),
   };
   const findActive = jest.fn();
   const seasonService = {
@@ -237,6 +238,55 @@ describe('CrewSeasonScoreService', () => {
         expect.any(Date),
       );
       expect(crewService.grantSeasonTiers).toHaveBeenCalledWith(CREW_A, 1, 1);
+    });
+
+    it('M26d: a test account member never scores for the crew', async () => {
+      crewMemberService.listMemberUserIds.mockResolvedValue(['a', 'b', 'c', 'q']);
+      sources.testAccountIds.mockResolvedValueOnce(new Set(['q']));
+      sources.rankPositions.mockResolvedValue(
+        new Map([
+          ['a', { rank: PlayerRankNo.FURSAN, subTier: 1, rankXp: 0 }],
+          ['b', { rank: PlayerRankNo.SAQR, subTier: 2, rankXp: 100 }],
+          ['c', { rank: PlayerRankNo.SAQR, subTier: 1, rankXp: 0 }],
+        ]),
+      );
+      sources.rankedMatchCounts.mockResolvedValue(
+        new Map([
+          ['a', 5],
+          ['b', 8],
+          ['c', 6],
+        ]),
+      );
+
+      await service.recompute(CREW_A);
+
+      expect(sources.rankPositions).toHaveBeenCalledWith(['a', 'b', 'c'], 1);
+      expect(scoreRepo.writeStanding).toHaveBeenCalledWith(
+        CREW_A,
+        1,
+        expect.objectContaining({ score: 900, qualifiedCount: 3, listed: true }),
+        1,
+        expect.any(Date),
+      );
+    });
+
+    it('M26d (Leaderboards #34): a crew whose qualified members are all test accounts is not listed', async () => {
+      crewMemberService.listMemberUserIds.mockResolvedValue(['q1', 'q2', 'q3']);
+      sources.testAccountIds.mockResolvedValueOnce(new Set(['q1', 'q2', 'q3']));
+      sources.rankPositions.mockResolvedValue(new Map());
+      sources.rankedMatchCounts.mockResolvedValue(new Map());
+
+      await service.recompute(CREW_A);
+
+      expect(sources.rankPositions).toHaveBeenCalledWith([], 1);
+      expect(scoreRepo.writeStanding).toHaveBeenCalledWith(
+        CREW_A,
+        1,
+        expect.objectContaining({ score: 0, qualifiedCount: 0, listed: false }),
+        0,
+        expect.any(Date),
+      );
+      expect(crewService.grantSeasonTiers).not.toHaveBeenCalled();
     });
 
     it('stores an unlisted 0 and grants nothing below 3 qualified members', async () => {

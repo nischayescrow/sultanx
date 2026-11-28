@@ -42,6 +42,24 @@ export class CrewScoreSourceRepository {
     return out;
   }
 
+  /**
+   * M26d: the QA test accounts among `userIds`. Their RXP never counts for a
+   * crew (test accounts are "excluded from all leaderboards", Customer
+   * Support #21; the crew board is one).
+   */
+  async testAccountIds(userIds: string[]): Promise<Set<string>> {
+    const ids = toObjectIds(userIds);
+    if (ids.length === 0) return new Set();
+    const rows = await this.rankModel.db
+      .collection('users')
+      .find(
+        { _id: { $in: ids }, isTestAccount: true },
+        { projection: { _id: 1 } },
+      )
+      .toArray();
+    return new Set(rows.map((row) => String(row._id)));
+  }
+
   /** Ranked matches each player was paid for between `since` and `until`. */
   async rankedMatchCounts(
     userIds: string[],

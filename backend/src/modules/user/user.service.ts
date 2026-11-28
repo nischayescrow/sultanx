@@ -1114,8 +1114,10 @@ export class UserService {
         updateUserDto.accStatus !== undefined ||
         updateUserDto.role !== undefined
       ) {
+        // M26d: a QA test account stays off the boards (Customer Support #21).
         const eligible =
           !isStaffRole(updated.role) &&
+          updated.isTestAccount !== true &&
           updated.accStatus === UserAccStatus.ACTIVE;
         await this.leaderBoardService.setEligibleForUser(id, eligible);
       }
@@ -1690,16 +1692,21 @@ export class UserService {
   /**
    * Account deletion, first attempt only (before `prepareUserForPurge` blocks
    * the account): should the board rows return as "Deleted Captain"? Not for
-   * staff, and not for an account that is already blocked (banned).
-   * Undefined when the account row is already gone.
+   * staff, not for a QA test account (M26d), and not for an account that is
+   * already blocked (banned). Undefined when the account row is already gone.
    */
   async boardUnhideAtPurgeStart(userId: string): Promise<boolean | undefined> {
     const user = await this.userRepo.findById(userId, true, {
       role: 1,
       accStatus: 1,
+      isTestAccount: 1,
     });
     if (!user) return undefined;
-    return !isStaffRole(user.role) && user.accStatus === UserAccStatus.ACTIVE;
+    return (
+      !isStaffRole(user.role) &&
+      user.isTestAccount !== true &&
+      user.accStatus === UserAccStatus.ACTIVE
+    );
   }
 
   /**
@@ -1899,8 +1906,12 @@ export class UserService {
     let boardUnhide = opts.boardUnhide;
     if (boardUnhide === undefined && !done.has('leaderboard-unhide')) {
       try {
-        const user = await this.userRepo.findById(user_id, true, { role: 1 });
-        boardUnhide = !!user && !isStaffRole(user.role);
+        const user = await this.userRepo.findById(user_id, true, {
+          role: 1,
+          isTestAccount: 1,
+        });
+        boardUnhide =
+          !!user && !isStaffRole(user.role) && user.isTestAccount !== true;
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
         return {
