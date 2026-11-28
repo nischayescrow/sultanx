@@ -107,6 +107,12 @@ export type Band = {
   rg: [number, number] | null;
 };
 
+/** BF33 · ADM-15b: when an Archived item may go Live again (Store Design #13). */
+export type Relist = {
+  allowed: boolean;
+  redrop: { id: string; name: string; at: string; open: boolean } | null;
+};
+
 export type ItemDetail = CatalogRow & {
   description: string | null;
   art: string | null;
@@ -121,6 +127,12 @@ export type ItemDetail = CatalogRow & {
     gdd: string | null;
   };
   storedLifecycle: Lifecycle | null;
+  /**
+   * BF33 · Store Design #13: for an Archived item, whether it may go Live now (only while a
+   * Re-Drop in `store.redrops` that lists it is open) and that Re-Drop (open, else the next
+   * planned one). Null when the item is not Archived; absent on older servers.
+   */
+  relist?: Relist | null;
   seed: PricePoint & { name: string } | null;
   band: Band;
   checks: { idOk: boolean; issues: string[]; warnings: string[]; artAttached: boolean };
@@ -191,7 +203,9 @@ export const fmtPrice = (p: { priceRc: number | null; priceRg: number | null }) 
 
 /**
  * Lifecycle moves DriftGame allows (`catalog-admin.rules.ts` MOVES): once Live an
- * item never goes back to Draft / Scheduled (Captains may own it); Archived can be re-listed.
+ * item never goes back to Draft / Scheduled (Captains may own it). Archived → Live only
+ * through a Re-Drop (Store Design #13, BF33): the game says when in `ItemDetail.relist`
+ * and refuses any other relist with CATALOG_REDROP_ONLY.
  */
 export const LIFECYCLE_MOVES: Record<Lifecycle, Lifecycle[]> = {
   draft: ["draft", "scheduled", "live", "archived"],

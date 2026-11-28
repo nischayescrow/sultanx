@@ -265,6 +265,10 @@ const ItemEdit = () => {
         // Someone else saved (or Bilkesh applied a price) since this page loaded.
         setStale(true);
         setAskReason(false);
+      } else if (code === "CATALOG_REDROP_ONLY") {
+        // Store Design #13: the Re-Drop closed or was moved since this page loaded.
+        setAskReason(false);
+        await loadDetail();
       } else if (code === "CATALOG_ID_TAKEN") {
         // Another person added the same kind of item first: fetch the next free ID.
         setIdRound((n) => n + 1);
@@ -287,6 +291,18 @@ const ItemEdit = () => {
     if (detail.seed && detail.lifecycle === "scheduled") return moves.filter((l) => l !== "live");
     return moves;
   }, [isNew, detail]);
+  /**
+   * BF33 · Store Design #13: an Archived item goes Live again only through a Re-Drop, while a
+   * Re-Drop that lists it is open. Otherwise "Live" is shown but disabled.
+   */
+  const relistBlocked = !isNew && detail?.lifecycle === "archived" && !detail.relist?.allowed;
+  const relistHelp = (() => {
+    if (isNew || detail?.lifecycle !== "archived") return null;
+    const rd = detail.relist?.redrop ?? null;
+    if (detail.relist?.allowed && rd) return `Re-Drop ${rd.id} "${rd.name}" is open: it can go Live again.`;
+    if (rd) return `Goes Live again only through a Re-Drop: ${rd.id} "${rd.name}" opens ${riyadhLabel(rd.at)} (Riyadh).`;
+    return "Goes Live again only through a Re-Drop (Store Design #13): add it to a Re-Drop first.";
+  })();
   /**
    * A Live item on a release date can't switch to "Via a Drop": with no drop that lists it
    * (a car added here, say) the game makes it Scheduled and takes it off sale.
@@ -401,12 +417,17 @@ const ItemEdit = () => {
               helperText={
                 !isNew && detail?.lifecycle === "live"
                   ? "Live items can only be archived (Captains may own them)."
-                  : !isNew && detail?.seed && detail.lifecycle === "scheduled"
-                    ? "Goes Live with the drop that lists it."
-                    : "Draft · Scheduled · Live · Archived (never deleted)."
+                  : relistHelp
+                    ? relistHelp
+                    : !isNew && detail?.seed && detail.lifecycle === "scheduled"
+                      ? "Goes Live with the drop that lists it."
+                      : "Draft · Scheduled · Live · Archived (never deleted)."
               }>
               {(lifecycles.includes(form.lifecycle) ? lifecycles : [form.lifecycle, ...lifecycles]).map((l) => (
-                <MenuItem key={l} value={l}>{lifecycleLabel(l)}</MenuItem>
+                <MenuItem key={l} value={l} disabled={l === "live" && relistBlocked && form.lifecycle !== "live"}>
+                  {lifecycleLabel(l)}
+                  {l === "live" && relistBlocked ? " · only through a Re-Drop" : ""}
+                </MenuItem>
               ))}
             </TextField>
             <TextField className="md:col-span-2" label="Description" value={form.description} disabled={!textOk} onChange={(e) => set("description", e.target.value)} multiline minRows={2} slotProps={{ htmlInput: { maxLength: 300 } }} />
