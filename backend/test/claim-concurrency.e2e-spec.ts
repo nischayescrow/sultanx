@@ -31,8 +31,7 @@ import {
   MissionProgressStatus,
   MissionType,
 } from '../src/modules/mission/types/mission.type';
-import { GameDataSource } from '../src/modules/gameData/schemas/gameData.schema';
-import { GameDataTrxnType } from '../src/modules/game-data-transaction/schemas/game-data-transaction.schema';
+import { RewardGrantKind } from '../src/modules/reward-grant/schemas/reward-grant.schema';
 
 type ClaimOutcome = {
   status: number;
@@ -346,11 +345,23 @@ describe('Claim concurrency / reserve-before-grant (e2e)', () => {
     return mongoUserId;
   }
 
+  /**
+   * BF16 (Maulik §83 #2): a mission claim pays the mission RC table through
+   * the reward-grant pipeline (one `reward_grants` row of kind mission per
+   * Captain, season and mission), no longer a game-data transaction.
+   */
   async function countMissionClaimTrxns(userId: string): Promise<number> {
-    return h.connection.collection('game-data-transactions').countDocuments({
+    return h.connection.collection('reward_grants').countDocuments({
       userId: new Types.ObjectId(userId),
-      source: GameDataSource.REWARD_SYSTEM,
-      transactionType: GameDataTrxnType.CREDIT,
+      kind: RewardGrantKind.MISSION,
+    });
+  }
+
+  /** RC ledger rows the mission claims wrote (one per paid grant). */
+  async function countMissionRcLedger(userId: string): Promise<number> {
+    return h.connection.collection('wallet_transactions').countDocuments({
+      userId: new Types.ObjectId(userId),
+      source: 'mission',
     });
   }
 
@@ -564,6 +575,7 @@ describe('Claim concurrency / reserve-before-grant (e2e)', () => {
       const mongoUserId = await prepareMissionClaimable(svcSession);
       const before = await countMissionClaimTrxns(mongoUserId);
 
+      const ledgerBefore = await countMissionRcLedger(mongoUserId);
       const trxnSvc = h.app.get(MissionProgressTransactionService);
       const result = await parallelService(50, () =>
         trxnSvc.claimReward({
@@ -581,6 +593,8 @@ describe('Claim concurrency / reserve-before-grant (e2e)', () => {
 
       const after = await countMissionClaimTrxns(mongoUserId);
       expect(after - before).toBe(1);
+      // one RC ledger row: the RC was paid once
+      expect((await countMissionRcLedger(mongoUserId)) - ledgerBefore).toBe(1);
 
       const ledger = await h.connection
         .collection('mission-progress-transactions')
