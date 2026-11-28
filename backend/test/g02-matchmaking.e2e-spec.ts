@@ -278,8 +278,10 @@ describe('G02 matchmaking queue (e2e)', () => {
       .find({ userId: { $in: [a, b].map((id) => new Types.ObjectId(id)) } })
       .lean<{ mmr: number }[]>();
     expect(rows.map((r) => r.mmr).sort((x, y) => x - y)).toEqual([50, 1_700]);
-    // Within the band they pair at once.
+    // Within the band they pair at once (BF26: the band never passes the
+    // cap, default ±400, so raise both).
     lobby.modes.drift_duel.mmr_band = 2_000;
+    lobby.modes.drift_duel.mmr_band_cap = 2_000;
     expect((await poll(a)).body.data.state).toBe('matched');
     await leave(a);
   });
