@@ -12,6 +12,10 @@
  * M10: SUPPORT 7 passes only the ADM-18 report queue (SUPPORT_ROUTES;
  * Customer Support #13 human review) and gets 403 everywhere else.
  * M13: plus the support ticket, appeal and suspension routes.
+ * M26c: LEAD reads the live item catalog (ADM-15) and approves / rejects
+ * price changes. BF14: the notif experiment picker is a campaign read (4–6).
+ * M26d: QA 8 passes only the ADM-17b test-account reads and the gift route
+ * (QA_ROUTES), not even the Overview.
  *
  * Run: npm run test:e2e -- --runInBand --testPathPatterns=admin-routes-403
  */
@@ -96,6 +100,21 @@ const LEAD_ROUTES = [
   'GET /ab/admin/decisions',
   'GET /ab/admin/autostop-rules',
   'PUT /ab/admin/autostop-rules/:ruleId',
+  // M26c ADM-15 / 15c: live item catalog reads, price-change sign-off.
+  'GET /catalog/admin/items',
+  'GET /catalog/admin/items/:code',
+  'GET /catalog/admin/next-id',
+  'POST /catalog/admin/items/check',
+  'GET /catalog/admin/price-changes',
+  'POST /catalog/admin/price-changes/:id/approve',
+  'POST /catalog/admin/price-changes/:id/reject',
+];
+
+/** M26d ADM-17b / ADM-47: the only routes QA 8 may pass (test-account gifts). */
+const QA_ROUTES = [
+  'GET /admin/qa/test-accounts/:userId',
+  'GET /admin/qa/gift-items',
+  'POST /admin/qa/test-accounts/:userId/gifts',
 ];
 
 /**
@@ -165,9 +184,11 @@ const NOTIF_ROUTE_ROLES: Record<string, number[]> = {
   'GET /v1/admin/notif/guardrails': NOTIF_READ,
   'GET /v1/admin/analytics/campaign/:id': NOTIF_READ,
   'GET /v1/admin/analytics/categories': NOTIF_READ,
+  // BF14: LY-05 experiment picker in the Campaign Builder (campaign read).
+  'GET /v1/admin/notif/experiments': NOTIF_READ,
 };
 
-/** The shared roles 4–7 a route lets in (ADMIN and roles 2–3 not counted). */
+/** The shared roles 4–8 a route lets in (ADMIN and roles 2–3 not counted). */
 const sharedRolesFor = (key: string): number[] =>
   NOTIF_ROUTE_ROLES[key] ??
   (ALL_STAFF_ROUTES.includes(key)
@@ -176,7 +197,9 @@ const sharedRolesFor = (key: string): number[] =>
       ? [6]
       : SUPPORT_ROUTES.includes(key)
         ? [7]
-        : []);
+        : QA_ROUTES.includes(key)
+          ? [8]
+          : []);
 
 /** A concrete URL for a route pattern; unknown ids so nothing is found. */
 const concrete = (path: string) =>
@@ -275,11 +298,11 @@ describe('Admin-only seed/reset/test routes (e2e)', () => {
     expect(res.status).toBe(401);
   });
 
-  describe('shared staff roles 4–7 (M26a)', () => {
+  describe('shared staff roles 4–8 (M26a, M26d)', () => {
     const staff: Record<number, GuestSession> = {};
 
     beforeAll(async () => {
-      for (const role of [4, 5, 6, 7]) {
+      for (const role of [4, 5, 6, 7, 8]) {
         const s = await h.auth(`admin-403-role${role}`);
         await h.connection
           .collection('users')
@@ -309,7 +332,7 @@ describe('Admin-only seed/reset/test routes (e2e)', () => {
 
     const keyOf = (r: RouteInfo) => `${r.method} ${r.path}`;
 
-    it('roles 4–7 are granted only by the T35 LEAD routes, the M07 notif matrix and the M10 report queue', () => {
+    it('roles 4–8 are granted only by the T35 LEAD routes, the M07 notif matrix, the M10 report queue and the M26d QA routes', () => {
       const shared = (roles: number[]) =>
         roles.filter((role) => role >= 4).sort((a, b) => a - b);
       expect(
@@ -330,6 +353,7 @@ describe('Admin-only seed/reset/test routes (e2e)', () => {
         [
           ...LEAD_ROUTES,
           ...SUPPORT_ROUTES,
+          ...QA_ROUTES,
           ...Object.keys(NOTIF_ROUTE_ROLES),
           ...ALL_STAFF_ROUTES,
         ].filter(
@@ -342,9 +366,15 @@ describe('Admin-only seed/reset/test routes (e2e)', () => {
           .map(keyOf)
           .sort(),
       ).toEqual([...SUPPORT_ROUTES, ...ALL_STAFF_ROUTES].sort());
+      expect(
+        guarded()
+          .filter((r) => r.roles.includes(8))
+          .map(keyOf)
+          .sort(),
+      ).toEqual([...QA_ROUTES].sort());
     });
 
-    it.each([4, 5, 6, 7])(
+    it.each([4, 5, 6, 7, 8])(
       'role %i passes only its granted routes and gets 403 on every other AdminGuard route',
       async (role) => {
         for (const r of guarded()) {
