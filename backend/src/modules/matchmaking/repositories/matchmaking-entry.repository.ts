@@ -38,9 +38,11 @@ export class MatchmakingEntryRepository {
       now: Date;
       /** BF26 EX-005: excluded from queue tests (test / cheat-flagged). */
       abExcluded?: boolean;
+      /** BF26 EX-005: the store country the queue test's geo fence checks. */
+      abCountry?: string | null;
     },
   ): Promise<QueueEntryRow> {
-    const { now, abExcluded, ...rest } = fields;
+    const { now, abExcluded, abCountry, ...rest } = fields;
     return this.model
       .findOneAndUpdate(
         { userId: oid(userId) },
@@ -49,6 +51,7 @@ export class MatchmakingEntryRepository {
             ...rest,
             state: 'searching',
             abExcluded: abExcluded ?? false,
+            abCountry: abCountry ?? null,
             queuedAt: now,
             lastSeenAt: now,
             matchId: null,

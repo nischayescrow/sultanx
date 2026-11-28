@@ -13,6 +13,7 @@ import { randomUUID } from 'node:crypto';
 import { Types } from 'mongoose';
 import { ulid } from '@/common/ids/ulid';
 import { AbExclusionsService } from '@/modules/ab-hooks/ab-exclusions.service';
+import { countryCodeOf } from '@/modules/config/ab-hooks';
 import { AnalyticsExposureService } from '@/modules/analytics/analytics-exposure.service';
 import { ClockService } from '@/modules/clock/clock.service';
 import {
@@ -186,11 +187,8 @@ export class MatchmakingService implements OnModuleInit, OnModuleDestroy {
         : Promise.resolve(0),
     ]);
     const queuedAt = this.clock.now();
-    const abExcluded = await this.queueTestExcluded(
-      body.mode,
-      userId,
-      queuedAt,
-    );
+    const { excluded: abExcluded, country: abCountry } =
+      await this.queueTestExcluded(body.mode, userId, queuedAt);
     await this.repo.startSearch(userId, {
       mode: body.mode,
       mmr,
@@ -199,8 +197,11 @@ export class MatchmakingService implements OnModuleInit, OnModuleDestroy {
       car: body.car ?? null,
       now: queuedAt,
       abExcluded,
+      abCountry,
     });
-    if (!abExcluded) await this.exposeQueueTests(body.mode, userId, queuedAt);
+    if (!abExcluded) {
+      await this.exposeQueueTests(body.mode, userId, queuedAt, abCountry);
+    }
     await this.runMatcher(body.mode);
     return this.view(userId);
   }
@@ -263,7 +264,11 @@ export class MatchmakingService implements OnModuleInit, OnModuleDestroy {
           // EX-005 excluded searches (test / cheat-flagged) keep the live band.
           const band = r.abExcluded
             ? undefined
-            : armBand(mode, settings, arms(mode, r.queuedAt, userId));
+            : armBand(
+                mode,
+                settings,
+                arms(mode, r.queuedAt, userId, r.abCountry ?? null),
+              );
           return {
             userId,
             mmr: r.mmr,
@@ -296,29 +301,45 @@ export class MatchmakingService implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
-   * BF26 EX-005 exclusions (A/B Specs, Ashish 2026-11-28): test accounts and
-   * cheat-flagged Captains (BF16 `AbExclusionsService`) get the live band and
-   * no exposure. Judged at the search start, and only while a queue test has
-   * an unpaused arm for the search. A read failure excludes (control).
+   * BF26 EX-005 exclusions (A/B Specs, Ashish 2026-11-28, Maulik §90): test
+   * accounts and cheat-flagged Captains (BF16 `AbExclusionsService`) get the
+   * live band and no exposure. The Captain's saved store country is read
+   * while a queue test is live, saved on the entry, and decides the EG + MA
+   * fence (outside it: no arm, so the live band and no exposure). Judged at
+   * the search start, and only while a queue test has an unpaused arm for
+   * the search. A read failure excludes (control).
    */
   private async queueTestExcluded(
     mode: QueueMode,
     userId: string,
     queuedAt: Date,
-  ): Promise<boolean> {
-    if (!this.ab) return false;
+  ): Promise<{ excluded: boolean; country: string | null }> {
+    if (!this.ab || !(await this.ab.queueLive())) {
+      return { excluded: false, country: null };
+    }
     try {
-      const arms = (await this.ab.queueResolver())(mode, queuedAt, userId);
-      if (!Object.values(arms).some((a) => !a.paused)) return false;
-      const u = await this.users.findLeanById(userId, { isTestAccount: 1 });
-      if ((u as { isTestAccount?: boolean } | null)?.isTestAccount === true) {
-        return true;
+      const u = (await this.users.findLeanById(userId, {
+        isTestAccount: 1,
+        storeCountry: 1,
+      })) as { isTestAccount?: boolean; storeCountry?: unknown } | null;
+      const country = countryCodeOf(u?.storeCountry) ?? null;
+      const arms = (await this.ab.queueResolver())(
+        mode,
+        queuedAt,
+        userId,
+        country,
+      );
+      if (!Object.values(arms).some((a) => !a.paused)) {
+        return { excluded: false, country };
       }
-      return this.exclusions
-        ? await this.exclusions.cheatFlagged(userId, queuedAt)
-        : false;
+      const excluded =
+        u?.isTestAccount === true ||
+        (this.exclusions
+          ? await this.exclusions.cheatFlagged(userId, queuedAt)
+          : false);
+      return { excluded, country };
     } catch {
-      return true;
+      return { excluded: true, country: null };
     }
   }
 
@@ -332,10 +353,13 @@ export class MatchmakingService implements OnModuleInit, OnModuleDestroy {
     mode: QueueMode,
     userId: string,
     queuedAt: Date,
+    country: string | null,
   ) {
     if (!this.ab || !this.exposures) return;
     const arms = await this.ab.queueResolver();
-    for (const [expId, a] of Object.entries(arms(mode, queuedAt, userId))) {
+    for (const [expId, a] of Object.entries(
+      arms(mode, queuedAt, userId, country),
+    )) {
       if (!a.paused) await this.exposures.exposeOnce(userId, expId, a.variant);
     }
   }

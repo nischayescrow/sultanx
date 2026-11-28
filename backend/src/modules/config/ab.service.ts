@@ -160,6 +160,11 @@ export function queueSwitchbackArm(
 ): AbAssignment | null {
   const qs = exp.queue_switchback;
   if (!qs || !AB_LIVE_STATES.has(exp.state)) return null;
+  // Maulik §90 "EG + MA": a geo-fenced queue test takes only Captains whose
+  // saved store country is in the fence (no country: never).
+  if (exp.geos && !(ctx.country && exp.geos.includes(ctx.country))) {
+    return null;
+  }
   const i = (AB_QUEUE_MODES as readonly string[]).indexOf(mode);
   const day = Date.parse(`${riyadhDayKey(queuedAt)}T00:00:00Z`);
   const k = Math.round(
@@ -498,6 +503,7 @@ export class AbService implements OnModuleInit {
       mode: string,
       queuedAt: Date,
       userId: string,
+      country?: string | null,
     ) => Record<string, AbAssignment>
   > {
     let ab: AbConfig;
@@ -507,8 +513,20 @@ export class AbService implements OnModuleInit {
       return () => ({});
     }
     const softLaunch = this.softLaunch();
-    return (mode, queuedAt, userId) =>
-      assignQueue(ab, mode, queuedAt, { softLaunch, userId });
+    return (mode, queuedAt, userId, country) =>
+      assignQueue(ab, mode, queuedAt, { softLaunch, userId, country });
+  }
+
+  /** EX-005: whether any queue test is live (cheap pre-check before the user read). */
+  async queueLive(): Promise<boolean> {
+    try {
+      const ab = await this.config.get('ab');
+      return ab.experiments.some(
+        (e) => e.unit === 'queue' && AB_LIVE_STATES.has(e.state),
+      );
+    } catch {
+      return false;
+    }
   }
 
   /** EX-011: whether any country × drop test is live (cheap pre-check). */

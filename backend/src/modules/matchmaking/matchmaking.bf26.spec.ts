@@ -259,12 +259,14 @@ describe('EV-039 at the search start', () => {
     const exposed: unknown[][] = [];
     const ab = {
       queueResolver: jest.fn(
-        async () => (mode: string, at: Date, user: string) => {
-          expect(mode).toBe('drift_duel');
-          expect(at).toEqual(new Date(5));
-          expect(user).toBe('u1');
-          return assigned;
-        },
+        async () =>
+          (mode: string, at: Date, user: string, country?: string | null) => {
+            expect(mode).toBe('drift_duel');
+            expect(at).toEqual(new Date(5));
+            expect(user).toBe('u1');
+            expect(country).toBe('EG');
+            return assigned;
+          },
       ),
     };
     const exposures = {
@@ -283,9 +285,14 @@ describe('EV-039 at the search start', () => {
   const call = (s: MatchmakingService) =>
     (
       s as unknown as {
-        exposeQueueTests(m: string, u: string, t: Date): Promise<void>;
+        exposeQueueTests(
+          m: string,
+          u: string,
+          t: Date,
+          c: string | null,
+        ): Promise<void>;
       }
-    ).exposeQueueTests('drift_duel', 'u1', new Date(5));
+    ).exposeQueueTests('drift_duel', 'u1', new Date(5), 'EG');
 
   it('exposes each unpaused queue arm; a paused test exposes nothing', async () => {
     const live = svc({
@@ -304,8 +311,9 @@ describe('EX-005 exclusions at the search start (test / cheat-flagged)', () => {
       string,
       { variant: string; params: object; paused: boolean }
     >,
-    user: { isTestAccount?: boolean } | Error,
+    user: { isTestAccount?: boolean; storeCountry?: string } | Error,
     flagged: boolean | Error,
+    queueLive = true,
   ) => {
     const users = {
       findLeanById: jest.fn(async () => {
@@ -319,7 +327,15 @@ describe('EX-005 exclusions at the search start (test / cheat-flagged)', () => {
         return flagged;
       }),
     };
-    const ab = { queueResolver: jest.fn(async () => () => assigned) };
+    const resolved: unknown[][] = [];
+    // The resolver keeps the Maulik §90 EG + MA fence: other countries get no arm.
+    const ab = {
+      queueLive: jest.fn(async () => queueLive),
+      queueResolver: jest.fn(async () => (...a: unknown[]) => {
+        resolved.push(a);
+        return a[3] === 'EG' || a[3] === 'MA' ? assigned : {};
+      }),
+    };
     const deps: unknown[] = Array(14).fill(undefined);
     deps[7] = users;
     deps[11] = ab;
@@ -332,36 +348,83 @@ describe('EX-005 exclusions at the search start (test / cheat-flagged)', () => {
     const excluded = () =>
       (
         s as unknown as {
-          queueTestExcluded(m: string, u: string, t: Date): Promise<boolean>;
+          queueTestExcluded(
+            m: string,
+            u: string,
+            t: Date,
+          ): Promise<{ excluded: boolean; country: string | null }>;
         }
       ).queueTestExcluded('drift_duel', 'u1', new Date(5));
-    return { excluded, users, exclusions };
+    return { excluded, users, exclusions, ab, resolved };
   };
 
+  const eg = { storeCountry: 'EG' };
+
   it('test accounts and cheat-flagged Captains are out; others are in', async () => {
-    expect(await svc(live, { isTestAccount: true }, false).excluded()).toBe(
-      true,
-    );
-    expect(await svc(live, {}, true).excluded()).toBe(true);
-    expect(await svc(live, { isTestAccount: false }, false).excluded()).toBe(
-      false,
-    );
+    expect(
+      await svc(live, { ...eg, isTestAccount: true }, false).excluded(),
+    ).toEqual({ excluded: true, country: 'EG' });
+    expect(await svc(live, eg, true).excluded()).toEqual({
+      excluded: true,
+      country: 'EG',
+    });
+    expect(
+      await svc(
+        live,
+        { storeCountry: 'MA', isTestAccount: false },
+        false,
+      ).excluded(),
+    ).toEqual({ excluded: false, country: 'MA' });
   });
 
-  it('no unpaused queue arm: nothing is read and nobody is excluded', async () => {
+  it('Maulik §90 EG + MA: the saved store country goes to the resolver and is kept', async () => {
+    const t = svc(live, eg, false);
+    await t.excluded();
+    expect(t.users.findLeanById).toHaveBeenCalledWith('u1', {
+      isTestAccount: 1,
+      storeCountry: 1,
+    });
+    expect(t.resolved).toEqual([['drift_duel', new Date(5), 'u1', 'EG']]);
+  });
+
+  it('a Captain outside EG / MA (or with no country) gets no arm: not excluded, flags not read', async () => {
+    for (const [user, country] of [
+      [{ storeCountry: 'SA', isTestAccount: true }, 'SA'],
+      [{ isTestAccount: true }, null],
+    ] as const) {
+      const t = svc(live, user, true);
+      expect(await t.excluded()).toEqual({ excluded: false, country });
+      expect(t.exclusions.cheatFlagged).not.toHaveBeenCalled();
+    }
+  });
+
+  it('no live queue test: nothing is read and nobody is excluded', async () => {
+    const t = svc(live, { ...eg, isTestAccount: true }, true, false);
+    expect(await t.excluded()).toEqual({ excluded: false, country: null });
+    expect(t.users.findLeanById).not.toHaveBeenCalled();
+    expect(t.ab.queueResolver).not.toHaveBeenCalled();
+    expect(t.exclusions.cheatFlagged).not.toHaveBeenCalled();
+  });
+
+  it('no unpaused queue arm: nobody is excluded and flags are not read', async () => {
     for (const assigned of [
       {},
       { 'EX-005': { variant: 'B', params: {}, paused: true } },
     ]) {
-      const t = svc(assigned, { isTestAccount: true }, true);
-      expect(await t.excluded()).toBe(false);
-      expect(t.users.findLeanById).not.toHaveBeenCalled();
+      const t = svc(assigned, { ...eg, isTestAccount: true }, true);
+      expect(await t.excluded()).toEqual({ excluded: false, country: 'EG' });
       expect(t.exclusions.cheatFlagged).not.toHaveBeenCalled();
     }
   });
 
   it('a read failure excludes (control, no exposure)', async () => {
-    expect(await svc(live, new Error('db'), false).excluded()).toBe(true);
-    expect(await svc(live, {}, new Error('db')).excluded()).toBe(true);
+    expect(await svc(live, new Error('db'), false).excluded()).toEqual({
+      excluded: true,
+      country: null,
+    });
+    expect(await svc(live, eg, new Error('db')).excluded()).toEqual({
+      excluded: true,
+      country: null,
+    });
   });
 });

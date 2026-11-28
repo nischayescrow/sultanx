@@ -17,6 +17,7 @@ import { Verdict } from '@/modules/anti-cheat/rules/types';
 import { AntiCheatValidationService } from '@/modules/anti-cheat/validation.service';
 import { ClockService } from '@/modules/clock/clock.service';
 import { AbService, paramOf } from '@/modules/config/ab.service';
+import { AB_GRAB_FREQUENCY_RANGE } from '@/modules/config/keys/ab.schema';
 import { RemoteConfigService } from '@/modules/config/config.service';
 import type { CarGrabConfig } from '@/modules/config/keys/club.schema';
 import { GameModeCode } from '@/modules/gamemode/types/game-mode-code';
@@ -191,11 +192,16 @@ export class ClubService {
       .filter(([, a]) => !a.paused)
       .map(([expId, a]): [string, string] => [expId, a.variant]);
     const freq = paramOf(assigned, AB_GRAB_FREQUENCY_PARAM);
+    // Maulik §90: the cadence range is 3-5 (the registry refuses others; a
+    // value outside it keeps the live cadence).
+    const { min, max } = AB_GRAB_FREQUENCY_RANGE;
+    const valid =
+      typeof freq === 'number' &&
+      Number.isInteger(freq) &&
+      freq >= min &&
+      freq <= max;
     return {
-      grab:
-        typeof freq === 'number'
-          ? { ...grab, grab_slot_frequency: freq }
-          : grab,
+      grab: valid ? { ...grab, grab_slot_frequency: freq } : grab,
       arms,
     };
   }

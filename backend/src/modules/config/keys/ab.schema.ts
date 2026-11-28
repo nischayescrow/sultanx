@@ -184,6 +184,9 @@ export const AB_HOOK_LAYERS: Readonly<Record<string, AbLayer>> = {
  */
 export const AB_GEO_HOOKED_EXPS: ReadonlySet<string> = new Set([
   AB_FALCON_PRICE_EXP,
+  // BF26 EX-005 (Maulik §90: "Ranked queues, EG + MA"): the matchmaking
+  // search start passes the Captain's saved store country.
+  'EX-005',
 ]);
 
 /**
@@ -255,6 +258,10 @@ export const AB_GCC_GEOS: ReadonlySet<string> = new Set([
 ]);
 /** EX-013 Specs: "EG+MA only". */
 export const AB_EX013_GEOS: ReadonlySet<string> = new Set(['EG', 'MA']);
+/** BF26 EX-005 Specs (Maulik §90): "Ranked queues, EG + MA". */
+export const AB_EX005_GEOS: ReadonlySet<string> = new Set(['EG', 'MA']);
+/** BF26 EX-017 (Maulik §90): `grab_slot_frequency` range 3-5 (Lobby Config). */
+export const AB_GRAB_FREQUENCY_RANGE = { min: 3, max: 5 } as const;
 
 /** BF26 EX-011: the drop go-live hour of a switchback arm (GST). */
 export const AB_DROP_HOUR_PARAM = 'store.drop_hour_gst';
@@ -627,11 +634,45 @@ const experimentSchema = z
         });
       }
     }
-    if (qs && exp.geos) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['geos'],
-        message: 'a queue switchback covers the whole mode queue, no geo fence',
+    if (exp.exp_id === 'EX-005') {
+      const outside = (exp.geos ?? []).filter((g) => !AB_EX005_GEOS.has(g));
+      if (outside.length > 0) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['geos'],
+          message: `EX-005 runs in EG and MA only (not ${outside.join(', ')})`,
+        });
+      }
+      if (exp.state !== 'draft' && !exp.geos) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['geos'],
+          message: 'EX-005 needs its geo fence (EG, MA) before review',
+        });
+      }
+    }
+    if (exp.exp_id === 'EX-017') {
+      const { min, max } = AB_GRAB_FREQUENCY_RANGE;
+      exp.variants.forEach((v, i) => {
+        const f = v.params['club_car_grab.grab_slot_frequency'];
+        if (f === undefined) return;
+        if (
+          typeof f !== 'number' ||
+          !Number.isInteger(f) ||
+          f < min ||
+          f > max
+        ) {
+          ctx.addIssue({
+            code: 'custom',
+            path: [
+              'variants',
+              i,
+              'params',
+              'club_car_grab.grab_slot_frequency',
+            ],
+            message: `EX-017 grab_slot_frequency is a whole number ${min}-${max}`,
+          });
+        }
       });
     }
     // A switchback covers its countries / mode queues whole: traffic does

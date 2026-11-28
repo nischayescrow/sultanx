@@ -123,6 +123,27 @@ describe('ClubService · EX-017 grab cadence per room-day', () => {
     expect(p.arms).toEqual([]);
   });
 
+  it('Maulik §90: an arm value outside 3-5 keeps the live cadence', async () => {
+    const withFreq = (f: number) =>
+      setup({
+        'EX-017': {
+          variant: 'B',
+          params: { [AB_GRAB_FREQUENCY_PARAM]: f },
+          paused: false,
+        },
+      });
+    for (const bad of [2, 6, 3.5]) {
+      const t = withFreq(bad);
+      expect(
+        (await t.priv.grabFor(room('auto'))).grab.grab_slot_frequency,
+      ).toBe(4);
+    }
+    const five = withFreq(5);
+    expect(
+      (await five.priv.grabFor(room('auto'))).grab.grab_slot_frequency,
+    ).toBe(5);
+  });
+
   it('EV-039 once per Captain, only in rooms with min_room_players humans', () => {
     const { priv, exposed } = setup(B);
     const arms: Array<[string, string]> = [['EX-017', 'B']];

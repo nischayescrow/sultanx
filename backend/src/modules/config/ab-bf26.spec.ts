@@ -135,6 +135,7 @@ describe('BF26 hooks in the ab registry', () => {
       exp_id: 'EX-005',
       layer: 'LY-06',
       unit: 'queue',
+      geos: ['EG', 'MA'],
       queue_switchback: { start: '2027-01-23', days: 9, first: 'A' },
       variants: [
         // A = the live Lobby Config (±100, +25 per 30 s, set by LIVE_OPS).
@@ -258,6 +259,7 @@ describe('room / queue units', () => {
     layer: 'LY-06',
     unit: 'queue',
     traffic_bp: 10_000,
+    geos: ['EG', 'MA'],
     queue_switchback: { start: '2027-01-23', days: 9, first: 'A' },
     variants: [
       { id: 'A', control: true, weight_bp: 5_000, params: {} },
@@ -282,19 +284,43 @@ describe('room / queue units', () => {
     expect(seen).toEqual(new Set([3, undefined]));
   });
 
+  it('Maulik §90: EX-017 grab_slot_frequency is a whole number 3-5', () => {
+    const withFreq = (f: unknown) =>
+      exp({
+        ...room,
+        traffic_bp: 5_000,
+        variants: [
+          { id: 'A', control: true, weight_bp: 5_000, params: {} },
+          {
+            id: 'B',
+            control: false,
+            weight_bp: 5_000,
+            params: { 'club_car_grab.grab_slot_frequency': f },
+          },
+        ],
+      });
+    for (const ok of [3, 4, 5]) expect(issues(withFreq(ok))).toEqual([]);
+    for (const bad of [2, 6, 3.5, '4']) {
+      expect(issues(withFreq(bad)).join()).toMatch(
+        /EX-017 grab_slot_frequency is a whole number 3-5/,
+      );
+    }
+  });
+
   it('a queue search skips the global holdout; a room cannot', () => {
     const gh = Array.from({ length: 2_000 }, (_, i) => `u${i}`).find(
       inGlobalHoldout,
     )!;
     const day1 = new Date('2027-01-23T09:00:00.000Z');
-    expect(assignQueue(ab, 'drift_duel', day1, { ...ctx, userId: gh })).toEqual(
+    const eg = { ...ctx, country: 'EG' };
+    expect(assignQueue(ab, 'drift_duel', day1, { ...eg, userId: gh })).toEqual(
       {},
     );
     const x = Array.from({ length: 2_000 }, (_, i) => `x${i}`).find(
       (u) => !inGlobalHoldout(u),
     )!;
     expect(
-      Object.keys(assignQueue(ab, 'drift_duel', day1, { ...ctx, userId: x })),
+      Object.keys(assignQueue(ab, 'drift_duel', day1, { ...eg, userId: x })),
     ).toEqual(['EX-005']);
     expect(Object.keys(assignOtherUnit(ab, 'room', `${gh}:r`, ctx))).toEqual([
       'EX-017',
@@ -318,6 +344,7 @@ describe('queueSwitchbackArm (EX-005, one arm per mode queue, switched daily)', 
       layer: 'LY-06',
       unit: 'queue',
       traffic_bp: 10_000,
+      geos: ['EG', 'MA'],
       queue_switchback: { start: '2027-01-23', days: 9, first: 'A' },
       variants: [
         { id: 'A', control: true, weight_bp: 5_000, params: {} },
@@ -337,8 +364,9 @@ describe('queueSwitchbackArm (EX-005, one arm per mode queue, switched daily)', 
     });
   /** Noon in Riyadh (UTC+3) on `day`. */
   const noon = (day: string) => new Date(`${day}T09:00:00.000Z`);
-  const arm = (mode: string, at: Date, e = ex005()) =>
-    queueSwitchbackArm(e, mode, at, ctx)?.variant ?? null;
+  const eg = { ...ctx, country: 'EG' };
+  const arm = (mode: string, at: Date, e = ex005(), c = eg) =>
+    queueSwitchbackArm(e, mode, at, c)?.variant ?? null;
 
   it('day 1 Duel A / Elim B, day 2 swapped, and so on to 31 Jan', () => {
     expect(arm('drift_duel', noon('2027-01-23'))).toBe('A');
@@ -389,7 +417,7 @@ describe('queueSwitchbackArm (EX-005, one arm per mode queue, switched daily)', 
       ex005({ state: 'paused' }),
       'elimination',
       noon('2027-01-23'),
-      ctx,
+      eg,
     );
     expect(paused).toEqual({ variant: 'B', params: {}, paused: true });
   });
@@ -399,14 +427,31 @@ describe('queueSwitchbackArm (EX-005, one arm per mode queue, switched daily)', 
       ex005(),
       'elimination',
       noon('2027-01-23'),
-      ctx,
+      eg,
     )!;
     expect(paramOf({ 'EX-005': b }, 'lobby.modes.elimination.mmr_band')).toBe(
       150,
     );
   });
 
-  it('plan rules: queue needs the plan and only it, two arms, known first arm, no geo fence', () => {
+  it('Maulik §90 EG + MA: only Captains whose saved store country is in the fence get an arm', () => {
+    const day1 = noon('2027-01-23');
+    expect(arm('drift_duel', day1, ex005(), { ...ctx, country: 'MA' })).toBe(
+      'A',
+    );
+    expect(arm('elimination', day1, ex005(), { ...ctx, country: 'EG' })).toBe(
+      'B',
+    );
+    expect(
+      arm('drift_duel', day1, ex005(), { ...ctx, country: 'SA' }),
+    ).toBeNull();
+    expect(arm('drift_duel', day1, ex005(), ctx)).toBeNull();
+    expect(
+      arm('drift_duel', day1, ex005(), { ...ctx, country: null } as never),
+    ).toBeNull();
+  });
+
+  it('plan rules: queue needs the plan and only it, two arms, known first arm, EG + MA fence', () => {
     expect(issues(ex005())).toEqual([]);
     expect(issues(ex005({ queue_switchback: null })).join()).toMatch(
       /queue test needs its mode × day switchback plan/,
@@ -423,7 +468,15 @@ describe('queueSwitchbackArm (EX-005, one arm per mode queue, switched daily)', 
         }),
       ).join(),
     ).toMatch(/no variant "C"/);
-    expect(issues(ex005({ geos: ['EG'] })).join()).toMatch(/no geo fence/);
+    // Maulik §90: EX-005 runs in EG and MA only; the fence is required before review.
+    expect(issues(ex005({ geos: ['EG'] }))).toEqual([]);
+    expect(issues(ex005({ geos: ['EG', 'SA'] })).join()).toMatch(
+      /EX-005 runs in EG and MA only \(not SA\)/,
+    );
+    expect(issues(ex005({ geos: null })).join()).toMatch(
+      /EX-005 needs its geo fence \(EG, MA\) before review/,
+    );
+    expect(issues(ex005({ geos: null, state: 'draft' }))).toEqual([]);
     expect(
       issues(
         ex005({
