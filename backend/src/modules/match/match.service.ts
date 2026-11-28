@@ -147,6 +147,49 @@ export function matchTick(match: MatchRow, at: Date): number {
   return Math.max(0, Math.min(tick, max));
 }
 
+/**
+ * BF22 (Rank #4): a Captain whose last sign of life (the start, a telemetry
+ * ack, a rejoin) is 90 s or more ago has not come back. The window is
+ * [last seen, +90 s): at 90 s it is closed.
+ */
+export function rejoinWindowClosed(
+  match: MatchRow,
+  p: MatchParticipant,
+  now: Date,
+): boolean {
+  const lastSeen = Math.max(
+    p.lastSeenAt.getTime(),
+    match.startedAt?.getTime() ?? 0,
+  );
+  return now.getTime() - lastSeen >= REJOIN_WINDOW_MS;
+}
+
+/**
+ * BF22: the race a rejoining client returns to: its Fusion session, the
+ * match clock and the Elimination cuts decided so far (a cut missed while
+ * away is applied on return; a Captain cut in those 90 s comes back out).
+ */
+export function rejoinView(
+  match: MatchRow,
+): Pick<RejoinResponse, 'fusion_session' | 'started_at' | 'ends_at' | 'cuts'> {
+  return {
+    fusion_session: match.fusionSession ?? null,
+    started_at: match.startedAt ? match.startedAt.getTime() : null,
+    ends_at: match.endsAt ? match.endsAt.getTime() : null,
+    cuts: (match.cuts ?? [])
+      .slice()
+      .sort((a, b) => a.window - b.window)
+      .map((c) => ({
+        window: c.window,
+        end_tick: c.end_tick,
+        cut: c.cut,
+        position: c.position,
+        draw: c.draw,
+        match_over: c.match_over,
+      })),
+  };
+}
+
 /** Reserved Captains of a queue-formed match without an active ticket. */
 export function notArrived(match: MatchRow): string[] {
   const arrived = new Set(
@@ -956,7 +999,13 @@ export class MatchService implements OnModuleInit {
 
   // ── Rejoin ────────────────────────────────────────────────────────────
 
-  /** `POST /matches/:id/rejoin`: same ticket and the tick to resume at, within 90 s (H-#5). */
+  /**
+   * `POST /matches/:id/rejoin`: same ticket and the tick to resume at, within
+   * 90 s of the last sign of life (H-#5, Rank #4). BF22: the answer also
+   * carries what a relaunched app lost (Fusion session, match clock, the
+   * Elimination cuts decided while away). The window is [last seen, +90 s):
+   * at 90 s it is closed, as the client's PLY-09 countdown reaches 0:00.
+   */
   async rejoin(claims: TicketClaims): Promise<RejoinResponse> {
     const match = await this.requireMatch(claims.match_id);
     const me = this.requireParticipant(match, claims);
@@ -971,7 +1020,11 @@ export class MatchService implements OnModuleInit {
         err(410, MATCH_ERRORS.LEFT, 'You already left this match'),
       );
     }
-    const base = { ...this.ticketResponse(me), server_time: now.getTime() };
+    const base = {
+      ...this.ticketResponse(me),
+      ...rejoinView(match),
+      server_time: now.getTime(),
+    };
     if (match.status === MatchStatus.OPEN) {
       return { ...base, status: match.status, resume_tick: 0 };
     }
@@ -982,11 +1035,7 @@ export class MatchService implements OnModuleInit {
       throw new GoneException(err(410, MATCH_ERRORS.ENDED, 'Match has ended'));
     }
 
-    const lastSeen = Math.max(
-      me.lastSeenAt.getTime(),
-      match.startedAt?.getTime() ?? 0,
-    );
-    if (now.getTime() - lastSeen > REJOIN_WINDOW_MS) {
+    if (rejoinWindowClosed(match, me, now)) {
       await this.repo.setExitIfActive(
         match._id,
         me.ticketId,
@@ -1066,8 +1115,37 @@ export class MatchService implements OnModuleInit {
       if (match.status === MatchStatus.CANCELLED)
         return done(ParticipantExit.QUIT);
 
+      // BF22 (Rank #4, Drift Duel #14): a Duel rival with no sign of life for
+      // 90 s did not come back. On an early finish they are disconnected now
+      // (the deadline would mark them only after the end), so they no longer
+      // count as racing: the Captain finishing after the rival's 90 s ran out
+      // wins, not a quit. Only an early `finished` needs it (a finish at the
+      // end is never a quit); Duel only: an eliminated Elimination Captain who
+      // spectates sends no telemetry either, and is not a disconnect.
+      const early =
+        body.exit === 'finished' &&
+        !!match.endsAt &&
+        now.getTime() < match.endsAt.getTime() - FINISH_EARLY_SLACK_MS;
+      const duelLive =
+        early &&
+        match.status === MatchStatus.LIVE &&
+        match.mode === GameModeCode.DRIFT_DUEL &&
+        match.durationS !== null;
+      const lapsed = duelLive
+        ? match.participants
+            .filter(
+              (p) =>
+                p.ticketId !== me.ticketId &&
+                p.exit === null &&
+                rejoinWindowClosed(match, p, now),
+            )
+            .map((p) => p.ticketId)
+        : [];
       const othersActive = match.participants.some(
-        (p) => p.ticketId !== me.ticketId && p.exit === null,
+        (p) =>
+          p.ticketId !== me.ticketId &&
+          p.exit === null &&
+          !lapsed.includes(p.ticketId),
       );
       let exit =
         body.exit === 'finished'
@@ -1093,13 +1171,22 @@ export class MatchService implements OnModuleInit {
             'participants.$[p].exitAt': now,
             'participants.$[p].lastSeq': body.last_seq,
             'participants.$[p].clientSummary': body.client_summary,
+            ...(lapsed.length > 0
+              ? {
+                  'participants.$[l].exit': ParticipantExit.DISCONNECTED,
+                  'participants.$[l].exitAt': now,
+                }
+              : {}),
             ...(othersActive || match.status !== MatchStatus.LIVE
               ? {}
               : { status: MatchStatus.ENDED, endedAt: now }),
           },
           ...(othersActive ? {} : { $unset: { fusionKey: 1 } }),
         },
-        [{ 'p.ticketId': me.ticketId }],
+        [
+          { 'p.ticketId': me.ticketId },
+          ...(lapsed.length > 0 ? [{ 'l.ticketId': { $in: lapsed } }] : []),
+        ],
       );
       if (updated) {
         if (updated.status === MatchStatus.ENDED) {

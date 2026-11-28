@@ -53,6 +53,22 @@ export interface TelemetryAck {
   server_time: number;
 }
 
+/**
+ * `GET /matches/:id/telemetry/head` (BF22): where this slot's chain stands,
+ * so a relaunched app that lost its recorder continues it after a rejoin.
+ */
+export interface TelemetryHead {
+  /** The seq the next batch must carry. */
+  next_seq: number;
+  /** `prev_hash` for that batch: the last accepted batch's hash, null before the first. */
+  prev_hash: string | null;
+  /** The tick right after the last accepted batch (a rejoin resumes later, at `resume_tick`). */
+  next_tick: number;
+  /** The last accepted batch's `hud.points_total` (0 if none): the running total to continue from. */
+  points_total: number;
+  server_time: number;
+}
+
 export const TELEMETRY_ERRORS = {
   INVALID: 'BATCH_INVALID',
   FOREIGN: 'BATCH_FOREIGN',
@@ -182,9 +198,11 @@ export class TelemetryService {
       .find((x) => x.ticketId === me.ticketId)!;
     const expectedTick = last ? last.tickStart + last.tickCount : p.joinTick;
     if (batch.tick_start !== expectedTick) {
-      const since = last?.receivedAt.getTime() ?? 0;
+      // A gap is allowed only across a rejoin that lies inside it (by tick,
+      // BF22): batches recorded before the drop may still be in flight and
+      // land after the rejoin call, so the time they arrive says nothing.
       const rejoined = p.rejoins.some(
-        (r) => r.at.getTime() > since && r.tick <= batch.tick_start,
+        (r) => r.tick >= expectedTick && r.tick <= batch.tick_start,
       );
       if (!(batch.tick_start > expectedTick && rejoined)) {
         await this.flag(
@@ -252,6 +270,26 @@ export class TelemetryService {
     }
     await this.matches.touchParticipant(match, me.ticketId, now);
     return ack(false, batch.seq + 1);
+  }
+
+  /**
+   * BF22: the chain head of the caller's slot. Read only: it neither marks
+   * the Captain as seen nor rejoins (that is `POST /matches/:id/rejoin`).
+   */
+  async head(claims: TicketClaims): Promise<TelemetryHead> {
+    const match = await this.matches.requireMatch(claims.match_id);
+    const me = this.matches.requireParticipant(match, claims);
+    const p = this.matches
+      .participants(match)
+      .find((x) => x.ticketId === me.ticketId)!;
+    const last = await this.repo.findLast(match._id, claims.slot);
+    return {
+      next_seq: last ? last.seq + 1 : 0,
+      prev_hash: last ? last.hash : null,
+      next_tick: last ? last.tickStart + last.tickCount : p.joinTick,
+      points_total: last?.hud?.points_total ?? 0,
+      server_time: this.clock.now().getTime(),
+    };
   }
 
   /** Accepted batches of one slot in seq order (for validation and scoring). */
