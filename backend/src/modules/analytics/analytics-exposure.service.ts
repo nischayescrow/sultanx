@@ -22,6 +22,18 @@ export class AnalyticsExposureService {
     private readonly clock: ClockService,
   ) {}
 
+  /**
+   * BF16: the variant this Captain was exposed to in `expId`, or null (none,
+   * or the read failed). Never throws.
+   */
+  async exposureOf(userId: string, expId: string): Promise<string | null> {
+    try {
+      return await this.repo.exposureOf(userId, expId);
+    } catch {
+      return null;
+    }
+  }
+
   /** True when this call logged the exposure. Never throws. */
   async exposeOnce(
     userId: string,

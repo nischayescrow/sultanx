@@ -6,6 +6,7 @@ import {
 } from './lobby.schema';
 import { CAR_GRAB_DEFAULTS, carGrabSchema } from './club.schema';
 import { flagsSchema } from './flags.schema';
+import { IAP_PRODUCT_ID } from './iap.schema';
 
 /** P1 T37: a unit's bucket is hash(...) mod 10,000 (1 bucket = 0.01 %). */
 export const AB_BUCKETS = 10_000;
@@ -70,8 +71,10 @@ export const AB_LIVE_STATES: ReadonlySet<AbState> = new Set([
 /**
  * Config keys a variant may override, as `<key>.<field path>`. Not listed
  * (so never targetable): `scoring` (locked, A/B R4), `rank`, `prosperity`
- * (index uniformity, A/B R4), `season_calendar`, `economy` and `ab` itself. Reward and
- * rate values are not config keys at all (LC-R2, plan T37).
+ * (index uniformity, A/B R4), `season_calendar` and `ab` itself. Reward and
+ * rate values are not config keys at all (LC-R2, plan T37), except the three
+ * exact BF16 params of `AB_HOOK_PARAMS` (`daily_reward`, `economy`,
+ * `subscriptions`: one field each, A/B Specs EX-006 / 007 / 013).
  */
 export const AB_TARGET_KEYS = {
   lobby: { schema: lobbySchema, defaults: LOBBY_DEFAULTS },
@@ -102,7 +105,83 @@ export const AB_TARGET_KEYS = {
     schema: z.strictObject({ daily_cap: z.number().int().min(1).max(2) }),
     defaults: { daily_cap: 2 },
   },
+  /**
+   * BF16 EX-006 "Daily Bonus shape" (LY-02): only the RC of Day 1 and Day 4
+   * (Specs: A 150 / 200, B 175 / 175). The weekly total stays the live one
+   * (Backlog guardrail "faucet total (fixed 350)"), checked when the test
+   * starts and again by the hook. Exact path only (`AB_HOOK_PARAMS`).
+   */
+  daily_reward: {
+    schema: z.strictObject({
+      bonus_rc_shape: z.strictObject({
+        day1: z.number().int().min(1).max(100_000),
+        day4: z.number().int().min(1).max(100_000),
+      }),
+    }),
+    defaults: { bonus_rc_shape: { day1: 150, day4: 200 } },
+  },
+  /**
+   * BF16 EX-007 "Daily mission RC premium" (LY-02): only the daily row of the
+   * mission RC table (Specs: A 15 / 20 / 35, B 15 / 25 / 35). Weekly RC and
+   * every other `economy` value stay untargetable.
+   */
+  economy: {
+    schema: z.strictObject({
+      mission_rc_table: z.strictObject({
+        daily: z.strictObject({
+          easy: z.number().int().min(0).max(100_000),
+          medium: z.number().int().min(0).max(100_000),
+          hard: z.number().int().min(0).max(100_000),
+        }),
+      }),
+    }),
+    defaults: {
+      mission_rc_table: { daily: { easy: 15, medium: 20, hard: 35 } },
+    },
+  },
+  /**
+   * BF16 EX-013 "Falcon Vault price" (LY-03 pricing): which Play product the
+   * Falcon Vault is sold as. The value must be the Falcon product or one of
+   * its `subscriptions.alt_products` (checked when the test starts and by the
+   * hook); both map to the same vault (A/B Compliance: real store SKU pairs).
+   */
+  subscriptions: {
+    schema: z.strictObject({
+      falcon_product: z.string().regex(IAP_PRODUCT_ID),
+    }),
+    defaults: { falcon_product: 'falcon_vault' },
+  },
 } as const;
+
+/**
+ * BF16 (Maulik §70 item 4): the server param each hooked test reads. Only
+ * that exact path may be set, only by that experiment, and every non-control
+ * variant sets it (and nothing else), so the hook is the one place a variant
+ * acts. EX-007's hook is built but the test stays in `AB_AWAITING_HOOKS`
+ * (mission RC is not paid from the table yet; see there).
+ */
+export const AB_DAILY_SHAPE_EXP = 'EX-006';
+export const AB_MISSION_RC_EXP = 'EX-007';
+export const AB_FALCON_PRICE_EXP = 'EX-013';
+export const AB_HOOK_PARAMS: Readonly<Record<string, string>> = {
+  [AB_DAILY_SHAPE_EXP]: 'daily_reward.bonus_rc_shape',
+  [AB_MISSION_RC_EXP]: 'economy.mission_rc_table.daily',
+  [AB_FALCON_PRICE_EXP]: 'subscriptions.falcon_product',
+};
+/** Layer of each hooked test (A/B Testing › Specs); all are user-unit. */
+export const AB_HOOK_LAYERS: Readonly<Record<string, AbLayer>> = {
+  [AB_DAILY_SHAPE_EXP]: 'LY-02',
+  [AB_MISSION_RC_EXP]: 'LY-02',
+  [AB_FALCON_PRICE_EXP]: 'LY-03',
+};
+/**
+ * Tests whose hook passes the Captain's country into assignment, so their
+ * geo fence is applied (EX-013 Specs "EG+MA only"). Other geo-fenced tests
+ * still cannot run.
+ */
+export const AB_GEO_HOOKED_EXPS: ReadonlySet<string> = new Set([
+  AB_FALCON_PRICE_EXP,
+]);
 
 /**
  * Notifications EX-02…09 = AB Testing EX-031…038 (LY-05, AB #19). Server
@@ -132,19 +211,19 @@ export const AB_LISTED_ONLY: ReadonlySet<string> = new Set([
 /**
  * Listed only until their hooks exist, so the admin panel cannot start a
  * test while nothing applies its variant:
- * - M26 (Maulik §65 M5): EX-006 / 007 / 010 / 013 wait for PC-1 BF16 (daily
- *   calendar, mission RC table, rental price curve, Falcon price; EX-013 also
- *   needs a second Falcon store product). The param each hook is expected to
- *   read is in `AB_PENDING_HOOK_PARAMS`.
+ * - M26 (Maulik §65 M5) / BF16: EX-006 (daily calendar) and EX-013 (Falcon
+ *   price) left once their hooks were built (BF16). EX-007 keeps waiting: its
+ *   hook (`economy.mission_rc_table.daily` on the Missions board and in
+ *   `MissionRewardService`) is built, but no claim pays mission RC from the
+ *   table yet (the claim pays the mission's legacy reward; G06 paused), so
+ *   the variant would only change a label. EX-010 (rental curve) is March.
  * - BF26 wave 1 (Maulik §78 / §79 item 1; BF26 on hold): EX-002 FTU-03
  *   preselection, EX-001 FTUE ladder, EX-017 Car Grab cadence, EX-005 MMR
  *   band, EX-011 drop hour. Each leaves only once its hook is built and tested.
  */
 export const AB_AWAITING_HOOKS: ReadonlySet<string> = new Set([
-  'EX-006',
   'EX-007',
   'EX-010',
-  'EX-013',
   'EX-002',
   'EX-001',
   'EX-017',
@@ -152,12 +231,9 @@ export const AB_AWAITING_HOOKS: ReadonlySet<string> = new Set([
   'EX-011',
 ]);
 
-/** Param names the BF16 hooks should read (proposal, docs/status/PC2.md § M26). */
+/** Param the EX-010 hook should read (proposal, docs/status/PC2.md § M26); BF16 params are `AB_HOOK_PARAMS`. */
 export const AB_PENDING_HOOK_PARAMS: Readonly<Record<string, string>> = {
-  'EX-006': 'daily_reward.bonus_rc_shape',
-  'EX-007': 'economy.mission_rc_table.daily',
   'EX-010': 'store.rentals.prices',
-  'EX-013': 'subscriptions.falcon_product',
 };
 
 /**
@@ -250,6 +326,12 @@ export function abParamError(path: string, value: unknown): string | null {
   if (!target) {
     return `config key "${ns}" cannot be targeted by an experiment`;
   }
+  const hookParam = Object.values(AB_HOOK_PARAMS).find(
+    (p) => p.split('.')[0] === ns,
+  );
+  if (hookParam && path !== hookParam) {
+    return `"${path}" cannot be targeted by an experiment: only ${hookParam} can be tested in ${ns} (BF16)`;
+  }
   const next = setPath(target.defaults, rest, value);
   if (next === undefined) return `no field "${rest.join('.')}" in ${ns}`;
   const parsed = target.schema.safeParse(next);
@@ -281,9 +363,10 @@ const experimentSchema = z
     /** Share of eligible units in the test (ramp), in buckets. */
     traffic_bp: z.number().int().min(0).max(AB_BUCKETS),
     /**
-     * Geo fence (ISO 3166-1 alpha-2), null = every geo. Stored and checked
-     * only: assignment does not filter by geo yet, so a fenced test cannot
-     * run (M26, Maulik §65 M5).
+     * Geo fence (ISO 3166-1 alpha-2), null = every geo. Assignment applies
+     * it only when the hook passes the Captain's country (BF16: EX-013,
+     * `AB_GEO_HOOKED_EXPS`); any other fenced test cannot run (M26, Maulik
+     * §65 M5).
      */
     geos: z
       .array(z.string().regex(/^[A-Z]{2}$/))
@@ -323,6 +406,39 @@ const experimentSchema = z
         });
       }
     }
+    const hookParam = AB_HOOK_PARAMS[exp.exp_id];
+    if (hookParam) {
+      // A draft may still lack the value; from review on every non-control
+      // arm sets it, and never anything else.
+      const bad = exp.variants.some(
+        (v) =>
+          !v.control &&
+          (Object.keys(v.params).some((k) => k !== hookParam) ||
+            (exp.state !== 'draft' && !(hookParam in v.params))),
+      );
+      if (
+        exp.unit !== 'user' ||
+        exp.layer !== AB_HOOK_LAYERS[exp.exp_id] ||
+        bad
+      ) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['variants'],
+          message: `${exp.exp_id} is a user-unit ${AB_HOOK_LAYERS[exp.exp_id]} test; every non-control variant sets ${hookParam} only (BF16)`,
+        });
+      }
+    }
+    exp.variants.forEach((v, i) => {
+      for (const [id, param] of Object.entries(AB_HOOK_PARAMS)) {
+        if (id !== exp.exp_id && param in v.params) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['variants', i, 'params', param],
+            message: `${param} is read for ${id} only (BF16)`,
+          });
+        }
+      }
+    });
     if (exp.traffic_bp > AB_LAYER_MAX_TRAFFIC[exp.layer]) {
       ctx.addIssue({
         code: 'custom',
@@ -373,7 +489,7 @@ const experimentSchema = z
         message: 'a pricing test needs a geo fence to run',
       });
     }
-    if (exp.geos && runs) {
+    if (exp.geos && runs && !AB_GEO_HOOKED_EXPS.has(exp.exp_id)) {
       ctx.addIssue({
         code: 'custom',
         path: ['state'],

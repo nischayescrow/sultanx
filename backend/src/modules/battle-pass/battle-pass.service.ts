@@ -32,14 +32,18 @@ import type { MissionDef } from '../config/keys/mission-boards.schema';
 import {
   bpxpIntoTier,
   catchUpOptions,
+  catchUpSpent,
   chaptersDone,
   claimableTiers,
   isChapterEnd,
   daysLeft,
   isConsumable,
+  livePasses,
   passPhase,
   passWindow,
+  placeholdersAllowed,
   resolvePasses,
+  unmappedPlaceholders,
   tierReached,
   maxTiersBought,
   premiumPlusOffer,
@@ -141,6 +145,25 @@ export class BattlePassService {
     return this.config.get('battle_passes');
   }
 
+  /** Passes logged once as held by the placeholder guard (per process). */
+  private readonly heldLogged = new Set<string>();
+
+  /**
+   * The live passes (BF30 guard, Maulik §81.2): a pass whose tiers still hold
+   * an unmapped `S1-…` placeholder does not go live; it is logged once.
+   */
+  private live(cfg: BattlePassesConfig, at: Date) {
+    const r = livePasses(cfg, at, placeholdersAllowed());
+    for (const w of r.held) {
+      if (this.heldLogged.has(w.pass.id)) continue;
+      this.heldLogged.add(w.pass.id);
+      this.logger.error(
+        `BP_PASS_UNMAPPED pass=${w.pass.id}: ${unmappedPlaceholders(w.pass).length} placeholder item(s) not mapped to catalog ids; the pass is not live and not sold`,
+      );
+    }
+    return r;
+  }
+
   // ---------------------------------------------------------------------------
   // View (PRG-07…11, PST-10, FTU-07)
   // ---------------------------------------------------------------------------
@@ -150,7 +173,7 @@ export class BattlePassService {
     const cfg = await this.passes();
     // Reconcile (§31): a purchase payout left owed is finished on the read.
     await this.settlePending(userId, cfg);
-    const { active, grace, next } = resolvePasses(cfg, at);
+    const { active, grace, next } = this.live(cfg, at);
     const seasons = (await this.config.get('season_calendar')).seasons;
     const [activeView, graceView, rg] = await Promise.all([
       active ? this.passView(userId, active, cfg, at, seasons) : null,
@@ -244,9 +267,20 @@ export class BattlePassService {
       },
       prices: {
         premium_rg: w.pass.prices.premium_rg,
-        catch_up: open ? catchUpOptions(tier, w.pass.prices) : [],
+        catch_up: open
+          ? catchUpOptions(
+              tier,
+              w.pass.prices,
+              catchUpSpent(state.purchases, w.pass.prices.premium_rg),
+            )
+          : [],
         premium_plus: open
-          ? premiumPlusOffer(tier, state.premium, w.pass.prices)
+          ? premiumPlusOffer(
+              tier,
+              state.premium,
+              w.pass.prices,
+              catchUpSpent(state.purchases, w.pass.prices.premium_rg),
+            )
           : null,
       },
       bpxp_frozen: phase !== 'active',
@@ -277,6 +311,14 @@ export class BattlePassService {
     const at = this.now();
     const { active, grace } = resolvePasses(cfg, at);
     const w = [active, grace].find((x) => x?.pass.id === passId) ?? null;
+    // BF30 guard (Maulik §81.2): no claim, sale or dev grant on a pass with unmapped placeholders.
+    const unmapped = w ? unmappedPlaceholders(w.pass).length : 0;
+    if (w && unmapped > 0 && !placeholdersAllowed()) {
+      throw new ConflictException({
+        code: 'pass_unmapped',
+        message: `Battle Pass ${passId} is not live: ${unmapped} placeholder item(s) not mapped yet`,
+      });
+    }
     if (!w) {
       const known = cfg.passes.some((p) => p.id === passId);
       if (!known)
@@ -483,7 +525,13 @@ export class BattlePassService {
       });
     }
     const tier = tierReached(state.bpxp, state.tiersBought, cfg.tier_bpxp);
-    const offer = premiumPlusOffer(tier, false, w.pass.prices);
+    // Rules #8 (Ashish BF30 Q5): Plus's tier part counts toward the catch-up cap.
+    const offer = premiumPlusOffer(
+      tier,
+      false,
+      w.pass.prices,
+      catchUpSpent(state.purchases, w.pass.prices.premium_rg),
+    );
     if (!offer) {
       throw new BadRequestException({
         code: 'premium_plus_unavailable',
@@ -518,6 +566,7 @@ export class BattlePassService {
           },
           maxTiersBought(state.bpxp, cfg.tier_bpxp),
           session,
+          state.purchases.length, // priced from this state (Rules #8 cap)
         );
         await this.assertApplied(applied, userId, passId, idempotencyKey);
       },
@@ -755,9 +804,12 @@ export class BattlePassService {
       return this.getView(userId);
     }
     const tier = tierReached(state.bpxp, state.tiersBought, cfg.tier_bpxp);
-    const offer = catchUpOptions(tier, w.pass.prices).find(
-      (o) => o.id === option,
-    );
+    // Rules #8: priced down to what is left of the catch-up cap (0 once reached).
+    const offer = catchUpOptions(
+      tier,
+      w.pass.prices,
+      catchUpSpent(state.purchases, w.pass.prices.premium_rg),
+    ).find((o) => o.id === option);
     if (!offer) {
       throw new BadRequestException({
         code: 'catch_up_unavailable',
@@ -765,35 +817,53 @@ export class BattlePassService {
       });
     }
     await this.assertCanSpend(userId, offer.rg);
-    await this.purchase.spend(
-      {
+    const record = (session: Parameters<typeof this.repo.applyPurchase>[4]) =>
+      this.repo.applyPurchase(
         userId,
         passId,
-        kind: 'catch_up',
-        tiers: offer.tiers,
-        rg: offer.rg,
-        sku: `bp:${passId}:catch_up:${offer.id}`,
+        {
+          kind: 'catch_up',
+          tiers: offer.tiers,
+          rg: offer.rg,
+          via: offer.rg > 0 ? 'm17' : 'cap_free',
+          key: idempotencyKey,
+          orderId: null,
+          at: this.now(),
+        },
+        maxTiersBought(state.bpxp, cfg.tier_bpxp),
+        session,
+        state.purchases.length,
+      );
+    if (offer.rg === 0) {
+      // Cap reached: the tiers cost nothing; no RG debit, no store order
+      // (the M17 pipeline sells at 1 RG or more). Same exactly-once key.
+      await this.assertApplied(
+        await record(null),
+        userId,
+        passId,
         idempotencyKey,
-      },
-      async (session) => {
-        const applied = await this.repo.applyPurchase(
+      );
+    } else {
+      await this.purchase.spend(
+        {
           userId,
           passId,
-          {
-            kind: 'catch_up',
-            tiers: offer.tiers,
-            rg: offer.rg,
-            via: 'm17',
-            key: idempotencyKey,
-            orderId: null,
-            at: this.now(),
-          },
-          maxTiersBought(state.bpxp, cfg.tier_bpxp),
-          session,
-        );
-        await this.assertApplied(applied, userId, passId, idempotencyKey);
-      },
-    );
+          kind: 'catch_up',
+          tiers: offer.tiers,
+          rg: offer.rg,
+          sku: `bp:${passId}:catch_up:${offer.id}`,
+          idempotencyKey,
+        },
+        async (session) => {
+          await this.assertApplied(
+            await record(session),
+            userId,
+            passId,
+            idempotencyKey,
+          );
+        },
+      );
+    }
     this.emitBuy(
       userId,
       passId,
@@ -928,7 +998,7 @@ export class BattlePassService {
   ): Promise<{ passId: string; bpxp: number } | null> {
     const at = this.now();
     const cfg = await this.passes();
-    const { active } = resolvePasses(cfg, at);
+    const { active } = this.live(cfg, at);
     if (!active) return null;
     const row = await this.boardRow(active.pass, mission);
     if (!row || row.bpxp <= 0) {
@@ -963,7 +1033,7 @@ export class BattlePassService {
     missionId: string,
     bpxp: number,
   ): Promise<{ passId: string; bpxp: number } | null> {
-    const { active } = resolvePasses(await this.passes(), this.now());
+    const { active } = this.live(await this.passes(), this.now());
     if (!active || bpxp <= 0) return null;
     await this.creditBpxp(
       userId,
@@ -982,7 +1052,7 @@ export class BattlePassService {
   /** BPXP a mission pays on the current pass (Missions board chip), or null without a pass / row. */
   async bpxpForMission(mission: ClaimedMission): Promise<number | null> {
     const cfg = await this.passes();
-    const { active } = resolvePasses(cfg, this.now());
+    const { active } = this.live(cfg, this.now());
     if (!active) return null;
     return (await this.boardRow(active.pass, mission))?.bpxp ?? null;
   }
@@ -990,7 +1060,7 @@ export class BattlePassService {
   /** One lookup table for a list of missions (board view). */
   async bpxpLookup(): Promise<((m: ClaimedMission) => number | null) | null> {
     const cfg = await this.passes();
-    const { active } = resolvePasses(cfg, this.now());
+    const { active } = this.live(cfg, this.now());
     if (!active) return null;
     const boards = await this.config.get('mission_boards');
     const board = boards.passes.find(

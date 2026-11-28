@@ -106,7 +106,7 @@ export const NOTIF_SEGMENTS: readonly SegmentDef[] = [
   {
     id: 'SG-09',
     name: 'BP premium unfinished',
-    logic: 'bp_premium=true AND tier<50 in active/ended season',
+    logic: 'bp_premium=true AND tier<30 in active/ended season',
     source: 'User property + BQ',
     refresh: 'Daily',
     example: 'NT-006/007/028',

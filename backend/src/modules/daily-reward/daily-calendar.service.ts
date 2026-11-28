@@ -10,7 +10,11 @@ import {
 import type { MongoEntity } from '@/types/common.type';
 import { ClockService } from '../clock/clock.service';
 import { RemoteConfigService } from '../config/config.service';
-import type { DailyRotationItem } from '../config/keys/daily-reward.schema';
+import type {
+  DailyRewardConfig,
+  DailyRotationItem,
+} from '../config/keys/daily-reward.schema';
+import { AbHooksService } from '../ab-hooks/ab-hooks.service';
 import { WalletService } from '../wallet/wallet.service';
 import { LedgerAsset, WalletSource } from '../wallet/types/wallet.type';
 import { LxpBoostService } from '../lxp-boost/lxp-boost.service';
@@ -118,7 +122,34 @@ export class DailyCalendarService implements OnModuleInit {
     @Optional()
     @Inject(DAILY_RENTAL_GRANTER)
     private readonly rentals?: DailyRentalGranter,
+    // BF16 (PC-2): EX-006 Day 1 / Day 4 RC shape per Captain and week.
+    @Optional() private readonly abHooks?: AbHooksService,
   ) {}
+
+  /**
+   * BF16 EX-006: the fixed days of the Captain's week starting at
+   * `weekStart` (the A/B arm's Day 1 / Day 4 RC, else the live ones).
+   */
+  private async weekConfig(
+    userId: string,
+    weekStart: Date,
+    config: DailyRewardConfig,
+  ): Promise<DailyRewardConfig> {
+    if (!this.abHooks) return config;
+    return (await this.abHooks.dailyRewardFor(userId, weekStart, config))
+      .config;
+  }
+
+  /** BF16 EX-006 exposure: the Captain's Day 1 claim while in the test (EV-011 day 1). */
+  private async exposeDailyShape(userId: string, row: ClaimRow): Promise<void> {
+    if (!this.abHooks || row.day !== 1) return;
+    const arm = await this.abHooks.dailyShape(
+      userId,
+      this.clock.startOfWeek(new Date(row.claimedAt)),
+      await this.config.get('daily_reward'),
+    );
+    if (arm) await this.abHooks.exposeDailyShape(userId, arm.variant);
+  }
 
   onModuleInit(): void {
     // DR R4: each week's items are set before that week starts.
@@ -155,7 +186,12 @@ export class DailyCalendarService implements OnModuleInit {
       ]);
       const day = calendarDayOf(dayKey, weekKey);
       const plan = weekPlanFor(weeks, weekKey);
-      const reward = rewardFor(config, day, plan.items);
+      const week = await this.weekConfig(
+        userId,
+        this.clock.startOfWeek(at),
+        config,
+      );
+      const reward = rewardFor(week, day, plan.items);
       if (!hasReward(reward)) {
         throw new BadRequestException({
           statusCode: 400,
@@ -225,6 +261,7 @@ export class DailyCalendarService implements OnModuleInit {
     const completed = await this.claims.complete(row._id, results);
     if (!completed) throw this.alreadyClaimed(lang); // a parallel request won
     await this.afterClaim(userId, completed);
+    await this.exposeDailyShape(userId, completed);
     return this.toClaimView(completed, lang);
   }
 
@@ -244,11 +281,16 @@ export class DailyCalendarService implements OnModuleInit {
     const at = this.clock.now();
     const todayKey = this.clock.dayKey(at);
     const weekKey = this.clock.weekKey(at);
-    const [config, weeks] = await Promise.all([
+    const [base, weeks] = await Promise.all([
       this.config.get('daily_reward'),
       this.config.get('daily_reward_weeks'),
     ]);
     const plan = weekPlanFor(weeks, weekKey);
+    const config = await this.weekConfig(
+      userId,
+      this.clock.startOfWeek(at),
+      base,
+    );
 
     const [rows, firstClaimDone, activeBoost] = await Promise.all([
       this.claims.findInRange(userId, weekKey, addDays(weekKey, 6)),
@@ -333,11 +375,26 @@ export class DailyCalendarService implements OnModuleInit {
       this.claims.findInRange(userId, firstWeek, keys[keys.length - 1]),
     ]);
     const claimed = new Set(rows.map((r) => r.dayKey));
+    // BF16 EX-006: each Mon–Sun week with the Captain's own Day 1 / Day 4 RC.
+    const byWeek = new Map<string, DailyRewardConfig>();
+    for (const s of starts) {
+      const wk = this.clock.weekKey(s);
+      if (!byWeek.has(wk)) {
+        byWeek.set(
+          wk,
+          await this.weekConfig(userId, this.clock.startOfWeek(s), config),
+        );
+      }
+    }
     return starts.map((startsAt, i) => {
       const dayKey = keys[i];
       const weekKey = this.clock.weekKey(startsAt);
       const day = calendarDayOf(dayKey, weekKey);
-      const reward = rewardFor(config, day, weekPlanFor(weeks, weekKey).items);
+      const reward = rewardFor(
+        byWeek.get(weekKey) ?? config,
+        day,
+        weekPlanFor(weeks, weekKey).items,
+      );
       let before = 0;
       for (const k of claimed) if (k >= weekKey && k < dayKey) before++;
       return {

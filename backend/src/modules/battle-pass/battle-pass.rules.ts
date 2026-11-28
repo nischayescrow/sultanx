@@ -6,6 +6,7 @@ import type {
 import {
   BP_CHAPTER_SIZE,
   BP_TIERS,
+  isPlaceholderCode,
 } from '@/modules/config/keys/battle-passes.schema';
 
 /**
@@ -82,6 +83,55 @@ export function resolvePasses(
   return { active, grace, next };
 }
 
+/**
+ * BF30 guard (Maulik §81.2): the tier slots of a pass that still hold a
+ * placeholder id (`S1-03F`), i.e. not yet mapped to the final catalog id.
+ * Placeholder ids never become catalog ids (catalog ids are permanent).
+ */
+export function unmappedPlaceholders(pass: BattlePassDef): string[] {
+  const out: string[] = [];
+  for (const t of pass.tiers) {
+    if (t.free && isPlaceholderCode(t.free)) out.push(t.free);
+    if (isPlaceholderCode(t.premium)) out.push(t.premium);
+  }
+  return out;
+}
+
+/**
+ * A pass with unmapped placeholders may go live / be sold only on a dev
+ * server that opts in with `BATTLE_PASS_ALLOW_PLACEHOLDERS=true` (S1
+ * playtests; those test grants are rewritten by a dev migration when the
+ * mapping lands). Never in production.
+ */
+export function placeholdersAllowed(
+  env: NodeJS.ProcessEnv = process.env,
+): boolean {
+  return (
+    env.NODE_ENV !== 'production' &&
+    env.BATTLE_PASS_ALLOW_PLACEHOLDERS === 'true'
+  );
+}
+
+/**
+ * {@link resolvePasses} with the BF30 guard: a pass with an unmapped
+ * placeholder is not live (no active / grace window: no BPXP, claims or
+ * sales) unless `allowPlaceholders`. It still shows as `next` (preview with
+ * art pending). `held` lists the passes kept off.
+ */
+export function livePasses(
+  config: BattlePassesConfig,
+  at: Date,
+  allowPlaceholders: boolean,
+): ReturnType<typeof resolvePasses> & { held: PassWindow[] } {
+  const r = resolvePasses(config, at);
+  if (allowPlaceholders) return { ...r, held: [] };
+  const held = [r.active, r.grace].filter(
+    (w): w is PassWindow => !!w && unmappedPlaceholders(w.pass).length > 0,
+  );
+  const off = (w: PassWindow | null) => (w && held.includes(w) ? null : w);
+  return { active: off(r.active), grace: off(r.grace), next: r.next, held };
+}
+
 /** Whole days left, rounded up ("20 days left", "Last pass · 5 days"). */
 export function daysLeft(until: Date, at: Date): number {
   return Math.max(0, Math.ceil((until.getTime() - at.getTime()) / DAY_MS));
@@ -129,19 +179,42 @@ export type CatchUpOption = {
 export function catchUpOptions(
   tier: number,
   prices: BattlePassPrices,
+  spent = 0,
 ): CatchUpOption[] {
   const left = BP_TIERS - tier;
   if (left <= 0) return [];
   const c = prices.catch_up;
+  // Rules #8 (Ashish, BF30 answer 3): total catch-up spend per pass is capped;
+  // a pack that would pass the cap is priced down to what is left (0 once reached).
+  const room = Math.max(0, c.cap_rg - spent);
+  const at = (rg: number) => Math.min(rg, room);
   const out: CatchUpOption[] = [];
-  if (left >= 1) out.push({ id: '1', tiers: 1, rg: c.one_rg });
-  if (left >= 5) out.push({ id: '5', tiers: 5, rg: c.five_rg });
+  if (left >= 1) out.push({ id: '1', tiers: 1, rg: at(c.one_rg) });
+  if (left >= 5) out.push({ id: '5', tiers: 5, rg: at(c.five_rg) });
   out.push({
     id: 'rest',
     tiers: left,
-    rg: Math.min(c.cap_rg, left * c.per_tier_rg),
+    rg: at(Math.min(c.cap_rg, left * c.per_tier_rg)),
   });
   return out;
+}
+
+/**
+ * RG a Captain already spent on catch-up for one pass (Rules #8: capped at
+ * `cap_rg` in total, whatever packs). Premium Plus counts its tier part, the
+ * RG over Premium (1,250 − 1,200 = 50; Ashish BF30 Q5), so Premium + catch-up
+ * is at most 2,700 on every path. Premium itself is not catch-up.
+ */
+export function catchUpSpent(
+  purchases: readonly { kind: string; rg: number }[],
+  premiumRg: number,
+): number {
+  return purchases.reduce((n, p) => {
+    if (p.kind === 'catch_up') return n + (p.rg ?? 0);
+    if (p.kind === 'premium_plus')
+      return n + Math.max(0, (p.rg ?? 0) - premiumRg);
+    return n;
+  }, 0);
 }
 
 /** RG for `n` catch-up tiers bought on their own (Rules #8): the 1 / 5 packs, else per tier with the cap. */
@@ -197,22 +270,30 @@ export type PremiumPlusOffer = {
 /**
  * Premium Plus (Rules #5a, #5b; PRG-08): Premium + `tiers` tiers at once,
  * offered beside Premium only while Premium is not owned and every bonus
- * tier fits (tier ≤ 30 − tiers, i.e. ≤ 25). Fixed price, never discounted;
- * the same in grace week (#12, #13). Null when not offered.
+ * tier fits (tier ≤ 30 − tiers, i.e. ≤ 25). Never discounted; the same in
+ * grace week (#12, #13). Its tier part (RG over Premium) counts toward the
+ * catch-up cap and, past it, is priced down to what is left (Rules #8;
+ * Ashish BF30 Q5): after 1,500 catch-up RG, Plus costs Premium's 1,200.
+ * `spent` = {@link catchUpSpent}. Null when not offered.
  */
 export function premiumPlusOffer(
   tier: number,
   premium: boolean,
   prices: BattlePassPrices,
+  spent = 0,
 ): PremiumPlusOffer | null {
   const plus = prices.premium_plus;
   if (premium || tier > BP_TIERS - plus.tiers) return null;
-  const separate = prices.premium_rg + catchUpPrice(plus.tiers, prices);
+  const room = Math.max(0, prices.catch_up.cap_rg - spent);
+  const tierPart = Math.min(Math.max(0, plus.rg - prices.premium_rg), room);
+  const rg = prices.premium_rg + tierPart;
+  const separate =
+    prices.premium_rg + Math.min(catchUpPrice(plus.tiers, prices), room);
   return {
-    rg: plus.rg,
+    rg,
     tiers: plus.tiers,
     separate_rg: separate,
-    save_rg: Math.max(0, separate - plus.rg),
+    save_rg: Math.max(0, separate - rg),
   };
 }
 

@@ -30,6 +30,7 @@ import type { RewardProgressService } from './reward-progress.service';
 import type { DailyClaimRepository } from './repository/daily-claim.repository';
 import { InMemoryDailyClaims } from './testing/in-memory-daily-claims.repo';
 import { dailyRentalKey } from './daily-rental.hook';
+import { AbHooksService } from '../ab-hooks/ab-hooks.service';
 import {
   DAILY_REWARD_LOCKED,
   DAILY_WEEK_STARTED,
@@ -671,6 +672,63 @@ describe('DailyCalendarService (P5.7, T27)', () => {
       });
       expect(rows[10]).toMatchObject({ iso_week: '2026-W53', source: 'none' });
       expect(rows[11]).toMatchObject({ iso_week: '2027-W01', source: 'none' });
+    });
+  });
+
+  describe('BF16 EX-006 Daily Bonus shape (A/B)', () => {
+    const weekStart = new Date('2026-10-18T21:00:00Z'); // Mon 00:00 Riyadh
+    let assignmentAt: jest.Mock;
+    let exposeOnce: jest.Mock;
+
+    beforeEach(() => {
+      assignmentAt = jest.fn(async () => ({
+        variant: 'B',
+        paused: false,
+        params: { 'daily_reward.bonus_rc_shape': { day1: 175, day4: 175 } },
+      }));
+      exposeOnce = jest.fn(async () => true);
+      const hooks = new AbHooksService(
+        { assignmentAt } as never,
+        clock,
+        { exposeOnce, exposureOf: jest.fn() } as never,
+        {
+          findById: () => ({
+            lean: async () => ({ createdAt: new Date('2026-09-01T00:00:00Z') }),
+          }),
+        } as never,
+      );
+      Object.assign(service, { abHooks: hooks });
+    });
+
+    it('B: Day 1 pays 175 RC and logs the exposure (EV-011 day 1)', async () => {
+      at(riyadhNoon(1));
+      const res = await service.claim(userId, Language.ENGLISH);
+      expect(res.rc?.base).toBe(175);
+      expect(assignmentAt.mock.calls[0][1]).toBe('EX-006');
+      expect(assignmentAt.mock.calls[0][2]).toEqual(weekStart);
+      expect(exposeOnce).toHaveBeenCalledWith(userId, 'EX-006', 'B');
+    });
+
+    it('B: Day 4 pays 175 RC; no exposure off Day 1', async () => {
+      at(riyadhNoon(4));
+      const res = await service.claim(userId, Language.ENGLISH);
+      expect(res.rc?.base).toBe(175);
+      expect(exposeOnce).not.toHaveBeenCalled();
+    });
+
+    it('the calendar shows the arm the week uses; outside the test the live 150 / 200', async () => {
+      at(riyadhNoon(2));
+      let view = await service.calendar(userId, Language.ENGLISH);
+      expect(view.days[0].rc).toBe(175);
+      expect(view.days[3].rc).toBe(175);
+      assignmentAt.mockResolvedValue(null);
+      view = await service.calendar(userId, Language.ENGLISH);
+      expect(view.days[0].rc).toBe(150);
+      expect(view.days[3].rc).toBe(200);
+      at(riyadhNoon(1));
+      const res = await service.claim(userId, Language.ENGLISH);
+      expect(res.rc?.base).toBe(150);
+      expect(exposeOnce).not.toHaveBeenCalled();
     });
   });
 });

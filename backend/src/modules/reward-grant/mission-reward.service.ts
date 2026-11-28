@@ -1,17 +1,15 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable, Optional } from '@nestjs/common';
 import { RemoteConfigService } from '../config/config.service';
 import { WalletSource } from '../wallet/types/wallet.type';
 import { ServerAnalyticsService } from '../analytics/server-analytics.service';
-import {
-  MissionDifficulty,
-  MissionType,
-} from '../mission/types/mission.type';
+import { MissionDifficulty, MissionType } from '../mission/types/mission.type';
 import { difficultyCode, missionRc } from '../mission/mission-board.rules';
 import {
   RewardGrantService,
   type RewardGrantResult,
 } from './reward-grant.service';
 import { RewardGrantKind } from './schemas/reward-grant.schema';
+import { AbHooksService } from '../ab-hooks/ab-hooks.service';
 
 export type MissionRcGrantInput = {
   /** The board the mission belongs to: a pass id (`BP1`, `mission_boards`) or a legacy season id. */
@@ -30,6 +28,20 @@ const DIFFICULTY = {
   hard: MissionDifficulty.HARD,
 } as const;
 
+/**
+ * BF16 EX-007: the Riyadh start of a daily mission window (`YYYY-MM-DD`),
+ * else null (weekly or not a day key).
+ */
+export function missionDayStart(m: {
+  type: MissionType;
+  windowKey: string;
+}): Date | null {
+  if (m.type !== MissionType.DAILY) return null;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(m.windowKey)) return null;
+  const at = new Date(`${m.windowKey}T00:00:00+03:00`);
+  return Number.isNaN(at.getTime()) ? null : at;
+}
+
 export const missionRcKey = (userId: string, m: MissionRcGrantInput) =>
   `mission_rc:${userId}:${m.seasonId}:${m.missionId}:${m.windowKey}`;
 
@@ -46,12 +58,32 @@ export class MissionRewardService {
     private readonly config: RemoteConfigService,
     private readonly grants: RewardGrantService,
     private readonly analytics: ServerAnalyticsService,
+    // BF16 (PC-2): EX-007 daily mission RC arm.
+    @Optional() private readonly abHooks?: AbHooksService,
   ) {}
 
-  /** RC the table gives a mission today (before the Prosperity Index). */
-  async rcFor(type: MissionType, difficulty: MissionDifficulty) {
+  /**
+   * RC the table gives a mission (before the Prosperity Index). With the
+   * Captain and the daily window, the Captain's EX-007 arm for that day.
+   */
+  async rcFor(
+    type: MissionType,
+    difficulty: MissionDifficulty,
+    who?: { userId: string; windowKey: string },
+  ) {
     const economy = await this.config.get('economy');
-    return missionRc(type, difficulty, economy.mission_rc_table);
+    const dayStart = who && missionDayStart({ type, windowKey: who.windowKey });
+    const table =
+      this.abHooks && who && dayStart
+        ? (
+            await this.abHooks.missionTable(
+              who.userId,
+              dayStart,
+              economy.mission_rc_table,
+            )
+          ).table
+        : economy.mission_rc_table;
+    return missionRc(type, difficulty, table);
   }
 
   /**
@@ -87,7 +119,10 @@ export class MissionRewardService {
     if (!mission.windowKey) {
       throw new BadRequestException('windowKey is required');
     }
-    const base = await this.rcFor(mission.type, mission.difficulty);
+    const base = await this.rcFor(mission.type, mission.difficulty, {
+      userId,
+      windowKey: mission.windowKey,
+    });
     const result = await this.grants.grant({
       userId,
       kind: RewardGrantKind.MISSION,

@@ -3,7 +3,9 @@
  * Discount Engine Bundles; Module_Plan § M24) against the development Mongo.
  * The `live_events` key is NOT written to the shared dev DB: the service's
  * config read and both event / pass clocks are stubbed to a fixture schedule
- * inside BP1 (Jan 2027).
+ * in Jan 2027, the S1 pass month. S1's tiers still hold unmapped `S1-…`
+ * placeholders, so the run opts in with BATTLE_PASS_ALLOW_PLACEHOLDERS=true
+ * (BF30 guard) to keep a live pass for the event-mission BPXP.
  * - the Events list (live first, server_now, the LXP Boost banner);
  * - config rules: a 2nd cultural event live at once is rejected;
  * - login calendar: Day 1 100 RC and Day 4 150 RC once each, a 2nd claim the
@@ -66,7 +68,7 @@ import {
 // A new guest's legacy starter loadout owns rims 0-10, decals 0-4 and exhausts 0-5:
 // the set uses priced decals above that range so the full-set price shows.
 const E2E_SET_ITEMS = ['DEC-036', 'DEC-006', 'DEC-037'];
-/** 2027-01-12 12:00 Asia/Riyadh (BP1 month). Day n = this + (n-1) days. */
+/** 2027-01-12 12:00 Asia/Riyadh (S1 pass month). Day n = this + (n-1) days. */
 const DAY1 = new Date('2027-01-12T09:00:00Z');
 const dayAt = (n: number) => new Date(DAY1.getTime() + (n - 1) * 86_400_000);
 
@@ -115,6 +117,7 @@ describe('M24 Live Events (e2e)', () => {
   const spies: jest.SpyInstance[] = [];
   const prevDevGrant = process.env.LIVE_EVENTS_DEV_GRANT;
   const prevTx = process.env.MONGO_TRANSACTIONS;
+  const prevPlaceholders = process.env.BATTLE_PASS_ALLOW_PLACEHOLDERS;
   /** M17 `store.bundles_enabled` as the stubbed config answers it. */
   let bundles = true;
 
@@ -150,6 +153,8 @@ describe('M24 Live Events (e2e)', () => {
   beforeAll(async () => {
     process.env.LIVE_EVENTS_DEV_GRANT = 'true';
     process.env.MONGO_TRANSACTIONS = 'true';
+    // BF30 guard: S1 (the Jan 2027 pass) still has unmapped placeholders.
+    process.env.BATTLE_PASS_ALLOW_PLACEHOLDERS = 'true';
     h = await createE2eHarness();
     events = h.app.get(LiveEventsService);
     inventory = h.app.get(PlayerInventoryService);
@@ -176,6 +181,9 @@ describe('M24 Live Events (e2e)', () => {
     else process.env.LIVE_EVENTS_DEV_GRANT = prevDevGrant;
     if (prevTx === undefined) delete process.env.MONGO_TRANSACTIONS;
     else process.env.MONGO_TRANSACTIONS = prevTx;
+    if (prevPlaceholders === undefined)
+      delete process.env.BATTLE_PASS_ALLOW_PLACEHOLDERS;
+    else process.env.BATTLE_PASS_ALLOW_PLACEHOLDERS = prevPlaceholders;
     if (h && captain) {
       await h.connection
         .collection('wallet_transactions')
