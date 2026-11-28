@@ -27,6 +27,7 @@ import {
   type AbExperiment,
   type AbLayer,
   type AbRiskTier,
+  type AbQueueSwitchback,
   type AbSwitchback,
   type AbUnit,
 } from "../../features/experiments/experiments.type";
@@ -55,6 +56,10 @@ type Form = {
   swCountries: string;
   swDrops: string;
   swFirst: string;
+  /** BF26 EX-005 queue switchback: first Riyadh day, number of days, Drift Duel's arm on day 1. */
+  qsStart: string;
+  qsDays: string;
+  qsFirst: string;
   risk_tier: AbRiskTier | "";
   traffic: string;
   variants: VariantForm[];
@@ -69,6 +74,9 @@ const toForm = (exp: AbExperiment): Form => ({
   swCountries: exp.switchback?.countries.join(", ") ?? "",
   swDrops: exp.switchback?.drops.join(", ") ?? "",
   swFirst: exp.switchback?.first ?? "",
+  qsStart: exp.queue_switchback?.start ?? "",
+  qsDays: exp.queue_switchback ? String(exp.queue_switchback.days) : "",
+  qsFirst: exp.queue_switchback?.first ?? "",
   risk_tier: exp.risk_tier ?? "",
   traffic: String(exp.traffic_bp / 100),
   variants: exp.variants.map((v) => ({
@@ -217,6 +225,19 @@ const fromForm = (form: Form, state: AbExperiment["state"]): { exp: AbExperiment
     if (!variants.some((v) => v.id === switchback?.first)) problems.push("Switchback first arm must be one of the variant ids.");
     if (geos.length) problems.push("A switchback names its countries in the plan, not a geo fence.");
   }
+  let queueSwitchback: AbQueueSwitchback | null = null;
+  if (form.unit === "queue") {
+    queueSwitchback = { start: form.qsStart.trim(), days: Number(form.qsDays), first: form.qsFirst.trim() };
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(queueSwitchback.start) || Number.isNaN(Date.parse(`${queueSwitchback.start}T00:00:00Z`))) {
+      problems.push("Queue switchback start is a day, YYYY-MM-DD (e.g. 2027-01-23).");
+    }
+    if (!Number.isInteger(queueSwitchback.days) || queueSwitchback.days < 1 || queueSwitchback.days > 31) {
+      problems.push("Queue switchback days is a whole number from 1 to 31.");
+    }
+    if (variants.length !== 2) problems.push("A switchback has exactly two arms.");
+    if (!variants.some((v) => v.id === queueSwitchback?.first)) problems.push("Queue switchback first arm must be one of the variant ids.");
+    if (geos.length) problems.push("A queue switchback covers the whole mode queue, no geo fence.");
+  }
   return {
     problems,
     exp: {
@@ -226,6 +247,7 @@ const fromForm = (form: Form, state: AbExperiment["state"]): { exp: AbExperiment
       unit: form.unit,
       geos: geos.length ? geos : null,
       switchback,
+      queue_switchback: queueSwitchback,
       state,
       risk_tier: form.risk_tier || null,
       traffic_bp: bp(form.traffic, "Traffic"),
@@ -447,11 +469,11 @@ const Editor = ({
             value={form.unit}
             disabled={!editable}
             onChange={(event) => set("unit", event.target.value as AbUnit)}
-            helperText="Room-day for Car Grab, one search for MMR band, country × drop for the drop hour, else user"
+            helperText="Room-day for Car Grab, mode queue × day for MMR band, country × drop for the drop hour, else user"
           >
             <MenuItem value="user">User</MenuItem>
             <MenuItem value="room">Room</MenuItem>
-            <MenuItem value="queue">Queue (one search)</MenuItem>
+            <MenuItem value="queue">Mode queue × day (switchback)</MenuItem>
             <MenuItem value="country_drop">Country × drop (switchback)</MenuItem>
           </TextField>
           {form.unit === "country_drop" && (
@@ -479,6 +501,34 @@ const Editor = ({
                 disabled={!editable}
                 onChange={(event) => set("swFirst", event.target.value)}
                 helperText="The first country's arm on the first drop"
+              />
+            </>
+          )}
+          {form.unit === "queue" && (
+            <>
+              <TextField
+                label="Switchback start day"
+                size="small"
+                value={form.qsStart}
+                disabled={!editable}
+                onChange={(event) => set("qsStart", event.target.value)}
+                helperText="Day 1 (Riyadh), YYYY-MM-DD, e.g. 2027-01-23"
+              />
+              <TextField
+                label="Switchback days"
+                size="small"
+                value={form.qsDays}
+                disabled={!editable}
+                onChange={(event) => set("qsDays", event.target.value)}
+                helperText="Days in the test, e.g. 9 (23–31 Jan)"
+              />
+              <TextField
+                label="First arm"
+                size="small"
+                value={form.qsFirst}
+                disabled={!editable}
+                onChange={(event) => set("qsFirst", event.target.value)}
+                helperText="Drift Duel's arm on day 1; Elimination takes the other, and they swap daily"
               />
             </>
           )}

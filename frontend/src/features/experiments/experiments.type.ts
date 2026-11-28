@@ -25,6 +25,12 @@ export type AbUnit = "user" | "room" | "queue" | "country_drop";
 /** EX-011 switchback plan: countries[i] on drops[k] runs arm (first + i + k) mod 2. */
 export type AbSwitchback = { countries: string[]; drops: string[]; first: string };
 
+/**
+ * EX-005 switchback plan (Ashish 2026-11-28): one arm per mode queue, switched daily. Drift Duel runs `first` on
+ * day 1 (`start`, a Riyadh day), Elimination the other arm; they swap every day for `days` days.
+ */
+export type AbQueueSwitchback = { start: string; days: number; first: string };
+
 export type AbExperiment = {
   exp_id: string;
   name: string;
@@ -34,6 +40,8 @@ export type AbExperiment = {
   geos?: string[] | null;
   /** BF26 EX-011: the country × drop plan; only on a `country_drop` test. */
   switchback?: AbSwitchback | null;
+  /** BF26 EX-005: the mode × day plan; only on a `queue` test. */
+  queue_switchback?: AbQueueSwitchback | null;
   state: AbState;
   risk_tier: AbRiskTier | null;
   traffic_bp: number;
@@ -234,7 +242,7 @@ export const AB_CALENDAR: {
     marks: ["2027-01-07", "2027-01-14", "2027-01-21", "2027-01-28"],
   },
   { row: "LY-06 · EX-017", from: "2027-01-08", to: "2027-01-22", text: "8–22 Jan" },
-  { row: "LY-06 · EX-005", from: "2027-01-23", to: "2027-01-31", text: "23–31 Jan" },
+  { row: "LY-06 · EX-005", from: "2027-01-23", to: "2027-01-31", text: "23–31 Jan · daily switchback Duel / Elimination" },
   { row: "LY-05 · EX-031..", from: "2027-01-01", to: "2027-03-31", text: "Notification suite · rolling" },
   { row: "Freeze · GCC launch", from: "2027-02-01", to: "2027-02-28", text: "No Medium/High starts", freeze: true },
   { row: "Freeze · Ramadan", from: "2027-02-08", to: "2027-03-10", text: "No economy or pricing", freeze: true },
