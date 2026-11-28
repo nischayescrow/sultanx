@@ -18,6 +18,9 @@ import {
   withExperiment,
 } from "../../features/experiments/experiments.logic";
 import {
+  AB_BF16_HOOKS,
+  AB_GRAB_FREQUENCY_RANGE,
+  AB_HOOK_RULES,
   AB_KEY,
   AB_LAYER_MAX,
   AB_LAYERS,
@@ -27,6 +30,9 @@ import {
   type AbExperiment,
   type AbLayer,
   type AbRiskTier,
+  type AbQueueSwitchback,
+  type AbSwitchback,
+  type AbUnit,
 } from "../../features/experiments/experiments.type";
 import { useExperimentsData, type ExperimentsData } from "../../features/experiments/useExperimentsData";
 import { saveAbSpec, type AbSpec, type AbSpecBody } from "../../features/experiments/governance";
@@ -46,9 +52,17 @@ type Form = {
   exp_id: string;
   name: string;
   layer: AbLayer;
-  unit: "user" | "room";
+  unit: AbUnit;
   /** BF16: the stored geo fence as comma text (blank = every geo); a save keeps it. */
   geos: string;
+  /** BF26 EX-011 switchback: comma lists + the arm of countries[0] on drops[0]. */
+  swCountries: string;
+  swDrops: string;
+  swFirst: string;
+  /** BF26 EX-005 queue switchback: first Riyadh day, number of days, Drift Duel's arm on day 1. */
+  qsStart: string;
+  qsDays: string;
+  qsFirst: string;
   risk_tier: AbRiskTier | "";
   traffic: string;
   variants: VariantForm[];
@@ -60,6 +74,12 @@ const toForm = (exp: AbExperiment): Form => ({
   layer: exp.layer,
   unit: exp.unit,
   geos: (exp.geos ?? []).join(", "),
+  swCountries: exp.switchback?.countries.join(", ") ?? "",
+  swDrops: exp.switchback?.drops.join(", ") ?? "",
+  swFirst: exp.switchback?.first ?? "",
+  qsStart: exp.queue_switchback?.start ?? "",
+  qsDays: exp.queue_switchback ? String(exp.queue_switchback.days) : "",
+  qsFirst: exp.queue_switchback?.first ?? "",
   risk_tier: exp.risk_tier ?? "",
   traffic: String(exp.traffic_bp / 100),
   variants: exp.variants.map((v) => ({
@@ -195,6 +215,77 @@ const fromForm = (form: Form, state: AbExperiment["state"]): { exp: AbExperiment
     .map((g) => g.trim().toUpperCase())
     .filter(Boolean);
   if (geos.some((g) => !/^[A-Z]{2}$/.test(g))) problems.push("Geo fence is a comma list of 2-letter country codes (e.g. EG, MA).");
+  const list = (text: string) =>
+    text
+      .split(",")
+      .map((x) => x.trim())
+      .filter(Boolean);
+  let switchback: AbSwitchback | null = null;
+  if (form.unit === "country_drop") {
+    switchback = { countries: list(form.swCountries).map((c) => c.toUpperCase()), drops: list(form.swDrops), first: form.swFirst.trim() };
+    if (switchback.countries.length !== 2) problems.push("A switchback names exactly two countries (e.g. EG, MA).");
+    else if (switchback.countries.some((c) => !/^[A-Z]{2}$/.test(c))) problems.push("Switchback countries are 2-letter codes (e.g. EG, MA).");
+    else if (switchback.countries[0] === switchback.countries[1]) problems.push("A switchback names two different countries.");
+    if (switchback.drops.length === 0) problems.push("A switchback lists its drops (e.g. DROP-02, DROP-03).");
+    if (switchback.drops.length > 12) problems.push("A switchback lists at most 12 drops.");
+    if (switchback.drops.some((d) => !/^DROP-\d{2,3}$/.test(d))) problems.push("Switchback drops are ids like DROP-02.");
+    if (new Set(switchback.drops).size !== switchback.drops.length) problems.push("A switchback lists each drop once.");
+    if (variants.length !== 2) problems.push("A switchback has exactly two arms.");
+    if (!variants.some((v) => v.id === switchback?.first)) problems.push("Switchback first arm must be one of the variant ids.");
+    if (geos.length) problems.push("A switchback names its countries in the plan, not a geo fence.");
+  }
+  let queueSwitchback: AbQueueSwitchback | null = null;
+  if (form.unit === "queue") {
+    queueSwitchback = { start: form.qsStart.trim(), days: Number(form.qsDays), first: form.qsFirst.trim() };
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(queueSwitchback.start) || Number.isNaN(Date.parse(`${queueSwitchback.start}T00:00:00Z`))) {
+      problems.push("Queue switchback start is a day, YYYY-MM-DD (e.g. 2027-01-23).");
+    }
+    if (!Number.isInteger(queueSwitchback.days) || queueSwitchback.days < 1 || queueSwitchback.days > 31) {
+      problems.push("Queue switchback days is a whole number from 1 to 31.");
+    }
+    if (variants.length !== 2) problems.push("A switchback has exactly two arms.");
+    if (!variants.some((v) => v.id === queueSwitchback?.first)) problems.push("Queue switchback first arm must be one of the variant ids.");
+  }
+  // BF26 EX-005 (Maulik §90 "Ranked queues, EG + MA"): the queue test is fenced to EG and MA (the server refuses others).
+  // A draft may still be unfenced (the game asks for the fence from review on).
+  const id = form.exp_id.trim();
+  if (id === "EX-005") {
+    const outside = geos.filter((g) => g !== "EG" && g !== "MA");
+    if (outside.length) problems.push(`EX-005 runs in EG and MA only (not ${outside.join(", ")}).`);
+    if (!geos.length && state !== "draft") problems.push("EX-005 needs its geo fence (EG, MA) before review.");
+  }
+  // BF26 hooks: the unit and the params the hook reads (DriftGame refuses anything else).
+  const hook = AB_HOOK_RULES[id];
+  if (hook) {
+    if (form.unit !== hook.unit) problems.push(`${id} is randomised by ${hook.unit}.`);
+    variants.forEach((v) => {
+      const extra = Object.keys(v.params).filter((p) => !hook.params.includes(p));
+      if (extra.length) problems.push(`${id}'s hook reads only ${hook.params.join(", ")} (${v.id || "a variant"} sets ${extra.join(", ")}).`);
+    });
+  }
+  // BF16 hooks: a user-unit test on its layer; non-control arms set the one param (required from review on).
+  const bf16 = AB_BF16_HOOKS[id];
+  if (bf16) {
+    if (form.unit !== "user" || form.layer !== bf16.layer) problems.push(`${id} is a user-unit ${bf16.layer} test.`);
+    variants.forEach((v) => {
+      if (v.control) return;
+      if (Object.keys(v.params).some((p) => p !== bf16.param)) problems.push(`${id}: ${v.id || "a variant"} sets ${bf16.param} only.`);
+      else if (state !== "draft" && !(bf16.param in v.params)) problems.push(`${id}: ${v.id || "a variant"} must set ${bf16.param} before review.`);
+    });
+  }
+  // No other test may set a BF16 hook's param (only that test's hook reads it).
+  for (const [other, h] of Object.entries(AB_BF16_HOOKS)) {
+    if (other !== id && variants.some((v) => h.param in v.params)) problems.push(`${h.param} is read for ${other} only.`);
+  }
+  if (id === "EX-017") {
+    const { min, max } = AB_GRAB_FREQUENCY_RANGE;
+    variants.forEach((v) => {
+      const f = v.params["club_car_grab.grab_slot_frequency"];
+      if (f !== undefined && (typeof f !== "number" || !Number.isInteger(f) || f < min || f > max)) {
+        problems.push(`EX-017 grab_slot_frequency is a whole number ${min}–${max} (${v.id || "a variant"}).`);
+      }
+    });
+  }
   return {
     problems,
     exp: {
@@ -203,6 +294,8 @@ const fromForm = (form: Form, state: AbExperiment["state"]): { exp: AbExperiment
       layer: form.layer,
       unit: form.unit,
       geos: geos.length ? geos : null,
+      switchback,
+      queue_switchback: queueSwitchback,
       state,
       risk_tier: form.risk_tier || null,
       traffic_bp: bp(form.traffic, "Traffic"),
@@ -260,6 +353,11 @@ const Editor = ({
   const idOk = /^EX-\d{3}$/.test(exp.exp_id) && !idTaken;
   const specOk = !specEditable || specOut.problems.length === 0;
   const ready = editable && idOk && exp.name.length > 0 && problems.length === 0 && specOk;
+  /** What only blocks review (the game asks for these from review on, e.g. EX-005's fence, a BF16 arm's param). */
+  const reviewOnly = useMemo(
+    () => fromForm(form, "review").problems.filter((p) => !problems.includes(p)),
+    [form, problems],
+  );
 
   const set = <K extends keyof Form>(key: K, value: Form[K]) => {
     setForm((f) => ({ ...f, [key]: value }));
@@ -355,7 +453,7 @@ const Editor = ({
         <Button variant="outlined" disabled={checking || problems.length > 0} onClick={() => void validate()}>
           Collision check
         </Button>
-        <Button variant="contained" disabled={!ready} onClick={() => setPending("review")}>
+        <Button variant="contained" disabled={!ready || reviewOnly.length > 0} onClick={() => setPending("review")}>
           Submit for review
         </Button>
       </div>
@@ -423,19 +521,77 @@ const Editor = ({
             size="small"
             value={form.unit}
             disabled={!editable}
-            onChange={(event) => set("unit", event.target.value as "user" | "room")}
-            helperText="Room-level for Car Grab, else user"
+            onChange={(event) => set("unit", event.target.value as AbUnit)}
+            helperText="Room-day for Car Grab, mode queue × day for MMR band, country × drop for the drop hour, else user"
           >
             <MenuItem value="user">User</MenuItem>
             <MenuItem value="room">Room</MenuItem>
+            <MenuItem value="queue">Mode queue × day (switchback)</MenuItem>
+            <MenuItem value="country_drop">Country × drop (switchback)</MenuItem>
           </TextField>
+          {form.unit === "country_drop" && (
+            <>
+              <TextField
+                label="Switchback countries"
+                size="small"
+                value={form.swCountries}
+                disabled={!editable}
+                onChange={(event) => set("swCountries", event.target.value)}
+                helperText="Two ISO codes; they take opposite arms each drop"
+              />
+              <TextField
+                label="Switchback drops"
+                size="small"
+                value={form.swDrops}
+                disabled={!editable}
+                onChange={(event) => set("swDrops", event.target.value)}
+                helperText="Drop ids in order; the arms swap every drop"
+              />
+              <TextField
+                label="First arm"
+                size="small"
+                value={form.swFirst}
+                disabled={!editable}
+                onChange={(event) => set("swFirst", event.target.value)}
+                helperText="The first country's arm on the first drop"
+              />
+            </>
+          )}
+          {form.unit === "queue" && (
+            <>
+              <TextField
+                label="Switchback start day"
+                size="small"
+                value={form.qsStart}
+                disabled={!editable}
+                onChange={(event) => set("qsStart", event.target.value)}
+                helperText="Day 1 (Riyadh), YYYY-MM-DD, e.g. 2027-01-23"
+              />
+              <TextField
+                label="Switchback days"
+                size="small"
+                value={form.qsDays}
+                disabled={!editable}
+                onChange={(event) => set("qsDays", event.target.value)}
+                helperText="Days in the test, e.g. 9 (23–31 Jan)"
+              />
+              <TextField
+                label="First arm"
+                size="small"
+                value={form.qsFirst}
+                disabled={!editable}
+                onChange={(event) => set("qsFirst", event.target.value)}
+                helperText="Drift Duel's arm on day 1; Elimination takes the other, and they swap daily"
+              />
+            </>
+          )}
           <TextField
             label="Geo fence"
             size="small"
             value={form.geos}
             disabled={!editable}
             onChange={(event) => set("geos", event.target.value)}
-            helperText="Country codes, e.g. EG, MA (EX-013); blank = every geo"
+            helperText="Country codes, e.g. EG, MA (EX-013, EX-005); blank = every geo"
           />
           <TextField
             select
@@ -659,6 +815,11 @@ const Editor = ({
         {problems.map((p) => (
           <Alert key={p} severity="error">
             {p}
+          </Alert>
+        ))}
+        {reviewOnly.map((p) => (
+          <Alert key={p} severity="warning">
+            Before review: {p} (a draft can be saved without it)
           </Alert>
         ))}
         <Issues issues={issues} empty="No collisions: layer, params and traffic fit the live tests." />

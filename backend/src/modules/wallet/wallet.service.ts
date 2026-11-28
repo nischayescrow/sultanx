@@ -31,6 +31,8 @@ export class WalletService {
   /**
    * ADMIN correction through DriftGame's ledger (`POST /wallet/admin/credit`,
    * MF1): the game runs the currency rules, idempotency and the audit row.
+   * Deprecated (M26d, Maulik §87.3): the game route is now an alias of the
+   * test-account gift (test accounts only); use `admin/test-accounts/:id/gifts`.
    */
   async adminCredit(
     dto: AdminCreditWalletDto,

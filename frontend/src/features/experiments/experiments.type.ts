@@ -19,13 +19,59 @@ export type AbVariant = {
   params: Record<string, unknown>;
 };
 
+/** Randomisation unit (A/B R14; BF26 adds queue and the EX-011 country × drop switchback). */
+export type AbUnit = "user" | "room" | "queue" | "country_drop";
+
+/** EX-011 switchback plan: countries[i] on drops[k] runs arm (first + i + k) mod 2. */
+export type AbSwitchback = { countries: string[]; drops: string[]; first: string };
+
+/**
+ * EX-005 switchback plan (Ashish 2026-11-28): one arm per mode queue, switched daily. Drift Duel runs `first` on
+ * day 1 (`start`, a Riyadh day), Elimination the other arm; they swap every day for `days` days.
+ */
+export type AbQueueSwitchback = { start: string; days: number; first: string };
+
+/** EX-005 queue params: the MMR band and its widening, per queued mode (DriftGame `QUEUE_MODE_PARAMS`). */
+const QUEUE_MODE_PARAMS = ["drift_duel", "elimination"].flatMap((m) =>
+  ["mmr_band", "mmr_band_widen", "mmr_band_widen_every_s", "mmr_band_cap"].map((f) => `lobby.modes.${m}.${f}`),
+);
+
+/**
+ * BF26 wave 1 hooks (DriftGame `AB_HOOKS`): the unit and the only params each test may set; the hook reads
+ * nothing else, so the game refuses any other param or unit.
+ */
+export const AB_HOOK_RULES: Readonly<Record<string, { unit: AbUnit; params: readonly string[] }>> = {
+  "EX-001": { unit: "user", params: ["client.ftue_ladder"] },
+  "EX-002": { unit: "user", params: ["client.ftu03_default_scheme"] },
+  "EX-017": { unit: "room", params: ["club_car_grab.grab_slot_frequency"] },
+  "EX-005": { unit: "queue", params: QUEUE_MODE_PARAMS },
+  "EX-011": { unit: "country_drop", params: ["store.drop_hour_gst"] },
+};
+
+/**
+ * BF16 server hooks (DriftGame `AB_HOOK_PARAMS` / `AB_HOOK_LAYERS`): user-unit tests whose non-control arms set
+ * this one param only (required from review on). No other test may set it.
+ */
+export const AB_BF16_HOOKS: Readonly<Record<string, { layer: AbLayer; param: string }>> = {
+  "EX-006": { layer: "LY-02", param: "daily_reward.bonus_rc_shape" },
+  "EX-007": { layer: "LY-02", param: "economy.mission_rc_table.daily" },
+  "EX-013": { layer: "LY-03", param: "subscriptions.falcon_product" },
+};
+
+/** BF26 EX-017 (Maulik §90): `grab_slot_frequency` is a whole number 3–5. */
+export const AB_GRAB_FREQUENCY_RANGE = { min: 3, max: 5 } as const;
+
 export type AbExperiment = {
   exp_id: string;
   name: string;
   layer: AbLayer;
-  unit: "user" | "room";
+  unit: AbUnit;
   /** Geo fence (ISO alpha-2), null = every geo. BF16: EX-013 runs in EG + MA only. */
   geos?: string[] | null;
+  /** BF26 EX-011: the country × drop plan; only on a `country_drop` test. */
+  switchback?: AbSwitchback | null;
+  /** BF26 EX-005: the mode × day plan; only on a `queue` test. */
+  queue_switchback?: AbQueueSwitchback | null;
   state: AbState;
   risk_tier: AbRiskTier | null;
   traffic_bp: number;
@@ -179,6 +225,8 @@ export type AbExposureRow = {
   holdout: number;
   total: number;
   srm: { chi_sq: number; df: number; p: number; fail: boolean } | null;
+  /** EX-013 only (BF16, Maulik §84): store-country mismatches at purchase. */
+  country_check?: { buyers: number; mismatched: number; pct: number; alert: boolean };
 };
 export type AbExposures = { experiments: AbExposureRow[]; days: string[] };
 
@@ -224,7 +272,7 @@ export const AB_CALENDAR: {
     marks: ["2027-01-07", "2027-01-14", "2027-01-21", "2027-01-28"],
   },
   { row: "LY-06 · EX-017", from: "2027-01-08", to: "2027-01-22", text: "8–22 Jan" },
-  { row: "LY-06 · EX-005", from: "2027-01-23", to: "2027-01-31", text: "23–31 Jan" },
+  { row: "LY-06 · EX-005", from: "2027-01-23", to: "2027-01-31", text: "23–31 Jan · daily switchback Duel / Elimination" },
   { row: "LY-05 · EX-031..", from: "2027-01-01", to: "2027-03-31", text: "Notification suite · rolling" },
   { row: "Freeze · GCC launch", from: "2027-02-01", to: "2027-02-28", text: "No Medium/High starts", freeze: true },
   { row: "Freeze · Ramadan", from: "2027-02-08", to: "2027-03-10", text: "No economy or pricing", freeze: true },

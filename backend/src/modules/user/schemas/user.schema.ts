@@ -31,7 +31,9 @@ export enum DevicePlatform {
 /**
  * Sparse: set only for staff accounts. Players omit this field.
  * Shared with DriftGame (same `users.role` field): values 1–3 are DriftGame's
- * and must not change; 4–7 are admin-panel roles DriftGame must also accept.
+ * and must not change; 4–8 are admin-panel roles DriftGame must also accept.
+ * QA = 8 (M26d, ADM-47): gives RC / RG / items to test accounts only. 8 is
+ * neither a source nor a target of the role migration (5→6, 4→5, 3→4).
  */
 export enum UserRole {
   ADMIN = 1,
@@ -41,6 +43,7 @@ export enum UserRole {
   VIEWER = 5,
   LEAD = 6,
   SUPPORT = 7,
+  QA = 8,
 }
 
 export const STAFF_ROLES = [
@@ -51,6 +54,7 @@ export const STAFF_ROLES = [
   UserRole.VIEWER,
   UserRole.LEAD,
   UserRole.SUPPORT,
+  UserRole.QA,
 ] as const;
 
 /** Role name as written to DriftGame's `admin_audit_log.role`. */
