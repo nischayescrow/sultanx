@@ -34,9 +34,21 @@ const cars = Object.entries(files)
   </div>
 
   <div class="cars" data-carousel>
-    <ul class="cars__track" aria-label={t.garage.carsLabel} data-track tabindex="0">
+    <ul
+      class="cars__track"
+      aria-label={t.garage.carsLabel}
+      aria-roledescription="carousel"
+      data-track
+      tabindex="0"
+    >
       {cars.map((c, i) => (
-        <li class:list={["car", { "is-active": i === 0 }]} data-index={i}>
+        <li
+          class:list={["car", { "is-active": i === 0 }]}
+          data-index={i}
+          aria-roledescription="slide"
+          aria-label={`${i + 1} / ${cars.length}${c.name ? ` · ${c.name}` : ""}`}
+          aria-current={i === 0 ? "true" : "false"}
+        >
           <figure>
             <div class="car__stage">
               <Picture
@@ -45,9 +57,10 @@ const cars = Object.entries(files)
                 formats={["avif", "webp"]}
                 fallbackFormat="webp"
                 widths={[480, 800, 1200]}
-                sizes="(min-width: 1080px) 760px, 86vw"
-                loading="lazy"
+                sizes="(min-width: 1080px) 760px, (min-width: 720px) 62vw, 84vw"
+                loading={i < 2 ? "eager" : "lazy"}
                 decoding="async"
+                draggable="false"
               />
             </div>
             {c.name && <figcaption lang="en">{c.name}</figcaption>}
@@ -57,19 +70,33 @@ const cars = Object.entries(files)
     </ul>
     <div class="sx-container cars__ui">
       <div class="cars__meta">
-        <p class="cars__count" dir="ltr" aria-hidden="true">
-          <span data-count>01</span><span class="cars__of"> / {String(cars.length).padStart(2, "0")}</span>
-        </p>
+        <div class="cars__progress">
+          <p class="cars__count" dir="ltr" aria-hidden="true">
+            <span data-count>01</span><span class="cars__of"> / {String(cars.length).padStart(2, "0")}</span>
+          </p>
+          <div class="cars__dots">
+            {cars.map((c, i) => (
+              <button
+                type="button"
+                class:list={["cars__dot", { "is-active": i === 0 }]}
+                data-go={i}
+                aria-label={`${i + 1} / ${cars.length}${c.name ? ` · ${c.name}` : ""}`}
+                aria-current={i === 0 ? "true" : "false"}
+              />
+            ))}
+          </div>
+        </div>
         <p class="cars__note">{t.garage.renderNote}</p>
       </div>
       <div class="cars__btns">
-        <button type="button" class="cars__btn" data-dir="-1" aria-label={t.a11y.prev}>
+        <button type="button" class="cars__btn" data-dir="-1" aria-label={t.a11y.prev} disabled>
           <Icon name="chevron" size={22} class="sx-flip cars__prev" />
         </button>
         <button type="button" class="cars__btn" data-dir="1" aria-label={t.a11y.next}>
           <Icon name="chevron" size={22} class="sx-flip" />
         </button>
       </div>
+      <p class="sr-only" aria-live="polite" data-live></p>
     </div>
   </div>
 
@@ -87,35 +114,201 @@ const cars = Object.entries(files)
 </section>
 
 <script>
+  // Garage carousel: one car is featured in the centre, its neighbours peek in dimmed.
+  // Everything is driven by one index, so the highlighted car, counter, dots and buttons
+  // always agree. Works with swipe, trackpad, mouse drag, arrows, dots, keys, and RTL.
   document.querySelectorAll<HTMLElement>("[data-carousel]").forEach((root) => {
     const track = root.querySelector<HTMLElement>("[data-track]");
     if (!track) return;
-    root.querySelectorAll<HTMLButtonElement>("[data-dir]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const slide = track.querySelector<HTMLElement>("li");
-        const step = slide ? slide.getBoundingClientRect().width : track.clientWidth * 0.8;
-        // In RTL the track scrolls the other way.
-        const sign = getComputedStyle(track).direction === "rtl" ? -1 : 1;
-        track.scrollBy({ left: Number(btn.dataset.dir) * step * sign, behavior: "smooth" });
+    const slides = Array.from(track.querySelectorAll<HTMLElement>(".car"));
+    const dots = Array.from(root.querySelectorAll<HTMLButtonElement>("[data-go]"));
+    const prev = root.querySelector<HTMLButtonElement>('[data-dir="-1"]');
+    const next = root.querySelector<HTMLButtonElement>('[data-dir="1"]');
+    const count = root.querySelector<HTMLElement>("[data-count]");
+    const live = root.querySelector<HTMLElement>("[data-live]");
+    const last = slides.length - 1;
+    if (last < 0) return;
+    const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    let active = 0;
+    // Where a button/key/dot asked to go. While set, scrolling past other cars on the way
+    // doesn't highlight them (no flicker, no skipped cars on fast repeated clicks).
+    let target: number | null = null;
+
+    const mid = (el: Element) => {
+      const r = el.getBoundingClientRect();
+      return r.left + r.width / 2;
+    };
+    const clamp = (i: number) => Math.max(0, Math.min(last, i));
+    const nearest = () => {
+      const c = mid(track);
+      let best = 0;
+      let dist = Infinity;
+      slides.forEach((s, i) => {
+        const d = Math.abs(mid(s) - c);
+        if (d < dist) {
+          dist = d;
+          best = i;
+        }
       });
+      return best;
+    };
+
+    const render = (i: number, announce = true) => {
+      const changed = i !== active;
+      active = i;
+      slides.forEach((s, k) => {
+        s.classList.toggle("is-active", k === i);
+        s.setAttribute("aria-current", String(k === i));
+      });
+      dots.forEach((d, k) => {
+        d.classList.toggle("is-active", k === i);
+        d.setAttribute("aria-current", String(k === i));
+      });
+      if (count) count.textContent = String(i + 1).padStart(2, "0");
+      if (prev) prev.disabled = i === 0;
+      if (next) next.disabled = i === last;
+      if (live && announce && changed) live.textContent = slides[i].getAttribute("aria-label") ?? "";
+    };
+
+    let goal = 0; // scroll position of the requested car
+    const goTo = (i: number, smooth = true) => {
+      i = clamp(i);
+      target = i;
+      render(i);
+      goal = track.scrollLeft + (mid(slides[i]) - mid(track));
+      track.scrollTo({ left: goal, behavior: smooth && !calm ? "smooth" : "auto" });
+      // Finishes when the scroll arrives (see the scroll listener). This is only a
+      // safety net in case the browser never sends the last scroll event.
+      settleSoon(1200);
+    };
+    // Steps from where we're heading, so each click moves exactly one car.
+    const step = (dir: number) => goTo((target ?? active) + dir);
+
+    // ---- Scroll tracking -------------------------------------------------------
+    let settleTimer = 0;
+    const settle = () => {
+      target = null;
+      track.classList.remove("is-dragging");
+      render(nearest());
+    };
+    const settleSoon = (ms = 160) => {
+      clearTimeout(settleTimer);
+      settleTimer = window.setTimeout(settle, ms);
+    };
+    let frame = 0;
+    track.addEventListener(
+      "scroll",
+      () => {
+        if (target !== null) {
+          // A requested move: done once it reaches the car, not before.
+          // (The safety net restarts on every frame, so a slow device never cuts it short.)
+          settleSoon(Math.abs(track.scrollLeft - goal) < 2 ? 40 : 1200);
+          return;
+        }
+        if (!frame) {
+          frame = requestAnimationFrame(() => {
+            frame = 0;
+            // Follow a finger or trackpad live.
+            if (!dragging) render(nearest());
+          });
+        }
+        if (!dragging) settleSoon();
+      },
+      { passive: true },
+    );
+    if ("onscrollend" in window) {
+      track.addEventListener("scrollend", () => {
+        if (dragging) return;
+        if (target === null || Math.abs(track.scrollLeft - goal) < 2) settleSoon(20);
+      });
+    }
+    // The visitor takes over: stop following a requested move and track them instead.
+    const takeOver = () => {
+      target = null;
+    };
+    track.addEventListener("touchstart", takeOver, { passive: true });
+    track.addEventListener("wheel", takeOver, { passive: true });
+
+    // ---- Buttons, dots, clicking a neighbour, keys ------------------------------
+    prev?.addEventListener("click", () => step(-1));
+    next?.addEventListener("click", () => step(1));
+    dots.forEach((d) => d.addEventListener("click", () => goTo(Number(d.dataset.go))));
+    slides.forEach((s, i) =>
+      s.addEventListener("click", () => {
+        if (!justDragged && i !== active) goTo(i);
+      }),
+    );
+    track.addEventListener("keydown", (e) => {
+      const rtl = getComputedStyle(track).direction === "rtl";
+      const keys: Record<string, () => void> = {
+        ArrowRight: () => step(rtl ? -1 : 1),
+        ArrowLeft: () => step(rtl ? 1 : -1),
+        Home: () => goTo(0),
+        End: () => goTo(last),
+      };
+      if (keys[e.key]) {
+        e.preventDefault();
+        keys[e.key]();
+      }
     });
 
-    // Light up the car in view and update the counter.
-    const count = root.querySelector<HTMLElement>("[data-count]");
-    const slides = Array.from(track.querySelectorAll<HTMLElement>("li"));
-    if ("IntersectionObserver" in window) {
-      const io = new IntersectionObserver(
-        (entries) => {
-          entries.forEach((e) => {
-            if (!e.isIntersecting) return;
-            slides.forEach((s) => s.classList.toggle("is-active", s === e.target));
-            if (count) count.textContent = String(Number((e.target as HTMLElement).dataset.index) + 1).padStart(2, "0");
-          });
-        },
-        { root: track, threshold: 0.65 },
-      );
-      slides.forEach((s) => io.observe(s));
-    }
+    // ---- Mouse drag (touch and trackpads scroll natively) ------------------------
+    let dragging = false;
+    let justDragged = false;
+    let startX = 0;
+    let startLeft = 0;
+    let startIndex = 0;
+    let moved = 0;
+    track.addEventListener("pointerdown", (e) => {
+      if (e.pointerType !== "mouse" || e.button !== 0) return;
+      dragging = true;
+      moved = 0;
+      startX = e.clientX;
+      startLeft = track.scrollLeft;
+      startIndex = target ?? active;
+      target = null;
+      clearTimeout(settleTimer);
+    });
+    window.addEventListener("pointermove", (e) => {
+      if (!dragging) return;
+      moved = e.clientX - startX;
+      if (Math.abs(moved) > 4 && !track.classList.contains("is-dragging")) {
+        track.classList.add("is-dragging"); // snapping off while the mouse holds the track
+      }
+      if (track.classList.contains("is-dragging")) track.scrollLeft = startLeft - moved;
+    });
+    window.addEventListener("pointerup", () => {
+      if (!dragging) return;
+      dragging = false;
+      if (!track.classList.contains("is-dragging")) return;
+      justDragged = true;
+      setTimeout(() => (justDragged = false), 0);
+      // A short flick is enough: go one car in the direction the mouse pulled.
+      let to = nearest();
+      if (to === startIndex && Math.abs(moved) > 50) {
+        const here = mid(slides[startIndex]);
+        // Pulling left reveals the car on the right, and vice versa (works in RTL too).
+        const wantRight = moved < 0;
+        const cand = [startIndex - 1, startIndex + 1].filter((k) => k >= 0 && k <= last);
+        to = cand.find((k) => (mid(slides[k]) > here) === wantRight) ?? startIndex;
+      }
+      goTo(to); // the "is-dragging" class (snap off) is removed once this move settles
+    });
+    track.addEventListener("dragstart", (e) => e.preventDefault());
+
+    // Keep the featured car centred when the window size changes.
+    // (Width only: phones change height when the address bar slides, which shouldn't move it.)
+    let resizeTimer = 0;
+    let lastWidth = track.clientWidth;
+    window.addEventListener("resize", () => {
+      if (track.clientWidth === lastWidth) return;
+      lastWidth = track.clientWidth;
+      clearTimeout(resizeTimer);
+      resizeTimer = window.setTimeout(() => goTo(active, false), 120);
+    });
+
+    render(0, false);
   });
 </script>
 
@@ -123,34 +316,71 @@ const cars = Object.entries(files)
   .garage {
     background: var(--sx-bg-void);
   }
+  .cars {
+    /* Width of one car card; the featured card sits in the centre */
+    --w: 84vw;
+  }
   .cars__track {
     display: grid;
     grid-auto-flow: column;
-    grid-auto-columns: 86%;
+    grid-auto-columns: var(--w);
     gap: 16px;
-    padding: 8px var(--sx-gutter) 16px;
+    /* Side padding lets the first and last car reach the centre too */
+    padding: 8px calc((100% - var(--w)) / 2) 20px;
     margin: 0;
     list-style: none;
     overflow-x: auto;
     overscroll-behavior-x: contain;
     scroll-snap-type: x mandatory;
-    scroll-padding-inline: var(--sx-gutter);
     scrollbar-width: none;
+    outline: none;
   }
   .cars__track::-webkit-scrollbar {
     display: none;
   }
+  @media (hover: hover) and (pointer: fine) {
+    .cars__track {
+      cursor: grab;
+    }
+  }
+  .cars__track.is-dragging {
+    scroll-snap-type: none;
+    cursor: grabbing;
+    user-select: none;
+  }
   .car {
-    scroll-snap-align: start;
-    opacity: 0.45;
-    transform: scale(0.97);
+    scroll-snap-align: center;
+    /* One car per swipe, even on a fast flick */
+    scroll-snap-stop: always;
+    opacity: 0.38;
+    transform: scale(0.92);
+    filter: saturate(0.55) brightness(0.8);
+    cursor: pointer;
     transition:
-      opacity var(--sx-dur-screen) var(--sx-ease-enter),
-      transform var(--sx-dur-screen) var(--sx-ease-enter);
+      opacity 520ms var(--sx-ease-enter),
+      transform 620ms var(--sx-ease-enter),
+      filter 520ms var(--sx-ease-enter);
+  }
+  .car :global(img) {
+    -webkit-user-drag: none;
+    user-select: none;
   }
   .car.is-active {
     opacity: 1;
     transform: none;
+    filter: none;
+    cursor: inherit;
+  }
+  .car.is-active .car__stage {
+    box-shadow:
+      inset 0 0 0 1px var(--sx-line),
+      inset 0 0 80px rgba(0, 0, 0, 0.6),
+      0 24px 60px rgba(0, 0, 0, 0.45);
+  }
+  .cars__track:focus-visible .car.is-active .car__stage {
+    box-shadow:
+      inset 0 0 0 2px var(--sx-accent),
+      inset 0 0 80px rgba(0, 0, 0, 0.6);
   }
   .car figure {
     display: grid;
@@ -159,6 +389,7 @@ const cars = Object.entries(files)
   /* Showroom stage: warm key light from above, gold floor bounce, polished-floor reflection */
   .car__stage {
     position: relative;
+    transition: box-shadow 520ms var(--sx-ease-enter);
     display: grid;
     place-items: center;
     aspect-ratio: 16 / 9;
@@ -220,6 +451,35 @@ const cars = Object.entries(files)
     display: grid;
     gap: 2px;
   }
+  .cars__progress {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+  }
+  .cars__dots {
+    display: flex;
+    gap: 6px;
+  }
+  .cars__dot {
+    width: 26px;
+    height: 23px; /* tall hit area, thin visible bar */
+    padding: 10px 0;
+    border: 0;
+    background: var(--sx-line);
+    background-clip: content-box;
+    border-radius: 2px;
+    cursor: pointer;
+    transition:
+      width 420ms var(--sx-ease-enter),
+      background-color 300ms;
+  }
+  .cars__dot:hover {
+    background-color: var(--sx-line-strong);
+  }
+  .cars__dot.is-active {
+    width: 44px;
+    background-color: var(--sx-accent);
+  }
   .cars__count {
     font-family: var(--sx-font);
     font-size: 28px;
@@ -251,10 +511,22 @@ const cars = Object.entries(files)
     background: rgba(255, 255, 255, 0.05);
     color: var(--sx-accent);
     box-shadow: inset 0 0 0 1px var(--sx-line);
-    transition: box-shadow var(--sx-dur-quick);
+    transition:
+      box-shadow var(--sx-dur-quick),
+      background-color var(--sx-dur-quick),
+      opacity var(--sx-dur-quick),
+      transform var(--sx-dur-tap) var(--sx-ease-enter);
   }
-  .cars__btn:hover {
+  .cars__btn:hover:not(:disabled) {
     box-shadow: inset 0 0 0 1px var(--sx-line-strong);
+    background: rgba(240, 190, 90, 0.08);
+  }
+  .cars__btn:active:not(:disabled) {
+    transform: scale(0.94);
+  }
+  .cars__btn:disabled {
+    opacity: 0.3;
+    cursor: default;
   }
   .cars__btn :global(.cars__prev) {
     rotate: 180deg;
@@ -282,18 +554,16 @@ const cars = Object.entries(files)
   }
 
   @media (min-width: 720px) {
-    .cars__track {
-      grid-auto-columns: 62%;
+    .cars {
+      --w: 62vw;
     }
     .feats {
       grid-template-columns: repeat(2, 1fr);
     }
   }
   @media (min-width: 1080px) {
-    .cars__track {
-      grid-auto-columns: min(760px, 56%);
-      padding-inline: max(var(--sx-gutter), calc((100vw - var(--sx-max)) / 2 + var(--sx-gutter)));
-      scroll-padding-inline: max(var(--sx-gutter), calc((100vw - var(--sx-max)) / 2 + var(--sx-gutter)));
+    .cars {
+      --w: min(760px, 54vw);
     }
     .feats {
       grid-template-columns: repeat(4, 1fr);
