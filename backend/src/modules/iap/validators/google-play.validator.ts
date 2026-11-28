@@ -41,6 +41,8 @@ interface SubscriptionPurchaseV2 {
   subscriptionState?: string;
   latestOrderId?: string;
   linkedPurchaseToken?: string;
+  /** ISO 3166-1 alpha-2 country of the buyer's Play store at purchase. */
+  regionCode?: string;
   startTime?: string;
   acknowledgementState?: string;
   testPurchase?: Record<string, unknown>;
@@ -140,6 +142,7 @@ export class GooglePlayValidator implements ReceiptValidator {
       obfuscatedAccountId:
         sub.externalAccountIdentifiers?.obfuscatedExternalAccountId ?? null,
       isTest: !!sub.testPurchase,
+      regionCode: sub.regionCode ? sub.regionCode.toUpperCase() : null,
     };
   }
 

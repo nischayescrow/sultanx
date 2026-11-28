@@ -145,6 +145,67 @@ export class AnalyticsUserRepository {
     return row?.exposures?.[0]?.variant ?? null;
   }
 
+  /** BF16 (Maulik §84): marks the first purchase after the exposure. True when written. */
+  async markExposureBought(
+    userId: string,
+    expId: string,
+    at: Date,
+  ): Promise<boolean> {
+    const res = await this.model.updateOne(
+      {
+        userId: new Types.ObjectId(userId),
+        exposures: { $elemMatch: { expId, boughtAt: null } },
+      },
+      { $set: { 'exposures.$.boughtAt': at } },
+    );
+    return res.modifiedCount > 0;
+  }
+
+  /** BF16 (Maulik §84): sets an analysis flag on the exposure. True when written. */
+  async flagExposure(
+    userId: string,
+    expId: string,
+    flag: string,
+  ): Promise<boolean> {
+    const res = await this.model.updateOne(
+      {
+        userId: new Types.ObjectId(userId),
+        exposures: { $elemMatch: { expId, flag: { $ne: flag } } },
+      },
+      { $set: { 'exposures.$.flag': flag } },
+    );
+    return res.modifiedCount > 0;
+  }
+
+  /** BF16 (Maulik §84): exposed Captains who bought, and those with `flag`. */
+  async exposureFlagCounts(
+    expId: string,
+    flag: string,
+  ): Promise<{ buyers: number; flagged: number }> {
+    const [res] = await this.model.aggregate<{
+      buyers: number;
+      flagged: number;
+    }>([
+      { $match: { 'exposures.expId': expId } },
+      { $unwind: '$exposures' },
+      { $match: { 'exposures.expId': expId } },
+      {
+        $group: {
+          _id: null,
+          buyers: {
+            $sum: {
+              $cond: [{ $ifNull: ['$exposures.boughtAt', false] }, 1, 0],
+            },
+          },
+          flagged: {
+            $sum: { $cond: [{ $eq: ['$exposures.flag', flag] }, 1, 0] },
+          },
+        },
+      },
+    ]);
+    return { buyers: res?.buyers ?? 0, flagged: res?.flagged ?? 0 };
+  }
+
   /**
    * ADM-33 / 35: EV-039 rows per experiment and variant, all-time and per UTC
    * day from `since`. One row per Captain per experiment, so a count is a

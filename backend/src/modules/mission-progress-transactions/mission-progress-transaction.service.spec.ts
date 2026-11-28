@@ -10,10 +10,11 @@ import { LocalizationService } from '../localization/localization.service';
 import { GameSettingService } from '../game-setting/game-setting.service';
 import { Language } from '../game-setting/schemas/game-setting.schema';
 import {
+  MissionDifficulty,
   MissionProgressStatus,
   MissionType,
 } from '../mission/types/mission.type';
-import { AssetType } from '../assetData/schemas/assetData.schema';
+import { MissionRewardService } from '../reward-grant/mission-reward.service';
 
 describe('MissionProgressTransactionService', () => {
   let service: MissionProgressTransactionService;
@@ -49,6 +50,18 @@ describe('MissionProgressTransactionService', () => {
     create: jest.fn(),
   };
 
+  /** BF16 (Maulik §83 #2): the claim pays the mission RC table. */
+  const mockMissionRc = {
+    grantClaimedMission: jest.fn(),
+  };
+  const paid = (grantId: string, base = 20, granted = 21) => ({
+    grantId,
+    grantKey: `mission_claim_rc:${grantId}`,
+    created: true,
+    rc: { base, granted, transactionId: 'tx1' },
+    item: null,
+  });
+
   const userId = '507f1f77bcf86cd799439011';
   const progressId = '507f1f77bcf86cd799439012';
   const rewardId = '507f1f77bcf86cd799439013';
@@ -69,6 +82,7 @@ describe('MissionProgressTransactionService', () => {
         { provide: MissionService, useValue: mockMissionService },
         { provide: GameDataService, useValue: mockGameDataService },
         { provide: GameDataTrxnService, useValue: mockGameDataTrxnService },
+        { provide: MissionRewardService, useValue: mockMissionRc },
         {
           provide: LocalizationService,
           useValue: {
@@ -137,7 +151,9 @@ describe('MissionProgressTransactionService', () => {
 
       expect(result.transaction).toBe(ledger);
       expect(mockTrxnRepo.create).not.toHaveBeenCalled();
-      expect(mockProgressService.updateProgressItemStatus).not.toHaveBeenCalled();
+      expect(
+        mockProgressService.updateProgressItemStatus,
+      ).not.toHaveBeenCalled();
     });
 
     it('sets COMPLETED when the ledger exists but status is still ACTIVE', async () => {
@@ -208,7 +224,7 @@ describe('MissionProgressTransactionService', () => {
       });
 
       expect(status).toBe(MissionProgressStatus.CLAIMED);
-      expect(mockGameDataTrxnService.create).not.toHaveBeenCalled();
+      expect(mockMissionRc.grantClaimedMission).not.toHaveBeenCalled();
       expect(mockTrxnRepo.tryReserveClaim).not.toHaveBeenCalled();
       expect(mockProgressService.updateProgressItemStatus).toHaveBeenCalledWith(
         progressId,
@@ -263,28 +279,11 @@ describe('MissionProgressTransactionService', () => {
       mockMissionService.findBySeasonAndMissionId.mockResolvedValueOnce({
         data: { missionId: 101, rewardId, isActive: true },
       });
-      mockGameDataService.getGameAndAssetFullDoc.mockResolvedValueOnce({
-        assetData: {
-          assetName: { en: 'Coins' },
-          assetType: AssetType.CURRENCY,
-          assetId: 1,
-          description: null,
-        },
-        gameData: {
-          quantity: 100,
-          isConsumable: true,
-          isTradable: false,
-          expiresAt: undefined,
-        },
-      });
       mockTrxnRepo.tryReserveClaim.mockResolvedValueOnce({
         _id: 't1',
         status: MissionProgressStatus.CLAIMED,
       });
-      mockGameDataTrxnService.create.mockResolvedValueOnce({
-        id: 'gdt1',
-        _id: 'gdt1',
-      });
+      mockMissionRc.grantClaimedMission.mockResolvedValueOnce(paid('gdt1'));
       mockTrxnRepo.attachGameDataTrnxId.mockResolvedValueOnce({
         _id: 't1',
         status: MissionProgressStatus.CLAIMED,
@@ -306,7 +305,7 @@ describe('MissionProgressTransactionService', () => {
         't1',
         expect.any(Date),
       );
-      expect(mockGameDataTrxnService.create).toHaveBeenCalledTimes(1);
+      expect(mockMissionRc.grantClaimedMission).toHaveBeenCalledTimes(1);
     });
 
     it('creates ledger and marks progress COMPLETED', async () => {
@@ -455,28 +454,11 @@ describe('MissionProgressTransactionService', () => {
         _id: 't1',
         status: MissionProgressStatus.COMPLETED,
       });
-      mockGameDataService.getGameAndAssetFullDoc.mockResolvedValueOnce({
-        assetData: {
-          assetName: { en: 'Coins' },
-          assetType: AssetType.CURRENCY,
-          assetId: 1,
-          description: null,
-        },
-        gameData: {
-          quantity: 100,
-          isConsumable: true,
-          isTradable: false,
-          expiresAt: undefined,
-        },
-      });
       mockTrxnRepo.tryReserveClaim.mockResolvedValueOnce({
         _id: 't1',
         status: MissionProgressStatus.CLAIMED,
       });
-      mockGameDataTrxnService.create.mockResolvedValueOnce({
-        id: 'gdt1',
-        _id: 'gdt1',
-      });
+      mockMissionRc.grantClaimedMission.mockResolvedValueOnce(paid('gdt1'));
       mockTrxnRepo.attachGameDataTrnxId.mockResolvedValueOnce({
         _id: 't1',
         status: MissionProgressStatus.CLAIMED,
@@ -498,11 +480,11 @@ describe('MissionProgressTransactionService', () => {
         't1',
         expect.any(Date),
       );
-      expect(mockGameDataTrxnService.create).toHaveBeenCalled();
+      expect(mockMissionRc.grantClaimedMission).toHaveBeenCalled();
       const reserveOrder =
         mockTrxnRepo.tryReserveClaim.mock.invocationCallOrder[0];
       const grantOrder =
-        mockGameDataTrxnService.create.mock.invocationCallOrder[0];
+        mockMissionRc.grantClaimedMission.mock.invocationCallOrder[0];
       expect(reserveOrder).toBeLessThan(grantOrder);
       expect(mockTrxnRepo.attachGameDataTrnxId).toHaveBeenCalledWith(
         't1',
@@ -532,26 +514,12 @@ describe('MissionProgressTransactionService', () => {
         _id: 't1',
         status: MissionProgressStatus.COMPLETED,
       });
-      mockGameDataService.getGameAndAssetFullDoc.mockResolvedValueOnce({
-        assetData: {
-          assetName: { en: 'Coins' },
-          assetType: AssetType.CURRENCY,
-          assetId: 1,
-          description: null,
-        },
-        gameData: {
-          quantity: 100,
-          isConsumable: true,
-          isTradable: false,
-          expiresAt: undefined,
-        },
-      });
       mockTrxnRepo.tryReserveClaim.mockResolvedValueOnce(null);
 
       await expect(
         service.claimReward({ userId, seasonId: 1, missionId: 101 }),
       ).rejects.toBeInstanceOf(BadRequestException);
-      expect(mockGameDataTrxnService.create).not.toHaveBeenCalled();
+      expect(mockMissionRc.grantClaimedMission).not.toHaveBeenCalled();
     });
 
     it('releases reserved claim when grant fails', async () => {
@@ -565,25 +533,11 @@ describe('MissionProgressTransactionService', () => {
         _id: 't1',
         status: MissionProgressStatus.COMPLETED,
       });
-      mockGameDataService.getGameAndAssetFullDoc.mockResolvedValueOnce({
-        assetData: {
-          assetName: { en: 'Coins' },
-          assetType: AssetType.CURRENCY,
-          assetId: 1,
-          description: null,
-        },
-        gameData: {
-          quantity: 100,
-          isConsumable: true,
-          isTradable: false,
-          expiresAt: undefined,
-        },
-      });
       mockTrxnRepo.tryReserveClaim.mockResolvedValueOnce({
         _id: 't1',
         status: MissionProgressStatus.CLAIMED,
       });
-      mockGameDataTrxnService.create.mockRejectedValueOnce(
+      mockMissionRc.grantClaimedMission.mockRejectedValueOnce(
         new Error('inventory grant failed'),
       );
       mockTrxnRepo.releaseClaim.mockResolvedValueOnce({
@@ -596,6 +550,57 @@ describe('MissionProgressTransactionService', () => {
       ).rejects.toThrow('inventory grant failed');
       expect(mockTrxnRepo.releaseClaim).toHaveBeenCalledWith('t1');
       expect(mockTrxnRepo.attachGameDataTrnxId).not.toHaveBeenCalled();
+    });
+
+    it('pays the table RC for the mission (cadence, difficulty, completion day), not the rewardId item', async () => {
+      const completedAt = new Date('2027-01-15T22:30:00Z'); // 16 Jan Riyadh
+      mockMissionService.findBySeasonAndMissionId.mockResolvedValueOnce({
+        data: {
+          missionId: 101,
+          rewardId,
+          isActive: true,
+          type: MissionType.WEEKLY,
+          difficulty: MissionDifficulty.HARD,
+        },
+      });
+      mockProgressService.findByUserAndSeason.mockResolvedValueOnce(
+        completedProgress,
+      );
+      mockTrxnRepo.findByUserSeasonMission.mockResolvedValueOnce({
+        _id: 't1',
+        status: MissionProgressStatus.COMPLETED,
+        completedAt,
+      });
+      mockTrxnRepo.tryReserveClaim.mockResolvedValueOnce({ _id: 't1' });
+      mockMissionRc.grantClaimedMission.mockResolvedValueOnce(
+        paid('507f1f77bcf86cd799439099', 80, 84),
+      );
+      mockTrxnRepo.attachGameDataTrnxId.mockResolvedValueOnce({ _id: 't1' });
+      mockProgressService.updateProgressItemStatus.mockResolvedValueOnce({
+        _id: progressId,
+      });
+
+      const result = await service.claimReward({
+        userId,
+        seasonId: 1,
+        missionId: 101,
+      });
+
+      expect(mockMissionRc.grantClaimedMission).toHaveBeenCalledWith(userId, {
+        seasonId: 1,
+        missionId: 101,
+        type: MissionType.WEEKLY,
+        difficulty: MissionDifficulty.HARD,
+        completedAt,
+      });
+      expect(mockGameDataService.getGameAndAssetFullDoc).not.toHaveBeenCalled();
+      expect(mockGameDataTrxnService.create).not.toHaveBeenCalled();
+      expect(result.rc).toEqual({ base: 80, granted: 84 });
+      expect(result.gameDataTrnxId).toBe('507f1f77bcf86cd799439099');
+      expect(mockTrxnRepo.attachGameDataTrnxId).toHaveBeenCalledWith(
+        't1',
+        '507f1f77bcf86cd799439099',
+      );
     });
 
     it('rejects double claim', async () => {

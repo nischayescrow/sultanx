@@ -1,14 +1,14 @@
 import { Types } from 'mongoose';
-import { ECONOMY_DEFAULTS } from '../config/keys/economy.schema';
+import {
+  ECONOMY_DEFAULTS,
+  type MissionRcTable,
+} from '../config/keys/economy.schema';
 import { ACH_DEFS_DEFAULTS } from '../config/keys/ach-defs.schema';
 import { MISSION_BOARDS_DEFAULTS } from '../config/keys/mission-boards.schema';
 import { AssetType } from '../assetData/schemas/assetData.schema';
 import { LedgerAsset, WalletSource } from '../wallet/types/wallet.type';
 import { PlayerRankNo } from '../user/schemas/user.schema';
-import {
-  MissionDifficulty,
-  MissionType,
-} from '../mission/types/mission.type';
+import { MissionDifficulty, MissionType } from '../mission/types/mission.type';
 import { AchievementTaskKey } from '../achievement/types/achievement.type';
 import type {
   RewardGrantInsert,
@@ -31,7 +31,11 @@ import {
   rankPromotionKey,
   trailTintFor,
 } from './rank-reward.service';
-import { MissionRewardService } from './mission-reward.service';
+import {
+  missionClaimRcKey,
+  MissionRewardService,
+  riyadhDayKey,
+} from './mission-reward.service';
 
 const USER = new Types.ObjectId().toHexString();
 
@@ -361,9 +365,17 @@ describe('AchievementRewardService (Achievements R1–R3)', () => {
     const t = setup();
     const plates = [];
     for (let tier = 1; tier <= 5; tier++) {
-      plates.push((await t.achievements.grantTier(USER, 'ACH-004', tier)).plate);
+      plates.push(
+        (await t.achievements.grantTier(USER, 'ACH-004', tier)).plate,
+      );
     }
-    expect(plates).toEqual(['bronze', 'silver', 'gold', 'amethyst', 'animated']);
+    expect(plates).toEqual([
+      'bronze',
+      'silver',
+      'gold',
+      'amethyst',
+      'animated',
+    ]);
   });
 
   it('grantForTotal: ACH-003 total 10 → Bronze, Silver, Gold (1/4/10); a lowered threshold pays at the next call', async () => {
@@ -384,14 +396,21 @@ describe('AchievementRewardService (Achievements R1–R3)', () => {
 
   it('ADM-46 stats: players per tier as a share of player accounts; titles missing from the catalog', async () => {
     const t = setup({
-      catalog: { 'TTL-019': { ...TITLE_ASSET, metaData: { itemCode: 'TTL-019' } } as never },
+      catalog: {
+        'TTL-019': {
+          ...TITLE_ASSET,
+          metaData: { itemCode: 'TTL-019' },
+        } as never,
+      },
     });
     await t.achievements.grantForTotal(USER, 'ACH-002', 3);
     const stats = await t.achievements.adminStats();
     expect(stats.players).toBe(40);
     expect(stats.tier_rc).toBe(100);
     const ach2 = stats.achievements.find((a) => a.id === 'ACH-002')!;
-    expect(ach2.tiers.map((x) => [x.threshold, x.title_id, x.players, x.pct])).toEqual([
+    expect(
+      ach2.tiers.map((x) => [x.threshold, x.title_id, x.players, x.pct]),
+    ).toEqual([
       [2, 'TTL-019', 1, 2.5],
       [3, 'TTL-020', 1, 2.5],
       [5, 'TTL-021', 0, 0],
@@ -417,7 +436,11 @@ describe('RankRewardService (Rank Rewards R1–R4)', () => {
   it('200 RC on every full-rank promotion, every season: a re-climb after the soft reset pays again', async () => {
     const t = setup();
     const s1 = await t.ranks.grantPromotionRc(USER, 1, PlayerRankNo.FURSAN);
-    const s1again = await t.ranks.grantPromotionRc(USER, 1, PlayerRankNo.FURSAN);
+    const s1again = await t.ranks.grantPromotionRc(
+      USER,
+      1,
+      PlayerRankNo.FURSAN,
+    );
     const s2 = await t.ranks.grantPromotionRc(USER, 2, PlayerRankNo.FURSAN);
     expect(s1.rc?.base).toBe(200);
     expect(s1.grantKey).toBe(rankPromotionKey(USER, 1, PlayerRankNo.FURSAN));
@@ -433,7 +456,11 @@ describe('RankRewardService (Rank Rewards R1–R4)', () => {
   it('the rank-up item is granted on the first promotion ever only (no season in its key)', async () => {
     const t = setup();
     const first = await t.ranks.onFullRankPromotion(USER, 1, PlayerRankNo.SAQR);
-    const reclimb = await t.ranks.onFullRankPromotion(USER, 2, PlayerRankNo.SAQR);
+    const reclimb = await t.ranks.onFullRankPromotion(
+      USER,
+      2,
+      PlayerRankNo.SAQR,
+    );
     expect(first.item).toMatchObject({
       created: true,
       grantKey: rankItemKey(USER, PlayerRankNo.SAQR),
@@ -568,5 +595,125 @@ describe('MissionRewardService (Mission Machine R14)', () => {
         windowKey: '2027-W01',
       }),
     ).rejects.toThrow(/Unknown mission/);
+  });
+});
+
+describe('MissionRewardService.grantClaimedMission (BF16, Maulik §83 #2)', () => {
+  /** Prosperity 1.05 per Income line, rounded down (Tycoon #13). */
+  function prosperity(t: ReturnType<typeof setup>) {
+    t.wallet.grant.mockImplementation(async (p: Record<string, unknown>) => {
+      const key = p.idempotencyKey as string;
+      const replay = t.wallet.ledger.has(key);
+      if (!replay) t.wallet.ledger.set(key, p);
+      const lines = (p.lines as number[] | undefined) ?? [p.amount as number];
+      const paid = lines.map((l) => Math.floor(l * 1.05));
+      return {
+        transactionId: `trx:${key}`,
+        asset: p.asset,
+        base: p.amount,
+        granted: replay ? 0 : paid.reduce((s, l) => s + l, 0),
+        prosperityIndex: 1.05,
+        idempotentReplay: replay,
+        linesGranted: paid,
+      };
+    });
+  }
+  const claim = (
+    type: MissionType,
+    difficulty: MissionDifficulty,
+    missionId = 7,
+  ) => ({
+    seasonId: 3,
+    missionId,
+    type,
+    difficulty,
+    completedAt: new Date('2027-01-15T22:30:00Z'),
+  });
+
+  it('pays the table value per cadence and difficulty, as one Income line', async () => {
+    const t = setup();
+    const T = ECONOMY_DEFAULTS.mission_rc_table;
+    const cases: [MissionType, MissionDifficulty, number][] = [
+      [MissionType.DAILY, MissionDifficulty.EASY, T.daily.easy],
+      [MissionType.DAILY, MissionDifficulty.MEDIUM, T.daily.medium],
+      [MissionType.DAILY, MissionDifficulty.HARD, T.daily.hard],
+      [MissionType.WEEKLY, MissionDifficulty.EASY, T.weekly.easy],
+      [MissionType.WEEKLY, MissionDifficulty.MEDIUM, T.weekly.medium],
+      [MissionType.WEEKLY, MissionDifficulty.HARD, T.weekly.hard],
+    ];
+    let id = 1;
+    for (const [type, diff, rc] of cases) {
+      const r = await t.missions.grantClaimedMission(
+        USER,
+        claim(type, diff, id++),
+      );
+      expect(r.rc?.base).toBe(rc);
+      const call = t.wallet.grant.mock.calls.at(-1)![0];
+      expect(call).toMatchObject({
+        asset: LedgerAsset.RC,
+        amount: rc,
+        lines: [rc],
+        source: WalletSource.MISSION,
+      });
+    }
+    expect([T.daily.easy, T.daily.medium, T.daily.hard]).toEqual([15, 20, 35]);
+    expect([T.weekly.easy, T.weekly.medium, T.weekly.hard]).toEqual([
+      35, 55, 80,
+    ]);
+  });
+
+  it('Prosperity 1.05: floor per line (daily hard 35 → 36, weekly medium 55 → 57)', async () => {
+    const t = setup();
+    prosperity(t);
+    const a = await t.missions.grantClaimedMission(
+      USER,
+      claim(MissionType.DAILY, MissionDifficulty.HARD, 1),
+    );
+    const b = await t.missions.grantClaimedMission(
+      USER,
+      claim(MissionType.WEEKLY, MissionDifficulty.MEDIUM, 2),
+    );
+    expect(a.rc?.granted).toBe(36);
+    expect(b.rc?.granted).toBe(57);
+  });
+
+  it('one payout per Captain, season and mission: a second claim pays nothing', async () => {
+    const t = setup();
+    const first = await t.missions.grantClaimedMission(
+      USER,
+      claim(MissionType.DAILY, MissionDifficulty.MEDIUM),
+    );
+    const again = await t.missions.grantClaimedMission(USER, {
+      ...claim(MissionType.DAILY, MissionDifficulty.MEDIUM),
+      completedAt: new Date('2027-01-20T10:00:00Z'),
+    });
+    expect(first.grantKey).toBe(missionClaimRcKey(USER, 3, 7));
+    expect(first.created).toBe(true);
+    expect(again.created).toBe(false);
+    expect(again.grantId).toBe(first.grantId);
+    expect(t.wallet.ledger.size).toBe(1);
+  });
+
+  it('EX-007 arm B pays 25 for a medium daily, read for the Riyadh completion day', async () => {
+    const t = setup();
+    const hooks = {
+      missionTable: jest.fn(
+        async (_u: string, _d: Date, table: MissionRcTable) => ({
+          table: { ...table, daily: { easy: 15, medium: 25, hard: 35 } },
+          arm: { variant: 'B', value: table.daily },
+        }),
+      ),
+    };
+    Object.assign(t.missions, { abHooks: hooks });
+    const r = await t.missions.grantClaimedMission(
+      USER,
+      claim(MissionType.DAILY, MissionDifficulty.MEDIUM),
+    );
+    expect(r.rc?.base).toBe(25);
+    // 15 Jan 22:30Z = 16 Jan 01:30 Riyadh → the 16 Jan mission day.
+    expect(hooks.missionTable.mock.calls[0][1]).toEqual(
+      new Date('2027-01-15T21:00:00Z'),
+    );
+    expect(riyadhDayKey(new Date('2027-01-15T22:30:00Z'))).toBe('2027-01-16');
   });
 });

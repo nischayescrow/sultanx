@@ -580,6 +580,64 @@ describe('tiers and catch-up (Rules #3, #8, #9; BF30)', () => {
     expect(prices.premium_rg + spent).toBe(2_700);
   });
 
+  it('Maulik §82.1: every catch-up price = max(0, min(list, 1,500 − spent)) at 0 / 1,450 / 1,500 spent; no pack mix passes 1,500', () => {
+    // 0 spent: list prices
+    expect(catchUpOptions(0, prices, 0)).toEqual([
+      { id: '1', tiers: 1, rg: 60 },
+      { id: '5', tiers: 5, rg: 275 },
+      { id: 'rest', tiers: 30, rg: 1_500 },
+    ]);
+    // 1,450 spent: every pack costs the 50 left (§82 example: a 1-tier pack = 50)
+    expect(catchUpOptions(10, prices, 1_450)).toEqual([
+      { id: '1', tiers: 1, rg: 50 },
+      { id: '5', tiers: 5, rg: 50 },
+      { id: 'rest', tiers: 20, rg: 50 },
+    ]);
+    // 1,500 spent (and above): 0 RG, tiers granted free
+    for (const spent of [1_500, 1_600])
+      expect(catchUpOptions(10, prices, spent).map((o) => o.rg)).toEqual([
+        0, 0, 0,
+      ]);
+    // pack mixes: buy until tier 30, the total never passes 1,500
+    const mixes: ('1' | '5' | 'rest')[][] = [
+      ['5'],
+      ['1'],
+      ['5', '1'],
+      ['1', '1', '5'],
+      ['5', '5', 'rest'],
+      ['1', 'rest'],
+      ['rest'],
+    ];
+    for (const mix of mixes) {
+      for (const startSpent of [0, 50]) {
+        let tier = 0;
+        let spent = startSpent; // 50 = Premium Plus's tier part (Ashish Q5)
+        for (let i = 0; tier < 30; i++) {
+          const opts = catchUpOptions(tier, prices, spent);
+          const want = mix[i % mix.length];
+          const o = opts.find((x) => x.id === want) ?? opts[0];
+          expect(o.rg).toBe(
+            Math.max(
+              0,
+              Math.min(
+                o.id === '1'
+                  ? 60
+                  : o.id === '5'
+                    ? 275
+                    : Math.min(1_500, o.tiers * 50),
+                1_500 - spent,
+              ),
+            ),
+          );
+          spent += o.rg;
+          tier += o.tiers;
+          expect(spent).toBeLessThanOrEqual(1_500);
+        }
+        expect(tier).toBe(30);
+      }
+    }
+  });
+
   it('Ashish BF30 Q5: Premium Plus counts its 50 RG toward the cap; max 2,700 on every path', () => {
     const P = prices.premium_rg;
     // path 1: Premium 1,200 + catch-up 1,500 (single tiers)

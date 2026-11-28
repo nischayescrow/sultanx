@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import { Types } from 'mongoose';
 import { IAP_DEFAULTS } from '../config/keys/iap.schema';
 import { PLATES_DEFAULTS } from '../config/keys/plates.schema';
@@ -211,14 +212,24 @@ function setup() {
       ]),
     ),
   };
+  const store = { country: null as string | null };
   const users = {
     getPlayerIdByUserId: jest.fn(() => Promise.resolve('1234567890')),
     findByIdFullDoc: jest.fn(() =>
       Promise.resolve({
         completedMatches: 25,
         lastMatch: { matchId: 'm9', outcome: 'win' },
+        storeCountry: store.country,
       }),
     ),
+    findLeanById: jest.fn(() =>
+      Promise.resolve({ storeCountry: store.country }),
+    ),
+    setStoreCountry: jest.fn((_u: string, c: string) => {
+      const changed = store.country !== c;
+      store.country = c;
+      return Promise.resolve(changed);
+    }),
   };
   const inbox = { write: jest.fn(() => Promise.resolve()) };
   const notif = { push: jest.fn(() => Promise.resolve()) };
@@ -290,6 +301,7 @@ function setup() {
     analytics,
     cards,
     users,
+    store,
     rg: () => rg,
   };
 }
@@ -945,12 +957,13 @@ describe('BF16 · EX-013 Falcon Vault price (second Play product)', () => {
     const hooks = {
       falconProduct: jest.fn(async () => arm),
       exposeFalconPrice: jest.fn(async () => true),
+      noteFalconPurchase: jest.fn(async () => undefined),
     };
     Object.assign(t.svc, { abHooks: hooks });
     return { ...t, hooks };
   }
 
-  it('B: the Vaults page offers the Falcon Vault as the second product, same RG; exposure on the page only', async () => {
+  it('B: the Vaults page offers the Falcon Vault as the second product, same RG; the page exposes, the verify reply does not', async () => {
     const { svc, hooks } = withHooks({ variant: 'B', value: ALT });
     const { data } = await svc.view(USER, { country: 'EG', expose: true });
     const falcon = data.products.find((p) => p.kind === 'falcon')!;
@@ -962,7 +975,7 @@ describe('BF16 · EX-013 Falcon Vault price (second Play product)', () => {
     );
     expect(hooks.falconProduct).toHaveBeenCalledWith(
       USER,
-      expect.objectContaining({ country: 'EG', subscriber: false }),
+      expect.objectContaining({ country: 'EG', falconEver: false }),
     );
     expect(hooks.exposeFalconPrice).toHaveBeenCalledWith(USER, 'B');
     // The verify reply re-reads the page without logging an exposure.
@@ -985,19 +998,192 @@ describe('BF16 · EX-013 Falcon Vault price (second Play product)', () => {
     await expect(verify(svc, ALT, `fake.${ALT}.c1aaaa`)).rejects.toThrow();
   });
 
-  it('control / outside the test: the live Falcon product; LOB-06 card follows the arm without exposure', async () => {
-    let t = withHooks(null);
+  it('control / outside the test: the live Falcon product, no exposure', async () => {
+    const t = withHooks(null);
     expect(
       (
         await t.svc.view(USER, { country: 'EG', expose: true })
       ).data.products.find((p) => p.kind === 'falcon')!.productId,
     ).toBe('falcon_vault');
     expect(t.hooks.exposeFalconPrice).not.toHaveBeenCalled();
+    await t.svc.offerCard(USER, { country: 'MA' });
+    expect(t.hooks.exposeFalconPrice).not.toHaveBeenCalled();
+  });
 
-    t = withHooks({ variant: 'B', value: ALT });
+  it('LOB-06a card: offers the arm product and exposes (first Falcon price render on any surface)', async () => {
+    const t = withHooks({ variant: 'B', value: ALT });
     const card = (await t.svc.offerCard(USER, { country: 'MA' })).data;
     expect(card).toMatchObject({ show: true, kind: 'vaults' });
     expect(card.products.find((p) => p.kind === 'falcon')!.productId).toBe(ALT);
+    expect(t.hooks.falconProduct).toHaveBeenCalledWith(
+      USER,
+      expect.objectContaining({ country: 'MA', falconEver: false }),
+    );
+    expect(t.hooks.exposeFalconPrice).toHaveBeenCalledWith(USER, 'B');
+  });
+
+  it('LOB-06a card without a Falcon price (Falcon off) does not expose', async () => {
+    const t = withHooks({ variant: 'B', value: ALT });
+    const off = subscriptionsSchema.parse({
+      ...SUBS,
+      products: SUBS.products.map((p) =>
+        p.kind === 'falcon' ? { ...p, enabled: false } : p,
+      ),
+    });
+    t.config.get.mockImplementation((k: string) =>
+      Promise.resolve(
+        (
+          {
+            subscriptions: off,
+            iap: IAP_DEFAULTS,
+            plates: PLATES_DEFAULTS,
+            season_calendar: SEASON_CALENDAR_DEFAULTS,
+          } as Record<string, unknown>
+        )[k],
+      ),
+    );
+    const card = (await t.svc.offerCard(USER, { country: 'MA' })).data;
+    expect(card.products.some((p) => p.kind === 'falcon')).toBe(false);
     expect(t.hooks.exposeFalconPrice).not.toHaveBeenCalled();
+  });
+
+  it('excludes only current or past Falcon Vault holders; VIP and Royal Vault holders stay in', async () => {
+    const t = withHooks(null);
+    await verify(t.svc, 'royal_vault', 'fake.royal_vault.x1aaaa');
+    await verify(t.svc, 'vip', 'fake.vip.x2aaaa');
+    await t.svc.view(USER, { country: 'EG' });
+    expect(t.hooks.falconProduct).toHaveBeenLastCalledWith(
+      USER,
+      expect.objectContaining({ falconEver: false }),
+    );
+    // A Falcon Vault that has since lapsed still excludes.
+    await verify(t.svc, 'falcon_vault', 'fake.falcon_vault.x3aaaa');
+    t.now.t = day('2027-03-01', 10);
+    expect(t.repo.rows.find((r) => r.kind === 'falcon')).toBeDefined();
+    await t.svc.view(USER, { country: 'EG' });
+    expect(t.hooks.falconProduct).toHaveBeenLastCalledWith(
+      USER,
+      expect.objectContaining({ falconEver: true }),
+    );
+  });
+
+  describe('store country (Maulik §83 #1)', () => {
+    it('the client country is saved on the Captain and used; without one the saved country is used', async () => {
+      const t = withHooks(null);
+      await t.svc.view(USER, { country: 'eg' });
+      expect(t.users.setStoreCountry).toHaveBeenCalledWith(USER, 'EG');
+      expect(t.store.country).toBe('EG');
+      await t.svc.view(USER);
+      expect(t.hooks.falconProduct).toHaveBeenLastCalledWith(
+        USER,
+        expect.objectContaining({ country: 'EG' }),
+      );
+      // LOB-06a reads the saved country from the user doc it already loads.
+      t.users.findLeanById.mockClear();
+      await t.svc.offerCard(USER);
+      expect(t.hooks.falconProduct).toHaveBeenLastCalledWith(
+        USER,
+        expect.objectContaining({ country: 'EG' }),
+      );
+      expect(t.users.findLeanById).not.toHaveBeenCalled();
+    });
+
+    it('an unchanged or invalid country writes nothing', async () => {
+      const t = withHooks(null);
+      t.store.country = 'MA';
+      await t.svc.offerCard(USER, { country: 'MA' });
+      await t.svc.view(USER, { country: 'Egypt' });
+      expect(t.users.setStoreCountry).not.toHaveBeenCalled();
+      expect(t.hooks.falconProduct).toHaveBeenLastCalledWith(
+        USER,
+        expect.objectContaining({ country: 'MA' }),
+      );
+    });
+
+    it('a read failure falls back to the sent country (none = control)', async () => {
+      const t = withHooks(null);
+      t.users.findLeanById.mockRejectedValueOnce(new Error('down'));
+      await t.svc.view(USER);
+      expect(t.hooks.falconProduct).toHaveBeenLastCalledWith(
+        USER,
+        expect.objectContaining({ country: null }),
+      );
+    });
+
+    it('purchase: Play regionCode is stored on the row and becomes the store country', async () => {
+      const t = withHooks(null);
+      t.fake.regionCode = 'EG';
+      await verify(t.svc, ALT, `fake.${ALT}.r1aaaa`);
+      expect(t.repo.rows[0]).toMatchObject({
+        productId: ALT,
+        regionCode: 'EG',
+      });
+      expect(t.store.country).toBe('EG');
+    });
+
+    it('purchase: a mismatch (saved MA, Play SA; B product outside EG / MA) is logged, the purchase is kept', async () => {
+      const t = withHooks(null);
+      const warn = jest
+        .spyOn((t.svc as unknown as { logger: Logger }).logger, 'warn')
+        .mockImplementation(() => undefined);
+      t.store.country = 'MA';
+      t.fake.regionCode = 'SA';
+      const { data } = await verify(t.svc, ALT, `fake.${ALT}.r2aaaa`);
+      expect(data.holdings.falcon).toMatchObject({ active: true });
+      const lines = warn.mock.calls.map((c) => String(c[0]));
+      expect(lines.some((l) => l.includes('outside EG/MA'))).toBe(true);
+      expect(
+        lines.some((l) => l.includes('saved MA') && l.includes('Play SA')),
+      ).toBe(true);
+      expect(t.store.country).toBe('SA');
+    });
+
+    it('§84 mismatch: purchase kept, arm kept, exposure flagged, store country = Play', async () => {
+      const t = withHooks({ variant: 'B', value: ALT });
+      jest
+        .spyOn((t.svc as unknown as { logger: Logger }).logger, 'warn')
+        .mockImplementation(() => undefined);
+      t.store.country = 'EG';
+      t.fake.regionCode = 'MA';
+      const { data } = await verify(t.svc, ALT, `fake.${ALT}.r4aaaa`);
+      expect(data.holdings.falcon).toMatchObject({ active: true });
+      expect(t.hooks.noteFalconPurchase).toHaveBeenCalledWith(USER, {
+        countryMismatch: true,
+      });
+      expect(t.store.country).toBe('MA');
+      // The arm is not re-read for the purchase, and still offered after.
+      const view = await t.svc.view(USER);
+      expect(
+        view.data.products.find((p) => p.kind === 'falcon')!.productId,
+      ).toBe(ALT);
+      // A restore (same token again) is not a new purchase.
+      t.hooks.noteFalconPurchase.mockClear();
+      await verify(t.svc, ALT, `fake.${ALT}.r4aaaa`);
+      expect(t.hooks.noteFalconPurchase).not.toHaveBeenCalled();
+    });
+
+    it('§84 no mismatch: buyer noted without a flag; logs carry no user id', async () => {
+      const t = withHooks(null);
+      const warn = jest
+        .spyOn((t.svc as unknown as { logger: Logger }).logger, 'warn')
+        .mockImplementation(() => undefined);
+      t.store.country = 'EG';
+      t.fake.regionCode = 'EG';
+      await verify(t.svc, 'falcon_vault', 'fake.falcon_vault.r5aaaa');
+      expect(t.hooks.noteFalconPurchase).toHaveBeenCalledWith(USER, {
+        countryMismatch: false,
+      });
+      t.store.country = 'SA';
+      await verify(t.svc, ALT, `fake.${ALT}.r6aaaa`);
+      for (const c of warn.mock.calls) expect(String(c[0])).not.toContain(USER);
+    });
+
+    it('purchase without a Play regionCode leaves the store country alone', async () => {
+      const t = withHooks(null);
+      t.store.country = 'EG';
+      await verify(t.svc, 'falcon_vault', 'fake.falcon_vault.r3aaaa');
+      expect(t.users.setStoreCountry).not.toHaveBeenCalled();
+      expect(t.repo.rows[0].regionCode).toBeUndefined();
+    });
   });
 });

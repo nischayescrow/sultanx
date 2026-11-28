@@ -31,7 +31,9 @@ export type SubscriptionStateWrite = Pick<
   | 'usd'
   | 'lastSyncedAt'
 > &
-  Partial<Pick<Subscription, 'latestOrderId' | 'linkedPurchaseToken'>> & {
+  Partial<
+    Pick<Subscription, 'latestOrderId' | 'linkedPurchaseToken' | 'regionCode'>
+  > & {
     userId: string;
     platform: IapPlatform;
     purchaseToken: string;

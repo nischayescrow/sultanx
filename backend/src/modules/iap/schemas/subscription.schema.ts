@@ -241,6 +241,10 @@ export class Subscription {
   @Prop({ type: Date, required: false, default: undefined })
   lastSyncedAt?: Date;
 
+  /** BF16: Play store country at purchase (`subscriptionsv2.regionCode`). */
+  @Prop({ type: String, required: false, default: undefined })
+  regionCode?: string;
+
   /** NT-005 lapse notice written for the current lapse (cleared on a new term). */
   @Prop({ type: Date, required: false, default: undefined })
   lapseNoticeAt?: Date;

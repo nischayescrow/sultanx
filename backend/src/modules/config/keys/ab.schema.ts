@@ -157,8 +157,8 @@ export const AB_TARGET_KEYS = {
  * BF16 (Maulik §70 item 4): the server param each hooked test reads. Only
  * that exact path may be set, only by that experiment, and every non-control
  * variant sets it (and nothing else), so the hook is the one place a variant
- * acts. EX-007's hook is built but the test stays in `AB_AWAITING_HOOKS`
- * (mission RC is not paid from the table yet; see there).
+ * acts. EX-007 runs since the mission claim pays RC from the table (BF16,
+ * Maulik §83 #2).
  */
 export const AB_DAILY_SHAPE_EXP = 'EX-006';
 export const AB_MISSION_RC_EXP = 'EX-007';
@@ -211,18 +211,14 @@ export const AB_LISTED_ONLY: ReadonlySet<string> = new Set([
 /**
  * Listed only until their hooks exist, so the admin panel cannot start a
  * test while nothing applies its variant:
- * - M26 (Maulik §65 M5) / BF16: EX-006 (daily calendar) and EX-013 (Falcon
- *   price) left once their hooks were built (BF16). EX-007 keeps waiting: its
- *   hook (`economy.mission_rc_table.daily` on the Missions board and in
- *   `MissionRewardService`) is built, but no claim pays mission RC from the
- *   table yet (the claim pays the mission's legacy reward; G06 paused), so
- *   the variant would only change a label. EX-010 (rental curve) is March.
+ * - M26 (Maulik §65 M5) / BF16: EX-006 (daily calendar), EX-007 (mission RC;
+ *   the claim pays the table since Maulik §83 #2) and EX-013 (Falcon price)
+ *   left once their hooks were built (BF16). EX-010 (rental curve) is March.
  * - BF26 wave 1 (Maulik §78 / §79 item 1; BF26 on hold): EX-002 FTU-03
  *   preselection, EX-001 FTUE ladder, EX-017 Car Grab cadence, EX-005 MMR
  *   band, EX-011 drop hour. Each leaves only once its hook is built and tested.
  */
 export const AB_AWAITING_HOOKS: ReadonlySet<string> = new Set([
-  'EX-007',
   'EX-010',
   'EX-002',
   'EX-001',

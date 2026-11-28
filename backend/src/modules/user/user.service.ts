@@ -1427,6 +1427,17 @@ export class UserService {
     await this.deleteUserCaches(id);
   }
 
+  /**
+   * BF16 (Maulik §83 #1): saves the Captain's Play store country when it
+   * changed (cache write-through). True when it was written.
+   */
+  async setStoreCountry(id: string, country: string): Promise<boolean> {
+    const updated = await this.userRepo.setStoreCountry(id, country);
+    if (!updated) return false;
+    await this.writeThroughCanonicalUser(id, updated);
+    return true;
+  }
+
   /** Monotonic level bump with cache write-through and friend snapshot notify. */
   async setLevelIfHigher(
     id: string,

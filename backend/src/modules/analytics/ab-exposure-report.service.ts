@@ -2,8 +2,11 @@ import { Injectable } from '@nestjs/common';
 import { ClockService } from '@/modules/clock/clock.service';
 import { RemoteConfigService } from '@/modules/config/config.service';
 import { AnalyticsUserRepository } from './repositories/analytics-user.repository';
+import { AB_FALCON_PRICE_EXP } from '@/modules/config/keys/ab.schema';
 import {
   buildExposureReport,
+  countryCheckOf,
+  EX013_COUNTRY_MISMATCH,
   exposureDays,
   type ExposureReport,
 } from './ab-exposure-report';
@@ -24,6 +27,19 @@ export class AbExposureReportService {
       ab.experiments.map((e) => e.exp_id),
       new Date(`${days[0]}T00:00:00.000Z`),
     );
-    return buildExposureReport(ab, totals, daily, days);
+    const report = buildExposureReport(ab, totals, daily, days);
+    // Maulik §84: EX-013 shows its store-country mismatch count.
+    const ex013 = report.experiments.find(
+      (e) => e.exp_id === AB_FALCON_PRICE_EXP,
+    );
+    if (ex013) {
+      ex013.country_check = countryCheckOf(
+        await this.repo.exposureFlagCounts(
+          AB_FALCON_PRICE_EXP,
+          EX013_COUNTRY_MISMATCH,
+        ),
+      );
+    }
+    return report;
   }
 }

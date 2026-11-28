@@ -43,6 +43,11 @@ export interface ValidatedSubscription {
   obfuscatedAccountId: string | null;
   /** Licence-tester purchase: no money changed hands. */
   isTest: boolean;
+  /**
+   * BF16 (Maulik §83 #1): the Play store country of the buyer at purchase
+   * (ISO 3166-1 alpha-2, `subscriptionsv2.regionCode`); null when unknown.
+   */
+  regionCode?: string | null;
 }
 
 /** What the buyer paid for an order, in the buyer's currency (receipt `{price}`). */

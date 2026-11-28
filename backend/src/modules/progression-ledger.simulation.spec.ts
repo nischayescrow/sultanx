@@ -40,6 +40,7 @@ import { AchievementTaskKey } from './achievement/types/achievement.type';
 import { createEmptyAchievementTasks } from './achievement-progress/schemas/achievement-progress.schema';
 import { AssetType } from './assetData/schemas/assetData.schema';
 import { Language } from './game-setting/schemas/game-setting.schema';
+import { MissionRewardService } from './reward-grant/mission-reward.service';
 
 const USER_ID = '507f1f77bcf86cd799439011';
 const MATCH_1 = '507f1f77bcf86cd799439021';
@@ -83,6 +84,14 @@ describe('progression ledgers after matches', () => {
 
   const grantInventoryCredits = jest.fn().mockResolvedValue(undefined);
   const createGameDataTrxn = jest.fn();
+  /** BF16 (Maulik §83 #2): the mission claim pays table RC via the reward grant. */
+  const missionRcGrant = jest.fn(async () => ({
+    grantId: '507f1f77bcf86cd799439077',
+    grantKey: 'mission_claim_rc',
+    created: true,
+    rc: { base: 20, granted: 20, transactionId: 'tx-mission' },
+    item: null,
+  }));
   /** M08: level-ups pay through the reward-grant path (RC + level item). */
   const levelGrant = jest.fn(async (_userId: string, level: number) => ({
     grantId: new Types.ObjectId().toHexString(),
@@ -144,12 +153,14 @@ describe('progression ledgers after matches', () => {
       row.gameDataTrnxId = null;
       return row;
     }),
-    attachGameDataTrnxId: jest.fn(async (id: string, gameDataTrnxId: string) => {
-      const row = missionRows.find((item) => item._id === id);
-      if (!row) throw new Error('missing mission ledger');
-      row.gameDataTrnxId = gameDataTrnxId;
-      return row;
-    }),
+    attachGameDataTrnxId: jest.fn(
+      async (id: string, gameDataTrnxId: string) => {
+        const row = missionRows.find((item) => item._id === id);
+        if (!row) throw new Error('missing mission ledger');
+        row.gameDataTrnxId = gameDataTrnxId;
+        return row;
+      },
+    ),
   };
 
   const missionProgress = {
@@ -184,13 +195,17 @@ describe('progression ledgers after matches', () => {
           useValue: {
             findPlayerLevelFromXp: jest.fn(),
             findByLevelNos: jest.fn(),
-            getPlayerLevelInfo: jest.fn().mockResolvedValue({ requiredXp: 500 }),
+            getPlayerLevelInfo: jest
+              .fn()
+              .mockResolvedValue({ requiredXp: 500 }),
           },
         },
         {
           provide: GameDataService,
           useValue: {
-            getGameAndAssetFullDocs: jest.fn().mockResolvedValue([rewardBundle]),
+            getGameAndAssetFullDocs: jest
+              .fn()
+              .mockResolvedValue([rewardBundle]),
             getGameAndAssetFullDoc: jest.fn().mockResolvedValue(rewardBundle),
           },
         },
@@ -221,7 +236,10 @@ describe('progression ledgers after matches', () => {
         {
           provide: PlayerRankStateService,
           useValue: {
-            updateState: jest.fn(async (_u, patch) => ({ ...patch, seasonId: 1 })),
+            updateState: jest.fn(async (_u, patch) => ({
+              ...patch,
+              seasonId: 1,
+            })),
           },
         },
         { provide: RankProgressService, useValue: rankProgress },
@@ -274,6 +292,10 @@ describe('progression ledgers after matches', () => {
           useValue: { create: createGameDataTrxn },
         },
         {
+          provide: MissionRewardService,
+          useValue: { grantClaimedMission: missionRcGrant },
+        },
+        {
           provide: LocalizationService,
           useValue: { translateByI18: jest.fn().mockReturnValue('ok') },
         },
@@ -324,7 +346,9 @@ describe('progression ledgers after matches', () => {
         {
           provide: GameDataService,
           useValue: {
-            getGameAndAssetFullDocs: jest.fn().mockResolvedValue([rewardBundle]),
+            getGameAndAssetFullDocs: jest
+              .fn()
+              .mockResolvedValue([rewardBundle]),
           },
         },
         { provide: GameSettingService, useValue: {} },
@@ -356,7 +380,11 @@ describe('progression ledgers after matches', () => {
         new Map([
           [
             REWARD_ID,
-            { assetName: 'Unlock', assetId: 7, assetType: AssetType.PLAYER_TITLE },
+            {
+              assetName: 'Unlock',
+              assetId: 7,
+              assetType: AssetType.PLAYER_TITLE,
+            },
           ],
         ]),
       );
@@ -449,7 +477,9 @@ describe('progression ledgers after matches', () => {
     });
 
     const rankUp = rankRows.find(
-      (row) => row.reason === RankProgressReason.PROMOTE && row.currentRank === PlayerRankNo.SAQR,
+      (row) =>
+        row.reason === RankProgressReason.PROMOTE &&
+        row.currentRank === PlayerRankNo.SAQR,
     );
     expect(rankUp).toEqual(
       expect.objectContaining({
@@ -566,7 +596,9 @@ describe('progression ledgers after matches', () => {
 
     // M08: no row and no level claim before the grant, so a retry pays it.
     expect(levelRows).toHaveLength(0);
-    const users = levelService['userService'] as { setLevelIfHigher: jest.Mock };
+    const users = levelService['userService'] as {
+      setLevelIfHigher: jest.Mock;
+    };
     expect(users.setLevelIfHigher).not.toHaveBeenCalled();
 
     grantInventoryCredits.mockRejectedValueOnce(
@@ -609,7 +641,7 @@ describe('progression ledgers after matches', () => {
         progress: [{ missionId: 5, status: MissionProgressStatus.COMPLETED }],
       },
     });
-    createGameDataTrxn.mockRejectedValueOnce(new Error('mission grant down'));
+    missionRcGrant.mockRejectedValueOnce(new Error('mission grant down'));
 
     await expect(
       missionTrxnService.claimReward({

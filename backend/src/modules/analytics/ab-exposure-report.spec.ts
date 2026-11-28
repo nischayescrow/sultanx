@@ -2,6 +2,8 @@ import type { AbConfig } from '@/modules/config/keys/ab.schema';
 import {
   AB_EXPOSURE_DAYS,
   buildExposureReport,
+  countryCheckOf,
+  ex013MismatchAlert,
   exposureDays,
   gammaQ,
   srmTest,
@@ -114,5 +116,30 @@ describe('ab-exposure-report (M26 ADM-33 / 35)', () => {
     expect(cap.srm!.fail).toBe(false);
     expect(listed.total).toBe(0);
     expect(listed.srm).toBeNull();
+  });
+});
+
+describe('EX-013 store-country check (BF16, Maulik §84)', () => {
+  it('alert only above 2 % of EX-013 buyers', () => {
+    expect(ex013MismatchAlert({ buyers: 0, flagged: 0 })).toBe(false);
+    expect(ex013MismatchAlert({ buyers: 50, flagged: 1 })).toBe(false); // 2 %
+    expect(ex013MismatchAlert({ buyers: 49, flagged: 1 })).toBe(true); // 2.04 %
+    expect(ex013MismatchAlert({ buyers: 100, flagged: 3 })).toBe(true);
+  });
+
+  it('monitor row: count, share and alert', () => {
+    expect(countryCheckOf({ buyers: 200, flagged: 3 })).toEqual({
+      buyers: 200,
+      mismatched: 3,
+      pct: 1.5,
+      alert: false,
+    });
+    expect(countryCheckOf({ buyers: 3, flagged: 1 })).toEqual({
+      buyers: 3,
+      mismatched: 1,
+      pct: 33.33,
+      alert: true,
+    });
+    expect(countryCheckOf({ buyers: 0, flagged: 0 }).pct).toBe(0);
   });
 });

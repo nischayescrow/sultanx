@@ -175,6 +175,15 @@ export class User {
   @Prop({ type: Number, default: 0, min: 0 })
   completedMatches: number;
 
+  /**
+   * Play store country (Player Profile #17; BF16, Maulik §83 #1): ISO
+   * 3166-1 alpha-2 from Play Billing `BillingConfig.countryCode` (sent by the
+   * client), then from the store's `regionCode` at a subscription purchase.
+   * Never player-editable. Null until known.
+   */
+  @Prop({ type: String, default: null })
+  storeCountry: string | null;
+
   /** Last counted matchIds: the idempotency guard for `completedMatches`. */
   @Prop({ type: [String], default: [], select: false })
   recentCompletedMatchIds?: string[];

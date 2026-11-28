@@ -46,11 +46,26 @@ export const missionRcKey = (userId: string, m: MissionRcGrantInput) =>
   `mission_rc:${userId}:${m.seasonId}:${m.missionId}:${m.windowKey}`;
 
 /**
+ * BF16 (Maulik §83 #2): the RC key of a claimed mission, one per Captain,
+ * season and mission (the claim ledger allows one claim per mission).
+ */
+export const missionClaimRcKey = (
+  userId: string,
+  seasonId: number | string,
+  missionId: number | string,
+) => `mission_claim_rc:${userId}:${seasonId}:${missionId}`;
+
+/** The Riyadh calendar day (`YYYY-MM-DD`) of an instant. */
+export function riyadhDayKey(at: Date): string {
+  return new Date(at.getTime() + 3 * 3_600_000).toISOString().slice(0, 10);
+}
+
+/**
  * Mission RC (Mission Machine R14, MF5): the `economy.mission_rc_table`
  * value for the mission's cadence and difficulty (daily 15/20/35, weekly
- * 35/55/80), × Prosperity Index, once per (player, mission, window). The
- * completion trigger (mission progress at match settle) stays with G06
- * (paused); the claim calls `grantMissionRc`.
+ * 35/55/80), × Prosperity Index. The mission claim pays it through
+ * `grantClaimedMission` (BF16, Maulik §83 #2); `grantMissionRc` /
+ * `grantBoardMission` are the keyed-by-window variants (no caller yet).
  */
 @Injectable()
 export class MissionRewardService {
@@ -119,6 +134,44 @@ export class MissionRewardService {
     if (!mission.windowKey) {
       throw new BadRequestException('windowKey is required');
     }
+    return this.pay(userId, mission, missionRcKey(userId, mission));
+  }
+
+  /**
+   * BF16 (Maulik §83 #2): the RC of a claimed board mission
+   * (`MissionProgressTransactionService.claimReward`). The table value for
+   * the mission's cadence and difficulty (the Captain's EX-007 arm for the
+   * Riyadh day the mission was completed), × Prosperity as one Income line,
+   * rounded down. Paid once per Captain, season and mission.
+   */
+  async grantClaimedMission(
+    userId: string,
+    mission: {
+      seasonId: number;
+      missionId: number;
+      type: MissionType;
+      difficulty: MissionDifficulty;
+      completedAt: Date;
+    },
+  ): Promise<RewardGrantResult> {
+    return this.pay(
+      userId,
+      {
+        seasonId: mission.seasonId,
+        missionId: mission.missionId,
+        type: mission.type,
+        difficulty: mission.difficulty,
+        windowKey: riyadhDayKey(mission.completedAt),
+      },
+      missionClaimRcKey(userId, mission.seasonId, mission.missionId),
+    );
+  }
+
+  private async pay(
+    userId: string,
+    mission: MissionRcGrantInput,
+    grantKey: string,
+  ): Promise<RewardGrantResult> {
     const base = await this.rcFor(mission.type, mission.difficulty, {
       userId,
       windowKey: mission.windowKey,
@@ -126,11 +179,13 @@ export class MissionRewardService {
     const result = await this.grants.grant({
       userId,
       kind: RewardGrantKind.MISSION,
-      grantKey: missionRcKey(userId, mission),
+      grantKey,
       rc: {
         base,
         source: WalletSource.MISSION,
         referenceType: 'mission',
+        // Tycoon #13: mission RC is one Income line.
+        lines: [base],
       },
       meta: {
         seasonId: mission.seasonId,

@@ -448,3 +448,58 @@ describe('AbAdminService (M26 §65 M2)', () => {
     ).resolves.toMatchObject({ rule_id: 'srm', action: 'Auto-pause' });
   });
 });
+
+describe('AbAdminService · takes_effect_at (BF16, Maulik §83 #3)', () => {
+  const NOW = new Date('2027-01-05T22:30:00Z'); // Wed 01:30 Riyadh
+  const exp = (exp_id: string, state: string) =>
+    ({ exp_id, state }) as unknown as AbExperiment;
+  function make(thenState: string | null, fail = false) {
+    const ab = {
+      registryAt: jest.fn(async () => {
+        if (fail) throw new Error('down');
+        return {
+          experiments: thenState
+            ? [exp('EX-006', thenState), exp('EX-007', thenState)]
+            : [],
+        };
+      }),
+    };
+    const svc = new AbAdminService(
+      { registerGuard: jest.fn() } as never,
+      fakeRepo(),
+      ab as never,
+    );
+    const at = (e: AbExperiment) =>
+      (
+        svc as unknown as {
+          takesEffectAt(e: AbExperiment): Promise<string | null>;
+        }
+      ).takesEffectAt(e);
+    return { ab, at };
+  }
+  beforeEach(() => {
+    jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate'] });
+    jest.setSystemTime(NOW);
+  });
+  afterEach(() => jest.useRealTimers());
+
+  it('paused or stopped mid-term: Captains in an arm get control at the next term start', async () => {
+    const { ab, at } = make('running');
+    expect(await at(exp('EX-007', 'paused'))).toBe('2027-01-06T21:00:00.000Z');
+    expect(await at(exp('EX-006', 'concluded'))).toBe(
+      '2027-01-10T21:00:00.000Z',
+    );
+    // The registry read is the one active at the current term start.
+    expect(ab.registryAt).toHaveBeenCalledWith(
+      new Date('2027-01-05T21:00:00Z'),
+      NOW,
+    );
+  });
+
+  it('null when still running, already paused at the term start, not a term test, or the read fails', async () => {
+    expect(await make('running').at(exp('EX-007', 'running'))).toBeNull();
+    expect(await make('paused').at(exp('EX-007', 'paused'))).toBeNull();
+    expect(await make('running').at(exp('EX-013', 'paused'))).toBeNull();
+    expect(await make('running', true).at(exp('EX-007', 'paused'))).toBeNull();
+  });
+});

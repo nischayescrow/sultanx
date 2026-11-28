@@ -71,6 +71,21 @@ export class AnalyticsExposure {
 
   @Prop({ type: Date, required: true })
   at: Date;
+
+  /**
+   * BF16 (Maulik §84): first subscription purchase after the exposure (EX-013
+   * buyers, the denominator of the store-country check).
+   */
+  @Prop({ type: Date, required: false, default: undefined })
+  boughtAt?: Date;
+
+  /**
+   * BF16 (Maulik §84): analysis exclusion mark, e.g. `country_mismatch` (the
+   * saved store country and Play's `regionCode` disagreed at purchase). The
+   * arm itself never changes.
+   */
+  @Prop({ type: String, required: false, default: undefined })
+  flag?: string;
 }
 
 const AnalyticsExposureSchema = SchemaFactory.createForClass(AnalyticsExposure);
