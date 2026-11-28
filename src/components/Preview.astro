@@ -3,8 +3,9 @@
 // "Learn more" and platforms, in the style of a console game page (Rockstar's GTA VI page).
 // Media is either the featured car on the lobby plaza ("stage") or a footage loop ("video"),
 // set in src/data/preview.ts. The loop only loads once the section scrolls into view.
-import { Image, Picture } from "astro:assets";
-import poster from "../assets/hero/night-road.webp";
+import { Image, Picture, getImage } from "astro:assets";
+import poster from "../assets/preview/trailer-loop-poster.jpg";
+import trailerPoster from "../assets/preview/trailer-poster.jpg";
 import plaza from "../assets/hero/lobby-plaza.jpg";
 import featuredCar from "../assets/cars/03-falcon-gt.webp";
 import logo from "../assets/brand/logo.png";
@@ -20,6 +21,8 @@ const { lang } = Astro.props;
 const t = getCopy(lang).preview;
 const trailer = PREVIEW.trailer;
 const isVideo = PREVIEW.media === "video";
+// Still shown in the pop-up until the trailer's first frame is ready
+const trailerStill = trailer ? (await getImage({ src: trailerPoster, width: 1920, format: "webp", quality: 85 })).src : "";
 ---
 
 <section class:list={["pv", isVideo ? "pv--video" : "pv--stage"]} id="preview" aria-labelledby="pv-title" data-preview>
@@ -39,7 +42,8 @@ const isVideo = PREVIEW.media === "video";
           />
           <video
             class="pv__video"
-            data-src={PREVIEW.loop}
+            data-src={PREVIEW.loop.src}
+            data-src-small={PREVIEW.loop.small}
             muted
             loop
             playsinline
@@ -82,7 +86,12 @@ const isVideo = PREVIEW.media === "video";
       <div class="pv__actions">
         {
           trailer ? (
-            <button type="button" class="pv__btn pv__btn--light" data-pv-open data-trailer={trailer}>
+            <button type="button" class="pv__btn pv__btn--light" data-pv-open
+              data-trailer={trailer.src}
+              data-trailer-small={trailer.small}
+              data-poster={trailerStill}
+              aria-haspopup="dialog"
+            >
               <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
                 <path d="M8 5.5v13l11-6.5z" fill="currentColor" />
               </svg>
@@ -144,9 +153,17 @@ const isVideo = PREVIEW.media === "video";
     let userPaused = calm; // reduced motion: never autoplay, the visitor can press play
     let inView = false;
 
+    // Lighter files for phones, Data Saver and slow connections.
+    const conn = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
+    const slowNet = !!conn && (conn.saveData === true || /(^|-)2g|3g/.test(conn.effectiveType ?? ""));
+    const pick = (big?: string, small?: string, preferSmall = false) =>
+      (preferSmall || slowNet) && small ? small : (big ?? "");
+
     const play = () => {
       if (!video) return;
-      if (!video.src && video.dataset.src) video.src = video.dataset.src;
+      if (!video.getAttribute("src") && video.dataset.src) {
+        video.src = pick(video.dataset.src, video.dataset.srcSmall, matchMedia("(max-width: 767px)").matches);
+      }
       video.play().catch(() => setToggle(false));
     };
     const setToggle = (playing: boolean) => {
@@ -197,7 +214,7 @@ const isVideo = PREVIEW.media === "video";
     const open = root.querySelector<HTMLButtonElement>("[data-pv-open]");
     if (dialog && player && open) {
       open.addEventListener("click", () => {
-        const src = open.dataset.trailer ?? "";
+        const src = pick(open.dataset.trailer, open.dataset.trailerSmall);
         player.replaceChildren();
         if (src.startsWith("youtube:")) {
           const f = document.createElement("iframe");
@@ -207,11 +224,19 @@ const isVideo = PREVIEW.media === "video";
           player.append(f);
         } else {
           const v = document.createElement("video");
-          v.src = src;
+          if (open.dataset.poster) v.poster = open.dataset.poster;
+          v.preload = "auto";
           v.controls = true;
-          v.autoplay = true;
           v.playsInline = true;
+          v.setAttribute("controlslist", "nodownload noremoteplayback");
+          v.src = src;
           player.append(v);
+          // Opened by a click, so play is allowed. If the browser still blocks it, controls remain.
+          v.play().catch(() => {});
+          // Back to the start when it ends, ready to watch again
+          v.addEventListener("ended", () => {
+            v.currentTime = 0;
+          });
         }
         if (video && !video.paused) video.pause();
         dialog.showModal();
@@ -418,8 +443,14 @@ const isVideo = PREVIEW.media === "video";
     opacity: 0.8;
   }
 
+  /* No page scrolling behind the open trailer */
+  :global(html:has(.pv__dialog[open])) {
+    overflow: hidden;
+    scrollbar-gutter: stable; /* keep the scrollbar's space so the page doesn't jump sideways */
+  }
   .pv__dialog {
-    width: min(1120px, 94vw);
+    /* As wide as fits, but never taller than the screen (phones in landscape) */
+    width: min(1280px, 94vw, (100svh - 140px) * 16 / 9);
     max-width: none;
     /* The global reset zeroes margins; a modal dialog needs auto margins to centre. */
     margin: auto;
@@ -458,6 +489,20 @@ const isVideo = PREVIEW.media === "video";
     border-radius: 50%;
     background: rgba(255, 255, 255, 0.92);
     color: #0b0b0d;
+  }
+
+  /* Short screens (phones held sideways): bigger player, close button on its corner */
+  @media (max-height: 520px) {
+    .pv__dialog {
+      width: min(94vw, (100svh - 24px) * 16 / 9);
+    }
+    .pv__close {
+      top: 10px;
+      inset-inline-end: 10px;
+      z-index: 1;
+      width: 40px;
+      height: 40px;
+    }
   }
 
   @media (min-width: 900px) {
