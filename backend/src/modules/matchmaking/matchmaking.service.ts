@@ -72,15 +72,6 @@ export const QUEUE_FORMING_GRACE_MS =
 const SWEEP_LOCK = 'mm:sweep';
 
 /**
- * BF26 EX-005 (unit = queue, Maulik §77): one search is the unit, so a
- * restarted search may land in the other arm. The id is stable for the
- * search's life (its queue start).
- */
-export function queueUnitId(userId: string, queuedAt: Date): string {
-  return `${userId}:${queuedAt.getTime()}`;
-}
-
-/**
  * The band an EX-005 arm gives one search in `mode` (its params
  * `lobby.modes.<mode>.mmr_band` / `_widen` / `_widen_every_s`; unset fields
  * keep the mode's Lobby Config), or undefined when no live arm sets one.
@@ -195,7 +186,11 @@ export class MatchmakingService implements OnModuleInit, OnModuleDestroy {
         : Promise.resolve(0),
     ]);
     const queuedAt = this.clock.now();
-    const abExcluded = await this.queueTestExcluded(userId, queuedAt);
+    const abExcluded = await this.queueTestExcluded(
+      body.mode,
+      userId,
+      queuedAt,
+    );
     await this.repo.startSearch(userId, {
       mode: body.mode,
       mmr,
@@ -205,7 +200,7 @@ export class MatchmakingService implements OnModuleInit, OnModuleDestroy {
       now: queuedAt,
       abExcluded,
     });
-    if (!abExcluded) await this.exposeQueueTests(userId, queuedAt);
+    if (!abExcluded) await this.exposeQueueTests(body.mode, userId, queuedAt);
     await this.runMatcher(body.mode);
     return this.view(userId);
   }
@@ -259,18 +254,16 @@ export class MatchmakingService implements OnModuleInit, OnModuleDestroy {
       const rows = (await this.repo.searching(mode)).filter(
         (r) => now.getTime() - r.lastSeenAt.getTime() <= t.silent_s * 1000,
       );
-      const arms = this.ab ? await this.ab.unitResolver('queue') : () => ({});
+      // BF26 EX-005 (Ashish 2026-11-28): the mode queue's arm for the Riyadh
+      // day each search started on (a search keeps it past midnight).
+      const arms = this.ab ? await this.ab.queueResolver() : () => ({});
       const groups = formGroups(
         rows.map((r) => {
           const userId = String(r.userId);
           // EX-005 excluded searches (test / cheat-flagged) keep the live band.
           const band = r.abExcluded
             ? undefined
-            : armBand(
-                mode,
-                settings,
-                arms(queueUnitId(userId, r.queuedAt), userId),
-              );
+            : armBand(mode, settings, arms(mode, r.queuedAt, userId));
           return {
             userId,
             mmr: r.mmr,
@@ -309,15 +302,13 @@ export class MatchmakingService implements OnModuleInit, OnModuleDestroy {
    * an unpaused arm for the search. A read failure excludes (control).
    */
   private async queueTestExcluded(
+    mode: QueueMode,
     userId: string,
     queuedAt: Date,
   ): Promise<boolean> {
     if (!this.ab) return false;
     try {
-      const arms = (await this.ab.unitResolver('queue'))(
-        queueUnitId(userId, queuedAt),
-        userId,
-      );
+      const arms = (await this.ab.queueResolver())(mode, queuedAt, userId);
       if (!Object.values(arms).some((a) => !a.paused)) return false;
       const u = await this.users.findLeanById(userId, { isTestAccount: 1 });
       if ((u as { isTestAccount?: boolean } | null)?.isTestAccount === true) {
@@ -337,12 +328,14 @@ export class MatchmakingService implements OnModuleInit, OnModuleDestroy {
    * `queue_start`; the once-rule keeps the first). A paused test, an
    * excluded Captain and a registry read failure log nothing (control).
    */
-  private async exposeQueueTests(userId: string, queuedAt: Date) {
+  private async exposeQueueTests(
+    mode: QueueMode,
+    userId: string,
+    queuedAt: Date,
+  ) {
     if (!this.ab || !this.exposures) return;
-    const arms = await this.ab.unitResolver('queue');
-    for (const [expId, a] of Object.entries(
-      arms(queueUnitId(userId, queuedAt), userId),
-    )) {
+    const arms = await this.ab.queueResolver();
+    for (const [expId, a] of Object.entries(arms(mode, queuedAt, userId))) {
       if (!a.paused) await this.exposures.exposeOnce(userId, expId, a.variant);
     }
   }

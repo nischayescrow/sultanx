@@ -3,11 +3,7 @@ import {
   lobbySchema,
 } from '@/modules/config/keys/lobby.schema';
 import { bandAt, formGroups, type QueueCandidate } from './matchmaking.matcher';
-import {
-  armBand,
-  MatchmakingService,
-  queueUnitId,
-} from './matchmaking.service';
+import { armBand, MatchmakingService } from './matchmaking.service';
 
 /**
  * BF26 EX-005 "MMR band + widening" (A/B Specs, Ashish 2026-11-28: A ±100
@@ -201,7 +197,7 @@ describe('formGroups with an arm band', () => {
   });
 });
 
-describe('armBand / queueUnitId', () => {
+describe('armBand', () => {
   const settings = {
     ...LOBBY_DEFAULTS.modes.drift_duel,
     mmr_band: 100,
@@ -251,14 +247,6 @@ describe('armBand / queueUnitId', () => {
       ),
     ).toEqual({ band: 100, widen: 25, widenEveryMs: 30_000, cap: 300 });
   });
-
-  it('one search = one unit: same Captain, new search, new unit', () => {
-    const t = new Date('2027-01-24T10:00:00.000Z');
-    expect(queueUnitId('u1', t)).toBe(`u1:${t.getTime()}`);
-    expect(queueUnitId('u1', new Date(t.getTime() + 1))).not.toBe(
-      queueUnitId('u1', t),
-    );
-  });
 });
 
 describe('EV-039 at the search start', () => {
@@ -270,11 +258,14 @@ describe('EV-039 at the search start', () => {
   ) => {
     const exposed: unknown[][] = [];
     const ab = {
-      unitResolver: jest.fn(async () => (unit: string, user?: string) => {
-        expect(unit).toBe('u1:5');
-        expect(user).toBe('u1');
-        return assigned;
-      }),
+      queueResolver: jest.fn(
+        async () => (mode: string, at: Date, user: string) => {
+          expect(mode).toBe('drift_duel');
+          expect(at).toEqual(new Date(5));
+          expect(user).toBe('u1');
+          return assigned;
+        },
+      ),
     };
     const exposures = {
       exposeOnce: jest.fn(async (...a: unknown[]) => {
@@ -292,9 +283,9 @@ describe('EV-039 at the search start', () => {
   const call = (s: MatchmakingService) =>
     (
       s as unknown as {
-        exposeQueueTests(u: string, t: Date): Promise<void>;
+        exposeQueueTests(m: string, u: string, t: Date): Promise<void>;
       }
-    ).exposeQueueTests('u1', new Date(5));
+    ).exposeQueueTests('drift_duel', 'u1', new Date(5));
 
   it('exposes each unpaused queue arm; a paused test exposes nothing', async () => {
     const live = svc({
@@ -328,7 +319,7 @@ describe('EX-005 exclusions at the search start (test / cheat-flagged)', () => {
         return flagged;
       }),
     };
-    const ab = { unitResolver: jest.fn(async () => () => assigned) };
+    const ab = { queueResolver: jest.fn(async () => () => assigned) };
     const deps: unknown[] = Array(14).fill(undefined);
     deps[7] = users;
     deps[11] = ab;
@@ -341,9 +332,9 @@ describe('EX-005 exclusions at the search start (test / cheat-flagged)', () => {
     const excluded = () =>
       (
         s as unknown as {
-          queueTestExcluded(u: string, t: Date): Promise<boolean>;
+          queueTestExcluded(m: string, u: string, t: Date): Promise<boolean>;
         }
-      ).queueTestExcluded('u1', new Date(5));
+      ).queueTestExcluded('drift_duel', 'u1', new Date(5));
     return { excluded, users, exclusions };
   };
 

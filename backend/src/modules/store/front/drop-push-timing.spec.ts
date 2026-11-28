@@ -28,10 +28,13 @@ const drop = (id: string, day: string): DropDef => ({
   accessories: [],
   at: `${day}T16:00:00.000Z`, // 20:00 GST
 });
+// Ashish 2026-11-28 (Bilkesh OK): the 4 EX-011 drops are Thu 7, 14, 21 and
+// 28 Jan (Drop 01 goes live 1 Jan with the soft launch, not in the test).
 const DROPS = [
   drop('DROP-02', '2027-01-07'),
   drop('DROP-03', '2027-01-14'),
   drop('DROP-04', '2027-01-21'),
+  drop('DROP-05', '2027-01-28'),
 ];
 const GST_20 = (day: string) => new Date(`${day}T16:00:00.000Z`);
 const GST_21 = (day: string) => new Date(`${day}T17:00:00.000Z`);
@@ -133,6 +136,27 @@ describe('NT-010 push time = the store golive of each country (EX-011 switchback
     expect(dropNear(DROPS, new Date('2027-01-14T04:00:00.000Z'))?.id).toBe(
       'DROP-03',
     );
+  });
+
+  it('7, 14, 21, 28 Jan: each country runs each arm twice (A 20:00, B 21:00 GST), push = store golive', async () => {
+    const { svc } = timing();
+    const want: Record<string, string> = {
+      // day: EG arm / MA arm
+      '2027-01-07': 'AB',
+      '2027-01-14': 'BA',
+      '2027-01-21': 'AB',
+      '2027-01-28': 'BA',
+    };
+    const hour = (arm: string, day: string) =>
+      arm === 'A' ? GST_20(day) : GST_21(day);
+    for (const [day, [eg, ma]] of Object.entries(want)) {
+      const p = await svc.plan(GST_20(day));
+      expect(p?.countries.get('EG')).toEqual(hour(eg, day));
+      expect(p?.countries.get('MA')).toEqual(hour(ma, day));
+      for (const c of ['EG', 'MA']) {
+        expect(p?.countries.get(c)).toEqual(storeGolive(c, p!.dropId));
+      }
+    }
   });
 
   it('registers itself with the scheduler', () => {

@@ -380,7 +380,9 @@ export function abParamError(path: string, value: unknown): string | null {
  * time, user-level elsewhere"; Maulik §77):
  * - `user`: the Captain (account id);
  * - `room`: a Drift Club room-day (EX-017);
- * - `queue`: one matchmaking search (EX-005, unit = queue);
+ * - `queue`: a mode queue × day switchback (EX-005, Ashish 2026-11-28): no
+ *   hashing, the `queue_switchback` plan decides the arm of each queued
+ *   mode per Riyadh day;
  * - `country_drop`: a country × drop switchback (EX-011): no hashing, the
  *   `switchback` block decides the arm.
  */
@@ -430,6 +432,29 @@ const switchbackSchema = z.strictObject({
 });
 export type AbSwitchback = z.infer<typeof switchbackSchema>;
 
+/** The queued modes of an EX-005 switchback, in plan order. */
+export const AB_QUEUE_MODES = ['drift_duel', 'elimination'] as const;
+export type AbQueueMode = (typeof AB_QUEUE_MODES)[number];
+
+/**
+ * EX-005 switchback (Ashish 2026-11-28, Bilkesh OK: "one arm per mode
+ * queue, switched daily"): Drift Duel and Elimination take opposite arms
+ * each Riyadh day and swap the next day, from `start` for `days` days
+ * (23–31 Jan 2027 = start 2027-01-23, 9 days). `first` is Drift Duel's arm
+ * on day 1. A search keeps the arm of the day it started on.
+ */
+const queueSwitchbackSchema = z.strictObject({
+  start: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, 'expected YYYY-MM-DD')
+    .refine((d) => !Number.isNaN(Date.parse(`${d}T00:00:00Z`)), {
+      message: 'not a date',
+    }),
+  days: z.number().int().min(1).max(31),
+  first: z.string().regex(/^[A-Za-z0-9_-]{1,32}$/),
+});
+export type AbQueueSwitchback = z.infer<typeof queueSwitchbackSchema>;
+
 const variantSchema = z.strictObject({
   id: z.string().regex(/^[A-Za-z0-9_-]{1,32}$/),
   /** The control arm serves the live config (no params). */
@@ -447,6 +472,8 @@ const experimentSchema = z
     unit: z.enum(AB_UNITS),
     /** The country × drop plan; set only when `unit` is `country_drop`. */
     switchback: switchbackSchema.nullable().default(null),
+    /** The mode × day plan; set only when `unit` is `queue` (EX-005). */
+    queue_switchback: queueSwitchbackSchema.nullable().default(null),
     state: z.enum(AB_STATES),
     /**
      * A/B Governance risk tier (Data Model `risk_tier`); High needs LEAD
@@ -561,7 +588,20 @@ const experimentSchema = z
         message: 'a country_drop test needs its switchback plan, and only it',
       });
     }
-    if (sw) {
+    const qs = exp.queue_switchback;
+    if ((exp.unit === 'queue') !== (qs !== null)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['queue_switchback'],
+        message:
+          'a queue test needs its mode × day switchback plan, and only it',
+      });
+    }
+    for (const [plan, key] of [
+      [sw, 'switchback'],
+      [qs, 'queue_switchback'],
+    ] as const) {
+      if (!plan) continue;
       if (exp.variants.length !== 2) {
         ctx.addIssue({
           code: 'custom',
@@ -569,13 +609,15 @@ const experimentSchema = z
           message: 'a switchback has exactly two arms',
         });
       }
-      if (!exp.variants.some((v) => v.id === sw.first)) {
+      if (!exp.variants.some((v) => v.id === plan.first)) {
         ctx.addIssue({
           code: 'custom',
-          path: ['switchback', 'first'],
-          message: `no variant "${sw.first}"`,
+          path: [key, 'first'],
+          message: `no variant "${plan.first}"`,
         });
       }
+    }
+    if (sw) {
       if (exp.geos) {
         ctx.addIssue({
           code: 'custom',
@@ -585,8 +627,16 @@ const experimentSchema = z
         });
       }
     }
-    // A switchback covers its countries whole: traffic does not apply.
-    if (!sw && exp.traffic_bp > AB_LAYER_MAX_TRAFFIC[exp.layer]) {
+    if (qs && exp.geos) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['geos'],
+        message: 'a queue switchback covers the whole mode queue, no geo fence',
+      });
+    }
+    // A switchback covers its countries / mode queues whole: traffic does
+    // not apply.
+    if (!sw && !qs && exp.traffic_bp > AB_LAYER_MAX_TRAFFIC[exp.layer]) {
       ctx.addIssue({
         code: 'custom',
         path: ['traffic_bp'],

@@ -15,7 +15,9 @@ import {
   type AbConfig,
   type AbExperiment,
   type AbVariant,
+  AB_QUEUE_MODES,
 } from './keys/ab.schema';
+import { riyadhDayKey } from '../clock/clock.util';
 import {
   countryCodeOf,
   liveRcShape,
@@ -141,19 +143,62 @@ export function switchbackArm(
   return armOf(exp, exp.variants[(first + i + k) % 2], ctx);
 }
 
-/** Live room / queue experiments a unit is in (GH users are never in a queue test). */
-export function assignOtherUnit(
+/**
+ * EX-005 switchback arm (Ashish 2026-11-28, Bilkesh OK: one arm per mode
+ * queue, switched daily). Day k of the plan (Riyadh calendar day of the
+ * search start, `start` = day 0) gives `AB_QUEUE_MODES[i]` arm
+ * `(first + i + k) mod 2`: Drift Duel and Elimination take opposite arms and
+ * swap every day. The search start fixes the day, so a search that crosses
+ * midnight keeps its arm. Null when the test is not live, the mode is not
+ * queued or the day is outside the plan.
+ */
+export function queueSwitchbackArm(
+  exp: AbExperiment,
+  mode: string,
+  queuedAt: Date,
+  ctx: AbUnitContext,
+): AbAssignment | null {
+  const qs = exp.queue_switchback;
+  if (!qs || !AB_LIVE_STATES.has(exp.state)) return null;
+  const i = (AB_QUEUE_MODES as readonly string[]).indexOf(mode);
+  const day = Date.parse(`${riyadhDayKey(queuedAt)}T00:00:00Z`);
+  const k = Math.round(
+    (day - Date.parse(`${qs.start}T00:00:00Z`)) / 86_400_000,
+  );
+  const first = exp.variants.findIndex((v) => v.id === qs.first);
+  if (i < 0 || k < 0 || k >= qs.days || first < 0) return null;
+  if (exp.variants.length !== 2) return null;
+  return armOf(exp, exp.variants[(first + i + k) % 2], ctx);
+}
+
+/**
+ * Live EX-005-style queue tests for one search (mode + its start). The
+ * global holdout stays out: a search belongs to one Captain.
+ */
+export function assignQueue(
   ab: AbConfig,
-  unit: 'room' | 'queue',
-  unitId: string,
+  mode: string,
+  queuedAt: Date,
   ctx: AbUnitContext & { userId?: string },
 ): Record<string, AbAssignment> {
   const out: Record<string, AbAssignment> = {};
-  // A queue unit is one Captain's search, so the global holdout stays out;
-  // a room holds many Captains and cannot leave the holdout out (A/B Layers).
-  if (unit === 'queue' && ctx.userId && inGlobalHoldout(ctx.userId)) {
-    return out;
+  if (ctx.userId && inGlobalHoldout(ctx.userId)) return out;
+  for (const exp of ab.experiments) {
+    if (exp.unit !== 'queue') continue;
+    const a = queueSwitchbackArm(exp, mode, queuedAt, ctx);
+    if (a) out[exp.exp_id] = a;
   }
+  return out;
+}
+
+/** Live room experiments a room-day is in (a room cannot leave the holdout out, A/B Layers). */
+export function assignOtherUnit(
+  ab: AbConfig,
+  unit: 'room',
+  unitId: string,
+  ctx: AbUnitContext,
+): Record<string, AbAssignment> {
+  const out: Record<string, AbAssignment> = {};
   for (const exp of ab.experiments) {
     if (exp.unit !== unit) continue;
     const a = assignUnit(exp, unitId, ctx);
@@ -426,14 +471,34 @@ export class AbService implements OnModuleInit {
   }
 
   /**
-   * One registry read for many room / queue units (the matcher, a Drift Club
-   * room): returns the unit → live assignments lookup. A registry read
-   * failure gives everyone control (A/B Architecture fail-safe).
+   * One registry read for many room units (a Drift Club room): returns the
+   * unit → live assignments lookup. A registry read failure gives everyone
+   * control (A/B Architecture fail-safe).
    */
   async unitResolver(
-    unit: 'room' | 'queue',
-  ): Promise<
-    (unitId: string, userId?: string) => Record<string, AbAssignment>
+    unit: 'room',
+  ): Promise<(unitId: string) => Record<string, AbAssignment>> {
+    let ab: AbConfig;
+    try {
+      ab = await this.config.get('ab');
+    } catch {
+      return () => ({});
+    }
+    const softLaunch = this.softLaunch();
+    return (unitId) => assignOtherUnit(ab, unit, unitId, { softLaunch });
+  }
+
+  /**
+   * EX-005: one registry read for many searches (the matcher): returns
+   * (mode, search start, Captain) → live queue arms. A read failure gives
+   * everyone control (the live band).
+   */
+  async queueResolver(): Promise<
+    (
+      mode: string,
+      queuedAt: Date,
+      userId: string,
+    ) => Record<string, AbAssignment>
   > {
     let ab: AbConfig;
     try {
@@ -442,8 +507,8 @@ export class AbService implements OnModuleInit {
       return () => ({});
     }
     const softLaunch = this.softLaunch();
-    return (unitId, userId) =>
-      assignOtherUnit(ab, unit, unitId, { softLaunch, userId });
+    return (mode, queuedAt, userId) =>
+      assignQueue(ab, mode, queuedAt, { softLaunch, userId });
   }
 
   /** EX-011: whether any country × drop test is live (cheap pre-check). */
