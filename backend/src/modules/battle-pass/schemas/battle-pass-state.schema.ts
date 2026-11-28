@@ -2,7 +2,7 @@ import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument, SchemaTypes, Types } from 'mongoose';
 
 /** How a Premium unlock or catch-up was paid: the M17 RG pipeline, or the dev-only grant (tests). */
-/** `cap_free`: catch-up tiers at 0 RG once the catch-up cap is reached (Rules #8; no store order). */
+/** `cap_free`: legacy only (BF30 before Ashish §60: 0-RG catch-up at the cap). New buys at the cap are refused (409 `catch_up_capped`). */
 export type BattlePassPaidVia = 'm17' | 'dev_grant' | 'cap_free';
 
 export type BattlePassPurchaseKind = 'premium' | 'premium_plus' | 'catch_up';

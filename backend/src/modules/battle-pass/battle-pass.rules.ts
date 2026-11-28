@@ -185,8 +185,10 @@ export function catchUpOptions(
   if (left <= 0) return [];
   const c = prices.catch_up;
   // Rules #8 (Ashish, BF30 answer 3): total catch-up spend per pass is capped;
-  // a pack that would pass the cap is priced down to what is left (0 once reached).
-  const room = Math.max(0, c.cap_rg - spent);
+  // a pack that would pass the cap is priced down to what is left. Once the cap
+  // is reached catch-up is closed (`catchUpClosed`, Ashish §60): the list prices
+  // are shown for the disabled options only, nothing is sold.
+  const room = spent >= c.cap_rg ? c.cap_rg : c.cap_rg - spent;
   const at = (rg: number) => Math.min(rg, room);
   const out: CatchUpOption[] = [];
   if (left >= 1) out.push({ id: '1', tiers: 1, rg: at(c.one_rg) });
@@ -197,6 +199,18 @@ export function catchUpOptions(
     rg: at(Math.min(c.cap_rg, left * c.per_tier_rg)),
   });
   return out;
+}
+
+/**
+ * Rules #8 (Ashish §60, Maulik §90.3): once a Captain's catch-up spend for a
+ * pass reaches the cap (1,500, Premium Plus's 50 included), catch-up is no
+ * longer sold for that pass; the remaining tiers must be earned.
+ */
+export function catchUpClosed(
+  prices: BattlePassPrices,
+  spent: number,
+): boolean {
+  return spent >= prices.catch_up.cap_rg;
 }
 
 /**
@@ -271,10 +285,10 @@ export type PremiumPlusOffer = {
  * Premium Plus (Rules #5a, #5b; PRG-08): Premium + `tiers` tiers at once,
  * offered beside Premium only while Premium is not owned and every bonus
  * tier fits (tier ≤ 30 − tiers, i.e. ≤ 25). Never discounted; the same in
- * grace week (#12, #13). Its tier part (RG over Premium) counts toward the
- * catch-up cap and, past it, is priced down to what is left (Rules #8;
- * Ashish BF30 Q5): after 1,500 catch-up RG, Plus costs Premium's 1,200.
- * `spent` = {@link catchUpSpent}. Null when not offered.
+ * grace week (#12, #13). Its tier part (RG over Premium, 50) counts toward
+ * the catch-up cap (Rules #8; Ashish BF30 Q5), and Plus is hidden once less
+ * than that is left of the cap (Ashish BF30 Q1, 2026-11-28), so it is never
+ * priced down. `spent` = {@link catchUpSpent}. Null when not offered.
  */
 export function premiumPlusOffer(
   tier: number,
@@ -285,7 +299,8 @@ export function premiumPlusOffer(
   const plus = prices.premium_plus;
   if (premium || tier > BP_TIERS - plus.tiers) return null;
   const room = Math.max(0, prices.catch_up.cap_rg - spent);
-  const tierPart = Math.min(Math.max(0, plus.rg - prices.premium_rg), room);
+  const tierPart = Math.max(0, plus.rg - prices.premium_rg);
+  if (room < tierPart) return null;
   const rg = prices.premium_rg + tierPart;
   const separate =
     prices.premium_rg + Math.min(catchUpPrice(plus.tiers, prices), room);

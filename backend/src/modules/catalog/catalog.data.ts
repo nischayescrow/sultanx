@@ -88,6 +88,13 @@ export interface CatalogItem {
   releaseAt?: string | null;
   /** M26c · ADM-15b art key (art the client ships); unset = the asset id's art. */
   art?: string | null;
+  /**
+   * BF30 (Maulik §91.3): interim art until the item's own art lands; the
+   * client draws `artFrom`'s art (S1 Sandstorm items → the BP1 item they
+   * recolour, kits → that car's kit piece). The swap is a data change.
+   */
+  artTemp?: boolean;
+  artFrom?: string;
 }
 
 export interface CatalogFile {
