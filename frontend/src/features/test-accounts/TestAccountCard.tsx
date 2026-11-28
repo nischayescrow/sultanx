@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Alert from "@mui/material/Alert";
 import Button from "@mui/material/Button";
 import MenuItem from "@mui/material/MenuItem";
@@ -86,18 +86,29 @@ const TestAccountCard = ({ userId, isAdmin }: { userId: string; isAdmin: boolean
     (rcAmount !== undefined || rgAmount !== undefined || lxpAmount !== undefined || !!itemId) &&
     reason.trim().length >= 3;
 
+  /**
+   * The idempotency key of the gift being given. Pressing Give again with the
+   * same inputs (after a timeout or an error whose result is unknown) reuses it,
+   * so DriftGame replays instead of giving twice. A success, or changed inputs,
+   * starts a new gift with a new key.
+   */
+  const pendingGift = useRef<{ sig: string; key: string } | null>(null);
+
   const give = async () => {
     if (!giftOk) return;
+    const gift = {
+      rc: rcAmount ?? undefined,
+      rg: rgAmount ?? undefined,
+      lxp: lxpAmount ?? undefined,
+      itemId: itemId || undefined,
+      reason: reason.trim(),
+    };
+    const sig = JSON.stringify([userId, gift]);
+    if (pendingGift.current?.sig !== sig) pendingGift.current = { sig, key: newGiftKey() };
     setBusy(true);
     try {
-      await giveToTestAccount(userId, {
-        rc: rcAmount ?? undefined,
-        rg: rgAmount ?? undefined,
-        lxp: lxpAmount ?? undefined,
-        itemId: itemId || undefined,
-        reason: reason.trim(),
-        idempotencyKey: newGiftKey(),
-      });
+      await giveToTestAccount(userId, { ...gift, idempotencyKey: pendingGift.current.key });
+      pendingGift.current = null;
       toast.success("Given · logged in ADM-39");
       setRc("");
       setRg("");

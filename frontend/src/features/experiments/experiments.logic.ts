@@ -66,7 +66,8 @@ export const collisionCheck = (exp: AbExperiment, all: AbExperiment[]): Collisio
   if (AB_LISTED_ONLY.has(exp.exp_id)) {
     issues.push({ level: "error", text: `${exp.exp_id} is listed only and never runs (AB Testing #19).` });
   }
-  if (exp.traffic_bp > max) {
+  // A switchback covers its countries / mode queues whole: the game applies no traffic cap to it.
+  if (!isSwitchback(exp) && exp.traffic_bp > max) {
     issues.push({
       level: "error",
       text: `${exp.layer} allows at most ${pct(max)} of traffic per test; this one asks for ${pct(exp.traffic_bp)}.`,
@@ -131,7 +132,11 @@ export const rampStages = (exp: Pick<AbExperiment, "layer" | "risk_tier">): numb
   return [...new Set(stages)];
 };
 
-export const nextRamp = (exp: AbExperiment): number | null => rampStages(exp).find((bp) => bp > exp.traffic_bp) ?? null;
+/** A country × drop or mode-queue switchback (BF26): it has no traffic ramp. */
+export const isSwitchback = (exp: Pick<AbExperiment, "unit">) => exp.unit === "queue" || exp.unit === "country_drop";
+
+export const nextRamp = (exp: AbExperiment): number | null =>
+  isSwitchback(exp) ? null : (rampStages(exp).find((bp) => bp > exp.traffic_bp) ?? null);
 
 /** Replaces one experiment (or appends it) in a copy of the registry. */
 export const withExperiment = (ab: AbConfig, next: AbExperiment): AbConfig => {

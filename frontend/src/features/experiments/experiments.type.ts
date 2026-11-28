@@ -31,6 +31,36 @@ export type AbSwitchback = { countries: string[]; drops: string[]; first: string
  */
 export type AbQueueSwitchback = { start: string; days: number; first: string };
 
+/** EX-005 queue params: the MMR band and its widening, per queued mode (DriftGame `QUEUE_MODE_PARAMS`). */
+const QUEUE_MODE_PARAMS = ["drift_duel", "elimination"].flatMap((m) =>
+  ["mmr_band", "mmr_band_widen", "mmr_band_widen_every_s", "mmr_band_cap"].map((f) => `lobby.modes.${m}.${f}`),
+);
+
+/**
+ * BF26 wave 1 hooks (DriftGame `AB_HOOKS`): the unit and the only params each test may set; the hook reads
+ * nothing else, so the game refuses any other param or unit.
+ */
+export const AB_HOOK_RULES: Readonly<Record<string, { unit: AbUnit; params: readonly string[] }>> = {
+  "EX-001": { unit: "user", params: ["client.ftue_ladder"] },
+  "EX-002": { unit: "user", params: ["client.ftu03_default_scheme"] },
+  "EX-017": { unit: "room", params: ["club_car_grab.grab_slot_frequency"] },
+  "EX-005": { unit: "queue", params: QUEUE_MODE_PARAMS },
+  "EX-011": { unit: "country_drop", params: ["store.drop_hour_gst"] },
+};
+
+/**
+ * BF16 server hooks (DriftGame `AB_HOOK_PARAMS` / `AB_HOOK_LAYERS`): user-unit tests whose non-control arms set
+ * this one param only (required from review on). No other test may set it.
+ */
+export const AB_BF16_HOOKS: Readonly<Record<string, { layer: AbLayer; param: string }>> = {
+  "EX-006": { layer: "LY-02", param: "daily_reward.bonus_rc_shape" },
+  "EX-007": { layer: "LY-02", param: "economy.mission_rc_table.daily" },
+  "EX-013": { layer: "LY-03", param: "subscriptions.falcon_product" },
+};
+
+/** BF26 EX-017 (Maulik §90): `grab_slot_frequency` is a whole number 3–5. */
+export const AB_GRAB_FREQUENCY_RANGE = { min: 3, max: 5 } as const;
+
 export type AbExperiment = {
   exp_id: string;
   name: string;

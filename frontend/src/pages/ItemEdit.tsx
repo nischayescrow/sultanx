@@ -266,9 +266,16 @@ const ItemEdit = () => {
         setStale(true);
         setAskReason(false);
       } else if (code === "CATALOG_REDROP_ONLY") {
-        // Store Design #13: the Re-Drop closed or was moved since this page loaded.
+        // Store Design #13: the Re-Drop closed or was moved since this page loaded. Refresh the stored item
+        // (relist, rev) but keep the other unsaved edits; only the lifecycle goes back to what is stored.
         setAskReason(false);
-        await loadDetail();
+        try {
+          const d = (await fetchCatalogItem(detail!.code)).data.data;
+          setDetail(d);
+          setForm((f) => ({ ...f, lifecycle: d.lifecycle }));
+        } catch {
+          // The toast below still says why the save failed.
+        }
       } else if (code === "CATALOG_ID_TAKEN") {
         // Another person added the same kind of item first: fetch the next free ID.
         setIdRound((n) => n + 1);

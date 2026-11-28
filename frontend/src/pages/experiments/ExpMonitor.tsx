@@ -155,6 +155,20 @@ const Rows = ({ data, ab, exposures }: { data: ExperimentsData; ab: AbConfig; ex
           </tbody>
         </table>
         {data.exposuresFailed && <p className="mt-2 text-sm text-amber-700">Exposure counts could not be loaded.</p>}
+        {/* A concluded / rolled-out EX-006 or EX-007 still serves current-term Captains until `takes_effect_at`
+            (the game sends it only while that term runs). */}
+        {inState(ab, "concluded", "rolled_out")
+          .map((e) => ({ e, at: data.govOf(e.exp_id)?.takes_effect_at ?? null }))
+          .filter(({ at }) => !!at)
+          .map(({ e, at }) => (
+            <p key={e.exp_id} className="mt-2 text-sm text-amber-700">
+              <Link className="font-semibold hover:underline" to={`/experiments/builder?id=${e.exp_id}`}>
+                {e.exp_id} · {e.name}
+              </Link>{" "}
+              is {e.state === "concluded" ? "concluded" : "rolled out"}; it takes effect at {riyadh(at!)}: Captains
+              already in an arm finish this {TERM[e.exp_id] ?? "term"}.
+            </p>
+          ))}
         <div className="mt-3 flex flex-col gap-1">
           <StubNote>
             Exposed / day is the current UTC day so far. A red SRM badge means the sample ratio check failed (p &lt;
