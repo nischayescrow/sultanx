@@ -65,7 +65,7 @@
    "carCode": null,
    "kitSlot": null,
    "modelCode": "MDL-001",
-   "release": "Drop 01 · 07 Jan 2027 (launch)",
+   "release": "Drop 01 · 01 Jan 2027 (soft launch)",
    "placeholder": false,
    "description": "Starter car — free to every new player.",
    "legacy": {
@@ -140,7 +140,7 @@
    "carCode": null,
    "kitSlot": null,
    "modelCode": "MDL-001",
-   "release": "Drop 01 · 07 Jan 2027 (launch)",
+   "release": "Drop 01 · 01 Jan 2027 (soft launch)",
    "placeholder": false,
    "description": "Swirling sand patterns across the body.",
    "legacy": {
@@ -215,7 +215,7 @@
    "carCode": null,
    "kitSlot": null,
    "modelCode": "MDL-001",
-   "release": "Drop 01 · 07 Jan 2027 (launch)",
+   "release": "Drop 01 · 01 Jan 2027 (soft launch)",
    "placeholder": false,
    "description": "Flat black, velvety anti-gloss. Re-tiered Common → Epic as the launch Epic car.",
    "legacy": null,
@@ -332,7 +332,7 @@
    "carCode": null,
    "kitSlot": null,
    "modelCode": "MDL-001",
-   "release": "Drop 01 · 07 Jan 2027 (launch)",
+   "release": "Drop 01 · 01 Jan 2027 (soft launch)",
    "placeholder": false,
    "description": "Amber-orange ombre, hood to tail.",
    "legacy": {
@@ -430,7 +430,7 @@
    "carCode": null,
    "kitSlot": null,
    "modelCode": "MDL-001",
-   "release": "14 Jan 2027",
+   "release": "07 Jan 2027",
    "placeholder": false,
    "description": "Full gold chrome.",
    "legacy": {

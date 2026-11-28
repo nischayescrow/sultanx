@@ -330,7 +330,13 @@ export const storeSchema = z
     cfg.redrops.forEach((r, i) => {
       r.items.forEach((code, j) => {
         const item = CATALOG_BY_CODE.get(code);
-        if (!item || !isSellable(item)) {
+        // BF33 · Store Design #13: an item Archived in ADM-15 is an Archive
+        // item, and a Re-Drop is the only way it goes Live again.
+        const back =
+          item && item.lifecycle === 'archived'
+            ? { ...item, lifecycle: 'live' as const }
+            : item;
+        if (!back || !isSellable(back)) {
           ctx.addIssue({
             code: 'custom',
             path: ['redrops', i, 'items', j],

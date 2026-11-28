@@ -15,6 +15,8 @@ import {
   needsSignOff,
   newAssetId,
   nextItemCode,
+  redropFor,
+  relistIssue,
   tabOf,
 } from './catalog-admin.rules';
 
@@ -319,6 +321,89 @@ describe('M26c lifecycle (Draft · Scheduled · Live · Archived, never deleted)
     expect(
       effectiveLifecycle({ ...dec, lifecycle: 'archived' }, new Date(0), now),
     ).toBe('archived');
+  });
+});
+
+describe('BF33 · Archived → Live only through a Re-Drop (Store Design #13, Ashish §56 #3)', () => {
+  // RD-2027-03: the 3rd Thursday of March 2027, 8 PM GST.
+  const RD = {
+    id: 'RD-2027-03',
+    name: 'March Re-Drop',
+    at: '2027-03-18T16:00:00.000Z',
+    items: ['DEC-006', 'RIM-003', 'UGL-005'],
+  };
+  const t = (iso: string) => new Date(iso);
+
+  it('direct relist refused: an Archived item in no Re-Drop', () => {
+    const issue = relistIssue(
+      'DEC-006',
+      'archived',
+      'live',
+      [],
+      t('2027-03-19T00:00:00Z'),
+    );
+    expect(issue).toMatch(/only through a Re-Drop \(Store Design #13\)/);
+    expect(issue).toMatch(/store\.redrops/);
+    // Another Re-Drop that does not list it does not help.
+    expect(
+      relistIssue(
+        'DEC-007',
+        'archived',
+        'live',
+        [RD],
+        t('2027-03-19T00:00:00Z'),
+      ),
+    ).not.toBeNull();
+  });
+
+  it('refused before its Re-Drop opens (never a silent return) and after its week', () => {
+    const before = relistIssue(
+      'DEC-006',
+      'archived',
+      'live',
+      [RD],
+      t('2027-03-18T15:59:59Z'),
+    );
+    expect(before).toMatch(/RD-2027-03 .* opens 2027-03-18T16:00:00.000Z/);
+    expect(
+      relistIssue(
+        'DEC-006',
+        'archived',
+        'live',
+        [RD],
+        t('2027-03-25T16:00:00Z'),
+      ),
+    ).not.toBeNull();
+  });
+
+  it('Re-Drop relist allowed: while a Re-Drop that lists the item is open', () => {
+    for (const now of [
+      '2027-03-18T16:00:00Z',
+      '2027-03-21T12:00:00Z',
+      '2027-03-25T15:59:59Z',
+    ]) {
+      expect(
+        relistIssue('DEC-006', 'archived', 'live', [RD], t(now)),
+      ).toBeNull();
+    }
+    expect(redropFor('DEC-006', [RD], t('2027-03-20T00:00:00Z'))).toEqual({
+      id: 'RD-2027-03',
+      name: 'March Re-Drop',
+      at: '2027-03-18T16:00:00.000Z',
+      open: true,
+    });
+    expect(redropFor('DEC-006', [RD], t('2027-03-01T00:00:00Z'))?.open).toBe(
+      false,
+    );
+    expect(redropFor('DEC-006', [RD], t('2027-04-01T00:00:00Z'))).toBeNull();
+  });
+
+  it('only the Archived → Live move is checked', () => {
+    const now = t('2027-03-01T00:00:00Z');
+    expect(relistIssue('DEC-006', 'live', 'archived', [], now)).toBeNull();
+    expect(relistIssue('DEC-006', 'draft', 'live', [], now)).toBeNull();
+    expect(relistIssue('DEC-006', 'scheduled', 'live', [], now)).toBeNull();
+    expect(relistIssue('DEC-006', 'archived', 'archived', [], now)).toBeNull();
   });
 });
 

@@ -757,11 +757,13 @@ describe('G01 match core (e2e)', () => {
     at(3 * 3_600 * SEC);
     await openSession(E);
     await openSession(F);
+    // F drops at ~10 s: the 90 s run out (~101 s) before the 120 s end. A
+    // drop in the last 90 s carries no penalty (BF33, next case).
     const id = await duel(
       3 * 3_600 * SEC,
       { s: E, drive: DD_5000 },
       { s: F, drive: DD_A },
-      { bDropAtTick: 600 },
+      { bDropAtTick: 200 },
     );
     const f = await result(F, id);
     expect(f).toMatchObject({
@@ -772,6 +774,46 @@ describe('G01 match core (e2e)', () => {
     expect(f.rxp.total).toBe(-20);
     expect(f.rc.base_pay).toBe(0);
     expect((await result(E, id)).outcome).toBe('win');
+  }, 300_000);
+
+  it('BF33 (Rank #4, Ashish §57 #3): the leader drops at 60 s and the race ends inside the 90 s: no penalty, keeps the win, completed, Base pay', async () => {
+    const [E, F] = [await h.auth('g01-e3'), await h.auth('g01-f3')];
+    at(3.25 * 3_600 * SEC);
+    await openSession(E);
+    await openSession(F);
+    // F (5,000 DP in the first 50 s) leads E (~4,000) and drops at 60 s; the
+    // 120 s race ends ~59 s later, before F's 90 s run out. The deadline
+    // (end + 60 s) still marks F disconnected; settlement forgives it.
+    const id = await duel(
+      3.25 * 3_600 * SEC,
+      { s: E, drive: DD_B },
+      { s: F, drive: DD_5000 },
+      { bDropAtTick: 1200 },
+    );
+    const f = await result(F, id);
+    expect(f).toMatchObject({
+      status: 'settled',
+      outcome: 'win',
+      position: 1,
+      exit: 'finished',
+    });
+    expect(f.stats.drift_points).toBeGreaterThan(
+      (await result(E, id)).stats.drift_points,
+    );
+    expect(f.rc.base_pay).toBe(10);
+    expect(f.rxp.total).toBeGreaterThan(0);
+    const e = await result(E, id);
+    expect(e).toMatchObject({ status: 'settled', outcome: 'loss' });
+    expect(e.rc.base_pay).toBe(10);
+    // The stored exit stays the raw fact (disconnected at the deadline).
+    const m = await h.connection
+      .collection('matches')
+      .findOne({ _id: new Types.ObjectId(id) });
+    const pf = (m!.participants as any[]).find(
+      (p) => String(p.userId) === F.mongoId,
+    );
+    expect(pf.exit).toBe('disconnected');
+    expect(pf.settlement.rewardExit).toBe('completed');
   }, 300_000);
 
   it('BF22: the rival drops at 10 s and is not back in 90 s; finishing early at 105 s is a win with Base pay, not a quit', async () => {

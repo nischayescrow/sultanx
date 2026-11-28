@@ -8,7 +8,7 @@ import { applyCatalogOverlay } from '../catalog/catalog-overlay';
 import { catalogItem, catalogItemByRef } from '../catalog/catalog.data';
 import { CatalogPriceChangeStatus } from '../catalog/schemas/catalog-item-row.schema';
 import { AssetType } from '../assetData/schemas/assetData.schema';
-import { STORE_DEFAULTS } from '../config/keys/store.schema';
+import { STORE_DEFAULTS, storeSchema } from '../config/keys/store.schema';
 import { priceVersions } from '../store/front/price-version';
 import { STORE_ITEMS, storeItem } from '../store/front/store-items';
 import { UserRole } from '../user/schemas/user.schema';
@@ -167,6 +167,7 @@ describe('M26c CatalogAdminService (ADM-15 / 15b / 15c)', () => {
   let assets: { syncCatalogMirror: jest.Mock; refHolder: jest.Mock };
   let audit: { record: jest.Mock };
   let svc: CatalogAdminService;
+  let storeCfg: typeof STORE_DEFAULTS;
 
   const reapply = () =>
     applyCatalogOverlay(
@@ -189,12 +190,13 @@ describe('M26c CatalogAdminService (ADM-15 / 15b / 15c)', () => {
       refHolder: jest.fn().mockResolvedValue({ exists: false, itemCode: null }),
     };
     audit = { record: jest.fn().mockResolvedValue(undefined) };
+    storeCfg = STORE_DEFAULTS;
     svc = new CatalogAdminService(
       repo as never,
       { changed: jest.fn(async () => reapply()) } as never,
       assets as never,
       audit as never,
-      { get: jest.fn(async () => STORE_DEFAULTS) } as never,
+      { get: jest.fn(async () => storeCfg) } as never,
       { now: () => now } as never,
       {
         context: jest.fn(async () => ({
@@ -392,9 +394,74 @@ describe('M26c CatalogAdminService (ADM-15 / 15b / 15c)', () => {
     expect(await code(edit('DEC-006', { lifecycle: 'draft' }))).toBe(
       'CATALOG_INVALID',
     );
-    await edit('DEC-006', { lifecycle: 'live' });
-    expect(storeItem('DEC-006')).toBeDefined();
-    expect(repo.rows.get('DEC-006')!.lifecycle).toBeNull();
+  });
+
+  describe('BF33 · Archived → Live only through a Re-Drop (Store Design #13)', () => {
+    // RD-2027-03 opens Thu 18 Mar 2027 8 PM GST (3rd Thursday).
+    const RD = {
+      id: 'RD-2027-03',
+      name: 'March Re-Drop',
+      at: '2027-03-18T16:00:00.000Z',
+      items: ['DEC-006', 'RIM-003', 'UGL-005'],
+    };
+
+    it('direct relist refused with CATALOG_REDROP_ONLY and a clear message; the item stays Archived', async () => {
+      await edit('DEC-006', { lifecycle: 'archived' });
+      const err = await edit('DEC-006', { lifecycle: 'live' }).then(
+        () => null,
+        (e: { getResponse: () => { code: string; message: string } }) =>
+          e.getResponse(),
+      );
+      expect(err?.code).toBe('CATALOG_REDROP_ONLY');
+      expect(err?.message).toMatch(/only through a Re-Drop/);
+      expect(repo.rows.get('DEC-006')!.lifecycle).toBe('archived');
+      expect(storeItem('DEC-006')).toBeUndefined();
+      // ADM-15b reads why Live is off.
+      const d = await svc.detail('DEC-006');
+      expect(d.relist).toEqual({ allowed: false, redrop: null });
+      // The editor's live check reports it too.
+      const chk = await svc.check({
+        mode: 'edit',
+        code: 'DEC-006',
+        lifecycle: 'live',
+      } as never);
+      expect(chk.data.issues[0]).toMatch(/only through a Re-Drop/);
+    });
+
+    it('store.redrops may list an item Archived in ADM-15 (the only way back); never-sold items stay refused', async () => {
+      await edit('DEC-006', { lifecycle: 'archived' });
+      const parse = (items: string[]) =>
+        storeSchema.safeParse({
+          ...STORE_DEFAULTS,
+          redrops: [{ ...RD, items }],
+        }).success;
+      expect(parse(['DEC-006', 'RIM-003', 'UGL-005'])).toBe(true);
+      expect(parse(['CAR-M01', 'RIM-003', 'UGL-005'])).toBe(false);
+    });
+
+    it('listed in a Re-Drop that has not opened yet: still refused', async () => {
+      await edit('DEC-006', { lifecycle: 'archived' });
+      storeCfg = { ...STORE_DEFAULTS, redrops: [RD] };
+      now = new Date('2027-03-15T12:00:00Z'); // Monday of the Re-Drop week
+      expect(await code(edit('DEC-006', { lifecycle: 'live' }))).toBe(
+        'CATALOG_REDROP_ONLY',
+      );
+      expect((await svc.detail('DEC-006')).relist).toEqual({
+        allowed: false,
+        redrop: { id: RD.id, name: RD.name, at: RD.at, open: false },
+      });
+    });
+
+    it('Re-Drop relist allowed: once the Re-Drop that lists it is open', async () => {
+      await edit('DEC-006', { lifecycle: 'archived' });
+      storeCfg = { ...STORE_DEFAULTS, redrops: [RD] };
+      now = new Date('2027-03-18T16:00:00Z');
+      expect((await svc.detail('DEC-006')).relist?.allowed).toBe(true);
+      await edit('DEC-006', { lifecycle: 'live' });
+      expect(storeItem('DEC-006')).toBeDefined();
+      expect(repo.rows.get('DEC-006')!.lifecycle).toBeNull();
+      expect((await svc.detail('DEC-006')).relist).toBeNull();
+    });
   });
 
   it('GDD items that are read only here, and never-sold items, refuse price / lifecycle edits', async () => {
