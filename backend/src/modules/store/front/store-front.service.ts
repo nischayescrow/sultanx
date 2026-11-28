@@ -1,15 +1,22 @@
 import {
   ConflictException,
   ForbiddenException,
+  forwardRef,
+  Inject,
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { AssetType } from '../../assetData/schemas/assetData.schema';
 import { CATALOG_BY_CODE, type CatalogItem } from '../../catalog/catalog.data';
 import { ServerAnalyticsService } from '../../analytics/server-analytics.service';
 import { AbService } from '../../config/ab.service';
+import { countryCodeOf } from '../../config/ab-hooks';
+import { UserService } from '../../user/user.service';
 import { AB_SOUK_CATALOG_PARAM } from '../../config/keys/ab.schema';
+import { AnalyticsExposureService } from '../../analytics/analytics-exposure.service';
+import { armDrops, armHoursOf, armWeekHour } from './store-drop-arms';
 import { PlayerInventoryService } from '../../player-inventory/player-inventory.service';
 import { RedisService } from '../../redis/redis.service';
 import { WalletService } from '../../wallet/wallet.service';
@@ -22,7 +29,7 @@ import {
 } from '../rental/store-test-drive.service';
 import { canRent, canTestDrive, rentPrices } from '../rental/rental-rules';
 import { StoreRentalStatus } from '../schemas/store-front.schema';
-import { DAY_MS, nextRedropSlot } from './store-calendar';
+import { currentDrop, DAY_MS, nextRedropSlot } from './store-calendar';
 import { priceOf } from './discount';
 import {
   ACCESSORY_TYPES,
@@ -120,7 +127,69 @@ export class StoreFrontService {
     private readonly testDrives: StoreTestDriveService,
     private readonly income: WeeklyIncomeService,
     private readonly ab: AbService,
+    @Optional() private readonly exposures?: AnalyticsExposureService,
+    @Optional()
+    @Inject(forwardRef(() => UserService))
+    private readonly users?: UserService,
   ) {}
+
+  /**
+   * BF26 EX-011: the Captain's market, the switchback unit's country: the
+   * Play store country saved on the Captain (`storeCountry`, BF16, Player
+   * Profile #17). Read only while a country × drop test is live; unknown =
+   * the live drop time (control).
+   */
+  async marketCountryOf(userId: string): Promise<string | null> {
+    if (!this.users || !(await this.ab.countryDropLive())) return null;
+    const u = await this.users.findLeanById(userId, { storeCountry: 1 });
+    return countryCodeOf(
+      (u as { storeCountry?: unknown } | null)?.storeCountry,
+    );
+  }
+
+  private readonly dropExposed = new Set<string>();
+
+  /**
+   * BF26 EX-011: the store context with this country's switchback drop
+   * times, and EV-039 once per Captain at their first Store read after a
+   * test drop went live for them (A/B Specs exposure: drop_event golive).
+   * Null when no live arm moves a drop for the country.
+   */
+  private async dropArmContext(
+    userId: string,
+    country: string,
+  ): Promise<StoreContext | null> {
+    const arms = await this.ab.countryDropArms(country);
+    if (arms.size === 0) return null;
+    const hours = armHoursOf(arms);
+    const live = await this.store.context();
+    const drops = armDrops(live.cfg.drops, hours);
+    const ctx =
+      hours.size === 0
+        ? live
+        : await this.store.context({
+            drops,
+            dropHourGst: armWeekHour(
+              drops,
+              hours,
+              live.now,
+              live.cfg.drop_hour_gst,
+            ),
+          });
+    const cur = currentDrop(drops, ctx.now);
+    const exp = cur ? arms.get(cur.drop.id) : undefined;
+    if (exp && !exp.arm.paused && this.exposures) {
+      const key = `${exp.expId}:${userId}`;
+      if (!this.dropExposed.has(key)) {
+        if (this.dropExposed.size >= 20_000) this.dropExposed.clear();
+        this.dropExposed.add(key);
+        void this.exposures
+          .exposeOnce(userId, exp.expId, exp.arm.variant)
+          .catch(() => undefined);
+      }
+    }
+    return ctx;
+  }
 
   /**
    * The store context as this Captain sees it: M25 EX-026 may switch the
@@ -129,8 +198,12 @@ export class StoreFrontService {
    * `store.souk_catalog_enabled` (default on, Maulik Q7c).
    */
   private async playerContext(userId: string): Promise<StoreContext> {
+    const country = await this.marketCountryOf(userId).catch(() => null);
     const [ctx, catalog] = await Promise.all([
-      this.store.context(),
+      (country
+        ? this.dropArmContext(userId, country)
+        : Promise.resolve(null)
+      ).then((armed) => armed ?? this.store.context()),
       this.ab.paramFor(userId, AB_SOUK_CATALOG_PARAM),
     ]);
     if (

@@ -64,6 +64,13 @@ export class MatchmakingEntry {
   @Prop({ type: String, default: null })
   removedCode: string | null;
 
+  /**
+   * BF26 EX-005: this search is out of the queue tests (test account or
+   * cheat-flagged at the search start): live band, no exposure.
+   */
+  @Prop({ type: Boolean, default: false })
+  abExcluded: boolean;
+
   /** TTL clean-up of abandoned rows. */
   @Prop({ type: Date, required: true })
   expireAt: Date;

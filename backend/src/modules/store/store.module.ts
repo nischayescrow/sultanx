@@ -37,6 +37,7 @@ import {
   WishlistNoticeSchema,
 } from './schemas/wishlist-notice.schema';
 import { WishlistNoticeService } from './front/wishlist-notice.service';
+import { DropPushTimingService } from './front/drop-push-timing.service';
 import { RedropNoticeService } from './front/redrop-notice.service';
 import { ClockModule } from '../clock/clock.module';
 
@@ -86,6 +87,8 @@ import { ClockModule } from '../clock/clock.module';
     StoreRentService,
     StoreTestDriveService,
     WishlistNoticeService,
+    // BF26 EX-011: NT-010 at each country's store golive (Maulik §89 #1)
+    DropPushTimingService,
     // BF18: NT-013 'Your vote won' (minute sweep)
     RedropNoticeService,
   ],

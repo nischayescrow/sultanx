@@ -36,9 +36,11 @@ export class MatchmakingEntryRepository {
       poolMatches: number;
       car: string | null;
       now: Date;
+      /** BF26 EX-005: excluded from queue tests (test / cheat-flagged). */
+      abExcluded?: boolean;
     },
   ): Promise<QueueEntryRow> {
-    const { now, ...rest } = fields;
+    const { now, abExcluded, ...rest } = fields;
     return this.model
       .findOneAndUpdate(
         { userId: oid(userId) },
@@ -46,6 +48,7 @@ export class MatchmakingEntryRepository {
           $set: {
             ...rest,
             state: 'searching',
+            abExcluded: abExcluded ?? false,
             queuedAt: now,
             lastSeenAt: now,
             matchId: null,

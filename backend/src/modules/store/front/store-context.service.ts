@@ -179,9 +179,19 @@ export class StoreContextService implements OnModuleInit {
     return ctx.stats.get(code) ?? EMPTY_STAT;
   }
 
-  async context(): Promise<StoreContext> {
+  /**
+   * `arm` (BF26 EX-011): one Captain's switchback drop times and weekly
+   * opening hour; everything below reads them like the live config.
+   */
+  async context(arm?: {
+    drops: StoreConfig['drops'];
+    dropHourGst: number;
+  }): Promise<StoreContext> {
     const now = this.clock.now();
-    const cfg = await this.config.get('store');
+    const liveCfg = await this.config.get('store');
+    const cfg = arm
+      ? { ...liveCfg, drops: arm.drops, drop_hour_gst: arm.dropHourGst }
+      : liveCfg;
     const earned = earnedOverlay(await this.config.get('earned_editions'));
     const rel = releaseIndex(cfg.drops);
     await this.applyRedrops(cfg.redrops, now, rel, cfg.surfacing.rest_min_days);

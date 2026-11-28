@@ -229,4 +229,41 @@ describe('GET /config/experiments (e2e)', () => {
       }
     });
   });
+
+  describe('BF26 client exposure points (POST /analytics/exposure)', () => {
+    it('needs a signed-in user', async () => {
+      expect(
+        (
+          await request(h.server)
+            .post('/analytics/exposure')
+            .send({ exp_id: 'EX-002' })
+        ).status,
+      ).toBe(401);
+      expect((await request(h.server).get('/analytics/exposures')).status).toBe(
+        401,
+      );
+    });
+
+    it('takes an experiment id only; refuses unknown or server-exposed tests', async () => {
+      const s = await h.auth('ab-client-exposure');
+      const link = await h.connection
+        .collection('userAuthProviders')
+        .findOne({ authType: 3, authId: s.authId });
+      h.cleanup.trackUser(String(link?.userId));
+      const post = (body: object) =>
+        request(h.server)
+          .post('/analytics/exposure')
+          .set(h.authHeader(s.accessToken))
+          .send(body);
+      expect((await post({ exp_id: 'nope' })).status).toBe(400);
+      const unknown = await post({ exp_id: 'EX-999' });
+      expect(unknown.status).toBe(400);
+      expect(unknown.body.code).toBe('AB_NOT_CLIENT_EXPOSED');
+      const mine = await request(h.server)
+        .get('/analytics/exposures')
+        .set(h.authHeader(s.accessToken));
+      expect(mine.status).toBe(200);
+      expect(mine.body.data).toEqual({ exposures: [], ab_group: null });
+    });
+  });
 });
