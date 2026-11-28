@@ -72,6 +72,50 @@ describe('planMatch Drift Duel outcomes feeding ACH-002 (MF10)', () => {
 });
 
 /**
+ * BF22 · Rank #4: the −20 RXP is for no return within 90 s. A Captain who
+ * dropped, rejoined in time and raced to the end finishes like anyone else
+ * (exit finished: completed, a normal result, Base pay); only a Captain with
+ * no rejoin (exit disconnected) gets the disconnect result.
+ */
+describe('planMatch Drift Duel: penalty only without a rejoin (BF22, Rank #4)', () => {
+  it('dropped at 60 s, back at 100 s, raced to the end: completed, a normal win / loss', () => {
+    const match = duelMatch([null, null]);
+    const p0 = match.participants[0] as unknown as {
+      rejoins: { at: Date; tick: number }[];
+      exit: ParticipantExit | null;
+    };
+    p0.rejoins = [
+      { at: new Date(match.startedAt!.getTime() + 100_000), tick: 2_000 },
+    ];
+    p0.exit = ParticipantExit.FINISHED;
+    const plan = planMatch(match, [slot(0, 3_000), slot(1, 2_000)], 50);
+    expect(plan.participants.find((p) => p.slot === 0)).toMatchObject({
+      outcome: 'win',
+      rewardExit: 'completed',
+      outTick: null,
+    });
+    expect(plan.participants.find((p) => p.slot === 1)).toMatchObject({
+      outcome: 'loss',
+      rewardExit: 'completed',
+    });
+  });
+
+  it('no return within 90 s: the disconnect result and the opponent wins, even when ahead on points', () => {
+    const plan = planMatch(
+      duelMatch([ParticipantExit.DISCONNECTED, null]),
+      [slot(0, 9_000), slot(1, 100)],
+      50,
+    );
+    expect(plan.participants.find((p) => p.slot === 0)).toMatchObject({
+      outcome: 'loss',
+      rewardExit: 'disconnect',
+      outTick: 60 * 20,
+    });
+    expect(plan.participants.find((p) => p.slot === 1)!.outcome).toBe('win');
+  });
+});
+
+/**
  * BF28 · Elimination #21 (Ashish §55 #6): a quitter takes the lowest open
  * position at the moment of leaving; a disconnect takes it when the 90 s
  * rejoin window runs out without a reconnect. RXP / Base pay follow Rules

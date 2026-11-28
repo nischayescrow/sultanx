@@ -273,6 +273,74 @@ describe('Telemetry ingest (e2e)', () => {
     expect(window.samples.px).toHaveLength(50); // ticks 150–199 hold data
   });
 
+  it('BF22: a pre-drop batch landing after the rejoin still opens the gap; a relaunched app continues from GET telemetry/head', async () => {
+    const { a, ta } = await liveDuel();
+    const hud = (i: number) => ({ hud: { points_total: 100 * (i + 1) } });
+    const before = batches(ta, drift(200), { extra: hud }); // ticks 0–199
+    at(5 * SEC);
+    expect((await client.telemetry(a, ta, before[0])).status).toBe(200);
+
+    // The drop: batch 1 (ticks 100–199) is still queued when the rejoin answers.
+    at(30 * SEC);
+    const back = await client.call(
+      'POST',
+      `/matches/${ta.claims.match_id}/rejoin`,
+      a,
+      undefined,
+      ta.ticket,
+    );
+    expect(back.body.data.resume_tick).toBe(600);
+    at(31 * SEC);
+    expect((await client.telemetry(a, ta, before[1])).status).toBe(200);
+
+    // The app was killed meanwhile: the relaunch reads the chain head ...
+    const head = await client.call(
+      'GET',
+      `/matches/${ta.claims.match_id}/telemetry/head`,
+      a,
+      undefined,
+      ta.ticket,
+    );
+    expect(head.status).toBe(200);
+    expect(head.body.data).toMatchObject({
+      next_seq: 2,
+      prev_hash: batchHash(before[1]),
+      next_tick: 200,
+      points_total: 200,
+      server_time: T0.getTime() + 31 * SEC,
+    });
+    // ... and resumes at the rejoin tick: accepted although batch 1 arrived
+    // after the rejoin (the gap 200–599 holds the rejoin tick 600).
+    at(35 * SEC);
+    const resumed = batches(ta, drift(100), {
+      tickStart: back.body.data.resume_tick,
+      firstSeq: head.body.data.next_seq,
+      prevHash: head.body.data.prev_hash,
+      extra: () => ({ hud: { points_total: head.body.data.points_total } }),
+    });
+    expect((await client.telemetry(a, ta, resumed[0])).status).toBe(200);
+
+    // A second gap with no rejoin inside it is still refused.
+    at(45 * SEC);
+    const skipped = batches(ta, drift(100), {
+      tickStart: 800,
+      firstSeq: 3,
+      prevHash: batchHash(resumed[0]),
+    });
+    const gap = await client.telemetry(a, ta, skipped[0]);
+    expect(gap.status).toBe(409);
+    expect(gap.body).toMatchObject({
+      code: 'TICK_DISCONTINUITY',
+      next_tick: 700,
+    });
+
+    // The head read neither rejoins nor counts as a sign of life.
+    const doc = (await h.matches.findById(ta.claims.match_id).lean())!;
+    const pa = doc.participants.find((p) => p.slot === ta.claims.slot)!;
+    expect(pa.rejoins).toHaveLength(1);
+    expect(pa.lastSeenAt.getTime()).toBe(T0.getTime() + 35 * SEC);
+  });
+
   it('accepts a gzip body; the per-user throttle answers 429 above 5/s', async () => {
     const { a, ta } = await liveDuel();
     at(30 * SEC);

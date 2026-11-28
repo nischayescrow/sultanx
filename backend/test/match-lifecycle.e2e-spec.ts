@@ -325,6 +325,12 @@ describe('Match ticket + lifecycle (e2e)', () => {
       telemetry_key: ta.telemetry_key,
       status: 'live',
       resume_tick: 1200,
+      // BF22: what a relaunched app needs to find the race again
+      fusion_session: fusion,
+      started_at: T0.getTime(),
+      ends_at: T0.getTime() + 120 * SEC,
+      cuts: [],
+      server_time: T0.getTime() + 60 * SEC,
     });
 
     at(100 * SEC);
@@ -342,6 +348,43 @@ describe('Match ticket + lifecycle (e2e)', () => {
       'disconnected',
     );
     expect(doc.participants.find((p) => p.slot === 0)!.rejoins).toHaveLength(1);
+  });
+
+  it('BF22: the 90 s window is [last seen, +90 s): 89.999 s rejoins, 90 s is refused; a rejoin restarts it', async () => {
+    const [a, b] = [h.newUser(), h.newUser()];
+    const fusion = newFusionSession();
+    const ta = await ticket(a, { fusion_session: fusion });
+    const tb = await ticket(b, { fusion_session: fusion });
+    await start(a, ta);
+    const rejoin = (user: string, t: E2eTicket) =>
+      call(
+        'POST',
+        `/matches/${t.claims.match_id}/rejoin`,
+        user,
+        undefined,
+        t.ticket,
+      );
+
+    at(90 * SEC - 1);
+    expect((await rejoin(a, ta)).status).toBe(200);
+    at(90 * SEC);
+    const gone = await rejoin(b, tb);
+    expect(gone.status).toBe(410);
+    expect(gone.body.code).toBe('REJOIN_WINDOW_CLOSED');
+
+    // A's rejoin at 89.999 s is its new "last seen": 89.998 s after it (and
+    // 179.998 s after the start, before the deadline at 180 s) it is still in.
+    at(2 * (90 * SEC - 1));
+    const again = await rejoin(a, ta);
+    expect(again.status).toBe(200);
+    expect(again.body.data.resume_tick).toBe(2400); // clamped to the match end
+    const doc = (await h.matches.findById(ta.claims.match_id).lean())!;
+    const pa = doc.participants.find((p) => p.slot === 0)!;
+    expect(pa.exit).toBeNull();
+    expect(pa.rejoins).toHaveLength(2);
+    expect(doc.participants.find((p) => p.slot === 1)!.exit).toBe(
+      'disconnected',
+    );
   });
 
   it('leaving an open lobby frees the slot; Training is live at once and finish ends it', async () => {
