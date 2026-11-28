@@ -94,6 +94,24 @@ describe('permission matrix (GDD roles)', () => {
   });
 
   it('gives ADMIN every area', () => {
-    expect(Object.keys(grantsFor(UserRole.ADMIN))).toHaveLength(10);
+    expect(Object.keys(grantsFor(UserRole.ADMIN))).toHaveLength(11);
+  });
+
+  it('QA (M26d, ADM-47): test-account gifts and player read only', () => {
+    expect(UserRole.QA).toBe(8);
+    expect(canAccess(UserRole.QA, 'testAccounts', 'write')).toBe(true);
+    expect(canAccess(UserRole.QA, 'players', 'read')).toBe(true);
+    expect(canAccess(UserRole.QA, 'players', 'write')).toBe(false);
+    for (const area of ['dashboard', 'liveops', 'design', 'store', 'audit'] as const) {
+      expect(canAccess(UserRole.QA, area, 'read')).toBe(false);
+    }
+    // The Test account switch is ADMIN-only.
+    expect(() => run({ kind: 'adminOnly' }, 'POST', UserRole.QA)).toThrow(
+      ForbiddenException,
+    );
+    // No other role may give to test accounts.
+    for (const role of [UserRole.LIVE_OPS, UserRole.DESIGN, UserRole.SUPPORT, UserRole.LEAD]) {
+      expect(canAccess(role, 'testAccounts', 'read')).toBe(false);
+    }
   });
 });

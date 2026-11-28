@@ -239,7 +239,14 @@ export const SUB_PAGES: Pick<NavItem, "to" | "area" | "roles">[] = [
   { to: "/item-catalog/price-changes", area: "liveops" },
 ];
 
-const canOpenItem = (role: number | null | undefined, item: Pick<NavItem, "area" | "roles">) =>
+/** QA (M26d, ADM-47) opens a player to give to test accounts; nothing else. */
+const QA_PAGES = ["/player-lookup"];
+
+const canOpenItem = (
+  role: number | null | undefined,
+  item: Pick<NavItem, "to" | "area" | "roles">,
+) =>
+  (role !== StaffRole.QA || QA_PAGES.includes(item.to)) &&
   canAccess(role, item.area) &&
   (!item.roles || role === StaffRole.ADMIN || item.roles.includes(role ?? -1));
 

@@ -28,6 +28,7 @@ import {
   type SuspensionView,
 } from "../features/support/support.type";
 import InboxNoticeDialog from "../features/support/components/InboxNoticeDialog";
+import TestAccountCard from "../features/test-accounts/TestAccountCard";
 
 const AUTH_TYPES = ["Google", "Facebook", "Apple", "Guest", "Email"];
 
@@ -68,6 +69,8 @@ const PlayerLookup = () => {
   const canWrite = canAccess(role, "players", "write");
   // ADM-17b Moderation (M13): the game serves suspensions to Support and Admin only.
   const canModerate = role === StaffRole.ADMIN || role === StaffRole.SUPPORT;
+  // ADM-17b Test account (M26d): Admin sets the flag; Admin and QA give.
+  const canGiveTest = canAccess(role, "testAccounts", "read");
   const [params] = useSearchParams();
   const playerParam = params.get("player") ?? "";
   const [text, setText] = useState(playerParam);
@@ -216,6 +219,10 @@ const PlayerLookup = () => {
             </Card>
             )}
           </div>
+
+          {canGiveTest && (
+            <TestAccountCard key={p.id} userId={p.id} isAdmin={role === StaffRole.ADMIN} />
+          )}
 
           <Card title="Inbox (latest 100)" section={lookup.inbox}>
             {(rows) => (

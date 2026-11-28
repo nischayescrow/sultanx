@@ -35,6 +35,7 @@ const ROLE_INFO: [number, string][] = [
   [StaffRole.VIEWER, "Read-only"],
   [StaffRole.LEAD, "Approves campaigns, deals, rollouts and ranked activation; reads the audit log"],
   [StaffRole.SUPPORT, "Reports, appeals, tickets; grants Rename Cards; no RC or RG changes"],
+  [StaffRole.QA, "Gives RC, RG and items to test accounts only; cannot set the Test account flag (Admin only)"],
 ];
 
 const EMPTY: NewStaff = { username: "", firstName: "", lastName: "", password: "", role: StaffRole.VIEWER };

@@ -11,6 +11,8 @@ export const StaffRole = {
   VIEWER: 5,
   LEAD: 6,
   SUPPORT: 7,
+  /** M26d · ADM-47: gives RC, RG and items to test accounts only. */
+  QA: 8,
 } as const;
 
 export type StaffRoleValue = (typeof StaffRole)[keyof typeof StaffRole];
@@ -23,6 +25,7 @@ export const STAFF_ROLE_LABELS: Record<number, string> = {
   [StaffRole.VIEWER]: "Viewer",
   [StaffRole.LEAD]: "Lead",
   [StaffRole.SUPPORT]: "Support",
+  [StaffRole.QA]: "QA",
 };
 
 /** Role names as the backend sends them (e.g. config `editors`). */
@@ -34,6 +37,7 @@ export const STAFF_ROLE_KEYS: Record<number, string> = {
   [StaffRole.VIEWER]: "VIEWER",
   [StaffRole.LEAD]: "LEAD",
   [StaffRole.SUPPORT]: "SUPPORT",
+  [StaffRole.QA]: "QA",
 };
 
 export type AdminArea =
@@ -47,7 +51,8 @@ export type AdminArea =
   | "social"
   | "notifications"
   | "audit"
-  | "staff";
+  | "staff"
+  | "testAccounts";
 
 export type AccessLevel = "read" | "write";
 
@@ -91,6 +96,8 @@ const MATRIX: Record<number, Grants> = {
     audit: "read",
   },
   [StaffRole.SUPPORT]: { dashboard: "read", players: "write", social: "write" },
+  // QA (M26d, ADM-47): Player Lookup + the ADM-17b gift form only (nav.config).
+  [StaffRole.QA]: { players: "read", testAccounts: "write" },
 };
 
 export const canAccess = (

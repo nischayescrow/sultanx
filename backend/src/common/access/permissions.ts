@@ -16,6 +16,8 @@ import { UserRole } from '@/modules/user/schemas/user.schema';
  * - social:        crews
  * - notifications: push campaigns (DriftGame narrows this per action)
  * - audit:         the shared admin audit log
+ * - testAccounts:  ADM-17b gifts to QA test accounts (M26d; the flag itself
+ *                  is ADMIN-only)
  */
 export type AdminArea =
   | 'dashboard'
@@ -27,7 +29,8 @@ export type AdminArea =
   | 'players'
   | 'social'
   | 'notifications'
-  | 'audit';
+  | 'audit'
+  | 'testAccounts';
 
 export type AccessLevel = 'read' | 'write';
 
@@ -72,6 +75,9 @@ const MATRIX: Record<number, Grants> = {
     audit: 'read',
   },
   [UserRole.SUPPORT]: { dashboard: 'read', players: 'write', social: 'write' },
+  // QA (M26d, ADM-47): opens a player (ADM-17a/b) and gives RC, RG and items
+  // to test accounts only; no game rights, no flag, no dashboard.
+  [UserRole.QA]: { players: 'read', testAccounts: 'write' },
 };
 
 export const levelForMethod = (method: string): AccessLevel =>
@@ -103,6 +109,7 @@ export const grantsFor = (role: UserRole | null | undefined): Grants => {
       'social',
       'notifications',
       'audit',
+      'testAccounts',
     ] as AdminArea[]) {
       all[area] = 'write';
     }
