@@ -236,7 +236,12 @@ const fromForm = (form: Form, state: AbExperiment["state"]): { exp: AbExperiment
     }
     if (variants.length !== 2) problems.push("A switchback has exactly two arms.");
     if (!variants.some((v) => v.id === queueSwitchback?.first)) problems.push("Queue switchback first arm must be one of the variant ids.");
-    if (geos.length) problems.push("A queue switchback covers the whole mode queue, no geo fence.");
+  }
+  // BF26 EX-005 (Maulik §90 "Ranked queues, EG + MA"): the queue test is fenced to EG and MA (the server refuses others).
+  if (form.exp_id.trim() === "EX-005") {
+    const outside = geos.filter((g) => g !== "EG" && g !== "MA");
+    if (outside.length) problems.push(`EX-005 runs in EG and MA only (not ${outside.join(", ")}).`);
+    if (!geos.length) problems.push("EX-005 needs its geo fence: EG, MA.");
   }
   return {
     problems,
@@ -538,7 +543,7 @@ const Editor = ({
             value={form.geos}
             disabled={!editable}
             onChange={(event) => set("geos", event.target.value)}
-            helperText="Country codes, e.g. EG, MA (EX-013); blank = every geo"
+            helperText="Country codes, e.g. EG, MA (EX-013, EX-005); blank = every geo"
           />
           <TextField
             select
