@@ -40,6 +40,7 @@ import { nextMissionResets } from './mission-window.util';
 import { LocalizedText } from '../localization/schema/localizedText.schema';
 import { BattlePassService } from '../battle-pass/battle-pass.service';
 import { AbHooksService } from '../ab-hooks/ab-hooks.service';
+import { MissionAssignedService } from './mission-assigned.service';
 
 type WindowProgressChange =
   | { kind: 'insert'; item: MissionProgressItemDto }
@@ -88,6 +89,8 @@ export class MissionBoardService {
     private readonly battlePass?: BattlePassService,
     // BF16 (PC-2): EX-007 daily mission RC arm per Captain and mission day.
     @Optional() private readonly abHooks?: AbHooksService,
+    // BF16 (Maulik §86): EV-010 `assigned` + the EX-007 exposure.
+    @Optional() private readonly assigned?: MissionAssignedService,
   ) {}
 
   /**
@@ -192,10 +195,27 @@ export class MissionBoardService {
       });
     }
 
-    // BF16 EX-007 exposure (EV-010 assigned): the Captain is shown the day's
-    // daily missions with the arm's RC (once per Captain, EV-039).
-    if (rcArm && items.some((i) => i.type === MissionType.DAILY)) {
-      await this.abHooks!.exposeMissionAssigned(userId, rcArm.variant);
+    // BF16 (Maulik §86): EV-010 `mission_event` action=assigned once per
+    // Captain, mission and day when the board first shows the day's daily
+    // missions; the EX-007 exposure (EV-039) is logged at the same point.
+    if (this.assigned) {
+      const shown = new Set(
+        items
+          .filter((i) => i.type === MissionType.DAILY)
+          .map((i) => i.missionId),
+      );
+      await this.assigned.noteDailyShown(
+        userId,
+        missionDay,
+        windowMissions
+          .filter((m) => shown.has(m.missionId))
+          .map((m) => ({
+            missionId: m.missionId,
+            difficulty: m.difficulty,
+            rc: missionRc(m.type, m.difficulty, rcTable),
+          })),
+        rcArm,
+      );
     }
     return {
       resets: {
