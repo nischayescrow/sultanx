@@ -31,6 +31,7 @@ import { riyadhSeasonAt } from '../clock/clock.util';
 import type { MissionDef } from '../config/keys/mission-boards.schema';
 import {
   bpxpIntoTier,
+  catchUpClosed,
   catchUpOptions,
   catchUpSpent,
   chaptersDone,
@@ -95,6 +96,9 @@ export const bpClaimKey = (
   track: PassTrack,
   tier: number,
 ) => `battle_pass:${passId}:${track}:${tier}:${userId}`;
+
+/** `meta.rewrite` tag of the BF30 dev grant rewrite (migrations/20261128120100-bf30S1GrantRewrite.js). */
+export const BF30_GRANT_REWRITE = 'bf30S1GrantRewrite';
 
 const PACK = {
   '1': 'pack1',
@@ -215,6 +219,7 @@ export class BattlePassService {
     const phase = passPhase(w, at);
     const tier = tierReached(state.bpxp, state.tiersBought, cfg.tier_bpxp);
     const open = phase === 'active' || phase === 'grace';
+    const spent = catchUpSpent(state.purchases, w.pass.prices.premium_rg);
     return {
       id: w.pass.id,
       name: w.pass.name.en,
@@ -267,20 +272,11 @@ export class BattlePassService {
       },
       prices: {
         premium_rg: w.pass.prices.premium_rg,
-        catch_up: open
-          ? catchUpOptions(
-              tier,
-              w.pass.prices,
-              catchUpSpent(state.purchases, w.pass.prices.premium_rg),
-            )
-          : [],
+        catch_up: open ? catchUpOptions(tier, w.pass.prices, spent) : [],
+        // Rules #8 / Ashish §60: at the cap catch-up is not sold (PRG-09 disables it).
+        catch_up_closed: open && catchUpClosed(w.pass.prices, spent),
         premium_plus: open
-          ? premiumPlusOffer(
-              tier,
-              state.premium,
-              w.pass.prices,
-              catchUpSpent(state.purchases, w.pass.prices.premium_rg),
-            )
+          ? premiumPlusOffer(tier, state.premium, w.pass.prices, spent)
           : null,
       },
       bpxp_frozen: phase !== 'active',
@@ -694,6 +690,42 @@ export class BattlePassService {
     return granted;
   }
 
+  /**
+   * BF30 dev grant rewrite (Maulik §91.4; migration bf30S1GrantRewrite): an S1
+   * reward claimed under a placeholder id was moved to its final id and back
+   * to `pending`; this re-runs the normal grant on the row's own key, so the
+   * item lands in inventory exactly once and the row is marked complete. No
+   * EV-017 for these cars (Maulik §81.3). Called by the payout sweep job.
+   */
+  async finishRewrittenGrants(limit = 100): Promise<number> {
+    const rows = await this.grants.findRewrittenPending(
+      RewardGrantKind.BATTLE_PASS,
+      BF30_GRANT_REWRITE,
+      limit,
+    );
+    let granted = 0;
+    for (const row of rows) {
+      const itemCode = row.item?.itemCode;
+      if (!itemCode) continue;
+      try {
+        await this.grants.grant({
+          userId: String(row.userId),
+          kind: RewardGrantKind.BATTLE_PASS,
+          grantKey: row.grantKey,
+          rc: null,
+          item: { itemCode, consumable: isConsumable(itemCode) },
+          meta: row.meta,
+        });
+        granted += 1;
+      } catch (e) {
+        this.logger.warn(
+          `Battle Pass rewritten grant ${row.grantKey} still owed (${String(e)})`,
+        );
+      }
+    }
+    return granted;
+  }
+
   // ---------------------------------------------------------------------------
   // Grace-week end (Battle Pass #26): anything still unclaimed is granted
   // automatically; nothing is lost. Exactly-once claim keys make a repeat or a
@@ -804,12 +836,18 @@ export class BattlePassService {
       return this.getView(userId);
     }
     const tier = tierReached(state.bpxp, state.tiersBought, cfg.tier_bpxp);
-    // Rules #8: priced down to what is left of the catch-up cap (0 once reached).
-    const offer = catchUpOptions(
-      tier,
-      w.pass.prices,
-      catchUpSpent(state.purchases, w.pass.prices.premium_rg),
-    ).find((o) => o.id === option);
+    const spent = catchUpSpent(state.purchases, w.pass.prices.premium_rg);
+    // Rules #8 / Ashish §60: at the cap catch-up is no longer sold for this pass.
+    if (catchUpClosed(w.pass.prices, spent)) {
+      throw new ConflictException({
+        code: 'catch_up_capped',
+        message: `Catch-up is closed for ${passId}: the ${w.pass.prices.catch_up.cap_rg.toLocaleString('en-US')} RG cap is reached`,
+      });
+    }
+    // Rules #8: priced down to what is left of the catch-up cap.
+    const offer = catchUpOptions(tier, w.pass.prices, spent).find(
+      (o) => o.id === option,
+    );
     if (!offer) {
       throw new BadRequestException({
         code: 'catch_up_unavailable',
@@ -825,7 +863,7 @@ export class BattlePassService {
           kind: 'catch_up',
           tiers: offer.tiers,
           rg: offer.rg,
-          via: offer.rg > 0 ? 'm17' : 'cap_free',
+          via: 'm17',
           key: idempotencyKey,
           orderId: null,
           at: this.now(),
@@ -834,36 +872,25 @@ export class BattlePassService {
         session,
         state.purchases.length,
       );
-    if (offer.rg === 0) {
-      // Cap reached: the tiers cost nothing; no RG debit, no store order
-      // (the M17 pipeline sells at 1 RG or more). Same exactly-once key.
-      await this.assertApplied(
-        await record(null),
+    await this.purchase.spend(
+      {
         userId,
         passId,
+        kind: 'catch_up',
+        tiers: offer.tiers,
+        rg: offer.rg,
+        sku: `bp:${passId}:catch_up:${offer.id}`,
         idempotencyKey,
-      );
-    } else {
-      await this.purchase.spend(
-        {
+      },
+      async (session) => {
+        await this.assertApplied(
+          await record(session),
           userId,
           passId,
-          kind: 'catch_up',
-          tiers: offer.tiers,
-          rg: offer.rg,
-          sku: `bp:${passId}:catch_up:${offer.id}`,
           idempotencyKey,
-        },
-        async (session) => {
-          await this.assertApplied(
-            await record(session),
-            userId,
-            passId,
-            idempotencyKey,
-          );
-        },
-      );
-    }
+        );
+      },
+    );
     this.emitBuy(
       userId,
       passId,
@@ -1281,7 +1308,9 @@ function tierViews(
  * Display fields of a pass item from the M15 item master (EN, Phase 1). A
  * test-pass item keeps its type / rarity / art as the stand-in and shows a
  * placeholder name. A BF30 placeholder item (`S1-03F`, `ph`) shows its own
- * name and rarity on the stand-in's art (`art_pending`).
+ * name and rarity on the stand-in's art (`art_pending`). A catalog item on
+ * interim art (`artTemp`, e.g. the S1 Sandstorm items, Maulik §91.3) shows
+ * its own name / rarity / id and the `artFrom` item's art the same way.
  */
 export function itemView(
   code: string,
@@ -1289,6 +1318,7 @@ export function itemView(
   ph?: BattlePassPlaceholder,
 ): BattlePassItemView {
   const it = catalogItem(ph?.stand_in ?? code);
+  const temp = !ph && it?.artTemp && it.artFrom ? it.artFrom : null;
   const type = it?.type ?? (code.startsWith('RNC-') ? 'rename_card' : null);
   return {
     code,
@@ -1304,8 +1334,8 @@ export function itemView(
     car_code: it?.carCode ?? null,
     kit_count: it?.kitCount ?? 0,
     placeholder,
-    art_pending: !!ph,
-    stand_in: ph ? (ph.stand_in ?? null) : null,
+    art_pending: !!ph || !!temp,
+    stand_in: ph ? (ph.stand_in ?? null) : temp,
   };
 }
 

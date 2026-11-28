@@ -27,7 +27,7 @@ export class ClaimTierDto extends PassRefDto {
 
   @IsInt()
   @Min(1)
-  @Max(50)
+  @Max(30)
   tier: number;
 }
 
@@ -53,7 +53,7 @@ export class DevGrantDto extends PassRefDto {
   @IsOptional()
   @IsInt()
   @Min(0)
-  @Max(50)
+  @Max(30)
   tiers?: number;
 
   @IsOptional()
