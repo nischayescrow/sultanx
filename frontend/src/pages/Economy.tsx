@@ -1,16 +1,30 @@
 import ConfigKeyEditor from "../features/game-config/components/ConfigKeyEditor";
 import EconomyForm from "../features/game-config/components/EconomyForm";
-import type { EconomyConfig } from "../features/game-config/game-config.type";
+import RentalsForm from "../features/game-config/components/RentalsForm";
+import type {
+  EconomyConfig,
+  StoreRentalsKey,
+} from "../features/game-config/game-config.type";
 
-/** ADM-42 Economy values (DriftGame `economy` key). */
+/**
+ * ADM-42 Economy values: the DriftGame `economy` key, then the Rentals and
+ * Test Drive section (`store.rentals`, Car Trial & Rental).
+ */
 const Economy = () => (
-  <div className="flex-1 flex flex-col p-6">
+  <div className="flex-1 flex flex-col gap-6 p-6">
     <ConfigKeyEditor<EconomyConfig>
       configKey="economy"
       title="Economy values"
       intro="The RC numbers the server reads from config. They are design values: change the GDD first, then publish here with the GDD reference."
       requireGddRef
       renderForm={(props) => <EconomyForm {...props} />}
+    />
+    <ConfigKeyEditor<StoreRentalsKey>
+      configKey="store"
+      title="Rentals and Test Drive"
+      intro="Car Trial & Rental. These values live in the store key: saving makes a new version of the whole key, and only the rentals values change here. Change the GDD first, then publish with the GDD reference."
+      requireGddRef
+      renderForm={(props) => <RentalsForm {...props} />}
     />
   </div>
 );

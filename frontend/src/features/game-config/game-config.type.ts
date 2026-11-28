@@ -164,9 +164,27 @@ export type EconomyConfig = {
   ach_tier_rc: number;
   /** RC per full-rank promotion, every season (Rank Rewards R3; MF5). */
   rank_promotion_rc: number;
+  /** A Regular Captain's RC a day (Wishlist "days away" estimate; default 320). */
+  regular_rc_per_day: number;
   /** Daily 15/20/35, weekly 35/55/80 (MF5). */
   mission_rc_table: { daily: DifficultyRc; weekly: DifficultyRc };
 };
+
+/** One rarity's rental prices in RG: 1 / 3 / 7 real-time days (Car Trial #6). */
+export type RentPrices = { d1: number; d3: number; d7: number };
+
+/** `store.rentals` (G07 · Car Trial & Rental; ADM-42 Rentals and Test Drive). */
+export type RentalsConfig = {
+  /** Free Test Drive budget per car, per account, in minutes of driving. */
+  test_drive_minutes: number;
+  /** RG per term; Epic and above only (Rare cars are never rented). */
+  prices: { epic: RentPrices; legendary: RentPrices; royal: RentPrices };
+  /** NT-015 lead time: 7-day rentals `long`, 1- and 3-day rentals `short`. */
+  expiring_hours: { long: number; short: number };
+};
+
+/** The `store` key as ADM-42 edits it: only `rentals`; the rest passes through. */
+export type StoreRentalsKey = { rentals: RentalsConfig } & Record<string, unknown>;
 
 /** One lifetime achievement (ADM-46, `ach_defs` key). */
 export type AchDef = {

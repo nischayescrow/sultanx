@@ -63,6 +63,10 @@ const EconomyForm = ({ value, onChange, disabled }: ConfigFormProps<EconomyConfi
           disabled={disabled} width={260}
           helper="GDD default 360 RC earned per active Captain per day (model 300 + 20%). Raises an alert only; never caps earnings."
           onChange={(next) => onChange({ ...value, rc_daily_alert: next ?? 1 })} />
+        <NumberField label="Regular RC per day" min={1} max={100000}
+          value={value.regular_rc_per_day ?? 320} disabled={disabled} width={260}
+          helper='GDD default 320 RC a day for a Regular player (Currency System, Tycoon Economy). Used for the Wishlist "about N days away" estimate when a Captain has fewer than 7 days of income history. Never changes payouts.'
+          onChange={(next) => onChange({ ...value, regular_rc_per_day: next ?? 1 })} />
       </div>
 
       <div className="flex items-baseline gap-3">
