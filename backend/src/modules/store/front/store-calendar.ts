@@ -8,9 +8,14 @@ import { CATALOG, type CatalogItem } from '../../catalog/catalog.data';
  * - Each drop is one themed car with its full kit; Drop 01 is the launch
  *   line-up (Desert Stallion, 3 sellable themes + the free starter).
  * - Drop 01 goes live at soft launch (1 Jan 2027, a Friday); weekly Thursday
- *   drops start 7 Jan (Store Design #21, BF28). The launch drop is the only
- *   one off the weekly slot; it runs to the slot after its 7 days, when
- *   Drop 02 opens (Year-1 Drop Calendar W2, Thu 14 Jan).
+ *   drops start 7 Jan with Drop 02, Stallion Gold (Store Design #21; Content
+ *   Plan › Year-1 Drop Calendar W2; Store Catalog CAR-005 Release 07 Jan
+ *   2027; BF33, Ashish §57 #1). The launch drop is the only one off the
+ *   weekly slot. A drop's window ends when the next drop opens (Drop 01:
+ *   Fri 1 Jan → Thu 7 Jan 8 PM GST).
+ * - The drop DATE lives here and in `store.drops`; the drop HOUR is
+ *   `store.drop_hour_gst`, and EX-011 (BF26) moves only the hour per
+ *   country for the test drops, by drop id.
  * - The drop number is internal (`DROP-01` …); players see the name only.
  * - Cars are released from their drop; a car in no drop is never shown.
  * - Standalone accessories are released with the launch drop unless a drop
@@ -69,7 +74,7 @@ const MONTHS: Record<string, number> = {
   dec: 11,
 };
 
-/** 'Drop 01 · 07 Jan 2027 (launch)' / '14 Jan 2027' → '2027-01-07'. */
+/** 'Drop 01 · 01 Jan 2027 (soft launch)' / '07 Jan 2027' → '2027-01-01'. */
 export function parseReleaseDay(release: string | null): string | null {
   if (!release) return null;
   const m = /(\d{1,2})\s+([A-Za-z]{3})[a-z]*\s+(\d{4})/.exec(release);
@@ -158,7 +163,7 @@ export function defaultDrops(
     const launch = !debut && cars.length > 1;
     // Store Design #21: the launch line-up goes live at soft launch.
     const lineUp =
-      i === 0 && cars.some((c) => /\(launch\)/i.test(c.release ?? ''));
+      i === 0 && cars.some((c) => /\((soft )?launch\)/i.test(c.release ?? ''));
     return {
       id: `DROP-${String(i + 1).padStart(2, '0')}`,
       name: launch
@@ -185,9 +190,10 @@ export function sortedDrops(drops: readonly DropDef[]): DropDef[] {
 }
 
 /**
- * When a drop's window ends: 7 days on, at a drop slot. A drop on the slot
- * ends 7 days later; the launch drop (off the slot, Store Design #21) runs
- * on to the slot after its 7 days (Fri 1 Jan → Thu 14 Jan 8 PM GST).
+ * When a drop's window ends with no next drop planned: 7 days on, at a drop
+ * slot. A drop on the slot ends 7 days later; a launch drop off the slot
+ * runs on to the slot after its 7 days. `currentDrop` ends it earlier when
+ * the next drop opens first (Drop 01 → Drop 02, Thu 7 Jan; BF33).
  */
 export function dropEndsAt(at: Date, weekday = 4, hourGst = 20): Date {
   const minEnd = at.getTime() + DROP_WINDOW_DAYS * DAY_MS;
@@ -195,7 +201,12 @@ export function dropEndsAt(at: Date, weekday = 4, hourGst = 20): Date {
   return new Date(slot >= minEnd ? slot : slot + 7 * DAY_MS);
 }
 
-/** The drop whose window holds `now`, else null. */
+/**
+ * The drop whose window holds `now`, else null. The window ends at the
+ * earlier of its 7-day slot end and the next drop's opening (BF33: Drop 01,
+ * live at soft launch Fri 1 Jan, ends when Drop 02 opens Thu 7 Jan 8 PM GST,
+ * or at a country's EX-011 hour).
+ */
 export function currentDrop(
   drops: readonly DropDef[],
   now: Date,
@@ -203,10 +214,15 @@ export function currentDrop(
   hourGst = 20,
 ): DropState | null {
   const t = now.getTime();
-  const open = sortedDrops(drops).filter((d) => ms(d.at) <= t);
+  const sorted = sortedDrops(drops);
+  const open = sorted.filter((d) => ms(d.at) <= t);
   const last = open[open.length - 1];
   if (!last) return null;
-  const endsAt = dropEndsAt(new Date(ms(last.at)), weekday, hourGst).getTime();
+  const following = sorted.find((d) => ms(d.at) > ms(last.at));
+  const endsAt = Math.min(
+    dropEndsAt(new Date(ms(last.at)), weekday, hourGst).getTime(),
+    following ? ms(following.at) : Infinity,
+  );
   return t < endsAt
     ? { drop: last, opensAt: new Date(ms(last.at)), endsAt: new Date(endsAt) }
     : null;

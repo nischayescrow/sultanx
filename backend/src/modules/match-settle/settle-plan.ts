@@ -53,9 +53,34 @@ export interface MatchPlan {
 }
 
 /**
+ * BF33 · Rank #4, Elimination #21, Game Modes #18 (Ashish §57 #3): a
+ * disconnected Captain whose match ended while their 90 s rejoin window was
+ * still running ([last seen, +90 s)) has no disconnect penalty: they keep
+ * the result reached and the match counts as completed (Base pay paid). The
+ * −20 RXP applies only once the 90 s ran out before the end. The match end
+ * is the scheduled end, or an earlier end when every human left.
+ */
+export function endedInsideRejoinWindow(
+  match: MatchRow,
+  p: MatchParticipant,
+): boolean {
+  if (p.exit !== ParticipantExit.DISCONNECTED) return false;
+  const ends = [match.endsAt, match.endedAt]
+    .filter((d): d is Date => d instanceof Date)
+    .map((d) => d.getTime());
+  if (ends.length === 0) return false;
+  const lastSeen = Math.max(
+    p.lastSeenAt.getTime(),
+    match.startedAt?.getTime() ?? 0,
+  );
+  return Math.min(...ends) < lastSeen + REJOIN_WINDOW_MS;
+}
+
+/**
  * The tick a player quit or disconnected at, or null when they raced to the
  * end. A disconnect seen within the last seconds of a timed match counts as
- * finished (the final whistle).
+ * finished (the final whistle), and so does one whose match ended inside its
+ * 90 s rejoin window (BF33, Rank #4).
  */
 export function leaveTickOf(
   match: MatchRow,
@@ -71,6 +96,7 @@ export function leaveTickOf(
     ) {
       return null;
     }
+    if (endedInsideRejoinWindow(match, p)) return null;
     return matchTick(match, p.lastSeenAt);
   }
   return null;
@@ -234,9 +260,11 @@ export function planMatch(
       const pl = placements.find((x) => x.slot === p.slot) ?? null;
       const left = pl?.reason === 'left';
       const outTick = pl?.outTick ?? null;
-      // A disconnect placed by a cut (or the race end) inside its 90 s is
-      // still a disconnect for Base pay and RXP (Rules #7, #12) unless it
-      // came after the Captain was cut.
+      // A disconnect placed by a cut inside its 90 s, in a match that ran on
+      // past those 90 s, is still a disconnect for Base pay and RXP (Rules
+      // #7, #12) unless it came after the Captain was cut. A match that ended
+      // inside the 90 s carries no disconnect penalty (BF33, Rank #4):
+      // `leaveTickOf` is null then, so the Captain completed it.
       const dcTick =
         p.exit === ParticipantExit.DISCONNECTED ? leaveTickOf(match, p) : null;
       const dcBeforeOut =

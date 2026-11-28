@@ -52,6 +52,9 @@ import {
   prefixOf,
   type PricePoint,
   pricePoint,
+  redropFor,
+  type RedropRow,
+  relistIssue,
   samePrice,
   tabOf,
 } from './catalog-admin.rules';
@@ -69,6 +72,8 @@ export const CATALOG_REASON_REQUIRED = 'CATALOG_REASON_REQUIRED';
 export const CATALOG_SAME_PERSON = 'CATALOG_SAME_PERSON';
 export const CATALOG_NOT_WAITING = 'CATALOG_NOT_WAITING';
 export const CATALOG_NOT_APPROVER = 'CATALOG_NOT_APPROVER';
+/** BF33 · Store Design #13: Archived → Live only through an open Re-Drop. */
+export const CATALOG_REDROP_ONLY = 'CATALOG_REDROP_ONLY';
 
 /** The staff member calling (AdminGuard sets the role). */
 export interface CatalogActor {
@@ -156,9 +161,17 @@ export class CatalogAdminService {
 
   // ---------------------------------------------------------------- reads
 
-  private async calendar(): Promise<{ rel: ReleaseIndex; now: Date }> {
+  private async calendar(): Promise<{
+    rel: ReleaseIndex;
+    now: Date;
+    redrops: readonly RedropRow[];
+  }> {
     const cfg = await this.config.get('store');
-    return { rel: releaseIndex(cfg.drops), now: this.clock.now() };
+    return {
+      rel: releaseIndex(cfg.drops),
+      now: this.clock.now(),
+      redrops: cfg.redrops ?? [],
+    };
   }
 
   private lifecycle(
@@ -287,6 +300,22 @@ export class CatalogAdminService {
         gdd: item.release,
       },
       storedLifecycle: item.lifecycle ?? null,
+      // BF33 · Store Design #13: an Archived item goes Live only while a
+      // Re-Drop that lists it is open (ADM-15b disables Live otherwise).
+      relist:
+        this.lifecycle(item, cal) === 'archived'
+          ? {
+              allowed:
+                relistIssue(
+                  item.code,
+                  'archived',
+                  'live',
+                  cal.redrops,
+                  cal.now,
+                ) === null,
+              redrop: redropFor(item.code, cal.redrops, cal.now),
+            }
+          : null,
       seed: seed
         ? {
             name: seed.name,
@@ -449,6 +478,7 @@ export class CatalogAdminService {
     body: EditBody,
     now: Date,
     current: CatalogLifecycle,
+    redrops: readonly RedropRow[] = [],
   ) {
     const sent = ALL_KEYS.filter(
       (k) => (body as Record<string, unknown>)[k] !== undefined,
@@ -483,6 +513,16 @@ export class CatalogAdminService {
     const target: CatalogLifecycle = body.lifecycle ?? current;
     const move = lifecycleMoveIssue(current, target);
     if (move) issues.push(move);
+    // BF33 · Store Design #13: Archived → Live only through an open Re-Drop.
+    const relist = relistIssue(item.code, current, target, redrops, now);
+    if (relist) {
+      throw new BadRequestException({
+        code: CATALOG_REDROP_ONLY,
+        message: relist,
+        issues: [relist],
+        redrop: redropFor(item.code, redrops, now),
+      });
+    }
 
     let releaseAt: Date | null | undefined =
       body.releaseAt === undefined
@@ -549,7 +589,7 @@ export class CatalogAdminService {
     if (!item) throw new NotFoundException(`Unknown item id ${code}`);
     const cal = await this.calendar();
     const current = this.lifecycle(item, cal);
-    const p = this.plan(item, body, cal.now, current);
+    const p = this.plan(item, body, cal.now, current, cal.redrops);
     if (p.issues.length) throw invalid(p.issues);
     if (p.signOff && !body.reason) {
       throw new BadRequestException({
@@ -684,7 +724,7 @@ export class CatalogAdminService {
     void code;
     let p: ReturnType<CatalogAdminService['plan']>;
     try {
-      p = this.plan(item, edit, cal.now, current);
+      p = this.plan(item, edit, cal.now, current, cal.redrops);
     } catch (err) {
       if (err instanceof BadRequestException) {
         const res = err.getResponse() as { message?: string };
