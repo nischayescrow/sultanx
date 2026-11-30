@@ -13,6 +13,73 @@ import {
 const SCOPE = 'https://www.googleapis.com/auth/androidpublisher';
 const API = 'https://androidpublisher.googleapis.com/androidpublisher/v3';
 
+/**
+ * Google's own reason for a failed call, for the server log (no secrets: no
+ * token, no key). Tells the two 401s apart:
+ * - `oauth2…` (token endpoint): the service-account key is wrong, disabled or
+ *   deleted (`invalid_grant` / `unauthorized_client`).
+ * - `androidpublisher…`: the token is fine but Play refuses it, usually
+ *   "The current user has insufficient permissions…" = the service account
+ *   lacks this app's permissions in Play Console (new grants can take up to
+ *   24 h; editing and saving an in-app product applies them sooner).
+ */
+type GoogleHttpError = {
+  message?: string;
+  config?: { url?: string | URL };
+  response?: {
+    status?: number;
+    config?: { url?: string | URL };
+    data?: unknown;
+  };
+};
+
+/** The host Google answered from (token endpoint vs Play Developer API). */
+export function googleErrorHost(error: unknown): string {
+  const e = error as GoogleHttpError;
+  const url = e.response?.config?.url ?? e.config?.url ?? '';
+  try {
+    return url ? new URL(String(url)).hostname : '';
+  } catch {
+    return '';
+  }
+}
+
+/** True when the OAuth token request failed (credentials), not the Play call. */
+export function isTokenEndpointError(error: unknown): boolean {
+  const host = googleErrorHost(error);
+  return host === 'oauth2.googleapis.com' || host === 'accounts.google.com';
+}
+
+export function describeGoogleError(error: unknown): string {
+  const e = error as GoogleHttpError;
+  const status = e.response?.status;
+  const host = googleErrorHost(error);
+  const data = e.response?.data as
+    | {
+        error?:
+          | string
+          | {
+              message?: string;
+              status?: string;
+              errors?: { reason?: string }[];
+            };
+        error_description?: string;
+      }
+    | undefined;
+  let reason = '';
+  if (typeof data?.error === 'string') {
+    // OAuth token endpoint: { error: 'invalid_grant', error_description: '…' }
+    reason = [data.error, data.error_description].filter(Boolean).join(': ');
+  } else if (data?.error) {
+    const why = data.error.errors?.[0]?.reason ?? data.error.status;
+    reason = [why, data.error.message].filter(Boolean).join(': ');
+  }
+  const parts = [status ?? 'network', host, reason || e.message]
+    .filter(Boolean)
+    .join(' · ');
+  return parts.length > 400 ? `${parts.slice(0, 400)}…` : parts;
+}
+
 /** purchases.products resource (Play Developer API v3). */
 interface ProductPurchase {
   orderId?: string;
@@ -192,15 +259,20 @@ export class GooglePlayValidator implements ReceiptValidator {
     } catch (error) {
       const status = (error as { response?: { status?: number } }).response
         ?.status;
-      if (status === 400 || status === 404 || status === 410) {
+      // a 400 from the token endpoint is a credentials problem, not a bad purchase token
+      if (
+        !isTokenEndpointError(error) &&
+        (status === 400 || status === 404 || status === 410)
+      ) {
         throw new ReceiptValidatorError(
           'invalid_token',
-          `Google Play rejected the request (${status})`,
+          `Google Play rejected the request (${describeGoogleError(error)})`,
         );
       }
+      // 401 / 403 / 5xx / network: retryable, the purchase stays pending on the store
       throw new ReceiptValidatorError(
         'unavailable',
-        `Google Play request failed (${status ?? 'network'})`,
+        `Google Play request failed (${describeGoogleError(error)})`,
       );
     }
   }
