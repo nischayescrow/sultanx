@@ -251,7 +251,7 @@ const StoreDrops = () => {
         />
         <Tile
           title="Planned to"
-          value={lastDay ? dropWhen(drops[drops.length - 1].at).split(",")[0] : "—"}
+          value={lastDay ? dropWhen(drops[drops.length - 1].at).split(", ").slice(0, 2).join(", ") : "—"}
           note={`Target: one season ahead · ${weeksAhead} week${weeksAhead === 1 ? "" : "s"} planned`}
         />
         <Tile

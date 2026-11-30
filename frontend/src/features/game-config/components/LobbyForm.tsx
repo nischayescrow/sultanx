@@ -241,7 +241,7 @@ const ModeFields = ({
 
       {(has("bot_fill_wait_s") || has("mmr_band") || has("new_player_pool_matches")) && (
         <div>
-          <p className="font-semibold text-sm">Matchmaking</p>
+          <p className="font-semibold text-sm mb-3">Matchmaking</p>
           <div className="flex flex-wrap gap-3">
             {has("bot_fill_wait_s") && (
               <NumberField label="Bot-fill wait (s)" min={0} max={300}
