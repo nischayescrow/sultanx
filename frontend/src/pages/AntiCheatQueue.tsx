@@ -210,6 +210,8 @@ const FlagCase = ({ flagId, onOpen }: { flagId: string; onOpen: (id: string | nu
   const role = useSelector((state: RootState) => state.user.data?.role);
   const isAdmin = role === StaffRole.ADMIN;
   const [flag, setFlag] = useState<FlagDetail | null>(null);
+  // Why the flag did not load: null for a real 404 ("Flag not found."), else the API's message (e.g. 403).
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
   const key = `${flagId}|${reload}`;
   const [loadedKey, setLoadedKey] = useState("");
@@ -224,10 +226,16 @@ const FlagCase = ({ flagId, onOpen }: { flagId: string; onOpen: (id: string | nu
   useEffect(() => {
     let live = true;
     fetchFlag(flagId)
-      .then((res) => live && setFlag(res.data.data))
+      .then((res) => {
+        if (!live) return;
+        setFlag(res.data.data);
+        setLoadError(null);
+      })
       .catch((error) => {
         if (!live) return;
         setFlag(null);
+        const status = (error as { response?: { status?: number } })?.response?.status;
+        setLoadError(status === 404 ? null : apiError(error));
         toast.error(apiError(error));
       })
       .finally(() => live && setLoadedKey(key));
@@ -275,7 +283,7 @@ const FlagCase = ({ flagId, onOpen }: { flagId: string; onOpen: (id: string | nu
     return (
       <div className="flex-1 p-6 flex flex-col gap-3">
         {back}
-        <Alert severity="warning">{C.notFound}</Alert>
+        <Alert severity="warning">{loadError ?? C.notFound}</Alert>
       </div>
     );
   }

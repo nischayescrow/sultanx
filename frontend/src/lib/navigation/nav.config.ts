@@ -174,7 +174,8 @@ export const NAV_GROUPS: NavGroup[] = [
       { to: "/player-lookup", label: "Player Lookup", icon: MdOutlinePersonSearch, area: "players" },
       // ADM-18: the game allows Support and Admin only (M10).
       { to: "/reports", label: "Reports", icon: MdOutlineFlag, area: "players", roles: [StaffRole.SUPPORT] },
-      { to: "/anti-cheat", label: "Anti-cheat Review", icon: MdOutlineGppMaybe, area: "players" },
+      // ADM-19: the game reads flags for Support and Admin only (anti-cheat/admin @AdminRead(SUPPORT)).
+      { to: "/anti-cheat", label: "Anti-cheat Review", icon: MdOutlineGppMaybe, area: "players", roles: [StaffRole.SUPPORT] },
       // ADM-20 / ADM-21: the game allows Support and Admin only (M13).
       { to: "/ban-appeals", label: "Ban Appeals", icon: MdOutlineGavel, area: "players", roles: [StaffRole.SUPPORT] },
       { to: "/support-tickets", label: "Support Tickets", icon: MdOutlineSupportAgent, area: "players", roles: [StaffRole.SUPPORT] },

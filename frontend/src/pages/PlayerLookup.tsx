@@ -492,7 +492,11 @@ const PlayerLookup = () => {
                   <Button variant="outlined" color="error" onClick={() => setBlockDialog("block")}>Block</Button>
                 )
                 : canUnblock && (
-                  <Button variant="outlined" onClick={() => setBlockDialog("unblock")}>{C.unblock.confirm}</Button>
+                  // The game refuses Unblock on a suspension with an end date (SUSPENSION_TIMED).
+                  <span title={activeSuspension?.ends_at ? C.unblock.timed : undefined}>
+                    <Button variant="outlined" disabled={!!activeSuspension?.ends_at}
+                      onClick={() => setBlockDialog("unblock")}>{C.unblock.confirm}</Button>
+                  </span>
                 )}
               <Button onClick={() => setLookup(null)}>{C.back}</Button>
             </div>

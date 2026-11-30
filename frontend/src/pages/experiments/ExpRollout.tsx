@@ -73,7 +73,9 @@ const ShipPanel = ({ data, ab }: { data: ExperimentsData; ab: AbConfig }) => {
   }
 
   const tier = exp.risk_tier;
-  const winnerId = rollout?.winner_variant_id ?? (winner || candidates[0]?.id || "");
+  // A winner picked on another experiment is ignored: only this experiment's non-control variants count.
+  const picks = candidates.some((v) => v.id === winner) ? winner : "";
+  const winnerId = rollout?.winner_variant_id ?? (picks || candidates[0]?.id || "");
   const nameOf = (id: string) => gov?.variants.find((v) => v.id === id)?.name;
   const soakH = tier ? SHIP_SOAK_H[tier] : 0;
   const soakEnds =
@@ -130,7 +132,11 @@ const ShipPanel = ({ data, ab }: { data: ExperimentsData; ab: AbConfig }) => {
       <div className="flex flex-wrap gap-3">
         {ships.length > 1 && (
           <TextField select size="small" label={R.pick} value={exp.exp_id} sx={{ minWidth: 260 }}
-            onChange={(e) => setPicked(e.target.value)}>
+            onChange={(e) => {
+              setPicked(e.target.value);
+              setWinner("");
+              setComment("");
+            }}>
             {ships.map((e) => (
               <MenuItem key={e.exp_id} value={e.exp_id}>{e.exp_id} · {e.name}</MenuItem>
             ))}

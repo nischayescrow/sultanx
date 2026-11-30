@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import Paper from "@mui/material/Paper";
 import type { DailyRewardConfig, FixedDay } from "../game-config.type";
 import type { ConfigFormProps } from "./ConfigKeyEditor";
@@ -49,6 +50,20 @@ export const dailyFixedChecks = (value: DailyRewardConfig): ConfigCheck[] => [
 const DailyRewardForm = ({ value, onChange, disabled }: ConfigFormProps<DailyRewardConfig>) => {
   const setDay = (key: keyof DailyRewardConfig["days"], next: FixedDay) =>
     onChange({ ...value, days: { ...value.days, [key]: next } });
+  // R13 (the game's fixedDaySchema refine): RC or a boost, never both, never neither. Switching a
+  // day to a boost clears its RC and remembers it, so switching back restores it.
+  const lastRc = useRef<Partial<Record<keyof DailyRewardConfig["days"], number>>>({});
+  const toggleBoost = (key: keyof DailyRewardConfig["days"], day: FixedDay, on: boolean) => {
+    if (on) {
+      if (day.rc > 0) lastRc.current[key] = day.rc;
+      setDay(key, { rc: 0, lxp_boost: defaultBoost(key) });
+    } else {
+      setDay(key, { rc: lastRc.current[key] ?? day.rc, lxp_boost: null });
+    }
+  };
+  // Typing RC on a boost day makes it an RC day.
+  const setRc = (key: keyof DailyRewardConfig["days"], day: FixedDay, rc: number) =>
+    setDay(key, { ...day, rc, lxp_boost: rc > 0 ? null : day.lxp_boost });
 
   return (
     <div className="flex flex-col gap-4">
@@ -79,13 +94,14 @@ const DailyRewardForm = ({ value, onChange, disabled }: ConfigFormProps<DailyRew
                   <td className="py-2 pr-4 whitespace-nowrap">{weekday}</td>
                   <td className="py-2 pr-4">
                     <NumberField label="" min={0} max={100000} value={day.rc} disabled={disabled}
-                      width={120} helper="Before the Index"
-                      onChange={(next) => setDay(key, { ...day, rc: next ?? 0 })} />
+                      width={120}
+                      helper={day.rc <= 0 && !day.lxp_boost ? "Enter RC or turn the boost on" : "Before the Index"}
+                      onChange={(next) => setRc(key, day, next ?? 0)} />
                   </td>
                   <td className="py-2 pr-4">
                     <div className="flex items-start gap-2">
                       <Toggle label="" checked={!!day.lxp_boost} disabled={disabled}
-                        onChange={(next) => setDay(key, { ...day, lxp_boost: next ? defaultBoost(key) : null })} />
+                        onChange={(next) => toggleBoost(key, day, next)} />
                       {day.lxp_boost ? (
                         <NumberField label="" min={1.01} max={10} step={0.1} value={day.lxp_boost.multiplier}
                           disabled={disabled} width={90} helper="× LXP only"

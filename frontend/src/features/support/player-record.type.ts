@@ -206,5 +206,6 @@ export const RECORD_COPY = {
     confirm: "Unblock",
     done: "Captain unblocked",
     stillBlocked: "The account is still blocked.",
+    timed: "This suspension has an end date: it ends on its date or by Reverse on the player's appeal (Ban Appeals).",
   },
 };

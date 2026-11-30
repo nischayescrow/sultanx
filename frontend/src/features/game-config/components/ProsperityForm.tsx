@@ -105,6 +105,12 @@ export const prosperityCheckList = (
   const atBoundary = !!nextSeason && Date.parse(pending.effective_from) === Date.parse(nextSeason);
   return [
     {
+      // The game refuses PROSPERITY_NO_CHANGE when the basis points (index × 10,000) are equal.
+      ok: Math.round(pending.index * 10_000) !== Math.round(inForce * 10_000),
+      text: "A different value from the index in force",
+      detail: `Now ${inForce.toFixed(2)}`,
+    },
+    {
       ok: pending.index >= MIN_INDEX - 1e-9 && pending.index <= MAX_INDEX + 1e-9,
       text: "Inside 0.80–1.25",
     },
