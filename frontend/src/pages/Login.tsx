@@ -35,10 +35,14 @@ const Login = () => {
     formState: { errors },
   } = useForm<LoginSchemaType>({
     resolver: zodResolver(LoginSchema),
-    defaultValues: {
-      username: import.meta.env.VITE_DEFAULT_ADMIN_EMAIL!,
-      password: import.meta.env.VITE_DEFAULT_ADMIN_PASSWORD!,
-    },
+    // Local `vite dev` only: a build (`import.meta.env.DEV` false) drops this
+    // branch, so the default login never ships in the bundle.
+    defaultValues: import.meta.env.DEV
+      ? {
+          username: import.meta.env.VITE_DEFAULT_ADMIN_EMAIL ?? "",
+          password: import.meta.env.VITE_DEFAULT_ADMIN_PASSWORD ?? "",
+        }
+      : { username: "", password: "" },
   });
 
   const handleLogin = async (data: LoginSchemaType) => {
