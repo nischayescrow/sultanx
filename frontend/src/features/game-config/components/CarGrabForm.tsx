@@ -1,52 +1,145 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import Autocomplete from "@mui/material/Autocomplete";
 import Button from "@mui/material/Button";
-import Chip from "@mui/material/Chip";
 import MenuItem from "@mui/material/MenuItem";
 import TextField from "@mui/material/TextField";
 import type { CarGrabConfig } from "../game-config.type";
 import type { ConfigFormProps } from "./ConfigKeyEditor";
+import type { ConfigCheck, ReviewInfo } from "./ReviewPanels";
 import { NumberField, Toggle } from "./fields";
 import { fromLocalInput, toLocalInput } from "../datetime";
+import { fetchCatalog } from "../../item-catalog/services/item-catalog.service";
 
 const CAR_ID = /^CAR-\d{3}$/;
+
+/** Board copy for ADM-05 Car Grab (Admin canvas config master, `club` view). */
+export const CAR_GRAB_COPY = {
+  stackTitle: "Car stack",
+  stackNote:
+    "Ordered list of promoted cars (model + theme). Each Grab takes the next car, cycling. Public rooms only.",
+  both: "Both default Off.",
+} as const;
+
+/** Review change lines of ADM-05 (same one-admin rule as the other lobby keys). */
+export const CAR_GRAB_REVIEW: ReviewInfo = {
+  applies: "Next queue · no match interrupted",
+  approval: "One admin, no second approval",
+};
+
+/** "Checks" of ADM-05 Car Grab, worked out from the edited value. */
+export const carGrabChecks = (value: CarGrabConfig): ConfigCheck[] => {
+  const bad = value.car_stack.filter((id) => !CAR_ID.test(id));
+  const dupes = value.car_stack.length - new Set(value.car_stack).size;
+  return [
+    { ok: value.car_stack.length > 0, text: "The car stack has at least one car" },
+    {
+      ok: bad.length === 0,
+      text: "Every stack entry is a catalog car ID (CAR-###)",
+      detail: bad.length ? bad.join(", ") : undefined,
+    },
+    {
+      ok: value.grab_slot_frequency >= 3 && value.grab_slot_frequency <= 5,
+      text: "Grab every Nth slot is 3–5 (default 4)",
+    },
+    {
+      ok: value.min_room_players >= 1 && value.min_room_players <= 8,
+      text: "Min room players is 1–8; below it the slot runs a normal challenge",
+    },
+    {
+      ok: !value.active_window || Date.parse(value.active_window.from) < Date.parse(value.active_window.to),
+      text: "The active window starts before it ends",
+    },
+    dupes > 0
+      ? { ok: null, text: `${dupes} car(s) appear more than once in the stack` }
+      : { ok: null, text: "Public rooms only" },
+  ];
+};
+
+type CatalogCar = { code: string; name: string; category: string | null };
 
 /** Car Grab & Swap (Lobby_Config › Car Grab Config sheet). */
 const CarGrabForm = ({ value, onChange, disabled }: ConfigFormProps<CarGrabConfig>) => {
   const [carId, setCarId] = useState("");
+  const [cars, setCars] = useState<CatalogCar[] | null>(null);
   const set = (patch: Partial<CarGrabConfig>) => onChange({ ...value, ...patch });
   const nextId = carId.trim().toUpperCase();
   const validId = CAR_ID.test(nextId);
 
+  useEffect(() => {
+    // Themed cars of the item catalog (CAR-###); car models (MDL-###) are not stack entries.
+    fetchCatalog({ tab: "Cars", limit: 500 })
+      .then((res) =>
+        setCars(
+          res.data.data
+            .filter((row) => CAR_ID.test(row.code))
+            .map((row) => ({ code: row.code, name: row.name, category: row.category })),
+        ),
+      )
+      .catch(() => setCars([]));
+  }, []);
+
+  const byCode = new Map((cars ?? []).map((car) => [car.code, car]));
+  const move = (from: number, to: number) => {
+    const next = [...value.car_stack];
+    const [item] = next.splice(from, 1);
+    next.splice(to, 0, item);
+    set({ car_stack: next });
+  };
+
   return (
     <div className="flex flex-col gap-4">
       <div>
-        <p className="font-semibold text-sm mb-1">Car stack (cycles in order)</p>
-        <div className="flex flex-wrap gap-1 mb-2">
-          {value.car_stack.length === 0 && (
-            <span className="text-sm text-slate-500">No cars yet.</span>
-          )}
-          {value.car_stack.map((id, index) => (
-            <Chip
-              key={`${id}-${index}`}
-              label={`${index + 1}. ${id}`}
-              onDelete={
-                disabled
-                  ? undefined
-                  : () => set({ car_stack: value.car_stack.filter((_, i) => i !== index) })
-              }
-            />
-          ))}
-        </div>
+        <p className="font-semibold">{CAR_GRAB_COPY.stackTitle}</p>
+        <p className="text-sm text-slate-600 mb-2">{CAR_GRAB_COPY.stackNote}</p>
+        {value.car_stack.length === 0 && <p className="text-sm text-slate-500 mb-2">No cars yet.</p>}
+        <ol className="flex flex-col gap-1 mb-2">
+          {value.car_stack.map((id, index) => {
+            const car = byCode.get(id);
+            return (
+              <li key={`${id}-${index}`} className="flex items-center gap-2 text-sm border border-slate-200 rounded px-2 py-1">
+                <span className="w-6 text-slate-500">{index + 1}</span>
+                <span className="font-mono">{id}</span>
+                <span className="flex-1">
+                  {car
+                    ? `${car.name}${car.category ? ` · ${car.category}` : ""}`
+                    : cars === null
+                      ? "…"
+                      : "Not in the catalog"}
+                </span>
+                {!disabled && (
+                  <>
+                    <Button size="small" aria-label="Move up" disabled={index === 0}
+                      onClick={() => move(index, index - 1)}>↑</Button>
+                    <Button size="small" aria-label="Move down" disabled={index === value.car_stack.length - 1}
+                      onClick={() => move(index, index + 1)}>↓</Button>
+                    <Button size="small" color="error"
+                      onClick={() => set({ car_stack: value.car_stack.filter((_, i) => i !== index) })}>
+                      Remove
+                    </Button>
+                  </>
+                )}
+              </li>
+            );
+          })}
+        </ol>
         {!disabled && (
           <div className="flex gap-2 items-start">
-            <TextField
+            <Autocomplete
+              freeSolo
               size="small"
-              label="Car ID"
-              placeholder="CAR-012"
-              value={carId}
-              onChange={(event) => setCarId(event.target.value)}
-              error={!!carId && !validId}
-              helperText={carId && !validId ? "Use CAR-###" : " "}
+              sx={{ width: 360 }}
+              options={(cars ?? []).map((car) => car.code)}
+              getOptionLabel={(code) => {
+                const car = byCode.get(code);
+                return car ? `${code} · ${car.name}` : code;
+              }}
+              inputValue={carId}
+              onInputChange={(_event, text) => setCarId(text)}
+              renderInput={(params) => (
+                <TextField {...params} label="Add car" placeholder="CAR-012"
+                  error={!!carId && !validId}
+                  helperText={carId && !validId ? "Pick a catalog car or type CAR-###" : " "} />
+              )}
             />
             <Button
               variant="outlined"
@@ -56,7 +149,7 @@ const CarGrabForm = ({ value, onChange, disabled }: ConfigFormProps<CarGrabConfi
                 setCarId("");
               }}
             >
-              Add
+              Add car
             </Button>
           </div>
         )}
@@ -66,7 +159,7 @@ const CarGrabForm = ({ value, onChange, disabled }: ConfigFormProps<CarGrabConfi
         <TextField
           select
           size="small"
-          label="Grab every Nth challenge"
+          label="Grab every Nth slot"
           value={value.grab_slot_frequency}
           disabled={disabled}
           sx={{ width: 220 }}
@@ -87,15 +180,16 @@ const CarGrabForm = ({ value, onChange, disabled }: ConfigFormProps<CarGrabConfi
       </div>
 
       <div className="flex flex-wrap gap-x-4">
-        <Toggle label="Previous winner starts 10 s late" checked={value.winner_delay_enabled}
+        <Toggle label="Winner delay (10 s)" checked={value.winner_delay_enabled}
           disabled={disabled} onChange={(next) => set({ winner_delay_enabled: next })} />
         <Toggle label="Consolation reward" checked={value.consolation_reward_enabled}
           disabled={disabled} onChange={(next) => set({ consolation_reward_enabled: next })} />
       </div>
+      <p className="text-xs text-slate-500 -mt-2">{CAR_GRAB_COPY.both}</p>
 
       <div className="flex flex-col gap-2">
         <Toggle
-          label="Only run inside a date window"
+          label="Active window (tied to the Live Events calendar)"
           checked={!!value.active_window}
           disabled={disabled}
           onChange={(next) =>

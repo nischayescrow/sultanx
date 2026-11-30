@@ -8,6 +8,7 @@ import TextField from "@mui/material/TextField";
  */
 const ArabicField = ({
   label,
+  fullLabel,
   value,
   english,
   onChange,
@@ -16,6 +17,8 @@ const ArabicField = ({
   multiline,
 }: {
   label: string;
+  /** Replaces the default "<label> · Arabic (optional)" caption. */
+  fullLabel?: string;
   value: string | null;
   english: string;
   onChange: (next: string | null) => void;
@@ -26,7 +29,7 @@ const ArabicField = ({
   <div className="flex flex-col gap-1">
     <TextField
       size="small"
-      label={`${label} · Arabic (optional)`}
+      label={fullLabel ?? `${label} · Arabic (optional)`}
       value={value ?? ""}
       disabled={disabled}
       multiline={multiline}
