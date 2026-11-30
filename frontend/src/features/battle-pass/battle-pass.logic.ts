@@ -644,7 +644,8 @@ const addPlusChecks = (p: BpPrices, add: (ok: boolean, text: string) => void) =>
   } else {
     add(
       true,
-      `Premium Plus counts ${rg(extra)} over Premium toward the catch-up cap ${rg(cap)}; hidden once less than that is left`,
+      // Rule 8 wording (reply note 11): "50 RG counts toward the 1,500 RG cap; 1,450 left after Plus".
+      `Premium Plus's ${rg(extra)} counts toward the ${rg(cap)} cap; ${rg(cap - extra)} left after Plus`,
     );
   }
   const separate = plusSeparate(p);
@@ -663,6 +664,8 @@ const MILESTONES: { tier: number; category: string; rarity?: string; label: stri
   { tier: 12, category: "EXH", label: "Exhaust" },
   { tier: 18, category: "HRN", label: "Horn" },
   { tier: 24, category: "ENG", label: "Engine" },
+  // Rule 20 / Rule 21: premium T29 is an outfit of the default character (CHR).
+  { tier: 29, category: "CHR", label: "outfit" },
   { tier: 30, category: "TRL", rarity: "royal", label: "Royal trail" },
 ];
 
@@ -682,7 +685,7 @@ const addShapeChecks = (slots: Slot[], add: (ok: boolean, text: string, rule?: B
     miss.length === 0,
     miss.length
       ? `Premium milestones missing: ${miss.join(", ")}`
-      : "Premium milestones: T1 Legendary car, T6 Title, T12 Exhaust, T18 Horn, T24 Engine, T30 Royal trail",
+      : `Premium milestones: ${MILESTONES.map((m) => `T${m.tier} ${m.label}`).join(", ")}`,
     20,
   );
   const clash = categoryClashes(slots);
