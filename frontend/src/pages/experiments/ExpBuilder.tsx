@@ -136,6 +136,17 @@ const SPEC_FIELDS = [
   ["sample", "Sample size per arm", 9],
 ] as const satisfies readonly (readonly [keyof SpecForm, string, number])[];
 
+/** Builder panel copy (ADM-30 board). Baseline and Minimum effect wait on BigQuery metrics. */
+const COPY = {
+  hypothesisTag: "All three required",
+  metricsTag: "primary exactly one, guardrails",
+  ruleTag: "Required",
+  sampleStub:
+    "Baseline and minimum effect for the sample-size helper wait on BigQuery metrics; per variant and runtime follow from them.",
+  submitStub:
+    "Submit for review needs the hypothesis, one primary metric, the decision rule and planned dates. Saving the spec clears earlier verdicts.",
+};
+
 const MT = /^MT-\d{2,3}$/;
 const EV = /^EV-\d{3}$/;
 
@@ -464,8 +475,54 @@ const Editor = ({
         </Alert>
       )}
 
-      <Paper className="p-4 flex flex-col gap-4">
-        <SectionTitle>Registry</SectionTitle>
+      <Paper className="p-4 flex flex-col gap-3">
+        <SectionTitle>Hypothesis · {COPY.hypothesisTag}</SectionTitle>
+        <div className="grid gap-3 md:grid-cols-3">
+          {SPEC_FIELDS.filter(([key]) => ["if", "then", "because"].includes(key)).map(([key, label, max]) => (
+            <TextField
+              key={key}
+              label={label}
+              size="small"
+              value={specForm[key]}
+              disabled={!specEditable}
+              multiline={max >= 500}
+              onChange={(event) =>
+                setSpec(
+                  key,
+                  key === "primary" || key === "exposure" ? event.target.value.toUpperCase() : event.target.value,
+                )
+              }
+              slotProps={{ htmlInput: { maxLength: max } }}
+            />
+          ))}
+        </div>
+      </Paper>
+
+      <Paper className="p-4 flex flex-col gap-3">
+        <SectionTitle>Metrics · {COPY.metricsTag}</SectionTitle>
+        <div className="grid gap-3 md:grid-cols-3">
+          {SPEC_FIELDS.filter(([key]) => ["primary", "guardrails", "exposure"].includes(key)).map(([key, label, max]) => (
+            <TextField
+              key={key}
+              label={label}
+              size="small"
+              value={specForm[key]}
+              disabled={!specEditable}
+              multiline={max >= 500}
+              onChange={(event) =>
+                setSpec(
+                  key,
+                  key === "primary" || key === "exposure" ? event.target.value.toUpperCase() : event.target.value,
+                )
+              }
+              slotProps={{ htmlInput: { maxLength: max } }}
+            />
+          ))}
+        </div>
+      </Paper>
+
+      <Paper className="p-4 flex flex-col gap-4 overflow-x-auto">
+        <SectionTitle>Design</SectionTitle>
         <div className="grid gap-4 md:grid-cols-3">
           <TextField
             label="Experiment ID"
@@ -625,9 +682,11 @@ const Editor = ({
             slotProps={{ htmlInput: { min: 0, max: 100, step: 0.01 } }}
           />
         </div>
-      </Paper>
-
-      <Paper className="p-4 flex flex-col gap-3 overflow-x-auto">
+        <p className="text-sm text-slate-600">
+          Split (read-only, from the variants below): {form.variants.map((v) => `${v.id || "?"} ${v.weight || "?"}%`).join(" · ")}.
+          Traffic ramp: {form.risk_tier === "high" ? "5 → 20 → 40%" : "1 → 10 → 50 → 100%"}.
+        </p>
+        <div className="flex flex-col gap-3">
         <SectionTitle>Variants · config JSON, checked against its schema</SectionTitle>
         <table className="w-full text-sm" aria-label="Variants">
           <thead>
@@ -754,12 +813,13 @@ const Editor = ({
             variants, exactly one control.
           </span>
         </div>
+        </div>
       </Paper>
 
       <Paper className="p-4 flex flex-col gap-3">
-        <SectionTitle>Hypothesis · metrics · design · sample size · decision rule</SectionTitle>
+        <SectionTitle>Sample size</SectionTitle>
         <div className="grid gap-3 md:grid-cols-3">
-          {SPEC_FIELDS.map(([key, label, max]) => (
+          {SPEC_FIELDS.filter(([key]) => ["sample"].includes(key)).map(([key, label, max]) => (
             <TextField
               key={key}
               label={label}
@@ -795,6 +855,30 @@ const Editor = ({
             slotProps={{ inputLabel: { shrink: true } }}
           />
         </div>
+        <StubNote>{COPY.sampleStub}</StubNote>
+      </Paper>
+
+      <Paper className="p-4 flex flex-col gap-3">
+        <SectionTitle>Decision rule · {COPY.ruleTag}</SectionTitle>
+        <div className="grid gap-3 md:grid-cols-2">
+          {SPEC_FIELDS.filter(([key]) => ["rule", "owner"].includes(key)).map(([key, label, max]) => (
+            <TextField
+              key={key}
+              label={label}
+              size="small"
+              value={specForm[key]}
+              disabled={!specEditable}
+              multiline={max >= 500}
+              onChange={(event) =>
+                setSpec(
+                  key,
+                  key === "primary" || key === "exposure" ? event.target.value.toUpperCase() : event.target.value,
+                )
+              }
+              slotProps={{ htmlInput: { maxLength: max } }}
+            />
+          ))}
+        </div>
         {specEditable &&
           specOut.problems.map((p) => (
             <Alert key={p} severity="error">
@@ -804,10 +888,7 @@ const Editor = ({
         {existing && !specEditable && allowed && (
           <Alert severity="info">The spec is fixed after approval; shift the planned dates in the Calendar.</Alert>
         )}
-        <StubNote>
-          Submit for review needs the hypothesis, one primary metric, the decision rule and planned dates. Baseline and
-          minimum effect for the sample-size helper wait on BigQuery metrics. Saving the spec clears earlier verdicts.
-        </StubNote>
+        <StubNote>{COPY.submitStub}</StubNote>
       </Paper>
 
       <Paper className="p-4 flex flex-col gap-3">

@@ -16,6 +16,10 @@ import {
   ETHICS_CHECKLIST,
   TIER_APPROVERS,
   TIER_RULES,
+  TIER_RULES_PREFIX,
+  TIER_RULES_SUFFIX,
+  TIER_RUNTIME_MIN,
+  COLLISION_CLEAR_TEXT,
   type AbConfig,
   type CollisionIssue,
 } from "../../features/experiments/experiments.type";
@@ -77,7 +81,7 @@ const Body = ({ data, ab }: { data: ExperimentsData; ab: AbConfig }) => {
 
   return (
     <>
-      <Alert severity="info">Approvers by risk tier: {TIER_RULES.map((r) => r.text).join(" · ")}.</Alert>
+      <Alert severity="info">{TIER_RULES_PREFIX} {TIER_RULES.map((r) => r.text).join(" · ")}. {TIER_RULES_SUFFIX}</Alert>
       <Paper className="p-4 overflow-x-auto">
         <SectionTitle>Review queue</SectionTitle>
         <table className="w-full text-sm" aria-label="Review queue">
@@ -165,6 +169,8 @@ const Body = ({ data, ab }: { data: ExperimentsData; ab: AbConfig }) => {
               <dd>{spec?.guardrail_ids.length ? spec.guardrail_ids.join(", ") : "—"}</dd>
               <dt className="text-slate-500">Decision rule</dt>
               <dd>{spec?.decision_rule || "—"}</dd>
+              <dt className="text-slate-500">Runtime</dt>
+              <dd>{exp.risk_tier ? TIER_RUNTIME_MIN[exp.risk_tier] : "—"}</dd>
               <dt className="text-slate-500">Planned run</dt>
               <dd>
                 {spec?.planned_start ? `${fmtRiyadh(spec.planned_start)} → ${fmtRiyadh(spec.planned_end)}` : "—"}
@@ -199,7 +205,7 @@ const Body = ({ data, ab }: { data: ExperimentsData; ab: AbConfig }) => {
             <SectionTitle>Collision report</SectionTitle>
             <Issues
               issues={serverIssues ?? collisionCheck(exp, ab.experiments)}
-              empty="No collisions: layers, drop calendar, season boundary and freeze windows are clear."
+              empty={COLLISION_CLEAR_TEXT}
             />
           </Paper>
 

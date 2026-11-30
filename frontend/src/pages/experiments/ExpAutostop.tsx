@@ -89,7 +89,7 @@ const ExpAutostop = () => {
     <ExpPage
       data={data}
       title="Auto-stop rules"
-      subtitle="Defaults from the GDD Auto-Stop sheet, checked hourly or daily. Every change is audit-logged with its reason."
+      subtitle="Defaults from the GDD Auto-Stop sheet, checked hourly or daily. ADMIN can edit thresholds; every change is audit-logged."
     >
       {(ab) => (
         <>

@@ -205,11 +205,22 @@ export const AUTOSTOP_RULES: { metric: string; threshold: string; check: string;
   },
 ];
 
+/** Display only; the real approval rules are enforced by the backend (BF34a #15). GDD A/B Testing, Governance sheet. */
+export const TIER_RULES_PREFIX = "Drafts: Live Ops, Design. Approvers by risk tier:";
+export const TIER_RULES_SUFFIX = "Every approval asks for your password.";
 export const TIER_RULES: { tier: AbRiskTier; text: string }[] = [
-  { tier: "low", text: "Low: 1 approval (Product)" },
-  { tier: "medium", text: "Medium: 2 approvals (Product + design lead)" },
-  { tier: "high", text: "High: Bilkesh approves after Product + economy owner review" },
+  { tier: "low", text: "Low · 1 (Lead or Design)" },
+  { tier: "medium", text: "Medium · Lead + Design" },
+  { tier: "high", text: "High · Design reviews, Bilkesh (Lead) approves" },
 ];
+
+/** Minimum runtime per risk tier (GDD Governance: Low 10 d, Medium 14 d, High 14 d, pricing 28 d). */
+export const TIER_RUNTIME_MIN: Record<AbRiskTier, string> = {
+  low: "10 days minimum (or 2 full weekly cycles)",
+  medium: "14 days minimum",
+  high: "14 days minimum; pricing tests 28 days (billing cycle)",
+};
+export const COLLISION_CLEAR_TEXT = "No conflict: layers, drop calendar, season boundary and freeze windows are clear.";
 
 /** `GET /admin/game-config/ab-exposures` */
 export type AbExposureVariant = {
@@ -281,15 +292,14 @@ export const AB_CALENDAR_SPAN = { from: "2027-01-01", to: "2027-03-31" };
 
 /** Approvers by person per tier (A1, GDD Governance sheet); who signed is stored later (Maulik M1 / M2). */
 export const TIER_APPROVERS: Record<AbRiskTier, { who: string; does: "review" | "approves" }[]> = {
-  low: [{ who: "Product lead", does: "approves" }],
+  low: [{ who: "Lead or Design", does: "approves" }],
   medium: [
-    { who: "Product", does: "approves" },
-    { who: "Design lead", does: "approves" },
+    { who: "Lead", does: "approves" },
+    { who: "Design", does: "approves" },
   ],
   high: [
-    { who: "Product", does: "review" },
-    { who: "Economy owner", does: "review" },
-    { who: "Bilkesh", does: "approves" },
+    { who: "Design", does: "review" },
+    { who: "Bilkesh (Lead)", does: "approves" },
   ],
 };
 

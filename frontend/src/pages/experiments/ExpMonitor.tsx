@@ -196,7 +196,7 @@ const ExpMonitor = () => {
     <ExpPage
       data={data}
       title="Live monitor"
-      subtitle="Exposures per day, SRM p-value badge and ramp stage. Pause is the kill switch: a paused test serves control."
+      subtitle="Exposures per day by variant, SRM p-value badge, guardrail sparklines and ramp stage. A red SRM badge means auto-pause has fired. Pause is the kill switch: a paused test serves control."
     >
       {(ab) => <Rows data={data} ab={ab} exposures={data.exposures} />}
     </ExpPage>

@@ -77,7 +77,7 @@ const ExpCalendar = () => {
     <ExpPage
       data={data}
       title="Experiment calendar"
-      subtitle="GDD calendar, all Planned. Freeze windows enforced: GCC launch month (1–28 Feb, no Medium or High starts) and Ramadan (8 Feb – 10 Mar, no economy or pricing tests)."
+      subtitle="Soft launch 1 Jan 2027 (EG + MA) · global launch 1 Feb 2027. GDD calendar, all Planned. Freeze windows enforced: GCC launch month (1–28 Feb, no Medium or High starts) and Ramadan (8 Feb – 10 Mar, no economy or pricing tests)."
     >
       {(ab) => (
         <>
