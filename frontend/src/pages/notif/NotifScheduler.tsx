@@ -50,7 +50,7 @@ const NotifScheduler = () => {
       <PageHeader
         crumb="Notifications · Scheduler"
         title={title}
-        sub="Recurring system sends, scheduled campaigns and season markers."
+        sub="Recurring system sends and season markers for Season 1 (test season)."
         actions={
           <>
             <Badge tone="info">System send</Badge>

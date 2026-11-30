@@ -32,6 +32,8 @@ import {
   updateCampaign,
 } from "../../features/notif/services/notif.service";
 import {
+  CAPS_NOTE_DEFAULT,
+  CAPS_NOTE_NT021,
   fillVars,
   STATUS_LABEL,
   type Campaign,
@@ -290,7 +292,7 @@ const NotifCampaign = () => {
             <Kv k="Caps" v={caps ? `${caps.caps.daily} / day · ${caps.caps.weekly} / week · ${caps.caps.fatigued} fatigued` : <Tbd>[CAPS]</Tbd>} />
             <Kv k={`Quiet hours ${caps ? `${caps.quiet_hours.start}–${caps.quiet_hours.end}` : ""}`} v={caps ? "Sends shift past quiet hours" : <Tbd>[STATE]</Tbd>} />
             <p className="text-sm text-slate-500">
-              One push wins each 4-hour slot by priority: a lower-priority send in the same slot moves to the next one.
+              {form.nt === "NT-021" ? CAPS_NOTE_NT021 : CAPS_NOTE_DEFAULT}
             </p>
           </Panel>
         </div>

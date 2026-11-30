@@ -22,7 +22,7 @@ import {
   fetchSegments,
   requestChanges,
 } from "../../features/notif/services/notif.service";
-import { STATUS_LABEL, scheduleText, type Campaign } from "../../features/notif/notif.type";
+import { STATUS_LABEL, lintTicks, sendWindowText, type Campaign } from "../../features/notif/notif.type";
 
 /** ADM-22b Review & approve: copy, linter, audience and the LEAD sign-off with a password re-check (2 at 100k+). */
 const NotifReview = () => {
@@ -97,18 +97,20 @@ const NotifReview = () => {
           <div className="grid gap-4 [grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr))] items-start">
             <Panel label="Linter">
               <ul className="flex flex-col gap-2">
-                {(c.lint ?? []).length === 0 && <li className="text-emerald-700">✓ No issues</li>}
-                {(c.lint ?? []).map((l, i) => (
-                  <li key={i} className={l.level === "error" ? "text-red-700" : "text-cyan-800"}>
-                    {l.level === "error" ? "✕" : "ⓘ"} {l.message}
+                {lintTicks(c.lint, c.copies).map((t) => (
+                  <li key={t.text} className={t.tone === "ok" ? "text-emerald-700" : "text-cyan-800"}>
+                    {t.tone === "ok" ? "✓" : "ⓘ"} {t.text}
                   </li>
+                ))}
+                {(c.lint ?? []).filter((l) => l.level === "error").map((l, i) => (
+                  <li key={i} className="text-red-700">✕ {l.message}</li>
                 ))}
               </ul>
             </Panel>
             <Panel label="Audience">
               <Kv k="Audience" v={(c.audience ?? c.audience_size)?.toLocaleString() ?? <Tbd>[N]</Tbd>} />
-              <Kv k="Eligible" v={seg ? `${seg.id} · ${seg.name}` : c.segment_id} />
-              <Kv k="Send window" v={scheduleText(c.schedule)} />
+              <Kv k="Eligible" v={seg ? seg.logic : c.segment_id} />
+              <Kv k="Send window" v={sendWindowText(c.schedule)} />
               <Kv k="Holdout" v={`${c.holdout_percent}% · permanent`} />
               <Kv k="A/B split" v={c.exp_id ? `${c.exp_id} (LY-05 assignment)` : c.split_percent != null ? `B ${c.split_percent}%` : "Off"} />
               <Kv k="Cost estimate" v={<Tbd>[COST]</Tbd>} />

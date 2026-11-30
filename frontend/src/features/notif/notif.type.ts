@@ -298,6 +298,48 @@ export function scheduleText(s: CampaignSchedule): string {
   return `${when} at ${s.slot ?? "?"} ${where}${s.until ? ` until ${s.until}` : ""}`;
 }
 
+/** ADM-22b send-window line: the schedule text plus, for local-time sends, the NT-010 per-geo shift (reply #20). */
+export const NT_SEND_WINDOW_SHIFT = "shifted per geo within 10:00–22:30 local (NT-010)";
+export function sendWindowText(s: CampaignSchedule): string {
+  return s.local_time ? `${scheduleText(s)}, ${NT_SEND_WINDOW_SHIFT}` : scheduleText(s);
+}
+
+/** ADM-22a caps-preview footnote (N-04). */
+export const CAPS_NOTE_DEFAULT = "One push wins each 4-hour slot by priority: a lower-priority send in the same slot moves to the next one.";
+export const CAPS_NOTE_NT021 = "If a drop is the same week, NT-021 is allowed but loses a 4-hour slot collision to NT-010.";
+
+/** Board limits for the linter's length row (GDD Notifications: T ~22, B 44). */
+export const LINT_TITLE_MAX = 22;
+export const LINT_BODY_MAX = 44;
+
+export type LintTick = { tone: "ok" | "info"; text: string };
+
+/**
+ * The five fixed linter rows of the ADM-22b board, derived client-side from the backend's issues
+ * (which list failures only) and the copy lengths. A failing row shows no tick (its issue prints below).
+ */
+export function lintTicks(
+  lint: LintIssue[] | undefined,
+  copies: { title_en: string; body_en: string; title_ar: string | null; body_ar: string | null }[],
+): LintTick[] {
+  const has = (...codes: string[]) => (lint ?? []).some((i) => codes.includes(i.code));
+  const rows: LintTick[] = [];
+  if (!has("urgency")) rows.push({ tone: "ok", text: "No fake urgency" });
+  if (!has("variable", "unfilled")) rows.push({ tone: "ok", text: "Variables valid against the catalog" });
+  const longest = copies.reduce(
+    (m, c) => ({ t: Math.max(m.t, c.title_en.length), b: Math.max(m.b, c.body_en.length) }),
+    { t: 0, b: 0 },
+  );
+  rows.push({
+    tone: longest.t <= LINT_TITLE_MAX && longest.b <= LINT_BODY_MAX ? "ok" : "info",
+    text: `Length: title ~${LINT_TITLE_MAX} · body ${LINT_BODY_MAX} (now ${longest.t} · ${longest.b})`,
+  });
+  const arFilled = copies.length > 0 && copies.every((c) => c.title_ar?.trim() && c.body_ar?.trim());
+  rows.push({ tone: arFilled ? "ok" : "info", text: arFilled ? "Arabic filled" : "Arabic optional · English shown until filled" });
+  if (!has("variable")) rows.push({ tone: "ok", text: "Bound to the NT catalog" });
+  return rows;
+}
+
 /** "12.5%" for a 0–1 share; "—" when unknown. */
 export const pct = (value: number | null | undefined, digits = 1) =>
   value == null || Number.isNaN(value) ? "—" : `${(value * 100).toFixed(digits)}%`;

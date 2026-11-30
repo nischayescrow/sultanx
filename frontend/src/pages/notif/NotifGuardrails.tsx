@@ -10,7 +10,6 @@ import {
 } from "../../features/notif/components/GuardrailForms";
 import {
   LoadState,
-  Note,
   NotifPage,
   PageHeader,
   Table,
@@ -39,11 +38,11 @@ const NotifGuardrails = () => {
   const fixed = d?.fixed_rules;
   const v = (x: ReactNode | undefined) => x ?? <Tbd>[VALUE]</Tbd>;
   const rows: [string, ReactNode, string, Editing][] = [
-    ["Daily push cap", v(gr && `${gr.daily_cap} per player`), "Transactional exempt", "notif_guardrails"],
-    ["Weekly push cap", v(gr && `${gr.weekly_cap} per player`), "Standard", "notif_guardrails"],
-    ["Fatigued cap", v(gr && `${gr.weekly_cap_fatigued} per week`), "SG-16", "notif_guardrails"],
-    ["Overlap cap", v(gr && `${gr.weekly_cap_overlap} per week`), "Only when drop week and season end overlap", "notif_guardrails"],
-    ["Quiet hours", v(gr && `${gr.quiet_hours.start} – ${gr.quiet_hours.end} local`), "All players", "notif_guardrails"],
+    ["Daily push cap", v(gr && `${gr.daily_cap} per player`), "GDD maximum 2 · lower only · transactional exempt", "notif_guardrails"],
+    ["Weekly push cap", v(gr && `${gr.weekly_cap} per player`), "GDD maximum 6 · lower only", "notif_guardrails"],
+    ["Fatigued cap", v(gr && `${gr.weekly_cap_fatigued} per week`), "GDD maximum 4 · SG-16", "notif_guardrails"],
+    ["Overlap cap", v(gr && `${gr.weekly_cap_overlap} per week`), "GDD maximum 8 · only when drop week and season end overlap", "notif_guardrails"],
+    ["Quiet hours", v(gr && `${gr.quiet_hours.start} – ${gr.quiet_hours.end} local`), "All players · GDD 23:00–09:00", "notif_guardrails"],
     ["Ramadan window", v(fixed && `${fixed.ramadan_window.start} – ${fixed.ramadan_window.end} local`), "SG-14 fasting geos, Ramadan dates", null],
     ["Ramadan dates", d ? (ram ? `${toRiyadhInput(ram.from).slice(0, 10)} → ${toRiyadhInput(ram.to).slice(0, 10)} (Riyadh)${ram.geos.length ? ` · ${ram.geos.join(", ")}` : " · all geos"}` : "Not set") : v(undefined), "Remote config (shared live-ops calendar)", "calendar_windows"],
     ["Dedupe", v(fixed && `${fixed.dedupe_hours.daily} h daily · ${fixed.dedupe_hours.other} h others`), "Same NT to the same player", null],
@@ -89,10 +88,6 @@ const NotifGuardrails = () => {
           onSaved={() => void g.reload()}
         />
       )}
-      <Note warn>
-        GDD conflict: the Campaign Builder says caps are hard-coded on the server; Guardrail Config says caps and quiet hours are tunable
-        without a deploy. Built as tunable within the GDD values (never above them).
-      </Note>
     </NotifPage>
   );
 };
