@@ -103,3 +103,6 @@ export type CatalogItem = {
 };
 
 export type PassStatus = "draft" | "scheduled" | "live" | "grace" | "ended";
+
+/** Theme keys the Unity client ships (Battle Pass S1 #2 / #23; Smit note 10): S1, BP1, BP2. */
+export const SHIPPED_THEMES = ["sandstorm_trial", "desert_crown", "night_falcon"] as const;

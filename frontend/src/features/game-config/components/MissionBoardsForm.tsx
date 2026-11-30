@@ -8,10 +8,7 @@ import type { EconomyConfig, MissionBoardsConfig, MissionDef } from "../game-con
 import type { ConfigFormProps } from "./ConfigKeyEditor";
 import { NumberField } from "./fields";
 
-/** BPXP a pass needs for its last tier (BF30: 30 tiers × 170 BPXP). */
-const LAST_TIER_BPXP = 5100;
-/** Mission Machine Overview #3. */
-const PASS_RC = 2640;
+import { LAST_TIER_BPXP, PASS_RC } from "../missionBoardChecks";
 
 const TASK: Record<MissionDef["task_type"], string> = {
   SR1: "SR1 · Play Time",

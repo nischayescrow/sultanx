@@ -350,6 +350,9 @@ export const eventChecks = (
       tone: "info",
       text: `A/B freeze (${freezes.map((w) => w.label).join(", ")}): no economy or pricing tests in this window`,
     });
+  } else if (calendar?.ramadan) {
+    // 10b board: the freeze line is always listed once the calendar has a Ramadan window (LO-G6).
+    checks.push({ tone: "info", text: "A/B freeze: no economy or pricing tests in Ramadan" });
   }
   return checks;
 };

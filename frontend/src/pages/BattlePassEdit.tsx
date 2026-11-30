@@ -4,6 +4,7 @@ import Alert from "@mui/material/Alert";
 import Button from "@mui/material/Button";
 import ButtonGroup from "@mui/material/ButtonGroup";
 import Chip from "@mui/material/Chip";
+import MenuItem from "@mui/material/MenuItem";
 import Paper from "@mui/material/Paper";
 import TextField from "@mui/material/TextField";
 import toast from "react-hot-toast";
@@ -16,6 +17,7 @@ import { createGameConfigDraft } from "../features/game-config/services/game-con
 import { apiError } from "../features/push-notification/push-notification.type";
 import PassDraftBar from "../features/battle-pass/components/PassDraftBar";
 import {
+  dayOneBuyout,
   approvalPreview,
   blankPass,
   blankText,
@@ -49,6 +51,7 @@ import {
   type BpPass,
   type BpPlaceholder,
   type BpTier,
+  SHIPPED_THEMES,
 } from "../features/battle-pass/battle-pass.type";
 import { BATTLE_PASSES_KEY, useBattlePassData } from "../features/battle-pass/useBattlePassData";
 
@@ -181,7 +184,6 @@ const PassEditor = ({ data, initial, isNew }: { data: Data; initial: BpPass; isN
   const status = passStatus(pass, liveIds, cfg.grace_days, serverNow());
   const freeCount = pass.tiers.filter((t) => !!t.free).length;
   const premiumCount = pass.tiers.filter((t) => !!t.premium).length;
-  const themes = [...new Set(cfg.passes.map((p) => p.theme))];
   const shown = pass.tiers.slice(chapter * BP_CHAPTER_SIZE, (chapter + 1) * BP_CHAPTER_SIZE);
   const chapterDef = pass.chapters.find((c) => c.from === tabs[chapter].from && c.to === tabs[chapter].to);
   const off = !canEdit || busy;
@@ -438,29 +440,25 @@ const PassEditor = ({ data, initial, isNew }: { data: Data; initial: BpPass; isN
             </div>
             <div className="flex flex-col gap-1">
               <p className="text-sm font-semibold">Theme</p>
-              <div className="flex flex-wrap items-start gap-3">
-                <TextField
-                  size="small"
-                  label="Theme key"
-                  value={pass.theme}
-                  disabled={off}
-                  onChange={(event) => patch({ theme: event.target.value.toLowerCase() })}
-                  helperText="A key like desert_crown. The Unity client maps it to a design-system theme."
-                  slotProps={{ htmlInput: { maxLength: 32 } }}
-                />
-                <ButtonGroup size="small" aria-label="Theme">
-                  {themes.map((theme) => (
-                    <Button
-                      key={theme}
-                      disabled={off}
-                      variant={theme === pass.theme ? "contained" : "outlined"}
-                      onClick={() => patch({ theme })}
-                    >
+              <TextField
+                select
+                size="small"
+                label="Theme key"
+                value={pass.theme}
+                disabled={off}
+                onChange={(event) => patch({ theme: event.target.value })}
+                helperText="A theme the Unity client ships. The client maps the key to its design-system theme."
+                sx={{ maxWidth: 320 }}
+              >
+                {[...SHIPPED_THEMES, ...(SHIPPED_THEMES.some((t) => t === pass.theme) || !pass.theme ? [] : [pass.theme])].map(
+                  (theme) => (
+                    <MenuItem key={theme} value={theme}>
                       {theme}
-                    </Button>
-                  ))}
-                </ButtonGroup>
-              </div>
+                      {SHIPPED_THEMES.some((t) => t === theme) ? "" : " (not shipped)"}
+                    </MenuItem>
+                  ),
+                )}
+              </TextField>
             </div>
             <Toggle
               label="Test pass: tiers show placeholder rewards and a claim grants no item"
@@ -685,9 +683,16 @@ const PassEditor = ({ data, initial, isNew }: { data: Data; initial: BpPass; isN
                 }
               />
             </div>
+            <p className="text-sm font-semibold">
+              Most a player can spend on one pass: {dayOneBuyout(pass.prices).toLocaleString("en-US")} RG (
+              {pass.prices.premium_rg.toLocaleString("en-US")} +{" "}
+              {(dayOneBuyout(pass.prices) - pass.prices.premium_rg).toLocaleString("en-US")})
+            </p>
             <p className="text-sm text-slate-500">
-              Premium + {plusOf(pass.prices).tiers} tiers at once. Bought separately:{" "}
-              {plusSeparate(pass.prices).toLocaleString("en-US")} RG. Offered beside Premium while Premium is not
+              Premium Plus: {Math.max(0, Math.round((1 - plusOf(pass.prices).rg / plusSeparate(pass.prices)) * 100))}% off{" "}
+              {plusSeparate(pass.prices).toLocaleString("en-US")} ({pass.prices.premium_rg.toLocaleString("en-US")} +{" "}
+              {(plusSeparate(pass.prices) - pass.prices.premium_rg).toLocaleString("en-US")}): Premium +{" "}
+              {plusOf(pass.prices).tiers} tiers at once, bought separately {plusSeparate(pass.prices).toLocaleString("en-US")} RG. Offered beside Premium while Premium is not
               owned and the Captain is at tier {BP_TIERS - plusOf(pass.prices).tiers} or below. Its{" "}
               {Math.max(0, plusExtra(pass.prices)).toLocaleString("en-US")} RG over Premium counts toward the
               catch-up cap, so it is hidden once less than that is left (catch-up does not need Premium). Fixed

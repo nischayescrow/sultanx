@@ -118,7 +118,7 @@ const LiveEvents = () => {
           bars: [
             {
               key: "plates",
-              text: "Every Sun 19:00 Riyadh · 72 h · read-only, set in Plates",
+              text: "Every Sun 20:00 GST (19:00 Riyadh) · 72 h · read-only, set in Plates",
               col: `2 / ${weeks.length + 2}`,
               tone: "dim",
             },
@@ -126,14 +126,14 @@ const LiveEvents = () => {
         },
         {
           name: "Store drops",
-          bars: [{ key: "drops", text: "Every Thu 19:00 Riyadh", col: `2 / ${weeks.length + 2}`, tone: "dim" }],
+          bars: [{ key: "drops", text: "Every Thu 20:00 GST (19:00 Riyadh)", col: `2 / ${weeks.length + 2}`, tone: "dim" }],
         },
         {
           name: "Official Cup",
           bars: [
             {
               key: "cup",
-              text: "None this season · Official Cups are post-launch",
+              text: "None this season · Cup #1 in Apr 2027",
               col: `2 / ${weeks.length + 2}`,
               tone: "dim",
             },
