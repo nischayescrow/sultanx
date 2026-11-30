@@ -58,7 +58,7 @@ export class CrewMemberRepository {
       .findOneAndUpdate(
         { userId: new Types.ObjectId(userId) },
         { $set: { role } },
-        { new: true },
+        { returnDocument: 'after' },
       )
       .lean();
   }

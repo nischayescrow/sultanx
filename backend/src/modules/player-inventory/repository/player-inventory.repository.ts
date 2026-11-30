@@ -209,7 +209,7 @@ export class PlayerInventoryRepository {
             },
           },
         },
-        { new: true },
+        { returnDocument: 'after' },
       )
       .lean();
   }
@@ -237,7 +237,7 @@ export class PlayerInventoryRepository {
             'ownPlateNumbers.$.countryFrom': from,
           },
         },
-        { new: true },
+        { returnDocument: 'after' },
       )
       .lean();
   }
@@ -272,7 +272,7 @@ export class PlayerInventoryRepository {
             'ownPlateNumbers.$.countryFrom': from,
           },
         },
-        { new: true },
+        { returnDocument: 'after' },
       )
       .lean();
   }
@@ -284,7 +284,7 @@ export class PlayerInventoryRepository {
       .findOneAndUpdate(
         { userId: new Types.ObjectId(userId) },
         { $set: { stickerSlots: slots } },
-        { new: true },
+        { returnDocument: 'after' },
       )
       .lean();
   }
@@ -296,7 +296,7 @@ export class PlayerInventoryRepository {
       .findOneAndUpdate(
         { userId: new Types.ObjectId(userId) },
         { $set: set },
-        { new: true },
+        { returnDocument: 'after' },
       )
       .lean();
   }

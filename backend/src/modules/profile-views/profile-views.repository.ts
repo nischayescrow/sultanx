@@ -65,7 +65,7 @@ export class ProfileViewsRepository {
             },
             $setOnInsert: { [other]: false },
           },
-          { upsert: true, new: false, projection: { [kind]: 1 } },
+          { upsert: true, returnDocument: 'before', projection: { [kind]: 1 } },
         )
         .lean<{ profile?: boolean; garage?: boolean }>()
         .exec();

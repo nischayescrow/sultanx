@@ -166,7 +166,7 @@ export class RewardGrantRepository {
       .findByIdAndUpdate(
         id,
         { $set: { status: RewardGrantStatus.COMPLETE } },
-        { new: true },
+        { returnDocument: 'after' },
       )
       .lean<RewardGrantRow>();
   }
@@ -215,7 +215,7 @@ export class RewardGrantRepository {
             finishedAt: null,
           },
         },
-        { upsert: true, new: true },
+        { upsert: true, returnDocument: 'after' },
       )
       .lean<RewardSeasonRunRow>();
     return row;
@@ -230,7 +230,7 @@ export class RewardGrantRepository {
       .findOneAndUpdate(
         { seasonId },
         { $set: { status: 'done', ...counts, finishedAt: at } },
-        { new: true },
+        { returnDocument: 'after' },
       )
       .lean<RewardSeasonRunRow>();
   }
