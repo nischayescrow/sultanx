@@ -15,6 +15,7 @@ import type {
   NotifTemplate,
   Scorecard,
   Segment,
+  SegmentPreview,
   TestDevice,
   TestSendResult,
 } from "../notif.type";
@@ -50,6 +51,8 @@ export const createTemplate = (body: {
   body: string;
   cta: string;
   tone?: string | null;
+  /** Push image as a URL (the game route takes `image_url`, https URL, max 1000). */
+  image_url?: string | null;
 }) => api.post<One<NotifTemplate>>(`${BASE}/templates`, body);
 
 export const submitTemplate = (id: string) =>
@@ -119,6 +122,9 @@ export const fetchSchedule = (month: string) =>
 
 // Segments, kill switch, guardrails, analytics (ADM-26…29)
 export const fetchSegments = () => api.get<One<Segment[]>>(`${BASE}/segments`);
+
+export const fetchSegmentPreview = (id: string) =>
+  api.get<One<SegmentPreview>>(`${BASE}/segments/${id}/preview`);
 
 export const fetchKillSwitch = () => api.get<One<KillSwitchState>>(`${BASE}/killswitch`);
 

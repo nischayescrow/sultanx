@@ -19,6 +19,14 @@ import { useLoad, useRole } from "../../features/notif/notifHooks";
 import { fetchGuardrails } from "../../features/notif/services/notif.service";
 import { toRiyadhInput } from "../../features/game-config/datetime";
 
+/** View-only GDD rules (Notifications › Guardrails; reply #26): [value, scope]. */
+const GDD_RULES = {
+  fatigue: ["SG-16: suppress all P1 / P2 for 14 days", "Per player · recovers on any organic session + open"],
+  optOut: ["Economy · Progression · LiveOps · Social · Monetization · System", "Player toggles in Settings · System messages always reach the Inbox"],
+  lapsed: ["3 consecutive unopened win-backs → stop all push", "Per player · Inbox only on return"],
+  urgency: ["Countdown / urgency copy only for real expiring states", "Global · the review linter blocks it on non-expiring content"],
+} as const;
+
 type Editing = "notif_guardrails" | "calendar_windows" | null;
 
 /**
@@ -48,6 +56,16 @@ const NotifGuardrails = () => {
     ["Dedupe", v(fixed && `${fixed.dedupe_hours.daily} h daily · ${fixed.dedupe_hours.other} h others`), "Same NT to the same player", null],
     ["Priority", v(fixed && `One winner per ${fixed.priority_slot_hours}-hour slot`), fixed?.priority ?? "", null],
     ["Uninstall guard", "Over 0.1% within 24 h → auto-pause", "Per campaign (needs the analytics uninstall signal)", null],
+    ["Fatigue auto-throttle", GDD_RULES.fatigue[0], GDD_RULES.fatigue[1], null],
+    ["Category opt-out", GDD_RULES.optOut[0], GDD_RULES.optOut[1], null],
+    ["Lapsed hard stop", GDD_RULES.lapsed[0], GDD_RULES.lapsed[1], null],
+    ["No fake urgency", GDD_RULES.urgency[0], GDD_RULES.urgency[1], null],
+    [
+      "Kill switch",
+      d ? (d.kill_switch.global_enabled ? "Sending is on" : "Sending stopped") : v(undefined),
+      "Global and per-category flags, checked before every send batch · change it on the Kill switch page",
+      null,
+    ],
   ];
 
   return (

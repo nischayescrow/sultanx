@@ -7,6 +7,7 @@ import ToggleButton from "@mui/material/ToggleButton";
 import ToggleButtonGroup from "@mui/material/ToggleButtonGroup";
 import ArabicField from "../../features/game-config/components/ArabicField";
 import { canPush } from "../../features/push-notification/push-access";
+import { formatPushDate } from "../../features/push-notification/push-notification.type";
 import {
   Badge,
   ConfirmDialog,
@@ -30,6 +31,14 @@ import type { NotifTemplate, TemplateStatus } from "../../features/notif/notif.t
 
 type Copy = { title: string; body: string; cta: string };
 const BLANK: Copy = { title: "", body: "", cta: "" };
+const COPY = {
+  tone: "Tone tag",
+  image: "Push image (URL)",
+  imageHint: "Paste an https image URL for now; upload comes later.",
+  imageBad: "Enter a full https:// URL.",
+  history: "Version history",
+};
+const isUrl = (v: string) => !v.trim() || /^https?:\/\/\S+$/i.test(v.trim());
 const TONE: Record<TemplateStatus, "ok" | "acc" | "info" | "dim"> = { approved: "ok", review: "info", draft: "acc", archived: "dim" };
 
 /**
@@ -47,6 +56,8 @@ const NotifTemplates = () => {
   const [loc, setLoc] = useState<"en" | "ar">("en");
   const [en, setEn] = useState<Copy>(BLANK);
   const [ar, setAr] = useState<Copy>(BLANK);
+  const [tone, setTone] = useState("");
+  const [imageUrl, setImageUrl] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [archiving, setArchiving] = useState<NotifTemplate | null>(null);
@@ -67,6 +78,9 @@ const NotifTemplates = () => {
     const pick = (t?: NotifTemplate): Copy | null => (t ? { title: t.title, body: t.body, cta: t.cta } : null);
     setEn(pick(row?.en) ?? (gdd ? { title: gdd.title, body: gdd.body, cta: gdd.cta } : BLANK));
     setAr(pick(row?.ar) ?? BLANK);
+    const meta = row?.en ?? row?.ar;
+    setTone(meta?.tone ?? "");
+    setImageUrl(meta?.image_url ?? "");
   };
 
   const copy = loc === "en" ? en : ar;
@@ -81,7 +95,7 @@ const NotifTemplates = () => {
   };
 
   const newVersion = () =>
-    run(() => createTemplate({ nt, variant, locale: loc, title: copy.title.trim(), body: copy.body.trim(), cta: copy.cta.trim() }), "New draft version saved");
+    run(() => createTemplate({ nt, variant, locale: loc, title: copy.title.trim(), body: copy.body.trim(), cta: copy.cta.trim(), tone: tone.trim() || null, image_url: imageUrl.trim() || null }), "New draft version saved");
 
   const gddVariants = item?.variants.map((v) => v.variant) ?? [];
   const variantChoices = [...new Set([...gddVariants, ...rows.filter((r) => r.nt === nt).map((r) => r.variant), "A"])].sort();
@@ -95,7 +109,7 @@ const NotifTemplates = () => {
         actions={
           <>
             <Button component={Link} to={`/push-notifications/test${nt ? `?nt=${nt}&variant=${variant}` : ""}`} variant="outlined">Test send</Button>
-            <Button variant="contained" disabled={!canEdit || busy || !nt || !copy.title.trim() || !copy.body.trim() || !copy.cta.trim()}
+            <Button variant="contained" disabled={!canEdit || busy || !nt || !isUrl(imageUrl) || !copy.title.trim() || !copy.body.trim() || !copy.cta.trim()}
               onClick={() => void newVersion()}>New version</Button>
           </>
         }
@@ -163,6 +177,13 @@ const NotifTemplates = () => {
                   onChange={(v) => setAr({ ...ar, cta: v ?? "" })} />
               </>
             )}
+            <div className="flex flex-wrap gap-3">
+              <TextField size="small" label={COPY.tone} sx={{ flex: "1 1 200px" }} value={tone} disabled={!canEdit}
+                onChange={(e) => setTone(e.target.value)} slotProps={{ htmlInput: { maxLength: 80 } }} />
+              <TextField size="small" label={COPY.image} sx={{ flex: "2 1 320px" }} value={imageUrl} disabled={!canEdit}
+                error={!isUrl(imageUrl)} helperText={isUrl(imageUrl) ? COPY.imageHint : COPY.imageBad}
+                onChange={(e) => setImageUrl(e.target.value)} slotProps={{ htmlInput: { maxLength: 1000 } }} />
+            </div>
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-slate-600">Variables</span>
               {(item?.variables ?? []).map((v) => <span key={v} className="rounded-full border border-slate-300 px-3 py-0.5 text-sm">{`{${v}}`}</span>)}
@@ -191,6 +212,24 @@ const NotifTemplates = () => {
           </Panel>
         </div>
         <div className="flex-[1_1_400px] min-w-0 flex flex-col gap-4">
+          {nt && (
+            <Panel label={`${COPY.history} · ${nt} · ${variant}`}>
+              <Table head={["Locale", "Version", "Status", "Tone", "Saved"]}>
+                {templates
+                  .filter((t) => t.nt === nt && t.variant === variant)
+                  .sort((a, b) => b.version - a.version || a.locale.localeCompare(b.locale))
+                  .map((t) => (
+                    <tr key={t.id}>
+                      <td>{t.locale.toUpperCase()}</td>
+                      <td>v{t.version}</td>
+                      <td><Badge tone={TONE[t.status]}>{t.status}</Badge></td>
+                      <td>{t.tone ?? "—"}{t.image_url ? " · image" : ""}</td>
+                      <td className="whitespace-nowrap">{formatPushDate(t.created_at)}</td>
+                    </tr>
+                  ))}
+              </Table>
+            </Panel>
+          )}
           <Panel label="Preview · EN and AR">
             <PhonePreview pushes={[{ title: en.title, body: en.body }, { title: ar.title || en.title, body: ar.body || en.body, rtl: true }]} />
             <p className="text-sm text-slate-500">Arabic shows English until it is filled. Drop names are authored in both languages.</p>

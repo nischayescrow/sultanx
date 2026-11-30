@@ -15,6 +15,9 @@ import { attempt, useLoad, useRole } from "../../features/notif/notifHooks";
 import { fetchKillSwitch, setKillSwitch } from "../../features/notif/services/notif.service";
 import { CATEGORY_LABEL } from "../../features/notif/notif.type";
 
+/** Board line (reply #24). Copy only: the Live Ops manager email is backend NEW-5; the page sends nothing. */
+const KILL_NOTE = "Audit log + email to Live Ops manager.";
+
 /**
  * ADM-26 Kill switch: the global and per-category flags (`notif` key), checked before every send batch.
  * ADMIN only, password re-check and a reason; a global stop also pauses running campaigns. Audited.
@@ -84,7 +87,7 @@ const NotifKillSwitch = () => {
           autoComplete="current-password" onChange={(e) => setPassword(e.target.value)} />
       </div>
       <p className="text-sm text-slate-500">
-        Each flip is written to the audit log.{allowed ? "" : " Only an Admin can flip these flags."}
+        {KILL_NOTE}{allowed ? "" : " Only an Admin can flip these flags."}
       </p>
     </NotifPage>
   );

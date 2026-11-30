@@ -179,6 +179,9 @@ export type Segment = {
   players: number | null;
 };
 
+/** `segments/:id/preview`: the segment row plus the audience count and up to 20 pseudonymised sample ids. */
+export type SegmentPreview = Segment & { count: number | null; sample: string[] };
+
 export type TestDevice = {
   id: string;
   label: string;
@@ -338,6 +341,48 @@ export function lintTicks(
   rows.push({ tone: arFilled ? "ok" : "info", text: arFilled ? "Arabic filled" : "Arabic optional · English shown until filled" });
   if (!has("variable")) rows.push({ tone: "ok", text: "Bound to the NT catalog" });
   return rows;
+}
+
+const VAR_RE = /\{([a-z_][a-z0-9_]*)\}/g;
+const varsOf = (...texts: (string | null | undefined)[]) =>
+  new Set(texts.flatMap((t) => [...(t ?? "").matchAll(VAR_RE)].map((m) => m[1])));
+
+/**
+ * ADM-22b "AR/EN parity" linter line (GDD Review row; reply #19). Client-side: Arabic filled for every variant and the
+ * same {variables} in both languages. Arabic is optional in Phase 1, so a gap is an info line, never an error.
+ */
+export function parityTick(
+  copies: { title_en: string; body_en: string; cta_en: string; title_ar: string | null; body_ar: string | null; cta_ar: string | null }[],
+): LintTick {
+  const filled = copies.length > 0 && copies.every((c) => c.title_ar?.trim() && c.body_ar?.trim());
+  if (!filled) return { tone: "info", text: "AR/EN parity: Arabic not filled · English shown until it is" };
+  const bad = copies.filter((c) => {
+    const en = varsOf(c.title_en, c.body_en, c.cta_en);
+    const ar = varsOf(c.title_ar, c.body_ar, c.cta_ar);
+    return en.size !== ar.size || [...en].some((v) => !ar.has(v));
+  });
+  return bad.length
+    ? { tone: "info", text: "AR/EN parity: the {variables} differ between English and Arabic" }
+    : { tone: "ok", text: "AR/EN parity: same {variables} in both languages" };
+}
+
+export type CopyDiffRow = { field: string; before: string | null; now: string; changed: boolean };
+
+/** ADM-22b Diff view rows: one campaign copy against a reference copy (title / body / button, EN then AR). */
+export function diffCopy(
+  copy: { title_en: string; body_en: string; cta_en: string; title_ar: string | null; body_ar: string | null; cta_ar: string | null },
+  ref: { en?: { title: string; body: string; cta: string } | null; ar?: { title: string; body: string; cta: string } | null },
+): CopyDiffRow[] {
+  const row = (field: string, before: string | null | undefined, now: string | null): CopyDiffRow | null =>
+    now == null && before == null ? null : { field, before: before ?? null, now: now ?? "", changed: (before ?? "") !== (now ?? "") };
+  return [
+    row("Title (EN)", ref.en?.title, copy.title_en),
+    row("Body (EN)", ref.en?.body, copy.body_en),
+    row("Button (EN)", ref.en?.cta, copy.cta_en),
+    row("Title (AR)", ref.ar?.title, copy.title_ar),
+    row("Body (AR)", ref.ar?.body, copy.body_ar),
+    row("Button (AR)", ref.ar?.cta, copy.cta_ar),
+  ].filter((r): r is CopyDiffRow => r !== null);
 }
 
 /** "12.5%" for a 0–1 share; "—" when unknown. */
