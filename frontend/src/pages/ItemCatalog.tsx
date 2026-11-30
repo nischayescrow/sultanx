@@ -388,6 +388,7 @@ const ItemCatalog = () => {
       </Paper>
 
       <ReasonDialog
+        reasonRequired
         open={askReason}
         busy={busy}
         title="Save the default photo / frame"

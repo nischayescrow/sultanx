@@ -222,6 +222,7 @@ const ExpAutostop = () => {
             </p>
           </Paper>
           <ReasonDialog
+        reasonRequired
             open={!!pending}
             busy={busy}
             title={

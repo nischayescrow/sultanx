@@ -40,6 +40,17 @@ api.interceptors.request.use(
       config.headers.Authorization = `Bearer ${token}`;
     }
 
+    // The reason is optional on most admin writes (Lobby Config #10), and the
+    // game refuses an empty string where it is optional (min length 1), so an
+    // empty reason is left out. Routes that need one are blocked in the
+    // dialog before the request (`ReasonDialog reasonRequired`).
+    const body = config.data as Record<string, unknown> | undefined;
+    if (body && typeof body === "object" && !Array.isArray(body) && body.reason === "") {
+      const rest = { ...body };
+      delete rest.reason;
+      config.data = rest;
+    }
+
     return config;
   },
   (error) => Promise.reject(error),

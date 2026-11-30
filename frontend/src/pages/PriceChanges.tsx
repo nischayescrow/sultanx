@@ -223,6 +223,7 @@ const PriceChanges = () => {
       </div>
 
       <ReasonDialog
+        reasonRequired={dialog === "reject"}
         open={dialog !== null}
         busy={busy}
         askPassword={dialog === "approve"}

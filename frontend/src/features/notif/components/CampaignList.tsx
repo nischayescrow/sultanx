@@ -124,6 +124,7 @@ const CampaignList = ({ activeId, refresh }: { activeId: string | null; refresh:
       )}
 
       <ReasonDialog
+        reasonRequired
         open={!!cancelling}
         title={`Cancel ${cancelling?.name ?? ""}`}
         confirmLabel="Cancel campaign"

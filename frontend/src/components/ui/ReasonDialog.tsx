@@ -16,6 +16,11 @@ type ReasonFormProps = {
   askGddRef?: boolean;
   /** Longest reason the receiving API takes (default 1000). */
   maxReason?: number;
+  /**
+   * The receiving API refuses an empty reason (its key or route says so).
+   * Otherwise the reason is optional and recommended (Lobby Config #10).
+   */
+  reasonRequired?: boolean;
   onClose: () => void;
   onConfirm: (reason: string, extras: ReasonExtras) => void;
 };
@@ -27,14 +32,18 @@ const ReasonForm = ({
   askPassword,
   askGddRef,
   maxReason = 1000,
+  reasonRequired = false,
   onClose,
   onConfirm,
 }: ReasonFormProps) => {
   const [reason, setReason] = useState("");
   const [password, setPassword] = useState("");
   const [gddRef, setGddRef] = useState("");
+  const reasonOk = reasonRequired
+    ? reason.trim().length >= 3
+    : reason.trim().length === 0 || reason.trim().length >= 3;
   const valid =
-    reason.trim().length >= 3 &&
+    reasonOk &&
     (!askPassword || password.length > 0) &&
     (!askGddRef || gddRef.trim().length >= 3);
   return (
@@ -51,7 +60,7 @@ const ReasonForm = ({
         />
       )}
       <TextField
-        label="Reason"
+        label={reasonRequired ? "Reason (required)" : "Reason (optional, recommended)"}
         value={reason}
         onChange={(event) => setReason(event.target.value)}
         placeholder="Why is this changing? Kept in the audit log."
@@ -59,7 +68,11 @@ const ReasonForm = ({
         minRows={2}
         autoFocus
         slotProps={{ htmlInput: { maxLength: maxReason } }}
-        helperText={reason.trim().length >= 3 ? " " : "At least 3 characters"}
+        helperText={
+          reasonOk
+            ? " "
+            : "At least 3 characters"
+        }
       />
       {askPassword && (
         <TextField
@@ -93,7 +106,9 @@ const ReasonForm = ({
 
 /**
  * Confirms a change with a reason. The reason goes into the permanent audit
- * log (Lobby_Config R10: recommended on every change; required here).
+ * log. Lobby Config #10: optional but recommended; required only where the
+ * receiving key or route says so (`reasonRequired`). An empty reason is
+ * passed on as "" and the services leave it out of the request.
  */
 const ReasonDialog = ({
   open,

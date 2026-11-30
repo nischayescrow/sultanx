@@ -96,6 +96,7 @@ const NotifMonitor = () => {
         )}
       </Panel>
       <ReasonDialog
+        reasonRequired
         open={!!pausing}
         title={`Pause ${pausing?.name ?? ""}`}
         confirmLabel="Pause"

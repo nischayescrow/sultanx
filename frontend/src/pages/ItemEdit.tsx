@@ -497,6 +497,7 @@ const ItemEdit = () => {
       )}
 
       <ReasonDialog
+        reasonRequired
         open={askReason}
         busy={busy}
         title={isNew ? `Add ${newCode ?? "item"}` : signOff ? `Send ${detail?.code} price for sign-off` : `Save ${detail?.code}`}
