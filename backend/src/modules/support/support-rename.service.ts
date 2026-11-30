@@ -5,7 +5,10 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
+import { AdminAuditService } from '@/modules/admin-audit/admin-audit.service';
+import { auditPlayerDecision } from '../player-report/moderation-audit';
 import { AuthService } from '../auth/auth.service';
 import { CrewService } from '../crew/crew.service';
 import { InboxMessageType } from '../inbox/types/inbox.types';
@@ -54,6 +57,7 @@ export class SupportRenameService {
     private readonly crews: CrewService,
     @Inject(forwardRef(() => NotifTriggerService))
     private readonly notif: NotifTriggerService,
+    @Optional() private readonly audit?: AdminAuditService,
   ) {}
 
   /**
@@ -81,7 +85,10 @@ export class SupportRenameService {
           'Remove Username is only for Offensive Username/Profile reports.',
       });
     }
-    const user = await this.users.findLeanById(reportedId, { firstName: 1 });
+    const user = await this.users.findLeanById(reportedId, {
+      firstName: 1,
+      playerId: 1,
+    });
     if (!user) throw new NotFoundException('Player not found');
 
     // CASE_NOT_OPEN when another staff closed it a moment ago.
@@ -107,6 +114,8 @@ export class SupportRenameService {
       }
       throw error;
     }
+    // Row 33: the decision is filed under the Captain (ADM-39 "Other decisions").
+    await auditPlayerDecision(this.audit, user.playerId);
 
     await this.notifyModeration(
       reportedId,

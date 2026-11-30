@@ -86,6 +86,37 @@ describe('BF34a NEW-11 · SuspensionService.unblockPlayer', () => {
     );
   });
 
+  it('row 33: Unblock is filed under player:<Player ID>; a refusal files nothing', async () => {
+    const audit = { record: jest.fn() };
+    const audited = new SuspensionService(
+      repo as never,
+      tickets as never,
+      users as never,
+      {} as never,
+      {} as never,
+      deletes as never,
+      {} as never,
+      { now: () => NOW } as never,
+      audit as never,
+    );
+    const row = ban();
+    repo.active.mockResolvedValue(row);
+    repo.findById.mockImplementation(async () => closed ?? row);
+    await audited.unblockPlayer(PLAYER_ID);
+    expect(audit.record).toHaveBeenCalledWith({
+      target: `player:${PLAYER_ID}`,
+    });
+
+    audit.record.mockClear();
+    repo.active.mockResolvedValue(null);
+    users.findBlockState.mockResolvedValue({
+      accStatus: UserAccStatus.ACTIVE,
+      bannedAt: null,
+    });
+    expect(await codeOf(audited.unblockPlayer(PLAYER_ID))).toBe(NOT_BLOCKED);
+    expect(audit.record).not.toHaveBeenCalled();
+  });
+
   it('a ban (no end date): reversed, account active through updateById', async () => {
     const row = ban();
     repo.active.mockResolvedValue(row);

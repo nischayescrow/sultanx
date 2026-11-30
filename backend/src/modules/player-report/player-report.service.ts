@@ -4,6 +4,7 @@ import {
   Inject,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { UserService } from '../user/user.service';
 import { ClockService } from '../clock/clock.service';
@@ -26,6 +27,8 @@ import {
   ReportPlayerRef,
 } from './types/player-report.types';
 import { ReportEvidenceService } from './services/report-evidence.service';
+import { AdminAuditService } from '@/modules/admin-audit/admin-audit.service';
+import { auditPlayerDecision } from './moderation-audit';
 
 /** BF34a #10: how many recent cases ADM-17b lists. */
 const RECENT_CASES = 10;
@@ -61,6 +64,7 @@ export class PlayerReportService {
     @Inject(forwardRef(() => CrewService))
     private readonly crews: CrewService,
     private readonly evidence: ReportEvidenceService,
+    @Optional() private readonly audit?: AdminAuditService,
   ) {}
 
   /** `POST /reports`. A repeat report on the same open case is accepted and not counted again. */
@@ -295,7 +299,10 @@ export class PlayerReportService {
         message: 'This case is already closed.',
       });
     }
-    return this.getCase(caseId);
+    const out = await this.getCase(caseId);
+    // Row 33: a Captain case's decision is filed under the Captain (a crew case has none).
+    await auditPlayerDecision(this.audit, out.data.reported.player_id);
+    return out;
   }
 
   /**

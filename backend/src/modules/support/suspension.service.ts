@@ -6,8 +6,11 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
   UnauthorizedException,
 } from '@nestjs/common';
+import { AdminAuditService } from '@/modules/admin-audit/admin-audit.service';
+import { auditPlayerDecision } from '../player-report/moderation-audit';
 import { createHash, randomBytes } from 'node:crypto';
 import { Types } from 'mongoose';
 import { MongoEntity } from '@/types/common.type';
@@ -125,6 +128,7 @@ export class SuspensionService {
     private readonly deletes: DeleteAccReqService,
     private readonly redis: RedisService,
     private readonly clock: ClockService,
+    @Optional() private readonly audit?: AdminAuditService,
   ) {}
 
   /** ADM-18b Suspend: closes the open case and suspends the reported account. */
@@ -191,6 +195,13 @@ export class SuspensionService {
       await this.auth.revokeSession(reportedId);
     } catch (error) {
       this.logger.warn(`suspend revokeSession ${reportedId}: ${String(error)}`);
+    }
+    // Row 33: the decision is filed under the Captain (ADM-39 "Other decisions").
+    if (this.audit) {
+      const reported = await this.users.findLeanById(reportedId, {
+        playerId: 1,
+      });
+      await auditPlayerDecision(this.audit, reported?.playerId);
     }
     return { data: await this.view(row) };
   }
@@ -317,6 +328,7 @@ export class SuspensionService {
     } catch (error) {
       this.logger.warn(`ban revokeSession ${userId}: ${String(error)}`);
     }
+    await auditPlayerDecision(this.audit, playerId);
     return { data: await this.view(row) };
   }
 
@@ -373,6 +385,7 @@ export class SuspensionService {
       active = true;
     }
     const after = row ? await this.repo.findById(row._id) : null;
+    await auditPlayerDecision(this.audit, playerId);
     return {
       data: {
         player_id: playerId,
