@@ -76,7 +76,8 @@ describe('Rank system (e2e)', () => {
       expect(body.season).toEqual(
         expect.objectContaining({
           seasonId: TEMP_SEASON_ID,
-          totalWeeks: 8,
+          // BF21: the rank season is season_calendar's (Season 1 = Jan 2027, 4 weeks)
+          totalWeeks: 4,
         }),
       );
       expect(body.player).toEqual(
