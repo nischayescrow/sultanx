@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useSearchParams, type SetURLSearchParams } from "react-router-dom";
 import Alert from "@mui/material/Alert";
 import Button from "@mui/material/Button";
@@ -27,6 +27,7 @@ import {
   ageOf,
   CASE_STATUS_LABELS,
   caseLabel,
+  CREW_REASONS,
   isCrewReason,
   REASON_LABELS,
   SURFACE_LABELS,
@@ -232,6 +233,50 @@ const OUTCOMES: { key: Outcome; title: string; sub: string; crewSub?: string; re
   },
 ];
 
+/**
+ * ADM-18c name-removal view (Admin canvas, Players). Copy is the board's and the GDD Notifications
+ * Catalog / Copy sheet (NT-037, NT-038); `{new_name}` / `{crew_name}` are filled by the game when it sends.
+ * "Earlier removals" is a count the game does not serve yet (BF34a #11).
+ */
+const NAME_COPY = {
+  user: {
+    tab: "Username",
+    nameLabel: "Username",
+    shown: "Profile, friend rows, Mini-Card",
+    steps: [
+      { k: "New name", v: "Generated name (Authentication R21 format)" },
+      { k: "Old name", v: "Blocked for everyone" },
+      { k: "Rename", v: "With a Rename Card only (no free card)" },
+    ],
+    nt: "NT-037 · Username changed by moderation",
+    to: "The Captain",
+    title: "Your Username was changed",
+    body: (category: string, _crewName: string) =>
+      `Moderation changed your Username to {new_name} (reason: ${category}). You can pick a new one with a Rename Card.`,
+  },
+  crew: {
+    tab: "Crew name",
+    nameLabel: "Crew name",
+    shown: "Crew card, crew board, Mini-Card",
+    steps: [
+      { k: "New name", v: "Crew [CREW ID]" },
+      { k: "Old name", v: "Blocked for everyone" },
+      { k: "Rename", v: "Leader renames once, free (one-time extra; normal rename rules unchanged)" },
+      { k: "Until renamed", v: "Gold dot on the leader's Social button" },
+    ],
+    nt: "NT-038 · Crew name changed by moderation",
+    to: "Crew leader only",
+    title: "Your crew name was changed",
+    body: (category: string, crewName: string) =>
+      `Moderation removed your crew name (reason: ${category}). Your crew is now ${crewName}. Rename it once for free in Crew › Settings.`,
+  },
+} as const;
+const NAME_REASONS: Record<"user" | "crew", readonly ReportReason[]> = {
+  user: ["offensive_profile"],
+  crew: CREW_REASONS,
+};
+const EARLIER_REMOVALS_NOTE = "Count not served by the game yet (BF34a #11).";
+
 /** The GDD names no lengths (Customer Support R11: a duration only when temporary): days 1–3650, or permanent. */
 const daysOk = (days: string) => /^\d+$/.test(days) && Number(days) >= 1 && Number(days) <= 3650;
 
@@ -246,6 +291,8 @@ const ReportCase = ({ caseId, onBack }: { caseId: string; onBack: () => void }) 
   const [saving, setSaving] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [reload, setReload] = useState(0);
+  // ADM-18c: a name case opens in the name-removal view; "Other decisions" shows the 18b layout.
+  const [fullView, setFullView] = useState(false);
 
   useEffect(() => {
     let live = true;
@@ -262,18 +309,27 @@ const ReportCase = ({ caseId, onBack }: { caseId: string; onBack: () => void }) 
     };
   }, [caseId, reload]);
 
+  const nameCase =
+    kase !== null &&
+    (kase.target === "crew"
+      ? isCrewReason(kase.reason) && !!kase.crew?.name
+      : kase.reason === "offensive_profile");
+  const nameView = nameCase && !fullView;
+  // In the 18c view the only decision is Remove name.
+  const picked: Outcome = nameView ? "rename" : outcome;
+
   const apply = async () => {
     setSaving(true);
     try {
-      if (outcome === "rename" && kase?.target === "crew") {
+      if (picked === "rename" && kase?.target === "crew") {
         const res = await removeCrewNameFromCase(caseId, note);
         setReload((n) => n + 1);
         toast.success(`Crew name removed. New name: ${res.data.data.name}`);
-      } else if (outcome === "rename") {
+      } else if (picked === "rename") {
         const res = await removeUsernameFromCase(caseId, note);
         setReload((n) => n + 1);
         toast.success(`Username removed. New name: ${res.data.data.username}`);
-      } else if (outcome === "suspend") {
+      } else if (picked === "suspend") {
         await suspendReportCase(caseId, {
           permanent,
           ...(permanent ? {} : { duration_days: Number(days) }),
@@ -322,8 +378,8 @@ const ReportCase = ({ caseId, onBack }: { caseId: string; onBack: () => void }) 
   }
 
   const open = kase.status === "open";
-  const suspend = outcome === "suspend";
-  const rename = outcome === "rename";
+  const suspend = picked === "suspend";
+  const rename = picked === "rename";
   const crew = kase.target === "crew";
   // Who the decision is about: the Captain, or the crew (M21 round 2).
   const subject = crew ? crewName(kase.crew) : playerName(kase.reported);
@@ -338,6 +394,43 @@ const ReportCase = ({ caseId, onBack }: { caseId: string; onBack: () => void }) 
       (crew ? isCrewReason(kase.reason) && !disbanded : kase.reason === "offensive_profile")) &&
     (o.key !== "suspend" || !crew);
   const ready = !suspend || permanent || daysOk(days);
+  const confirmDialog = (
+  <ConfirmDialog open={confirming} busy={saving}
+    confirmLabel={rename ? renameLabel : suspend ? "Suspend" : "Dismiss"}
+    title={`${rename ? renameLabel : suspend ? "Suspend" : "Dismiss"} ${caseLabel(kase.case_id)}`}
+    onClose={() => setConfirming(false)} onConfirm={() => void apply()}>
+    {rename && crew ? (
+      <>
+        {subject} becomes "Crew {kase.crew?.crew_id ?? "{crew ID}"}". The old name is blocked for everyone,
+        this crew included. The Leader gets a notice and can rename the crew once for free. The case closes
+        as name removed.
+      </>
+    ) : rename ? (
+      <>
+        {playerName(kase.reported)} gets a generated name and a notice; a new name needs a Rename Card.
+        The old name is blocked for everyone. The case closes as name removed.
+      </>
+    ) : suspend ? (
+      <>
+        {playerName(kase.reported)} is signed out and sees the Suspension Screen at launch
+        ({permanent ? "permanent" : `${days} day${days === "1" ? "" : "s"}`}), with one appeal. The case
+        closes as suspended.
+      </>
+    ) : (
+      <>
+        The case closes with no action against {subject}. A dismissed case can't be
+        reopened here.
+      </>
+    )}
+  </ConfirmDialog>
+  );
+  if (nameView) {
+    return (
+      <NameCaseView kase={kase} open={open} saving={saving} note={note} setNote={setNote}
+        onBack={onBack} onOther={() => setFullView(true)} onRemove={() => setConfirming(true)}
+        dialog={confirmDialog} />
+    );
+  }
   return (
     <div className="flex-1 flex flex-col p-6 gap-4">
       <div className="p-4 rounded-sm" style={{ boxShadow: "1px 1px 1px 2px rgba(0,0,0,0.1)" }}>
@@ -355,6 +448,9 @@ const ReportCase = ({ caseId, onBack }: { caseId: string; onBack: () => void }) 
           )}
           {kase.reports.length} reports
         </p>
+        {nameCase && (
+          <Button size="small" onClick={() => setFullView(false)}>Back to name removal view</Button>
+        )}
       </div>
       <div className="flex flex-col lg:flex-row gap-4 items-start">
         <div className="flex-1 min-w-0 flex flex-col gap-4 w-full">
@@ -454,34 +550,149 @@ const ReportCase = ({ caseId, onBack }: { caseId: string; onBack: () => void }) 
           </Paper>
         </div>
       </div>
-      <ConfirmDialog open={confirming} busy={saving}
-        confirmLabel={rename ? renameLabel : suspend ? "Suspend" : "Dismiss"}
-        title={`${rename ? renameLabel : suspend ? "Suspend" : "Dismiss"} ${caseLabel(kase.case_id)}`}
-        onClose={() => setConfirming(false)} onConfirm={() => void apply()}>
-        {rename && crew ? (
-          <>
-            {subject} becomes "Crew {kase.crew?.crew_id ?? "{crew ID}"}". The old name is blocked for everyone,
-            this crew included. The Leader gets a notice and can rename the crew once for free. The case closes
-            as name removed.
-          </>
-        ) : rename ? (
-          <>
-            {playerName(kase.reported)} gets a generated name and a notice; a new name needs a Rename Card.
-            The old name is blocked for everyone. The case closes as name removed.
-          </>
-        ) : suspend ? (
-          <>
-            {playerName(kase.reported)} is signed out and sees the Suspension Screen at launch
-            ({permanent ? "permanent" : `${days} day${days === "1" ? "" : "s"}`}), with one appeal. The case
-            closes as suspended.
-          </>
-        ) : (
-          <>
-            The case closes with no action against {subject}. A dismissed case can't be
-            reopened here.
-          </>
-        )}
-      </ConfirmDialog>
+      {confirmDialog}
+    </div>
+  );
+};
+
+const KV = ({ k, children }: { k: string; children: ReactNode }) => (
+  <div className="flex justify-between gap-4 text-sm py-1 border-t border-slate-100 first:border-t-0">
+    <span className="text-slate-500">{k}</span>
+    <b className="text-right">{children}</b>
+  </div>
+);
+
+/**
+ * ADM-18c Name removal (Admin canvas, Players), as drawn: Evidence · name, Reports, What happens, the
+ * Decision (Username / Crew name tabs, Reason category chips, Note, Remove name), the NT-037 / NT-038
+ * notice preview and the "GDD pending" banner. The case fixes the tab and the reason (the game takes
+ * only the note), so the other tab and reasons are shown but not selectable.
+ */
+const NameCaseView = ({ kase, open, saving, note, setNote, onBack, onOther, onRemove, dialog }: {
+  kase: ReportCaseDetail;
+  open: boolean;
+  saving: boolean;
+  note: string;
+  setNote: (v: string) => void;
+  onBack: () => void;
+  onOther: () => void;
+  onRemove: () => void;
+  dialog: ReactNode;
+}) => {
+  const crew = kase.target === "crew";
+  const tab = crew ? "crew" : "user";
+  const copy = NAME_COPY[tab];
+  const currentName = crew ? crewName(kase.crew) : playerName(kase.reported);
+  const category = REASON_LABELS[kase.reason];
+  const newCrewName = `Crew ${kase.crew?.crew_id ?? "{crew ID}"}`;
+  return (
+    <div className="flex-1 flex flex-col p-6 gap-4">
+      <div className="p-4 rounded-sm" style={{ boxShadow: "1px 1px 1px 2px rgba(0,0,0,0.1)" }}>
+        <button type="button" className="text-sm text-blue-700 hover:underline" onClick={onBack}>
+          Players · Reports
+        </button>
+        <p className="text-xl font-bold">{caseLabel(kase.case_id)} · {category}</p>
+        <p>
+          {crew ? (
+            <>Reported crew {currentName} · Crew ID {kase.crew?.crew_id ?? "—"} · </>
+          ) : (
+            <>Reported player {currentName} · Player ID {kase.reported.player_id ?? "—"} · </>
+          )}
+          {kase.reports.length} reports
+        </p>
+      </div>
+      <div className="flex flex-col lg:flex-row gap-4 items-start">
+        <div className="flex-1 min-w-0 flex flex-col gap-4 w-full">
+          <Paper className="p-4 flex flex-col gap-1">
+            <span className="font-semibold mb-1">Evidence · name</span>
+            <KV k={copy.nameLabel}>{currentName}</KV>
+            <KV k="Shown on">{copy.shown}</KV>
+            <KV k="Earlier removals"><span title={EARLIER_REMOVALS_NOTE}>—</span></KV>
+            <p className="text-xs text-slate-500">{EARLIER_REMOVALS_NOTE}</p>
+          </Paper>
+          <Paper className="p-4 flex flex-col gap-2">
+            <span className="font-semibold">Reports</span>
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="text-left text-slate-500">
+                  <th className="py-1">Reporter</th><th className="py-1">Reason</th><th className="py-1">When</th>
+                </tr>
+              </thead>
+              <tbody>
+                {kase.reports.map((r, i) => (
+                  <tr key={i} className="border-t border-slate-100">
+                    <td className="py-1 font-semibold">{playerName(r.reporter)} · {r.reporter.player_id ?? "—"}</td>
+                    <td className="py-1">{category}</td>
+                    <td className="py-1">{formatPushDate(r.created_at)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </Paper>
+          <Paper className="p-4 flex flex-col gap-1">
+            <span className="font-semibold mb-1">What happens</span>
+            {copy.steps.map((s) => (
+              <KV key={s.k} k={s.k}>
+                {s.k === "New name" && crew ? newCrewName : s.v}
+              </KV>
+            ))}
+          </Paper>
+        </div>
+        <div className="w-full lg:w-[380px] flex flex-col gap-4">
+          <Paper className="p-4 flex flex-col gap-3" sx={{ borderColor: "primary.main" }} variant="outlined">
+            <span className="font-semibold">Decision · Remove Username or Crew name</span>
+            <div className="flex gap-2" role="group" aria-label="Name to remove">
+              {(["user", "crew"] as const).map((t) => (
+                <Button key={t} size="small" variant={t === tab ? "contained" : "outlined"}
+                  disabled={t !== tab} aria-pressed={t === tab}>
+                  {NAME_COPY[t].tab}
+                </Button>
+              ))}
+            </div>
+            <div className="flex flex-col gap-1">
+              <span className="text-sm text-slate-500">Reason category</span>
+              <div className="flex flex-wrap gap-2">
+                {NAME_REASONS[tab].map((r) => (
+                  <Chip key={r} label={REASON_LABELS[r]} color={r === kase.reason ? "primary" : "default"}
+                    variant={r === kase.reason ? "filled" : "outlined"} />
+                ))}
+              </div>
+            </div>
+            <TextField label="Note" multiline rows={3} value={open ? note : kase.note ?? ""}
+              disabled={!open} inputProps={{ maxLength: 1000 }} onChange={(e) => setNote(e.target.value)} />
+            {open ? (
+              <div className="flex flex-wrap items-center gap-2">
+                <Button variant="contained" disabled={saving} onClick={onRemove}>Remove name</Button>
+                <Button size="small" onClick={onOther}>Other decisions (Dismiss, Suspend)</Button>
+              </div>
+            ) : (
+              <Alert severity="success">
+                {kase.status === "suspended" ? "Suspended" : kase.status === "name_removed" ? "Name removed" : "Dismissed"}{" "}
+                {formatPushDate(kase.reviewed_at)}.
+              </Alert>
+            )}
+          </Paper>
+          <Paper className="p-4 flex flex-col gap-2">
+            <div className="flex items-center">
+              <span className="font-semibold">{copy.nt}</span>
+              <span className="ml-auto text-sm text-slate-500">Inbox + push</span>
+            </div>
+            <KV k="Sent to">{copy.to}</KV>
+            <div className="rounded-xl bg-slate-100 p-3 flex flex-col gap-1">
+              <b className="text-sm">{copy.title}</b>
+              <span className="text-sm text-slate-600">{copy.body(category, newCrewName)}</span>
+            </div>
+          </Paper>
+          <Paper className="p-4 flex flex-col gap-1" variant="outlined">
+            <span className="font-semibold">GDD pending</span>
+            <p className="text-sm text-slate-500">
+              Decided by Ashish on 23 Nov: Crew name removal, the crew reason list, NT-037 and NT-038. Not yet
+              written in the GDD.
+            </p>
+          </Paper>
+        </div>
+      </div>
+      {dialog}
     </div>
   );
 };
