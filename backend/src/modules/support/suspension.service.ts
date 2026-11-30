@@ -50,6 +50,10 @@ export const ALREADY_SUSPENDED = 'ALREADY_SUSPENDED';
 /** The reported account is already blocked (admin ban, deletion) or staff. */
 export const ACCOUNT_NOT_ACTIVE = 'ACCOUNT_NOT_ACTIVE';
 export const SUPPORT_TOKEN_INVALID = 'SUPPORT_TOKEN_INVALID';
+/** NEW-11: a timed suspension ends on its date or by Reverse on appeal. */
+export const SUSPENSION_TIMED = 'SUSPENSION_TIMED';
+/** NEW-11: Unblock on an account that is not blocked. */
+export const NOT_BLOCKED = 'NOT_BLOCKED';
 /** Header the APP-12 routes read the support token from. */
 export const SUPPORT_TOKEN_HEADER = 'x-support-token';
 /** How long the APP-12 support token from a refused sign-in lasts. */
@@ -247,7 +251,9 @@ export class SuspensionService {
     try {
       await this.auth.revokeSession(userId);
     } catch (error) {
-      this.logger.warn(`flag suspend revokeSession ${userId}: ${String(error)}`);
+      this.logger.warn(
+        `flag suspend revokeSession ${userId}: ${String(error)}`,
+      );
     }
     return row;
   }
@@ -312,6 +318,69 @@ export class SuspensionService {
       this.logger.warn(`ban revokeSession ${userId}: ${String(error)}`);
     }
     return { data: await this.view(row) };
+  }
+
+  /**
+   * BF34a NEW-11 · ADM-17b Unblock (Nischay 2026-11-30 #2; reply #16): lifts a
+   * ban, that is a suspension with no end date (rule 17) or a legacy admin
+   * block (`bannedAt`, no case yet). The suspension closes as Reversed, the
+   * legacy marker is cleared, and the account turns active through
+   * `UserService.updateById` (profile cache write-through, leaderboard
+   * eligibility). A timed suspension is refused: it ends on its date or by
+   * Reverse on the Captain's appeal (rule 14). The staff id and the required
+   * reason go to the audit row (`@AdminOnly`).
+   */
+  async unblockPlayer(playerId: string): Promise<{
+    data: {
+      player_id: string;
+      account_status: 'active' | 'blocked';
+      suspension: SuspensionView | null;
+      legacy_ban_cleared: boolean;
+    };
+  }> {
+    const player = await this.playerOrThrow(playerId);
+    const userId = String(player._id);
+    const [row, account] = await Promise.all([
+      this.repo.active(userId),
+      this.users.findBlockState(userId),
+    ]);
+    if (row?.endsAt) {
+      throw new ConflictException({
+        code: SUSPENSION_TIMED,
+        message: `This suspension ends on ${row.endsAt.toISOString().slice(0, 16).replace('T', ' ')} UTC (${row.caseNo}). It ends early only by Reverse on the Captain's appeal.`,
+      });
+    }
+    if (!row && account?.accStatus !== UserAccStatus.BLOCKED) {
+      throw new ConflictException({
+        code: NOT_BLOCKED,
+        message: 'This Captain is not blocked.',
+      });
+    }
+    const del = await this.deletes.findOpenByUserId(userId);
+    if (del?.status === DeleteAccReqStatus.DELETING) {
+      throw new BadRequestException({
+        code: ACCOUNT_NOT_ACTIVE,
+        message: 'This account is being deleted.',
+      });
+    }
+
+    const legacy = await this.users.clearLegacyBan(userId);
+    let active: boolean;
+    if (row) {
+      active = await this.lift(row, SuspensionStatus.REVERSED);
+    } else {
+      await this.users.updateById(userId, { accStatus: UserAccStatus.ACTIVE });
+      active = true;
+    }
+    const after = row ? await this.repo.findById(row._id) : null;
+    return {
+      data: {
+        player_id: playerId,
+        account_status: active ? 'active' : 'blocked',
+        suspension: after ? await this.view(after) : null,
+        legacy_ban_cleared: legacy,
+      },
+    };
   }
 
   /**

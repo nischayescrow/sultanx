@@ -201,6 +201,8 @@ const BF34A_ROUTE_ROLES: Record<string, number[]> = {
   'GET /support/admin/players/:playerId/record': [7],
   'GET /support/admin/players/summary': [7],
   'POST /support/admin/players/:playerId/rename-card': [7],
+  // NEW-11 ADM-17b Unblock: ADMIN, LEAD (Nischay 2026-11-30 #2).
+  'POST /support/admin/players/:playerId/unblock': [6],
   // #12 ADM-19a / 19b anti-cheat reads (actions are ADMIN only).
   'GET /anti-cheat/admin/layers': [7],
   'GET /anti-cheat/admin/flags': [7],

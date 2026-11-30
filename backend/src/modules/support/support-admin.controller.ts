@@ -28,6 +28,7 @@ import {
   GrantRenameCardDto,
   RemoveUsernameDto,
   SuspendCaseDto,
+  UnblockPlayerDto,
 } from './dto/support.dto';
 import { AttachmentKind } from './types/support.types';
 
@@ -216,6 +217,19 @@ export class SupportAdminController {
     @Body() body: BanPlayerDto,
   ) {
     return this.suspensions.banPlayer(playerId, this.uid(req), body);
+  }
+
+  /**
+   * BF34a NEW-11 · ADM-17b Unblock (Nischay 2026-11-30 #2): lifts a ban (a
+   * suspension with no end date, or a legacy block). ADMIN and LEAD; the
+   * required reason goes to the audit row (ADM-39).
+   */
+  @AdminOnly(UserRole.LEAD)
+  @Post('players/:playerId/unblock')
+  @HttpCode(HttpStatus.OK)
+  unblock(@Param('playerId') playerId: string, @Body() body: UnblockPlayerDto) {
+    void body; // validated; the reason is read by the audit interceptor
+    return this.suspensions.unblockPlayer(playerId);
   }
 
   /**
