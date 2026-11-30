@@ -266,8 +266,15 @@ export const plusOf = (p: BpPrices) => p.premium_plus ?? BP_PLUS_DEFAULT;
 export const catchUpPrice = (n: number, p: BpPrices) =>
   n === 1 ? p.catch_up.one_rg : n === 5 ? p.catch_up.five_rg : Math.min(p.catch_up.cap_rg, n * p.catch_up.per_tier_rg);
 
-/** Premium + the Plus tiers bought separately (the struck price on PRG-08: 1,200 + 275 = 1,475). */
-export const plusSeparate = (p: BpPrices) => p.premium_rg + catchUpPrice(plusOf(p).tiers, p);
+/**
+ * Premium + the Plus tiers bought separately (the struck price on PRG-08: 1,200 + 275 = 1,475).
+ * The tier part never exceeds the catch-up cap, as in DriftGame's `premiumPlusOffer` before any spend.
+ */
+export const plusSeparate = (p: BpPrices) =>
+  p.premium_rg + Math.min(catchUpPrice(plusOf(p).tiers, p), p.catch_up.cap_rg);
+
+/** RG Premium Plus costs over Premium (1,250 − 1,200 = 50): what counts toward the catch-up cap (Rules #8). */
+export const plusExtra = (p: BpPrices) => plusOf(p).rg - p.premium_rg;
 
 /** Rules #8: the full day-one buyout, Premium + every tier at the capped rate (1,200 + 1,500 = 2,700). */
 export const dayOneBuyout = (p: BpPrices) =>
@@ -594,6 +601,7 @@ export const passChecks = (
     tone: "info",
     text: `Max spend (Rules #8): day-one buyout ${dayOneBuyout(pass.prices).toLocaleString("en-US")} RG = Premium ${pass.prices.premium_rg.toLocaleString("en-US")} + the rest capped at ${pass.prices.catch_up.cap_rg.toLocaleString("en-US")} (GDD 2,700); catch-up closes at the cap`,
   });
+  addPlusChecks(pass.prices, add);
   return checks;
 };
 
@@ -611,6 +619,41 @@ export const duplicateItems = (pass: BpPass): { code: string; at: string[] }[] =
     }
   }
   return [...at].filter(([, where]) => where.length > 1).map(([code, where]) => ({ code, at: where }));
+};
+
+/**
+ * Premium Plus against Premium and the catch-up cap (Rules #5a, #8; Ashish BF30 Q1 / Q5). DriftGame
+ * accepts these prices, so they warn without blocking: it counts only Plus's RG over Premium toward the
+ * cap, and hides Plus once less than that is left of the cap.
+ */
+const addPlusChecks = (p: BpPrices, add: (ok: boolean, text: string) => void) => {
+  const plus = plusOf(p);
+  const extra = plusExtra(p);
+  const cap = p.catch_up.cap_rg;
+  const rg = (n: number) => `${n.toLocaleString("en-US")} RG`;
+  if (extra <= 0) {
+    add(
+      false,
+      `Premium Plus ${rg(plus.rg)} is not above Premium ${rg(p.premium_rg)}: its ${plus.tiers} tiers come free and count nothing toward the catch-up cap (GDD 1,250 = 1,200 + 50)`,
+    );
+  } else if (extra > cap) {
+    add(
+      false,
+      `Premium Plus is never offered: its ${rg(extra)} over Premium is more than the catch-up cap ${rg(cap)}`,
+    );
+  } else {
+    add(
+      true,
+      `Premium Plus counts ${rg(extra)} over Premium toward the catch-up cap ${rg(cap)}; hidden once less than that is left`,
+    );
+  }
+  const separate = plusSeparate(p);
+  add(
+    plus.rg < separate,
+    plus.rg < separate
+      ? `Premium Plus saves ${rg(separate - plus.rg)} on Premium + ${plus.tiers} tiers bought separately (${rg(separate)})`
+      : `Premium Plus ${rg(plus.rg)} saves nothing on Premium + ${plus.tiers} tiers bought separately (${rg(separate)})`,
+  );
 };
 
 /** Rule 20 premium milestones (BF30): tier, id category (and rarity where the GDD names one). */
