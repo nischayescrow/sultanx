@@ -33,6 +33,7 @@ import {
   validatePass,
   withPass,
   plusOf,
+  plusExtra,
   plusSeparate,
   bf30Prices,
   placeholderOf,
@@ -687,8 +688,10 @@ const PassEditor = ({ data, initial, isNew }: { data: Data; initial: BpPass; isN
             <p className="text-sm text-slate-500">
               Premium + {plusOf(pass.prices).tiers} tiers at once. Bought separately:{" "}
               {plusSeparate(pass.prices).toLocaleString("en-US")} RG. Offered beside Premium while Premium is not
-              owned and the Captain is at tier {BP_TIERS - plusOf(pass.prices).tiers} or below. Fixed price, never
-              discounted.
+              owned and the Captain is at tier {BP_TIERS - plusOf(pass.prices).tiers} or below. Its{" "}
+              {Math.max(0, plusExtra(pass.prices)).toLocaleString("en-US")} RG over Premium counts toward the
+              catch-up cap, so it is hidden once less than that is left (catch-up does not need Premium). Fixed
+              price, never discounted.
             </p>
             <p className="text-sm text-slate-500">
               No 10-tier pack. Catch-up closes once a Captain's catch-up spend on this pass reaches the cap (
