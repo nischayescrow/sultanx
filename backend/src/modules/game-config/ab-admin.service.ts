@@ -5,7 +5,7 @@ import { UserService } from '@/modules/user/user.service';
 
 const BASE = '/ab/admin';
 /** Staff-id fields in the game's answers, each given a `<field>_name` next to it. */
-const STAFF_ID_FIELDS = ['by', 'decided_by'] as const;
+const STAFF_ID_FIELDS = ['by', 'decided_by', 'submitted_by'] as const;
 
 /**
  * Thin pass-through to the game's `ab/admin` routes (M26 §65 M2). Reads add

@@ -18,6 +18,7 @@ import {
   DROP_MAX_CARS,
   DROP_MAX_ITEMS,
   DROP_MIN_ITEMS,
+  KIT_SLOTS,
   REDROP_MAX,
   REDROP_MIN,
   addDays,
@@ -29,17 +30,21 @@ import {
   dropWhen,
   gstDay,
   isCar,
+  kitIssue,
   nextDropId,
   pickable,
+  redropDayIssue,
+  thirdWeekdayOf,
   withDrop,
   withRedrop,
   withoutDrop,
   withoutRedrop,
   type DropStatus,
+  type KitState,
   type StoreDrop,
   type StoreRedrop,
 } from "../features/deals/drops.logic";
-import { fetchCatalog } from "../features/item-catalog/services/item-catalog.service";
+import { fetchCatalog, fetchCatalogItem } from "../features/item-catalog/services/item-catalog.service";
 import { RARITY_COLOR, fmtPrice, type CatalogRow } from "../features/item-catalog/item-catalog.type";
 import type { StoreRetro } from "../features/retro/retro.type";
 
@@ -89,6 +94,8 @@ const StoreDrops = () => {
   const [redropMonth, setRedropMonth] = useState("");
   const [redropDay, setRedropDay] = useState("");
   const [redropItems, setRedropItems] = useState<string[] | null>(null);
+  // Row 34: kit state of each car in the editor (catalog detail), keyed by car code.
+  const [kits, setKits] = useState<Map<string, KitState>>(new Map());
 
   const load = useCallback(async () => {
     try {
@@ -113,6 +120,23 @@ const StoreDrops = () => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void load();
   }, [load]);
+
+  // Row 34: read each editor car's kit from the catalog detail once (the game re-checks on save).
+  const editorCars = editing?.cars.join(",") ?? "";
+  useEffect(() => {
+    const missing = editorCars.split(",").filter((c) => c && !kits.has(c));
+    if (!missing.length) return;
+    void Promise.all(
+      missing.map(async (code): Promise<[string, KitState]> => {
+        try {
+          const d = (await fetchCatalogItem(code)).data.data;
+          return [code, { have: d.kit.length, want: KIT_SLOTS[d.rarity ?? ""] ?? 0 }];
+        } catch {
+          return [code, null];
+        }
+      }),
+    ).then((rows) => setKits((cur) => new Map([...cur, ...rows])));
+  }, [editorCars, kits]);
 
   const weekday = (working?.drop_weekday as number | undefined) ?? 4;
   const hourGst = (working?.drop_hour_gst as number | undefined) ?? 20;
@@ -155,7 +179,7 @@ const StoreDrops = () => {
         draftDrop,
         drops.filter((d) => d.id !== draftDrop.id),
         { weekday, hourGst, isLaunch: !!original && Date.parse(original.at) === launchAt },
-      )
+      ).concat(draftDrop.cars.map((c) => kitIssue(c, kits.get(c) ?? null)).filter((t): t is string => !!t))
     : [];
 
   const inDrop = new Set(editing ? dropItems(editing) : []);
@@ -194,9 +218,16 @@ const StoreDrops = () => {
   const picks = (retro?.redropPicks ?? []).filter((p) => !p.vetoed);
   const chosen = redropItems ?? picks.slice(0, REDROP_MAX).map((p) => p.itemCode);
   const month = redropMonth || retro?.vetoMonth || "";
-  const redropAtDay = redropDay || (month ? `${month}-01` : "");
+  // Row 34: a Re-Drop goes live on the 3rd drop weekday of its month at the drop hour.
+  const redropAtDay = redropDay || (/^\d{4}-\d{2}$/.test(month) ? thirdWeekdayOf(month, weekday) : "");
+  const redropDayProblem = redropAtDay ? redropDayIssue(redropAtDay, weekday) : null;
   const redropOk =
-    chosen.length >= REDROP_MIN && chosen.length <= REDROP_MAX && /^\d{4}-\d{2}$/.test(month) && !!redropAtDay;
+    chosen.length >= REDROP_MIN &&
+    chosen.length <= REDROP_MAX &&
+    /^\d{4}-\d{2}$/.test(month) &&
+    !!redropAtDay &&
+    redropAtDay.startsWith(month) &&
+    !redropDayProblem;
   const monthName = month
     ? new Date(`${month}-01T12:00:00Z`).toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" })
     : "";
@@ -231,7 +262,7 @@ const StoreDrops = () => {
       </div>
 
       {!canEdit && <Alert severity="info">Your role can view the drops but not change them.</Alert>}
-      <Alert severity="warning">{DROPS_COPY.approvalGap}</Alert>
+      <Alert severity="info">{DROPS_COPY.approvalGap}</Alert>
       {draft && (
         <PassDraftBar
           configKey={STORE_KEY}
@@ -350,6 +381,7 @@ const StoreDrops = () => {
               Items {dropItems(editing).length} of {DROP_MIN_ITEMS}–{DROP_MAX_ITEMS} · cars {editing.cars.length}/{DROP_MAX_CARS}{" "}
               · accessories {editing.accessories.length}/{DROP_MAX_ACCESSORIES}
             </p>
+            <p className="text-sm text-slate-500">{DROPS_COPY.kitRule}</p>
             {dropItems(editing).map((code, i) => {
               const row = catalog.get(code);
               return (
@@ -360,6 +392,15 @@ const StoreDrops = () => {
                   <span className="text-slate-500">{row ? (row.category ?? row.tab) : "not in the catalog"}</span>
                   <span>{row ? fmtPrice(row) : ""}</span>
                   {row?.limited && <Chip size="small" color="warning" label="LIMITED" />}
+                  {isCar(code) && kits.has(code) && (() => {
+                    const k = kits.get(code);
+                    return k ? (
+                      <Chip size="small" variant="outlined" color={kitIssue(code, k) ? "error" : "success"}
+                        label={`Kit ${k.have}/${k.want}`} />
+                    ) : (
+                      <Chip size="small" variant="outlined" label="Kit not read" />
+                    );
+                  })()}
                   {isCar(code) && i === 0 && <Chip size="small" color="primary" label="Debut" />}
                   {isCar(code) && i !== 0 && (
                     <Button size="small" onClick={() => makeDebut(code)}>
@@ -486,7 +527,10 @@ const StoreDrops = () => {
                 type="month"
                 label="Re-Drop month"
                 value={month}
-                onChange={(e) => setRedropMonth(e.target.value)}
+                onChange={(e) => {
+                  setRedropMonth(e.target.value);
+                  setRedropDay("");
+                }}
                 slotProps={{ inputLabel: { shrink: true } }}
               />
               <TextField
@@ -496,7 +540,15 @@ const StoreDrops = () => {
                 value={redropAtDay}
                 onChange={(e) => setRedropDay(e.target.value)}
                 slotProps={{ inputLabel: { shrink: true } }}
-                helperText={redropAtDay ? dropWhen(dropInstant(redropAtDay, hourGst)) : ""}
+                error={!!redropDayProblem || (!!redropAtDay && !!month && !redropAtDay.startsWith(month))}
+                helperText={
+                  redropDayProblem ??
+                  (redropAtDay && month && !redropAtDay.startsWith(month)
+                    ? `Pick a day in ${monthName}`
+                    : redropAtDay
+                      ? dropWhen(dropInstant(redropAtDay, hourGst))
+                      : "")
+                }
               />
               <Button
                 variant="contained"
@@ -520,6 +572,7 @@ const StoreDrops = () => {
             <p className="text-sm text-slate-500">
               Pick {REDROP_MIN}–{REDROP_MAX} items ({chosen.length} chosen). Vetoed items are left out here.
             </p>
+            <p className="text-sm text-slate-500">{DROPS_COPY.redropTiming}</p>
           </>
         )}
       </Paper>

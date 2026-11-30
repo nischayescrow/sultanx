@@ -3,7 +3,7 @@ import type { ConfigKeyDetail, DailyWeekRow } from "../game-config.type";
 import type { AbExposures } from "../../experiments/experiments.type";
 import type { DealCheckQuery, StoreDealCheck, StoreDealsOverview } from "../../deals/deals.type";
 import type { StoreRetro } from "../../retro/retro.type";
-import type { AdminOverview } from "../../overview/overview.type";
+import type { AdminOverview, LiveCounts } from "../../overview/overview.type";
 import type { LeaderboardSettings } from "../../leaderboard-settings/leaderboard-settings.type";
 
 /** One remote config key served to the game (DriftGame `config_entries`). */
@@ -123,6 +123,9 @@ export const restStoreItems = (items: string[], reason: string) =>
 /** ADM-02 Overview: live KPIs + decision queue counts (every staff role). */
 export const fetchAdminOverview = () =>
   api.get<{ data: AdminOverview }>(`/admin/overview`);
+
+/** ADM-03c / ADM-08b live counts per mode + totals (game 15 s snapshot; live-ops read). */
+export const fetchLiveCounts = () => api.get<{ data: LiveCounts }>(`/admin/overview/live`);
 
 /** ADM-50 Leaderboard settings, view-only (design read). */
 export const fetchLeaderboardSettings = () =>

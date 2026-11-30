@@ -334,3 +334,51 @@ export const AB_SYSTEMS: { name: string; tier: AbRiskTier }[] = [
   { name: "UI/UX", tier: "low" },
   { name: "Notifications", tier: "low" },
 ];
+
+/** ADM-31 queue columns (BF34a #15): "N of M" and "Submitted · user · date". */
+export const REVIEW_COPY = {
+  approvals: "Approvals",
+  submitted: "Submitted",
+  approvalsOf: (count: number, needed: number | null) => `${count} of ${needed ?? "?"}`,
+} as const;
+
+/** Ship ramp per tier (A13, Admin Panel › Rollout Control; game `AB_SHIP_RAMP`). */
+export const SHIP_STEPS: Record<AbRiskTier, number[]> = {
+  high: [1, 10, 50, 100],
+  medium: [10, 50, 100],
+  low: [100],
+};
+
+/** Soak per ship step (24 h with guardrail watch; Low goes straight to 100 %). */
+export const SHIP_SOAK_H: Record<AbRiskTier, number> = { high: 24, medium: 24, low: 0 };
+
+/** ADM-36 Rollout Control copy (BF34a #15). */
+export const ROLLOUT_COPY = {
+  shipTitle: (expId: string, name: string) => `Ship · ${expId} ${name}`,
+  ramp: "Ramp",
+  noShip: 'No concluded experiment has a "ship" decision in the Decision Log.',
+  pick: "Experiment",
+  winner: "Shipped variant",
+  promote: "Promote",
+  halt: "Halt",
+  resume: "Resume",
+  comment: "Comment",
+  stepDone: "Done",
+  stepCurrent: "Current",
+  stepHalted: "Halted",
+  stepNext: "Next",
+  notStarted: "Not started",
+  status: { ramping: "Ramping", halted: "Halted", graduated: "At 100%" } as Record<string, string>,
+  soakUntil: (when: string) => `Soak until ${when}`,
+  graduated: (key: string, version: number, param: string, value: unknown) =>
+    `Graduated into live-ops config: ${param} = ${JSON.stringify(value)} as ${key} draft v${version}. It goes live through the normal config flow (approval, audit).`,
+  graduatedManual: "At 100%. This test has no automatic graduation: set the value in live-ops config.",
+  history: "Steps",
+  confirm: {
+    promote: "The winner moves to the next ship step for every Captain in scope.",
+    halt: "The rollout stops at its current step until it is resumed.",
+    resume: "The rollout continues; the step's 24-hour soak starts again.",
+  } as Record<"promote" | "halt" | "resume", string>,
+  done: (action: string, expId: string) => `${action} recorded for ${expId}`,
+  rampRole: "Ramping needs the ramp role (ab_roles).",
+} as const;

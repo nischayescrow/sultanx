@@ -11,8 +11,15 @@ const FIXED_DAYS: { key: keyof DailyRewardConfig["days"]; day: number; weekday: 
   { key: "day6", day: 6, weekday: "Saturday · GCC weekend" },
 ];
 
-/** Daily Reward GDD default for a boost when a day is switched to a boost day (R3: 2×, 2 h). */
-const DEFAULT_BOOST = { multiplier: 2, duration_s: 2 * 3600 };
+/**
+ * Daily Reward GDD boost when a day is switched to a boost day (R3, Ashish row 37):
+ * Day 2 = 2× LXP for 2 h, Day 6 = 2× LXP for 4 h, LXP only. Other days fall back to 2 h.
+ */
+const DEFAULT_BOOST_HOURS: Partial<Record<keyof DailyRewardConfig["days"], number>> = { day2: 2, day6: 4 };
+const defaultBoost = (key: keyof DailyRewardConfig["days"]) => ({
+  multiplier: 2,
+  duration_s: (DEFAULT_BOOST_HOURS[key] ?? 2) * 3600,
+});
 
 /** Board copy (ADM-44). */
 export const DAILY_FIXED_COPY = {
@@ -78,7 +85,7 @@ const DailyRewardForm = ({ value, onChange, disabled }: ConfigFormProps<DailyRew
                   <td className="py-2 pr-4">
                     <div className="flex items-start gap-2">
                       <Toggle label="" checked={!!day.lxp_boost} disabled={disabled}
-                        onChange={(next) => setDay(key, { ...day, lxp_boost: next ? { ...DEFAULT_BOOST } : null })} />
+                        onChange={(next) => setDay(key, { ...day, lxp_boost: next ? defaultBoost(key) : null })} />
                       {day.lxp_boost ? (
                         <NumberField label="" min={1.01} max={10} step={0.1} value={day.lxp_boost.multiplier}
                           disabled={disabled} width={90} helper="× LXP only"

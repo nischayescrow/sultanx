@@ -66,7 +66,7 @@ export function useExperimentsData(withExposures = false) {
     try {
       setRoles((await fetchGameConfigKey<AbRoles>(AB_ROLES_KEY)).data.data.active.payload);
     } catch {
-      // Not readable for this role: the GDD default (ADMIN + LEAD) is shown; the game decides.
+      // Not readable for this role: the GDD default is shown; the game decides.
     }
   }, []);
 

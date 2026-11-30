@@ -236,7 +236,7 @@ const OUTCOMES: { key: Outcome; title: string; sub: string; crewSub?: string; re
 /**
  * ADM-18c name-removal view (Admin canvas, Players). Copy is the board's and the GDD Notifications
  * Catalog / Copy sheet (NT-037, NT-038); `{new_name}` / `{crew_name}` are filled by the game when it sends.
- * "Earlier removals" is a count the game does not serve yet (BF34a #11).
+ * "Earlier removals" is the game's count (BF34a #11).
  */
 const NAME_COPY = {
   user: {
@@ -275,7 +275,16 @@ const NAME_REASONS: Record<"user" | "crew", readonly ReportReason[]> = {
   user: ["offensive_profile"],
   crew: CREW_REASONS,
 };
-const EARLIER_REMOVALS_NOTE = "Count not served by the game yet (BF34a #11).";
+/** BF34a #11 · ADM-18b Evidence · chat and ADM-18c "Earlier removals" (board copy; English only, keyed). */
+const EVIDENCE_COPY = {
+  chatTitle: "Evidence · chat",
+  kept: "Kept 7–14 days",
+  empty: "No chat messages on this case (crew chat reports only; snapshots expire).",
+  capturedBy: "Captured for",
+  original: "Before the filter",
+  earlier: "Earlier removals",
+  earlierHint: "Earlier cases on this Captain or crew closed with a name removal; this case is not counted.",
+};
 
 /** The GDD names no lengths (Customer Support R11: a duration only when temporary): days 1–3650, or permanent. */
 const daysOk = (days: string) => /^\d+$/.test(days) && Number(days) >= 1 && Number(days) <= 3650;
@@ -456,12 +465,35 @@ const ReportCase = ({ caseId, onBack }: { caseId: string; onBack: () => void }) 
         <div className="flex-1 min-w-0 flex flex-col gap-4 w-full">
           <Paper className="p-4 flex flex-col gap-2">
             <div className="flex items-center">
-              <span className="font-semibold">Evidence · chat</span>
-              <span className="ml-auto text-sm text-slate-500">Kept 7–14 days</span>
+              <span className="font-semibold">{EVIDENCE_COPY.chatTitle}</span>
+              <span className="ml-auto text-sm text-slate-500">{EVIDENCE_COPY.kept}</span>
             </div>
-            <p className="text-sm text-slate-500">
-              No chat evidence yet: reported messages are attached once chat arrives (M11).
-            </p>
+            {kase.chat_evidence?.length ? (
+              kase.chat_evidence.map((ev, i) => (
+                <div key={i} className="flex flex-col gap-1">
+                  <span className="text-xs text-slate-500">
+                    {EVIDENCE_COPY.capturedBy} {playerName(ev.reporter)} · {formatPushDate(ev.captured_at)}
+                  </span>
+                  {ev.messages.map((m, j) => (
+                    <div key={j} className="flex justify-between gap-3 text-sm py-0.5 border-t border-slate-100">
+                      <span className="text-slate-500 whitespace-nowrap">
+                        {formatPushDate(m.at)} · {playerName(kase.reported)}
+                      </span>
+                      <b className="text-right whitespace-pre-wrap">
+                        {m.text}
+                        {m.original !== null && (
+                          <span className="block text-xs font-normal text-slate-500">
+                            {EVIDENCE_COPY.original}: {m.original}
+                          </span>
+                        )}
+                      </b>
+                    </div>
+                  ))}
+                </div>
+              ))
+            ) : (
+              <p className="text-sm text-slate-500">{EVIDENCE_COPY.empty}</p>
+            )}
           </Paper>
           <Paper className="p-4 flex flex-col gap-2">
             <span className="font-semibold">Reports</span>
@@ -607,8 +639,9 @@ const NameCaseView = ({ kase, open, saving, note, setNote, onBack, onOther, onRe
             <span className="font-semibold mb-1">Evidence · name</span>
             <KV k={copy.nameLabel}>{currentName}</KV>
             <KV k="Shown on">{copy.shown}</KV>
-            <KV k="Earlier removals"><span title={EARLIER_REMOVALS_NOTE}>—</span></KV>
-            <p className="text-xs text-slate-500">{EARLIER_REMOVALS_NOTE}</p>
+            <KV k={EVIDENCE_COPY.earlier}>
+              <span title={EVIDENCE_COPY.earlierHint}>{kase.earlier_removals ?? "—"}</span>
+            </KV>
           </Paper>
           <Paper className="p-4 flex flex-col gap-2">
             <span className="font-semibold">Reports</span>

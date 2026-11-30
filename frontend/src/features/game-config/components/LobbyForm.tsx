@@ -9,6 +9,7 @@ import type { ConfigFormProps } from "./ConfigKeyEditor";
 import type { ConfigCheck, ReviewInfo } from "./ReviewPanels";
 import { NumberField, Toggle } from "./fields";
 import ArabicField from "./ArabicField";
+import ModeOffDialog from "./ModeOffDialog";
 
 type ModeKey = keyof LobbyModes;
 
@@ -290,8 +291,8 @@ const ModeFields = ({
  * ADM-03a Modes table + ADM-03b edit panel (Lobby_Config Rules, Per-Mode
  * Settings). Row actions: Edit opens the panel under the table, Settings
  * (Drift Club) opens the Drift Club tab, Turn off stages both room switches
- * off (published with the page's Publish; the 03c impact preview waits for a
- * game route).
+ * off after the ADM-03c impact preview (ModeOffDialog, live counts from the
+ * game); the page's Publish applies it.
  */
 const LobbyForm = ({
   value,
@@ -300,8 +301,10 @@ const LobbyForm = ({
   onOpenClub,
 }: ConfigFormProps<LobbyConfig> & { onOpenClub?: () => void }) => {
   const [selected, setSelected] = useState<ModeKey | null>("drift_duel");
+  const [turningOff, setTurningOff] = useState<ModeKey | null>(null);
   const setMode = makeModeSetter({ value, onChange });
   const picked = MODES.find((m) => m.key === selected) ?? null;
+  const offMode = MODES.find((m) => m.key === turningOff) ?? null;
 
   return (
     <div className="flex flex-col gap-4">
@@ -357,7 +360,7 @@ const LobbyForm = ({
                     )}
                     {key === "elimination" && !disabled && on && (
                       <Button size="small" color="error"
-                        onClick={() => setMode(key, { auto_enabled: false, custom_enabled: false })}>
+                        onClick={() => setTurningOff(key)}>
                         Turn off
                       </Button>
                     )}
@@ -369,6 +372,21 @@ const LobbyForm = ({
         </table>
       </div>
       <p className="text-xs text-slate-500">{LOBBY_COPY.footnote}</p>
+
+      {offMode && (
+        <ModeOffDialog
+          open
+          modeKey={offMode.key}
+          name={offMode.name}
+          whenOff={(value.modes[offMode.key] as AnyMode).when_off}
+          message={(value.modes[offMode.key] as AnyMode).message}
+          onCancel={() => setTurningOff(null)}
+          onConfirm={(whenOff) => {
+            setMode(offMode.key, { auto_enabled: false, custom_enabled: false, when_off: whenOff });
+            setTurningOff(null);
+          }}
+        />
+      )}
 
       {picked && picked.key !== "drift_club" && (
         <Paper variant="outlined" className="p-3 flex flex-col gap-3">

@@ -31,7 +31,9 @@ export const DROPS_COPY = {
   intro: "A named drop every Thursday, 3–8 items, 7-day window. Planned one season ahead. Never skip a week.",
   approval: "Bilkesh approves each drop.",
   approvalGap:
-    "Approval enforcement waits on the backend (NEW-4): this page saves a draft of the store setting and does not block a drop until Bilkesh signs it off.",
+    "Saving here makes a draft of the store setting. A drop or Re-Drop change goes live only after Bilkesh (LEAD) approves that draft.",
+  kitRule: "A drop is one themed car plus its full kit. A car without its full kit cannot be saved in a drop.",
+  redropTiming: "Re-Drops go live on the 3rd Thursday of each month at 20:00 GST, alongside that week's new drop.",
   teaser: "Named and numbered, 3–8 items, teased with silhouettes and a date, 7-day window with countdown.",
   limited: "Limited items exit to the Archive when the window ends and are labelled up front.",
   limitedGap:
@@ -92,6 +94,37 @@ export const dropItems = (d: Pick<StoreDrop, "cars" | "accessories">) => [...d.c
 export const nextDropId = (drops: StoreDrop[]) => {
   const top = drops.reduce((n, d) => Math.max(n, Number(/^DROP-(\d+)$/.exec(d.id)?.[1] ?? 0)), 0);
   return `DROP-${String(top + 1).padStart(2, "0")}`;
+};
+
+/**
+ * Kit pieces a car of each rarity carries (Categories kit ladder, game `CATALOG.kitLadder`).
+ * Row 34 (Ashish 2026-11-30): a drop is one themed car plus its full kit.
+ */
+export const KIT_SLOTS: Record<string, number> = { common: 2, rare: 3, epic: 4, legendary: 6, royal: 7 };
+
+/** A car's kit state for the drop editor: `have` pieces of `want`; null until the catalog detail loads. */
+export type KitState = { have: number; want: number } | null;
+
+export const kitIssue = (code: string, kit: KitState): string | null =>
+  kit && (kit.want === 0 || kit.have < kit.want)
+    ? `${code} has no full kit (${kit.have}/${kit.want} pieces): a drop is one themed car with its full kit`
+    : null;
+
+/**
+ * GST day `YYYY-MM-DD` of the 3rd `weekday` (0 = Sunday) of `month` (`YYYY-MM`): the Re-Drop day
+ * (row 34, Store Design #13). The game rejects any other day or hour.
+ */
+export const thirdWeekdayOf = (month: string, weekday: number) => {
+  const first = dayWeekday(`${month}-01`);
+  return `${month}-${String(1 + ((weekday - first + 7) % 7) + 14).padStart(2, "0")}`;
+};
+
+/** The Re-Drop day check: the 3rd drop weekday of its month (the hour is always the drop hour here). */
+export const redropDayIssue = (day: string, weekday: number): string | null => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return "Pick the go-live day";
+  return day === thirdWeekdayOf(day.slice(0, 7), weekday)
+    ? null
+    : `A Re-Drop goes live on the 3rd ${WEEKDAYS[weekday]} of the month (${thirdWeekdayOf(day.slice(0, 7), weekday)})`;
 };
 
 /** Blocking problems of a drop before it is saved (the game re-checks on save). */

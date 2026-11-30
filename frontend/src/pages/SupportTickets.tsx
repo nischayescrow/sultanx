@@ -38,6 +38,23 @@ import {
   type TicketStatus,
 } from "../features/support/support.type";
 
+/** BF34a #13 · ADM-21b Purchase panel (board ADM-Players-Master; Customer Support rule 8). */
+const PURCHASE_COPY = {
+  state: "State",
+  kind: "Purchase",
+  kinds: { rg_pack: "RG pack", subscription: "Subscription" },
+  rg: "RG",
+  purchased: "Purchased",
+  refunded: "Refunded",
+  notFound: "No order of this Captain has this ID",
+  link: "Store support link",
+  linkUnset: "Store support link not set (help_centre.store_support_urls)",
+  help: "Triage in-app first; genuine billing disputes get a deep link to Apple or Google support.",
+};
+
+const purchaseState = (p: TicketDetail["purchase"]): string =>
+  !p || p.lookup === "none" ? "—" : p.lookup === "not_found" ? PURCHASE_COPY.notFound : p.state ?? "—";
+
 const CATEGORY_FILTERS: { value: "" | TicketCategory; label: string }[] = [
   { value: "", label: "All" },
   ...(Object.keys(CATEGORY_LABELS) as TicketCategory[]).map((c) => ({ value: c, label: CATEGORY_LABELS[c] })),
@@ -396,13 +413,34 @@ const Ticket = ({ ticketNo, onBack }: { ticketNo: string; onBack: () => void }) 
               <span className="font-semibold">Purchase</span>
               <Kv label="Store order">{ticket.context.order_id ?? "—"}</Kv>
               {ticket.context.item && <Kv label="Item">{ticket.context.item}</Kv>}
-              <Kv label="State">—</Kv>
-              <Button size="small" variant="outlined" disabled sx={{ alignSelf: "flex-start" }}>
-                Store support link (With M19)
-              </Button>
-              <p className="text-sm text-slate-500">
-                Triage in-app first; genuine billing disputes get a deep link to Apple or Google support.
-              </p>
+              <Kv label={PURCHASE_COPY.state}>{purchaseState(ticket.purchase)}</Kv>
+              {ticket.purchase?.lookup === "found" && (
+                <>
+                  <Kv label={PURCHASE_COPY.kind}>
+                    {ticket.purchase.kind ? PURCHASE_COPY.kinds[ticket.purchase.kind] : "—"}
+                    {ticket.purchase.product_id ? ` · ${ticket.purchase.product_id}` : ""}
+                  </Kv>
+                  {ticket.purchase.rg !== null && <Kv label={PURCHASE_COPY.rg}>{ticket.purchase.rg}</Kv>}
+                  <Kv label={PURCHASE_COPY.purchased}>
+                    {ticket.purchase.purchased_at ? formatPushDate(ticket.purchase.purchased_at) : "—"}
+                  </Kv>
+                  {ticket.purchase.refunded_at && (
+                    <Kv label={PURCHASE_COPY.refunded}>{formatPushDate(ticket.purchase.refunded_at)}</Kv>
+                  )}
+                </>
+              )}
+              {ticket.purchase?.store_support_url ? (
+                <Button size="small" variant="outlined" sx={{ alignSelf: "flex-start" }}
+                  href={ticket.purchase.store_support_url} target="_blank" rel="noopener noreferrer">
+                  {PURCHASE_COPY.link}
+                </Button>
+              ) : (
+                <Button size="small" variant="outlined" disabled sx={{ alignSelf: "flex-start" }}
+                  title={PURCHASE_COPY.linkUnset}>
+                  {PURCHASE_COPY.link}
+                </Button>
+              )}
+              <p className="text-sm text-slate-500">{PURCHASE_COPY.help}</p>
             </Paper>
           )}
           <Paper className="p-4 flex flex-col gap-3">

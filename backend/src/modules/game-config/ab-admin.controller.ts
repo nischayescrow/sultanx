@@ -20,8 +20,8 @@ import { AbAdminProxyService } from './ab-admin.service';
  * M26 §65 M2: A/B governance (spec, variant notes, approvals, decision log,
  * auto-stop rules) on the game's `ab/admin` routes, with the caller's token.
  * The game checks roles per action (`ab_roles` config) and validates every
- * body. State changes and ramps go through the config API (`ab` key), never
- * through these routes.
+ * body. Test state changes and in-test ramps go through the config API (`ab`
+ * key); shipping a winner goes through `rollout` (BF34a #15).
  */
 @RequirePermission('liveops', 'read')
 @Controller('admin/ab')
@@ -106,6 +106,20 @@ export class AbAdminController {
     @Body() body: Record<string, unknown>,
   ) {
     return this.ab.post(`/experiments/${enc(expId)}/decision`, req, body);
+  }
+
+  /**
+   * BF34a #15 Rollout Control (ADM-36): promote / halt / resume a shipped
+   * winner. The game checks `ab_roles.ramp`, the tier ramp and the 24 h soak.
+   */
+  @Post('experiments/:expId/rollout')
+  @HttpCode(HttpStatus.OK)
+  rollout(
+    @Req() req: Request,
+    @Param('expId') expId: string,
+    @Body() body: Record<string, unknown>,
+  ) {
+    return this.ab.post(`/experiments/${enc(expId)}/rollout`, req, body);
   }
 
   @Get('decisions')

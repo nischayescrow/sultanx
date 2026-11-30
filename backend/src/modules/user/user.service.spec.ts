@@ -207,55 +207,45 @@ describe('UserService', () => {
       expect(userRepo.update).not.toHaveBeenCalled();
     });
 
-    it('unblock clears bannedAt and reactivates when there is no suspension', async () => {
-      const res = await service.updateById(USER_ID, {
+    it('unblock of a blocked Captain is refused: it goes through the game (BF34a NEW-11)', async () => {
+      accStatus = UserAccStatus.BLOCKED;
+
+      await expect(
+        service.updateById(USER_ID, { accStatus: UserAccStatus.ACTIVE }),
+      ).rejects.toMatchObject({
+        status: 400,
+        response: { code: 'UNBLOCK_VIA_GAME' },
+      });
+
+      expect(userRepo.update).not.toHaveBeenCalled();
+      expect(support.activeSuspension).not.toHaveBeenCalled();
+      expect(leaderboard.setEligibleForUser).not.toHaveBeenCalled();
+    });
+
+    it('accStatus active on an active Captain writes no status and no bannedAt', async () => {
+      await service.updateById(USER_ID, {
+        firstName: 'Captain',
         accStatus: UserAccStatus.ACTIVE,
       });
 
-      expect(support.activeSuspension).toHaveBeenCalledWith(USER_ID);
+      expect(written()).not.toHaveProperty('accStatus');
+      expect(written()).not.toHaveProperty('bannedAt');
+    });
+
+    it('staff reactivate (StaffService.setActive) clears bannedAt', async () => {
+      role = UserRole.SUPPORT;
+      accStatus = UserAccStatus.BLOCKED;
+
+      await service.updateById(
+        USER_ID,
+        { accStatus: UserAccStatus.ACTIVE },
+        'another-admin',
+        UserRole.ADMIN,
+      );
+
       expect(written().accStatus).toBe(UserAccStatus.ACTIVE);
       expect(written().bannedAt).toBeNull();
-      expect(res.message).toBe('User updated successfully');
-      expect(leaderboard.setEligibleForUser).toHaveBeenCalledWith(
-        USER_ID,
-        true,
-      );
-    });
-
-    it('unblock with an active suspension clears bannedAt but keeps the account blocked', async () => {
-      support.activeSuspension.mockResolvedValue({
-        caseNo: 'SX-BAN-30005',
-        endsAt: new Date('2026-11-07T05:21:00Z'),
-      });
-
-      const res = await service.updateById(USER_ID, {
-        accStatus: UserAccStatus.ACTIVE,
-      });
-
-      expect(written().accStatus).toBe(UserAccStatus.BLOCKED);
-      expect(written().bannedAt).toBeNull();
-      expect(res.message).toContain(
-        'stays suspended until 2026-11-07 05:21 UTC',
-      );
-      expect(res.message).toContain('SX-BAN-30005');
-      expect(leaderboard.setEligibleForUser).toHaveBeenCalledWith(
-        USER_ID,
-        false,
-      );
-    });
-
-    it('unblock with a permanent suspension says so', async () => {
-      support.activeSuspension.mockResolvedValue({
-        caseNo: 'SX-BAN-30006',
-        endsAt: null,
-      });
-
-      const res = await service.updateById(USER_ID, {
-        accStatus: UserAccStatus.ACTIVE,
-      });
-
-      expect(written().accStatus).toBe(UserAccStatus.BLOCKED);
-      expect(res.message).toContain('stays suspended permanently');
+      expect(support.activeSuspension).not.toHaveBeenCalled();
     });
 
     it('staff deactivate (StaffService.setActive) sets bannedAt', async () => {

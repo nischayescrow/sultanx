@@ -45,22 +45,6 @@ export type InboxRow = {
   expiresAt: string | null;
 };
 
-export type AntiCheatFlagRow = {
-  id: string;
-  matchId: string;
-  userId: string;
-  playerId: string | null;
-  playerName: string | null;
-  slot: number;
-  mode: string;
-  level: "none" | "review" | "hold" | "void";
-  status: "open" | "released" | "voided" | "closed";
-  reasons: string[];
-  findings: Record<string, unknown>[];
-  physicsV: number;
-  createdAt: string | null;
-};
-
 export const fetchPlayerLookup = (userId: string) =>
   api.get<{ data: PlayerLookup }>(`/admin/player-lookup/${userId}`);
 
@@ -70,21 +54,6 @@ export const sendInboxNotice = (data: {
   deeplink?: string;
   reason?: string;
 }) => api.post<{ message: string; data: { sent: number } }>(`/admin/inbox/notice`, data);
-
-export const searchAntiCheatFlags = (
-  filters: { status?: string; level?: string; userId?: string },
-  limit: number,
-  page: number,
-) => {
-  const params = new URLSearchParams({ limit: String(limit), page: String(page) });
-  for (const [key, value] of Object.entries(filters)) if (value) params.set(key, value);
-  return api.get<{ data: AntiCheatFlagRow[]; total: number }>(
-    `/admin/anti-cheat/flags?${params.toString()}`,
-  );
-};
-
-export const fetchAntiCheatOpenCounts = () =>
-  api.get<{ data: Record<string, number> }>(`/admin/anti-cheat/open-counts`);
 
 // ------------------------------------------------------------------ M13 Customer Support (ADM-17b, ADM-20, ADM-21)
 

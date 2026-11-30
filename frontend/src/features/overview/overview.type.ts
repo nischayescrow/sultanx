@@ -90,3 +90,21 @@ export const maintenanceLabel = (m: AdminOverview["kpis"]["maintenance"]) =>
         ? "Emergency on"
         : "On"
       : "Scheduled";
+
+/** Game `GET /admin/overview/live` via the admin proxy (BF34a #1): ADM-03c mode-off preview, ADM-08b "Impact now". */
+export type ModeLiveCounts = {
+  mode: string;
+  in_queue: number;
+  matches_forming: number;
+  matches_running: number;
+  custom_rooms_not_started: number;
+  custom_rooms_running: number;
+};
+
+export type LiveCounts = {
+  /** When the game read the counts (a 15 s snapshot). */
+  at: string;
+  ttl_s: number;
+  modes: ModeLiveCounts[];
+  totals: { active_sessions: number; in_queue: number; matches_running: number; open_custom_rooms: number };
+};

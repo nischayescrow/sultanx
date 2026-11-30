@@ -20,4 +20,20 @@ export class OverviewController {
       reason: null,
     });
   }
+
+  /**
+   * BF34a #1: live counts per mode + totals for the ADM-03c mode-off preview
+   * and ADM-08b "Impact now". Only the Modes and Maintenance pages use it, so
+   * it takes the live-ops read area (the game allows LIVE_OPS, DESIGN, VIEWER,
+   * LEAD and ADMIN); counts only, no player data.
+   */
+  @RequirePermission('liveops', 'read')
+  @Get('live')
+  @HttpCode(HttpStatus.OK)
+  live(@Req() req: Request) {
+    return this.gameConfig.liveCounts({
+      authorization: req.headers.authorization,
+      reason: null,
+    });
+  }
 }

@@ -57,6 +57,20 @@ export type ReportCaseDetail = {
   latest_at: string;
   reviewed_at: string | null;
   note: string | null;
+  /**
+   * BF34a #11 · ADM-18b Evidence · chat: each reporter's chat snapshot (newest message first;
+   * `original` = unfiltered text, only when the filter changed it). Empty on crew cases, non-chat
+   * reports and expired snapshots.
+   */
+  chat_evidence?: ReportChatEvidence[];
+  /** BF34a #11 · ADM-18c: earlier cases on the same Captain (or crew) closed with a name removal. */
+  earlier_removals?: number;
+};
+
+export type ReportChatEvidence = {
+  reporter: ReportPlayerRef;
+  captured_at: string;
+  messages: { at: string; text: string; original: string | null }[];
 };
 
 /** The reasons as the game app shows them: Captain (Friend System R27), then crew (M21 round 2). */

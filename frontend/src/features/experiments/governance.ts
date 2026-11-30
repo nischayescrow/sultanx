@@ -30,6 +30,40 @@ export type AbSpec = {
   approvals: AbApproval[];
   autostop_armed: boolean;
   updated_at: string | null;
+  /** BF34a #15 (ADM-31 "Submitted · user · date"): the open or last review round. */
+  submitted_by?: string | null;
+  submitted_by_name?: string;
+  submitted_at?: string | null;
+  /** BF34a #15 Rollout Control (ADM-36); null until the first Promote. */
+  rollout?: AbRollout | null;
+};
+
+export type AbRolloutStep = {
+  action: "promote" | "halt" | "resume";
+  pct: number;
+  by: string | null;
+  by_name?: string;
+  role: string;
+  comment: string;
+  at: string | null;
+};
+
+export type AbRollout = {
+  status: "ramping" | "halted" | "graduated";
+  winner_variant_id: string;
+  step_pct: number;
+  step_at: string | null;
+  /** At 100 %: the live-ops config draft the winner graduated into, or null. */
+  graduation: { key: string; version: number; param: string; value: unknown } | null;
+  history: AbRolloutStep[];
+};
+
+export type AbRolloutBody = {
+  action: "promote" | "halt" | "resume";
+  /** The first Promote names the shipped (non-control) variant. */
+  winner_variant_id?: string;
+  comment: string;
+  reason?: string;
 };
 
 export type AbDecision = {
@@ -57,6 +91,9 @@ export type AbGovRow = Omit<AbExperiment, "variants"> & {
   spec: AbSpec | null;
   spec_gaps: string[];
   approval_gap: string | null;
+  /** BF34a #15 (ADM-31 "N of M"): counted approvals and what the tier needs (Low 1, Medium 2, High 2). */
+  approvals_count?: number;
+  approvals_needed?: number;
   autostop_armed: boolean;
   decision: AbDecision | null;
   /**
@@ -91,15 +128,19 @@ export type AbDecisionBody = Omit<AbDecision, "exp_id" | "decided_by" | "decided
   reason?: string;
 };
 
-/** `ab_roles` config: who may create, edit, approve or ramp (default ADMIN + LEAD, §65 M1). */
+/**
+ * `ab_roles` config: who may create, edit, approve or ramp. Shown until the
+ * key is read; the game decides. BF34a #15 GDD defaults (game
+ * `AB_ROLES_DEFAULTS`): drafts Live Ops + Design, approvals Design + Lead.
+ */
 export const AB_ROLES_KEY = "ab_roles";
 export const AB_ROLE_ACTIONS = ["create", "edit", "approve", "ramp"] as const;
 export type AbRoleAction = (typeof AB_ROLE_ACTIONS)[number];
 export type AbRoles = Record<AbRoleAction, string[]>;
 export const AB_ROLES_DEFAULTS: AbRoles = {
-  create: ["ADMIN", "LEAD"],
-  edit: ["ADMIN", "LEAD"],
-  approve: ["ADMIN", "LEAD"],
+  create: ["ADMIN", "LIVE_OPS", "DESIGN"],
+  edit: ["ADMIN", "LIVE_OPS", "DESIGN", "LEAD"],
+  approve: ["ADMIN", "DESIGN", "LEAD"],
   ramp: ["ADMIN", "LEAD"],
 };
 
@@ -139,3 +180,7 @@ export const fetchAbAutostopRules = () => api.get<{ data: AbAutostopRule[] }>(`/
 
 export const updateAbAutostopRule = (ruleId: string, threshold: string, action: string, reason: string) =>
   api.put(`/admin/ab/autostop-rules/${enc(ruleId)}`, { threshold, action, reason });
+
+/** BF34a #15 Rollout Control: Promote / Halt / Resume a shipped winner (`ab_roles.ramp`). */
+export const rolloutAb = (expId: string, body: AbRolloutBody) =>
+  api.post<{ data: AbGovRow }>(`/admin/ab/experiments/${enc(expId)}/rollout`, body);

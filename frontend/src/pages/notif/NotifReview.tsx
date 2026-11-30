@@ -24,7 +24,7 @@ import {
   fetchTemplates,
   requestChanges,
 } from "../../features/notif/services/notif.service";
-import { STATUS_LABEL, diffCopy, lintTicks, parityTick, sendWindowText, type Campaign, type NotifTemplate } from "../../features/notif/notif.type";
+import { STATUS_LABEL, arTermTicks, diffCopy, lintTicks, parityTick, sendWindowText, type Campaign, type NotifTemplate } from "../../features/notif/notif.type";
 
 /** ADM-22b Review & approve: copy, linter, audience and the LEAD sign-off with a password re-check (2 at 100k+). */
 const DIFF_COPY = {
@@ -139,6 +139,11 @@ const NotifReview = () => {
                   const t = parityTick(c.copies);
                   return <li className={t.tone === "ok" ? "text-emerald-700" : "text-cyan-800"}>{t.tone === "ok" ? "✓" : "ⓘ"} {t.text}</li>;
                 })()}
+                {arTermTicks(c.copies).map((t) => (
+                  <li key={t.text} className={t.tone === "ok" ? "text-emerald-700" : "text-cyan-800"}>
+                    {t.tone === "ok" ? "✓" : "ⓘ"} {t.text}
+                  </li>
+                ))}
                 {(c.lint ?? []).filter((l) => l.level === "error").map((l, i) => (
                   <li key={i} className="text-red-700">✕ {l.message}</li>
                 ))}

@@ -30,6 +30,7 @@ import {
   apiError,
   formatPushDate,
 } from "../features/push-notification/push-notification.type";
+import { countText, countsAsOf, useLiveCounts } from "../features/overview/useLiveCounts";
 
 const PHASE_COLOR: Record<string, "default" | "info" | "warning" | "error"> = {
   none: "default",
@@ -82,6 +83,13 @@ const COPY = {
     "Immediate, with no warning. Only for critical security, exploit or backend incidents.",
   emergencyImpact:
     "Every active session is disconnected at once with a clear message (APP-07), then shown the maintenance screen (APP-05). No progress, currency or history is lost.",
+  impactTitle: "Impact now",
+  impactTiles: [
+    { key: "active_sessions", label: "Active sessions" },
+    { key: "matches_running", label: "Matches running" },
+    { key: "open_custom_rooms", label: "Open Custom rooms" },
+  ] as const,
+  impactFailed: "Live counts could not be read. You can still start emergency maintenance.",
   categories: ["Security", "Exploit", "Backend incident"] as const,
   categoryNote:
     "The category is written at the start of the reason in the audit log (the game stores no separate category field).",
@@ -134,6 +142,7 @@ const MaintenanceVersion = () => {
   const [emEta, setEmEta] = useState("");
   const [emergencyView, setEmergencyView] = useState(false);
   const [category, setCategory] = useState<EmergencyCategory | null>(null);
+  const live = useLiveCounts(emergencyView);
   const [raiseOpen, setRaiseOpen] = useState(false);
   const [raiseBuild, setRaiseBuild] = useState<number | null>(null);
 
@@ -315,6 +324,23 @@ const MaintenanceVersion = () => {
                 <Button onClick={() => setEmergencyView(false)}>Back to scheduled maintenance</Button>
               </div>
               <p className="text-sm text-slate-600">{COPY.emergencyIntro}</p>
+              <div className="flex flex-col gap-1">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="font-semibold text-sm">{COPY.impactTitle}</p>
+                  <Button size="small" onClick={live.refresh} disabled={live.loading}>Refresh</Button>
+                </div>
+                <div className="grid gap-2 [grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr))]">
+                  {COPY.impactTiles.map(({ key, label }) => (
+                    <Paper key={key} variant="outlined" className="p-3">
+                      <p className="text-xs text-slate-500">{label}</p>
+                      <p className="text-xl font-bold">{countText(live.counts?.totals[key], live.failed)}</p>
+                    </Paper>
+                  ))}
+                </div>
+                <p className="text-xs text-slate-500">
+                  {live.failed ? COPY.impactFailed : countsAsOf(live.counts)}
+                </p>
+              </div>
               <Alert severity="warning">{COPY.emergencyImpact}</Alert>
               <div className="flex flex-col gap-1">
                 <p className="font-semibold text-sm">Details</p>

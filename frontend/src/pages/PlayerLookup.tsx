@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useSelector } from "react-redux";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import Alert from "@mui/material/Alert";
 import Button from "@mui/material/Button";
 import Chip from "@mui/material/Chip";
 import Paper from "@mui/material/Paper";
+import Tab from "@mui/material/Tab";
+import Tabs from "@mui/material/Tabs";
 import TextField from "@mui/material/TextField";
 import toast from "react-hot-toast";
 import type { RootState } from "../store/store";
@@ -14,6 +16,7 @@ import {
   CAPTAIN_REASONS,
   REASON_LABELS,
   type CaptainReportReason,
+  type ReportReason,
 } from "../features/report/report.type";
 import MyDialog from "../components/ui/MyDialog";
 import ReasonDialog from "../components/ui/ReasonDialog";
@@ -29,23 +32,43 @@ import {
   type Section,
 } from "../features/support/services/support.service";
 import {
+  fetchPlayerRecord,
+  fetchPlayerSummary,
+  grantPlayerRenameCard,
+  newGrantKey,
+  unblockPlayer,
+} from "../features/support/services/player-record.service";
+import {
+  ledgerChange,
+  RECORD_COPY,
+  signInText,
+  type LedgerAsset,
+  type LedgerRow,
+  type PlayerRecord,
+  type PlayerSummaryRow,
+} from "../features/support/player-record.type";
+import {
   lengthOf,
   SUSPENSION_LABELS,
   SUSPENSION_REASON_LABELS,
   type SuspensionView,
 } from "../features/support/support.type";
+import { fetchFlags } from "../features/anti-cheat/anti-cheat.type";
 import InboxNoticeDialog from "../features/support/components/InboxNoticeDialog";
 import TestAccountCard from "../features/test-accounts/TestAccountCard";
 
-/** ADM-17b Block / Unblock copy (Customer Support #17; reply #16). */
+/** ADM-17b Block copy (Customer Support #17; reply #16). Unblock copy: RECORD_COPY.unblock (NEW-11). */
 const BLOCK_COPY = {
   blockTitle: "Block player",
   blockHelp:
     "Block is a suspension with no end date (Permanent). The Captain is signed out and sees the suspension screen, and can appeal once (Ban Appeals). Logged in the audit log.",
-  unblockTitle: "Unblock player",
-  unblockHelp:
-    "Unblock needs a reason. It is kept in the audit log. A Captain who is still under an active suspension stays blocked until it ends or is reversed on appeal.",
 };
+
+const C = RECORD_COPY;
+const PLAYER_ID = /^\d{10}$/;
+const LEDGER_ASSETS: LedgerAsset[] = ["RC", "RG", "LXP", "RXP", "BPXP"];
+type TabId = "overview" | "wallet" | "inventory" | "matches" | "reports";
+const TABS: TabId[] = ["overview", "wallet", "inventory", "matches", "reports"];
 
 const BlockDialog = ({ open, busy, onClose, onConfirm }: {
   open: boolean;
@@ -89,14 +112,19 @@ const AUTH_TYPES = ["Google", "Facebook", "Apple", "Guest", "Email"];
 const Card = <T,>({
   title,
   section,
+  hint,
   children,
 }: {
   title: string;
   section: Section<T>;
+  hint?: string;
   children: (data: T) => ReactNode;
 }) => (
   <Paper className="p-4 flex flex-col gap-2">
-    <p className="font-semibold">{title}</p>
+    <div className="flex items-center">
+      <p className="font-semibold">{title}</p>
+      {hint && <span className="ml-auto text-sm text-slate-500">{hint}</span>}
+    </div>
     {section.error ? (
       <Alert severity="warning">{section.error}</Alert>
     ) : section.data === null ||
@@ -114,30 +142,105 @@ const Json = ({ value }: { value: unknown }) => (
   </pre>
 );
 
+const Kv = ({ k, children }: { k: string; children: ReactNode }) => (
+  <div className="flex justify-between gap-3 text-sm py-0.5">
+    <span className="text-slate-500">{k}</span>
+    <b className="text-right">{children}</b>
+  </div>
+);
+
+const Kpi = ({ label, value, sub }: { label: string; value: ReactNode; sub: string }) => (
+  <Paper className="p-4 flex flex-col gap-1">
+    <span className="text-sm text-slate-500">{label}</span>
+    <b className="text-2xl">{value}</b>
+    <span className="text-xs text-slate-500">{sub}</span>
+  </Paper>
+);
+
+const LedgerTable = ({ rows, withAsset }: { rows: LedgerRow[]; withAsset?: boolean }) =>
+  rows.length === 0 ? (
+    <p className="text-sm text-slate-500">{C.ledger.empty}</p>
+  ) : (
+    <table className="w-full text-sm">
+      <thead>
+        <tr className="text-left text-slate-500">
+          <th className="py-1">{C.ledger.time}</th>
+          {withAsset && <th className="py-1">{C.ledger.asset}</th>}
+          <th className="py-1">{C.ledger.source}</th>
+          <th className="py-1 text-right">{C.ledger.change}</th>
+          <th className="py-1 text-right">{C.ledger.balance}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((row) => (
+          <tr key={row.id} className="border-t border-slate-100">
+            <td className="py-1">{formatPushDate(row.createdAt)}</td>
+            {withAsset && <td className="py-1">{row.asset}</td>}
+            <td className="py-1">{row.source}</td>
+            <td className={`py-1 text-right whitespace-nowrap ${row.direction === "DEBIT" ? "text-red-700" : "text-green-700"}`}>
+              {ledgerChange(row)}{withAsset ? "" : ` ${row.asset}`}
+            </td>
+            <td className="py-1 text-right">{row.balanceAfter?.toLocaleString() ?? "—"}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+
+const num = (n: number | null | undefined) => (typeof n === "number" ? n.toLocaleString() : "—");
+const dateOnly = (iso: string | null | undefined) => (iso ? formatPushDate(iso) : "—");
+
 /**
- * Read-only support view of one player (Customer Support, Player Profile).
- * `?player=<Player ID>` (from a support ticket) searches and opens that player.
+ * ADM-17a Player lookup and ADM-17b Player record (Admin canvas, Players; BF34a #10 + NEW-9 + NEW-11).
+ * `?player=<Player ID>` (from a support ticket) searches and opens that player. The record (wallet
+ * ledger, Fortune, refunds, names, Rename Cards, subscriptions, reports, viewer opt-out) is served by
+ * DriftGame to Support and Admin; other roles keep the admin lookup sections.
  */
 const PlayerLookup = () => {
   const role = useSelector((state: RootState) => state.user.data?.role);
   const canWrite = canAccess(role, "players", "write");
-  // ADM-17b Moderation (M13): the game serves suspensions to Support and Admin only.
+  // ADM-17b Moderation + record (M13, BF34a #10): the game serves them to Support and Admin only.
   const canModerate = role === StaffRole.ADMIN || role === StaffRole.SUPPORT;
+  // NEW-11: DriftGame lets Admin and Lead unblock.
+  const canUnblockRole = role === StaffRole.ADMIN || role === StaffRole.LEAD;
   // ADM-17b Test account (M26d): Admin sets the flag; Admin and QA give.
   const canGiveTest = canAccess(role, "testAccounts", "read");
   const [params] = useSearchParams();
   const playerParam = params.get("player") ?? "";
   const [text, setText] = useState(playerParam);
   const [results, setResults] = useState<UserDoc[]>([]);
+  const [summaries, setSummaries] = useState<Record<string, PlayerSummaryRow>>({});
   const [lookup, setLookup] = useState<Lookup | null>(null);
   const [loading, setLoading] = useState(false);
+  const [tab, setTab] = useState<TabId>("overview");
   const [noticeOpen, setNoticeOpen] = useState(false);
   const [blockDialog, setBlockDialog] = useState<"block" | "unblock" | null>(null);
   const [blockBusy, setBlockBusy] = useState(false);
   const currentAdminId = useSelector((state: RootState) => state.user.data?.id);
   const [suspensions, setSuspensions] = useState<Section<SuspensionView[]>>({ data: null, error: null });
+  const [record, setRecord] = useState<Section<PlayerRecord>>({ data: null, error: null });
+  const [openFlags, setOpenFlags] = useState<number | null>(null);
+  const [ledger, setLedger] = useState<{ asset: LedgerAsset | ""; rows: LedgerRow[]; next: string | null; busy: boolean }>(
+    { asset: "", rows: [], next: null, busy: false },
+  );
+  const [grantKey, setGrantKey] = useState<string | null>(null);
+  const [granting, setGranting] = useState(false);
   // The player last opened, so a slow answer for an earlier one is dropped.
   const openedRef = useRef("");
+
+  const loadRecord = useCallback((userId: string, playerId: string) => {
+    if (!PLAYER_ID.test(playerId)) {
+      setRecord({ data: null, error: C.recordError });
+      return;
+    }
+    fetchPlayerRecord(playerId)
+      .then((r) => {
+        if (openedRef.current !== userId) return;
+        setRecord({ data: r.data.data, error: null });
+        setLedger({ asset: "", rows: r.data.data.wallet.ledger.data, next: r.data.data.wallet.ledger.next_cursor, busy: false });
+      })
+      .catch((error) => openedRef.current === userId && setRecord({ data: null, error: apiError(error) }));
+  }, []);
 
   const open = useCallback(async (userId: string) => {
     openedRef.current = userId;
@@ -145,10 +248,18 @@ const PlayerLookup = () => {
     try {
       const res = await fetchPlayerLookup(userId);
       if (openedRef.current !== userId) return;
+      const playerId = res.data.data.profile.playerId;
       setLookup(res.data.data);
       setSuspensions({ data: null, error: null });
+      setRecord({ data: null, error: null });
+      setOpenFlags(null);
+      setLedger({ asset: "", rows: [], next: null, busy: false });
       if (!canModerate) return;
-      fetchSuspensions(res.data.data.profile.playerId)
+      fetchFlags({ status: "open", player_id: playerId, page: 1, limit: 1 })
+        .then((f) => openedRef.current === userId && setOpenFlags(f.data.total))
+        .catch(() => openedRef.current === userId && setOpenFlags(null));
+      loadRecord(userId, playerId);
+      fetchSuspensions(playerId)
         .then((s) => openedRef.current === userId && setSuspensions({ data: s.data.data.suspensions, error: null }))
         .catch((error) => openedRef.current === userId && setSuspensions({ data: null, error: apiError(error) }));
     } catch (error) {
@@ -156,15 +267,23 @@ const PlayerLookup = () => {
     } finally {
       setLoading(false);
     }
-  }, [canModerate]);
+  }, [canModerate, loadRecord]);
 
   const runSearch = useCallback(async (value: string): Promise<UserDoc[]> => {
     if (!value.trim()) return [];
     setLoading(true);
     try {
       const res = await searchUsers(encodeURIComponent(value.trim()), 10, 0);
-      const rows = res.data.data ?? [];
+      const rows: UserDoc[] = res.data.data ?? [];
       setResults(rows);
+      setSummaries({});
+      // ADM-17a columns (sign-in, created, last seen, app) come from the game: Support and Admin only.
+      const ids = rows.map((u) => u.playerId).filter((id) => PLAYER_ID.test(id ?? ""));
+      if (canModerate && ids.length) {
+        fetchPlayerSummary(ids)
+          .then((s) => setSummaries(Object.fromEntries(s.data.data.map((row) => [row.player_id, row]))))
+          .catch(() => setSummaries({}));
+      }
       return rows;
     } catch (error) {
       toast.error(apiError(error));
@@ -172,7 +291,7 @@ const PlayerLookup = () => {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [canModerate]);
 
   const search = () => {
     openedRef.current = "";
@@ -189,23 +308,35 @@ const PlayerLookup = () => {
   }, [playerParam, runSearch, open]);
 
   const p = lookup?.profile;
+  const rec = record.data;
 
-  /** Same admin call the old Users page made: PATCH /admin/user/update/:id with accStatus (+ ban_reason, ban_note). */
-  const setBlocked = async (blocked: boolean, reason: CaptainReportReason | undefined, note: string, auditReason?: string) => {
+  /** Wallet tab: one ledger page per asset; Load more follows `next_cursor`. */
+  const loadLedger = async (asset: LedgerAsset | "", cursor: string | null) => {
+    if (!p) return;
+    const userId = p.id;
+    setLedger((l) => ({ ...l, asset, busy: true, ...(cursor ? {} : { rows: [], next: null }) }));
+    try {
+      const r = await fetchPlayerRecord(p.playerId, { ...(asset ? { asset } : {}), ...(cursor ? { cursor } : {}) });
+      if (openedRef.current !== userId) return;
+      const page = r.data.data.wallet.ledger;
+      setLedger((l) => ({ asset, rows: cursor ? [...l.rows, ...page.data] : page.data, next: page.next_cursor, busy: false }));
+    } catch (error) {
+      toast.error(apiError(error));
+      setLedger((l) => ({ ...l, busy: false }));
+    }
+  };
+
+  /** Block: PATCH /admin/user/update/:id with accStatus 0 + ban_reason (+ ban_note), as before. */
+  const block = async (reason: CaptainReportReason, note: string) => {
     if (!p) return;
     setBlockBusy(true);
     try {
       const res = await editUser(
         p.id,
-        blocked
-          ? { accStatus: 0, ban_reason: reason, ...(note ? { ban_note: note } : {}) }
-          : { accStatus: 1 },
-        blocked ? [reason ? REASON_LABELS[reason] : "", note].filter(Boolean).join(": ") : auditReason,
+        { accStatus: 0, ban_reason: reason, ...(note ? { ban_note: note } : {}) },
+        [REASON_LABELS[reason], note].filter(Boolean).join(": "),
       );
-      // An unblock of a still-suspended Captain keeps the account blocked: the message says so.
-      const stillBlocked = !blocked && res.data.data?.accStatus === 0;
-      if (stillBlocked) toast(res.data.message, { icon: "⚠️", duration: 10000 });
-      else toast.success(res.data.message);
+      toast.success(res.data.message);
       setBlockDialog(null);
       void open(p.id);
     } catch (error) {
@@ -214,35 +345,117 @@ const PlayerLookup = () => {
       setBlockBusy(false);
     }
   };
+
+  /** NEW-11 Unblock: through DriftGame (lifts the ban, clears `bannedAt`, caches, leaderboard, audit). */
+  const unblock = async (reason: string) => {
+    if (!p) return;
+    setBlockBusy(true);
+    try {
+      const res = await unblockPlayer(p.playerId, reason);
+      if (res.data.data.account_status === "active") toast.success(C.unblock.done);
+      else toast(C.unblock.stillBlocked, { icon: "⚠️", duration: 10000 });
+      setBlockDialog(null);
+      void open(p.id);
+    } catch (error) {
+      // SUSPENSION_TIMED / NOT_BLOCKED / ACCOUNT_NOT_ACTIVE: the game's message says why.
+      toast.error(apiError(error), { duration: 10000 });
+    } finally {
+      setBlockBusy(false);
+    }
+  };
+
+  const grantRename = async (reason: string) => {
+    if (!p || !grantKey) return;
+    setGranting(true);
+    try {
+      const res = await grantPlayerRenameCard(p.playerId, grantKey, reason);
+      toast.success(res.data.data.granted ? C.rename.granted : C.rename.already);
+      setRecord((r) => (r.data ? { ...r, data: { ...r.data, rename_cards: res.data.data.rename_cards } } : r));
+      setGrantKey(null);
+    } catch (error) {
+      toast.error(apiError(error));
+    } finally {
+      setGranting(false);
+    }
+  };
+
   // Staff accounts (role set) are deactivated on the Staff page; you cannot block yourself.
-  const canBlock = canWrite && !!p && p.role == null && p.id !== currentAdminId;
+  const isCaptain = !!p && p.role == null && p.id !== currentAdminId;
+  const canBlock = canWrite && isCaptain;
+  const canUnblock = canUnblockRole && isCaptain;
+  const canGrantRename = canWrite && canModerate && !!p && p.role == null;
+
+  const activeSuspension = suspensions.data?.find((s) => s.status === "active") ?? null;
+  const summaryOf = (u: UserDoc) => summaries[u.playerId];
+  const username = rec?.player.username ?? ([p?.firstName, p?.lastName].filter(Boolean).join(" ") || C.noName);
+  const balances = lookup?.balances.data as Record<string, number> | null | undefined;
+  const statusText = (s: "active" | "blocked" | null | undefined, acc?: number) =>
+    s ? C.status[s] : acc === 1 ? C.status.active : C.status.blocked;
+
+  const recordSection = <T,>(pick: (r: PlayerRecord) => T): Section<T> =>
+    rec ? { data: pick(rec), error: null } : { data: null, error: record.error };
 
   return (
     <div className="flex-1 flex flex-col p-6 gap-4">
       <div className="p-4 rounded-sm" style={{ boxShadow: "1px 1px 1px 2px rgba(0,0,0,0.1)" }}>
-        <p className="text-xl font-bold">Player lookup</p>
-        <p>Everything support needs about one player, read-only.</p>
+        {lookup ? (
+          <button type="button" className="text-sm text-blue-700 hover:underline" onClick={() => setLookup(null)}>
+            {C.crumb}
+          </button>
+        ) : (
+          <span className="text-sm text-slate-500">{C.crumb}</span>
+        )}
+        <p className="text-xl font-bold">{C.title}</p>
+        <p>{C.sub}</p>
       </div>
 
       <div className="flex gap-2">
-        <TextField size="small" label="Name, player ID or user id" value={text}
+        <TextField size="small" label={C.searchLabel} value={text}
           onChange={(e) => setText(e.target.value)} sx={{ minWidth: 320 }}
           onKeyDown={(e) => { if (e.key === "Enter") search(); }} />
-        <Button variant="contained" disabled={loading} onClick={search}>Search</Button>
+        <Button variant="contained" disabled={loading} onClick={search}>{C.search}</Button>
       </div>
 
       {results.length > 0 && !lookup && (
-        <Paper className="p-2">
-          {results.map((user) => (
-            <button key={user.id} type="button"
-              className="w-full text-left p-2 hover:bg-slate-50 rounded flex justify-between"
-              onClick={() => void open(user.id)}>
-              <span className="font-semibold">
-                {[user.firstName, user.lastName].filter(Boolean).join(" ") || "(no name)"}
-              </span>
-              <span className="text-slate-500 text-sm">{user.playerId}</span>
-            </button>
-          ))}
+        <Paper className="p-2 overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="text-left text-slate-500">
+                <th className="p-2">{C.cols.playerId}</th>
+                <th className="p-2">{C.cols.username}</th>
+                <th className="p-2">{C.cols.signIn}</th>
+                <th className="p-2">{C.cols.created}</th>
+                <th className="p-2">{C.cols.lastSeen}</th>
+                <th className="p-2">{C.cols.app}</th>
+                <th className="p-2">{C.cols.status}</th>
+                <th className="p-2" />
+              </tr>
+            </thead>
+            <tbody>
+              {results.map((user) => {
+                const s = summaryOf(user);
+                return (
+                  <tr key={user.id} className="border-t border-slate-100 hover:bg-slate-50">
+                    <td className="p-2 font-semibold">{user.playerId}</td>
+                    <td className="p-2">
+                      {s?.username ?? ([user.firstName, user.lastName].filter(Boolean).join(" ") || C.noName)}
+                    </td>
+                    <td className="p-2">{s ? signInText(s.sign_in) : "—"}</td>
+                    <td className="p-2">{dateOnly(s?.created_at ?? (user.createdAt ? String(user.createdAt) : null))}</td>
+                    <td className="p-2">{dateOnly(s?.last_seen_at)}</td>
+                    <td className="p-2">{s?.app_version ?? "—"}</td>
+                    <td className="p-2">{statusText(s?.account_status, user.accStatus)}</td>
+                    <td className="p-2 text-right">
+                      <button type="button" className="text-blue-700 hover:underline" onClick={() => void open(user.id)}>
+                        {C.cols.open}
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+          <p className="text-xs text-slate-500 p-2">{C.footnote}</p>
         </Paper>
       )}
 
@@ -250,125 +463,294 @@ const PlayerLookup = () => {
         <div className="flex flex-col gap-4">
           <div className="flex flex-wrap justify-between items-center gap-2">
             <div>
-              <p className="text-lg font-bold">
-                {[p.firstName, p.lastName].filter(Boolean).join(" ") || "(no name)"}
-              </p>
+              <p className="text-lg font-bold">{username}</p>
               <p className="text-sm text-slate-600">
-                Player ID {p.playerId} · user id {p.id}
+                Player ID {p.playerId}
+                {rec && (
+                  <>
+                    {" · "}{signInText(rec.sign_in.methods)}
+                    {" · created "}{dateOnly(rec.player.created_at)}
+                    {" · last seen "}{dateOnly(rec.activity.last_seen_at)}
+                    {" · app "}{rec.activity.app_version ?? "—"}
+                  </>
+                )}
               </p>
             </div>
-            <div className="flex gap-2 items-center">
+            <div className="flex flex-wrap gap-2 items-center">
               <Chip color={p.accStatus === 1 ? "success" : "error"}
-                label={p.accStatus === 1 ? "Active" : "Blocked"} />
+                label={p.accStatus === 1 ? C.status.active : C.status.blocked} />
+              {canGrantRename && (
+                <Button variant="outlined" disabled={!rec} onClick={() => setGrantKey(newGrantKey("adm17b"))}>
+                  {C.rename.button}
+                </Button>
+              )}
               {canWrite && (
                 <Button variant="outlined" onClick={() => setNoticeOpen(true)}>Send Inbox notice</Button>
               )}
-              {canBlock && (p.accStatus === 1 ? (
-                <Button variant="outlined" color="error" onClick={() => setBlockDialog("block")}>Block</Button>
-              ) : (
-                <Button variant="outlined" onClick={() => setBlockDialog("unblock")}>Unblock</Button>
-              ))}
-              <Button onClick={() => setLookup(null)}>Back to results</Button>
+              {p.accStatus === 1
+                ? canBlock && (
+                  <Button variant="outlined" color="error" onClick={() => setBlockDialog("block")}>Block</Button>
+                )
+                : canUnblock && (
+                  <Button variant="outlined" onClick={() => setBlockDialog("unblock")}>{C.unblock.confirm}</Button>
+                )}
+              <Button onClick={() => setLookup(null)}>{C.back}</Button>
             </div>
           </div>
 
-          <div className="grid gap-4 md:grid-cols-2">
-            <Card title="Linked sign-ins" section={lookup.signIns}>
-              {(rows) => (
-                <ul className="text-sm">
-                  {rows.map((row) => (
-                    <li key={`${row.authType}-${row.authId}`}>
-                      {AUTH_TYPES[row.authType] ?? row.authType} · {row.authId} · linked{" "}
-                      {formatPushDate(row.linkedAt)}
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </Card>
-            <Card title="Wallet" section={lookup.balances}>{(data) => <Json value={data} />}</Card>
-            <Card title="Crew" section={lookup.crew}>{(data) => <Json value={data} />}</Card>
-            <Card title="Rank by season" section={lookup.ranks}>{(data) => <Json value={data} />}</Card>
-            <Card title="Mission progress" section={lookup.missions}>{(data) => <Json value={data} />}</Card>
-            <Card title="Deletion requests" section={lookup.deletionRequests}>
-              {(data) => <Json value={data} />}
-            </Card>
-            {canModerate && (
-            <Card title="Suspensions" section={suspensions}>
-              {(rows) => (
-                <ul className="text-sm">
-                  {rows.map((s) => (
-                    <li key={s.suspension_id}>
-                      {s.case_no} · {SUSPENSION_REASON_LABELS[s.reason]} · {lengthOf(s)} · {SUSPENSION_LABELS[s.status]} · since{" "}
-                      {formatPushDate(s.starts_at)}
-                      {s.appeal ? ` · appeal ${s.appeal.status}` : ""}
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </Card>
-            )}
-          </div>
+          <Tabs value={tab} onChange={(_, v: TabId) => setTab(v)} variant="scrollable">
+            {TABS.map((t) => <Tab key={t} value={t} label={C.tabs[t]} />)}
+          </Tabs>
 
-          {canGiveTest && (
-            <TestAccountCard key={p.id} userId={p.id} isAdmin={role === StaffRole.ADMIN} />
+          {canModerate && record.error && <Alert severity="warning">{C.recordError}: {record.error}</Alert>}
+
+          {tab === "overview" && (
+            <>
+              <div className="grid gap-4 grid-cols-2 lg:grid-cols-4">
+                <Kpi {...C.kpi.rc} value={num(rec?.wallet.balances.rc ?? balances?.totalRc)} />
+                <Kpi {...C.kpi.rg} value={num(rec?.wallet.balances.rg ?? balances?.totalRg)} />
+                <Kpi {...C.kpi.fortune} value={num(rec?.wallet.fortune)} />
+                <Kpi {...C.kpi.level}
+                  value={`${String(p.level ?? "—")} · ${typeof p.rankText === "string" && p.rankText ? p.rankText : "—"}`} />
+              </div>
+              <div className="flex flex-col lg:flex-row gap-4 items-start">
+                <div className="flex-1 min-w-0 flex flex-col gap-4 w-full">
+                  <Card title={C.ledger.latest} hint={C.ledger.hint} section={recordSection((r) => r.wallet.ledger.data.slice(0, 5))}>
+                    {(rows) => <LedgerTable rows={rows} />}
+                  </Card>
+                  <Card title="Linked sign-ins" section={lookup.signIns}>
+                    {(rows) => (
+                      <ul className="text-sm">
+                        {rows.map((row) => (
+                          <li key={`${row.authType}-${row.authId}`}>
+                            {AUTH_TYPES[row.authType] ?? row.authType} · {row.authId} · linked{" "}
+                            {formatPushDate(row.linkedAt)}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </Card>
+                  <Card title="Inbox (latest 100)" section={lookup.inbox}>
+                    {(rows) => (
+                      <table className="w-full text-sm">
+                        <thead>
+                          <tr className="text-left text-slate-500">
+                            <th>When</th><th>Type</th><th>Text</th><th>Read</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {rows.map((row) => (
+                            <tr key={row.id} className="border-t border-slate-100 align-top">
+                              <td className="py-1">{formatPushDate(row.createdAt)}</td>
+                              <td className="py-1">{row.type}</td>
+                              <td className="py-1">{row.text?.en ?? "—"}</td>
+                              <td className="py-1">{row.readAt ? formatPushDate(row.readAt) : "Unread"}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    )}
+                  </Card>
+                  <Card title="Deletion requests" section={lookup.deletionRequests}>
+                    {(data) => <Json value={data} />}
+                  </Card>
+                </div>
+                <div className="w-full lg:w-[380px] flex flex-col gap-4">
+                  <Card title={C.matches.recent} hint={C.matches.hint} section={lookup.recentMatches}>
+                    {(rows) => (
+                      <div>
+                        {rows.slice(0, 3).map((row) => (
+                          <Kv key={String(row._id)} k={formatPushDate(row.createdAt as string)}>
+                            Position {String(row.position ?? "—")} · Drift score {String(row.driftScore ?? "—")}
+                          </Kv>
+                        ))}
+                      </div>
+                    )}
+                  </Card>
+                  {canModerate && (
+                    <Paper className="p-4 flex flex-col gap-1">
+                      <p className="font-semibold mb-1">{C.account.title}</p>
+                      <Kv k={C.account.signIn}>{rec ? signInText(rec.sign_in.methods) : "—"}</Kv>
+                      <Kv k={C.account.names}>
+                        {rec ? (rec.name_history.map((n) => n.name).join(", ") || "—") : "—"}
+                      </Kv>
+                      <Kv k={C.account.cards}>{num(rec?.rename_cards)}</Kv>
+                      <Kv k={C.account.subs}>
+                        {rec ? (rec.subscriptions.map((s) => `${s.kind} · ${s.state}`).join(", ") || "—") : "—"}
+                      </Kv>
+                      <Kv k={C.account.viewers}>
+                        {rec ? (rec.privacy.appear_in_viewer_lists ? C.account.viewersShown : C.account.viewersHidden) : "—"}
+                      </Kv>
+                    </Paper>
+                  )}
+                  <Paper className="p-4 flex flex-col gap-1">
+                    <p className="font-semibold mb-1">{C.moderation.title}</p>
+                    {canModerate && <Kv k={C.moderation.reports}>{num(rec?.reports.open_cases)}</Kv>}
+                    <Kv k={C.moderation.flags}>{num(openFlags)}</Kv>
+                    {canModerate && (
+                      <Kv k={C.moderation.suspensions}>
+                        {activeSuspension
+                          ? `${SUSPENSION_LABELS[activeSuspension.status]} · ${activeSuspension.case_no} · ${lengthOf(activeSuspension)}`
+                          : suspensions.data ? C.moderation.none : "—"}
+                      </Kv>
+                    )}
+                    {canModerate && rec && (
+                      <Kv k={C.moderation.refunds(rec.refunds.window_days)}>
+                        {rec.refunds.rg_refunds} · {rec.refunds.review?.state ?? C.moderation.notFlagged}
+                      </Kv>
+                    )}
+                  </Paper>
+                  {canGiveTest && (
+                    <TestAccountCard key={p.id} userId={p.id} isAdmin={role === StaffRole.ADMIN} />
+                  )}
+                  <Alert severity="warning">{C.rgRefundNote}</Alert>
+                </div>
+              </div>
+            </>
           )}
 
-          <Card title="Inbox (latest 100)" section={lookup.inbox}>
-            {(rows) => (
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="text-left text-slate-500">
-                    <th>When</th><th>Type</th><th>Text</th><th>Read</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map((row) => (
-                    <tr key={row.id} className="border-t border-slate-100 align-top">
-                      <td className="py-1">{formatPushDate(row.createdAt)}</td>
-                      <td className="py-1">{row.type}</td>
-                      <td className="py-1">{row.text?.en ?? "—"}</td>
-                      <td className="py-1">{row.readAt ? formatPushDate(row.readAt) : "Unread"}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-          </Card>
+          {tab === "wallet" && (
+            <div className="flex flex-col gap-4">
+              <div className="grid gap-4 grid-cols-1 md:grid-cols-3">
+                <Kpi {...C.kpi.rc} value={num(rec?.wallet.balances.rc ?? balances?.totalRc)} />
+                <Kpi {...C.kpi.rg} value={num(rec?.wallet.balances.rg ?? balances?.totalRg)} />
+                <Kpi {...C.kpi.fortune} value={num(rec?.wallet.fortune)} />
+              </div>
+              {canModerate ? (
+                <Paper className="p-4 flex flex-col gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="font-semibold">{C.ledger.title}</p>
+                    <span className="text-sm text-slate-500">{C.ledger.hint}</span>
+                    <div className="ml-auto flex flex-wrap gap-1">
+                      {(["", ...LEDGER_ASSETS] as (LedgerAsset | "")[]).map((a) => (
+                        <Chip key={a || "all"} size="small" label={a || C.ledger.all}
+                          color={ledger.asset === a ? "primary" : "default"}
+                          variant={ledger.asset === a ? "filled" : "outlined"}
+                          disabled={ledger.busy || !rec} onClick={() => void loadLedger(a, null)} />
+                      ))}
+                    </div>
+                  </div>
+                  <LedgerTable rows={ledger.rows} withAsset />
+                  {ledger.next && (
+                    <Button size="small" disabled={ledger.busy} sx={{ alignSelf: "flex-start" }}
+                      onClick={() => void loadLedger(ledger.asset, ledger.next)}>
+                      {C.ledger.more}
+                    </Button>
+                  )}
+                </Paper>
+              ) : (
+                <Card title="Wallet" section={lookup.balances}>{(data) => <Json value={data} />}</Card>
+              )}
+              <Alert severity="warning">{C.rgRefundNote}</Alert>
+            </div>
+          )}
 
-          <Card title="Last 50 matches" section={lookup.recentMatches}>
-            {(rows) => (
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="text-left text-slate-500">
-                    <th>When</th><th>Position</th><th>Drift score</th><th>XP</th><th>RankXP</th><th>Settled</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map((row) => (
-                    <tr key={String(row._id)} className="border-t border-slate-100">
-                      <td className="py-1">{formatPushDate(row.createdAt as string)}</td>
-                      <td className="py-1">{String(row.position ?? "—")}</td>
-                      <td className="py-1">{String(row.driftScore ?? "—")}</td>
-                      <td className="py-1">{String(row.xp ?? "—")}</td>
-                      <td className="py-1">{String(row.rankXP ?? "—")}</td>
-                      <td className="py-1">{row.settled ? "Yes" : "No"}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-          </Card>
+          {tab === "inventory" && (
+            <div className="grid gap-4 md:grid-cols-2">
+              <Card title="Inventory" section={lookup.inventory}>{(data) => <Json value={data} />}</Card>
+              <Card title="Crew" section={lookup.crew}>{(data) => <Json value={data} />}</Card>
+            </div>
+          )}
 
-          <Card title="Inventory" section={lookup.inventory}>{(data) => <Json value={data} />}</Card>
+          {tab === "matches" && (
+            <div className="flex flex-col gap-4">
+              <Card title="Last 50 matches" section={lookup.recentMatches}>
+                {(rows) => (
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="text-left text-slate-500">
+                        <th>When</th><th>Position</th><th>Drift score</th><th>XP</th><th>RankXP</th><th>Settled</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {rows.map((row) => (
+                        <tr key={String(row._id)} className="border-t border-slate-100">
+                          <td className="py-1">{formatPushDate(row.createdAt as string)}</td>
+                          <td className="py-1">{String(row.position ?? "—")}</td>
+                          <td className="py-1">{String(row.driftScore ?? "—")}</td>
+                          <td className="py-1">{String(row.xp ?? "—")}</td>
+                          <td className="py-1">{String(row.rankXP ?? "—")}</td>
+                          <td className="py-1">{row.settled ? "Yes" : "No"}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+              </Card>
+              <div className="grid gap-4 md:grid-cols-2">
+                <Card title="Rank by season" section={lookup.ranks}>{(data) => <Json value={data} />}</Card>
+                <Card title="Mission progress" section={lookup.missions}>{(data) => <Json value={data} />}</Card>
+              </div>
+            </div>
+          )}
+
+          {tab === "reports" && (
+            <div className="grid gap-4 md:grid-cols-2">
+              {canModerate && (
+                <Card title={C.moderation.recentCases} hint={`${C.moderation.reports}: ${num(rec?.reports.open_cases)}`}
+                  section={recordSection((r) => r.reports.recent)}>
+                  {(rows) => (
+                    <ul className="text-sm">
+                      {rows.map((c) => (
+                        <li key={c.case_id}>
+                          <Link className="text-blue-700 hover:underline" to={`/reports?case=${encodeURIComponent(c.case_id)}`}>
+                            {c.case_id}
+                          </Link>
+                          {" · "}{REASON_LABELS[c.reason as ReportReason] ?? c.reason} · {c.status} · {c.reports} reports ·{" "}
+                          {formatPushDate(c.latest_at)}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </Card>
+              )}
+              {canModerate && (
+                <Card title={C.moderation.suspensions} section={suspensions}>
+                  {(rows) => (
+                    <ul className="text-sm">
+                      {rows.map((s) => (
+                        <li key={s.suspension_id}>
+                          {s.case_no} · {SUSPENSION_REASON_LABELS[s.reason]} · {lengthOf(s)} · {SUSPENSION_LABELS[s.status]} · since{" "}
+                          {formatPushDate(s.starts_at)}
+                          {s.appeal ? ` · appeal ${s.appeal.status}` : ""}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </Card>
+              )}
+              <Paper className="p-4 flex flex-col gap-1">
+                <p className="font-semibold mb-1">{C.moderation.flags}</p>
+                <Kv k="Open">{num(openFlags)}</Kv>
+                <Link className="text-sm text-blue-700 hover:underline" to="/anti-cheat">Anti-cheat review</Link>
+              </Paper>
+              {canModerate && rec && (
+                <Paper className="p-4 flex flex-col gap-1">
+                  <p className="font-semibold mb-1">{C.moderation.refunds(rec.refunds.window_days)}</p>
+                  <Kv k="RG refunds">{rec.refunds.rg_refunds}</Kv>
+                  <Kv k="Review">{rec.refunds.review?.state ?? C.moderation.notFlagged}</Kv>
+                  {rec.refunds.review && (
+                    <Kv k="Flagged">{dateOnly(rec.refunds.review.flagged_at)}</Kv>
+                  )}
+                </Paper>
+              )}
+            </div>
+          )}
         </div>
       )}
 
       <BlockDialog open={blockDialog === "block"} busy={blockBusy} onClose={() => setBlockDialog(null)}
-        onConfirm={(reason, note) => void setBlocked(true, reason, note)} />
-      <ReasonDialog open={blockDialog === "unblock"} title={BLOCK_COPY.unblockTitle} confirmLabel="Unblock"
-        busy={blockBusy} reasonRequired onClose={() => setBlockDialog(null)}
-        onConfirm={(reason) => void setBlocked(false, undefined, "", reason)}>
-        <p className="text-sm text-slate-600">{BLOCK_COPY.unblockHelp}</p>
+        onConfirm={(reason, note) => void block(reason, note)} />
+      <ReasonDialog open={blockDialog === "unblock"} title={C.unblock.title} confirmLabel={C.unblock.confirm}
+        busy={blockBusy} reasonRequired maxReason={500} onClose={() => setBlockDialog(null)}
+        onConfirm={(reason) => void unblock(reason)}>
+        <p className="text-sm text-slate-600">{C.unblock.help}</p>
+      </ReasonDialog>
+      <ReasonDialog open={grantKey !== null} title={C.rename.title} confirmLabel={C.rename.confirm}
+        busy={granting} reasonRequired maxReason={500} onClose={() => !granting && setGrantKey(null)}
+        onConfirm={(reason) => void grantRename(reason)}>
+        <p className="text-sm text-slate-600">{C.rename.help}</p>
+        <p className="text-sm">{C.account.cards}: <b>{num(rec?.rename_cards)}</b></p>
       </ReasonDialog>
       <InboxNoticeDialog open={noticeOpen} userIds={p ? [p.id] : []}
         onClose={() => setNoticeOpen(false)} onSent={() => p && void open(p.id)} />

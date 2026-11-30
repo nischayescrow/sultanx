@@ -20,6 +20,7 @@ import {
   TIER_RULES_SUFFIX,
   TIER_RUNTIME_MIN,
   COLLISION_CLEAR_TEXT,
+  REVIEW_COPY,
   type AbConfig,
   type CollisionIssue,
 } from "../../features/experiments/experiments.type";
@@ -90,8 +91,8 @@ const Body = ({ data, ab }: { data: ExperimentsData; ab: AbConfig }) => {
               <th className="py-1 pr-4">Experiment</th>
               <th className="py-1 pr-4">Layer</th>
               <th className="py-1 pr-4">Tier</th>
-              <th className="py-1 pr-4">Approvals</th>
-              <th className="py-1 pr-4">Spec saved</th>
+              <th className="py-1 pr-4">{REVIEW_COPY.approvals}</th>
+              <th className="py-1 pr-4">{REVIEW_COPY.submitted}</th>
               <th className="py-1" />
             </tr>
           </thead>
@@ -111,8 +112,14 @@ const Body = ({ data, ab }: { data: ExperimentsData; ab: AbConfig }) => {
                   <td className="py-2 pr-4">
                     <TierChip tier={e.risk_tier} />
                   </td>
-                  <td className="py-2 pr-4">{g ? `${yes} · ${g.approval_gap ?? "enough"}` : "—"}</td>
-                  <td className="py-2 pr-4">{fmtRiyadh(g?.spec?.updated_at)}</td>
+                  <td className="py-2 pr-4" title={g?.approval_gap ?? undefined}>
+                    {g ? REVIEW_COPY.approvalsOf(g.approvals_count ?? yes, g.approvals_needed ?? null) : "—"}
+                  </td>
+                  <td className="py-2 pr-4">
+                    {g?.spec?.submitted_at
+                      ? `${g.spec.submitted_by_name ?? "—"} · ${fmtRiyadh(g.spec.submitted_at)}`
+                      : "—"}
+                  </td>
                   <td className="py-2 text-right">
                     <Button size="small" onClick={() => setPicked(e.exp_id)}>
                       Open

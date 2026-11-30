@@ -14,6 +14,7 @@ import type {
   StoreRetro,
   AdminOverview,
   LeaderboardSettings,
+  LiveCounts,
 } from './types/game-config.types';
 
 const HISTORY_LIMIT = 50;
@@ -256,6 +257,14 @@ export class GameConfigService {
   async overview(call: StaffCall) {
     return this.game.get<{ data: AdminOverview }>(
       '/admin/overview',
+      call.authorization,
+    );
+  }
+
+  /** ADM-03c / ADM-08b live counts (game `/admin/overview/live`, 15 s snapshot). */
+  async liveCounts(call: StaffCall) {
+    return this.game.get<{ data: LiveCounts }>(
+      '/admin/overview/live',
       call.authorization,
     );
   }

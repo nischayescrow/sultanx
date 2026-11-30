@@ -321,14 +321,23 @@ export class UserService {
         );
       }
     }
-    // Unblock removes a legacy ban (`bannedAt`), not an active M13 suspension:
-    // that one ends on its own date or by Reverse on the player's appeal.
     if (dto.accStatus === UserAccStatus.ACTIVE) {
-      payload.bannedAt = null;
-      const suspension = await this.supportService.activeSuspension(userId);
-      if (suspension) {
-        payload.accStatus = UserAccStatus.BLOCKED;
-        notice = suspendedNotice(suspension);
+      if (isStaffRole(target?.role)) {
+        // Staff reactivate (StaffService.setActive): lift the plain ban.
+        payload.bannedAt = null;
+      } else if (target?.accStatus !== UserAccStatus.ACTIVE) {
+        // BF34a NEW-11: a Captain is unblocked only through DriftGame
+        // (ADM-17b Unblock → POST /admin/support/players/:playerId/unblock),
+        // which lifts the ban, clears `bannedAt`, caches and leaderboard
+        // eligibility, and writes the audit row. No direct write here.
+        throw new BadRequestException({
+          code: 'UNBLOCK_VIA_GAME',
+          message:
+            'Unblock a Captain with Unblock on the player record (Player lookup).',
+        });
+      } else {
+        // Already active: nothing to unblock.
+        delete payload.accStatus;
       }
     }
     const isBlocking =
@@ -644,15 +653,4 @@ function usernameTaken(name: unknown): ConflictException {
 function isFirstNameDuplicate(error: unknown): boolean {
   const e = error as { code?: number; keyPattern?: Record<string, unknown> };
   return e?.code === 11000 && e.keyPattern?.firstName !== undefined;
-}
-
-/** Users unblock on a player who is still suspended (M13): the ban is gone, the suspension stays. */
-function suspendedNotice(s: { caseNo: string; endsAt: Date | null }): string {
-  const until = s.endsAt
-    ? `until ${s.endsAt.toISOString().slice(0, 16).replace('T', ' ')} UTC`
-    : 'permanently';
-  return (
-    `Ban removed. The player stays suspended ${until} (${s.caseNo}). ` +
-    "It ends early only by Reverse on the player's appeal (Ban Appeals)."
-  );
 }

@@ -366,6 +366,39 @@ export function parityTick(
     : { tone: "ok", text: "AR/EN parity: same {variables} in both languages" };
 }
 
+/** Rank names (Rank Algorithm #1). They are Arabic already, so they are never translated (Notifications NT-008, NT-034). */
+export const RANK_NAMES = ["Salik", "Saqr", "Fursan", "Ameer", "Malik", "Sultan X"] as const;
+/** `term` as a whole word (spaces match any run of spaces); `flags` "i" for the English side. */
+const termRe = (term: string, flags = "") => new RegExp(`(^|[^A-Za-z])${term.replace(/ /g, "\\s+")}(?![A-Za-z])`, flags);
+
+/**
+ * ADM-22b AR/EN parity, term rules (Ashish row 35): a rank name in the English copy appears in the Arabic copy
+ * written the same way (never translated), and "VIP" stays in Latin script in the Arabic text. Client-side info
+ * lines like the parity line; checked only once Arabic is filled (Arabic is optional in Phase 1).
+ */
+export function arTermTicks(
+  copies: { title_en: string; body_en: string; cta_en: string; title_ar: string | null; body_ar: string | null; cta_ar: string | null }[],
+): LintTick[] {
+  const filled = copies.length > 0 && copies.every((c) => c.title_ar?.trim() && c.body_ar?.trim());
+  if (!filled) return [];
+  const missing = (term: string) =>
+    copies.some((c) => {
+      const en = [c.title_en, c.body_en, c.cta_en].join("\n");
+      const ar = [c.title_ar, c.body_ar, c.cta_ar].join("\n");
+      return termRe(term, "i").test(en) && !termRe(term).test(ar);
+    });
+  const ranks = RANK_NAMES.filter(missing);
+  const vip = missing("VIP");
+  return [
+    ranks.length
+      ? { tone: "info", text: `Rank names: write ${ranks.join(", ")} the same in Arabic (never translated)` }
+      : { tone: "ok", text: "Rank names the same in both languages" },
+    vip
+      ? { tone: "info", text: "VIP: keep \"VIP\" in Latin script in the Arabic text" }
+      : { tone: "ok", text: "VIP in Latin script in Arabic" },
+  ];
+}
+
 export type CopyDiffRow = { field: string; before: string | null; now: string; changed: boolean };
 
 /** ADM-22b Diff view rows: one campaign copy against a reference copy (title / body / button, EN then AR). */

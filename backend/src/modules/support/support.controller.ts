@@ -12,7 +12,7 @@ import {
   Res,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
-import { RequirePermission } from '@/common/access/access.decorators';
+import { AnyStaff, RequirePermission } from '@/common/access/access.decorators';
 import { GameApiService } from '@/modules/game-api/game-api.service';
 
 type Payload = Record<string, unknown>;
@@ -153,6 +153,76 @@ export class SupportController {
     return this.game.get(
       `/support/admin/players/${encodeURIComponent(playerId)}/suspensions`,
       req.headers.authorization,
+    );
+  }
+
+  /**
+   * BF34a #10 · ADM-17a result rows `?ids=` (1–50 comma-separated Player
+   * IDs): sign-in, created, last seen, app version, status. Support + Admin.
+   */
+  @Get('players/summary')
+  playerSummary(@Req() req: Request, @Query() query: Payload) {
+    return this.game.get(
+      `/support/admin/players/summary${queryOf(query, ['ids'])}`,
+      req.headers.authorization,
+    );
+  }
+
+  /**
+   * BF34a #10 + NEW-9 · ADM-17b Player record plus one ledger page
+   * (`asset`, `cursor`, `limit`). Support + Admin, read only.
+   */
+  @Get('players/:playerId/record')
+  playerRecord(
+    @Req() req: Request,
+    @Param('playerId') playerId: string,
+    @Query() query: Payload,
+  ) {
+    return this.game.get(
+      `/support/admin/players/${encodeURIComponent(playerId)}/record${queryOf(query, ['asset', 'cursor', 'limit'])}`,
+      req.headers.authorization,
+    );
+  }
+
+  /**
+   * BF34a #10 · ADM-17b Grant Rename Card by player `{ idempotencyKey,
+   * reason }` (Customer Support #9: support's only grant). One card per
+   * click; a retry with the same key grants nothing more.
+   */
+  @Post('players/:playerId/rename-card')
+  @HttpCode(HttpStatus.OK)
+  grantPlayerRenameCard(
+    @Req() req: Request,
+    @Param('playerId') playerId: string,
+    @Body() body: Payload,
+  ) {
+    return this.game.post(
+      `/support/admin/players/${encodeURIComponent(playerId)}/rename-card`,
+      req.headers.authorization,
+      { idempotencyKey: body?.idempotencyKey, reason: body?.reason },
+    );
+  }
+
+  /**
+   * BF34a NEW-11 · ADM-17b Unblock `{ reason }`: lifts a ban (a suspension
+   * with no end date) or a legacy block. A timed suspension is refused
+   * (409 SUSPENSION_TIMED), so is an account that is not blocked
+   * (409 NOT_BLOCKED). DriftGame allows Admin and Lead only and writes its
+   * own audit row. LEAD has no `players` area here, so this route checks
+   * only for a staff session and the game decides the role.
+   */
+  @AnyStaff()
+  @Post('players/:playerId/unblock')
+  @HttpCode(HttpStatus.OK)
+  unblock(
+    @Req() req: Request,
+    @Param('playerId') playerId: string,
+    @Body() body: Payload,
+  ) {
+    return this.game.post(
+      `/support/admin/players/${encodeURIComponent(playerId)}/unblock`,
+      req.headers.authorization,
+      { reason: body?.reason },
     );
   }
 }

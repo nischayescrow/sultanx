@@ -99,4 +99,22 @@ describe('A/B governance proxy', () => {
       'Bearer t',
     );
   });
+  it('BF34a #15: submitted_by gets a name; rollout is forwarded as sent', async () => {
+    game.get.mockResolvedValue({
+      data: { spec: { submitted_by: 'a1', submitted_at: '2027-01-01' } },
+    });
+    const res = (await ctrl.detail(req, 'EX-017')) as {
+      data: { spec: Record<string, string> };
+    };
+    expect(res.data.spec.submitted_by_name).toBe('Bilkesh');
+
+    game.post.mockResolvedValue({ data: {} });
+    const body = { action: 'promote', winner_variant_id: 'B', reason: 'ship' };
+    await ctrl.rollout(req, 'EX-017', body);
+    expect(game.post).toHaveBeenCalledWith(
+      '/ab/admin/experiments/EX-017/rollout',
+      'Bearer t',
+      body,
+    );
+  });
 });

@@ -1,5 +1,6 @@
 /** M13 Customer Support: shapes of DriftGame's `/support/admin` API (ADM-17b, ADM-20, ADM-21). */
 import { REASON_LABELS, type ReportPlayerRef, type ReportReason } from "../report/report.type";
+import type { TicketPurchase } from "./player-record.type";
 
 /**
  * A suspension's reason category: a report reason, or `other` for a ban made
@@ -56,6 +57,8 @@ export type TicketDetail = TicketRow & {
   attachments: { kind: "screenshot" | "log"; bytes: number; mime: string }[];
   messages: (TicketMessage & { staff: ReportPlayerRef | null })[];
   suspension: SuspensionView | null;
+  /** BF34a #13 · ADM-21b Purchase panel: the order's state and the store support link. */
+  purchase?: TicketPurchase | null;
 };
 
 export type TicketKpis = { open: number; over_sla: number; in_review: number; resolved: number };
@@ -73,6 +76,8 @@ export type AppealRow = {
 export type AppealDetail = AppealRow & {
   suspension_view: SuspensionView;
   linked_case: { case_id: string; reports: number; status: string } | null;
+  /** BF34a #12: anti-cheat flags behind the suspension (ADM-19b Suspend). */
+  linked_flag_ids?: string[];
   appeal_text: string;
   messages: TicketMessage[];
 };

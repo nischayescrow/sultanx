@@ -34,6 +34,9 @@ import {
   type TicketStatus,
 } from "../features/support/support.type";
 
+/** ADM-20 "Linked flags": the anti-cheat flags behind the suspension (BF34a #12). */
+const LINKED_FLAGS = "Linked flags";
+
 const playerName = (p: { username: string | null; player_id: string | null }) =>
   p.username ?? p.player_id ?? "Deleted account";
 
@@ -204,6 +207,21 @@ const Appeal = ({ ticketNo, onDecided }: { ticketNo: string; onDecided: () => vo
                 to={`/reports?case=${encodeURIComponent(appeal.linked_case.case_id)}`}>
                 {caseLabel(appeal.linked_case.case_id)} · {appeal.linked_case.reports} reports · {appeal.linked_case.status}
               </Link>
+            ) : (
+              <b>—</b>
+            )}
+          </div>
+          <div className="flex justify-between gap-4">
+            <span className="text-slate-500">{LINKED_FLAGS}</span>
+            {appeal.linked_flag_ids?.length ? (
+              <span className="flex flex-wrap justify-end gap-2">
+                {appeal.linked_flag_ids.map((id) => (
+                  <Link key={id} className="font-bold text-blue-700 hover:underline"
+                    to={`/anti-cheat?flag=${encodeURIComponent(id)}`}>
+                    {id.slice(-8).toUpperCase()}
+                  </Link>
+                ))}
+              </span>
             ) : (
               <b>—</b>
             )}

@@ -212,6 +212,26 @@ export interface AdminOverview {
   queues: { key: string; open: number; oldest_at: string | null }[];
 }
 
+/** Game `GET /admin/overview/live` (BF34a #1: ADM-03c / ADM-08b), counts only. */
+export interface LiveCounts {
+  at: string;
+  ttl_s: number;
+  modes: {
+    mode: string;
+    in_queue: number;
+    matches_forming: number;
+    matches_running: number;
+    custom_rooms_not_started: number;
+    custom_rooms_running: number;
+  }[];
+  totals: {
+    active_sessions: number;
+    in_queue: number;
+    matches_running: number;
+    open_custom_rooms: number;
+  };
+}
+
 /** Game `GET /leaderboard/admin/settings` (ADM-50, view-only). */
 export interface LeaderboardSettings {
   seasonal: {
