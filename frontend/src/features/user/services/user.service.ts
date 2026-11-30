@@ -1,14 +1,5 @@
 import api from "../../../lib/api";
-import type { SignUpSchemaType } from "../../auth/schemas/auth.schema";
 import type { EditUserSchemaType } from "../schemas/user.schema";
-
-export const fetchAllUser = async (limit: number, page: number) => {
-  const fetchAllUserRes = await api.get(
-    `/admin/user/findAll?limit=${limit}&page=${page}`,
-  );
-
-  return fetchAllUserRes;
-};
 
 export const searchUsers = async (
   text: string,
@@ -22,26 +13,21 @@ export const searchUsers = async (
   return searchUserRes;
 };
 
-export const fetchUserById = async (userId: string) => {
-  const fetchUserRes = await api.get(`/admin/user/find/${userId}`);
-
-  return fetchUserRes;
-};
-
-export const addUser = async (data: SignUpSchemaType) => {
-  const addRes = await api.post(`/admin/auth/signup/email`, data);
-
-  return addRes;
-};
-
-export const editUser = async (userId: string, data: EditUserSchemaType) => {
-  const editRes = await api.patch(`/admin/user/update/${userId}`, data);
+/**
+ * `reason` goes in the `X-Audit-Reason` header, not the body: UpdateUserDto takes no reason field
+ * (the BFF refuses unknown keys), and the audit log (ADM-39) reads the header.
+ */
+export const editUser = async (
+  userId: string,
+  data: EditUserSchemaType,
+  reason?: string,
+) => {
+  const editRes = await api.patch(`/admin/user/update/${userId}`, data, {
+    headers: reason?.trim()
+      ? { "X-Audit-Reason": encodeURIComponent(reason.trim().slice(0, 1000)) }
+      : undefined,
+  });
 
   return editRes;
 };
 
-export const deleteUser = async (userId: string) => {
-  const deleteRes = await api.delete(`/admin/user/delete/${userId}`);
-
-  return deleteRes;
-};

@@ -9,7 +9,14 @@ import TextField from "@mui/material/TextField";
 import toast from "react-hot-toast";
 import type { RootState } from "../store/store";
 import { canAccess, StaffRole } from "../lib/access/permissions";
-import { searchUsers } from "../features/user/services/user.service";
+import { editUser, searchUsers } from "../features/user/services/user.service";
+import {
+  CAPTAIN_REASONS,
+  REASON_LABELS,
+  type CaptainReportReason,
+} from "../features/report/report.type";
+import MyDialog from "../components/ui/MyDialog";
+import ReasonDialog from "../components/ui/ReasonDialog";
 import type { UserDoc } from "../features/user/user.type";
 import {
   apiError,
@@ -29,6 +36,53 @@ import {
 } from "../features/support/support.type";
 import InboxNoticeDialog from "../features/support/components/InboxNoticeDialog";
 import TestAccountCard from "../features/test-accounts/TestAccountCard";
+
+/** ADM-17b Block / Unblock copy (Customer Support #17; reply #16). */
+const BLOCK_COPY = {
+  blockTitle: "Block player",
+  blockHelp:
+    "Block is a suspension with no end date (Permanent). The Captain is signed out and sees the suspension screen, and can appeal once (Ban Appeals). Logged in the audit log.",
+  unblockTitle: "Unblock player",
+  unblockHelp:
+    "Unblock needs a reason. It is kept in the audit log. A Captain who is still under an active suspension stays blocked until it ends or is reversed on appeal.",
+};
+
+const BlockDialog = ({ open, busy, onClose, onConfirm }: {
+  open: boolean;
+  busy: boolean;
+  onClose: () => void;
+  onConfirm: (reason: CaptainReportReason, note: string) => void;
+}) => {
+  const [reason, setReason] = useState<CaptainReportReason | "">("");
+  const [note, setNote] = useState("");
+  return (
+    <MyDialog open={open} onClose={() => !busy && onClose()} headerText={BLOCK_COPY.blockTitle}>
+      {open && (
+        <div className="w-[min(560px,92vw)] p-6 flex flex-col gap-4">
+          <p className="text-sm text-slate-600">{BLOCK_COPY.blockHelp}</p>
+          <div className="flex flex-col gap-1">
+            <span className="text-sm text-slate-500">Reason category (required)</span>
+            <div className="flex flex-wrap gap-2">
+              {CAPTAIN_REASONS.map((r) => (
+                <Chip key={r} label={REASON_LABELS[r]} color={reason === r ? "primary" : "default"}
+                  variant={reason === r ? "filled" : "outlined"} onClick={() => setReason(r)} />
+              ))}
+            </div>
+          </div>
+          <TextField label="Note (optional)" multiline minRows={2} value={note}
+            onChange={(e) => setNote(e.target.value)} slotProps={{ htmlInput: { maxLength: 1000 } }} />
+          <div className="flex justify-end gap-2">
+            <Button disabled={busy} onClick={onClose}>Cancel</Button>
+            <Button variant="contained" color="error" disabled={busy || !reason}
+              onClick={() => reason && onConfirm(reason, note.trim())}>
+              Block
+            </Button>
+          </div>
+        </div>
+      )}
+    </MyDialog>
+  );
+};
 
 const AUTH_TYPES = ["Google", "Facebook", "Apple", "Guest", "Email"];
 
@@ -78,6 +132,9 @@ const PlayerLookup = () => {
   const [lookup, setLookup] = useState<Lookup | null>(null);
   const [loading, setLoading] = useState(false);
   const [noticeOpen, setNoticeOpen] = useState(false);
+  const [blockDialog, setBlockDialog] = useState<"block" | "unblock" | null>(null);
+  const [blockBusy, setBlockBusy] = useState(false);
+  const currentAdminId = useSelector((state: RootState) => state.user.data?.id);
   const [suspensions, setSuspensions] = useState<Section<SuspensionView[]>>({ data: null, error: null });
   // The player last opened, so a slow answer for an earlier one is dropped.
   const openedRef = useRef("");
@@ -133,6 +190,33 @@ const PlayerLookup = () => {
 
   const p = lookup?.profile;
 
+  /** Same admin call the old Users page made: PATCH /admin/user/update/:id with accStatus (+ ban_reason, ban_note). */
+  const setBlocked = async (blocked: boolean, reason: CaptainReportReason | undefined, note: string, auditReason?: string) => {
+    if (!p) return;
+    setBlockBusy(true);
+    try {
+      const res = await editUser(
+        p.id,
+        blocked
+          ? { accStatus: 0, ban_reason: reason, ...(note ? { ban_note: note } : {}) }
+          : { accStatus: 1 },
+        blocked ? [reason ? REASON_LABELS[reason] : "", note].filter(Boolean).join(": ") : auditReason,
+      );
+      // An unblock of a still-suspended Captain keeps the account blocked: the message says so.
+      const stillBlocked = !blocked && res.data.data?.accStatus === 0;
+      if (stillBlocked) toast(res.data.message, { icon: "⚠️", duration: 10000 });
+      else toast.success(res.data.message);
+      setBlockDialog(null);
+      void open(p.id);
+    } catch (error) {
+      toast.error(apiError(error));
+    } finally {
+      setBlockBusy(false);
+    }
+  };
+  // Staff accounts (role set) are deactivated on the Staff page; you cannot block yourself.
+  const canBlock = canWrite && !!p && p.role == null && p.id !== currentAdminId;
+
   return (
     <div className="flex-1 flex flex-col p-6 gap-4">
       <div className="p-4 rounded-sm" style={{ boxShadow: "1px 1px 1px 2px rgba(0,0,0,0.1)" }}>
@@ -179,6 +263,11 @@ const PlayerLookup = () => {
               {canWrite && (
                 <Button variant="outlined" onClick={() => setNoticeOpen(true)}>Send Inbox notice</Button>
               )}
+              {canBlock && (p.accStatus === 1 ? (
+                <Button variant="outlined" color="error" onClick={() => setBlockDialog("block")}>Block</Button>
+              ) : (
+                <Button variant="outlined" onClick={() => setBlockDialog("unblock")}>Unblock</Button>
+              ))}
               <Button onClick={() => setLookup(null)}>Back to results</Button>
             </div>
           </div>
@@ -274,6 +363,13 @@ const PlayerLookup = () => {
         </div>
       )}
 
+      <BlockDialog open={blockDialog === "block"} busy={blockBusy} onClose={() => setBlockDialog(null)}
+        onConfirm={(reason, note) => void setBlocked(true, reason, note)} />
+      <ReasonDialog open={blockDialog === "unblock"} title={BLOCK_COPY.unblockTitle} confirmLabel="Unblock"
+        busy={blockBusy} reasonRequired onClose={() => setBlockDialog(null)}
+        onConfirm={(reason) => void setBlocked(false, undefined, "", reason)}>
+        <p className="text-sm text-slate-600">{BLOCK_COPY.unblockHelp}</p>
+      </ReasonDialog>
       <InboxNoticeDialog open={noticeOpen} userIds={p ? [p.id] : []}
         onClose={() => setNoticeOpen(false)} onSent={() => p && void open(p.id)} />
     </div>
