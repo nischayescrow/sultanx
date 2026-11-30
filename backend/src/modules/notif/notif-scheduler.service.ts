@@ -157,6 +157,8 @@ export class NotifSchedulerService implements OnModuleInit {
   private wishlistCheck: WishlistCheck | null = null;
   private subscriptions: SubscriptionAudience | null = null;
   private dropPush: DropPushTiming | null = null;
+  /** BF25: senders registered by the `notif-senders` module (run after the built-in jobs). */
+  private readonly extraJobs: { name: string; run: () => Promise<void> }[] = [];
 
   constructor(
     private readonly queue: NotifQueueService,
@@ -199,6 +201,7 @@ export class NotifSchedulerService implements OnModuleInit {
       await this.safe('NT-012', () => this.wishlist());
       await this.safe('NT-004', () => this.vaultReminder());
       await this.safe('NT-020', () => this.vipPlateWindow());
+      for (const job of this.extraJobs) await this.safe(job.name, job.run);
       await this.safe('tokens', () => this.tokenSweep());
     } finally {
       this.running = false;
@@ -713,6 +716,12 @@ export class NotifSchedulerService implements OnModuleInit {
     );
   }
 
+  /** BF25: a sender of the `notif-senders` module joins every tick (once per name). */
+  addJob(name: string, run: () => Promise<void>): void {
+    if (this.extraJobs.some((j) => j.name === name)) return;
+    this.extraJobs.push({ name, run });
+  }
+
   // ── NT-012: wishlist (Notifications: "On restock event; affordability check daily 19:30 local") ──
 
   /** The Store registers its check here (M22). */
@@ -966,13 +975,15 @@ export class NotifSchedulerService implements OnModuleInit {
   /**
    * Local-time buckets: for each zone whose target matured within `window`,
    * claims `${key}:${zone}` once and hands the zone's Captains (paged from
-   * `pageOf`) to `run`. `key` may depend on the zone (a per-local-date key).
+   * `pageOf`) to `run`. `key` may depend on the zone (a per-local-date key);
+   * so may `window` (BF25 NT-003: until 21:00 local). Public for the BF25
+   * senders.
    */
-  private async localBuckets(
+  async localBuckets(
     key: string | ((zone: string) => string),
     fallback: string,
     targetOf: (zone: string) => Date,
-    window: number,
+    window: number | ((zone: string) => number),
     pageOf: (after: string | null, limit: number) => Promise<string[]>,
     run: (userIds: string[]) => Promise<void>,
   ): Promise<void> {
@@ -983,7 +994,8 @@ export class NotifSchedulerService implements OnModuleInit {
     const due = new Set<string>();
     for (const zone of zones) {
       const t = targetOf(zone);
-      if (now < t || now.getTime() - t.getTime() > window) continue;
+      const w = typeof window === 'function' ? window(zone) : window;
+      if (now < t || now.getTime() - t.getTime() > w) continue;
       const k = typeof key === 'function' ? key(zone) : key;
       if (await this.marks.claim(`${k}:${zone}`, now)) due.add(zone);
     }

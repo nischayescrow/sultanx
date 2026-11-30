@@ -192,7 +192,8 @@ export class StoreContextService implements OnModuleInit {
     const cfg = arm
       ? { ...liveCfg, drops: arm.drops, drop_hour_gst: arm.dropHourGst }
       : liveCfg;
-    const earned = earnedOverlay(await this.config.get('earned_editions'));
+    // BF25: a row scheduled for later (`golive_at`) is not live yet.
+    const earned = earnedOverlay(await this.config.get('earned_editions'), now);
     const rel = releaseIndex(cfg.drops);
     await this.applyRedrops(cfg.redrops, now, rel, cfg.surfacing.rest_min_days);
 
