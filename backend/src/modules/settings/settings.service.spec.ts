@@ -19,6 +19,9 @@ function setup(
   providers: { authType: number; status: number }[] = [
     { authType: 3, status: 0 },
   ],
+  market: { country: string | null; byMarket?: Record<string, boolean> } = {
+    country: null,
+  },
 ) {
   let stored = doc;
   const gameSettings = {
@@ -35,13 +38,18 @@ function setup(
     get: jest.fn(async () => ({
       ...ACCOUNT_PRIVACY_DEFAULTS,
       viewer_list_default: viewerDefault,
+      viewer_list_default_by_market: market.byMarket,
     })),
   };
   const authProviders = { findByUserId: jest.fn(async () => providers) };
+  const users = {
+    findLeanById: jest.fn(async () => ({ storeCountry: market.country })),
+  };
   const service = new SettingsService(
     gameSettings as never,
     config as never,
     authProviders as never,
+    users as never,
   );
   return { service, gameSettings };
 }
@@ -128,6 +136,44 @@ describe('SettingsService (SET-04, SET-05, SET-12)', () => {
       appear_in_viewer_lists: true,
       source: 'config_default',
     });
+  });
+
+  it('BF24: the store country market default wins over the global one (Profile #17)', async () => {
+    const byMarket = { EG: false };
+    const eg = setup({ id: 'gs1' }, true, undefined, {
+      country: 'EG',
+      byMarket,
+    });
+    expect((await eg.service.get('u1')).data.privacy).toEqual({
+      appear_in_viewer_lists: false,
+      source: 'config_default',
+    });
+    const ma = setup({ id: 'gs1' }, true, undefined, {
+      country: 'MA',
+      byMarket,
+    });
+    expect(
+      (await ma.service.get('u1')).data.privacy.appear_in_viewer_lists,
+    ).toBe(true);
+    const unknown = setup({ id: 'gs1' }, null, undefined, {
+      country: null,
+      byMarket,
+    });
+    expect(
+      (await unknown.service.get('u1')).data.privacy.appear_in_viewer_lists,
+    ).toBe(true);
+  });
+
+  it('BF24: a Captain who picked keeps the pick in every market', async () => {
+    const { service } = setup(
+      { id: 'gs1', privacy: { appearInViewerLists: true } },
+      null,
+      undefined,
+      { country: 'EG', byMarket: { EG: false } },
+    );
+    expect((await service.get('u1')).data.privacy.appear_in_viewer_lists).toBe(
+      true,
+    );
   });
 });
 

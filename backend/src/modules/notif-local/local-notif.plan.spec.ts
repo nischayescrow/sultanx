@@ -13,7 +13,9 @@ import {
   type LocalPlanInput,
   NT_CONTRACTS,
   NT_DAILY_REWARD,
+  NT_WEEKLY_CONTRACTS,
   nt001Copy,
+  nt003InDay,
   type PlanDay,
   planLocal,
   typicalHour,
@@ -389,5 +391,42 @@ describe('BF17 holdout (AB #19: exposed at the same point, nothing shown)', () =
   it('no test running: the global holdout still gets NT-001', () => {
     const [e] = only(planLocal(input()), NT_DAILY_REWARD);
     expect(e.show).toBe(true);
+  });
+});
+
+describe('BF25 NT-001 vs NT-003 (collision: NT-003 wins)', () => {
+  it('NT-003 due today (server scheduler): no NT-001 that day, the next day keeps it', () => {
+    const plan = planLocal(
+      input({ days: [day(0), day(1)], nt003At: at(MON, '10:00') }),
+    );
+    expect(skipOf(plan, NT_DAILY_REWARD)).toBe('nt003_today');
+    expect(only(plan, NT_DAILY_REWARD).map((e) => e.dayKey)).toEqual([
+      addDays(MON, 1),
+    ]);
+  });
+
+  it('NT-003 already sent today counts the same', () => {
+    const sent: RecentPush = {
+      nt: NT_WEEKLY_CONTRACTS,
+      triggerRef: 'contracts:1:w2',
+      at: at(MON, '09:00'),
+      capExempt: false,
+      priorityBand: 1,
+    };
+    expect(skipOf(planLocal(input({ history: [sent] })), NT_DAILY_REWARD)).toBe(
+      'nt003_today',
+    );
+  });
+
+  it('no NT-003 (or another day): NT-001 as before', () => {
+    expect(
+      only(planLocal(input({ nt003At: null })), NT_DAILY_REWARD),
+    ).toHaveLength(1);
+    expect(
+      nt003InDay(day(0), {
+        history: [],
+        nt003At: at(addDays(MON, 1), '10:00'),
+      }),
+    ).toBe(false);
   });
 });

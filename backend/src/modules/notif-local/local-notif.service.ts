@@ -14,6 +14,7 @@ import { NOTIF_FALLBACK_TZ, zoneOf } from '@/modules/notif/notif-policy';
 import { deeplinkOf } from '@/modules/notif/notif-send.service';
 import { NotifProfileRepository } from '@/modules/notif/repositories/notif-profile.repository';
 import { SendLogRepository } from '@/modules/notif/repositories/send-log.repository';
+import { NotifSendersService } from '@/modules/notif-senders/notif-senders.service';
 import {
   allCategoriesOn,
   FatigueState,
@@ -90,6 +91,8 @@ export class LocalNotifService {
     private readonly exposures: AnalyticsExposureService,
     private readonly daily: DailyCalendarService,
     @Optional() private readonly missions?: MissionBoardService,
+    // BF25: NT-003 wins over NT-001 on the same day.
+    @Optional() private readonly senders?: NotifSendersService,
   ) {}
 
   /**
@@ -133,6 +136,7 @@ export class LocalNotifService {
       this.armOf(userId, EX_NT001_COPY),
     ]);
     const zone = zoneOf(profile, NOTIF_FALLBACK_TZ);
+    const nt003At = await this.nt003At(userId, zone);
     const input = {
       now,
       zone,
@@ -152,6 +156,7 @@ export class LocalNotifService {
       dailyMissionsDoneToday: false,
       timeArm,
       copyArm,
+      nt003At,
     };
     let { entries } = planLocal(input);
     // Today's NT-002 only: read the board when it is still to come.
@@ -277,6 +282,17 @@ export class LocalNotifService {
       at,
     });
     return id !== null;
+  }
+
+  /** BF25: this week's NT-003 send time for the Captain; null on error. */
+  private async nt003At(userId: string, zone: string): Promise<Date | null> {
+    if (!this.senders) return null;
+    try {
+      return await this.senders.nt003DueAt(userId, zone);
+    } catch (err) {
+      this.logger.warn(`NT-003 check user=${userId}: ${String(err)}`);
+      return null;
+    }
   }
 
   /** All of today's daily missions done (NT-002 exclusion); false on error. */

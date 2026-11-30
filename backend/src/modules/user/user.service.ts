@@ -130,6 +130,7 @@ export const USER_PURGE_STEPS = [
   'plates',
   'rename-cards',
   'analytics',
+  'profile-views',
   'user-auth-provider',
   'leaderboard-unhide',
   'user',
@@ -1863,6 +1864,8 @@ export class UserService {
       hook('rename-cards'),
       // M25: GA4 instance IDs + install attribution.
       hook('analytics'),
+      // BF24: profile / garage views by and of this Captain.
+      hook('profile-views'),
     ];
 
     const remainingChildren = childSteps.filter((s) => !done.has(s.id));

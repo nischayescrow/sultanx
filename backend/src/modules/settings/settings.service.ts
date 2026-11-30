@@ -16,6 +16,7 @@ import { RemoteConfigService } from '../config/config.service';
 import { effectiveViewerListDefault } from '../config/keys/account-privacy.schema';
 import { UpdateSettingsDto } from './dto/settings.dto';
 import { UserAuthProviderService } from '../user-auth-provider/user-auth-provider.service';
+import { UserService } from '../user/user.service';
 import {
   activeSignInMethods,
   AUDIO_DEFAULTS,
@@ -37,6 +38,8 @@ export class SettingsService {
     private readonly config: RemoteConfigService,
     @Inject(forwardRef(() => UserAuthProviderService))
     private readonly providers: UserAuthProviderService,
+    @Inject(forwardRef(() => UserService))
+    private readonly users: UserService,
   ) {}
 
   async get(userId: string): Promise<{ data: SettingsView }> {
@@ -73,13 +76,15 @@ export class SettingsService {
     doc: Partial<GameSettDocType>,
     userId: string,
   ): Promise<SettingsView> {
-    const [privacy, providers] = await Promise.all([
+    const [privacy, providers, user] = await Promise.all([
       this.config.get('account_privacy'),
       this.providers.findByUserId(userId, { _id: 0, authType: 1, status: 1 }),
+      this.users.findLeanById(userId, { storeCountry: 1 }),
     ]);
+    // BF24: the market default is the Captain's store country (Profile #17).
     const viewer = effectiveViewerListFlag(
       doc.privacy?.appearInViewerLists,
-      effectiveViewerListDefault(privacy),
+      effectiveViewerListDefault(privacy, user?.storeCountry),
     );
     const sound = doc.sound;
     const controls = doc.controls;

@@ -11,12 +11,16 @@ export type EarnedOverlay = ReadonlyMap<string, CatalogItem>;
  * Categories #25). A listed item keeps its rarity and art, sells RC only at
  * the row's price (its RG price goes: never RG, never discounted) and carries
  * the Earned badge. A row that is no longer a store item is skipped.
+ * BF25: with `at`, a row whose `golive_at` is still ahead is skipped (not
+ * live yet); without it every row counts (the deal guard, the inventory tag).
  */
 export function earnedOverlay(
   cfg: EarnedEditionsConfig,
+  at?: Date,
 ): Map<string, CatalogItem> {
   const out = new Map<string, CatalogItem>();
   for (const row of cfg.items) {
+    if (at && !earnedLive(row, at)) continue;
     const item = storeItem(row.item);
     if (!item) continue;
     out.set(item.code, {
@@ -27,6 +31,14 @@ export function earnedOverlay(
     });
   }
   return out;
+}
+
+/** BF25: a row is live from its `golive_at` (no value = live). */
+export function earnedLive(
+  row: EarnedEditionsConfig['items'][number],
+  at: Date,
+): boolean {
+  return !row.golive_at || Date.parse(row.golive_at) <= at.getTime();
 }
 
 /** The item as the store sells it now (the Earned Edition row wins). */
