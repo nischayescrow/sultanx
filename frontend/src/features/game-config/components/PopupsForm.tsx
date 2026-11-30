@@ -9,6 +9,7 @@ import type { PopupItem, PopupsConfig, PopupTargetKind } from "../game-config.ty
 import { fetchUsedPopupIds, newPopup } from "../popups";
 import { fromRiyadhInput, httpStatus, toRiyadhInput } from "../datetime";
 import type { ConfigFormProps } from "./ConfigKeyEditor";
+import type { ConfigCheck, ReviewInfo } from "./ReviewPanels";
 import { NumberField, Toggle } from "./fields";
 import ArabicField from "./ArabicField";
 
@@ -29,6 +30,58 @@ const PLATFORMS: { value: string; label: string; list: PopupItem["platforms"] }[
 const targetLabel = (item: PopupItem) => {
   const t = TARGETS.find((x) => x.kind === item.target.kind);
   return item.target.ref ? `${t?.label ?? item.target.kind} · ${item.target.ref}` : t?.label ?? item.target.kind;
+};
+
+/** Board copy for the ADM-07 "Rules for every popup" block (Lobby Config #22, #23). */
+export const POPUP_RULES = [
+  {
+    label: "Cooldown per player",
+    text: "Default 24 h before the same popup shows again. Set on each popup.",
+  },
+  { label: "New Captains", text: "No popup before the Session 1 onboarding flow ends." },
+  {
+    label: "Offers and drops",
+    text: "Offer and drop popups show only from Match 15. Battle Pass popups are exempt.",
+  },
+  {
+    label: "Several eligible",
+    text: "Highest priority shows (1 = highest); ties go to the earliest start. The rest wait for a later session.",
+  },
+] as const;
+
+/** Review change lines of ADM-07. */
+export const POPUPS_REVIEW: ReviewInfo = {
+  applies: "Next Lobby visit · never mid-match",
+  approval: "One admin, no second approval",
+};
+
+/** "Checks" of ADM-07, worked out from the edited popups. */
+export const popupsChecks = (value: PopupsConfig): ConfigCheck[] => {
+  const items = value.items;
+  const names = (list: PopupItem[]) => list.map((i) => i.id).join(", ");
+  const badWindow = items.filter((i) => !(Date.parse(i.window.from) < Date.parse(i.window.to)));
+  const noTarget = items.filter((i) => i.target.kind !== "battle_pass" && !(i.target.ref ?? "").trim());
+  const noCopy = items.filter((i) => !i.title.en.trim() || !i.cta.en.trim());
+  const ids = items.map((i) => i.id);
+  return [
+    {
+      ok: badWindow.length === 0,
+      text: "Every window starts before it ends",
+      detail: badWindow.length ? names(badWindow) : undefined,
+    },
+    {
+      ok: noTarget.length === 0,
+      text: "Every popup has a target ID (Battle Pass needs none)",
+      detail: noTarget.length ? names(noTarget) : undefined,
+    },
+    {
+      ok: noCopy.length === 0,
+      text: "Every popup has a title and a button label",
+      detail: noCopy.length ? names(noCopy) : undefined,
+    },
+    { ok: ids.length === new Set(ids).size, text: "Popup IDs are unique" },
+    { ok: null, text: "Offer and drop popups show only from Match 15; the game enforces it" },
+  ];
 };
 
 const Section = ({ title, children }: { title: string; children: React.ReactNode }) => (
@@ -97,17 +150,11 @@ const PopupsForm = ({ value, onChange, disabled }: ConfigFormProps<PopupsConfig>
             helper="Default 1 per session, across all popups."
             onChange={(next) => onChange({ ...value, max_per_session: next ?? 1 })}
           />
-          <p className="text-sm text-slate-600">
-            <b>Cooldown per player:</b> default 24 h before the same popup shows again (set per popup).
-          </p>
-          <p className="text-sm text-slate-600">
-            <b>New Captains:</b> no popup before the Session 1 onboarding flow ends. Offer and drop
-            popups wait for Match 15.
-          </p>
-          <p className="text-sm text-slate-600">
-            <b>Several eligible:</b> the highest priority shows (1 = highest); the rest wait for a
-            later session.
-          </p>
+          {POPUP_RULES.map((rule) => (
+            <p key={rule.label} className="text-sm text-slate-600">
+              <b>{rule.label}:</b> {rule.text}
+            </p>
+          ))}
         </div>
       </Section>
 

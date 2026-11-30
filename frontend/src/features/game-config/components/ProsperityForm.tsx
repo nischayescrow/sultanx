@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import Alert from "@mui/material/Alert";
 import Button from "@mui/material/Button";
-import Checkbox from "@mui/material/Checkbox";
-import FormControlLabel from "@mui/material/FormControlLabel";
+import ToggleButton from "@mui/material/ToggleButton";
+import ToggleButtonGroup from "@mui/material/ToggleButtonGroup";
 import Paper from "@mui/material/Paper";
 import TextField from "@mui/material/TextField";
 import { formatPushDate } from "../../push-notification/push-notification.type";
@@ -15,10 +15,46 @@ import {
   type ProsperitySource,
 } from "../game-config.type";
 import type { ConfigFormProps } from "./ConfigKeyEditor";
-import { NumberField, Toggle } from "./fields";
+import { NumberField } from "./fields";
+import { ChecksPanel, type ConfigCheck, type ReviewInfo } from "./ReviewPanels";
 import ArabicField from "./ArabicField";
 
 const MAX_STEP = 0.05;
+const MIN_INDEX = 0.8;
+const MAX_INDEX = 1.25;
+
+/** Board copy for ADM-06a / 06b (Admin canvas config master, `pi` and `piReview`). */
+export const PI_COPY = {
+  title: "Prosperity Index",
+  intro:
+    "One global multiplier on match, mission, daily, challenge and milestone RC, applied at grant time. Cup prizes sit outside it.",
+  current: "Current index",
+  currentNote: "Ships at 1.00 and stays there through soft launch",
+  bounds: "Bounds",
+  boundsValue: "0.80–1.25",
+  boundsNote: "Max ±5% per change",
+  nextWindow: "Next window",
+  nextWindowNote: "Season boundary",
+  proposeIntro: "Decided in the seasonal Market Review. Takes effect at the season boundary.",
+  when: "When",
+  boundary: "Season boundary",
+  hotfix: "Emergency hotfix",
+  checksTitle: "Checks before scheduling",
+  statement: "Treasury Statement",
+  statementRequired: "Required",
+  english: "English",
+  arabic: "Arabic (optional)",
+  ships: "Ships in patch notes and as NT-031 to every player's Inbox.",
+  history:
+    "Every change ships a Treasury Statement in patch notes and to every player's Inbox (NT-031), kept for the life of the account. Never silent. Season boundaries only. An exploit-driven emergency may be hotfixed, with disclosure.",
+} as const;
+
+/** Review change lines of ADM-06b: Live Ops edits, LEAD approves (decision 2026-10-22). */
+export const PI_REVIEW: ReviewInfo = {
+  applies: "At the season boundary (or at once for an emergency hotfix, with disclosure)",
+  whoEdits: "Live Ops",
+  approval: "LEAD (Bilkesh) approves before it goes live",
+};
 
 const indexAt = (changes: ProsperityChange[], at: number) => {
   let index = 1;
@@ -29,23 +65,61 @@ const indexAt = (changes: ProsperityChange[], at: number) => {
 };
 
 const StatementFields = ({
-  label,
   value,
   disabled,
   onChange,
+  heading,
 }: {
-  label: string;
   value: LocalizedText;
   disabled: boolean;
   onChange: (next: LocalizedText) => void;
+  heading: string;
 }) => (
-  <div className="grid gap-2 md:grid-cols-2">
-    <TextField size="small" multiline minRows={2} label={`${label} (English)`} value={value.en}
-      disabled={disabled} onChange={(event) => onChange({ ...value, en: event.target.value })} />
-    <ArabicField label={label} multiline value={value.ar} english={value.en}
-      disabled={disabled} onChange={(ar) => onChange({ ...value, ar })} />
+  <div className="flex flex-col gap-2">
+    <p className="font-semibold text-sm">
+      {heading} <span className="font-normal text-slate-500">· {PI_COPY.statementRequired}</span>
+    </p>
+    <div className="grid gap-2 md:grid-cols-2">
+      <TextField size="small" multiline minRows={2} label={PI_COPY.english} value={value.en}
+        disabled={disabled} onChange={(event) => onChange({ ...value, en: event.target.value })} />
+      <ArabicField label={heading} fullLabel={PI_COPY.arabic} multiline value={value.ar}
+        english={value.en} disabled={disabled} onChange={(ar) => onChange({ ...value, ar })} />
+    </div>
   </div>
 );
+
+const blank = (t: LocalizedText | null | undefined) => !t || !t.en.trim();
+
+/**
+ * "Checks before scheduling" (ADM-06b): the four rules of the board, worked
+ * out from the pending change. `nextSeason` is the season boundary the game
+ * reports (null when it has none).
+ */
+export const prosperityCheckList = (
+  pending: ProsperityChange | null,
+  inForce: number,
+  nextSeason: string | null | undefined,
+): ConfigCheck[] => {
+  if (!pending) return [];
+  const step = Math.abs(pending.index - inForce) / inForce;
+  const atBoundary = !!nextSeason && Date.parse(pending.effective_from) === Date.parse(nextSeason);
+  return [
+    {
+      ok: pending.index >= MIN_INDEX - 1e-9 && pending.index <= MAX_INDEX + 1e-9,
+      text: "Inside 0.80–1.25",
+    },
+    {
+      ok: step <= MAX_STEP + 1e-9,
+      text: "Step within ±5%",
+      detail: `${(step * 100).toFixed(1)}% from ${inForce.toFixed(2)}`,
+    },
+    {
+      ok: pending.emergency ? !blank(pending.disclosure) : atBoundary,
+      text: "At a season boundary, or an emergency hotfix with disclosure",
+    },
+    { ok: !blank(pending.statement), text: "Treasury Statement written" },
+  ];
+};
 
 /**
  * RC sources with their player-facing names and target income shares
@@ -93,28 +167,35 @@ const ProsperityForm = ({ value, onChange, disabled }: ConfigFormProps<Prosperit
       disclosure: nextSeason ? null : { en: "", ar: null },
     });
 
-  const step = pending ? Math.abs(pending.index - inForce) / inForce : 0;
-
+  
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap gap-6 items-end">
-        <div>
-          <p className="text-sm text-slate-500">Index in force</p>
+      <div>
+        <p className="text-sm text-slate-600">{PI_COPY.intro}</p>
+      </div>
+      <div className="grid gap-3 md:grid-cols-3">
+        <Paper variant="outlined" className="p-3">
+          <p className="text-sm text-slate-500">{PI_COPY.current}</p>
           <p className="text-3xl font-bold">{inForce.toFixed(2)}</p>
-        </div>
-        <div className="text-sm text-slate-600">
-          Range 0.80–1.25 · max ±5 % per change · next season starts{" "}
-          {nextSeason === undefined
-            ? "…"
-            : nextSeason
-              ? formatPushDate(nextSeason)
-              : "— no season calendar yet (only emergency changes)"}
-        </div>
+          <p className="text-xs text-slate-500">{PI_COPY.currentNote}</p>
+        </Paper>
+        <Paper variant="outlined" className="p-3">
+          <p className="text-sm text-slate-500">{PI_COPY.bounds}</p>
+          <p className="text-3xl font-bold">{PI_COPY.boundsValue}</p>
+          <p className="text-xs text-slate-500">{PI_COPY.boundsNote}</p>
+        </Paper>
+        <Paper variant="outlined" className="p-3">
+          <p className="text-sm text-slate-500">{PI_COPY.nextWindow}</p>
+          <p className="text-2xl font-bold">
+            {nextSeason === undefined ? "…" : nextSeason ? formatPushDate(nextSeason) : "No season calendar yet"}
+          </p>
+          <p className="text-xs text-slate-500">{PI_COPY.nextWindowNote}</p>
+        </Paper>
       </div>
 
       <Paper variant="outlined" className="p-3 flex flex-col gap-3">
         <div className="flex justify-between items-center">
-          <p className="font-semibold">Pending change</p>
+          <p className="font-semibold">Propose a change</p>
           {!disabled && !pending && (
             <Button variant="outlined" size="small" onClick={startPending}>
               Propose a change
@@ -127,47 +208,55 @@ const ProsperityForm = ({ value, onChange, disabled }: ConfigFormProps<Prosperit
           )}
         </div>
         {!pending ? (
-          <p className="text-sm text-slate-500">No change scheduled.</p>
+          <p className="text-sm text-slate-500">No change scheduled. {PI_COPY.proposeIntro}</p>
         ) : (
           <>
             <div className="flex flex-wrap gap-3 items-start">
               <NumberField label="New index" min={0.8} max={1.25} step={0.01}
                 value={pending.index} disabled={disabled} helper={`Now ${inForce.toFixed(2)}`}
                 onChange={(next) => setPending({ ...pending, index: next ?? inForce })} />
-              <Toggle
-                label="Emergency (takes effect now)"
-                checked={pending.emergency}
-                disabled={disabled}
-                onChange={(next) =>
-                  setPending({
-                    ...pending,
-                    emergency: next,
-                    effective_from: next ? new Date().toISOString() : (nextSeason ?? pending.effective_from),
-                    disclosure: next ? (pending.disclosure ?? { en: "", ar: null }) : null,
-                  })
-                }
-              />
-              <p className="text-sm text-slate-600 self-center">
-                Takes effect {formatPushDate(pending.effective_from)}
-              </p>
+              <div className="flex flex-col gap-1">
+                <p className="text-sm text-slate-500">{PI_COPY.when}</p>
+                <ToggleButtonGroup exclusive size="small" disabled={disabled}
+                  value={pending.emergency ? "hotfix" : "boundary"}
+                  onChange={(_event, next: "boundary" | "hotfix" | null) => {
+                    if (!next) return;
+                    const emergency = next === "hotfix";
+                    setPending({
+                      ...pending,
+                      emergency,
+                      effective_from: emergency
+                        ? new Date().toISOString()
+                        : (nextSeason ?? pending.effective_from),
+                      disclosure: emergency ? (pending.disclosure ?? { en: "", ar: null }) : null,
+                    });
+                  }}>
+                  <ToggleButton value="boundary">{PI_COPY.boundary}</ToggleButton>
+                  <ToggleButton value="hotfix">{PI_COPY.hotfix}</ToggleButton>
+                </ToggleButtonGroup>
+                <p className="text-xs text-slate-500">
+                  {pending.emergency
+                    ? "Takes effect now, with a disclosure."
+                    : `Next season boundary: ${nextSeason ? formatPushDate(nextSeason) : "none yet"}.`}
+                </p>
+              </div>
             </div>
-            {step > MAX_STEP + 1e-9 && (
-              <Alert severity="warning">
-                This moves the index by {(step * 100).toFixed(1)} %; the limit is 5 %.
-              </Alert>
-            )}
             {!pending.emergency && !nextSeason && (
               <Alert severity="warning">
                 No season calendar is set, so only an emergency change is possible.
               </Alert>
             )}
-            <StatementFields label="Treasury Statement" value={pending.statement} disabled={disabled}
+            <StatementFields heading={PI_COPY.statement} value={pending.statement} disabled={disabled}
               onChange={(next) => setPending({ ...pending, statement: next })} />
             {pending.emergency && pending.disclosure && (
-              <StatementFields label="Emergency disclosure" value={pending.disclosure}
+              <StatementFields heading="Emergency disclosure" value={pending.disclosure}
                 disabled={disabled}
                 onChange={(next) => setPending({ ...pending, disclosure: next })} />
             )}
+            <p className="text-xs text-slate-500">{PI_COPY.ships}</p>
+            <ChecksPanel title={PI_COPY.checksTitle}
+              checks={prosperityCheckList(pending, inForce, nextSeason)} />
+            <p className="text-sm text-slate-600">Logged: who, old → new, when.</p>
           </>
         )}
       </Paper>
@@ -209,33 +298,11 @@ const ProsperityForm = ({ value, onChange, disabled }: ConfigFormProps<Prosperit
               } />
           ))}
         </div>
-        <p className="font-semibold mt-2">Index applies to</p>
-        <div className="flex flex-wrap">
-          {PROSPERITY_SOURCES.map((source) => (
-            <FormControlLabel
-              key={source}
-              label={source.replace("_", " ")}
-              control={
-                <Checkbox
-                  checked={value.applies_to.includes(source)}
-                  disabled={disabled}
-                  onChange={(event) =>
-                    onChange({
-                      ...value,
-                      applies_to: event.target.checked
-                        ? [...value.applies_to, source]
-                        : value.applies_to.filter((s) => s !== source),
-                    })
-                  }
-                />
-              }
-            />
-          ))}
-        </div>
       </Paper>
 
       <Paper variant="outlined" className="p-3">
-        <p className="font-semibold mb-2">Past changes</p>
+        <p className="font-semibold mb-2">History</p>
+        <p className="text-xs text-slate-500 mb-2">{PI_COPY.history}</p>
         {history.length === 0 ? (
           <p className="text-sm text-slate-500">The index has always been 1.00.</p>
         ) : (
