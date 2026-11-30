@@ -26,6 +26,14 @@ export type AuditFilters = {
   to?: string;
 };
 
+/**
+ * Row 33 (Ashish FINAL): the game files a Captain's moderation decisions
+ * (report Dismiss / Suspend / Remove Username, Block, Unblock) under
+ * `player:<Player ID>`; ADM-18b / 18c link to ADM-39 filtered to it.
+ */
+export const captainAuditHref = (playerId: string) =>
+  `/audit?${new URLSearchParams({ target: `player:${playerId}` }).toString()}`;
+
 /** Module chips of the ADM-39 board (Admin canvas config master, `audit` view). */
 export const AUDIT_MODULES = [
   "Lobby Config",
