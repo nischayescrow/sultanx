@@ -60,20 +60,20 @@ export class PlayerRankState {
   @Prop({ type: Date, default: null })
   lastRankedMatchAt: Date | null;
 
-  /** Last inactivity-decay tick (Sultan X). Cleared on a ranked match. */
+  /** Legacy, always null: RXP never decays (Rank Algorithm #27, BF21). */
   @Prop({ type: Date, default: null })
   lastDecayAt: Date | null;
 
   /**
-   * Ranked placement matches left this season (PDF: 5, 14-day window).
-   * Stays 0 until {@link SeasonRankResetService.softReset} is implemented.
+   * Legacy field, always 0: the game has no placement matches (Rank
+   * Algorithm #27, BF21). Kept so existing rows and clients still read.
    */
   @Prop({ type: Number, required: true, default: 0, min: 0 })
   placementRemaining: number;
 
   /**
    * Best (highest prestige) rank this season.
-   * Soft-reset and peak badges both read this field; do not reset it mid-season.
+   * The season soft reset reads this field; do not reset it mid-season.
    */
   @Prop({
     type: Number,
@@ -82,6 +82,27 @@ export class PlayerRankState {
     default: PlayerRankNo.SALIK,
   })
   peakRankThisSeason: PlayerRankNo;
+
+  /**
+   * PRG-04 season-end reveal (BF21, Rank Algorithm #16), set by the API on
+   * the row the soft reset creates: the season that ended and the rank at its
+   * end. `shownAt` is set once the client has shown it. Null on a Captain's
+   * first season. Admin reads it only.
+   */
+  @Prop({
+    type: {
+      _id: false,
+      fromSeasonId: { type: Number, required: true },
+      endRank: { type: Number, enum: PlayerRankNo, required: true },
+      shownAt: { type: Date, default: null },
+    },
+    default: null,
+  })
+  seasonEndReveal?: {
+    fromSeasonId: number;
+    endRank: PlayerRankNo;
+    shownAt: Date | null;
+  } | null;
 
   createdAt?: Date;
   updatedAt?: Date;
