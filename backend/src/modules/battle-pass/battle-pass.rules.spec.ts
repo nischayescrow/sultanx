@@ -13,6 +13,7 @@ import {
 } from '../config/keys/battle-passes.schema';
 import {
   bpxpIntoTier,
+  catchUpClosed,
   catchUpOptions,
   catchUpPrice,
   catchUpSpent,
@@ -36,8 +37,12 @@ import {
   tierReached,
   unmappedPlaceholders,
 } from './battle-pass.rules';
+import { withS1Placeholders } from './testing/s1-placeholders';
+import { catalogItem } from '../catalog/catalog.data';
 
 const cfg = BATTLE_PASSES_DEFAULTS;
+/** BF30: the config with S1 on its placeholder ids (before bf30S1FinalIds). */
+const phCfg = withS1Placeholders(cfg);
 const pass = (id: string) => cfg.passes.find((p) => p.id === id)!;
 const prices = pass('BP1').prices;
 const issuesOf = (c: unknown) => {
@@ -213,53 +218,60 @@ describe('battle_passes seed (Battle Pass, BF30: GDD 2026-11-27)', () => {
     expect(battlePassesSchema.safeParse(order).success).toBe(false);
   });
 
-  it('S1 Sandstorm Trial: sold like any pass, its own items (S1-<tier>F / P), RNC-001 on free T16, title "Sandstorm Challenger" (Rule 2)', () => {
+  it('S1 Sandstorm Trial: sold like any pass, its own items (final ids, S1 Test Pass Tiers), RNC-001 on free T16, title "Sandstorm Challenger" (Rule 2)', () => {
     const s1 = pass('S1');
     expect(s1.name.en).toBe('Sandstorm Trial');
     expect(s1.test_rewards).toBe(false);
     expect(s1.prices).toEqual(pass('BP1').prices);
-    expect(s1.tiers[0].premium).toBe('S1-01P');
-    expect(s1.tiers[2].free).toBe('S1-03F');
+    expect(s1.tiers[0].premium).toBe('CAR-034');
+    expect(s1.tiers[2].free).toBe('CAR-035');
     expect(s1.tiers[0].free).toBeNull();
     expect(s1.tiers[15].free).toBe('RNC-001');
-    expect(s1.placeholders['S1-06P']).toEqual({
+    expect(s1.placeholders).toEqual({});
+    expect(catalogItem(s1.tiers[5].premium)).toMatchObject({
+      code: 'TTL-051',
       name: '"Sandstorm Challenger" Title',
-      category: 'TTL',
       rarity: 'epic',
-      stand_in: 'TTL-012',
+      artTemp: true,
+      artFrom: 'TTL-012',
     });
-    // 49 Sandstorm recolours (Smit), each on BP1's slot with BP1's category.
-    expect(Object.keys(s1.placeholders)).toHaveLength(49);
+    // 49 Sandstorm recolours (Smit), each on BP1's slot with BP1's category,
+    // on the BP1 item's art until its own lands (Maulik §91.3).
+    let n = 0;
     s1.tiers.forEach((t, i) => {
       for (const track of ['free', 'premium'] as const) {
         const code = t[track];
         const bp1 = pass('BP1').tiers[i][track];
         if (!code || code === 'RNC-001') continue;
-        expect(code).toBe(placeholderCode('S1', t.tier, track));
-        expect(s1.placeholders[code].stand_in).toBe(bp1);
-        expect(s1.placeholders[code].category).toBe(bp1!.slice(0, 3));
+        n += 1;
+        expect(catalogItem(code)?.artFrom).toBe(bp1);
+        expect(code.slice(0, 3)).toBe(bp1!.slice(0, 3));
       }
     });
+    expect(n).toBe(49);
     expect(battlePassesSchema.safeParse(cfg).success).toBe(true);
+    // the placeholder layout before the final ids was valid too
+    expect(phCfg.passes[0].tiers[0].premium).toBe('S1-01P');
+    expect(battlePassesSchema.safeParse(phCfg).success).toBe(true);
   });
 
   it('a placeholder id fits only its own slot and needs its entry', () => {
-    const moved = structuredClone(cfg);
+    const moved = structuredClone(phCfg);
     const s1 = moved.passes.find((p) => p.id === 'S1')!;
     s1.tiers[1].premium = 'S1-01P';
     expect(issuesOf(moved)).toMatch(
       /not this slot's placeholder id \(S1-02P\)/,
     );
 
-    const other = structuredClone(cfg);
+    const other = structuredClone(phCfg);
     other.passes.find((p) => p.id === 'BP2')!.tiers[1].premium = 'S1-02P';
     expect(issuesOf(other)).toMatch(/BP2-02P/);
 
-    const missing = structuredClone(cfg);
+    const missing = structuredClone(phCfg);
     delete missing.passes.find((p) => p.id === 'S1')!.placeholders['S1-02P'];
     expect(issuesOf(missing)).toMatch(/S1-02P: add its name/);
 
-    const badCat = structuredClone(cfg);
+    const badCat = structuredClone(phCfg);
     badCat.passes.find((p) => p.id === 'S1')!.placeholders['S1-02P'].category =
       'RNC';
     expect(issuesOf(badCat)).toMatch(/not a Battle Pass item category/);
@@ -299,9 +311,10 @@ describe('battle_passes seed (Battle Pass, BF30: GDD 2026-11-27)', () => {
 
   it('mix limits: Drift Trails ≤ 3, Rims ≤ 2, no category twice in a tier or within 2 tiers on a track (Rules #20, #22)', () => {
     for (const p of cfg.passes) expect(passContentIssues(p)).toEqual([]);
+    for (const p of phCfg.passes) expect(passContentIssues(p)).toEqual([]);
 
     // A 4th Drift Trail (S1 premium T7 as a trail).
-    const trails = structuredClone(cfg);
+    const trails = structuredClone(phCfg);
     const t4 = trails.passes.find((p) => p.id === 'S1')!;
     t4.placeholders['S1-07P'] = {
       ...t4.placeholders['S1-07P'],
@@ -309,7 +322,7 @@ describe('battle_passes seed (Battle Pass, BF30: GDD 2026-11-27)', () => {
     };
     expect(issuesOf(trails)).toMatch(/Rule 22: 4 Drift Trails; at most 3/);
 
-    const rims = structuredClone(cfg);
+    const rims = structuredClone(phCfg);
     const r3 = rims.passes.find((p) => p.id === 'S1')!;
     r3.placeholders['S1-07P'] = {
       ...r3.placeholders['S1-07P'],
@@ -318,7 +331,7 @@ describe('battle_passes seed (Battle Pass, BF30: GDD 2026-11-27)', () => {
     expect(issuesOf(rims)).toMatch(/Rule 22: 3 standalone Rims; at most 2/);
 
     // Same category in one tier (free + premium decals on T6).
-    const tier = structuredClone(cfg);
+    const tier = structuredClone(phCfg);
     const s1t = tier.passes.find((p) => p.id === 'S1')!;
     s1t.placeholders['S1-06P'] = {
       ...s1t.placeholders['S1-06P'],
@@ -327,7 +340,7 @@ describe('battle_passes seed (Battle Pass, BF30: GDD 2026-11-27)', () => {
     expect(issuesOf(tier)).toMatch(/Rule 20: DEC on T6 free and T6 premium/);
 
     // Same category 2 tiers apart on one track (premium decals T3 and T5).
-    const near = structuredClone(cfg);
+    const near = structuredClone(phCfg);
     const s1n = near.passes.find((p) => p.id === 'S1')!;
     s1n.placeholders['S1-05P'] = {
       ...s1n.placeholders['S1-05P'],
@@ -336,7 +349,7 @@ describe('battle_passes seed (Battle Pass, BF30: GDD 2026-11-27)', () => {
     expect(issuesOf(near)).toMatch(/Rule 20: DEC on T3 premium and T5 premium/);
 
     // 3 tiers apart is fine (premium decals T3 / T8 in the GDD layout).
-    const gap = structuredClone(cfg);
+    const gap = structuredClone(phCfg);
     const s1g = gap.passes.find((p) => p.id === 'S1')!;
     s1g.placeholders['S1-02P'] = {
       ...s1g.placeholders['S1-02P'],
@@ -425,7 +438,12 @@ describe('pass calendar (Rules #1, #11; Asia/Riyadh)', () => {
   });
 
   it('BF30 guard (Maulik §81.2): S1 with unmapped placeholders is held from 1 Jan; BP1 / BP2 are not', () => {
-    const s1 = cfg.passes.find((p) => p.id === 'S1')!;
+    // the seed is mapped (final ids): nothing held
+    expect(unmappedPlaceholders(pass('S1'))).toEqual([]);
+    expect(
+      livePasses(cfg, new Date('2027-01-10T09:00:00Z'), false).active?.pass.id,
+    ).toBe('S1');
+    const s1 = phCfg.passes.find((p) => p.id === 'S1')!;
     expect(unmappedPlaceholders(s1)).toHaveLength(49);
     expect(unmappedPlaceholders(s1)).toContain('S1-03F');
     for (const id of ['BP1', 'BP2'])
@@ -433,17 +451,17 @@ describe('pass calendar (Rules #1, #11; Asia/Riyadh)', () => {
         unmappedPlaceholders(cfg.passes.find((p) => p.id === id)!),
       ).toEqual([]);
     const jan = new Date('2027-01-10T09:00:00Z');
-    const held = livePasses(cfg, jan, false);
+    const held = livePasses(phCfg, jan, false);
     expect([held.active, held.grace]).toEqual([null, null]);
     expect(held.held.map((w) => w.pass.id)).toEqual(['S1']);
     expect(held.next?.pass.id).toBe('BP1');
-    expect(livePasses(cfg, jan, true).active?.pass.id).toBe('S1');
+    expect(livePasses(phCfg, jan, true).active?.pass.id).toBe('S1');
     // S1 grace week (early Feb): held too; BP1 is live
-    const feb = livePasses(cfg, new Date('2027-02-03T09:00:00Z'), false);
+    const feb = livePasses(phCfg, new Date('2027-02-03T09:00:00Z'), false);
     expect([feb.active?.pass.id, feb.grace]).toEqual(['BP1', null]);
     // before 1 Jan nothing is held: S1 previews as next
     expect(
-      livePasses(cfg, new Date('2026-12-10T09:00:00Z'), false),
+      livePasses(phCfg, new Date('2026-12-10T09:00:00Z'), false),
     ).toMatchObject({ held: [], next: { pass: { id: 'S1' } } });
   });
 
@@ -531,17 +549,20 @@ describe('tiers and catch-up (Rules #3, #8, #9; BF30)', () => {
     );
   });
 
-  it('Rules #8 (Ashish BF30 answer 3): total catch-up spend per pass capped at 1,500; a pack past it is priced down to what is left, 0 once reached', () => {
+  it('Rules #8 (Ashish BF30 answer 3): total catch-up spend per pass capped at 1,500; a pack past it is priced down to what is left; closed once reached (Ashish §60)', () => {
     // 1-tier packs only: 25 × 60 = 1,500 at tier 25
     const ones = Array.from({ length: 25 }, () => ({
       kind: 'catch_up',
       rg: 60,
     }));
     expect(catchUpSpent(ones, 1_200)).toBe(1_500);
+    // at the cap: closed; the options keep list prices for the disabled rows only
+    expect(catchUpClosed(prices, 1_500)).toBe(true);
+    expect(catchUpClosed(prices, 1_499)).toBe(false);
     expect(catchUpOptions(25, prices, 1_500)).toEqual([
-      { id: '1', tiers: 1, rg: 0 },
-      { id: '5', tiers: 5, rg: 0 },
-      { id: 'rest', tiers: 5, rg: 0 },
+      { id: '1', tiers: 1, rg: 60 },
+      { id: '5', tiers: 5, rg: 275 },
+      { id: 'rest', tiers: 5, rg: 250 },
     ]);
     // 1,470 spent: 30 left, every pack priced down to 30
     expect(catchUpOptions(20, prices, 1_470)).toEqual([
@@ -575,7 +596,7 @@ describe('tiers and catch-up (Rules #3, #8, #9; BF30)', () => {
     ).toBe(325);
     // Premium + any catch-up path ≤ 2,700
     let spent = 0;
-    for (let t = 0; t < 30; t++)
+    for (let t = 0; t < 30 && !catchUpClosed(prices, spent); t++)
       spent += catchUpOptions(t, prices, spent)[0].rg;
     expect(prices.premium_rg + spent).toBe(2_700);
   });
@@ -593,11 +614,10 @@ describe('tiers and catch-up (Rules #3, #8, #9; BF30)', () => {
       { id: '5', tiers: 5, rg: 50 },
       { id: 'rest', tiers: 20, rg: 50 },
     ]);
-    // 1,500 spent (and above): 0 RG, tiers granted free
+    expect(catchUpClosed(prices, 1_450)).toBe(false);
+    // 1,500 spent (and above): closed, nothing sold (Ashish §60 replaces §82's "0 RG")
     for (const spent of [1_500, 1_600])
-      expect(catchUpOptions(10, prices, spent).map((o) => o.rg)).toEqual([
-        0, 0, 0,
-      ]);
+      expect(catchUpClosed(prices, spent)).toBe(true);
     // pack mixes: buy until tier 30, the total never passes 1,500
     const mixes: ('1' | '5' | 'rest')[][] = [
       ['5'],
@@ -612,7 +632,7 @@ describe('tiers and catch-up (Rules #3, #8, #9; BF30)', () => {
       for (const startSpent of [0, 50]) {
         let tier = 0;
         let spent = startSpent; // 50 = Premium Plus's tier part (Ashish Q5)
-        for (let i = 0; tier < 30; i++) {
+        for (let i = 0; tier < 30 && !catchUpClosed(prices, spent); i++) {
           const opts = catchUpOptions(tier, prices, spent);
           const want = mix[i % mix.length];
           const o = opts.find((x) => x.id === want) ?? opts[0];
@@ -633,7 +653,8 @@ describe('tiers and catch-up (Rules #3, #8, #9; BF30)', () => {
           tier += o.tiers;
           expect(spent).toBeLessThanOrEqual(1_500);
         }
-        expect(tier).toBe(30);
+        // tier 30 reached, or the cap reached and the rest must be earned
+        expect(tier === 30 || spent === 1_500).toBe(true);
       }
     }
   });
@@ -642,7 +663,7 @@ describe('tiers and catch-up (Rules #3, #8, #9; BF30)', () => {
     const P = prices.premium_rg;
     // path 1: Premium 1,200 + catch-up 1,500 (single tiers)
     let spent = 0;
-    for (let t = 0; t < 30; t++)
+    for (let t = 0; t < 30 && !catchUpClosed(prices, spent); t++)
       spent += catchUpOptions(t, prices, spent)[0].rg;
     expect(P + spent).toBe(2_700);
     // path 2: Plus 1,250 at tier 0 (50 toward the cap) + single tiers → 1,450 more
@@ -651,7 +672,7 @@ describe('tiers and catch-up (Rules #3, #8, #9; BF30)', () => {
     let after = catchUpSpent([{ kind: 'premium_plus', rg: plus.rg }], P);
     expect(after).toBe(50);
     let more = 0;
-    for (let t = 5; t < 30; t++) {
+    for (let t = 5; t < 30 && !catchUpClosed(prices, after); t++) {
       const rg = catchUpOptions(t, prices, after)[0].rg;
       more += rg;
       after += rg;
@@ -665,13 +686,15 @@ describe('tiers and catch-up (Rules #3, #8, #9; BF30)', () => {
     ]);
     // Plus then complete-the-rest at tier 5: 25 × 50 = 1,250 (under the 1,450 left)
     expect(catchUpOptions(5, prices, 50).at(-1)!.rg).toBe(1_250);
-    // Plus after catch-up: its tier part is priced down too
-    expect(premiumPlusOffer(20, false, prices, 1_470)).toMatchObject({
-      rg: 1_230,
-      separate_rg: 1_230,
+    // Ashish BF30 Q1: Plus is hidden once less than its 50 RG is left of the cap (never priced down)
+    expect(premiumPlusOffer(20, false, prices, 1_450)).toMatchObject({
+      rg: 1_250,
+      separate_rg: 1_250,
       save_rg: 0,
     });
-    expect(premiumPlusOffer(20, false, prices, 1_500)!.rg).toBe(1_200);
+    expect(premiumPlusOffer(20, false, prices, 1_451)).toBeNull();
+    expect(premiumPlusOffer(20, false, prices, 1_470)).toBeNull();
+    expect(premiumPlusOffer(20, false, prices, 1_500)).toBeNull();
     // under the cap with room: list price and saving
     expect(premiumPlusOffer(10, false, prices, 300)).toMatchObject({
       rg: 1_250,
@@ -708,6 +731,7 @@ describe('Premium Plus (Rules #5a, #5b; BF30)', () => {
     expect(premiumPlusOffer(0, false, prices)).not.toBeNull();
     expect(premiumPlusOffer(25, false, prices)).not.toBeNull();
     expect(premiumPlusOffer(26, false, prices)).toBeNull();
+    expect(premiumPlusOffer(27, false, prices)).toBeNull(); // PRG-08f: tier 27, Premium only
     expect(premiumPlusOffer(30, false, prices)).toBeNull();
     expect(premiumPlusOffer(12, true, prices)).toBeNull();
     expect(premiumPlusOffer(25, true, prices)).toBeNull();

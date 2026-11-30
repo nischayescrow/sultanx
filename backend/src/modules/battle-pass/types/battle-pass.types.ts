@@ -79,6 +79,8 @@ export type BattlePassPassView = {
   prices: {
     premium_rg: number;
     catch_up: CatchUpOption[];
+    /** Rules #8 / Ashish §60: true once the Captain's catch-up spend for this pass reached the cap; catch-up is no longer sold (PRG-09 draws the options disabled, at list prices). */
+    catch_up_closed: boolean;
     /** PRG-08 Premium Plus card (Rules #5a/#5b); null while Premium is owned, past tier 25 or the pass is closed. */
     premium_plus: PremiumPlusOffer | null;
   };

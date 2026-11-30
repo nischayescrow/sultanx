@@ -509,8 +509,8 @@ describe('M26c CatalogAdminService (ADM-15 / 15b / 15c)', () => {
 
     it('takes the next free id of the prefix and its fixed asset id; Draft is not sold', async () => {
       expect(svc.nextId('RIM')).toMatchObject({
-        code: 'RIM-012',
-        assetId: 1012,
+        code: 'RIM-014',
+        assetId: 1014,
       });
       const res = await svc.create(
         {
@@ -525,26 +525,26 @@ describe('M26c CatalogAdminService (ADM-15 / 15b / 15c)', () => {
         LIVE_OPS,
       );
       expect(res.data).toMatchObject({
-        code: 'RIM-012',
-        assetId: 1012,
+        code: 'RIM-014',
+        assetId: 1014,
         lifecycle: 'draft',
         created: true,
       });
-      expect(storeItem('RIM-012')).toBeUndefined();
-      expect(svc.nextId('RIM').code).toBe('RIM-013');
+      expect(storeItem('RIM-014')).toBeUndefined();
+      expect(svc.nextId('RIM').code).toBe('RIM-015');
       expect(assets.syncCatalogMirror).toHaveBeenCalledWith(
-        expect.objectContaining({ code: 'RIM-012' }),
+        expect.objectContaining({ code: 'RIM-014' }),
       );
       // Draft → Live: on sale now (released at once), prices editable without sign-off before
-      await edit('RIM-012', { priceRc: 2400, priceRg: 240 });
-      expect(catalogItem('RIM-012')!.priceRc).toBe(2400);
-      await edit('RIM-012', { lifecycle: 'live' });
-      expect(storeItem('RIM-012')).toBeDefined();
-      expect(repo.rows.get('RIM-012')!.releaseAt?.getTime()).toBe(
+      await edit('RIM-014', { priceRc: 2400, priceRg: 240 });
+      expect(catalogItem('RIM-014')!.priceRc).toBe(2400);
+      await edit('RIM-014', { lifecycle: 'live' });
+      expect(storeItem('RIM-014')).toBeDefined();
+      expect(repo.rows.get('RIM-014')!.releaseAt?.getTime()).toBe(
         now.getTime(),
       );
       // now Live: a price change needs sign-off
-      const r = await edit('RIM-012', {
+      const r = await edit('RIM-014', {
         priceRc: 2300,
         priceRg: 230,
         reason: 'live now',
@@ -623,23 +623,23 @@ describe('M26c CatalogAdminService (ADM-15 / 15b / 15c)', () => {
         LIVE_OPS,
       );
       expect(res.data).toMatchObject({
-        code: 'CAR-034',
-        assetId: 1034,
+        code: 'CAR-036',
+        assetId: 1036,
         lifecycle: 'scheduled',
         modelCode: 'MDL-001',
       });
       expect(res.data.kit.map((k) => k.code)).toEqual([
-        'CAR-034-K1',
-        'CAR-034-K2',
-        'CAR-034-K3',
-        'CAR-034-K4',
+        'CAR-036-K1',
+        'CAR-036-K2',
+        'CAR-036-K3',
+        'CAR-036-K4',
       ]);
-      expect(catalogItem('CAR-034-K4')).toMatchObject({
+      expect(catalogItem('CAR-036-K4')).toMatchObject({
         type: 'engine_sound',
-        assetId: 5344,
+        assetId: 5364,
         neverSold: true,
       });
-      expect(storeItem('CAR-034')).toBeDefined(); // sold from its date
+      expect(storeItem('CAR-036')).toBeDefined(); // sold from its date
       expect(
         await code(
           svc.create(
@@ -694,7 +694,7 @@ describe('M26c CatalogAdminService (ADM-15 / 15b / 15c)', () => {
       releaseAt: null,
     });
     expect(create.data).toMatchObject({
-      code: 'RIM-012',
+      code: 'RIM-014',
       issues: [],
       artAttached: false,
     });

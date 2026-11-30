@@ -4,6 +4,11 @@ import { parseTrustProxy } from './trust-proxy';
 const EnvSchema = z.object({
   PORT: z.string().min(1, 'Port is required!'),
 
+  // Which box this is. Dev-only features (fake IAP validator, QA grants, fake
+  // Google link, BP / live-event dev grants) check it. Optional and no default:
+  // unset (as on the servers) keeps those features off (fail closed).
+  NODE_ENV: z.enum(['development', 'staging', 'test', 'production']).optional(),
+
   // # MOngoDB
   MONGODB_URI: z.string().min(1, 'MongoDb URL is required!'),
 

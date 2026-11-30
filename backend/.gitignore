@@ -43,7 +43,6 @@ lerna-debug.log*
 .env.production.local
 .env.local
 ecosystem.config.js
-firebase-service-account.json
 
 # temp directory
 .temp

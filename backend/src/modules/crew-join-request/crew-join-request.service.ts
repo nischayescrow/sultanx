@@ -2,6 +2,7 @@ import {
   ForbiddenException,
   Inject,
   Injectable,
+  Optional,
   forwardRef,
 } from '@nestjs/common';
 import { Socket } from 'socket.io';
@@ -25,6 +26,7 @@ import { SocketService } from '../socket/socket.service';
 import { Language } from '../game-setting/schemas/game-setting.schema';
 import { CrewCard } from '../crew/types/crew.type';
 import { MongoEntity } from '@/types/common.type';
+import { NotifTriggerService } from '../notif/notif-trigger.service';
 
 export type CrewSocketResult = { ok: boolean; status: number };
 
@@ -55,6 +57,10 @@ export class CrewJoinRequestService {
     private readonly localService: LocalizationService,
     @Inject(forwardRef(() => SocketService))
     private readonly socketService: SocketService,
+    // BF25 · NT-025: the push for a Captain who is offline.
+    @Optional()
+    @Inject(forwardRef(() => NotifTriggerService))
+    private readonly notif?: NotifTriggerService,
   ) {}
 
   /** Crew ids the player has already asked to join and that are still pending. */
@@ -562,7 +568,10 @@ export class CrewJoinRequestService {
     invitedBy: string,
   ) {
     const connected = await this.redisService.getConnectedUserIds([targetId]);
-    if (!connected.includes(targetId)) return;
+    if (!connected.includes(targetId)) {
+      await this.pushInviteOffline(targetId, requestId, crewName, invitedBy);
+      return;
+    }
 
     const [[crew], rules, seasonRanks] = await Promise.all([
       this.crewService.findCardsByIds([crewId]),
@@ -595,6 +604,33 @@ export class CrewJoinRequestService {
       status: 200,
       message,
     });
+  }
+
+  /**
+   * BF25 · NT-025 'You're invited': an offline Captain gets the push (an
+   * online one sees the socket card). Never throws into the invite.
+   */
+  private async pushInviteOffline(
+    targetId: string,
+    requestId: string,
+    crewName: string,
+    invitedBy: string,
+  ): Promise<void> {
+    if (!this.notif) return;
+    try {
+      const names = await this.userService.findFullNamesByIds([invitedBy]);
+      const name = names.get(invitedBy);
+      if (!name) return;
+      await this.notif.socialInvite({
+        userId: targetId,
+        inviteId: requestId,
+        name,
+        kind: 'crew',
+        crewName,
+      });
+    } catch {
+      // best-effort push
+    }
   }
 
   /** SOC-12o / 14a / 14e: "{invitedByName} invited you · Season rank #n". */

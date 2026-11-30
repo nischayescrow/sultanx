@@ -8,13 +8,18 @@ import {
   Inject,
   Injectable,
   Logger,
+  Optional,
 } from '@nestjs/common';
 import { AchievementProgressService } from '@/modules/achievement-progress/achievement-progress.service';
+import { AnalyticsExposureService } from '@/modules/analytics/analytics-exposure.service';
 import { ServerAnalyticsService } from '@/modules/analytics/server-analytics.service';
 import { Verdict } from '@/modules/anti-cheat/rules/types';
 import { AntiCheatValidationService } from '@/modules/anti-cheat/validation.service';
 import { ClockService } from '@/modules/clock/clock.service';
+import { AbService, paramOf } from '@/modules/config/ab.service';
+import { AB_GRAB_FREQUENCY_RANGE } from '@/modules/config/keys/ab.schema';
 import { RemoteConfigService } from '@/modules/config/config.service';
+import type { CarGrabConfig } from '@/modules/config/keys/club.schema';
 import { GameModeCode } from '@/modules/gamemode/types/game-mode-code';
 import {
   CLUB_ACCEPT_GRACE_MS,
@@ -93,6 +98,19 @@ const CARS_TTL_MS = 6 * 60 * 60_000;
 const CARS_LOCK_MS = 2_000;
 const CARS_LOCK_TRIES = 20;
 
+/** BF26 EX-017 param: the Car Grab slot cadence (Lobby Config range 3–5). */
+export const AB_GRAB_FREQUENCY_PARAM = 'club_car_grab.grab_slot_frequency';
+/** In-process EV-039 dedupe: the room view is polled; the store keeps the once-rule. */
+const EXPOSED_CACHE_MAX = 20_000;
+
+/**
+ * BF26 EX-017 unit (A/B Specs: "room (Drift Club room-day)"): the room on
+ * the Riyadh day it opened, so a room keeps one cadence for its whole life.
+ */
+export function clubRoomDayUnit(room: string, dayKey: string): string {
+  return `${room}:${dayKey}`;
+}
+
 interface ClubLiveRow {
   user_id: string;
   position: number;
@@ -144,7 +162,71 @@ export class ClubService {
     private readonly redis: RedisService,
     private readonly clock: ClockService,
     private readonly validation: AntiCheatValidationService,
+    @Optional() private readonly ab?: AbService,
+    @Optional() private readonly exposures?: AnalyticsExposureService,
   ) {}
+
+  private readonly exposed = new Set<string>();
+
+  /**
+   * `club_car_grab` as this room runs it: BF26 EX-017 may set the slot
+   * cadence per public room-day (A/B Specs; private / custom rooms are
+   * excluded and keep the live config). `arms` are the room's unpaused
+   * room-unit tests (for EV-039); a registry read failure gives control.
+   */
+  private async grabFor(
+    match: MatchRow,
+  ): Promise<{ grab: CarGrabConfig; arms: Array<[string, string]> }> {
+    const grab = await this.config.get('club_car_grab');
+    if (!this.ab || match.roomKind !== 'auto' || !match.club) {
+      return { grab, arms: [] };
+    }
+    const resolve = await this.ab.unitResolver('room');
+    const assigned = resolve(
+      clubRoomDayUnit(
+        match.fusionSession!,
+        this.clock.dayKey(match.club.epoch),
+      ),
+    );
+    const arms = Object.entries(assigned)
+      .filter(([, a]) => !a.paused)
+      .map(([expId, a]): [string, string] => [expId, a.variant]);
+    const freq = paramOf(assigned, AB_GRAB_FREQUENCY_PARAM);
+    // Maulik §90: the cadence range is 3-5 (the registry refuses others; a
+    // value outside it keeps the live cadence).
+    const { min, max } = AB_GRAB_FREQUENCY_RANGE;
+    const valid =
+      typeof freq === 'number' &&
+      Number.isInteger(freq) &&
+      freq >= min &&
+      freq <= max;
+    return {
+      grab: valid ? { ...grab, grab_slot_frequency: freq } : grab,
+      arms,
+    };
+  }
+
+  /**
+   * EX-017 exposure (A/B Specs: "club room session start (EV-020)", rooms
+   * with >= 4 players): once per Captain per experiment, at the first room
+   * view while the room has `min_room_players` humans, the point where the
+   * cadence can change what the Captain gets.
+   */
+  private exposeRoomTests(
+    userId: string,
+    arms: Array<[string, string]>,
+    humans: number,
+    grab: CarGrabConfig,
+  ): void {
+    if (!this.exposures || humans < grab.min_room_players) return;
+    for (const [expId, variant] of arms) {
+      const key = `${expId}:${userId}`;
+      if (this.exposed.has(key)) continue;
+      if (this.exposed.size >= EXPOSED_CACHE_MAX) this.exposed.clear();
+      this.exposed.add(key);
+      void this.exposures.exposeOnce(userId, expId, variant);
+    }
+  }
 
   // ── Room view ─────────────────────────────────────────────────────────
 
@@ -154,8 +236,8 @@ export class ClubService {
     const clock = match.club!;
     const room = match.fusionSession!;
     const now = this.clock.now();
-    const [grab, lobby, rule, today] = await Promise.all([
-      this.config.get('club_car_grab'),
+    const [{ grab, arms }, lobby, rule, today] = await Promise.all([
+      this.grabFor(match),
       this.config.get('lobby'),
       this.rule(),
       this.wallet.dailyCounter(CLUB_RC_CAP_KEY, claims.user_id),
@@ -168,6 +250,7 @@ export class ClubService {
     const endsAt = clock.ends_at ?? null;
     const present = await this.present(clubRoomKey(match), now);
     const humans = present.length;
+    this.exposeRoomTests(claims.user_id, arms, humans, grab);
     const players: ClubView['players'] = [];
     for (const e of present) {
       const u = await this.users
@@ -233,7 +316,7 @@ export class ClubService {
   ): Promise<ClubSlotView> {
     const row = await this.decided(match, k, now);
     const t = slotTimes(match.club!, k);
-    const grab = await this.config.get('club_car_grab');
+    const { grab } = await this.grabFor(match);
     const candidate =
       match.roomKind === 'auto' && isGrabSlot(k, grab.grab_slot_frequency);
     const inviteAt = new Date(t.startsAt.getTime() - CLUB_INVITE_MS);
@@ -274,7 +357,7 @@ export class ClubService {
     const stored = await this.slots.find(key, k);
     if (stored) return stored;
     const t = slotTimes(match.club!, k);
-    const grab = await this.config.get('club_car_grab');
+    const { grab } = await this.grabFor(match);
     const candidate =
       match.roomKind === 'auto' && isGrabSlot(k, grab.grab_slot_frequency);
     const decideAt = candidate

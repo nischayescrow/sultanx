@@ -26,6 +26,8 @@ export const ACCOUNT_PURGE_HOOK_IDS = [
   'rename-cards',
   // M25: GA4 instance IDs + install attribution.
   'analytics',
+  // BF24: profile / garage views by and of this Captain.
+  'profile-views',
 ] as const;
 
 export type AccountPurgeHookId = (typeof ACCOUNT_PURGE_HOOK_IDS)[number];

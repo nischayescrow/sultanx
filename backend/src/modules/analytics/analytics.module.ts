@@ -11,6 +11,7 @@ import { AnalyticsIdentityService } from './analytics-identity.service';
 import { AnalyticsExposureService } from './analytics-exposure.service';
 import { AnalyticsController } from './analytics.controller';
 import { AbExposureReportService } from './ab-exposure-report.service';
+import { AbClientExposureService } from './ab-client-exposure.service';
 import { AnalyticsUserRepository } from './repositories/analytics-user.repository';
 import {
   AnalyticsUser,
@@ -49,6 +50,7 @@ import {
     AnalyticsIdentityService,
     AnalyticsExposureService,
     AbExposureReportService,
+    AbClientExposureService,
     AnalyticsUserRepository,
     Ga4Transport,
     {

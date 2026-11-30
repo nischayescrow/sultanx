@@ -2,6 +2,8 @@ import { forwardRef, Module, OnModuleInit } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { AccountPurgeModule } from '@/modules/account-purge/account-purge.module';
 import { AccountPurgeRegistry } from '@/modules/account-purge/account-purge.registry';
+import { AbHooksModule } from '@/modules/ab-hooks/ab-hooks.module';
+import { AnalyticsModule } from '@/modules/analytics/analytics.module';
 import { ClockModule } from '@/modules/clock/clock.module';
 import { RemoteConfigModule } from '@/modules/config/config.module';
 import { MatchModule } from '@/modules/match/match.module';
@@ -31,6 +33,9 @@ import {
     forwardRef(() => UserModule),
     forwardRef(() => SocketModule),
     AccountPurgeModule,
+    // BF26 EX-005: EV-039 at the search start; exclusions (BF16).
+    AnalyticsModule,
+    AbHooksModule,
   ],
   controllers: [MatchmakingController],
   providers: [MatchmakingService, MatchmakingEntryRepository],

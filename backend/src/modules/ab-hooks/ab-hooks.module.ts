@@ -31,6 +31,7 @@ import {
     ]),
   ],
   providers: [AbHooksService, AbExclusionsService],
-  exports: [AbHooksService],
+  // BF26 EX-005 reuses the cheat-flagged exclusion in matchmaking.
+  exports: [AbHooksService, AbExclusionsService],
 })
 export class AbHooksModule {}

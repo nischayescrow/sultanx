@@ -139,12 +139,34 @@ export class RewardGrantRepository {
     await this.model.updateOne({ _id: id }, { $set: { item } });
   }
 
+  /**
+   * Rows a data migration moved back to `pending` with an item still to grant
+   * (`meta.rewrite` = the migration tag, e.g. BF30 bf30S1GrantRewrite), oldest
+   * first.
+   */
+  async findRewrittenPending(
+    kind: RewardGrantKind,
+    rewrite: string,
+    limit: number,
+  ): Promise<RewardGrantRow[]> {
+    return this.model
+      .find({
+        kind,
+        status: RewardGrantStatus.PENDING,
+        'item.status': RewardGrantItemStatus.PENDING,
+        'meta.rewrite': rewrite,
+      })
+      .sort({ _id: 1 })
+      .limit(limit)
+      .lean<RewardGrantRow[]>();
+  }
+
   async complete(id: Types.ObjectId | string): Promise<RewardGrantRow | null> {
     return this.model
       .findByIdAndUpdate(
         id,
         { $set: { status: RewardGrantStatus.COMPLETE } },
-        { new: true },
+        { returnDocument: 'after' },
       )
       .lean<RewardGrantRow>();
   }
@@ -193,7 +215,7 @@ export class RewardGrantRepository {
             finishedAt: null,
           },
         },
-        { upsert: true, new: true },
+        { upsert: true, returnDocument: 'after' },
       )
       .lean<RewardSeasonRunRow>();
     return row;
@@ -208,7 +230,7 @@ export class RewardGrantRepository {
       .findOneAndUpdate(
         { seasonId },
         { $set: { status: 'done', ...counts, finishedAt: at } },
-        { new: true },
+        { returnDocument: 'after' },
       )
       .lean<RewardSeasonRunRow>();
   }

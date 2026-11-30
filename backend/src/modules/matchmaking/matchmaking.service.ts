@@ -7,11 +7,20 @@ import {
   Logger,
   OnModuleDestroy,
   OnModuleInit,
+  Optional,
 } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { Types } from 'mongoose';
 import { ulid } from '@/common/ids/ulid';
+import { AbExclusionsService } from '@/modules/ab-hooks/ab-exclusions.service';
+import { countryCodeOf } from '@/modules/config/ab-hooks';
+import { AnalyticsExposureService } from '@/modules/analytics/analytics-exposure.service';
 import { ClockService } from '@/modules/clock/clock.service';
+import {
+  AbService,
+  paramOf,
+  type AbAssignment,
+} from '@/modules/config/ab.service';
 import { RemoteConfigService } from '@/modules/config/config.service';
 import { ModeGateService } from '@/modules/config/mode-gate.service';
 import {
@@ -29,7 +38,12 @@ import { RankConfigService } from '@/modules/rank-config/rank-config.service';
 import { RedisService } from '@/modules/redis/redis.service';
 import { SocketService } from '@/modules/socket/socket.service';
 import { UserService } from '@/modules/user/user.service';
-import { formGroups, ladderPoints } from './matchmaking.matcher';
+import type { LobbyConfig } from '@/modules/config/keys/lobby.schema';
+import {
+  formGroups,
+  ladderPoints,
+  type QueueBand,
+} from './matchmaking.matcher';
 import {
   MatchmakingEntryRepository,
   QueueEntryRow,
@@ -57,6 +71,37 @@ export const QUEUE_SWEEP_EVERY_MS = 2_000;
 export const QUEUE_FORMING_GRACE_MS =
   MATCHMAKING_DEFAULTS.forming_grace_s * 1000;
 const SWEEP_LOCK = 'mm:sweep';
+
+/**
+ * The band an EX-005 arm gives one search in `mode` (its params
+ * `lobby.modes.<mode>.mmr_band` / `_widen` / `_widen_every_s`; unset fields
+ * keep the mode's Lobby Config), or undefined when no live arm sets one.
+ */
+export function armBand(
+  mode: QueueMode,
+  settings: LobbyConfig['modes']['drift_duel'],
+  assignments: Record<string, AbAssignment>,
+): QueueBand | undefined {
+  const p = (f: string) => paramOf(assignments, `lobby.modes.${mode}.${f}`);
+  const band = p('mmr_band') as number | null | undefined;
+  const widen = p('mmr_band_widen') as number | null | undefined;
+  const every = p('mmr_band_widen_every_s') as number | undefined;
+  const cap = p('mmr_band_cap') as number | null | undefined;
+  if (
+    band === undefined &&
+    widen === undefined &&
+    every === undefined &&
+    cap === undefined
+  ) {
+    return undefined;
+  }
+  return {
+    band: band === undefined ? settings.mmr_band : band,
+    widen: widen === undefined ? settings.mmr_band_widen : widen,
+    widenEveryMs: (every ?? settings.mmr_band_widen_every_s) * 1000,
+    cap: cap === undefined ? settings.mmr_band_cap : cap,
+  };
+}
 const matchLock = (mode: QueueMode) => `mm:match:${mode}`;
 
 /**
@@ -87,6 +132,9 @@ export class MatchmakingService implements OnModuleInit, OnModuleDestroy {
     private readonly socket: SocketService,
     private readonly redis: RedisService,
     private readonly clock: ClockService,
+    @Optional() private readonly ab?: AbService,
+    @Optional() private readonly exposures?: AnalyticsExposureService,
+    @Optional() private readonly exclusions?: AbExclusionsService,
   ) {}
 
   onModuleInit(): void {
@@ -138,14 +186,22 @@ export class MatchmakingService implements OnModuleInit, OnModuleDestroy {
         ? this.matches.countStartedRanked(userId, poolSize)
         : Promise.resolve(0),
     ]);
+    const queuedAt = this.clock.now();
+    const { excluded: abExcluded, country: abCountry } =
+      await this.queueTestExcluded(body.mode, userId, queuedAt);
     await this.repo.startSearch(userId, {
       mode: body.mode,
       mmr,
       pool: poolSize > 0 && played < poolSize ? 'new' : 'open',
       poolMatches: played,
       car: body.car ?? null,
-      now: this.clock.now(),
+      now: queuedAt,
+      abExcluded,
+      abCountry,
     });
+    if (!abExcluded) {
+      await this.exposeQueueTests(body.mode, userId, queuedAt, abCountry);
+    }
     await this.runMatcher(body.mode);
     return this.view(userId);
   }
@@ -199,16 +255,34 @@ export class MatchmakingService implements OnModuleInit, OnModuleDestroy {
       const rows = (await this.repo.searching(mode)).filter(
         (r) => now.getTime() - r.lastSeenAt.getTime() <= t.silent_s * 1000,
       );
+      // BF26 EX-005 (Ashish 2026-11-28): the mode queue's arm for the Riyadh
+      // day each search started on (a search keeps it past midnight).
+      const arms = this.ab ? await this.ab.queueResolver() : () => ({});
       const groups = formGroups(
-        rows.map((r) => ({
-          userId: String(r.userId),
-          mmr: r.mmr,
-          pool: r.pool,
-          queuedAt: r.queuedAt.getTime(),
-        })),
+        rows.map((r) => {
+          const userId = String(r.userId);
+          // EX-005 excluded searches (test / cheat-flagged) keep the live band.
+          const band = r.abExcluded
+            ? undefined
+            : armBand(
+                mode,
+                settings,
+                arms(mode, r.queuedAt, userId, r.abCountry ?? null),
+              );
+          return {
+            userId,
+            mmr: r.mmr,
+            pool: r.pool,
+            queuedAt: r.queuedAt.getTime(),
+            ...(band ? { band } : {}),
+          };
+        }),
         {
           size: MODE_SIZE[mode]!,
           band: settings.mmr_band,
+          widen: settings.mmr_band_widen,
+          widenEveryMs: settings.mmr_band_widen_every_s * 1000,
+          cap: settings.mmr_band_cap,
           botFillWaitMs: settings.bot_fill_wait_s * 1000,
           now: now.getTime(),
         },
@@ -224,6 +298,70 @@ export class MatchmakingService implements OnModuleInit, OnModuleDestroy {
       await this.redis.unlock(matchLock(mode), token);
     }
     return formed;
+  }
+
+  /**
+   * BF26 EX-005 exclusions (A/B Specs, Ashish 2026-11-28, Maulik §90): test
+   * accounts and cheat-flagged Captains (BF16 `AbExclusionsService`) get the
+   * live band and no exposure. The Captain's saved store country is read
+   * while a queue test is live, saved on the entry, and decides the EG + MA
+   * fence (outside it: no arm, so the live band and no exposure). Judged at
+   * the search start, and only while a queue test has an unpaused arm for
+   * the search. A read failure excludes (control).
+   */
+  private async queueTestExcluded(
+    mode: QueueMode,
+    userId: string,
+    queuedAt: Date,
+  ): Promise<{ excluded: boolean; country: string | null }> {
+    if (!this.ab || !(await this.ab.queueLive())) {
+      return { excluded: false, country: null };
+    }
+    try {
+      const u = (await this.users.findLeanById(userId, {
+        isTestAccount: 1,
+        storeCountry: 1,
+      })) as { isTestAccount?: boolean; storeCountry?: unknown } | null;
+      const country = countryCodeOf(u?.storeCountry) ?? null;
+      const arms = (await this.ab.queueResolver())(
+        mode,
+        queuedAt,
+        userId,
+        country,
+      );
+      if (!Object.values(arms).some((a) => !a.paused)) {
+        return { excluded: false, country };
+      }
+      const excluded =
+        u?.isTestAccount === true ||
+        (this.exclusions
+          ? await this.exclusions.cheatFlagged(userId, queuedAt)
+          : false);
+      return { excluded, country };
+    } catch {
+      return { excluded: true, country: null };
+    }
+  }
+
+  /**
+   * BF26 EX-005: EV-039 once per Captain per experiment at the search start
+   * (A/B Specs: "first matchmaking search start in an assigned queue",
+   * `queue_start`; the once-rule keeps the first). A paused test, an
+   * excluded Captain and a registry read failure log nothing (control).
+   */
+  private async exposeQueueTests(
+    mode: QueueMode,
+    userId: string,
+    queuedAt: Date,
+    country: string | null,
+  ) {
+    if (!this.ab || !this.exposures) return;
+    const arms = await this.ab.queueResolver();
+    for (const [expId, a] of Object.entries(
+      arms(mode, queuedAt, userId, country),
+    )) {
+      if (!a.paused) await this.exposures.exposeOnce(userId, expId, a.variant);
+    }
   }
 
   private async formMatch(

@@ -54,452 +54,157 @@
           "to": 30
         }
       ],
-      "placeholders": {
-        "S1-01P": {
-          "name": "Royal Circuit Hawk · Sandstorm",
-          "category": "CAR",
-          "rarity": "legendary",
-          "stand_in": "CAR-030"
-        },
-        "S1-02P": {
-          "name": "Sand Viper Exhaust FX · Sandstorm",
-          "category": "EXH",
-          "rarity": "common",
-          "stand_in": "EXH-007"
-        },
-        "S1-03F": {
-          "name": "Sultan's Ride · Sandstorm",
-          "category": "CAR",
-          "rarity": "rare",
-          "stand_in": "CAR-031"
-        },
-        "S1-03P": {
-          "name": "Dune Rider Decal · Sandstorm",
-          "category": "DEC",
-          "rarity": "common",
-          "stand_in": "DEC-011"
-        },
-        "S1-04P": {
-          "name": "Desert Haze Neon Underglow · Sandstorm",
-          "category": "UGL",
-          "rarity": "common",
-          "stand_in": "UGL-007"
-        },
-        "S1-05F": {
-          "name": "Challenger Name Frame · Sandstorm",
-          "category": "NFR",
-          "rarity": "common",
-          "stand_in": "NFR-005"
-        },
-        "S1-05P": {
-          "name": "Trial's Edge Photo Frame · Sandstorm",
-          "category": "PFR",
-          "rarity": "common",
-          "stand_in": "PFR-009"
-        },
-        "S1-06F": {
-          "name": "Dusty Roads Decal · Sandstorm",
-          "category": "DEC",
-          "rarity": "common",
-          "stand_in": "DEC-013"
-        },
-        "S1-06P": {
-          "name": "\"Sandstorm Challenger\" Title",
-          "category": "TTL",
-          "rarity": "epic",
-          "stand_in": "TTL-012"
-        },
-        "S1-07P": {
-          "name": "Palace Photo · Sandstorm",
-          "category": "PHO",
-          "rarity": "uncommon",
-          "stand_in": "PHO-007"
-        },
-        "S1-08F": {
-          "name": "Desert Dusk Photo Frame · Sandstorm",
-          "category": "PFR",
-          "rarity": "common",
-          "stand_in": "PFR-008"
-        },
-        "S1-08P": {
-          "name": "\"Burnout!\" Decal · Sandstorm",
-          "category": "DEC",
-          "rarity": "uncommon",
-          "stand_in": "DEC-051"
-        },
-        "S1-09F": {
-          "name": "Crown Spark Exhaust FX · Sandstorm",
-          "category": "EXH",
-          "rarity": "common",
-          "stand_in": "EXH-019"
-        },
-        "S1-09P": {
-          "name": "Caravan Call Horn · Sandstorm",
-          "category": "HRN",
-          "rarity": "uncommon",
-          "stand_in": "HRN-009"
-        },
-        "S1-10F": {
-          "name": "Sultan's First Plate Deco · Sandstorm",
-          "category": "PDC",
-          "rarity": "common",
-          "stand_in": "PDC-005"
-        },
-        "S1-10P": {
-          "name": "Sultan's Name Frame · Sandstorm",
-          "category": "NFR",
-          "rarity": "uncommon",
-          "stand_in": "NFR-008"
-        },
-        "S1-11P": {
-          "name": "Number One Plate Deco · Sandstorm",
-          "category": "PDC",
-          "rarity": "uncommon",
-          "stand_in": "PDC-006"
-        },
-        "S1-12F": {
-          "name": "Race Face Photo · Sandstorm",
-          "category": "PHO",
-          "rarity": "uncommon",
-          "stand_in": "PHO-006"
-        },
-        "S1-12P": {
-          "name": "Dusk Hunter Exhaust FX · Sandstorm",
-          "category": "EXH",
-          "rarity": "epic",
-          "stand_in": "EXH-010"
-        },
-        "S1-13F": {
-          "name": "\"Dune Dash!\" Sticker · Sandstorm",
-          "category": "STK",
-          "rarity": "uncommon",
-          "stand_in": "STK-013"
-        },
-        "S1-13P": {
-          "name": "Ember Drift Trail · Sandstorm",
-          "category": "TRL",
-          "rarity": "rare",
-          "stand_in": "TRL-015"
-        },
-        "S1-14P": {
-          "name": "Circuit Crown Rims · Sandstorm",
-          "category": "RIM",
-          "rarity": "rare",
-          "stand_in": "RIM-008"
-        },
-        "S1-15F": {
-          "name": "Victory Lap Decal · Sandstorm",
-          "category": "DEC",
-          "rarity": "uncommon",
-          "stand_in": "DEC-052"
-        },
-        "S1-15P": {
-          "name": "\"Wheel Spin!\" Sticker · Sandstorm",
-          "category": "STK",
-          "rarity": "rare",
-          "stand_in": "STK-001"
-        },
-        "S1-16P": {
-          "name": "Royal Crest Decal · Sandstorm",
-          "category": "DEC",
-          "rarity": "rare",
-          "stand_in": "DEC-015"
-        },
-        "S1-17F": {
-          "name": "Circuit Name Frame · Sandstorm",
-          "category": "NFR",
-          "rarity": "uncommon",
-          "stand_in": "NFR-006"
-        },
-        "S1-17P": {
-          "name": "Phantom Blue Neon Underglow · Sandstorm",
-          "category": "UGL",
-          "rarity": "rare",
-          "stand_in": "UGL-010"
-        },
-        "S1-18F": {
-          "name": "Royal Blue Neon Underglow · Sandstorm",
-          "category": "UGL",
-          "rarity": "uncommon",
-          "stand_in": "UGL-008"
-        },
-        "S1-18P": {
-          "name": "Royal Horn Sound · Sandstorm",
-          "category": "HRN",
-          "rarity": "epic",
-          "stand_in": "HRN-005"
-        },
-        "S1-19P": {
-          "name": "Sultan's Seal Name Frame · Sandstorm",
-          "category": "NFR",
-          "rarity": "rare",
-          "stand_in": "NFR-007"
-        },
-        "S1-20F": {
-          "name": "Desert Rider · Circuit Suit · Sandstorm",
-          "category": "CHR",
-          "rarity": "legendary",
-          "stand_in": "CHR-010"
-        },
-        "S1-20P": {
-          "name": "Battle Photo · Sandstorm",
-          "category": "PHO",
-          "rarity": "rare",
-          "stand_in": "PHO-010"
-        },
-        "S1-21F": {
-          "name": "Shadow Drift Trail · Sandstorm",
-          "category": "TRL",
-          "rarity": "rare",
-          "stand_in": "TRL-012"
-        },
-        "S1-21P": {
-          "name": "Sultan's Verdict Decal · Sandstorm",
-          "category": "DEC",
-          "rarity": "epic",
-          "stand_in": "DEC-045"
-        },
-        "S1-22P": {
-          "name": "Obsidian Photo Frame · Sandstorm",
-          "category": "PFR",
-          "rarity": "epic",
-          "stand_in": "PFR-015"
-        },
-        "S1-23F": {
-          "name": "Circuit Seal Decal · Sandstorm",
-          "category": "DEC",
-          "rarity": "rare",
-          "stand_in": "DEC-040"
-        },
-        "S1-23P": {
-          "name": "Sultan's Throne Rims · Sandstorm",
-          "category": "RIM",
-          "rarity": "epic",
-          "stand_in": "RIM-009"
-        },
-        "S1-24F": {
-          "name": "Crimson Sands Photo · Sandstorm",
-          "category": "PHO",
-          "rarity": "rare",
-          "stand_in": "PHO-008"
-        },
-        "S1-24P": {
-          "name": "V8 Phantom Engine Sound · Sandstorm",
-          "category": "ENG",
-          "rarity": "legendary",
-          "stand_in": "ENG-004"
-        },
-        "S1-25P": {
-          "name": "\"King Slide!\" Sticker · Sandstorm",
-          "category": "STK",
-          "rarity": "epic",
-          "stand_in": "STK-004"
-        },
-        "S1-26F": {
-          "name": "Heat Wave Exhaust FX · Sandstorm",
-          "category": "EXH",
-          "rarity": "rare",
-          "stand_in": "EXH-011"
-        },
-        "S1-26P": {
-          "name": "Falcon Plate Deco · Sandstorm",
-          "category": "PDC",
-          "rarity": "epic",
-          "stand_in": "PDC-008"
-        },
-        "S1-27F": {
-          "name": "Fury Sticker · Sandstorm",
-          "category": "STK",
-          "rarity": "rare",
-          "stand_in": "STK-003"
-        },
-        "S1-27P": {
-          "name": "\"Royal Drift!\" Decal · Sandstorm",
-          "category": "DEC",
-          "rarity": "legendary",
-          "stand_in": "DEC-053"
-        },
-        "S1-28P": {
-          "name": "Inferno Neon Underglow · Sandstorm",
-          "category": "UGL",
-          "rarity": "legendary",
-          "stand_in": "UGL-011"
-        },
-        "S1-29F": {
-          "name": "Crown Seal Decal · Sandstorm",
-          "category": "DEC",
-          "rarity": "epic",
-          "stand_in": "DEC-046"
-        },
-        "S1-29P": {
-          "name": "Desert Rider · Desert Sultan Outfit · Sandstorm",
-          "category": "CHR",
-          "rarity": "legendary",
-          "stand_in": "CHR-007"
-        },
-        "S1-30F": {
-          "name": "Palace Gold Neon Underglow · Sandstorm",
-          "category": "UGL",
-          "rarity": "legendary",
-          "stand_in": "UGL-024"
-        },
-        "S1-30P": {
-          "name": "Sultan's Crown Drift Trail · Sandstorm",
-          "category": "TRL",
-          "rarity": "royal",
-          "stand_in": "TRL-019"
-        }
-      },
+      "placeholders": {},
       "tiers": [
         {
           "tier": 1,
           "free": null,
-          "premium": "S1-01P"
+          "premium": "CAR-034"
         },
         {
           "tier": 2,
           "free": null,
-          "premium": "S1-02P"
+          "premium": "EXH-023"
         },
         {
           "tier": 3,
-          "free": "S1-03F",
-          "premium": "S1-03P"
+          "free": "CAR-035",
+          "premium": "DEC-057"
         },
         {
           "tier": 4,
           "free": null,
-          "premium": "S1-04P"
+          "premium": "UGL-027"
         },
         {
           "tier": 5,
-          "free": "S1-05F",
-          "premium": "S1-05P"
+          "free": "NFR-024",
+          "premium": "PFR-027"
         },
         {
           "tier": 6,
-          "free": "S1-06F",
-          "premium": "S1-06P"
+          "free": "DEC-058",
+          "premium": "TTL-051"
         },
         {
           "tier": 7,
           "free": null,
-          "premium": "S1-07P"
+          "premium": "PHO-023"
         },
         {
           "tier": 8,
-          "free": "S1-08F",
-          "premium": "S1-08P"
+          "free": "PFR-028",
+          "premium": "DEC-059"
         },
         {
           "tier": 9,
-          "free": "S1-09F",
-          "premium": "S1-09P"
+          "free": "EXH-024",
+          "premium": "HRN-013"
         },
         {
           "tier": 10,
-          "free": "S1-10F",
-          "premium": "S1-10P"
+          "free": "PDC-024",
+          "premium": "NFR-025"
         },
         {
           "tier": 11,
           "free": null,
-          "premium": "S1-11P"
+          "premium": "PDC-025"
         },
         {
           "tier": 12,
-          "free": "S1-12F",
-          "premium": "S1-12P"
+          "free": "PHO-024",
+          "premium": "EXH-025"
         },
         {
           "tier": 13,
-          "free": "S1-13F",
-          "premium": "S1-13P"
+          "free": "STK-015",
+          "premium": "TRL-040"
         },
         {
           "tier": 14,
           "free": null,
-          "premium": "S1-14P"
+          "premium": "RIM-012"
         },
         {
           "tier": 15,
-          "free": "S1-15F",
-          "premium": "S1-15P"
+          "free": "DEC-060",
+          "premium": "STK-016"
         },
         {
           "tier": 16,
           "free": "RNC-001",
-          "premium": "S1-16P"
+          "premium": "DEC-061"
         },
         {
           "tier": 17,
-          "free": "S1-17F",
-          "premium": "S1-17P"
+          "free": "NFR-026",
+          "premium": "UGL-028"
         },
         {
           "tier": 18,
-          "free": "S1-18F",
-          "premium": "S1-18P"
+          "free": "UGL-029",
+          "premium": "HRN-014"
         },
         {
           "tier": 19,
           "free": null,
-          "premium": "S1-19P"
+          "premium": "NFR-027"
         },
         {
           "tier": 20,
-          "free": "S1-20F",
-          "premium": "S1-20P"
+          "free": "CHR-012",
+          "premium": "PHO-025"
         },
         {
           "tier": 21,
-          "free": "S1-21F",
-          "premium": "S1-21P"
+          "free": "TRL-041",
+          "premium": "DEC-062"
         },
         {
           "tier": 22,
           "free": null,
-          "premium": "S1-22P"
+          "premium": "PFR-029"
         },
         {
           "tier": 23,
-          "free": "S1-23F",
-          "premium": "S1-23P"
+          "free": "DEC-063",
+          "premium": "RIM-013"
         },
         {
           "tier": 24,
-          "free": "S1-24F",
-          "premium": "S1-24P"
+          "free": "PHO-026",
+          "premium": "ENG-006"
         },
         {
           "tier": 25,
           "free": null,
-          "premium": "S1-25P"
+          "premium": "STK-017"
         },
         {
           "tier": 26,
-          "free": "S1-26F",
-          "premium": "S1-26P"
+          "free": "EXH-026",
+          "premium": "PDC-026"
         },
         {
           "tier": 27,
-          "free": "S1-27F",
-          "premium": "S1-27P"
+          "free": "STK-018",
+          "premium": "DEC-064"
         },
         {
           "tier": 28,
           "free": null,
-          "premium": "S1-28P"
+          "premium": "UGL-030"
         },
         {
           "tier": 29,
-          "free": "S1-29F",
-          "premium": "S1-29P"
+          "free": "DEC-065",
+          "premium": "CHR-013"
         },
         {
           "tier": 30,
-          "free": "S1-30F",
-          "premium": "S1-30P"
+          "free": "UGL-031",
+          "premium": "TRL-042"
         }
       ],
       "prices": {

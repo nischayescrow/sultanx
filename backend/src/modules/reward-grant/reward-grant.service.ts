@@ -201,6 +201,15 @@ export class RewardGrantService {
     return this.repo.findByKey(grantKey);
   }
 
+  /** Grant rows a data migration (`meta.rewrite` tag) left for the normal grant path to finish. */
+  async findRewrittenPending(
+    kind: RewardGrantKind,
+    rewrite: string,
+    limit = 100,
+  ): Promise<RewardGrantRow[]> {
+    return this.repo.findRewrittenPending(kind, rewrite, limit);
+  }
+
   /** Players per (achievement, tier) granted so far. */
   async countAchievementTiers() {
     return this.repo.countAchievementTiers();

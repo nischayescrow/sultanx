@@ -227,7 +227,7 @@ export class PlatesRepository {
       .findOneAndUpdate(
         { _id: id, cancelled: false, startsAt: { $gt: now } },
         { $set: { cancelled: true } },
-        { new: true },
+        { returnDocument: 'after' },
       )
       .lean<DropRow>()
       .exec();
@@ -254,7 +254,7 @@ export class PlatesRepository {
           },
         },
         { $inc: { 'plates.$.sold': 1 } },
-        { new: true, session: session ?? undefined },
+        { returnDocument: 'after', session: session ?? undefined },
       )
       .lean<DropRow>()
       .exec();

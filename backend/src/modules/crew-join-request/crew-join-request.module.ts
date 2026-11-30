@@ -16,6 +16,7 @@ import { RecentPlayerModule } from '../recent-player/recent-player.module';
 import { RedisModule } from '../redis/redis.module';
 import { LocalizationModule } from '../localization/localization.module';
 import { SocketModule } from '../socket/socket.module';
+import { NotifModule } from '../notif/notif.module';
 
 @Module({
   imports: [
@@ -32,6 +33,7 @@ import { SocketModule } from '../socket/socket.module';
     forwardRef(() => RedisModule),
     LocalizationModule,
     forwardRef(() => SocketModule),
+    forwardRef(() => NotifModule), // BF25 NT-025
   ],
   providers: [CrewJoinRequestService, CrewJoinRequestRepository],
   exports: [CrewJoinRequestService],

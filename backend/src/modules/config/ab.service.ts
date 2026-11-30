@@ -15,8 +15,15 @@ import {
   type AbConfig,
   type AbExperiment,
   type AbVariant,
+  AB_QUEUE_MODES,
 } from './keys/ab.schema';
-import { liveRcShape, variantFalconProduct, variantRcShape } from './ab-hooks';
+import { riyadhDayKey } from '../clock/clock.util';
+import {
+  countryCodeOf,
+  liveRcShape,
+  variantFalconProduct,
+  variantRcShape,
+} from './ab-hooks';
 
 /**
  * Global long-term holdout (Layers sheet GH): 5 % of all users, sticky
@@ -85,7 +92,9 @@ export function assignUnit(
   unitId: string,
   ctx: AbUnitContext,
 ): AbAssignment | null {
-  if (!AB_LIVE_STATES.has(exp.state)) return null;
+  if (!AB_LIVE_STATES.has(exp.state) || exp.unit === 'country_drop') {
+    return null;
+  }
   if (exp.geos && !(ctx.country && exp.geos.includes(ctx.country))) {
     return null;
   }
@@ -93,8 +102,14 @@ export function assignUnit(
     `${unitId}${AB_LAYER_SALT[exp.layer]}${exp.exp_id}`,
   );
   if (inTest >= exp.traffic_bp) return null;
+  return armOf(exp, pickVariant(exp.variants, pick), ctx);
+}
 
-  const variant = pickVariant(exp.variants, pick);
+function armOf(
+  exp: AbExperiment,
+  variant: AbVariant,
+  ctx: AbUnitContext,
+): AbAssignment {
   const paused = exp.state === 'paused';
   const params: Record<string, unknown> = {};
   if (!paused) {
@@ -104,6 +119,110 @@ export function assignUnit(
     }
   }
   return { variant: variant.id, params, paused };
+}
+
+/**
+ * EX-011 switchback arm (A/B Specs: unit = country × drop; EG and MA take
+ * opposite arms each drop and swap weekly). `countries[i]` on `drops[k]`
+ * gets arm `(first + i + k) mod 2`, so over 4 drops each country runs each
+ * arm twice. Null when the test is not live or the country / drop is not in
+ * the plan.
+ */
+export function switchbackArm(
+  exp: AbExperiment,
+  country: string,
+  dropId: string,
+  ctx: AbUnitContext,
+): AbAssignment | null {
+  const sw = exp.switchback;
+  if (!sw || !AB_LIVE_STATES.has(exp.state)) return null;
+  const i = sw.countries.indexOf(country);
+  const k = sw.drops.indexOf(dropId);
+  const first = exp.variants.findIndex((v) => v.id === sw.first);
+  if (i < 0 || k < 0 || first < 0 || exp.variants.length !== 2) return null;
+  return armOf(exp, exp.variants[(first + i + k) % 2], ctx);
+}
+
+/**
+ * EX-005 switchback arm (Ashish 2026-11-28, Bilkesh OK: one arm per mode
+ * queue, switched daily). Day k of the plan (Riyadh calendar day of the
+ * search start, `start` = day 0) gives `AB_QUEUE_MODES[i]` arm
+ * `(first + i + k) mod 2`: Drift Duel and Elimination take opposite arms and
+ * swap every day. The search start fixes the day, so a search that crosses
+ * midnight keeps its arm. Null when the test is not live, the mode is not
+ * queued or the day is outside the plan.
+ */
+export function queueSwitchbackArm(
+  exp: AbExperiment,
+  mode: string,
+  queuedAt: Date,
+  ctx: AbUnitContext,
+): AbAssignment | null {
+  const qs = exp.queue_switchback;
+  if (!qs || !AB_LIVE_STATES.has(exp.state)) return null;
+  // Maulik §90 "EG + MA": a geo-fenced queue test takes only Captains whose
+  // saved store country is in the fence (no country: never).
+  if (exp.geos && !(ctx.country && exp.geos.includes(ctx.country))) {
+    return null;
+  }
+  const i = (AB_QUEUE_MODES as readonly string[]).indexOf(mode);
+  const day = Date.parse(`${riyadhDayKey(queuedAt)}T00:00:00Z`);
+  const k = Math.round(
+    (day - Date.parse(`${qs.start}T00:00:00Z`)) / 86_400_000,
+  );
+  const first = exp.variants.findIndex((v) => v.id === qs.first);
+  if (i < 0 || k < 0 || k >= qs.days || first < 0) return null;
+  if (exp.variants.length !== 2) return null;
+  return armOf(exp, exp.variants[(first + i + k) % 2], ctx);
+}
+
+/**
+ * Live EX-005-style queue tests for one search (mode + its start). The
+ * global holdout stays out: a search belongs to one Captain.
+ */
+export function assignQueue(
+  ab: AbConfig,
+  mode: string,
+  queuedAt: Date,
+  ctx: AbUnitContext & { userId?: string },
+): Record<string, AbAssignment> {
+  const out: Record<string, AbAssignment> = {};
+  if (ctx.userId && inGlobalHoldout(ctx.userId)) return out;
+  for (const exp of ab.experiments) {
+    if (exp.unit !== 'queue') continue;
+    const a = queueSwitchbackArm(exp, mode, queuedAt, ctx);
+    if (a) out[exp.exp_id] = a;
+  }
+  return out;
+}
+
+/** Live room experiments a room-day is in (a room cannot leave the holdout out, A/B Layers). */
+export function assignOtherUnit(
+  ab: AbConfig,
+  unit: 'room',
+  unitId: string,
+  ctx: AbUnitContext,
+): Record<string, AbAssignment> {
+  const out: Record<string, AbAssignment> = {};
+  for (const exp of ab.experiments) {
+    if (exp.unit !== unit) continue;
+    const a = assignUnit(exp, unitId, ctx);
+    if (a) out[exp.exp_id] = a;
+  }
+  return out;
+}
+
+/** The value of `path` among some assignments (a param has one owner), else undefined. */
+export function paramOf(
+  assignments: Record<string, AbAssignment>,
+  path: string,
+): unknown {
+  for (const a of Object.values(assignments)) {
+    if (Object.prototype.hasOwnProperty.call(a.params, path)) {
+      return a.params[path];
+    }
+  }
+  return undefined;
 }
 
 export interface AbUserAssignments {
@@ -354,6 +473,120 @@ export class AbService implements OnModuleInit {
     }
     this.registryCache.set(t, registry);
     return registry;
+  }
+
+  /**
+   * One registry read for many room units (a Drift Club room): returns the
+   * unit → live assignments lookup. A registry read failure gives everyone
+   * control (A/B Architecture fail-safe).
+   */
+  async unitResolver(
+    unit: 'room',
+  ): Promise<(unitId: string) => Record<string, AbAssignment>> {
+    let ab: AbConfig;
+    try {
+      ab = await this.config.get('ab');
+    } catch {
+      return () => ({});
+    }
+    const softLaunch = this.softLaunch();
+    return (unitId) => assignOtherUnit(ab, unit, unitId, { softLaunch });
+  }
+
+  /**
+   * EX-005: one registry read for many searches (the matcher): returns
+   * (mode, search start, Captain) → live queue arms. A read failure gives
+   * everyone control (the live band).
+   */
+  async queueResolver(): Promise<
+    (
+      mode: string,
+      queuedAt: Date,
+      userId: string,
+      country?: string | null,
+    ) => Record<string, AbAssignment>
+  > {
+    let ab: AbConfig;
+    try {
+      ab = await this.config.get('ab');
+    } catch {
+      return () => ({});
+    }
+    const softLaunch = this.softLaunch();
+    return (mode, queuedAt, userId, country) =>
+      assignQueue(ab, mode, queuedAt, { softLaunch, userId, country });
+  }
+
+  /** EX-005: whether any queue test is live (cheap pre-check before the user read). */
+  async queueLive(): Promise<boolean> {
+    try {
+      const ab = await this.config.get('ab');
+      return ab.experiments.some(
+        (e) => e.unit === 'queue' && AB_LIVE_STATES.has(e.state),
+      );
+    } catch {
+      return false;
+    }
+  }
+
+  /** EX-011: whether any country × drop test is live (cheap pre-check). */
+  async countryDropLive(): Promise<boolean> {
+    try {
+      const ab = await this.config.get('ab');
+      return ab.experiments.some(
+        (e) => e.unit === 'country_drop' && AB_LIVE_STATES.has(e.state),
+      );
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * EX-011 / NT-010 (Maulik §89 #1): the countries of the live country × drop
+   * switchbacks (upper-cased, deduped); [] when none is live or on a read
+   * failure.
+   */
+  async countryDropCountries(): Promise<string[]> {
+    try {
+      const ab = await this.config.get('ab');
+      const out = new Set<string>();
+      for (const e of ab.experiments) {
+        if (e.unit !== 'country_drop' || !AB_LIVE_STATES.has(e.state)) continue;
+        for (const c of e.switchback?.countries ?? []) {
+          const cc = countryCodeOf(c);
+          if (cc) out.add(cc);
+        }
+      }
+      return [...out];
+    } catch {
+      return [];
+    }
+  }
+
+  /**
+   * EX-011: the live switchback arms for one country, by drop id (with the
+   * experiment). Empty when no live country × drop test covers the country,
+   * or the registry could not be read (control).
+   */
+  async countryDropArms(
+    country: string,
+  ): Promise<Map<string, { expId: string; arm: AbAssignment }>> {
+    const out = new Map<string, { expId: string; arm: AbAssignment }>();
+    let ab: AbConfig;
+    try {
+      ab = await this.config.get('ab');
+    } catch {
+      return out;
+    }
+    const ctx = { softLaunch: this.softLaunch() };
+    for (const exp of ab.experiments) {
+      for (const dropId of exp.switchback?.drops ?? []) {
+        const arm = switchbackArm(exp, country, dropId, ctx);
+        if (arm && !out.has(dropId))
+          out.set(dropId, { expId: exp.exp_id, arm });
+      }
+    }
+    return out;
   }
 
   /** Variant of a room-unit experiment (e.g. Car Grab cadence, A/B R14). */

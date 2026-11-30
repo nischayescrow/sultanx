@@ -37,7 +37,9 @@ import {
   type GuestSession,
 } from './utils/e2e-harness';
 import {
+  BF30_GRANT_REWRITE,
   BattlePassService,
+  bpClaimKey,
   type ClaimedMission,
 } from '../src/modules/battle-pass/battle-pass.service';
 import { MISSION_BOARDS_DEFAULTS } from '../src/modules/config/keys/mission-boards.schema';
@@ -143,6 +145,7 @@ describe('M23 Battle Pass (e2e)', () => {
       '5',
       'rest',
     ]);
+    expect(v.active?.prices.catch_up_closed).toBe(false);
     expect(v.active?.me).toMatchObject({ bpxp: 0, tier: 0, premium: false });
     expect(v.next?.id).toBe('BP2');
     expect(v.account_linked).toBe(false);
@@ -334,6 +337,41 @@ describe('M23 Battle Pass (e2e)', () => {
     afterAll(() => {
       restore.forEach((s) => s.mockRestore());
       now.mockReturnValue(IN_BP1);
+    });
+
+    it('Rules #8 / Ashish §60: at the 1,500 RG catch-up cap the view says catch_up_closed and a buy is refused 409 catch_up_capped', async () => {
+      const s = await guest('pc2_m23-capclosed');
+      const bal = jest
+        .spyOn(
+          service as unknown as { rgBalance: () => Promise<number> },
+          'rgBalance',
+        )
+        .mockResolvedValue(5000);
+      try {
+        expect((await view(s)).active?.prices.catch_up_closed).toBe(false);
+        const all = await post(s, 'catch-up', {
+          passId: 'BP1',
+          option: 'rest',
+          idempotencyKey: 'pc2-m23-capclosed-0001',
+        });
+        expect(all.status).toBe(200);
+        expect(spends).toEqual([
+          expect.objectContaining({ kind: 'catch_up', tiers: 30, rg: 1500 }),
+        ]);
+        const v = all.body as BattlePassView;
+        expect(v.active?.prices.catch_up_closed).toBe(true);
+        const refused = await post(s, 'catch-up', {
+          passId: 'BP1',
+          option: '1',
+          idempotencyKey: 'pc2-m23-capclosed-0002',
+        });
+        expect(refused.status).toBe(409);
+        expect(JSON.stringify(refused.body)).toContain('catch_up_capped');
+        expect(spends).toHaveLength(1);
+        expect((await stateOf(s))?.purchases).toHaveLength(1);
+      } finally {
+        bal.mockResolvedValue(1250);
+      }
     });
 
     it('Premium at tier 17: 17 premium rewards granted at once, no claim call; later tiers keep the claim', async () => {
@@ -570,5 +608,65 @@ describe('M23 Battle Pass (e2e)', () => {
         ],
       });
     expect(rc).toBe(0);
+  });
+
+  it('BF30 dev grant rewrite (Maulik §91.4): an S1 placeholder grant moves to its final id, the sweep finishes it once', async () => {
+    /* eslint-disable @typescript-eslint/no-require-imports */
+    const migration =
+      require('../migrations/20261128120100-bf30S1GrantRewrite.js') as {
+        rewrite(
+          db: unknown,
+          opts: { hasItem: (c: string) => boolean; userIds: unknown[] },
+        ): Promise<number>;
+      };
+    /* eslint-enable @typescript-eslint/no-require-imports */
+    const s = await h.auth('pc2_bf30-rewrite');
+    extra.push(s);
+    const userId = new Types.ObjectId(s.mongoId);
+    const grantKey = bpClaimKey(s.mongoId, 'S1', 'premium', 2);
+    const grants = h.connection.collection('reward_grants');
+    // a dev claim made while S1 was on placeholder ids
+    await grants.insertOne({
+      userId,
+      kind: 'battle_pass',
+      grantKey,
+      status: 'complete',
+      rc: null,
+      item: {
+        itemCode: 'S1-02P',
+        status: 'pending_catalog',
+        assetType: null,
+        assetId: null,
+      },
+      meta: { passId: 'S1', track: 'premium', tier: 2 },
+    });
+    try {
+      // scoped to this Captain: the dev migration itself waits for Kanak's yes
+      const opts = { hasItem: () => true, userIds: [userId] };
+      expect(await migration.rewrite(h.connection.db, opts)).toBe(1);
+      expect(await migration.rewrite(h.connection.db, opts)).toBe(0);
+      expect(await grants.findOne({ grantKey })).toMatchObject({
+        status: 'pending',
+        item: { itemCode: 'EXH-023', status: 'pending' },
+        meta: { rewrittenFrom: 'S1-02P', rewrite: BF30_GRANT_REWRITE },
+      });
+
+      expect(await service.finishRewrittenGrants()).toBeGreaterThanOrEqual(1);
+      const done = await grants.findOne({ grantKey });
+      expect(done).toMatchObject({
+        status: 'complete',
+        item: { itemCode: 'EXH-023' },
+        meta: { rewrittenFrom: 'S1-02P' },
+      });
+      // granted once the catalog row is in; held for it until then
+      expect(['granted', 'pending_catalog']).toContain(done!.item.status);
+      const after = await service.finishRewrittenGrants();
+      expect(await grants.countDocuments({ grantKey, status: 'pending' })).toBe(
+        0,
+      );
+      expect(after).toBeGreaterThanOrEqual(0);
+    } finally {
+      await grants.deleteOne({ grantKey }).catch(() => undefined);
+    }
   });
 });

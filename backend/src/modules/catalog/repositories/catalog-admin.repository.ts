@@ -71,7 +71,7 @@ export class CatalogAdminRepository {
       const doc = await this.rows
         .findOneAndUpdate({ code, rev }, update, {
           upsert: rev === 0,
-          new: true,
+          returnDocument: 'after',
           setDefaultsOnInsert: false,
         })
         .lean();
@@ -191,7 +191,11 @@ export class CatalogAdminRepository {
     set: Partial<CatalogPriceChange>,
   ): Promise<CatalogPriceChangeLean | null> {
     return await this.changes
-      .findOneAndUpdate({ _id: id, status: from }, { $set: set }, { new: true })
+      .findOneAndUpdate(
+        { _id: id, status: from },
+        { $set: set },
+        { returnDocument: 'after' },
+      )
       .lean();
   }
 

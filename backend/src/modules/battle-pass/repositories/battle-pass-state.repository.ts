@@ -36,7 +36,7 @@ export class BattlePassStateRepository {
         .findOneAndUpdate(
           this.key(userId, passId),
           { $setOnInsert: this.key(userId, passId) },
-          { upsert: true, new: true, setDefaultsOnInsert: true },
+          { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true },
         )
         .lean<BattlePassStateRow>()
         .orFail();

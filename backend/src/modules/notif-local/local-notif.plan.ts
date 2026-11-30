@@ -20,6 +20,8 @@ const DAY = 24 * HOUR;
 /** NT-001 (Daily Reward unclaimed), NT-002 (Daily Contracts reset). */
 export const NT_DAILY_REWARD = 'NT-001';
 export const NT_CONTRACTS = 'NT-002';
+/** BF25: NT-003 Weekly Contracts expiring (wins over NT-001 on its day). */
+export const NT_WEEKLY_CONTRACTS = 'NT-003';
 
 /**
  * Notifications › Experiments EX-02 / EX-03 = AB Testing EX-031 / EX-032
@@ -98,6 +100,12 @@ export interface LocalPlanInput {
   /** EX-031 / EX-032 arm (`holdout` = global holdout while the test runs). */
   timeArm: LocalArm;
   copyArm: LocalArm;
+  /**
+   * BF25: this week's NT-003 send time when the Captain gets it (server
+   * scheduler); NT-001 is skipped on that server day (collision: NT-003
+   * wins). Sent NT-003 pushes in `history` count the same way.
+   */
+  nt003At?: Date | null;
 }
 
 export interface LocalPlanEntry {
@@ -219,6 +227,16 @@ export function nt001Copy(
  * session end and drops them all on the next open, so a plan only has to
  * hold for a Captain who does not come back before they fire.
  */
+/** BF25: NT-003 sent (history) or due (`nt003At`) within the server day. */
+export function nt003InDay(
+  day: Pick<PlanDay, 'startsAt' | 'endsAt'>,
+  input: Pick<LocalPlanInput, 'history' | 'nt003At'>,
+): boolean {
+  const inDay = (at: Date) => at >= day.startsAt && at < day.endsAt;
+  if (input.nt003At && inDay(input.nt003At)) return true;
+  return input.history.some((h) => h.nt === NT_WEEKLY_CONTRACTS && inDay(h.at));
+}
+
 export function planLocal(input: LocalPlanInput): LocalPlan {
   const entries: LocalPlanEntry[] = [];
   const skipped: LocalPlanSkip[] = [];
@@ -338,8 +356,11 @@ export function planLocal(input: LocalPlanInput): LocalPlan {
         skip(nt, day.dayKey, 'not_played_7d');
         continue;
       }
-      // TODO(BF25): "NT-003 sent today" (collision: NT-003 wins). NT-003 is
-      // on hold with BF25 (Maulik §79), so it is never sent: no skip yet.
+      // BF25: "NT-003 sent today" (collision: NT-003 wins).
+      if (nt003InDay(day, input)) {
+        skip(nt, day.dayKey, 'nt003_today');
+        continue;
+      }
       copy = nt001Copy(day, input.copyArm);
       // AB #19: the global holdout is exposed at the same point with
       // nothing sent while either NT-001 test runs.

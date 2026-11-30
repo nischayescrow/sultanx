@@ -207,9 +207,9 @@ describe('M26c price bands (outside = refused)', () => {
 
 describe('M26c item ids (permanent, never reused, Categories prefixes)', () => {
   it('the next id is one above the highest regular number of the prefix', () => {
-    // RIM-001…011 + RIM-M01 (reserved member series): the board's sample "RIM-012"
-    expect(nextItemCode('RIM', CATALOG.items)).toBe('RIM-012');
-    expect(nextItemCode('CAR', CATALOG.items)).toBe('CAR-034');
+    // RIM-001…013 (BF30: S1 RIM-012 / 013) + RIM-M01 (reserved member series)
+    expect(nextItemCode('RIM', CATALOG.items)).toBe('RIM-014');
+    expect(nextItemCode('CAR', CATALOG.items)).toBe('CAR-036');
   });
 
   it('Draft and Archived items keep their ids (never reused); -S## / -M## / -K# are not counted', () => {

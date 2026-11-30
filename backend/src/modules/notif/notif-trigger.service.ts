@@ -247,6 +247,41 @@ export class NotifTriggerService {
     });
   }
 
+  /**
+   * BF25 · NT-025 'You're invited' (Notifications Catalog / Triggers / Copy):
+   * a friend request or a crew invite reached a Captain who is offline (an
+   * online one already gets the in-game card over the socket). Push only,
+   * Social, immediate; the caps, quiet hours, the Social toggle and the 72 h
+   * dedupe (`invite:<id>`) are the send service's. Blocked senders never get
+   * this far (the request is refused). The ">3 social pushes/day collapse
+   * to digest" rule waits for Ashish (BF25 Q5: the daily cap of 2 already
+   * stops a 3rd social push; no digest copy).
+   */
+  async socialInvite(e: {
+    userId: string;
+    inviteId: string;
+    name: string;
+    kind: 'friends' | 'crew';
+    /** The crew's name for a crew invite. */
+    crewName?: string | null;
+  }): Promise<void> {
+    await this.safe('NT-025', async () => {
+      await this.push({
+        userId: e.userId,
+        nt: 'NT-025',
+        variant: 'A',
+        triggerRef: `invite:${e.inviteId}`,
+        vars: {
+          name: e.name,
+          crew_or_friends: socialInviteTarget(e.kind, e.crewName),
+        },
+        // A crew invite opens the Crew screen (its invites list); a friend
+        // request opens the catalog route (Friends).
+        deeplink: e.kind === 'crew' ? 'sultanx://crew' : null,
+      });
+    });
+  }
+
   /** Queues a push when the type has GDD copy; types without copy wait for it. */
   async push(req: SendRequest): Promise<void> {
     const item = findNt(req.nt);
@@ -269,4 +304,18 @@ export class NotifTriggerService {
       this.logger.error(`${nt} trigger failed: ${String(err)}`);
     }
   }
+}
+
+/**
+ * BF25 · NT-025 `{crew_or_friends}` (Catalog purpose: "Someone wants you in
+ * their Crew / friends list"): the crew's name for a crew invite (else "their
+ * Crew"), "their friends list" for a friend request.
+ */
+export function socialInviteTarget(
+  kind: 'friends' | 'crew',
+  crewName?: string | null,
+): string {
+  if (kind === 'friends') return 'their friends list';
+  const name = crewName?.trim();
+  return name ? name : 'their Crew';
 }

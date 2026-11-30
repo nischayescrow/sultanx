@@ -113,6 +113,28 @@ export interface SubscriptionAudience {
   vipMembers(after: string | null, limit: number): Promise<string[]>;
 }
 
+/**
+ * BF26 EX-011 · NT-010 (Maulik §89 #1): one drop night's go-live per
+ * switchback country (the store's golive for that country's arm).
+ */
+export interface DropPushPlan {
+  dropId: string;
+  /** The live calendar's go-live (Captains outside the switchback countries). */
+  liveAt: Date;
+  /** Country (ISO alpha-2) → its store golive for this drop. */
+  countries: ReadonlyMap<string, Date>;
+}
+
+/**
+ * BF26 NT-010 timing, registered by the Store (no Store import here). `plan`
+ * is null while no country × drop test is live.
+ */
+export interface DropPushTiming {
+  plan(around: Date): Promise<DropPushPlan | null>;
+  /** The saved store country of each Captain that has one. */
+  countriesOf(userIds: string[]): Promise<Map<string, string>>;
+}
+
 /** NT-004: 19:00 local (Notifications Triggers), until quiet hours start (23:00). */
 export const VAULT_REMINDER_SLOT = '19:00';
 const VAULT_REMINDER_WINDOW = 4 * HOUR;
@@ -134,6 +156,9 @@ export class NotifSchedulerService implements OnModuleInit {
   private running = false;
   private wishlistCheck: WishlistCheck | null = null;
   private subscriptions: SubscriptionAudience | null = null;
+  private dropPush: DropPushTiming | null = null;
+  /** BF25: senders registered by the `notif-senders` module (run after the built-in jobs). */
+  private readonly extraJobs: { name: string; run: () => Promise<void> }[] = [];
 
   constructor(
     private readonly queue: NotifQueueService,
@@ -176,6 +201,7 @@ export class NotifSchedulerService implements OnModuleInit {
       await this.safe('NT-012', () => this.wishlist());
       await this.safe('NT-004', () => this.vaultReminder());
       await this.safe('NT-020', () => this.vipPlateWindow());
+      for (const job of this.extraJobs) await this.safe(job.name, job.run);
       await this.safe('tokens', () => this.tokenSweep());
     } finally {
       this.running = false;
@@ -202,6 +228,7 @@ export class NotifSchedulerService implements OnModuleInit {
       });
       if (!row) return;
     }
+    const plan = await this.dropPlan(c, date);
     const zones = await this.candidateZones(c, NOTIF_FALLBACK_TZ);
     const due: string[] = [];
     for (const zone of zones) {
@@ -219,6 +246,7 @@ export class NotifSchedulerService implements OnModuleInit {
         date,
         new Set(due),
         NOTIF_FALLBACK_TZ,
+        plan ? { skip: new Set(plan.countries.keys()) } : undefined,
       );
       if (stopped) {
         // Paused or cancelled mid-run: the zones are redone on resume; the
@@ -229,14 +257,51 @@ export class NotifSchedulerService implements OnModuleInit {
         return;
       }
     }
-    const last = c.schedule.local_time
+    // BF26 NT-010: each switchback country at its own store golive.
+    for (const [country, at] of plan?.countries ?? []) {
+      if (now < at || now.getTime() - at.getTime() > LATE_MS) continue;
+      const key = `camp:${String(c._id)}:${date}:cc:${country}`;
+      if (!(await this.marks.claim(key, now))) continue;
+      const stopped = await this.fanOut(c, date, null, NOTIF_FALLBACK_TZ, {
+        only: country,
+      });
+      if (stopped) {
+        await this.marks.release(key);
+        return;
+      }
+    }
+    let last = c.schedule.local_time
       ? targetOf(c, date, LATEST_ZONE)
       : targetOf(c, date, SERVER_ZONE);
+    for (const at of plan?.countries.values() ?? []) {
+      if (at > last) last = at;
+    }
     if (
       now.getTime() >=
       last.getTime() + (c.schedule.local_time ? LATE_MS : 0)
     ) {
       await this.advance(c, date, now);
+    }
+  }
+
+  /**
+   * BF26 EX-011 · NT-010 (Maulik §89 #1): while a country × drop switchback is
+   * live, Captains in its countries get the drop push at their country's
+   * store golive (arm B 21:00 GST, arm A 20:00 GST) instead of the campaign
+   * slot; everyone else keeps the campaign's own schedule. Null for other
+   * campaigns, with no live switchback, or on a read failure.
+   */
+  private async dropPlan(
+    c: CampaignRow,
+    date: string,
+  ): Promise<DropPushPlan | null> {
+    if (c.nt !== 'NT-010' || !this.dropPush) return null;
+    try {
+      const plan = await this.dropPush.plan(targetOf(c, date, SERVER_ZONE));
+      return plan && plan.countries.size > 0 ? plan : null;
+    } catch (e) {
+      this.logger.warn(`NT-010 drop timing unavailable: ${String(e)}`);
+      return null;
     }
   }
 
@@ -257,12 +322,17 @@ export class NotifSchedulerService implements OnModuleInit {
     );
   }
 
-  /** Sends one run to the Captains in `zones`; true when the campaign stopped. */
+  /**
+   * Sends one run to the Captains in `zones` (null = every zone); true when the
+   * campaign stopped. BF26 NT-010: `country.only` keeps one store country,
+   * `country.skip` leaves those countries for their own golive.
+   */
   private async fanOut(
     c: CampaignRow,
     date: string,
-    zones: Set<string>,
+    zones: Set<string> | null,
     fallbackTz: string,
+    country?: { only?: string; skip?: ReadonlySet<string> },
   ): Promise<boolean> {
     const id = String(c._id);
     let after: string | null = null;
@@ -281,7 +351,15 @@ export class NotifSchedulerService implements OnModuleInit {
         );
         ids = page.filter((u) => withTokens.has(u));
       }
-      if (c.schedule.local_time) {
+      if (country && this.dropPush && ids.length > 0) {
+        const of = await this.dropPush.countriesOf(ids);
+        ids = ids.filter((u) => {
+          const cc = of.get(u);
+          if (country.only) return cc === country.only;
+          return !(cc && country.skip?.has(cc));
+        });
+      }
+      if (zones && c.schedule.local_time) {
         const profiles = new Map(
           (await this.profiles.findByUsers(ids)).map((p) => [
             String(p.userId),
@@ -638,9 +716,20 @@ export class NotifSchedulerService implements OnModuleInit {
     );
   }
 
+  /** BF25: a sender of the `notif-senders` module joins every tick (once per name). */
+  addJob(name: string, run: () => Promise<void>): void {
+    if (this.extraJobs.some((j) => j.name === name)) return;
+    this.extraJobs.push({ name, run });
+  }
+
   // ── NT-012: wishlist (Notifications: "On restock event; affordability check daily 19:30 local") ──
 
   /** The Store registers its check here (M22). */
+  /** BF26: the Store registers the EX-011 drop timing for NT-010. */
+  setDropPushTiming(timing: DropPushTiming | null): void {
+    this.dropPush = timing;
+  }
+
   setWishlistCheck(check: WishlistCheck | null): void {
     this.wishlistCheck = check;
   }
@@ -886,13 +975,15 @@ export class NotifSchedulerService implements OnModuleInit {
   /**
    * Local-time buckets: for each zone whose target matured within `window`,
    * claims `${key}:${zone}` once and hands the zone's Captains (paged from
-   * `pageOf`) to `run`. `key` may depend on the zone (a per-local-date key).
+   * `pageOf`) to `run`. `key` may depend on the zone (a per-local-date key);
+   * so may `window` (BF25 NT-003: until 21:00 local). Public for the BF25
+   * senders.
    */
-  private async localBuckets(
+  async localBuckets(
     key: string | ((zone: string) => string),
     fallback: string,
     targetOf: (zone: string) => Date,
-    window: number,
+    window: number | ((zone: string) => number),
     pageOf: (after: string | null, limit: number) => Promise<string[]>,
     run: (userIds: string[]) => Promise<void>,
   ): Promise<void> {
@@ -903,7 +994,8 @@ export class NotifSchedulerService implements OnModuleInit {
     const due = new Set<string>();
     for (const zone of zones) {
       const t = targetOf(zone);
-      if (now < t || now.getTime() - t.getTime() > window) continue;
+      const w = typeof window === 'function' ? window(zone) : window;
+      if (now < t || now.getTime() - t.getTime() > w) continue;
       const k = typeof key === 'function' ? key(zone) : key;
       if (await this.marks.claim(`${k}:${zone}`, now)) due.add(zone);
     }

@@ -31,8 +31,8 @@ const ids = (n: number, prefix = 'u') =>
 
 function exp(over: Partial<AbExperiment> = {}): AbExperiment {
   return {
-    exp_id: 'EX-019',
-    name: 'Car Grab cadence',
+    exp_id: 'EX-001',
+    name: 'FTUE beat ladder',
     layer: 'LY-04',
     unit: 'user',
     state: 'running',
@@ -213,7 +213,8 @@ describe('ab registry key validation (LC-R2, A/B R4)', () => {
     const payload = {
       experiments: [
         exp({
-          exp_id: 'EX-020',
+          // Not a BF26 hooked test: any server param it may override.
+          exp_id: 'EX-099',
           layer: 'LY-06',
           traffic_bp: 5_000,
           variants: [
@@ -452,7 +453,7 @@ describe('AbService + GET /config/experiments', () => {
     const res = await controller.getExperiments({ user: id } as never);
     expect(res.data.registry_version).toBe(2);
     expect(res.data.holdout).toBe(false);
-    expect(res.data.experiments['EX-019']).toEqual(assignUnit(exp(), id, ctx));
+    expect(res.data.experiments['EX-001']).toEqual(assignUnit(exp(), id, ctx));
     await expect(controller.getExperiments({} as never)).rejects.toThrow();
   });
 

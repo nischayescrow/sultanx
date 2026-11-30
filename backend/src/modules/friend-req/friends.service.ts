@@ -8,6 +8,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { FriendReqRepository } from './repository/friend-req.repository';
 import {
@@ -28,6 +29,7 @@ import { GameSettingService } from '../game-setting/game-setting.service';
 import { ClockService } from '../clock/clock.service';
 import { UserLiveStatus } from '../user/schemas/user.schema';
 import { MongoEntity } from '@/types/common.type';
+import { NotifTriggerService } from '../notif/notif-trigger.service';
 import {
   FriendCard,
   FriendEntry,
@@ -101,6 +103,10 @@ export class FriendsService {
     @Inject(forwardRef(() => GameSettingService))
     private readonly gameSettings: GameSettingService,
     private readonly clock: ClockService,
+    // BF25 · NT-025: the push for a Captain who is offline.
+    @Optional()
+    @Inject(forwardRef(() => NotifTriggerService))
+    private readonly notif?: NotifTriggerService,
   ) {}
 
   // ── Reads ──────────────────────────────────────────────────────────────
@@ -396,6 +402,7 @@ export class FriendsService {
     await this.legacy
       .emitRequestReceived(requestId, senderId, receiverId)
       .catch((err) => this.logger.warn(`request emit failed: ${err}`));
+    await this.inviteIfOffline(requestId, senderId, receiverId);
 
     return {
       data: {
@@ -404,6 +411,33 @@ export class FriendsService {
         player_id: receiverPlayerId,
       },
     };
+  }
+
+  /**
+   * BF25 · NT-025: an offline receiver gets the push (an online one sees the
+   * socket card, replayed on reconnect). Never throws into the request.
+   */
+  private async inviteIfOffline(
+    requestId: string,
+    senderId: string,
+    receiverId: string,
+  ): Promise<void> {
+    if (!this.notif) return;
+    try {
+      const online = await this.redis.getConnectedUserIds([receiverId]);
+      if (online.includes(receiverId)) return;
+      const names = await this.users.findFullNamesByIds([senderId]);
+      const name = names.get(senderId);
+      if (!name) return;
+      await this.notif.socialInvite({
+        userId: receiverId,
+        inviteId: requestId,
+        name,
+        kind: 'friends',
+      });
+    } catch (err) {
+      this.logger.warn(`NT-025 friend request push failed: ${String(err)}`);
+    }
   }
 
   /** Accept (R6). Blocked at 200 friends on either side (R12, SOC-09o). */

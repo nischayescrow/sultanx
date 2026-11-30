@@ -282,9 +282,15 @@ export function decide(input: PolicyInput): PolicyDecision {
   return out(null);
 }
 
-/** The A/B global holdout GH: 5 % of all Captains (Layers sheet). */
-export const NOTIF_GLOBAL_HOLDOUT_PERCENT =
-  (AB_GLOBAL_HOLDOUT_BUCKETS / AB_BUCKETS) * 100;
+/**
+ * The A/B global holdout GH: 5 % of all Captains (Layers sheet). Read at call
+ * time, not at module load: ab.service sits in an import cycle (config →
+ * redis → socket → auth → … → ab-hooks → ab.service), so depending on load
+ * order its constants can still be undefined here, which made this NaN.
+ */
+export function notifGlobalHoldoutPercent(): number {
+  return (AB_GLOBAL_HOLDOUT_BUCKETS / AB_BUCKETS) * 100;
+}
 
 /**
  * BF17: the permanent notification holdout IS the A/B global holdout (AB
@@ -299,10 +305,9 @@ export function inNotifHoldout(
 ): boolean {
   if (!percent || percent <= 0) return false;
   if (inGlobalHoldout(userId)) return true;
-  if (percent <= NOTIF_GLOBAL_HOLDOUT_PERCENT) return false;
-  const share =
-    (percent - NOTIF_GLOBAL_HOLDOUT_PERCENT) /
-    (100 - NOTIF_GLOBAL_HOLDOUT_PERCENT);
+  const gh = notifGlobalHoldoutPercent();
+  if (percent <= gh) return false;
+  const share = (percent - gh) / (100 - gh);
   return (
     abBuckets(`${userId}notif_holdout`)[0] < Math.round(share * AB_BUCKETS)
   );

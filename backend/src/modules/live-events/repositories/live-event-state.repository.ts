@@ -41,7 +41,7 @@ export class LiveEventStateRepository {
         .findOneAndUpdate(
           this.key(userId, eventId),
           { $setOnInsert: this.key(userId, eventId) },
-          { upsert: true, new: true, setDefaultsOnInsert: true },
+          { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true },
         )
         .lean<LiveEventStateRow>()
         .orFail();

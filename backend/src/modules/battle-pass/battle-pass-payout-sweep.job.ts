@@ -5,8 +5,9 @@ import { BattlePassService } from './battle-pass.service';
 /**
  * Every 5 min: finishes Battle Pass purchase payouts left owed (Maulik
  * hand-off §31): a grant that failed after the purchase transaction and the
- * Captain has not opened the pass since. Idempotent (claim keys), safe on
- * every instance.
+ * Captain has not opened the pass since. Then finishes the grants the BF30
+ * dev rewrite moved to their final item ids (Maulik §91.4). Idempotent (claim
+ * keys), safe on every instance.
  */
 @Injectable()
 export class BattlePassPayoutSweepJob {
@@ -24,6 +25,17 @@ export class BattlePassPayoutSweepJob {
         );
     } catch (error) {
       this.logger.error(`Battle Pass payout sweep failed: ${String(error)}`);
+    }
+    try {
+      const rewritten = await this.battlePass.finishRewrittenGrants();
+      if (rewritten)
+        this.logger.log(
+          `Battle Pass BF30 rewrite: ${rewritten} rewritten grant(s) finished`,
+        );
+    } catch (error) {
+      this.logger.error(
+        `Battle Pass BF30 rewrite sweep failed: ${String(error)}`,
+      );
     }
   }
 }
