@@ -97,6 +97,7 @@ import { InboxModule } from './modules/inbox/inbox.module';
 import { NotifModule } from './modules/notif/notif.module';
 import { LocalNotifModule } from './modules/notif-local/local-notif.module';
 import { NotifSendersModule } from './modules/notif-senders/notif-senders.module';
+import { ProfileViewsModule } from './modules/profile-views/profile-views.module';
 import { SettingsModule } from './modules/settings/settings.module';
 import { SupportModule } from './modules/support/support.module';
 
@@ -253,6 +254,8 @@ import { SupportModule } from './modules/support/support.module';
     LocalNotifModule,
     // BF25: NT-003 / 006 / 007 / 022 / 028 senders + permission re-ask.
     NotifSendersModule,
+    // BF24: SOC-05 "Who viewed you" (VIP) + the view log.
+    ProfileViewsModule,
     SettingsModule,
     SupportModule,
   ],

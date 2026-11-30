@@ -58,6 +58,7 @@ import { StoreModule } from '../store/store.module';
 import { PlatesModule } from '../plates/plates.module';
 import { RenameCardCreditsModule } from '../rename-card/rename-card-credits.module';
 import { AnalyticsModule } from '../analytics/analytics.module';
+import { ProfileViewsModule } from '../profile-views/profile-views.module';
 
 describe('UserService', () => {
   let service: UserService;
@@ -419,6 +420,7 @@ describe('UserService', () => {
         platesService: { purge: ok() },
         renameCredits: { deleteByUserId: ok() },
         analyticsIdentity: { deleteByUserId: ok() },
+        profileViews: { deleteByUserId: ok() },
         ga4Transport: { dropUser: jest.fn().mockReturnValue(0) },
         wishNotices: { deleteByUserId: ok() },
         userAuthProviderService: { deleteByUserId: ok() },
@@ -455,6 +457,7 @@ describe('UserService', () => {
           d('analyticsIdentity'),
           d('ga4Transport'),
         ),
+        new ProfileViewsModule(registry, d('profileViews')),
       ]) {
         mod.onModuleInit();
       }
@@ -562,6 +565,7 @@ describe('UserService', () => {
         ['analyticsIdentity', 'deleteByUserId'],
         ['ga4Transport', 'dropUser'],
         ['wishNotices', 'deleteByUserId'],
+        ['profileViews', 'deleteByUserId'],
       ]) {
         expect(deps[dep][fn]).toHaveBeenCalledWith(USER_ID);
       }
