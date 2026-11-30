@@ -11,7 +11,7 @@ import { DataGrid, type GridColDef } from "@mui/x-data-grid";
 import toast from "react-hot-toast";
 import { PaginationOption } from "../components/common/Constants";
 import { captainAuditHref } from "../features/audit/audit.type";
-import { canAccess } from "../lib/access/permissions";
+import { canOpenPath } from "../lib/navigation/nav.config";
 import type { RootState } from "../store/store";
 import { httpStatus } from "../features/game-config/datetime";
 import { ConfirmDialog } from "../features/notif/components/NotifUi";
@@ -55,19 +55,21 @@ const REASON_FILTERS: { value: "" | ReportReason; label: string }[] = [
 const STATUS_FILTERS = ["", "open", "dismissed", "suspended", "name_removed"];
 
 /**
- * Row 33 (Ashish FINAL): "Other decisions" on ADM-18b / 18c opens this
- * Captain's other moderation decisions in the audit log (ADM-39, filtered to
- * `player:<Player ID>`). Captain cases only; hidden without audit access.
+ * Rows 33 / 44 (Ashish FINAL): "Captain's history" on ADM-18b / 18c opens
+ * this Captain's moderation decisions in the audit log (ADM-39, filtered to
+ * `player:<Player ID>`). Captain cases only. Hidden for roles that can't open
+ * the audit page (same check as the nav), e.g. Support (Maulik §100), so the
+ * link is never dead.
  */
 const CaptainDecisionsLink = ({ playerId }: { playerId: string | null }) => {
   const role = useSelector((state: RootState) => state.user.data?.role);
-  if (!playerId || !canAccess(role, "audit")) return null;
+  if (!playerId || !canOpenPath(role, "/audit")) return null;
   return (
     <>
       {" · "}
       <Link className="text-blue-700 hover:underline" to={captainAuditHref(playerId)}
         title="This Captain's moderation decisions in the audit log">
-        Other decisions
+        Captain's history
       </Link>
     </>
   );
@@ -323,7 +325,7 @@ const ReportCase = ({ caseId, onBack }: { caseId: string; onBack: () => void }) 
   const [saving, setSaving] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [reload, setReload] = useState(0);
-  // ADM-18c: a name case opens in the name-removal view; "Other decisions" shows the 18b layout.
+  // ADM-18c: a name case opens in the name-removal view; "Other actions" shows the 18b layout.
   const [fullView, setFullView] = useState(false);
 
   useEffect(() => {
@@ -721,7 +723,7 @@ const NameCaseView = ({ kase, open, saving, note, setNote, onBack, onOther, onRe
             {open ? (
               <div className="flex flex-wrap items-center gap-2">
                 <Button variant="contained" disabled={saving} onClick={onRemove}>Remove name</Button>
-                <Button size="small" onClick={onOther}>Other decisions (Dismiss, Suspend)</Button>
+                <Button size="small" onClick={onOther}>Other actions</Button>
               </div>
             ) : (
               <Alert severity="success">

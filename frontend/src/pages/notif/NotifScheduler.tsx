@@ -37,6 +37,7 @@ const COPY = {
   reapproval: "The window changes, so the campaign goes back to review and needs a fresh approval.",
   draftNote: "This draft stays a draft.",
   ramadanDay: "This day is inside the Ramadan dates: sends in fasting geos shift into the post-iftar window.",
+  estimate: "Estimate (campaign count, not players in both audiences):",
 };
 const noon = (d: string) => new Date(`${d}T12:00:00Z`);
 const addDay = (d: string, n: number) => new Date(noon(d).getTime() + n * 86_400_000).toISOString().slice(0, 10);
@@ -96,7 +97,11 @@ const NotifScheduler = () => {
     });
   };
 
-  /** Collision preview: other campaign sends on the same day / week against the caps (counts campaigns, not per-player overlap). */
+  /**
+   * Collision preview: other campaign sends on the same day / week against the caps. It counts
+   * campaigns, not players who would get both, so the cap lines are labelled as an estimate
+   * until segment counts exist (Maulik §101; the real overlap is Ashish §65).
+   */
   const collisions = (): string[] => {
     if (!moving) return [];
     const all = cal.data?.items ?? [];
@@ -108,9 +113,11 @@ const NotifScheduler = () => {
     const gr = guard.data?.guardrails;
     const weekCap = gr ? (all.some((i) => i.kind === "cap" && inWeek(i)) ? gr.weekly_cap_overlap : gr.weekly_cap) : null;
     const out: string[] = [];
-    if (gr && day > gr.daily_cap) out.push(`${day} campaign sends land on ${moving.to}; the daily cap is ${gr.daily_cap} per player.`);
+    if (gr && day > gr.daily_cap) {
+      out.push(`${COPY.estimate} ${day} campaign sends land on ${moving.to}; the daily cap is ${gr.daily_cap} per player.`);
+    }
     if (weekCap != null && week > weekCap) {
-      out.push(`${week} campaign sends in the week of ${wk}; the weekly cap is ${weekCap} per player. Players in more than one audience would be capped.`);
+      out.push(`${COPY.estimate} ${week} campaign sends in the week of ${wk}; the weekly cap is ${weekCap} per player. Players in more than one audience would be capped.`);
     }
     if (inRamadan(moving.to)) out.push(COPY.ramadanDay);
     return out;

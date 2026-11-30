@@ -63,7 +63,7 @@ const AdminAuditLog = () => {
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [actor, setActor] = useState("");
-  // `/audit?target=…` (row 33: ADM-18 "Other decisions" opens one Captain's rows).
+  // `/audit?target=…` (rows 33 / 44: ADM-18 "Captain's history" opens one Captain's rows).
   const [params] = useSearchParams();
   const urlTarget = params.get("target")?.trim() ?? "";
   const [target, setTarget] = useState(urlTarget);
