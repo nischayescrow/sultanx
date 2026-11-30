@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import Button from "@mui/material/Button";
 import Chip from "@mui/material/Chip";
 import MenuItem from "@mui/material/MenuItem";
@@ -62,7 +63,10 @@ const AdminAuditLog = () => {
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [actor, setActor] = useState("");
-  const [target, setTarget] = useState("");
+  // `/audit?target=…` (row 33: ADM-18 "Other decisions" opens one Captain's rows).
+  const [params] = useSearchParams();
+  const urlTarget = params.get("target")?.trim() ?? "";
+  const [target, setTarget] = useState(urlTarget);
   const [outcome, setOutcome] = useState<AuditFilters["outcome"]>("");
   const [fromDay, setFromDay] = useState("");
   const [toDay, setToDay] = useState("");
@@ -71,18 +75,22 @@ const AdminAuditLog = () => {
   const [exporting, setExporting] = useState(false);
   const [module, setModule] = useState<AuditModule | "All">("All");
 
-  const filters = (): AuditFilters => ({
+  const filters = (targetText = target): AuditFilters => ({
     actor: actor.trim(),
-    target: target.trim(),
+    target: targetText.trim(),
     outcome,
     from: dayBound(fromDay, false),
     to: dayBound(toDay, true),
   });
 
-  const load = async (page = paginationModel.page, pageSize = paginationModel.pageSize) => {
+  const load = async (
+    page = paginationModel.page,
+    pageSize = paginationModel.pageSize,
+    targetText = target,
+  ) => {
     setLoading(true);
     try {
-      const res = await searchAudit(filters(), pageSize, page);
+      const res = await searchAudit(filters(targetText), pageSize, page);
       setRows(res.data.data ?? []);
       setTotal(res.data.total ?? 0);
     } catch (error: any) {
@@ -95,6 +103,18 @@ const AdminAuditLog = () => {
   useEffect(() => {
     void load();
   }, [paginationModel.page, paginationModel.pageSize]);
+
+  // A new `?target=` while the page is open (e.g. another Captain's link) replaces the filter.
+  const firstUrlTarget = useRef(true);
+  useEffect(() => {
+    if (firstUrlTarget.current) {
+      firstUrlTarget.current = false;
+      return;
+    }
+    setTarget(urlTarget);
+    if (paginationModel.page === 0) void load(0, paginationModel.pageSize, urlTarget);
+    else setPaginationModel((m) => ({ ...m, page: 0 }));
+  }, [urlTarget]);
 
   const onExport = async () => {
     setExporting(true);

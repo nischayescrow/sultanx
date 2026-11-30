@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { useSearchParams, type SetURLSearchParams } from "react-router-dom";
+import { useSelector } from "react-redux";
+import { Link, useSearchParams, type SetURLSearchParams } from "react-router-dom";
 import Alert from "@mui/material/Alert";
 import Button from "@mui/material/Button";
 import Chip from "@mui/material/Chip";
@@ -9,6 +10,9 @@ import TextField from "@mui/material/TextField";
 import { DataGrid, type GridColDef } from "@mui/x-data-grid";
 import toast from "react-hot-toast";
 import { PaginationOption } from "../components/common/Constants";
+import { captainAuditHref } from "../features/audit/audit.type";
+import { canAccess } from "../lib/access/permissions";
+import type { RootState } from "../store/store";
 import { httpStatus } from "../features/game-config/datetime";
 import { ConfirmDialog } from "../features/notif/components/NotifUi";
 import {
@@ -49,6 +53,25 @@ const REASON_FILTERS: { value: "" | ReportReason; label: string }[] = [
 ];
 
 const STATUS_FILTERS = ["", "open", "dismissed", "suspended", "name_removed"];
+
+/**
+ * Row 33 (Ashish FINAL): "Other decisions" on ADM-18b / 18c opens this
+ * Captain's other moderation decisions in the audit log (ADM-39, filtered to
+ * `player:<Player ID>`). Captain cases only; hidden without audit access.
+ */
+const CaptainDecisionsLink = ({ playerId }: { playerId: string | null }) => {
+  const role = useSelector((state: RootState) => state.user.data?.role);
+  if (!playerId || !canAccess(role, "audit")) return null;
+  return (
+    <>
+      {" · "}
+      <Link className="text-blue-700 hover:underline" to={captainAuditHref(playerId)}
+        title="This Captain's moderation decisions in the audit log">
+        Other decisions
+      </Link>
+    </>
+  );
+};
 
 const playerName = (p: { username: string | null; player_id: string | null }) =>
   p.username ?? p.player_id ?? "Deleted account";
@@ -456,6 +479,7 @@ const ReportCase = ({ caseId, onBack }: { caseId: string; onBack: () => void }) 
             <>Reported player {playerName(kase.reported)} · Player ID {kase.reported.player_id ?? "—"} · </>
           )}
           {kase.reports.length} reports
+          {!crew && <CaptainDecisionsLink playerId={kase.reported.player_id} />}
         </p>
         {nameCase && (
           <Button size="small" onClick={() => setFullView(false)}>Back to name removal view</Button>
@@ -631,6 +655,7 @@ const NameCaseView = ({ kase, open, saving, note, setNote, onBack, onOther, onRe
             <>Reported player {currentName} · Player ID {kase.reported.player_id ?? "—"} · </>
           )}
           {kase.reports.length} reports
+          {!crew && <CaptainDecisionsLink playerId={kase.reported.player_id} />}
         </p>
       </div>
       <div className="flex flex-col lg:flex-row gap-4 items-start">
