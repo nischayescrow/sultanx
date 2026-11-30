@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useSelector } from "react-redux";
+import { Link } from "react-router-dom";
 import Alert from "@mui/material/Alert";
 import Button from "@mui/material/Button";
 import Chip from "@mui/material/Chip";
@@ -139,9 +140,14 @@ const Staff = () => {
             change is in the audit log.
           </p>
         </div>
-        <Button variant="contained" onClick={() => setAdding({ ...EMPTY })}>
-          Add staff
-        </Button>
+        <div className="flex gap-2">
+          <Button component={Link} to="/audit" variant="outlined">
+            Audit log
+          </Button>
+          <Button variant="contained" onClick={() => setAdding({ ...EMPTY })}>
+            Add staff
+          </Button>
+        </div>
       </div>
 
       <div className="flex flex-wrap gap-2">
