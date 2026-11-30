@@ -43,6 +43,13 @@ export type ConfigFormProps<T> = {
   value: T;
   onChange: (next: T) => void;
   disabled: boolean;
+  /**
+   * A live switch (row 41, e.g. Elimination Turn off / on): applies `apply` to
+   * the payload that is live now and makes it live at once (one admin, no
+   * second approval, optional reason, audit row). Unsaved edits on the page
+   * are kept, with the same change applied. Resolves true when it went live.
+   */
+  liveSwitch?: (apply: (payload: T) => T, reason: string) => Promise<boolean>;
 };
 
 type Pending =
@@ -237,6 +244,34 @@ function ConfigKeyEditor<T>({
     }
   };
 
+  const liveSwitch = async (apply: (payload: T) => T, reason: string): Promise<boolean> => {
+    setBusy(true);
+    try {
+      const fresh = (await fetchGameConfigKey<T>(configKey)).data.data;
+      const draft = await createGameConfigDraft(configKey, apply(structuredClone(fresh.active.payload)), reason);
+      const { version, approvalRequired } = draft.data.data;
+      if (approvalRequired) {
+        toast.error(`Saved as draft v${version}: it needs LEAD approval (${approvalRequired})`);
+        return false;
+      }
+      await activateGameConfigVersion(configKey, version, reason);
+      const keep = working;
+      const res = await fetchGameConfigKey<T>(configKey);
+      const next = keep ? apply(structuredClone(keep)) : structuredClone(res.data.data.active.payload);
+      setDetail(res.data.data);
+      setWorking(next);
+      setJsonText(JSON.stringify(next, null, 2));
+      toast.success(`v${version} is live`);
+      onSaved?.();
+      return true;
+    } catch (error) {
+      onServerError(error);
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const view = async (row: ConfigVersionRow) => {
     try {
       const res = await fetchGameConfigVersion<T>(configKey, row.version);
@@ -362,7 +397,7 @@ function ConfigKeyEditor<T>({
           />
         ) : (
           <FormErrorBoundary resetKey={working}>
-            {renderForm({ value: working, onChange: setWorking, disabled: !canEdit })}
+            {renderForm({ value: working, onChange: setWorking, disabled: !canEdit, liveSwitch })}
           </FormErrorBoundary>
         )}
 

@@ -1,6 +1,10 @@
 import { useState } from "react";
 import Button from "@mui/material/Button";
 import Chip from "@mui/material/Chip";
+import Dialog from "@mui/material/Dialog";
+import DialogActions from "@mui/material/DialogActions";
+import DialogContent from "@mui/material/DialogContent";
+import DialogTitle from "@mui/material/DialogTitle";
 import MenuItem from "@mui/material/MenuItem";
 import Paper from "@mui/material/Paper";
 import TextField from "@mui/material/TextField";
@@ -290,18 +294,39 @@ const ModeFields = ({
 /**
  * ADM-03a Modes table + ADM-03b edit panel (Lobby_Config Rules, Per-Mode
  * Settings). Row actions: Edit opens the panel under the table, Settings
- * (Drift Club) opens the Drift Club tab, Turn off stages both room switches
- * off after the ADM-03c impact preview (ModeOffDialog, live counts from the
- * game); the page's Publish applies it.
+ * (Drift Club) opens the Drift Club tab. Turn off (Elimination) is a live
+ * switch (row 41, Ashish FINAL): after the ADM-03c impact preview
+ * (ModeOffDialog, live counts from the game) both room switches go off at once,
+ * one admin, no second approval, optional reason, audit row. The row then
+ * shows Off with Turn on, which is also immediate.
  */
 const LobbyForm = ({
   value,
   onChange,
   disabled,
   onOpenClub,
+  liveSwitch,
 }: ConfigFormProps<LobbyConfig> & { onOpenClub?: () => void }) => {
   const [selected, setSelected] = useState<ModeKey | null>("drift_duel");
   const [turningOff, setTurningOff] = useState<ModeKey | null>(null);
+  const [turningOn, setTurningOn] = useState<ModeKey | null>(null);
+  const [onReason, setOnReason] = useState("");
+  const [switching, setSwitching] = useState(false);
+  /** Row 41: a live switch of one mode's room switches (falls back to a staged edit without one). */
+  const switchMode = async (key: ModeKey, patch: Partial<AnyMode>, reason: string) => {
+    if (!liveSwitch) {
+      setMode(key, patch);
+      return true;
+    }
+    setSwitching(true);
+    const ok = await liveSwitch(
+      (payload) => ({ ...payload, modes: { ...payload.modes, [key]: { ...payload.modes[key], ...patch } } }),
+      reason,
+    );
+    setSwitching(false);
+    return ok;
+  };
+  const onMode = MODES.find((m) => m.key === turningOn) ?? null;
   const setMode = makeModeSetter({ value, onChange });
   const picked = MODES.find((m) => m.key === selected) ?? null;
   const offMode = MODES.find((m) => m.key === turningOff) ?? null;
@@ -364,6 +389,15 @@ const LobbyForm = ({
                         Turn off
                       </Button>
                     )}
+                    {key === "elimination" && !disabled && !on && (
+                      <Button size="small" color="success"
+                        onClick={() => {
+                          setOnReason("");
+                          setTurningOn(key);
+                        }}>
+                        Turn on
+                      </Button>
+                    )}
                   </td>
                 </tr>
               );
@@ -380,12 +414,40 @@ const LobbyForm = ({
           name={offMode.name}
           whenOff={(value.modes[offMode.key] as AnyMode).when_off}
           message={(value.modes[offMode.key] as AnyMode).message}
+          opensAt={(value.modes[offMode.key] as AnyMode).opens_at}
+          busy={switching}
           onCancel={() => setTurningOff(null)}
-          onConfirm={(whenOff) => {
-            setMode(offMode.key, { auto_enabled: false, custom_enabled: false, when_off: whenOff });
-            setTurningOff(null);
+          onConfirm={async (whenOff, reason) => {
+            const ok = await switchMode(offMode.key,
+              { auto_enabled: false, custom_enabled: false, when_off: whenOff }, reason);
+            if (ok) setTurningOff(null);
           }}
         />
+      )}
+
+      {onMode && (
+        <Dialog open onClose={() => setTurningOn(null)} maxWidth="xs" fullWidth>
+          <DialogTitle>Turn on {onMode.name}</DialogTitle>
+          <DialogContent className="flex flex-col gap-3">
+            <p className="text-sm text-slate-600">
+              Auto matchmaking and Custom rooms open at once, with no app update. Live switch: one admin,
+              no second approval. Logged in the audit log.
+            </p>
+            <TextField size="small" label="Reason (optional, recommended)" value={onReason}
+              inputProps={{ maxLength: 500 }} onChange={(e) => setOnReason(e.target.value)} />
+          </DialogContent>
+          <DialogActions>
+            <Button onClick={() => setTurningOn(null)} disabled={switching}>Cancel</Button>
+            <Button variant="contained" color="success" disabled={switching}
+              onClick={async () => {
+                const ok = await switchMode(onMode.key,
+                  { auto_enabled: true, custom_enabled: true, opens_at: null }, onReason.trim());
+                if (ok) setTurningOn(null);
+              }}>
+              Turn on {onMode.name}
+            </Button>
+          </DialogActions>
+        </Dialog>
       )}
 
       {picked && picked.key !== "drift_club" && (

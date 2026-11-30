@@ -32,16 +32,21 @@ const targetLabel = (item: PopupItem) => {
   return item.target.ref ? `${t?.label ?? item.target.kind} · ${item.target.ref}` : t?.label ?? item.target.kind;
 };
 
-/** Board copy for the ADM-07 "Rules for every popup" block (Lobby Config #22, #23). */
+/**
+ * Board copy for the ADM-07 "Rules for every popup" block (Lobby Config #22, #23;
+ * row 40, Ashish FINAL): max 1 per session (fixed), New Captains rules read-only.
+ * The cooldown is an hours input on each popup (default 24 h); the game has no
+ * global cooldown field.
+ */
 export const POPUP_RULES = [
   {
     label: "Cooldown per player",
-    text: "Default 24 h before the same popup shows again. Set on each popup.",
+    text: "Hours before the same popup shows again. Default 24 h. Set on each popup.",
   },
-  { label: "New Captains", text: "No popup before the Session 1 onboarding flow ends." },
+  { label: "New Captains", text: "No popups before onboarding ends." },
   {
     label: "Offers and drops",
-    text: "Offer and drop popups show only from Match 15. Battle Pass popups are exempt.",
+    text: "Offer and drop popups show only from Match 15 (fixed; EX-001 does not change it). Battle Pass popups are exempt.",
   },
   {
     label: "Several eligible",
@@ -80,6 +85,7 @@ export const popupsChecks = (value: PopupsConfig): ConfigCheck[] => {
       detail: noCopy.length ? names(noCopy) : undefined,
     },
     { ok: ids.length === new Set(ids).size, text: "Popup IDs are unique" },
+    { ok: value.max_per_session === 1, text: "Max 1 popup per session (fixed)" },
     { ok: null, text: "Offer and drop popups show only from Match 15; the game enforces it" },
   ];
 };
@@ -141,15 +147,9 @@ const PopupsForm = ({ value, onChange, disabled }: ConfigFormProps<PopupsConfig>
     <div className="flex flex-col gap-4">
       <Section title="Rules for every popup">
         <div className="grid gap-3 md:grid-cols-2">
-          <NumberField
-            label="Per-session cap"
-            min={0}
-            max={5}
-            value={value.max_per_session}
-            disabled={disabled}
-            helper="Default 1 per session, across all popups."
-            onChange={(next) => onChange({ ...value, max_per_session: next ?? 1 })}
-          />
+          <p className="text-sm text-slate-600">
+            <b>Max per session:</b> {value.max_per_session} (fixed at 1, across all popups).
+          </p>
           {POPUP_RULES.map((rule) => (
             <p key={rule.label} className="text-sm text-slate-600">
               <b>{rule.label}:</b> {rule.text}
@@ -359,15 +359,6 @@ const PopupsForm = ({ value, onChange, disabled }: ConfigFormProps<PopupsConfig>
                 />
               </div>
               <div className="flex flex-wrap gap-3">
-                <NumberField
-                  label="Per-session cap"
-                  min={1}
-                  max={5}
-                  value={item.per_session}
-                  disabled={disabled}
-                  helper="Default 1."
-                  onChange={(next) => setItem({ per_session: next ?? 1 })}
-                />
                 <NumberField
                   label="Cooldown (h)"
                   min={0}

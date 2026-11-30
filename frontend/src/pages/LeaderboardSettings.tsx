@@ -9,6 +9,7 @@ import { MdCheck, MdInfoOutline, MdLockOutline } from "react-icons/md";
 import type { RootState } from "../store/store";
 import { canAccess } from "../lib/access/permissions";
 import { fetchLeaderboardSettings } from "../features/game-config/services/game-config.service";
+import { DEFAULT_ART_INFO } from "../features/item-catalog/item-catalog.type";
 import {
   CHECKS,
   RANK_NAMES,
@@ -166,6 +167,11 @@ const LeaderboardSettings = () => {
                 label="Top X% shown from"
                 value={n(s?.seasonal.percent_min_qualified)}
                 note="Qualified Captains. X = position ÷ qualified Captains × 100, rounded up, never below 1%."
+              />
+              <Value
+                label="Rows with no photo show the default photo / frame"
+                value={`${DEFAULT_ART_INFO.profile_100.name} · ${DEFAULT_ART_INFO.frame_01.name}`}
+                note="Leaderboards #36. Set in ADM-15 › Defaults."
               />
             </div>
           </Paper>

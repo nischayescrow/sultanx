@@ -7,6 +7,7 @@ import DialogTitle from "@mui/material/DialogTitle";
 import FormControlLabel from "@mui/material/FormControlLabel";
 import Radio from "@mui/material/Radio";
 import RadioGroup from "@mui/material/RadioGroup";
+import TextField from "@mui/material/TextField";
 import { countText, countsAsOf, useLiveCounts } from "../../overview/useLiveCounts";
 import type { ModeLiveCounts } from "../../overview/overview.type";
 import type { LocalizedText } from "../game-config.type";
@@ -14,7 +15,7 @@ import type { LocalizedText } from "../game-config.type";
 /** Board copy for ADM-03c "Turn off [MODE]" (Admin canvas config master). Phase 1 is English only. */
 export const MODE_OFF_COPY = {
   title: (name: string) => `Turn off ${name}`,
-  intro: "Check what players see before you publish. Turning it back on restores the mode at once, with no app update.",
+  intro: "Check what players see. It goes live at the next boundary; turning it back on restores the mode at once, with no app update.",
   notQueued: "Players not in a queue",
   showLocked: "Show 'Temporarily Unavailable'",
   hideTile: "Hide the tile",
@@ -36,7 +37,9 @@ export const MODE_OFF_COPY = {
     },
   ],
   failed: "Live counts could not be read. You can still turn the mode off.",
-  staged: "Staged: publish the page to apply it.",
+  live: "Live switch: one admin, no second approval. Logged in the audit log.",
+  reason: "Reason (optional, recommended)",
+  opensBy: "Will open by",
   cancel: "Cancel",
 } as const;
 
@@ -45,8 +48,8 @@ type WhenOff = "hidden" | "locked";
 /**
  * ADM-03c mode-off impact preview (BF34a #1): what players see, with live
  * counts per group from the game (`/admin/overview/live`, 15 s snapshot).
- * Confirming stages both room switches off plus the tile choice; the page's
- * Publish (with its reason and audit row) applies it.
+ * Row 41 (Ashish FINAL): confirming is a live switch, not a staged edit. Both
+ * room switches go off with the tile choice at once (optional reason, audit row).
  */
 const ModeOffDialog = ({
   open,
@@ -54,6 +57,8 @@ const ModeOffDialog = ({
   name,
   whenOff,
   message,
+  opensAt,
+  busy,
   onCancel,
   onConfirm,
 }: {
@@ -62,13 +67,19 @@ const ModeOffDialog = ({
   name: string;
   whenOff: WhenOff;
   message: LocalizedText | null;
+  opensAt?: string | null;
+  busy?: boolean;
   onCancel: () => void;
-  onConfirm: (whenOff: WhenOff) => void;
+  onConfirm: (whenOff: WhenOff, reason: string) => void;
 }) => {
   const live = useLiveCounts(open);
   const [tile, setTile] = useState<WhenOff>(whenOff);
+  const [reason, setReason] = useState("");
   useEffect(() => {
-    if (open) setTile(whenOff);
+    if (open) {
+      setTile(whenOff);
+      setReason("");
+    }
   }, [open, whenOff]);
   const row = live.counts?.modes.find((m) => m.mode === modeKey);
 
@@ -88,6 +99,12 @@ const ModeOffDialog = ({
             <p className="text-sm">
               <span className="text-slate-500">{MODE_OFF_COPY.message}: </span>
               {message?.en?.trim() ? message.en : <span className="text-slate-500">{MODE_OFF_COPY.noMessage}</span>}
+              {opensAt && (
+                <span className="text-slate-500">
+                  {" · "}
+                  {MODE_OFF_COPY.opensBy} {new Date(opensAt).toLocaleString("en-GB", { timeZone: "Asia/Riyadh" })} (Riyadh)
+                </span>
+              )}
             </p>
           )}
         </div>
@@ -109,11 +126,13 @@ const ModeOffDialog = ({
           </dl>
           <p className="text-xs text-slate-500">{live.failed ? MODE_OFF_COPY.failed : countsAsOf(live.counts)}</p>
         </div>
-        <p className="text-xs text-slate-500">{MODE_OFF_COPY.staged}</p>
+        <TextField size="small" label={MODE_OFF_COPY.reason} value={reason}
+          inputProps={{ maxLength: 500 }} onChange={(e) => setReason(e.target.value)} />
+        <p className="text-xs text-slate-500">{MODE_OFF_COPY.live}</p>
       </DialogContent>
       <DialogActions>
-        <Button onClick={onCancel}>{MODE_OFF_COPY.cancel}</Button>
-        <Button color="error" variant="contained" onClick={() => onConfirm(tile)}>
+        <Button onClick={onCancel} disabled={busy}>{MODE_OFF_COPY.cancel}</Button>
+        <Button color="error" variant="contained" disabled={busy} onClick={() => onConfirm(tile, reason.trim())}>
           {MODE_OFF_COPY.title(name)}
         </Button>
       </DialogActions>

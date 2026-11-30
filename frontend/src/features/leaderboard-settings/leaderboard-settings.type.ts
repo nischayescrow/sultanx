@@ -28,7 +28,7 @@ export const RANK_NAMES: Record<number, string> = {
  */
 export const TELEMETRY = { top: 100, days_min: 30 };
 
-/** Board checks (Leaderboards GDD R2, R6, R10, R11, R29–R34, #34–#36). */
+/** Board checks (Leaderboards GDD R2, R6, R10, R11, R29–R34, #34–#35). The empty-photo rule (#36) is a read-only row (row 39). */
 export const CHECKS: { ok: boolean; text: string }[] = [
   { ok: true, text: "Order is rank, then sub-tier, then RXP; an earlier arrival at the same total ranks higher" },
   { ok: true, text: "Top X% stays hidden until 1,000 Captains qualify" },
@@ -45,6 +45,5 @@ export const CHECKS: { ok: boolean; text: string }[] = [
     ok: true,
     text: "Rows show position, rank badge and name; other Captains' RXP is always hidden and only your own row shows it (no toggle)",
   },
-  { ok: true, text: "An empty photo or photo frame shows the default blank placeholder" },
   { ok: false, text: "No past-season board (Season Archive removed)" },
 ];
