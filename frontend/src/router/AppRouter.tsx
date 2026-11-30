@@ -4,7 +4,7 @@ import App from "../App";
 import AuthLayout from "../components/layouts/AuthLayout";
 import DashboardLayout from "../components/layouts/DashboardLayout";
 import Dashboard from "../pages/Dashboard";
-import Users from "../pages/Users";
+import StoreDrops from "../pages/StoreDrops";
 import GameMode from "../pages/GameMode";
 import Car from "../pages/Car";
 import FeedbackQuestion from "../pages/FeedbackQuestion";
@@ -111,14 +111,6 @@ const AppRouter = createBrowserRouter([
         element: (
           <DashboardLayout>
             <CrewConfig />
-          </DashboardLayout>
-        ),
-      },
-      {
-        path: "/users",
-        element: (
-          <DashboardLayout>
-            <Users />
           </DashboardLayout>
         ),
       },
@@ -230,6 +222,8 @@ const AppRouter = createBrowserRouter([
           </DashboardLayout>
         ),
       },
+      // ADM-11 Store drops (launch screen, Ashish 2026-11-30 Q9).
+      dashboardRoute("/store-drops", <StoreDrops />),
       dashboardRoute("/lobby-config", <LobbyConfig />),
       dashboardRoute("/lobby-popups", <LobbyPopups />),
       dashboardRoute("/maintenance-version", <MaintenanceVersion />),

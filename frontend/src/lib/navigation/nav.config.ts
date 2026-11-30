@@ -24,11 +24,9 @@ import {
   MdOutlineEvent,
   MdOutlineFactCheck,
   MdOutlineGroups,
-  MdOutlineHealthAndSafety,
   MdOutlineHistory,
   MdOutlineMeetingRoom,
   MdOutlinePayments,
-  MdOutlinePhoneAndroid,
   MdOutlinePolicy,
   MdOutlineQuiz,
   MdOutlineSend,
@@ -46,6 +44,7 @@ import {
   MdOutlineEditNote,
   MdOutlineLocalOffer,
   MdOutlineViewCarousel,
+  MdOutlineStorefront,
 } from "react-icons/md";
 import { RiPoliceBadgeFill } from "react-icons/ri";
 import { TbCalendarEvent } from "react-icons/tb";
@@ -97,12 +96,16 @@ export const NAV_GROUPS: NavGroup[] = [
       { to: "/lobby-popups", label: "Lobby popups", icon: MdOutlineCampaign, area: "liveops" },
       { to: "/maintenance-version", label: "Maintenance & Version", icon: MdOutlineBuild, area: "liveops" },
       { to: "/prosperity", label: "Prosperity Index", icon: MdOutlineTrendingUp, area: "liveops" },
-      { to: "/battle-passes", label: "Battle Passes", icon: MdOutlineWorkspacePremium, area: "liveops" },
+      // Admin canvas "Live ops" nav order (ADM-10a … ADM-48); Official Cups (ADM-16) is post-launch.
       { to: "/live-events", label: "Events calendar", icon: MdOutlineEvent, area: "liveops" },
+      { to: "/store-drops", label: "Store drops", icon: MdOutlineStorefront, area: "liveops" },
       { to: "/deals", label: "Deals & bundles", icon: MdOutlineLocalOffer, area: "liveops" },
       { to: "/surfacing-retro", label: "Surfacing retro", icon: MdOutlineViewCarousel, area: "liveops" },
+      // DriftGame `plate-auction/admin` allows ADMIN + LIVE_OPS only (DESIGN has `store` but gets 403).
+      { to: "/plate-auction", label: "Plate auctions", icon: MdGavel, area: "store", roles: [StaffRole.LIVE_OPS] },
       { to: "/item-catalog", label: "Item catalog", icon: MdInventory2, area: "liveops" },
-      { to: "/mission-boards", label: "Mission boards", icon: MdOutlineAssignment, area: "progression" },
+      { to: "/battle-passes", label: "Battle Passes", icon: MdOutlineWorkspacePremium, area: "liveops" },
+      { to: "/mission-boards", label: "Missions", icon: MdOutlineAssignment, area: "progression" },
       { to: "/gamemodes", label: "Game Modes", icon: IoGameController, area: "liveops" },
       { to: "/feedback-question", label: "Feedback Questions", icon: MdOutlineQuiz, area: "liveops" },
     ],
@@ -161,8 +164,6 @@ export const NAV_GROUPS: NavGroup[] = [
       { to: "/game-data", label: "Game Data", icon: MdInventory2, area: "catalog" },
       { to: "/cars", label: "Cars", icon: IoCarSport, area: "catalog" },
       { to: "/store", label: "Store", icon: FaStore, area: "store" },
-      // DriftGame `plate-auction/admin` allows ADMIN + LIVE_OPS only (DESIGN has `store` but gets 403).
-      { to: "/plate-auction", label: "Plate Auction", icon: MdGavel, area: "store", roles: [StaffRole.LIVE_OPS] },
     ],
   },
   {
@@ -173,7 +174,6 @@ export const NAV_GROUPS: NavGroup[] = [
       { to: "/player-lookup", label: "Player Lookup", icon: MdOutlinePersonSearch, area: "players" },
       // ADM-18: the game allows Support and Admin only (M10).
       { to: "/reports", label: "Reports", icon: MdOutlineFlag, area: "players", roles: [StaffRole.SUPPORT] },
-      { to: "/users", label: "Users", icon: HiUsers, area: "players" },
       { to: "/anti-cheat", label: "Anti-cheat Review", icon: MdOutlineGppMaybe, area: "players" },
       // ADM-20 / ADM-21: the game allows Support and Admin only (M13).
       { to: "/ban-appeals", label: "Ban Appeals", icon: MdOutlineGavel, area: "players", roles: [StaffRole.SUPPORT] },
@@ -197,16 +197,13 @@ export const NAV_GROUPS: NavGroup[] = [
     icon: MdNotifications,
     items: [
       { to: "/push-notifications", label: "Campaigns", icon: MdOutlineSend, area: "notifications", end: true, roles: PUSH_CAMPAIGN_READERS },
-      { to: "/push-notifications/review", label: "Campaign review", icon: MdOutlineFactCheck, area: "notifications", roles: PUSH_CAMPAIGN_READERS },
       { to: "/push-notifications/templates", label: "Templates", icon: MdOutlineAssignment, area: "notifications", roles: PUSH_CAMPAIGN_READERS },
-      { to: "/push-notifications/test", label: "Test send", icon: MdOutlinePhoneAndroid, area: "notifications", roles: PUSH_CAMPAIGN_READERS },
       { to: "/push-notifications/scheduler", label: "Scheduler", icon: MdOutlineCalendarMonth, area: "notifications" },
       { to: "/push-notifications/monitor", label: "Live monitor", icon: MdOutlineSpeed, area: "notifications" },
       { to: "/push-notifications/kill-switch", label: "Kill switch", icon: MdOutlineWarningAmber, area: "notifications", roles: PUSH_KILL_SWITCH_READERS },
       { to: "/push-notifications/segments", label: "Segments", icon: MdOutlineGroups, area: "notifications" },
       // The campaign picker reads the campaign list, which DESIGN cannot.
       { to: "/push-notifications/scorecards", label: "Analytics", icon: MdOutlineAssessment, area: "notifications", roles: PUSH_CAMPAIGN_READERS },
-      { to: "/push-notifications/category-health", label: "Category health", icon: MdOutlineHealthAndSafety, area: "notifications" },
       { to: "/push-notifications/guardrails", label: "Guardrails", icon: MdOutlinePolicy, area: "notifications" },
     ],
   },
@@ -237,6 +234,11 @@ export const SUB_PAGES: Pick<NavItem, "to" | "area" | "roles">[] = [
   // M26c ADM-15b item editor + ADM-15c price change sign-off
   { to: "/item-catalog/edit", area: "liveops" },
   { to: "/item-catalog/price-changes", area: "liveops" },
+  // Admin canvas Notifications nav has 8 items; these open from Submit, the
+  // Templates page and the Analytics tabs (audit N-22).
+  { to: "/push-notifications/review", area: "notifications", roles: PUSH_CAMPAIGN_READERS },
+  { to: "/push-notifications/test", area: "notifications", roles: PUSH_CAMPAIGN_READERS },
+  { to: "/push-notifications/category-health", area: "notifications" },
 ];
 
 /** QA (M26d, ADM-47) opens a player to give to test accounts; nothing else. */
