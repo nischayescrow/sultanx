@@ -29,6 +29,7 @@ import { SupportRepository } from './repositories/support.repository';
 
 export const REASON_NOT_OFFENSIVE = 'REASON_NOT_OFFENSIVE';
 export const TICKET_NOT_FOUND = 'TICKET_NOT_FOUND';
+export const PLAYER_NOT_FOUND = 'PLAYER_NOT_FOUND';
 
 /**
  * M21 · Rename Cards on the staff side (Customer Support #9): support's only
@@ -239,6 +240,47 @@ export class SupportRenameService {
     return {
       data: {
         ticket_no: ticketNo,
+        granted,
+        rename_cards: await this.stack.count(userId),
+      },
+    };
+  }
+
+  /**
+   * BF34a #10 · ADM-17b Grant Rename Card by player (Customer Support #9):
+   * one card per click, same stack and audit row as the ticket grant, with
+   * the staff reason kept on the row. `idempotencyKey` makes a retry one
+   * grant. `playerId` is the 10-digit Player ID.
+   */
+  async grantToPlayer(
+    playerId: string,
+    staffId: string,
+    idempotencyKey: string,
+    reason: string,
+  ): Promise<{
+    data: { player_id: string; granted: boolean; rename_cards: number };
+  }> {
+    const user = /^\d{10}$/.test(playerId)
+      ? await this.users.findPlayerByPlayerId(playerId, { _id: 1 })
+      : null;
+    if (!user?._id) {
+      throw new NotFoundException({
+        code: PLAYER_NOT_FOUND,
+        message: 'Player not found',
+      });
+    }
+    const userId = String(user._id);
+    const granted = await this.stack.add({
+      userId,
+      qty: 1,
+      source: RenameCardSource.SUPPORT,
+      ref: `support:player:${playerId}:${idempotencyKey}`,
+      staffId,
+      reason: reason.trim(),
+    });
+    return {
+      data: {
+        player_id: playerId,
         granted,
         rename_cards: await this.stack.count(userId),
       },

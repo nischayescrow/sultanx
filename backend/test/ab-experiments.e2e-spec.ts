@@ -154,8 +154,9 @@ describe('GET /config/experiments (e2e)', () => {
 
   /**
    * M26 §65 M2: the governance collections. Read routes merge them with the
-   * `ab` registry; writes follow ab_roles (default ADMIN + LEAD), so Live Ops
-   * is refused before anything is stored. Nothing is written to the DB here
+   * `ab` registry; writes follow ab_roles (BF34a #15 GDD defaults: Live Ops
+   * drafts, but neither approves nor ramps), so the refused writes store
+   * nothing. Nothing is written to the DB here
    * apart from the audit rows, which are removed.
    */
   describe('ab/admin governance (M26 §65 M2)', () => {
@@ -193,24 +194,15 @@ describe('GET /config/experiments (e2e)', () => {
           (await request(h.server).get('/ab/admin/decisions').set(auth)).status,
         ).toBe(200);
 
-        const spec = await request(h.server)
-          .put('/ab/admin/experiments/EX-999/spec')
+        // BF34a #15: Live Ops may now draft specs (GDD "Drafts: LIVE_OPS,
+        // DESIGN"); it still neither ramps nor approves, under the M26 and
+        // the GDD `ab_roles` alike.
+        const ramp = await request(h.server)
+          .post('/ab/admin/experiments/EX-999/rollout')
           .set(auth)
-          .send({
-            hypothesis: { if: 'a', then: 'b', because: 'c' },
-            system: 'Lobby',
-            primary_metric_id: 'MT-01',
-            guardrail_ids: [],
-            decision_rule: 'x',
-            exposure_event: null,
-            owner: null,
-            planned_start: null,
-            planned_end: null,
-            sample_size: null,
-            variants: [],
-          });
-        expect(spec.status).toBe(403);
-        expect(spec.body.code).toBe('AB_ROLE_DENIED');
+          .send({ action: 'promote', winner_variant_id: 'B', comment: '' });
+        expect(ramp.status).toBe(403);
+        expect(ramp.body.code).toBe('AB_ROLE_DENIED');
 
         const verdict = await request(h.server)
           .post('/ab/admin/experiments/EX-999/approvals')

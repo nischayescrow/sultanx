@@ -97,6 +97,8 @@ const LEAD_ROUTES = [
   'POST /ab/admin/experiments/:expId/approvals',
   'PUT /ab/admin/experiments/:expId/autostop',
   'POST /ab/admin/experiments/:expId/decision',
+  // BF34a #15: staged rollout / halt / resume (ramp = ADMIN, LEAD).
+  'POST /ab/admin/experiments/:expId/rollout',
   'GET /ab/admin/decisions',
   'GET /ab/admin/autostop-rules',
   'PUT /ab/admin/autostop-rules/:ruleId',
@@ -188,8 +190,33 @@ const NOTIF_ROUTE_ROLES: Record<string, number[]> = {
   'GET /v1/admin/notif/experiments': NOTIF_READ,
 };
 
+/**
+ * BF34a (Maulik §97, soft-launch admin gate): the shared roles 4–8 each new
+ * route lets in. SUPPORT gets only what its pages need.
+ */
+const BF34A_ROUTE_ROLES: Record<string, number[]> = {
+  // #1 ADM-03c / ADM-08b live counts (config readers: VIEWER, LEAD).
+  'GET /admin/overview/live': [5, 6],
+  // #10 ADM-18b player record, ADM-17 search summary, Rename Card by player.
+  'GET /support/admin/players/:playerId/record': [7],
+  'GET /support/admin/players/summary': [7],
+  'POST /support/admin/players/:playerId/rename-card': [7],
+  // #12 ADM-19a / 19b anti-cheat reads (actions are ADMIN only).
+  'GET /anti-cheat/admin/layers': [7],
+  'GET /anti-cheat/admin/flags': [7],
+  'GET /anti-cheat/admin/counts': [7],
+  'GET /anti-cheat/admin/flags/:flagId': [7],
+};
+
+/** BF34a routes a given shared role passes. */
+const bf34aRoutesFor = (role: number) =>
+  Object.entries(BF34A_ROUTE_ROLES)
+    .filter(([, roles]) => roles.includes(role))
+    .map(([key]) => key);
+
 /** The shared roles 4–8 a route lets in (ADMIN and roles 2–3 not counted). */
 const sharedRolesFor = (key: string): number[] =>
+  BF34A_ROUTE_ROLES[key] ??
   NOTIF_ROUTE_ROLES[key] ??
   (ALL_STAFF_ROUTES.includes(key)
     ? [4, 5, 6, 7]
@@ -355,23 +382,24 @@ describe('Admin-only seed/reset/test routes (e2e)', () => {
           ...SUPPORT_ROUTES,
           ...QA_ROUTES,
           ...Object.keys(NOTIF_ROUTE_ROLES),
+          ...Object.keys(BF34A_ROUTE_ROLES),
           ...ALL_STAFF_ROUTES,
-        ].filter(
-          (k) => !keys.has(k),
-        ),
+        ].filter((k) => !keys.has(k)),
       ).toEqual([]);
       expect(
         guarded()
           .filter((r) => r.roles.includes(7))
           .map(keyOf)
           .sort(),
-      ).toEqual([...SUPPORT_ROUTES, ...ALL_STAFF_ROUTES].sort());
+      ).toEqual(
+        [...SUPPORT_ROUTES, ...ALL_STAFF_ROUTES, ...bf34aRoutesFor(7)].sort(),
+      );
       expect(
         guarded()
           .filter((r) => r.roles.includes(8))
           .map(keyOf)
           .sort(),
-      ).toEqual([...QA_ROUTES].sort());
+      ).toEqual([...QA_ROUTES, ...bf34aRoutesFor(8)].sort());
     });
 
     it.each([4, 5, 6, 7, 8])(

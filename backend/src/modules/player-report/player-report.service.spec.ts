@@ -34,6 +34,8 @@ describe('PlayerReportService', () => {
     dismiss: jest.fn(),
     listCases: jest.fn(),
     countOpenCases: jest.fn(),
+    countNameRemoved: jest.fn(),
+    casesAgainst: jest.fn(),
   };
   const users = {
     findUserByPlayerId: jest.fn(),
@@ -45,6 +47,7 @@ describe('PlayerReportService', () => {
     crewIdOf: jest.fn(),
     findCardsByIds: jest.fn(),
   };
+  const evidence = { capture: jest.fn(), ofCase: jest.fn() };
   let svc: PlayerReportService;
 
   beforeEach(() => {
@@ -54,7 +57,11 @@ describe('PlayerReportService', () => {
       users as never,
       clock as never,
       crews as never,
+      evidence as never,
     );
+    repo.countNameRemoved.mockResolvedValue(0);
+    evidence.ofCase.mockResolvedValue([]);
+    evidence.capture.mockResolvedValue(0);
     crews.findRecord.mockResolvedValue({ _id: CREW });
     crews.crewIdOf.mockResolvedValue(null);
     crews.findCardsByIds.mockResolvedValue([

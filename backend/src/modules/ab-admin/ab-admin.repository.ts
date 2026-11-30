@@ -7,6 +7,7 @@ import {
   AbAutostopRule,
   AbDecision,
   AbExperimentSpec,
+  AbRollout,
   AbVariantNote,
 } from './schemas/ab-admin.schemas';
 import { AB_AUTOSTOP_DEFAULTS } from './ab-admin.defaults';
@@ -76,6 +77,65 @@ export class AbAdminRepository {
       )
       .lean<AbSpecRow>()
       .orFail();
+  }
+
+  /**
+   * BF34a #15: opens a review round (submitter + time) unless one is open
+   * already. Conditional, so every replica hearing the change may call it.
+   */
+  async markSubmitted(
+    expId: string,
+    by: Types.ObjectId | null,
+    at: Date,
+    version: number,
+  ): Promise<void> {
+    await this.specs.updateOne(
+      { expId, submittedOpen: { $ne: true } },
+      {
+        $set: {
+          submittedBy: by,
+          submittedAt: at,
+          submittedVersion: version,
+          submittedOpen: true,
+        },
+      },
+    );
+  }
+
+  /** BF34a #15: back in draft, so the next review is a new round. */
+  async closeSubmission(expId: string): Promise<void> {
+    await this.specs.updateOne(
+      { expId, submittedOpen: true },
+      { $set: { submittedOpen: false } },
+    );
+  }
+
+  /**
+   * BF34a #15 Rollout Control: stores the new state only when the stored
+   * one is still `expected` (null = none yet), so two clicks cannot both
+   * step. Null when it changed meanwhile.
+   */
+  saveRollout(
+    expId: string,
+    expected: { stepPct: number; status: string } | null,
+    rollout: AbRollout,
+  ): Promise<AbSpecRow | null> {
+    const filter: Record<string, unknown> = expected
+      ? {
+          expId,
+          'rollout.stepPct': expected.stepPct,
+          'rollout.status': expected.status,
+        }
+      : { expId, rollout: null };
+    return this.specs
+      .findOneAndUpdate(
+        filter,
+        { $set: { rollout } },
+        {
+          returnDocument: 'after',
+        },
+      )
+      .lean<AbSpecRow>();
   }
 
   variantNotes(expId?: string): Promise<AbVariantRow[]> {

@@ -83,11 +83,13 @@ import { LobbyPopupModule } from './modules/lobby-popup/lobby-popup.module';
 import { ProfileModule } from './modules/profile/profile.module';
 import { PlayerBlockModule } from './modules/player-block/player-block.module';
 import { PlayerReportModule } from './modules/player-report/player-report.module';
+import { PlayerRecordModule } from './modules/player-record/player-record.module';
 import { FriendsModule } from './modules/friend-req/friends.module';
 import { PlaySessionModule } from './modules/play-session/play-session.module';
 import { MatchModule } from './modules/match/match.module';
 import { TelemetryModule } from './modules/telemetry/telemetry.module';
 import { AntiCheatModule } from './modules/anti-cheat/anti-cheat.module';
+import { AntiCheatAdminModule } from './modules/anti-cheat/admin/anti-cheat-admin.module';
 import { BotModule } from './modules/bot/bot.module';
 import { MatchSettleModule } from './modules/match-settle/match-settle.module';
 import { MatchmakingModule } from './modules/matchmaking/matchmaking.module';
@@ -238,11 +240,13 @@ import { SupportModule } from './modules/support/support.module';
     ProfileModule,
     PlayerBlockModule,
     PlayerReportModule,
+    PlayerRecordModule,
     FriendsModule,
     PlaySessionModule,
     MatchModule,
     TelemetryModule,
     AntiCheatModule,
+    AntiCheatAdminModule,
     BotModule,
     MatchSettleModule,
     MatchmakingModule,

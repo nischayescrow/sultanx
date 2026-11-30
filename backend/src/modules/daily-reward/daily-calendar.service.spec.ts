@@ -51,6 +51,8 @@ const lockedRepeat = {
 describe('DailyCalendarService (P5.7, T27)', () => {
   const userId = new Types.ObjectId().toString();
   let config: DailyRewardConfig;
+  /** BF34a NEW-3: the `store` drop calendar the Day 5 car comes from. */
+  let store: { drops: Array<{ at: string; cars: string[] }> };
   let weeks: DailyRewardWeeksConfig;
   let guards: Map<string, (n: unknown, c: unknown, at: Date) => unknown>;
   let claims: InMemoryDailyClaims;
@@ -66,6 +68,7 @@ describe('DailyCalendarService (P5.7, T27)', () => {
 
   beforeEach(() => {
     config = structuredClone(DAILY_REWARD_DEFAULTS);
+    store = { drops: [] };
     weeks = structuredClone(DAILY_REWARD_WEEKS_DEFAULTS);
     guards = new Map();
     claims = new InMemoryDailyClaims();
@@ -120,7 +123,13 @@ describe('DailyCalendarService (P5.7, T27)', () => {
       claims as unknown as DailyClaimRepository,
       {
         get: jest.fn((key: string) =>
-          Promise.resolve(key === 'daily_reward_weeks' ? weeks : config),
+          Promise.resolve(
+            key === 'daily_reward_weeks'
+              ? weeks
+              : key === 'store'
+                ? store
+                : config,
+          ),
         ),
         registerGuard: jest.fn(
           (key: string, guard: (n: unknown, c: unknown, at: Date) => unknown) =>
@@ -387,6 +396,8 @@ describe('DailyCalendarService (P5.7, T27)', () => {
           },
         },
       ];
+      // BF34a NEW-3: the car comes from the week's drop (Thu 22 Oct).
+      store.drops = [{ at: '2026-10-22T16:00:00Z', cars: ['CAR-031'] }];
       at(riyadhNoon(5));
       const res = await service.claim(userId, Language.ENGLISH);
       expect(res).toMatchObject({
@@ -440,6 +451,8 @@ describe('DailyCalendarService (P5.7, T27)', () => {
           },
         },
       ];
+      // BF34a NEW-3: the car comes from the week's drop (Thu 22 Oct).
+      store.drops = [{ at: '2026-10-22T16:00:00Z', cars: ['CAR-031'] }];
       at(riyadhNoon(5));
       const res = await service.claim(userId, Language.ENGLISH);
       expect(res.rental?.status).toBe('granted');
@@ -673,9 +686,45 @@ describe('DailyCalendarService (P5.7, T27)', () => {
       expect(rows[10]).toMatchObject({ iso_week: '2026-W53', source: 'none' });
       expect(rows[11]).toMatchObject({ iso_week: '2027-W01', source: 'none' });
     });
+
+    it('BF34a NEW-3: Day 5 = the drop car of the week, even with no Day 3 / 7 items; a stored car is ignored', async () => {
+      weeks.launch_start = '2026-10-26';
+      weeks.launch_weeks[0].day5 = { car_id: 'CAR-099', minutes: 45 };
+      store.drops = [
+        // Thu 22 Oct 20:00 GST: the current week (no items).
+        { at: '2026-10-22T16:00:00Z', cars: ['CAR-040', 'CAR-041'] },
+        // Thu 29 Oct 20:00 GST: Launch week 1.
+        { at: '2026-10-29T16:00:00Z', cars: ['CAR-031'] },
+      ];
+      at(riyadhNoon(3));
+      const rows = await service.schedule(3);
+      expect(rows[0]).toMatchObject({
+        source: 'none',
+        day5: { car_id: 'CAR-040', minutes: 30 },
+        warning: 'No Day 3 / Day 7 items this week',
+      });
+      expect(rows[1]).toMatchObject({
+        source: 'launch',
+        day5: { car_id: 'CAR-031', minutes: 45 },
+        warning: null,
+      });
+      // Launch week 2: no drop that week.
+      expect(rows[2]).toMatchObject({
+        source: 'launch',
+        day5: { car_id: null, minutes: 30 },
+        warning: 'No drop car: Day 5 has no reward',
+      });
+
+      const view = await service.calendar(userId, Language.ENGLISH);
+      expect(view.has_weekly_items).toBe(false);
+      expect(view.days[4]).toMatchObject({
+        day: 5,
+        rental: { car_id: 'CAR-040', minutes: 30 },
+      });
+    });
   });
 
-  describe('BF16 EX-006 Daily Bonus shape (A/B)', () => {
+  describe('BF16 EX-006 Daily Reward RC split (A/B)', () => {
     const weekStart = new Date('2026-10-18T21:00:00Z'); // Mon 00:00 Riyadh
     let assignmentAt: jest.Mock;
     let exposeOnce: jest.Mock;
@@ -684,7 +733,7 @@ describe('DailyCalendarService (P5.7, T27)', () => {
       assignmentAt = jest.fn(async () => ({
         variant: 'B',
         paused: false,
-        params: { 'daily_reward.bonus_rc_shape': { day1: 175, day4: 175 } },
+        params: { 'daily_calendar.daily_rc': { day1: 175, day4: 175 } },
       }));
       exposeOnce = jest.fn(async () => true);
       const hooks = new AbHooksService(

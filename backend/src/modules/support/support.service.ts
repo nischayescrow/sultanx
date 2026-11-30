@@ -349,6 +349,7 @@ export class SupportService {
         linked_case: suspension.caseId
           ? await this.reports.caseSummary(String(suspension.caseId))
           : null,
+        linked_flag_ids: (suspension.flagIds ?? []).map(String),
         appeal_text: ticket.description,
         messages: this.messages(ticket),
       },

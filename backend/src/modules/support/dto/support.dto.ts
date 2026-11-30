@@ -213,3 +213,15 @@ export class GrantRenameCardDto {
   @Matches(/^[A-Za-z0-9:_.-]{8,100}$/)
   idempotencyKey: string;
 }
+
+/**
+ * BF34a #10 · ADM-17b Grant Rename Card by player (Customer Support #9:
+ * support's only grant). One key per click; the reason is required and kept
+ * on the card's audit row and the admin audit log.
+ */
+export class GrantPlayerRenameCardDto extends GrantRenameCardDto {
+  @IsString()
+  @MinLength(3)
+  @MaxLength(500)
+  reason: string;
+}

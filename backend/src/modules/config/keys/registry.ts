@@ -37,7 +37,7 @@ import {
   SEASON_TRAILS_DEFAULTS,
   seasonTrailsSchema,
 } from './season-trails.schema';
-import { AB_DEFAULTS, AbConfig, abSchema } from './ab.schema';
+import { AB_DEFAULTS, AbConfig, abSchema, upgradeStoredAb } from './ab.schema';
 import { AB_ROLES_DEFAULTS, abRolesSchema } from './ab-roles.schema';
 import {
   BATTLE_PASSES_DEFAULTS,
@@ -108,6 +108,10 @@ import {
   ANALYTICS_ATTRIBUTION_DEFAULTS,
   analyticsAttributionSchema,
 } from './analytics-attribution.schema';
+import {
+  ANTI_CHEAT_LAYERS_DEFAULTS,
+  antiCheatLayersSchema,
+} from './anti-cheat-layers.schema';
 
 export interface ConfigKeyDef<S extends z.ZodType = z.ZodType> {
   schema: S;
@@ -151,20 +155,30 @@ function rankedActivation(
 }
 
 /**
- * Store deals change prices: Daily Deal depth / overrides or a Seasonal
- * Sale needs LEAD approval (Discount Engine #32: Bilkesh signs off items and
- * depth; admin decisions 2026-10-22: prices).
+ * Store changes that need LEAD approval:
+ * - deals change prices: Daily Deal depth / overrides or a Seasonal Sale
+ *   (Discount Engine #32: Bilkesh signs off items and depth; admin decisions
+ *   2026-10-22: prices);
+ * - BF34a NEW-4 (Ashish 2026-11-30 #9, Maulik §98): the drop calendar and
+ *   the Re-Drops (Bilkesh approves each drop, like a price change).
  */
-function storePriceChange(
+export function storeApprovalChange(
   next: StoreConfig,
   current: StoreConfig,
 ): string | null {
-  const parts: string[] = [];
+  const prices: string[] = [];
   if (!isDeepStrictEqual(next.daily_deal, current.daily_deal))
-    parts.push('Daily Deal');
+    prices.push('Daily Deal');
   if (!isDeepStrictEqual(next.sales, current.sales))
-    parts.push('Seasonal Sales');
-  return parts.length > 0 ? `store prices: ${parts.join(', ')}` : null;
+    prices.push('Seasonal Sales');
+  const drops: string[] = [];
+  if (!isDeepStrictEqual(next.drops, current.drops)) drops.push('drops');
+  if (!isDeepStrictEqual(next.redrops, current.redrops)) drops.push('Re-Drops');
+  const parts = [
+    ...(prices.length ? [`store prices: ${prices.join(', ')}`] : []),
+    ...(drops.length ? [`store ${drops.join(', ')}`] : []),
+  ];
+  return parts.length > 0 ? parts.join('; ') : null;
 }
 
 /** A High-tier experiment added or changed (A/B Governance). */
@@ -296,6 +310,9 @@ export const CONFIG_REGISTRY = {
     // (M26 Maulik §65 M1), not from `editors`; freeze windows are a guard.
     editors: [],
     approval: highTierAbChange,
+    // BF34a NEW-7: EX-006 param `daily_reward.bonus_rc_shape` →
+    // `daily_calendar.daily_rc` in versions stored before the rename.
+    upgradeStored: upgradeStoredAb,
     description:
       'A/B experiment registry: layers, traffic, variants (T37); roles per action from ab_roles',
   }),
@@ -305,7 +322,7 @@ export const CONFIG_REGISTRY = {
     editors: [],
     reasonRequired: true,
     description:
-      'A/B roles per action (create, edit, approve, ramp); ADMIN + LEAD until Ashish maps the GDD owners (M26 §65 M1)',
+      'A/B roles per action (create, edit, approve, ramp); GDD Governance "Admin roles" (BF34a #15)',
   }),
   daily_reward: defineKey({
     schema: dailyRewardSchema,
@@ -446,9 +463,10 @@ export const CONFIG_REGISTRY = {
   store: defineKey({
     schema: storeSchema,
     defaults: STORE_DEFAULTS,
-    // Live ops plans drops, pedestals, deals, sales and Re-Drops; deals need LEAD approval.
+    // Live ops plans drops, pedestals, deals, sales and Re-Drops; deals, drops
+    // and Re-Drops need LEAD approval (BF34a NEW-4).
     editors: [UserRole.LIVE_OPS],
-    approval: storePriceChange,
+    approval: storeApprovalChange,
     description:
       'Store front: weekly drop calendar (Thursday 8 PM GST), Mirage + Curated pedestals per week, Surfacing slot counts and rest rule, Daily Deal depth (20–30 %) and overrides, Seasonal Sales (25–50 %, 3–5 days), monthly Re-Drops, Souk Catalog switch, Top picks per segment (Store Design, Surfacing Engine, Discount Engine; M17)',
   }),
@@ -507,6 +525,15 @@ export const CONFIG_REGISTRY = {
     editors: [],
     description:
       'Install attribution: Play referrer utm_source → ua_source creator_x / meta / organic, exact values then prefixes, unknown = organic; set once per Captain (Analytics User Properties; M25)',
+  }),
+  anti_cheat_layers: defineKey({
+    schema: antiCheatLayersSchema,
+    defaults: ANTI_CHEAT_LAYERS_DEFAULTS,
+    // BF34a NEW-8: fixed per-layer defaults (Ashish #12); ADMIN only.
+    editors: [],
+    reasonRequired: true,
+    description:
+      'Anti-cheat default action + confidence per detection layer L1–L5, shown read-only as "Default (config)" on ADM-19a/19b; the reviewer picks the outcome, never the confidence (Anti-Cheat #6–#13; BF34a NEW-8)',
   }),
 } as const;
 

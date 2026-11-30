@@ -22,11 +22,21 @@ const roleList = z
   .refine((r) => r.includes('ADMIN'), 'ADMIN keeps every action');
 
 /**
- * `ab_roles` key: who may do what on experiments. The GDD names Product /
- * Data / design lead / economy owner, which are not staff roles; Ashish maps
- * them (§50). Until then only ADMIN and LEAD (Maulik §65 M1). A config
- * value, so the mapping changes without a release. ADMIN only, reason
- * required.
+ * `ab_roles` key: who may do what on experiments. A config value, so the
+ * mapping changes without a release. ADMIN only, reason required.
+ *
+ * BF34a #15 (Maulik §97; GDD A/B Testing › Governance "Admin roles"):
+ * "Drafts: LIVE_OPS, DESIGN. Low = 1 approval (LEAD or DESIGN). Medium =
+ * LEAD + DESIGN. High = DESIGN review, then LEAD (Bilkesh) approves. ADMIN
+ * can do all." So:
+ * - `create`: the drafters (ADMIN, LIVE_OPS, DESIGN);
+ * - `edit`: the drafters, plus LEAD, who kept `edit` from M26 (decision log
+ *   "Owner + approver", shift plans);
+ * - `approve`: the reviewers the tier rules count (ADMIN, DESIGN, LEAD); the
+ *   tier rule itself is `approvalGap` (ab-admin.rules);
+ * - `ramp`: unchanged (ADMIN, LEAD): the GDD row names no ramp role.
+ * Migration `bf34aAbRolesGdd` moves a live value still equal to the M26
+ * default (`AB_ROLES_M26_DEFAULTS`) to these.
  */
 export const abRolesSchema = z.strictObject({
   create: roleList,
@@ -38,6 +48,14 @@ export const abRolesSchema = z.strictObject({
 export type AbRoles = z.infer<typeof abRolesSchema>;
 
 export const AB_ROLES_DEFAULTS: AbRoles = {
+  create: ['ADMIN', 'LIVE_OPS', 'DESIGN'],
+  edit: ['ADMIN', 'LIVE_OPS', 'DESIGN', 'LEAD'],
+  approve: ['ADMIN', 'DESIGN', 'LEAD'],
+  ramp: ['ADMIN', 'LEAD'],
+};
+
+/** The M26 default (Maulik §65 M1: ADMIN and LEAD only), before BF34a. */
+export const AB_ROLES_M26_DEFAULTS: AbRoles = {
   create: ['ADMIN', 'LEAD'],
   edit: ['ADMIN', 'LEAD'],
   approve: ['ADMIN', 'LEAD'],

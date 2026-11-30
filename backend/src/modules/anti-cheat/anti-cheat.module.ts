@@ -23,6 +23,7 @@ import {
     TestAccountLookupModule,
   ],
   providers: [AntiCheatValidationService, AntiCheatFlagRepository],
-  exports: [AntiCheatValidationService],
+  // BF34a #12: the admin review module reads and decides flags.
+  exports: [AntiCheatValidationService, AntiCheatFlagRepository],
 })
 export class AntiCheatModule {}

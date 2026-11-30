@@ -18,11 +18,13 @@ import { UserRole } from '../user/schemas/user.schema';
 import { SupportService } from './support.service';
 import { SuspensionService } from './suspension.service';
 import { SupportRenameService } from './support-rename.service';
+import { TicketPurchaseService } from './ticket-purchase.service';
 import {
   AdminReplyDto,
   AdminTicketQueryDto,
   AppealDecisionDto,
   BanPlayerDto,
+  GrantPlayerRenameCardDto,
   GrantRenameCardDto,
   RemoveUsernameDto,
   SuspendCaseDto,
@@ -39,6 +41,7 @@ export class SupportAdminController {
     private readonly support: SupportService,
     private readonly suspensions: SuspensionService,
     private readonly renames: SupportRenameService,
+    private readonly purchases: TicketPurchaseService,
   ) {}
 
   private uid(req: FastifyRequest): string {
@@ -53,11 +56,18 @@ export class SupportAdminController {
     return this.support.adminList(q);
   }
 
-  /** ADM-21b ticket. */
+  /**
+   * ADM-21b ticket. BF34a #13: plus `purchase`, the order state of the
+   * ticket's order and the store support link (Purchase panel).
+   */
   @AdminRead(UserRole.SUPPORT)
   @Get('tickets/:ticketNo')
-  ticket(@Param('ticketNo') ticketNo: string) {
-    return this.support.adminGet(ticketNo);
+  async ticket(@Param('ticketNo') ticketNo: string) {
+    const res = await this.support.adminGet(ticketNo);
+    return {
+      ...res,
+      data: { ...res.data, purchase: await this.purchases.ofTicket(ticketNo) },
+    };
   }
 
   /** ADM-21b [SCREENSHOT] / client log. */
@@ -206,6 +216,26 @@ export class SupportAdminController {
     @Body() body: BanPlayerDto,
   ) {
     return this.suspensions.banPlayer(playerId, this.uid(req), body);
+  }
+
+  /**
+   * BF34a #10 · ADM-17b Grant Rename Card by player (Customer Support #9:
+   * support's only grant). Reason required; audit row via `@AdminOnly`.
+   */
+  @AdminOnly(UserRole.SUPPORT)
+  @Post('players/:playerId/rename-card')
+  @HttpCode(HttpStatus.OK)
+  grantPlayerRenameCard(
+    @Req() req: FastifyRequest,
+    @Param('playerId') playerId: string,
+    @Body() body: GrantPlayerRenameCardDto,
+  ) {
+    return this.renames.grantToPlayer(
+      playerId,
+      this.uid(req),
+      body.idempotencyKey,
+      body.reason,
+    );
   }
 
   /** ADM-17b Moderation: a Captain's suspensions. */

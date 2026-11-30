@@ -157,6 +157,11 @@ ReportCaseSchema.index(
     name: 'open_case_per_player_reason',
   },
 );
+/** BF34a #10/#11: every case on one Captain / crew (ADM-17b, earlier removals). */
+ReportCaseSchema.index(
+  { reportedId: 1, status: 1 },
+  { name: 'reported_status' },
+);
 /** ADM-18a queue: open first, oldest first. */
 ReportCaseSchema.index(
   { status: 1, reason: 1, firstReportedAt: 1 },

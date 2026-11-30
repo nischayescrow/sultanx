@@ -96,6 +96,11 @@ export class InMemoryConfigEntries {
     row.status = ConfigEntryStatus.DRAFT;
     row.payload = structuredClone(input.payload);
     row.reason = input.reason ?? null;
+    // Same as the Mongo repo (BF34a #15 reads the drafter of an `ab` version).
+    row.createdBy =
+      input.createdBy && Types.ObjectId.isValid(input.createdBy)
+        ? new Types.ObjectId(input.createdBy)
+        : null;
     this.rows.push(row);
     return this.clone(row)!;
   }
@@ -160,7 +165,12 @@ export class InMemoryConfigEntries {
   }
 
   private clone(row: ConfigEntryRow | undefined): ConfigEntryRow | null {
-    return row ? structuredClone(row) : null;
+    if (!row) return null;
+    // structuredClone turns an ObjectId into a plain object; keep it as is.
+    return {
+      ...structuredClone({ ...row, createdBy: null }),
+      createdBy: row.createdBy,
+    };
   }
 }
 

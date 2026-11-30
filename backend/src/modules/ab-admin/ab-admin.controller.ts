@@ -23,6 +23,7 @@ import {
   decisionBody,
   expIdParam,
   planBody,
+  rolloutBody,
   specBody,
 } from './dto/ab-admin.dto';
 
@@ -133,6 +134,24 @@ export class AbAdminController {
       data: await this.service.decide(
         parseBody(expIdParam, expId),
         parseBody(decisionBody, body),
+        staffOf(req),
+      ),
+    };
+  }
+
+  /** BF34a #15 Rollout Control: promote / halt / resume a shipped winner (`ab_roles.ramp`). */
+  @AdminOnly(UserRole.LIVE_OPS, UserRole.DESIGN, UserRole.LEAD)
+  @Post('experiments/:expId/rollout')
+  @HttpCode(HttpStatus.OK)
+  async rollout(
+    @Req() req: FastifyRequest,
+    @Param('expId') expId: string,
+    @Body() body: Record<string, unknown>,
+  ) {
+    return {
+      data: await this.service.rollout(
+        parseBody(expIdParam, expId),
+        parseBody(rolloutBody, body),
         staffOf(req),
       ),
     };

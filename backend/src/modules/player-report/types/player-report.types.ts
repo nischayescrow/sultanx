@@ -72,4 +72,36 @@ export type ReportCaseDetail = {
   latest_at: string;
   reviewed_at: string | null;
   note: string | null;
+  /**
+   * BF34a #11: the reported Captain's chat messages as each Chat-surface
+   * reporter saw them (snapshot at report time, kept 14 days, Chat System
+   * #18). Empty on crew cases, non-chat reports and expired snapshots.
+   */
+  chat_evidence: ReportChatEvidenceView[];
+  /**
+   * BF34a #11: earlier cases on the same Captain (or crew) closed with
+   * Remove Username / Remove Crew name; this case not counted.
+   */
+  earlier_removals: number;
+};
+
+/** One reporter's chat snapshot on ADM-18b. */
+export type ReportChatEvidenceView = {
+  reporter: ReportPlayerRef;
+  /** ISO-8601 UTC. */
+  captured_at: string;
+  /** Newest first. `original` = unfiltered text, only when the filter changed it. */
+  messages: { at: string; text: string; original: string | null }[];
+};
+
+/** BF34a #10 · ADM-17b report block: cases against one Captain. */
+export type PlayerReportSummary = {
+  open_cases: number;
+  recent: {
+    case_id: string;
+    reason: CaseReason;
+    status: ReportCaseStatus;
+    reports: number;
+    latest_at: string;
+  }[];
 };

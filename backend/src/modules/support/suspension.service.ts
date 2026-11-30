@@ -21,6 +21,7 @@ import {
 } from '../user/schemas/user.schema';
 import { AuthService } from '../auth/auth.service';
 import { PlayerReportService } from '../player-report/player-report.service';
+import { ReportReason } from '../player-report/schemas/player-report.schema';
 import { DeleteAccReqService } from '../delete-acc-req/delete-acc-req.service';
 import { DeleteAccReqStatus } from '../delete-acc-req/schema/delete-acc-req.schema';
 import { Suspension } from './schemas/suspension.schema';
@@ -188,6 +189,67 @@ export class SuspensionService {
       this.logger.warn(`suspend revokeSession ${reportedId}: ${String(error)}`);
     }
     return { data: await this.view(row) };
+  }
+
+  /**
+   * BF34a #12 ADM-19b Suspend (Anti-Cheat #13): suspends the flagged Captain
+   * for `cheating`, storing the flag ids (flag ↔ appeal link). Same account
+   * checks and rollback as `suspendFromCase`; there is no report case.
+   */
+  async suspendForFlags(
+    userId: string,
+    staffId: string,
+    dto: { permanent?: boolean; duration_days?: number; note?: string },
+    flagIds: Types.ObjectId[],
+  ): Promise<MongoEntity<Suspension>> {
+    if (await this.repo.active(userId)) throw this.alreadySuspended();
+    const account = await this.users.findBlockState(userId);
+    if (
+      !account ||
+      account.accStatus !== UserAccStatus.ACTIVE ||
+      account.bannedAt ||
+      isStaffRole(account.role)
+    ) {
+      throw new BadRequestException({
+        code: ACCOUNT_NOT_ACTIVE,
+        message: 'This account is already blocked.',
+      });
+    }
+    const now = this.clock.now();
+    const days = dto.permanent ? null : (dto.duration_days ?? null);
+    let row: MongoEntity<Suspension>;
+    try {
+      row = await this.repo.create({
+        caseNo: `SX-BAN-${await this.tickets.nextNumber('appeal')}`,
+        userId,
+        reason: ReportReason.CHEATING,
+        caseId: null,
+        startsAt: now,
+        endsAt: days === null ? null : new Date(now.getTime() + days * DAY_MS),
+        durationDays: days,
+        createdBy: staffId,
+        note: dto.note?.trim() || null,
+        flagIds,
+      });
+    } catch (error) {
+      if (isDuplicateKey(error)) throw this.alreadySuspended();
+      throw error;
+    }
+    try {
+      await this.users.updateById(userId, {
+        accStatus: UserAccStatus.BLOCKED,
+        liveStatus: UserLiveStatus.OFFLINE,
+      });
+    } catch (error) {
+      await this.undoSuspend(row, false);
+      throw error;
+    }
+    try {
+      await this.auth.revokeSession(userId);
+    } catch (error) {
+      this.logger.warn(`flag suspend revokeSession ${userId}: ${String(error)}`);
+    }
+    return row;
   }
 
   /**

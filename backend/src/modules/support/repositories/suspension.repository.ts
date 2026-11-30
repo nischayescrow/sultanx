@@ -24,6 +24,8 @@ export class SuspensionRepository {
     /** Null when the server makes it (a ban with no case, rule 17). */
     createdBy: string | null;
     note: string | null;
+    /** BF34a #12: the anti-cheat flags behind an ADM-19b Suspend. */
+    flagIds?: Types.ObjectId[];
   }): Promise<MongoEntity<Suspension>> {
     const doc = await this.suspensions.create({
       caseNo: args.caseNo,
@@ -35,6 +37,7 @@ export class SuspensionRepository {
       durationDays: args.durationDays,
       createdBy: args.createdBy ? new Types.ObjectId(args.createdBy) : null,
       note: args.note,
+      flagIds: args.flagIds ?? [],
     });
     return doc.toObject();
   }

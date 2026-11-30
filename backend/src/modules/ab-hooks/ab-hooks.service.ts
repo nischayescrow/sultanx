@@ -71,7 +71,7 @@ export class AbHooksService {
   // ------------------------------------------------------------ EX-006
 
   /**
-   * EX-006 "Daily Bonus shape": the Day 1 / Day 4 RC of the Captain's week
+   * EX-006 "Daily Reward RC split": the Day 1 / Day 4 RC of the Captain's week
    * that starts at `weekStart`, or null (not in the test: control, no
    * exposure). Audience: actives with calendar access; excluded: new installs
    * before D3, judged at the week start so the week never changes.
