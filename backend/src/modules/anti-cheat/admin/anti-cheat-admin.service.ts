@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import { Types } from 'mongoose';
 import { AdminAuditService } from '@/modules/admin-audit/admin-audit.service';
+import { playerAuditTarget } from '@/modules/player-report/moderation-audit';
 import { ClockService } from '@/modules/clock/clock.service';
 import { RemoteConfigService } from '@/modules/config/config.service';
 import {
@@ -440,12 +441,16 @@ export class AntiCheatAdminService {
     reason: string,
     to: { status: AntiCheatFlagStatus; outcome: AntiCheatOutcome },
   ): Promise<AntiCheatFlagRow> {
-    const decided = await this.flags.decide(flag._id, AntiCheatFlagStatus.OPEN, {
-      ...to,
-      decidedBy: new Types.ObjectId(staffId),
-      decidedAt: this.clock.now(),
-      decisionReason: reason.trim(),
-    });
+    const decided = await this.flags.decide(
+      flag._id,
+      AntiCheatFlagStatus.OPEN,
+      {
+        ...to,
+        decidedBy: new Types.ObjectId(staffId),
+        decidedAt: this.clock.now(),
+        decisionReason: reason.trim(),
+      },
+    );
     if (!decided) throw this.alreadyDecided();
     return decided;
   }
@@ -497,8 +502,7 @@ export class AntiCheatAdminService {
     reclaim: AntiCheatReclaimView | null,
   ): Promise<{ data: AntiCheatDecisionResult }> {
     this.counts$.clear();
-    await this.audit.record({
-      target: `anti_cheat_flag:${String(before._id)}`,
+    const change = {
       before: { status: before.status, outcome: before.outcome ?? null },
       after: {
         status: after.status,
@@ -507,7 +511,23 @@ export class AntiCheatAdminService {
         reclaim,
       },
       reason: reason.trim(),
+    };
+    await this.audit.record({
+      target: `anti_cheat_flag:${String(before._id)}`,
+      ...change,
     });
+    // Row 43 (Ashish FINAL): the decision is also filed under the Captain,
+    // so ADM-39 "Captain's history" finds it (its own row, same change).
+    const playerId = await this.users.getPlayerIdByUserId(
+      String(before.userId),
+    );
+    if (playerId) {
+      await this.audit.record({
+        target: playerAuditTarget(playerId),
+        ...change,
+        after: { ...change.after, flag_id: String(before._id) },
+      });
+    }
     const cfg = await this.config.get('anti_cheat_layers');
     const [flag] = await this.views([after], cfg);
     return { data: { flag, reclaim } };

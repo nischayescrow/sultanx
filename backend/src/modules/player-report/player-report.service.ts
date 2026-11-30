@@ -54,6 +54,12 @@ function isCrewCase(kase: Pick<ReportCase, 'target'>): boolean {
  * One open case per reported Captain and reason; each Captain counts once per
  * case. Human review only: nothing here changes the reported account.
  */
+/** BF34b NEW-2: surfaces where a report can name its match. */
+const MATCH_SURFACES: ReadonlySet<ReportSurface> = new Set([
+  ReportSurface.MATCH_PLAYERS,
+  ReportSurface.POST_MATCH,
+]);
+
 @Injectable()
 export class PlayerReportService {
   constructor(
@@ -73,6 +79,7 @@ export class PlayerReportService {
     playerId: string,
     reason: ReportReason,
     surface: ReportSurface,
+    matchId?: string | null,
   ): Promise<{ data: { case_id: string; counted: boolean } }> {
     const target = await this.users.findUserByPlayerId(playerId, { _id: 1 });
     if (!target?._id) {
@@ -97,6 +104,8 @@ export class PlayerReportService {
       reportedId,
       reason,
       surface,
+      // BF34b NEW-2: kept only from the match surfaces.
+      matchId: MATCH_SURFACES.has(surface) ? (matchId ?? null) : null,
       now,
     });
     if (counted && surface === ReportSurface.CHAT) {

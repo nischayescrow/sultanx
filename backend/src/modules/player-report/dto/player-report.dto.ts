@@ -30,6 +30,16 @@ export class CreateReportDto {
 
   @IsEnum(ReportSurface)
   surface: ReportSurface;
+
+  /**
+   * BF34b NEW-2 (Ashish 2026-11-30 #1): the match the report is about, sent
+   * from the match surfaces (Match players, Post-match). A Cheating report
+   * with a match counts toward the ranked-activation exploit % when both
+   * Captains played that match. Optional; older clients send nothing.
+   */
+  @IsOptional()
+  @IsMongoId({ message: 'match_id must be a match id' })
+  match_id?: string;
 }
 
 /**

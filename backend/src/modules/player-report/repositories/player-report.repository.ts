@@ -79,6 +79,8 @@ export class PlayerReportRepository {
     crewId?: string | null;
     reason: CaseReason;
     surface: ReportSurface;
+    /** BF34b NEW-2: the reported match (match surfaces only). */
+    matchId?: string | null;
     now: Date;
   }): Promise<boolean> {
     try {
@@ -89,6 +91,7 @@ export class PlayerReportRepository {
         crewId: args.crewId ? new Types.ObjectId(args.crewId) : null,
         reason: args.reason,
         surface: args.surface,
+        matchId: args.matchId ? new Types.ObjectId(args.matchId) : null,
       });
     } catch (error) {
       if (isDuplicateKey(error)) return false;

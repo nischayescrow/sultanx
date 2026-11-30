@@ -295,3 +295,85 @@ describe('LobbyPopupService', () => {
     expect(res.data.items[0]).toMatchObject({ title: 'كأس', body: 'B' });
   });
 });
+
+describe('BF34b #5 popup audience by segment (ADM-07 / ADM-27)', () => {
+  const now = new Date('2026-12-10T12:00:00.000Z');
+  async function build(members: Record<string, boolean>, withSegments = true) {
+    const clock = new ClockService();
+    jest.spyOn(clock, 'now').mockImplementation(() => now);
+    const redis = fakeRedis();
+    const config = new RemoteConfigService(
+      new InMemoryConfigEntries() as never,
+      new InMemoryConfigSnapshots() as never,
+      redis.service as never,
+      redis.client as never,
+      { record: async () => undefined } as never,
+      clock,
+    );
+    await config.onModuleInit();
+    const segments = {
+      isInSegment: jest.fn(async (id: string) => members[id] ?? false),
+    };
+    const service = new LobbyPopupService(
+      config,
+      clock,
+      { findLeanById: async () => ({ completedMatches: 20 }) } as never,
+      new InMemoryPopupStates() as never,
+      withSegments ? (segments as never) : undefined,
+    );
+    service.onModuleInit();
+    const { version } = await config.getActive('popups', { fresh: true });
+    await config.createDraft('popups', {
+      max_per_session: 1,
+      items: [
+        popupItem({ id: 'POP-001', window: DEC }),
+        popupItem({ id: 'POP-002', window: DEC, audience: 'SG-01' }),
+        popupItem({ id: 'POP-003', window: DEC, audience: 'SG-06' }),
+      ],
+    });
+    await config.activate('popups', version + 1);
+    return { service, config, segments };
+  }
+
+  it('accepts "all" or an available segment; refuses unknown or not-yet segments', async () => {
+    const { config } = await build({});
+    const draft = (audience: string) =>
+      config.createDraft('popups', {
+        max_per_session: 1,
+        items: [popupItem({ window: DEC, audience: audience as never })],
+      });
+    await expect(draft('SG-03')).resolves.toBeDefined();
+    await expect(draft('SG-04')).rejects.toBeInstanceOf(BadRequestException);
+    await expect(draft('SG-99')).rejects.toBeInstanceOf(BadRequestException);
+    await expect(draft('vip')).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('serves a segment popup only to members; each segment checked once', async () => {
+    const { service, segments } = await build({
+      'SG-01': true,
+      'SG-06': false,
+    });
+    const res = await service.eligible(USER, { lang: Language.ENGLISH });
+    expect(res.data.items.map((i) => i.id).sort()).toEqual([
+      'POP-001',
+      'POP-002',
+    ]);
+    expect(segments.isInSegment).toHaveBeenCalledTimes(2);
+    expect(segments.isInSegment).toHaveBeenCalledWith('SG-01', USER);
+
+    await expect(service.shown(USER, 'POP-003', 'imp-1')).rejects.toMatchObject(
+      {
+        response: { code: 'POPUP_NOT_ELIGIBLE', reason: 'audience' },
+      },
+    );
+    await expect(
+      service.shown(USER, 'POP-002', 'imp-2'),
+    ).resolves.toBeDefined();
+  });
+
+  it('no segment resolver: segment popups stay hidden', async () => {
+    const { service } = await build({ 'SG-01': true }, false);
+    const res = await service.eligible(USER, { lang: Language.ENGLISH });
+    expect(res.data.items.map((i) => i.id)).toEqual(['POP-001']);
+  });
+});

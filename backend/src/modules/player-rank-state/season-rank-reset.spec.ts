@@ -5,6 +5,8 @@ import {
   carrySeasonState,
   mround5,
   softResetLanding,
+  softResetXpTable,
+  subTierSizesOf,
 } from './season-rank-reset';
 
 const table = RANK_DEFAULTS.soft_reset;
@@ -33,15 +35,33 @@ describe('season soft reset (Rank Algorithm #21 / #22 / #27, BF21)', () => {
     });
   });
 
-  it('follows the admin-edited table (ADM-43)', () => {
+  it('follows the admin-edited table (ADM-43: carry % only, NEW-10)', () => {
+    // Ameer sub-tier 1,000 x 10 % = 100.
     const edited = {
       ...table,
-      malik: { rank: 'ameer' as const, sub_tier: 1, xp: 100 },
+      malik: { rank: 'ameer' as const, sub_tier: 1, carry_pct: 10 },
     };
     expect(softResetLanding(PlayerRankNo.MALIK, edited)).toEqual({
       rank: PlayerRankNo.AMEER,
       subTier: RankSubTier.I,
       rankXp: 100,
+    });
+  });
+
+  it('NEW-10: RXP follows the active ladder sub-tier size', () => {
+    const sizes = subTierSizesOf([
+      { rank: PlayerRankNo.FURSAN, xpPerSubTier: 800 },
+    ]);
+    // Malik -> Fursan III at 75 % of 800 = 600; other ranks keep launch sizes.
+    expect(softResetLanding(PlayerRankNo.MALIK, table, sizes).rankXp).toBe(600);
+    expect(softResetLanding(PlayerRankNo.AMEER, table, sizes).rankXp).toBe(375);
+    expect(softResetXpTable(table)).toEqual({
+      sultan_x: 750,
+      malik: 565,
+      ameer: 375,
+      fursan: 250,
+      saqr: 125,
+      salik: 0,
     });
   });
 

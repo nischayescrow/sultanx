@@ -15,6 +15,7 @@ import { abNextTermStart, abTermStart } from '../config/ab-hooks';
 import type { AbRoleAction } from '../config/keys/ab-roles.schema';
 import type { AbConfig, AbExperiment } from '../config/keys/ab.schema';
 import { UserRole } from '../user/schemas/user.schema';
+import { AdminAuditService } from '../admin-audit/admin-audit.service';
 import {
   AB_DECIDED_STATES,
   AB_GRADUATION_PARAMS,
@@ -70,6 +71,8 @@ export class AbAdminService implements OnModuleInit {
     private readonly repo: AbAdminRepository,
     // BF16 (Maulik §83 #3): registry at a term start, for `takes_effect_at`.
     @Optional() private readonly ab?: AbService,
+    // BF34a NEW-12: every auto-stop limit edit gets its own audit row.
+    @Optional() private readonly audit?: AdminAuditService,
   ) {}
 
   onModuleInit(): void {
@@ -335,18 +338,45 @@ export class AbAdminService implements OnModuleInit {
     return (await this.repo.autostopRules()).map(ruleView);
   }
 
+  /**
+   * BF34a NEW-12 (Maulik §101 #1): only ADMIN edits the auto-stop limits
+   * (A/B Testing › Auto-Stop Config names "Admin, Data"; Data is not a staff
+   * role yet, so ADMIN only, whatever `ab_roles.edit` says). Every edit is
+   * audited with the old and new limit. Arming is separate (`arm`), and the
+   * High tier stays always armed.
+   */
   async updateAutostopRule(
     ruleId: string,
     fields: { threshold: string; action: string },
     actor: AbStaff,
+    reason?: string,
   ) {
-    await this.assertRole('edit', actor);
+    if (actor.role !== UserRole.ADMIN) {
+      throw new ForbiddenException({
+        code: 'AB_AUTOSTOP_ADMIN_ONLY',
+        message: 'Only an Admin can edit the auto-stop limits.',
+      });
+    }
+    const current = (await this.repo.autostopRules()).find(
+      (r) => r.ruleId === ruleId,
+    );
+    if (!current) throw new NotFoundException(`No auto-stop rule ${ruleId}`);
+    const before = { threshold: current.threshold, action: current.action };
     const row = await this.repo.updateAutostopRule(
       ruleId,
       fields,
       oid(actor.actorId),
     );
     if (!row) throw new NotFoundException(`No auto-stop rule ${ruleId}`);
+    await this.audit?.record(
+      {
+        target: `ab_autostop_rule:${ruleId}`,
+        before,
+        after: { threshold: row.threshold, action: row.action },
+        reason: reason ?? null,
+      },
+      { actorId: actor.actorId },
+    );
     return ruleView(row);
   }
 

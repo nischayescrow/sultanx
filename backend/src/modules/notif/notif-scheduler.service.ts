@@ -36,7 +36,10 @@ import {
   type CampaignRow,
   SchedMarkRepository,
 } from './repositories/notif-admin.repositories';
-import { NotifSourcesRepository } from './repositories/notif-sources.repository';
+import {
+  NotifSourcesRepository,
+  type SegmentCursor,
+} from './repositories/notif-sources.repository';
 import {
   type CampaignCopy,
   CampaignChannel,
@@ -551,10 +554,19 @@ export class NotifSchedulerService implements OnModuleInit {
     await Promise.all(exposures);
   }
 
+  /**
+   * BF34b #5: is this Captain in the segment now? Same queries as the
+   * campaign sends; a segment the game cannot resolve yet answers false.
+   */
+  async isInSegment(segmentId: string, userId: string): Promise<boolean> {
+    const page = await this.segmentPage(segmentId, { only: userId }, 1);
+    return page.length === 1;
+  }
+
   /** Segment members in id order (Mongo-backed segments only). */
   async segmentPage(
     segmentId: string,
-    after: string | null,
+    after: SegmentCursor,
     limit: number,
   ): Promise<string[]> {
     const now = this.clock.now();
@@ -925,7 +937,8 @@ export class NotifSchedulerService implements OnModuleInit {
       const key = `nt031:${change.effective_from}`;
       if (await this.marks.has(key)) continue;
       const seasonNo = this.clock.seasonIndex(calendar.seasons, new Date(from));
-      const appliesTo = (prosperity.applies_to ?? PROSPERITY_SOURCES).join(',');
+      // NEW-1: the index always applies to all five sources.
+      const appliesTo = PROSPERITY_SOURCES.join(',');
       const regBefore = regularAt(before, perDay);
       const regAfter = regularAt(change.index, perDay);
       let after: string | null = null;

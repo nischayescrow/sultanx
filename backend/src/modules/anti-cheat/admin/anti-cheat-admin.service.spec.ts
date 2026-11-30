@@ -67,7 +67,8 @@ function setup(opts: {
         slot: 1,
         userId: USER,
         ticketId: 't1',
-        settlement: state === null ? null : { state, paid: state === 'settled' },
+        settlement:
+          state === null ? null : { state, paid: state === 'settled' },
       },
     ],
   };
@@ -132,6 +133,7 @@ function setup(opts: {
     ),
     findStaffNames: jest.fn(async () => new Map([[STAFF, 'Ops']])),
     findPlayerByPlayerId: jest.fn(async () => null),
+    getPlayerIdByUserId: jest.fn(async () => '4829105736'),
   };
   const config = { get: jest.fn(async () => ANTI_CHEAT_LAYERS_DEFAULTS) };
   const audit = { record: jest.fn(async () => undefined) };
@@ -179,6 +181,24 @@ describe('AntiCheatAdminService (BF34a #12)', () => {
       expect.objectContaining({
         target: `anti_cheat_flag:${String(t.flag._id)}`,
         reason: 'looks fine',
+      }),
+    );
+  });
+
+  it('row 43: the decision is also filed under the Captain (player:<Player ID>)', async () => {
+    const t = setup({});
+    await t.svc.release(String(t.flag._id), STAFF, 'looks fine');
+    const targets = t.audit.record.mock.calls.map(
+      (c) => (c as unknown as [{ target: string }])[0].target,
+    );
+    expect(targets).toEqual([
+      `anti_cheat_flag:${String(t.flag._id)}`,
+      'player:4829105736',
+    ]);
+    expect(t.audit.record).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        reason: 'looks fine',
+        after: expect.objectContaining({ flag_id: String(t.flag._id) }),
       }),
     );
   });
@@ -271,16 +291,18 @@ describe('AntiCheatAdminService (BF34a #12)', () => {
       AntiCheatFlagStatus.CLOSED,
     ]) {
       const t = setup({ status });
-      expect(
-        await codeOf(t.svc.reclaim(String(t.flag._id), STAFF, 'r')),
-      ).toBe(FLAG_NOT_RECLAIMABLE);
+      expect(await codeOf(t.svc.reclaim(String(t.flag._id), STAFF, 'r'))).toBe(
+        FLAG_NOT_RECLAIMABLE,
+      );
     }
     const closed = setup({ status: AntiCheatFlagStatus.CLOSED });
     expect(
-      await codeOf(closed.svc.suspend(String(closed.flag._id), STAFF, {
-        reason: 'r',
-        permanent: true,
-      })),
+      await codeOf(
+        closed.svc.suspend(String(closed.flag._id), STAFF, {
+          reason: 'r',
+          permanent: true,
+        }),
+      ),
     ).toBe(FLAG_ALREADY_DECIDED);
   });
 
@@ -311,7 +333,10 @@ describe('AntiCheatAdminService (BF34a #12)', () => {
     const t = setup({ rcGranted: 10 });
     t.suspensions.suspendForFlags.mockRejectedValueOnce(new Error('ALREADY'));
     await expect(
-      t.svc.suspend(String(t.flag._id), STAFF, { reason: 'r', permanent: true }),
+      t.svc.suspend(String(t.flag._id), STAFF, {
+        reason: 'r',
+        permanent: true,
+      }),
     ).rejects.toThrow('ALREADY');
     expect(t.flags.restore).toHaveBeenCalledWith(t.flag);
     expect(t.matches.setSettlementFields).not.toHaveBeenCalled();

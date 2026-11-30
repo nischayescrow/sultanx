@@ -173,7 +173,8 @@ export class AbAdminController {
     return { data: await this.service.autostopRules() };
   }
 
-  @AdminOnly(UserRole.LIVE_OPS, UserRole.DESIGN, UserRole.LEAD)
+  /** BF34a NEW-12: ADMIN only (Data is not a staff role yet). */
+  @AdminOnly()
   @Put('autostop-rules/:ruleId')
   async rule(
     @Req() req: FastifyRequest,
@@ -186,6 +187,7 @@ export class AbAdminController {
         ruleId.slice(0, 40),
         { threshold: parsed.threshold, action: parsed.action },
         staffOf(req),
+        parsed.reason,
       ),
     };
   }

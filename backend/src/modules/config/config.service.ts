@@ -39,6 +39,23 @@ const MEMORY_TTL_MS = 60_000;
 const REDIS_TTL_S = 300;
 const redisKey = (key: ConfigKey) => `config:active:${key}`;
 
+/**
+ * ADM-06b (Maulik §101 #4): a Prosperity change's `market_review_ref` is
+ * copied to the top of its audit rows (draft + activation) so ADM-39 shows
+ * which Market Review approved it. The reason stays separate.
+ */
+function auditExtras(
+  key: ConfigKey,
+  payload: unknown,
+): Record<string, unknown> {
+  if (key !== 'prosperity') return {};
+  const changes = (
+    payload as { changes?: Array<{ market_review_ref?: string | null }> }
+  ).changes;
+  const ref = changes?.at(-1)?.market_review_ref;
+  return ref ? { market_review_ref: ref } : {};
+}
+
 type ChangeListener = (message: ConfigChangedMessage) => void;
 
 /**
@@ -229,7 +246,12 @@ export class RemoteConfigService implements OnModuleInit {
       {
         target: `config:${key}@v${row.version}`,
         before: null,
-        after: { status: 'draft', version: row.version, payload: next },
+        after: {
+          status: 'draft',
+          version: row.version,
+          payload: next,
+          ...auditExtras(key, next),
+        },
         reason: actor.reason ?? null,
       },
       { actorId: actor.actorId ?? null },
@@ -271,7 +293,7 @@ export class RemoteConfigService implements OnModuleInit {
         before: previous
           ? { version: previous.version, payload: previous.payload }
           : null,
-        after: { version, payload: next },
+        after: { version, payload: next, ...auditExtras(key, next) },
         reason: actor.reason ?? null,
       },
       { actorId: actor.actorId ?? null },

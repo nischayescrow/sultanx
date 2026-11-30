@@ -7,6 +7,7 @@ import {
   Inject,
   Injectable,
   NotFoundException,
+  Optional,
   forwardRef,
 } from '@nestjs/common';
 import * as bcrypt from 'bcrypt';
@@ -16,6 +17,8 @@ import { ClockService } from '@/modules/clock/clock.service';
 import { RemoteConfigService } from '@/modules/config/config.service';
 import type { NotifConfig } from '@/modules/config/keys/notif.schema';
 import { AdminAuditService } from '@/modules/admin-audit/admin-audit.service';
+import { riyadhTime } from '@/modules/mailer/mail-templates';
+import { MailerService } from '@/modules/mailer/mailer.service';
 import type Redis from 'ioredis';
 import { REDIS_CLIENT } from '@/modules/redis/redis.constant';
 import { AuthType } from '@/modules/user-auth-provider/schemas/user-auth-provider.schema';
@@ -58,6 +61,11 @@ import {
 } from './repositories/notif-admin.repositories';
 import { NotifSourcesRepository } from './repositories/notif-sources.repository';
 import { SendLogRepository } from './repositories/send-log.repository';
+import { OptoutEventRepository } from './repositories/optout-event.repository';
+import {
+  WAREHOUSE_READER,
+  type WarehouseReader,
+} from '@/modules/warehouse/warehouse.types';
 import {
   type CampaignCopy,
   CampaignChannel,
@@ -79,8 +87,11 @@ import {
 export const TWO_PERSON_AUDIENCE = 100_000;
 /** Test sends per staff member per hour (API sheet). */
 export const TEST_SENDS_PER_HOUR = 20;
+/** BF34b #14 (N-18): weeks in the category opt-out trend. */
+const TREND_WEEKS = 4;
 const MAX_TEST_DEVICES = 50;
 const DAY = 24 * 60 * 60 * 1000;
+const HOUR = 60 * 60 * 1000;
 const PAGE = 500;
 
 export interface Actor {
@@ -118,6 +129,13 @@ export class NotifAdminService {
     private readonly authProviders: UserAuthProviderService,
     @Inject(forwardRef(() => UserService))
     private readonly users: UserService,
+    @Optional() private readonly mailer?: MailerService,
+    // BF34b NEW-16: opt-out ticker and each campaign's share.
+    @Optional() private readonly optouts?: OptoutEventRepository,
+    // BF34b NEW-15: BigQuery-backed segment counts (fixture until A26).
+    @Optional()
+    @Inject(WAREHOUSE_READER)
+    private readonly warehouse?: WarehouseReader,
   ) {}
 
   // ── Catalog ──
@@ -635,6 +653,7 @@ export class NotifAdminService {
       });
     }
     await this.consumeTestQuota(actor.id, devices.length);
+    const quota = await this.testQuota(actor.id);
     const ref = `test:${randomUUID()}`;
     const results = await this.send.sendMany(
       devices.map((d) => ({
@@ -669,17 +688,77 @@ export class NotifAdminService {
         send_id: r.sendId,
       })),
       transport_live: this.send.transportLive,
+      quota,
+    };
+  }
+
+  /**
+   * BF34b #14 (N-08) · 23b "N of 20 this hour": this staff member's test
+   * sends in the current hour (the same Redis counter the limit uses).
+   */
+  async testQuota(staffId: string): Promise<{
+    limit: number;
+    used: number;
+    remaining: number;
+    resets_at: string;
+  }> {
+    const now = this.clock.now();
+    const raw = await this.redis.get(this.testQuotaKey(staffId, now));
+    const used = Math.max(0, Number(raw) || 0);
+    const resets = new Date(now);
+    resets.setUTCMinutes(0, 0, 0);
+    resets.setUTCHours(resets.getUTCHours() + 1);
+    return {
+      limit: TEST_SENDS_PER_HOUR,
+      used: Math.min(used, TEST_SENDS_PER_HOUR),
+      remaining: Math.max(0, TEST_SENDS_PER_HOUR - used),
+      resets_at: resets.toISOString(),
     };
   }
 
   // ── Segments (ADM-27) ──
 
+  /**
+   * BF34b NEW-15: each segment with its count and refresh status. Segments
+   * the server can resolve are counted now (`live`); the rest take the
+   * warehouse count (`warehouse`, BigQuery-backed) or show `not_connected`
+   * until the import (A26) exists. Warehouse counts are display-only: those
+   * segments stay untargetable until `available`.
+   */
   async segments() {
+    const read = this.warehouse ? await this.warehouse.segmentCounts() : null;
+    const now = this.clock.now().toISOString();
     return Promise.all(
-      NOTIF_SEGMENTS.map(async (s) => ({
-        ...s,
-        players: await this.audienceSize(s.id),
-      })),
+      NOTIF_SEGMENTS.map(async (s) => {
+        if (s.available) {
+          return {
+            ...s,
+            players: await this.audienceSize(s.id),
+            refresh_status: {
+              state: 'live' as const,
+              source: 'server' as const,
+              refreshed_at: now,
+            },
+          };
+        }
+        const count = read?.rows?.[s.id];
+        return {
+          ...s,
+          players: count ?? null,
+          refresh_status:
+            count !== undefined && read
+              ? {
+                  state: 'warehouse' as const,
+                  source: read.source,
+                  refreshed_at: read.refreshed_at,
+                }
+              : {
+                  state: 'not_connected' as const,
+                  source: read?.source ?? 'none',
+                  refreshed_at: null,
+                },
+        };
+      }),
     );
   }
 
@@ -751,6 +830,21 @@ export class NotifAdminService {
         this.clock.now(),
       );
     }
+    // Ashish Q15 / reply row 24: audit row (config activation above) + an
+    // email to the Live Ops manager; no team-channel post at launch.
+    await this.mailer?.send({
+      template: 'notif_kill_switch',
+      role: 'live_ops_manager',
+      ref: `config:notif:v${draft.version}`,
+      vars: {
+        scope: body.scope,
+        state: body.enabled ? 'ON (sending)' : 'OFF (stopped)',
+        campaigns_paused: paused,
+        actor_role: actor.role,
+        reason: body.reason,
+        at: riyadhTime(this.clock.now()),
+      },
+    });
     return { ...(await this.killSwitchState()), campaigns_paused: paused };
   }
 
@@ -789,6 +883,7 @@ export class NotifAdminService {
 
   async monitor() {
     const now = this.clock.now();
+    const hourAgo = new Date(now.getTime() - HOUR);
     const { rows } = await this.campaigns.list({
       status: [
         CampaignStatus.RUNNING,
@@ -798,6 +893,14 @@ export class NotifAdminService {
       page: 1,
       limit: 100,
     });
+    // BF34b NEW-16: Captains who turned push / the category off within
+    // 24 h of this campaign's push (KPI "Category opt-out rate").
+    const shares = this.optouts
+      ? await this.optouts.perCampaign(
+          rows.map((r) => r._id),
+          24 * 60 * 60,
+        )
+      : null;
     const campaigns = await Promise.all(
       rows.map(async (r) => {
         const counts = await this.sendLog.countsFor({
@@ -807,6 +910,13 @@ export class NotifAdminService {
         const events = await this.events.countsForCampaign(String(r._id));
         const sent = counts.outcomes[SendOutcome.SENT] ?? 0;
         const failed = counts.outcomes[SendOutcome.FAILED] ?? 0;
+        const recent = await this.sendLog.countsFor({
+          campaignId: r._id,
+          isTest: false,
+          at: { $gte: hourAgo },
+        });
+        const recentSent = recent.outcomes[SendOutcome.SENT] ?? 0;
+        const recentFailed = recent.outcomes[SendOutcome.FAILED] ?? 0;
         const opened = Object.values(events).reduce((n, e) => n + e.opened, 0);
         const received = Object.values(events).reduce(
           (n, e) => n + e.received,
@@ -820,6 +930,22 @@ export class NotifAdminService {
           errors: failed,
           error_rate: sent + failed ? failed / (sent + failed) : 0,
           opt_outs: counts.reasons[SuppressReason.OPT_OUT] ?? 0,
+          opt_out_events_24h: shares ? (shares[String(r._id)] ?? 0) : null,
+          /**
+           * BF34b NEW-16 (ADM-25 error-spike banner): FCM failures in the
+           * last hour. The GDD gives no spike threshold yet (question for
+           * Ashish), so nothing auto-pauses on it and `threshold` is null.
+           */
+          error_spike: {
+            window_min: 60,
+            sent: recentSent,
+            errors: recentFailed,
+            error_rate:
+              recentSent + recentFailed
+                ? recentFailed / (recentSent + recentFailed)
+                : 0,
+            threshold: null,
+          },
           suppressed: counts.reasons,
           /** Needs the uninstall signal from analytics (X.3.22). */
           uninstall_guard: null,
@@ -834,6 +960,32 @@ export class NotifAdminService {
       queue: await this.queue.counts(),
       batch_size: 500,
       transport_live: this.send.transportLive,
+    };
+  }
+
+  /**
+   * BF34b NEW-16 · ADM-25 opt-out ticker: the latest push / category
+   * turn-offs (no player shown) and the counts per scope for the last hour
+   * and day.
+   */
+  async optoutTicker(limit = 50) {
+    if (!this.optouts) return { events: [], last_60m: {}, last_24h: {} };
+    const now = this.clock.now().getTime();
+    const [rows, hour, day] = await Promise.all([
+      this.optouts.recent(Math.min(Math.max(limit, 1), 100)),
+      this.optouts.countsSince(new Date(now - HOUR)),
+      this.optouts.countsSince(new Date(now - DAY)),
+    ]);
+    return {
+      events: rows.map((r) => ({
+        scope: r.scope,
+        at: r.at.toISOString(),
+        campaign_id: r.lastCampaignId ? String(r.lastCampaignId) : null,
+        nt: r.lastNt,
+        since_push_s: r.sincePushS,
+      })),
+      last_60m: hour,
+      last_24h: day,
     };
   }
 
@@ -922,6 +1074,8 @@ export class NotifAdminService {
         dismissed: events[v]?.dismissed ?? 0,
         /** Conversion and uplift need the analytics transport (X.3.22, M25). */
         converted: null,
+        /** BF34b #14 (N-16): sends held because the Captain opted out. */
+        opt_out: counts.variantReasons[v]?.[SuppressReason.OPT_OUT] ?? 0,
       })),
       holdout: counts.reasons[SuppressReason.HOLDOUT] ?? 0,
       uplift: null,
@@ -930,11 +1084,18 @@ export class NotifAdminService {
   }
 
   async categoryHealth() {
-    const since = new Date(this.clock.now().getTime() - 30 * DAY);
-    const [health, g, optouts] = await Promise.all([
+    const now = this.clock.now();
+    const since = new Date(now.getTime() - 30 * DAY);
+    const trendSince = new Date(now.getTime() - TREND_WEEKS * 7 * DAY);
+    const [health, g, optouts, trend] = await Promise.all([
       this.profiles.categoryHealth(),
       this.config.get('notif_guardrails'),
       this.sendLog.suppressedByCategory(SuppressReason.OPT_OUT, since),
+      this.sendLog.suppressedByCategoryWeekly(
+        SuppressReason.OPT_OUT,
+        trendSince,
+        TREND_WEEKS,
+      ),
     ]);
     const quiet = await this.sendLog.countQuietViolations(
       since,
@@ -953,7 +1114,15 @@ export class NotifAdminService {
         opt_in: (health.total - health.off[c]) / base,
         opt_out: health.off[c] / base,
         suppressed_optout_30d: optouts[c] ?? 0,
+        /**
+         * BF34b #14 (N-18): pushes held by opt-out per week, oldest first
+         * (the last 4 weeks). A trend of the opt-out share itself needs the
+         * category on/off history, which is not stored.
+         */
+        suppressed_optout_weekly:
+          trend[c] ?? new Array<number>(TREND_WEEKS).fill(0),
       })),
+      trend_weeks_from: trendSince.toISOString(),
     };
   }
 
@@ -978,8 +1147,12 @@ export class NotifAdminService {
     }
   }
 
+  private testQuotaKey(staffId: string, now: Date): string {
+    return `notif:test-send:${staffId}:${now.toISOString().slice(0, 13)}`;
+  }
+
   private async consumeTestQuota(staffId: string, n: number) {
-    const key = `notif:test-send:${staffId}:${this.clock.now().toISOString().slice(0, 13)}`;
+    const key = this.testQuotaKey(staffId, this.clock.now());
     const used = await this.redis.incrby(key, n);
     if (used === n) await this.redis.expire(key, 3600);
     if (used > TEST_SENDS_PER_HOUR) {

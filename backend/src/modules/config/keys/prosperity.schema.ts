@@ -1,7 +1,11 @@
 import * as z from 'zod';
 import { localizedText } from './localized-text';
 
-/** RC sources the index applies to (gap G-12 default; Cup prizes excluded, H-#28). */
+/**
+ * The five RC sources the index multiplies, always all of them (BF34b NEW-1,
+ * Ashish 2026-11-30 #2: one global multiplier, Tycoon #13; no per-source
+ * switch). Cup prizes and login-calendar RC stay outside (H-#28).
+ */
 export const PROSPERITY_SOURCES = [
   'match',
   'mission',
@@ -42,6 +46,11 @@ const indexChange = z.strictObject({
   statement,
   /** Emergency corridor only: the disclosure shown with the hotfix. */
   disclosure: statement.nullable(),
+  /**
+   * BF34b #4 (gap G-14): the seasonal Market Review this change comes from
+   * (Tycoon #15: changes are decided there). Free text reference, optional.
+   */
+  market_review_ref: z.string().trim().min(1).max(200).nullable().optional(),
 });
 
 const fineTune = z
@@ -66,8 +75,6 @@ export const prosperitySchema = z.strictObject({
     club_challenge: fineTune,
     milestone: fineTune,
   }),
-  /** Gap G-12: which RC sources the index multiplies. */
-  applies_to: z.array(z.enum(PROSPERITY_SOURCES)),
   /** Gap G-12: granted = floor(base × index × fine-tune). */
   rounding: z.literal('floor'),
 });
@@ -84,6 +91,19 @@ export const PROSPERITY_DEFAULTS: ProsperityConfig = {
     club_challenge: 1,
     milestone: 1,
   },
-  applies_to: [...PROSPERITY_SOURCES],
   rounding: 'floor',
 };
+
+/**
+ * BF34b NEW-1: stored payloads from before NEW-1 carry the per-source
+ * `applies_to` list; the index now always applies to all five sources, so
+ * the field is dropped on read.
+ */
+export function upgradeStoredProsperity(stored: unknown): unknown {
+  if (!stored || typeof stored !== 'object' || !('applies_to' in stored)) {
+    return stored;
+  }
+  const rest = { ...(stored as Record<string, unknown>) };
+  delete rest.applies_to;
+  return rest;
+}

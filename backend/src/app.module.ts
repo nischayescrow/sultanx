@@ -77,6 +77,10 @@ import { CrewConfigModule } from './modules/crew-config/crew-config.module';
 import { ClockModule } from './modules/clock/clock.module';
 import { ScoringModule } from './modules/scoring/scoring.module';
 import { AdminAuditModule } from './modules/admin-audit/admin-audit.module';
+import { MailerModule } from './modules/mailer/mailer.module';
+import { WarehouseModule } from './modules/warehouse/warehouse.module';
+import { RankedActivationModule } from './modules/ranked-activation/ranked-activation.module';
+import { DesignChangeModule } from './modules/design-change/design-change.module';
 import { RemoteConfigModule } from './modules/config/config.module';
 import { ConfigAdminModule } from './modules/config-admin/config-admin.module';
 import { LobbyPopupModule } from './modules/lobby-popup/lobby-popup.module';
@@ -234,8 +238,12 @@ import { SupportModule } from './modules/support/support.module';
     ClockModule,
     ScoringModule,
     AdminAuditModule,
+    MailerModule,
+    WarehouseModule,
     RemoteConfigModule,
     ConfigAdminModule,
+    RankedActivationModule,
+    DesignChangeModule,
     LobbyPopupModule,
     ProfileModule,
     PlayerBlockModule,

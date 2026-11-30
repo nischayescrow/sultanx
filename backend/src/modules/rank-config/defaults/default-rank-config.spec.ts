@@ -2,6 +2,10 @@ import { DEFAULT_RANK_LADDER } from './default-rank-config';
 import { buildDefaultRankConfigPayload } from './default-rank-config';
 import { PlayerRankNo } from '@/modules/user/schemas/user.schema';
 import { RANK_DEFAULTS } from '@/modules/config/keys/rank.schema';
+import {
+  softResetXpTable,
+  subTierSizesOf,
+} from '@/modules/player-rank-state/season-rank-reset';
 
 describe('default-rank-config', () => {
   it('includes all six ranks with Rank_Algorithm XP thresholds', () => {
@@ -42,10 +46,28 @@ describe('default-rank-config', () => {
     const size = (rank: PlayerRankNo) =>
       DEFAULT_RANK_LADDER.find((t) => t.rank === rank)!.xpPerSubTier;
     const mround5 = (x: number) => Math.round(x / 5) * 5;
-    const reset = RANK_DEFAULTS.soft_reset;
+    // NEW-10: the key stores carry %; the RXP is calculated on this ladder.
+    const xp = softResetXpTable(
+      RANK_DEFAULTS.soft_reset,
+      subTierSizesOf(DEFAULT_RANK_LADDER),
+    );
+    const reset = Object.fromEntries(
+      Object.entries(RANK_DEFAULTS.soft_reset).map(([peak, row]) => [
+        peak,
+        { ...row, xp: xp[peak as keyof typeof xp] },
+      ]),
+    ) as Record<
+      keyof typeof RANK_DEFAULTS.soft_reset,
+      { rank: string; sub_tier: number | null; carry_pct: number; xp: number }
+    >;
     expect(reset.sultan_x.xp).toBe(mround5(size(PlayerRankNo.AMEER) * 0.75));
     // Malik → Fursan III: 750 × 75 % = 562.5 → 565.
-    expect(reset.malik).toEqual({ rank: 'fursan', sub_tier: 3, xp: 565 });
+    expect(reset.malik).toEqual({
+      rank: 'fursan',
+      sub_tier: 3,
+      carry_pct: 75,
+      xp: 565,
+    });
     expect(reset.malik.xp).toBe(mround5(size(PlayerRankNo.FURSAN) * 0.75));
     expect(reset.ameer.xp).toBe(mround5(size(PlayerRankNo.SAQR) * 0.75));
     expect(reset.fursan.xp).toBe(mround5(size(PlayerRankNo.SAQR) * 0.5));

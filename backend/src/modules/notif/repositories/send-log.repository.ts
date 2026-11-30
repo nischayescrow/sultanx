@@ -143,6 +143,8 @@ export class SendLogRepository {
     reasons: Record<string, number>;
     delivered: number;
     variants: Record<string, Record<string, number>>;
+    /** BF34b #14 (N-16): suppress reasons per variant. */
+    variantReasons: Record<string, Record<string, number>>;
   }> {
     const rows = await this.model.aggregate<{
       _id: { o: string; r: string | null; v: string | null };
@@ -161,6 +163,7 @@ export class SendLogRepository {
     const outcomes: Record<string, number> = {};
     const reasons: Record<string, number> = {};
     const variants: Record<string, Record<string, number>> = {};
+    const variantReasons: Record<string, Record<string, number>> = {};
     let delivered = 0;
     for (const r of rows) {
       outcomes[r._id.o] = (outcomes[r._id.o] ?? 0) + r.n;
@@ -168,9 +171,13 @@ export class SendLogRepository {
       const v = r._id.v ?? 'A';
       variants[v] ??= {};
       variants[v][r._id.o] = (variants[v][r._id.o] ?? 0) + r.n;
+      if (r._id.r) {
+        variantReasons[v] ??= {};
+        variantReasons[v][r._id.r] = (variantReasons[v][r._id.r] ?? 0) + r.n;
+      }
       delivered += r.d;
     }
-    return { outcomes, reasons, delivered, variants };
+    return { outcomes, reasons, delivered, variants, variantReasons };
   }
 
   /** Sends per category today (ADM-26). */
@@ -238,6 +245,43 @@ export class SendLogRepository {
   }
 
   /** Opt-out suppressions per category since `since` (ADM-28b trend). */
+  /**
+   * BF34b #14 (N-18): sends held by `reason` per category per 7-day bucket,
+   * oldest first; bucket i covers [since + 7i days, since + 7(i+1) days).
+   */
+  async suppressedByCategoryWeekly(
+    reason: SuppressReason,
+    since: Date,
+    weeks: number,
+  ): Promise<Record<string, number[]>> {
+    const rows = await this.model.aggregate<{
+      _id: { c: string; w: number };
+      n: number;
+    }>([
+      { $match: { suppressReason: reason, at: { $gte: since } } },
+      {
+        $group: {
+          _id: {
+            c: '$category',
+            w: {
+              $floor: {
+                $divide: [{ $subtract: ['$at', since] }, 7 * 86_400_000],
+              },
+            },
+          },
+          n: { $sum: 1 },
+        },
+      },
+    ]);
+    const out: Record<string, number[]> = {};
+    for (const r of rows) {
+      if (r._id.w < 0 || r._id.w >= weeks) continue;
+      out[r._id.c] ??= new Array<number>(weeks).fill(0);
+      out[r._id.c][r._id.w] += r.n;
+    }
+    return out;
+  }
+
   async suppressedByCategory(
     reason: SuppressReason,
     since: Date,

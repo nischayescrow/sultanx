@@ -191,6 +191,10 @@ export class PlayerReport {
   @Prop({ type: String, enum: ReportSurface, required: true })
   surface: ReportSurface;
 
+  /** BF34b NEW-2: the match the report is about (match surfaces); null otherwise. */
+  @Prop({ type: SchemaTypes.ObjectId, ref: 'Match', default: null })
+  matchId?: Types.ObjectId | null;
+
   createdAt?: Date;
   updatedAt?: Date;
 }

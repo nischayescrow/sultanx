@@ -1,6 +1,21 @@
 import * as z from 'zod';
 import { localizedText } from './localized-text';
 import { forbidLobbyKeys } from './lobby.schema';
+import { findSegment } from '@/modules/notif/notif-segments';
+
+/**
+ * ADM-07 Audience (BF34b #5): "all" or one ADM-27 segment id. Only a segment
+ * the game can resolve today (`available`) is accepted.
+ */
+export const popupAudience = z.union([
+  z.literal('all'),
+  z
+    .string()
+    .regex(/^SG-\d{2}$/, 'audience must be "all" or a segment id (SG-##)')
+    .refine((id) => findSegment(id)?.available === true, {
+      message: 'segment is unknown or cannot be targeted yet (ADM-27)',
+    }),
+]);
 
 /** What the popup button opens (ADM-07 "Target"). */
 export const POPUP_TARGET_KINDS = [
@@ -51,8 +66,8 @@ const popupItem = z
     window: z.strictObject({ from: isoInstant, to: isoInstant }),
     /** 1 = highest (ADM-07); ties go to the earlier window start. */
     priority: z.number().int().min(1).max(100),
-    /** "All Captains" until segments exist (ADM-27). */
-    audience: z.enum(['all']),
+    /** "All Captains" or one ADM-27 segment (BF34b #5). */
+    audience: popupAudience,
     platforms: z
       .array(z.enum(POPUP_PLATFORMS))
       .min(1)

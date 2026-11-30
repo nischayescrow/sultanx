@@ -1,4 +1,9 @@
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  NotFoundException,
+  Optional,
+} from '@nestjs/common';
 import { Types } from 'mongoose';
 import { ClockService } from '@/modules/clock/clock.service';
 import { isTimeZone } from '@/modules/config/keys/notif-guardrails.schema';
@@ -15,7 +20,11 @@ import {
   NotifProfileRepository,
   type NotifProfileRow,
 } from './repositories/notif-profile.repository';
-import { SendLogRepository } from './repositories/send-log.repository';
+import { OptoutEventRepository } from './repositories/optout-event.repository';
+import {
+  SendLogRepository,
+  type SendLogRow,
+} from './repositories/send-log.repository';
 import {
   allCategoriesOn,
   type CategoryFlags,
@@ -60,6 +69,8 @@ export class NotifService {
     private readonly sendLog: SendLogRepository,
     private readonly events: DeliveryEventRepository,
     private readonly clock: ClockService,
+    // BF34b NEW-16: push / category turn-offs feed the ADM-25 ticker.
+    @Optional() private readonly optouts?: OptoutEventRepository,
   ) {}
 
   /** Multi-device: each token is one row; it moves to this account on re-login. */
@@ -112,6 +123,10 @@ export class NotifService {
   ): Promise<PreferencesView> {
     const at = this.clock.now();
     const current = await this.profiles.findByUser(userId);
+    const turnedOff: string[] = [];
+    if (dto.push_enabled === false && current?.pushEnabled !== false) {
+      turnedOff.push('push');
+    }
     const set: Record<string, unknown> = {};
     if (dto.push_enabled !== undefined) set.pushEnabled = dto.push_enabled;
     if (dto.permission !== undefined) set.permission = dto.permission;
@@ -124,6 +139,7 @@ export class NotifService {
       for (const c of NOTIF_CATEGORIES) {
         const next = dto.categories[c];
         if (next === undefined || next === categories[c]) continue;
+        if (!next) turnedOff.push(c);
         categories[c] = next;
         changedAt[c] = at;
       }
@@ -131,7 +147,48 @@ export class NotifService {
       set.categoriesChangedAt = changedAt;
     }
     const profile = await this.profiles.patch(userId, set, at);
-    return this.view(profile, await this.sendLog.lastPerCategory(userId));
+    const last = await this.sendLog.lastPerCategory(userId);
+    if (turnedOff.length) await this.recordOptouts(turnedOff, last, at);
+    return this.view(profile, last);
+  }
+
+  /**
+   * BF34b NEW-16: one ticker row per turn-off, with the last push the
+   * Captain got in that category (any category for `push`). Best-effort:
+   * the settings change never fails on it.
+   */
+  private async recordOptouts(
+    scopes: string[],
+    last: Partial<Record<NotifCategory, SendLogRow>>,
+    at: Date,
+  ): Promise<void> {
+    if (!this.optouts) return;
+    const newest = Object.values(last).reduce<SendLogRow | null>(
+      (best, r) => (r && (!best || r.at > best.at) ? r : best),
+      null,
+    );
+    try {
+      await this.optouts.record(
+        scopes.map((scope) => {
+          const push =
+            scope === 'push' ? newest : (last[scope as NotifCategory] ?? null);
+          return {
+            scope,
+            at,
+            lastCampaignId: push?.campaignId ?? null,
+            lastNt: push?.nt ?? null,
+            sincePushS: push
+              ? Math.max(
+                  0,
+                  Math.round((at.getTime() - push.at.getTime()) / 1000),
+                )
+              : null,
+          };
+        }),
+      );
+    } catch (err) {
+      this.logger.warn(`notif opt-out ticker: ${String(err)}`);
+    }
   }
 
   /** Received / opened / dismissed / deeplink_landed for the caller's own push. */

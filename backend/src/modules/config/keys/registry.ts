@@ -11,12 +11,16 @@ import {
   upgradeStoredLobby,
 } from './lobby.schema';
 import { CAR_GRAB_DEFAULTS, carGrabSchema } from './club.schema';
-import { PROSPERITY_DEFAULTS, prosperitySchema } from './prosperity.schema';
+import {
+  PROSPERITY_DEFAULTS,
+  prosperitySchema,
+  upgradeStoredProsperity,
+} from './prosperity.schema';
 import {
   SEASON_CALENDAR_DEFAULTS,
   seasonCalendarSchema,
 } from './season-calendar.schema';
-import { RANK_DEFAULTS, rankSchema } from './rank.schema';
+import { RANK_DEFAULTS, rankSchema, upgradeStoredRank } from './rank.schema';
 import {
   ECONOMY_DEFAULTS,
   economySchema,
@@ -233,6 +237,7 @@ export const CONFIG_REGISTRY = {
     // Live Ops edits, LEAD approves (admin decision 2026-10-22).
     editors: [UserRole.LIVE_OPS],
     approval: () => 'Prosperity Index change',
+    upgradeStored: upgradeStoredProsperity,
     description:
       'Prosperity Index (Royal Treasury Rate) and per-source fine-tune',
   }),
@@ -248,6 +253,7 @@ export const CONFIG_REGISTRY = {
     defaults: RANK_DEFAULTS,
     editors: [UserRole.DESIGN],
     approval: () => 'rank rule change',
+    upgradeStored: upgradeStoredRank,
     description:
       'Rank placeholders: RankXP streak scope (G-08), season soft reset (G-09)',
   }),

@@ -6,10 +6,13 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { Types } from 'mongoose';
 import { MongoEntity } from '@/types/common.type';
 import { ClockService } from '../clock/clock.service';
+import { AdminAuditService } from '../admin-audit/admin-audit.service';
+import { auditPlayerDecision } from '../player-report/moderation-audit';
 import { UserService } from '../user/user.service';
 import { NotifTriggerService } from '../notif/notif-trigger.service';
 import { InboxMessageType } from '../inbox/types/inbox.types';
@@ -121,6 +124,8 @@ export class SupportService {
     private readonly clock: ClockService,
     @Inject(forwardRef(() => VipStatusService))
     private readonly vip: VipStatusService,
+    // Row 43 (Ashish FINAL): appeal decisions are filed under the Captain.
+    @Optional() private readonly audit?: AdminAuditService,
   ) {}
 
   /** `POST /support/tickets`: SET-16c Contact, SET-18 match, SET-18b purchase. */
@@ -399,12 +404,17 @@ export class SupportService {
   ): Promise<{ data: AdminAppealDetail }> {
     const { ticket, suspension } = await this.appealOf(ticketNo);
     if (ticket.status === TicketStatus.RESOLVED) throw this.resolved();
-    if (
+    const lifts =
       dto.decision === AppealDecision.REVERSE &&
-      suspension.status === SuspensionStatus.ACTIVE
-    ) {
+      suspension.status === SuspensionStatus.ACTIVE;
+    if (lifts) {
       await this.suspensions.lift(suspension, SuspensionStatus.REVERSED);
     }
+    // Row 43: this call's audit row goes under `player:<Player ID>`.
+    await auditPlayerDecision(
+      this.audit,
+      await this.users.getPlayerIdByUserId(String(suspension.userId)),
+    );
     await this.addSupportLine(
       ticketNo,
       staffId,

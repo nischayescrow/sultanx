@@ -2,6 +2,7 @@ import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
+  NotFoundException,
 } from '@nestjs/common';
 import { Types } from 'mongoose';
 import { ClockService } from '../clock/clock.service';
@@ -574,9 +575,50 @@ describe('AbAdminService (M26 §65 M2)', () => {
       service.updateAutostopRule(
         'srm',
         { threshold: 'chi-sq p < 0.001', action: 'Auto-pause' },
-        LEAD,
+        ADMIN,
       ),
     ).resolves.toMatchObject({ rule_id: 'srm', action: 'Auto-pause' });
+  });
+
+  it('NEW-12: only ADMIN edits the auto-stop limits, each edit audited', async () => {
+    const audit = { record: jest.fn(async () => undefined) };
+    const service = new AbAdminService(
+      { registerGuard: jest.fn(), onChange: jest.fn() } as never,
+      fakeRepo(),
+      undefined,
+      audit as never,
+    );
+    const edit = { threshold: '< 99.0%', action: 'Auto-stop' };
+    for (const who of [
+      LEAD,
+      { ...LEAD, role: UserRole.LIVE_OPS },
+      { ...LEAD, role: UserRole.DESIGN },
+    ]) {
+      expect(
+        (
+          await reject(service.updateAutostopRule('crash_free', edit, who))
+        ).getResponse(),
+      ).toMatchObject({ code: 'AB_AUTOSTOP_ADMIN_ONLY' });
+    }
+    expect(audit.record).not.toHaveBeenCalled();
+    await expect(
+      service.updateAutostopRule('crash_free', edit, ADMIN, 'Wave 1 limit'),
+    ).resolves.toMatchObject({ rule_id: 'crash_free', threshold: '< 99.0%' });
+    expect(audit.record).toHaveBeenCalledWith(
+      {
+        target: 'ab_autostop_rule:crash_free',
+        before: {
+          threshold: '< 99.3% or −0.3 pt vs control',
+          action: 'Auto-stop',
+        },
+        after: edit,
+        reason: 'Wave 1 limit',
+      },
+      { actorId: ADMIN.actorId },
+    );
+    await expect(
+      service.updateAutostopRule('nope', edit, ADMIN),
+    ).rejects.toBeInstanceOf(NotFoundException);
   });
 });
 

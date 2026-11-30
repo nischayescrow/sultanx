@@ -120,7 +120,9 @@ describe('SupportService', () => {
   const users = {
     getProfilesByMongoUserId: jest.fn(),
     findStaffNames: jest.fn(),
+    getPlayerIdByUserId: jest.fn(async () => '4829105736'),
   };
+  const audit = { record: jest.fn(async () => undefined) };
   const notif = { writeInbox: jest.fn(), push: jest.fn() };
   const reports = { caseSummary: jest.fn() };
   const clock = { now: () => NOW };
@@ -150,6 +152,7 @@ describe('SupportService', () => {
       reports as never,
       clock as never,
       vip as never,
+      audit as never,
     );
     vip.isActive.mockResolvedValue(false);
     repo.nextNumber.mockResolvedValue(10001);
@@ -235,7 +238,10 @@ describe('SupportService', () => {
         description: 'Royal Gold pack not added',
         device: DEVICE,
       });
-      expect(created[0]).toMatchObject({ sla: TicketSla.PAYMENT, slaHours: 24 });
+      expect(created[0]).toMatchObject({
+        sla: TicketSla.PAYMENT,
+        slaHours: 24,
+      });
     });
 
     it('stores the screenshot and the client log apart from the ticket', async () => {
@@ -332,7 +338,10 @@ describe('SupportService', () => {
       });
       expect(
         await codeOf(
-          svc.reportSuspended('token', { description: 'again', device: DEVICE }),
+          svc.reportSuspended('token', {
+            description: 'again',
+            device: DEVICE,
+          }),
         ),
       ).toBe(TICKET_OPEN);
       expect(repo.createTicket).not.toHaveBeenCalled();
@@ -342,7 +351,10 @@ describe('SupportService', () => {
         ticketNo: 'SX-10000',
         status: TicketStatus.RESOLVED,
       });
-      await svc.reportSuspended('token', { description: 'new evidence', device: DEVICE });
+      await svc.reportSuspended('token', {
+        description: 'new evidence',
+        device: DEVICE,
+      });
       expect(repo.createTicket).toHaveBeenCalledTimes(1);
     });
 
@@ -518,6 +530,28 @@ describe('SupportService', () => {
           text: 'Upheld.',
         });
         expect(suspensions.lift).not.toHaveBeenCalled();
+      });
+
+      it('row 43: Uphold and Reverse are filed under the Captain (player:<Player ID>)', async () => {
+        for (const decision of [
+          AppealDecision.UPHOLD,
+          AppealDecision.REVERSE,
+        ]) {
+          audit.record.mockClear();
+          repo.findByNo.mockResolvedValue(appeal());
+          repo.addReply.mockResolvedValue({
+            ...appeal(),
+            status: TicketStatus.RESOLVED,
+          });
+          await svc.decideAppeal('SX-BAN-30001', STAFF, {
+            decision,
+            text: 'Done.',
+          });
+          expect(users.getPlayerIdByUserId).toHaveBeenCalledWith(CAPTAIN);
+          expect(audit.record).toHaveBeenCalledWith({
+            target: 'player:4829105736',
+          });
+        }
       });
 
       it('refuses a ticket that is not an appeal', async () => {

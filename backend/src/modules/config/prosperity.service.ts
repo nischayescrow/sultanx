@@ -12,6 +12,9 @@ import {
 import type { LocalizedText } from './keys/localized-text';
 import type { ConfigActor, ConfigVersion } from './types/config.types';
 
+/** NEW-1: the first season a non-emergency change can start (Season 2, 1 Feb 2027). */
+export const FIRST_CHANGE_SEASON = 2;
+
 /** Max step per change: ±5 % of the index in force before it (LC Prosperity sheet). */
 const MAX_STEP_PCT = 5;
 
@@ -36,15 +39,12 @@ export function indexAt(changes: ProsperityChange[], at: Date): number {
   return index;
 }
 
-/** Rate for an RC grant; sources outside `applies_to` get ×1. */
+/** Rate for an RC grant (the index applies to all five sources, NEW-1). */
 export function rateOf(
   config: ProsperityConfig,
   source: ProsperitySource,
   at: Date,
 ): ProsperityRate {
-  if (!config.applies_to.includes(source)) {
-    return { index: LAUNCH_INDEX, index_bp: 10_000, fine_tune_bp: 10_000 };
-  }
   const index = indexAt(config.changes, at);
   return {
     index,
@@ -98,11 +98,19 @@ export class ProsperityService implements OnModuleInit {
     return { base, granted: applyRate(base, rate), rate };
   }
 
-  /** Start of the season after the one containing `at` (`season_calendar`). */
+  /**
+   * The next change window: the start of the season after the one containing
+   * `at` (`season_calendar`), and never before Season 2. BF34b NEW-1 (Ashish
+   * 2026-11-30 #4, Maulik §99): Season 1 runs on the launch values, so the
+   * first window is 1 Feb 2027 and a change proposed before 1 Jan waits for it.
+   */
   async nextSeasonStart(at: Date): Promise<Date> {
     const { seasons } = await this.config.get('season_calendar');
     const current = this.clock.seasonIndex(seasons, at);
-    return this.clock.seasonBounds(current + 1, seasons).start;
+    return this.clock.seasonBounds(
+      Math.max(current + 1, FIRST_CHANGE_SEASON),
+      seasons,
+    ).start;
   }
 
   /**
@@ -116,6 +124,7 @@ export class ProsperityService implements OnModuleInit {
       statement: LocalizedText;
       emergency?: boolean;
       disclosure?: LocalizedText | null;
+      market_review_ref?: string | null;
     },
     actor: ConfigActor = {},
   ): Promise<ConfigVersion<'prosperity'>> {
@@ -137,6 +146,9 @@ export class ProsperityService implements OnModuleInit {
           emergency,
           statement: input.statement,
           disclosure: input.disclosure ?? null,
+          ...(input.market_review_ref
+            ? { market_review_ref: input.market_review_ref }
+            : {}),
         },
       ],
     };
