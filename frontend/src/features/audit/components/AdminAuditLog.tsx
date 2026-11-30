@@ -14,6 +14,19 @@ import {
 } from "../../push-notification/push-notification.type";
 import { exportAudit, searchAudit } from "../services/audit.service";
 import type { AuditFilters, AuditRow } from "../audit.type";
+import { AUDIT_MODULES, auditModule, type AuditModule } from "../audit.type";
+import { diffPayloads } from "../../game-config/config-diff";
+
+/** First changed setting of a row and the old → new text; "+N more" when several changed. */
+const oldNew = (row: AuditRow) => {
+  if (row.before === null && row.after === null) return { setting: row.target ?? "", text: "" };
+  if (row.before === undefined && row.after === undefined) return { setting: row.target ?? "", text: "" };
+  const changes = diffPayloads(row.before, row.after);
+  if (changes.length === 0) return { setting: row.target ?? "", text: "" };
+  const first = changes[0];
+  const more = changes.length > 1 ? `  (+${changes.length - 1} more)` : "";
+  return { setting: `${row.target ?? ""} · ${first.path}`, text: `${first.before} → ${first.after}${more}` };
+};
 
 const csvCell = (value: unknown) => {
   const text =
@@ -56,6 +69,7 @@ const AdminAuditLog = () => {
   const [paginationModel, setPaginationModel] = useState({ page: 0, pageSize: 10 });
   const [detail, setDetail] = useState<AuditRow | null>(null);
   const [exporting, setExporting] = useState(false);
+  const [module, setModule] = useState<AuditModule | "All">("All");
 
   const filters = (): AuditFilters => ({
     actor: actor.trim(),
@@ -122,24 +136,39 @@ const AdminAuditLog = () => {
     }
   };
 
+  const visibleRows =
+    module === "All" ? rows : rows.filter((row) => auditModule(row.target) === module);
+
   const columns: GridColDef<AuditRow>[] = [
     {
       field: "at",
-      headerName: "Time",
+      headerName: "When",
       width: 210,
       valueFormatter: (value) => formatPushDate(value as string),
     },
     { field: "actorName", headerName: "Who", width: 160 },
     { field: "role", headerName: "Role", width: 110 },
     {
-      field: "method",
-      headerName: "Action",
+      field: "module",
+      headerName: "Module",
+      width: 130,
+      valueGetter: (_value, row) => auditModule(row.target),
+    },
+    {
+      field: "target",
+      headerName: "Setting",
       flex: 1,
       minWidth: 220,
-      valueGetter: (_value, row) =>
-        row.route ? `${row.method ?? ""} ${row.route}` : "System change",
+      valueGetter: (_value, row) => oldNew(row).setting,
     },
-    { field: "target", headerName: "Target", flex: 1, minWidth: 180 },
+    {
+      field: "oldNew",
+      headerName: "Old → new",
+      flex: 1,
+      minWidth: 240,
+      sortable: false,
+      valueGetter: (_value, row) => oldNew(row).text || "—",
+    },
     { field: "reason", headerName: "Reason", flex: 1, minWidth: 160 },
     {
       field: "outcome",
@@ -169,6 +198,18 @@ const AdminAuditLog = () => {
 
   return (
     <div className="flex flex-col gap-3">
+      <div className="flex flex-wrap gap-2">
+        {(["All", ...AUDIT_MODULES] as const).map((name) => (
+          <Chip key={name} label={name} clickable onClick={() => setModule(name)}
+            color={module === name ? "primary" : "default"}
+            variant={module === name ? "filled" : "outlined"} />
+        ))}
+        {module !== "All" && (
+          <span className="text-xs text-slate-500 self-center">
+            The module is worked out from the target and filters the rows on this page.
+          </span>
+        )}
+      </div>
       <div className="flex flex-wrap gap-3">
         <TextField
           label="Who"
@@ -178,7 +219,7 @@ const AdminAuditLog = () => {
           sx={{ minWidth: 200 }}
         />
         <TextField
-          label="Target"
+          label="Setting or ID"
           value={target}
           onChange={(event) => setTarget(event.target.value)}
           placeholder="config:lobby or config:*"
@@ -224,7 +265,7 @@ const AdminAuditLog = () => {
       </div>
       <Paper className="w-full" sx={{ height: 600 }}>
         <DataGrid
-          rows={rows}
+          rows={visibleRows}
           columns={columns}
           loading={loading}
           rowCount={total}

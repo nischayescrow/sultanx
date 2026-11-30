@@ -14,7 +14,7 @@ import ReasonDialog from "../components/ui/ReasonDialog";
 import ConfigKeyEditor from "../features/game-config/components/ConfigKeyEditor";
 import { NumberField } from "../features/game-config/components/fields";
 import ArabicField from "../features/game-config/components/ArabicField";
-import { fromLocalInput } from "../features/game-config/datetime";
+import { fromRiyadhInput } from "../features/game-config/datetime";
 import type { LocalizedText } from "../features/game-config/game-config.type";
 import {
   cancelMaintenance,
@@ -63,6 +63,53 @@ const MessageFields = ({
   </div>
 );
 
+/** Board copy for ADM-08a/08b/09 (Admin canvas config master). Phase 1 is English only. */
+const COPY = {
+  start: "Start · server clock (Riyadh)",
+  eta: "Estimated return · server clock (Riyadh), optional",
+  seeTitle: "What players see",
+  see: [
+    { when: "From the lead time", what: "In-game banner with countdown (APP-06)" },
+    {
+      when: "About 5 min before",
+      what: "Sessions warned and can finish · PLAY shows 'New matches paused — maintenance at [TIME]' · Training stays open",
+    },
+    { when: "At the start", what: "Maintenance screen with your message and return time (APP-05)" },
+  ],
+  reviewTitle: "Review",
+  emergencyTitle: "Emergency maintenance",
+  emergencyIntro:
+    "Immediate, with no warning. Only for critical security, exploit or backend incidents.",
+  emergencyImpact:
+    "Every active session is disconnected at once with a clear message (APP-07), then shown the maintenance screen (APP-05). No progress, currency or history is lost.",
+  categories: ["Security", "Exploit", "Backend incident"] as const,
+  categoryNote:
+    "The category is written at the start of the reason in the audit log (the game stores no separate category field).",
+  versionsSee: [
+    { when: "Below minimum", what: "'Update Required', one button 'Update Now' (APP-03)" },
+    { when: "Below recommended", what: "Dismissible nudge, once per session (APP-04)" },
+    { when: "Latest available", what: "Informational" },
+    { when: "Matchmaking", what: "Everyone at or above minimum plays together" },
+  ],
+  releasesNote: "Soft nudge during the 14-day grace. Security or economy fixes may raise the minimum at once.",
+} as const;
+
+type EmergencyCategory = (typeof COPY.categories)[number];
+
+const SeeList = ({ title, rows }: { title: string; rows: readonly { when: string; what: string }[] }) => (
+  <div className="flex flex-col gap-1">
+    <p className="font-semibold">{title}</p>
+    <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
+      {rows.map((row) => (
+        <div key={row.when} className="contents">
+          <dt className="text-slate-500">{row.when}</dt>
+          <dd>{row.what}</dd>
+        </div>
+      ))}
+    </dl>
+  </div>
+);
+
 type Confirm = { title: string; label: string; body?: ReactNode; run: (reason: string) => Promise<unknown> };
 
 /**
@@ -85,6 +132,10 @@ const MaintenanceVersion = () => {
   const [message, setMessage] = useState<LocalizedText>({ en: "", ar: null });
   const [emMessage, setEmMessage] = useState<LocalizedText>({ en: "", ar: null });
   const [emEta, setEmEta] = useState("");
+  const [emergencyView, setEmergencyView] = useState(false);
+  const [category, setCategory] = useState<EmergencyCategory | null>(null);
+  const [raiseOpen, setRaiseOpen] = useState(false);
+  const [raiseBuild, setRaiseBuild] = useState<number | null>(null);
 
   // ADM-09 forms
   const [msv, setMsv] = useState<number | null>(null);
@@ -182,95 +233,158 @@ const MaintenanceVersion = () => {
             )}
           </Paper>
 
-          <Paper className="p-4 flex flex-col gap-3">
-            <p className="font-semibold">Schedule maintenance</p>
-            <p className="text-sm text-slate-600">
-              Players see a banner and countdown, a warning 5 minutes before, and new matches pause
-              then. Running matches finish. The window ends only when someone ends it.
-            </p>
-            <div className="flex flex-wrap gap-3">
-              <TextField type="datetime-local" size="small" label="Starts" value={startAt}
-                disabled={!canEdit} slotProps={{ inputLabel: { shrink: true } }}
-                onChange={(event) => setStartAt(event.target.value)} />
-              <TextField type="datetime-local" size="small" label="Back (ETA, optional)" value={eta}
-                disabled={!canEdit} slotProps={{ inputLabel: { shrink: true } }}
-                onChange={(event) => setEta(event.target.value)} />
-              <NumberField label="Banner lead (hours)" nullable min={1} max={720} value={leadH}
-                disabled={!canEdit} width={200}
-                helper="Empty = banner from now; at least the 5-minute warning"
-                onChange={setLeadH} />
-            </div>
-            <MessageFields value={message} onChange={setMessage} disabled={!canEdit} />
-            {canEdit && (
-              <div className="flex justify-end">
-                <Button variant="contained" disabled={busy || !startAt || !message.en.trim()}
-                  onClick={() => setConfirm({
-                    title: "Schedule maintenance", label: "Schedule",
-                    body: <p className="text-sm">Starts {formatPushDate(fromLocalInput(startAt))}.</p>,
-                    run: (reason) => scheduleMaintenance({
-                      start_at: fromLocalInput(startAt),
-                      eta: eta ? fromLocalInput(eta) : null,
-                      message,
-                      banner_lead_s: leadH === null ? null : leadH * 3600,
-                      reason,
-                    }),
-                  })}>
-                  Schedule
-                </Button>
-              </div>
-            )}
-          </Paper>
+          {!emergencyView ? (
+            <>
+              <Paper className="p-4 flex flex-col gap-3">
+                <div className="flex flex-wrap justify-between gap-2 items-center">
+                  <p className="font-semibold">Schedule maintenance</p>
+                  {canEdit && (
+                    <Button color="error" variant="outlined" onClick={() => setEmergencyView(true)}>
+                      {COPY.emergencyTitle}
+                    </Button>
+                  )}
+                </div>
+                <p className="text-sm text-slate-600">
+                  Whole-game maintenance, global only at launch. No progress, currency or history is
+                  affected. The window ends only when someone ends it.
+                </p>
+                <div className="flex flex-wrap gap-3">
+                  <TextField type="datetime-local" size="small" label={COPY.start} value={startAt}
+                    disabled={!canEdit} slotProps={{ inputLabel: { shrink: true } }} sx={{ width: 260 }}
+                    onChange={(event) => setStartAt(event.target.value)} />
+                  <TextField type="datetime-local" size="small" label={COPY.eta} value={eta}
+                    disabled={!canEdit} slotProps={{ inputLabel: { shrink: true } }} sx={{ width: 320 }}
+                    onChange={(event) => setEta(event.target.value)} />
+                  <NumberField label="Banner shows from (hours before)" nullable min={1} max={720} value={leadH}
+                    disabled={!canEdit} width={250}
+                    helper="Empty = banner from now; at least the 5-minute warning"
+                    onChange={setLeadH} />
+                </div>
+                <MessageFields value={message} onChange={setMessage} disabled={!canEdit} />
+              </Paper>
 
-          <Paper className="p-4 flex flex-col gap-3" sx={{ borderColor: "error.main" }} variant="outlined">
-            <p className="font-semibold text-red-700">Emergency maintenance</p>
-            <p className="text-sm text-slate-600">
-              Takes the game down now, with no warning. Players in a match see the disconnect
-              notice, then the maintenance screen. Say why in the reason (security, exploit,
-              backend).
-            </p>
-            <TextField type="datetime-local" size="small" label="Back (ETA, optional)" value={emEta}
-              disabled={!canEdit} sx={{ width: 240 }} slotProps={{ inputLabel: { shrink: true } }}
-              onChange={(event) => setEmEta(event.target.value)} />
-            <MessageFields value={emMessage} onChange={setEmMessage} disabled={!canEdit} />
-            {canEdit && (
-              <div className="flex justify-end">
-                <Button variant="contained" color="error" disabled={busy || !emMessage.en.trim()}
-                  onClick={() => setConfirm({
-                    title: "Start emergency maintenance", label: "Take the game down",
-                    body: <Alert severity="error">Every player is disconnected now.</Alert>,
-                    run: (reason) => startEmergency({
-                      eta: emEta ? fromLocalInput(emEta) : null, message: emMessage, reason,
-                    }),
-                  })}>
-                  Start emergency
-                </Button>
+              <div className="grid gap-4 md:grid-cols-2">
+                <Paper className="p-4">
+                  <SeeList title={COPY.seeTitle} rows={COPY.see} />
+                </Paper>
+                <Paper className="p-4 flex flex-col gap-3">
+                  <p className="font-semibold">{COPY.reviewTitle}</p>
+                  <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
+                    <dt className="text-slate-500">Scope</dt>
+                    <dd>Global</dd>
+                    <dt className="text-slate-500">Window</dt>
+                    <dd>
+                      {startAt ? formatPushDate(fromRiyadhInput(startAt)) : "[start]"} –{" "}
+                      {eta ? formatPushDate(fromRiyadhInput(eta)) : "[return]"}
+                    </dd>
+                    <dt className="text-slate-500">Logged</dt>
+                    <dd>Who, old → new, when</dd>
+                  </dl>
+                  {canEdit && (
+                    <div className="flex flex-wrap justify-end gap-2">
+                      {scheduledNotStarted && (
+                        <Button disabled={busy}
+                          onClick={() => setConfirm({ title: "Cancel the planned window", label: "Cancel window",
+                            run: (reason) => cancelMaintenance(reason) })}>
+                          Cancel planned window
+                        </Button>
+                      )}
+                      <Button variant="contained" disabled={busy || !startAt || !message.en.trim()}
+                        onClick={() => setConfirm({
+                          title: "Schedule maintenance", label: "Schedule",
+                          body: <p className="text-sm">Starts {formatPushDate(fromRiyadhInput(startAt))} (server clock, Riyadh).</p>,
+                          run: (reason) => scheduleMaintenance({
+                            start_at: fromRiyadhInput(startAt),
+                            eta: eta ? fromRiyadhInput(eta) : null,
+                            message,
+                            banner_lead_s: leadH === null ? null : leadH * 3600,
+                            reason,
+                          }),
+                        })}>
+                        Schedule
+                      </Button>
+                    </div>
+                  )}
+                </Paper>
               </div>
-            )}
-          </Paper>
+            </>
+          ) : (
+            <Paper className="p-4 flex flex-col gap-3" sx={{ borderColor: "error.main" }} variant="outlined">
+              <div className="flex flex-wrap justify-between gap-2 items-center">
+                <p className="font-semibold text-red-700">{COPY.emergencyTitle}</p>
+                <Button onClick={() => setEmergencyView(false)}>Back to scheduled maintenance</Button>
+              </div>
+              <p className="text-sm text-slate-600">{COPY.emergencyIntro}</p>
+              <Alert severity="warning">{COPY.emergencyImpact}</Alert>
+              <div className="flex flex-col gap-1">
+                <p className="font-semibold text-sm">Details</p>
+                <div className="flex flex-wrap gap-2">
+                  {COPY.categories.map((name) => (
+                    <Chip key={name} label={name} color={category === name ? "error" : "default"}
+                      variant={category === name ? "filled" : "outlined"} clickable={canEdit}
+                      onClick={canEdit ? () => setCategory(name) : undefined} />
+                  ))}
+                </div>
+                <p className="text-xs text-slate-500">{COPY.categoryNote}</p>
+              </div>
+              <TextField type="datetime-local" size="small" label={COPY.eta} value={emEta}
+                disabled={!canEdit} sx={{ width: 320 }} slotProps={{ inputLabel: { shrink: true } }}
+                onChange={(event) => setEmEta(event.target.value)} />
+              <MessageFields value={emMessage} onChange={setEmMessage} disabled={!canEdit} />
+              <p className="text-sm text-slate-600">Logged: who, old → new, when.</p>
+              {canEdit && (
+                <div className="flex justify-end gap-2">
+                  <Button onClick={() => setEmergencyView(false)}>Cancel</Button>
+                  <Button variant="contained" color="error"
+                    disabled={busy || !emMessage.en.trim() || !category}
+                    onClick={() => setConfirm({
+                      title: "Start emergency maintenance", label: "Take the game down",
+                      body: <Alert severity="error">Every player is disconnected now ({category}).</Alert>,
+                      run: (reason) => startEmergency({
+                        eta: emEta ? fromRiyadhInput(emEta) : null,
+                        message: emMessage,
+                        reason: reason ? `${category}: ${reason}` : `${category}`,
+                      }),
+                    })}>
+                    Start emergency maintenance
+                  </Button>
+                </div>
+              )}
+            </Paper>
+          )}
         </>
       )}
 
       {tab === 1 && (
         <>
           <Paper className="p-4 flex flex-col gap-3">
-            <p className="font-semibold">Version gates</p>
+            <div className="flex flex-wrap justify-between gap-2 items-center">
+              <p className="font-semibold">Thresholds</p>
+              {canEdit && (
+                <Button variant="outlined" color="warning" disabled={busy}
+                  onClick={() => { setRaiseBuild(latest ?? recommended ?? msv); setRaiseOpen(true); }}>
+                  Raise minimum now
+                </Button>
+              )}
+            </div>
             <p className="text-sm text-slate-600">
-              Builds are the integer build number shared by Android and iOS. Below the minimum
-              (MSV) players must update; below recommended they get a soft prompt. A release
-              becomes the MSV 14 days after it went live.
+              Checked at app launch, before sign-in. Never blocks mid-session. The client compares
+              its own integer build with these values.
             </p>
             <div className="flex flex-wrap gap-3">
-              <NumberField label="Minimum (MSV)" nullable min={1} value={msv} disabled={!canEdit}
-                onChange={setMsv} helper="Empty = no minimum" />
-              <NumberField label="Recommended" nullable min={1} value={recommended}
-                disabled={!canEdit} onChange={setRecommended} helper=" " />
-              <NumberField label="Latest" nullable min={1} value={latest} disabled={!canEdit}
-                onChange={setLatest} helper=" " />
+              <NumberField label="Minimum build" nullable min={1} value={msv} disabled={!canEdit}
+                onChange={setMsv} helper="Integer build number. Empty = no minimum" />
+              <NumberField label="Recommended build" nullable min={1} value={recommended}
+                disabled={!canEdit} onChange={setRecommended} helper="Integer build number" />
+              <NumberField label="Latest build" nullable min={1} value={latest} disabled={!canEdit}
+                onChange={setLatest} helper="Integer build number" />
             </div>
             <div className="grid gap-2 md:grid-cols-2">
               <TextField size="small" label="Google Play URL" value={android} disabled={!canEdit}
+                helperText="Opened by 'Update Now' on Android"
                 onChange={(event) => setAndroid(event.target.value)} />
               <TextField size="small" label="App Store URL" value={ios} disabled={!canEdit}
+                helperText="Opened by 'Update Now' on iOS"
                 onChange={(event) => setIos(event.target.value)} />
             </div>
             {canEdit && (
@@ -294,13 +408,13 @@ const MaintenanceVersion = () => {
           </Paper>
 
           <Paper className="p-4 flex flex-col gap-3">
-            <p className="font-semibold">Releases</p>
+            <p className="font-semibold">Releases and grace</p>
             <table className="text-sm">
               <thead>
                 <tr className="text-left text-slate-500">
                   <th className="py-1 pr-6">Build</th>
-                  <th className="py-1 pr-6">Live since</th>
-                  <th className="py-1">Becomes the MSV</th>
+                  <th className="py-1 pr-6">Released</th>
+                  <th className="py-1">Becomes minimum</th>
                 </tr>
               </thead>
               <tbody>
@@ -318,6 +432,7 @@ const MaintenanceVersion = () => {
                 ))}
               </tbody>
             </table>
+            <p className="text-sm text-slate-600">{COPY.releasesNote}</p>
             {canEdit && (
               <div className="flex gap-3 items-start">
                 <NumberField label="New build in the stores" min={1} value={releaseBuild}
@@ -332,6 +447,9 @@ const MaintenanceVersion = () => {
               </div>
             )}
           </Paper>
+          <Paper className="p-4">
+            <SeeList title={COPY.seeTitle} rows={COPY.versionsSee} />
+          </Paper>
         </>
       )}
 
@@ -341,6 +459,31 @@ const MaintenanceVersion = () => {
           <ConfigKeyEditor key="version_policy" configKey="version_policy" title="Version history" />
         </div>
       )}
+
+      <ReasonDialog open={raiseOpen} busy={busy} title="Raise minimum now" confirmLabel="Raise minimum"
+        onClose={() => setRaiseOpen(false)}
+        onConfirm={(reason) => {
+          if (!raiseBuild) {
+            toast.error("Enter the new minimum build");
+            return;
+          }
+          setBusy(true);
+          updateVersionPolicy({ msv: raiseBuild, reason })
+            .then(async () => {
+              toast.success("Saved; players get the change now");
+              setRaiseOpen(false);
+              await load();
+            })
+            .catch((error) => toast.error(apiError(error)))
+            .finally(() => setBusy(false));
+        }}>
+        <Alert severity="warning">
+          For a security or economy fix. Builds below the new minimum must update at once; the
+          14-day grace is skipped.
+        </Alert>
+        <NumberField label="New minimum build" min={1} value={raiseBuild} width={240}
+          helper={`Now ${policy.msv ?? "none"}`} onChange={setRaiseBuild} />
+      </ReasonDialog>
 
       <ReasonDialog open={!!confirm} busy={busy} title={confirm?.title ?? ""}
         confirmLabel={confirm?.label ?? "Save"} onClose={() => setConfirm(null)}
