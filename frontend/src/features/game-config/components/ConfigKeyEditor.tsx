@@ -30,6 +30,13 @@ import type {
 } from "../game-config.type";
 import { diffPayloads, type PayloadChange } from "../config-diff";
 import FormErrorBoundary from "./FormErrorBoundary";
+import {
+  ChecksPanel,
+  REVIEW_COPY,
+  ReviewRows,
+  type ConfigCheck,
+  type ReviewInfo,
+} from "./ReviewPanels";
 import { httpStatus } from "../datetime";
 
 export type ConfigFormProps<T> = {
@@ -43,6 +50,21 @@ type Pending =
   | { kind: "activate"; version: number; rollback: boolean }
   | { kind: "approve"; version: number; why: string }
   | null;
+
+/**
+ * Keys whose game route refuses a save without a reason (DriftGame
+ * `CONFIG_REGISTRY[key].reasonRequired`, config/keys/registry.ts). Every other
+ * key takes an optional reason (Lobby Config #10). The game still enforces it.
+ */
+export const REASON_REQUIRED_KEYS: readonly string[] = [
+  "ab_roles",
+  "notif_guardrails",
+  "calendar_windows",
+  "account_privacy",
+  "legal",
+  "bot_skill",
+  "matchmaking",
+];
 
 /** Waiting for LEAD sign-off before it may go live. */
 const awaitsApproval = (row: ConfigVersionRow) =>
@@ -69,6 +91,15 @@ const ChangeList = ({ changes }: { changes: PayloadChange[] }) =>
     </ul>
   );
 
+/** A check function that throws (half-typed value) shows one failed line instead of breaking the page. */
+function safeChecks<T>(checks: (value: T) => ConfigCheck[], value: T): ConfigCheck[] {
+  try {
+    return checks(value);
+  } catch {
+    return [{ ok: false, text: "Checks cannot run on this value yet" }];
+  }
+}
+
 /**
  * Editor for one DriftGame remote config key: live version, form, changes
  * against live, save as draft or make live (with a reason), history with
@@ -84,6 +115,8 @@ function ConfigKeyEditor<T>({
   allowJson = true,
   requireGddRef = false,
   onSaved,
+  checks,
+  review,
 }: {
   configKey: string;
   title: string;
@@ -94,6 +127,10 @@ function ConfigKeyEditor<T>({
   requireGddRef?: boolean;
   /** After a save, approval or activation goes through (a page refreshing its summary of the live values). */
   onSaved?: () => void;
+  /** The board's "Checks" panel, worked out from the edited value. */
+  checks?: (value: T) => ConfigCheck[];
+  /** The board's "Review change" rows for this key. */
+  review?: ReviewInfo;
 }) {
   const role = useSelector((state: RootState) => state.user.data?.role);
   const [detail, setDetail] = useState<ConfigKeyDetail<T> | null>(null);
@@ -157,7 +194,9 @@ function ConfigKeyEditor<T>({
 
   const confirm = async (typed: string, extras: ReasonExtras) => {
     if (!pending) return;
-    const reason = extras.gddRef ? `${typed} · GDD: ${extras.gddRef}` : typed;
+    const reason = extras.gddRef
+      ? [typed, `GDD: ${extras.gddRef}`].filter(Boolean).join(" · ")
+      : typed;
     const password = extras.password ?? "";
     setBusy(true);
     try {
@@ -300,7 +339,8 @@ function ConfigKeyEditor<T>({
         </Alert>
       )}
 
-      <Paper className="p-4 flex flex-col gap-4">
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_340px] items-start">
+      <Paper className="p-4 flex flex-col gap-4 min-w-0">
         {renderForm && allowJson && (
           <FormControlLabel
             control={
@@ -340,11 +380,37 @@ function ConfigKeyEditor<T>({
           </Alert>
         )}
 
-        <div>
-          <p className="font-semibold text-sm mb-1">Changes against the live version</p>
-          <ChangeList changes={changes} />
-        </div>
+      </Paper>
 
+      <div className="flex flex-col gap-4 xl:sticky xl:top-4">
+        {checks && working !== null && <ChecksPanel checks={safeChecks(checks, working)} />}
+        <Paper className="p-4 flex flex-col gap-3">
+          <p className="font-semibold">{REVIEW_COPY.review}</p>
+          {changes.length === 0 ? (
+            <p className="text-sm text-slate-500">{REVIEW_COPY.noChanges}</p>
+          ) : (
+            <ChangeList changes={changes} />
+          )}
+          <p className="text-xs text-slate-500">
+            {REASON_REQUIRED_KEYS.includes(configKey)
+              ? REVIEW_COPY.reasonRequiredNote
+              : REVIEW_COPY.reasonNote}
+          </p>
+          <ReviewRows
+            rows={[
+              { label: REVIEW_COPY.applies, value: review?.applies ?? REVIEW_COPY.defaultApplies },
+              { label: REVIEW_COPY.logged, value: REVIEW_COPY.loggedValue },
+              ...(review?.whoEdits ? [{ label: REVIEW_COPY.whoEdits, value: review.whoEdits }] : []),
+              {
+                label: REVIEW_COPY.approval,
+                value:
+                  review?.approval ??
+                  (detail.approvalRules ? REVIEW_COPY.approvalLead : REVIEW_COPY.approvalNone),
+              },
+              ...(review?.review ? [{ label: REVIEW_COPY.reviewBy, value: review.review }] : []),
+              ...(review?.rows ?? []),
+            ]}
+          />
         {canEdit && (
           <div className="flex flex-wrap gap-2 justify-end">
             <Button
@@ -373,7 +439,9 @@ function ConfigKeyEditor<T>({
             </Button>
           </div>
         )}
-      </Paper>
+        </Paper>
+      </div>
+      </div>
 
       <Paper className="p-4">
         <p className="font-semibold mb-2">History</p>
@@ -485,6 +553,7 @@ function ConfigKeyEditor<T>({
           (pending?.kind === "save" && pending.activate && canApprove && detail.approvalRules)
         }
         askGddRef={requireGddRef && pending?.kind === "save"}
+        reasonRequired={REASON_REQUIRED_KEYS.includes(configKey)}
         onClose={() => setPending(null)}
         onConfirm={(reason, extras) => void confirm(reason, extras)}
       >
