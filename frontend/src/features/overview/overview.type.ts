@@ -64,12 +64,12 @@ export const MODE_NAMES: Record<string, string> = {
   dhc_long: "Dune Hill Climb Long",
 };
 
-/** Fixed weekly cadence (Notifications NT-010 / 026 / 033, Store Design, Surfacing #28), on the Riyadh clock (GDD GST - 1 h). */
+/** Fixed weekly cadence (Notifications NT-010 / 026 / 033, Store Design, Surfacing #28), in GST (the GDD unit) with the Riyadh server clock beside it. */
 export const CADENCE: { when: string; what: string }[] = [
   { when: "Daily", what: "Souk shelf and Daily Deal refresh" },
   { when: "Monday · after the weekly reset", what: "Weekly payday statement (NT-033)" },
-  { when: "Thu 19:00 Riyadh", what: "Store drop goes live (NT-010)" },
-  { when: "Fri 15:00 Riyadh", what: "Surfacing retro (LiveOps Drop Room)" },
+  { when: "Thu 20:00 GST (19:00 Riyadh)", what: "Store drop goes live (NT-010)" },
+  { when: "Fri 16:00 GST (15:00 Riyadh)", what: "Surfacing retro (LiveOps Drop Room)" },
   { when: "Fri 17:00 player local time", what: "Crew digest to the Inbox (NT-026)" },
 ];
 

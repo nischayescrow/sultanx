@@ -22,6 +22,15 @@ import {
 /** After an ADM-47 password reset the session starts once a new password is set. */
 type PasswordStep = { password_change: true; challenge: string };
 
+const COPY = {
+  brand: "SULTAN X Admin",
+  welcome: "Welcome back!",
+  signIn: "Sign in",
+  roles:
+    "Role-based access: Admin, Lead, Live Ops, Design, Marketing, Support, QA, Viewer. Players never see this site.",
+  footer: "Username and password only. The password is asked again for kill switches and approvals.",
+} as const;
+
 const Login = () => {
   const dispatch = useDispatch();
   const navigate = useNavigate();
@@ -87,8 +96,7 @@ const Login = () => {
     <div className="myContainer flex-1 flex justify-end items-center">
       <div className="w-lg ">
         <div className="flex flex-col items-center gap-y-1 mb-7">
-          <p className="text-4xl font-bold text-white">DriftKing</p>
-          <p className="text-xl text-white">Admin Panel</p>
+          <p className="text-4xl font-bold text-white">{COPY.brand}</p>
         </div>
         {step ? (
           <form className="p-7 bg-white rounded-sm shadow-md flex flex-col gap-4"
@@ -120,10 +128,8 @@ const Login = () => {
           onSubmit={handleSubmit(handleLogin)}
         >
           <div className="mb-10 flex flex-col items-center gap-y-1">
-            <p className="text-lg font-semibold text-blue-800">Welcom Back!</p>
-            <p className="font-medium text-slate-400">
-              Sign in to continue to DriftKing
-            </p>
+            <p className="text-lg font-semibold text-blue-800">{COPY.welcome}</p>
+            <p className="font-medium text-slate-400 text-center">{COPY.roles}</p>
           </div>
 
           {/* Username */}
@@ -198,9 +204,10 @@ const Login = () => {
 
           <div className="mb-7">
             <Button fullWidth type="submit" variant="contained">
-              Sign in
+              {COPY.signIn}
             </Button>
           </div>
+          <p className="text-xs text-slate-500 text-center">{COPY.footer}</p>
 
           {/* <p className="flex justify-center items-center gap-1">
             <span className="text-sm font-semibold">

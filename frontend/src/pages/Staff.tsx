@@ -3,7 +3,10 @@ import { useSelector } from "react-redux";
 import Alert from "@mui/material/Alert";
 import Button from "@mui/material/Button";
 import Chip from "@mui/material/Chip";
+import FormControlLabel from "@mui/material/FormControlLabel";
 import MenuItem from "@mui/material/MenuItem";
+import Radio from "@mui/material/Radio";
+import RadioGroup from "@mui/material/RadioGroup";
 import Paper from "@mui/material/Paper";
 import TextField from "@mui/material/TextField";
 import toast from "react-hot-toast";
@@ -26,17 +29,41 @@ import {
 
 const ROLES = Object.values(StaffRole);
 
-/** "What each role can do" (Admin canvas ADM-47; Prosperity is Live Ops, Ashish 2026-10-22). */
+/** "What each role can do" (Admin canvas ADM-47; Prosperity is Live Ops, Bilkesh (Lead) approves). */
 const ROLE_INFO: [number, string][] = [
   [StaffRole.ADMIN, "Everything, incl. staff, season calendar, kill switch and audit export"],
-  [StaffRole.LIVE_OPS, "Modes, popups, maintenance, versions, Prosperity Index, events, drops, deals, auctions, Battle Passes, campaigns"],
-  [StaffRole.DESIGN, "Economy values, rank rules, Daily Reward; proposes scoring changes"],
+  [
+    StaffRole.LIVE_OPS,
+    "Modes, popups, maintenance, versions, events, drops, deals, auctions, Battle Passes, campaigns, item catalog (price changes need Bilkesh sign-off); edits Prosperity, Bilkesh (Lead) approves",
+  ],
+  [StaffRole.DESIGN, "Economy values, rank rules, Daily Reward; read-only on Prosperity"],
   [StaffRole.MARKETING, "Creates campaigns and templates; reads live ops"],
   [StaffRole.VIEWER, "Read-only"],
-  [StaffRole.LEAD, "Approves campaigns, deals, rollouts and ranked activation; reads the audit log"],
+  [
+    StaffRole.LEAD,
+    "Approves campaigns, deals, rollouts, ranked activation and Prosperity changes; reads the audit log",
+  ],
   [StaffRole.SUPPORT, "Reports, appeals, tickets; grants Rename Cards; no RC or RG changes"],
   [StaffRole.QA, "Gives RC, RG and items to test accounts only; cannot set the Test account flag (Admin only)"],
 ];
+
+/** Board copy for the ADM-47 edit panel and its "Review change" lines. */
+const COPY = {
+  editTitle: "Edit",
+  usernameHelp: "Unique. Used to sign in.",
+  nameLocked: "Not editable here yet",
+  roleHelp: "One role per person.",
+  resetHelp: "Reset gives a one-time password the person changes at next sign-in.",
+  reviewTitle: "Review change",
+  noChange: "No changes yet. Pick another role to review it here.",
+  applies: "At the person's next page load",
+  logged: "Who, old → new, when",
+  whoEdits: "Admin only",
+} as const;
+
+/** Invited = a password was issued (new account or reset) and the person has not signed in since. */
+const statusOf = (row: StaffRow) =>
+  !row.active ? "Deactivated" : row.passwordReset && !row.lastSignIn ? "Invited" : "Active";
 
 const EMPTY: NewStaff = { username: "", firstName: "", lastName: "", password: "", role: StaffRole.VIEWER };
 
@@ -52,6 +79,8 @@ const Staff = () => {
   const [adding, setAdding] = useState<NewStaff | null>(null);
   const [oneTime, setOneTime] = useState<{ name: string; password: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState<StaffRow | null>(null);
+  const [newRole, setNewRole] = useState<number | null>(null);
 
   const load = async () => {
     try {
@@ -149,37 +178,19 @@ const Staff = () => {
                   <tr key={row.id} className="border-t border-slate-100 align-top">
                     <td className="py-2">{row.name}{self ? " (you)" : ""}</td>
                     <td className="py-2">{row.username ?? "—"}</td>
-                    <td className="py-2">
-                      <TextField select size="small" value={row.role} sx={{ width: 150 }}
-                        disabled={busy || self} helperText="One role per person"
-                        onChange={(event) =>
-                          void run(() => setStaffRole(row.id, Number(event.target.value)))}>
-                        {ROLES.map((role) => (
-                          <MenuItem key={role} value={role}>{STAFF_ROLE_LABELS[role]}</MenuItem>
-                        ))}
-                      </TextField>
-                    </td>
+                    <td className="py-2">{STAFF_ROLE_LABELS[row.role] ?? row.roleName}</td>
                     <td className="py-2">{formatPushDate(row.lastSignIn)}</td>
                     <td className="py-2">
-                      <Chip size="small" color={row.active ? "success" : "default"}
-                        label={row.active ? "Active" : "Deactivated"} />
-                      {row.passwordReset && (
+                      <Chip size="small" color={row.active ? (statusOf(row) === "Invited" ? "info" : "success") : "default"}
+                        label={statusOf(row)} />
+                      {row.passwordReset && statusOf(row) !== "Invited" && (
                         <Chip size="small" variant="outlined" sx={{ ml: 1 }} label="New password due" />
                       )}
                     </td>
                     <td className="py-2 whitespace-nowrap">
-                      {!self && (
-                        <>
-                          <Button size="small" disabled={busy || !row.username}
-                            onClick={() => void reset(row)}>
-                            Reset password
-                          </Button>
-                          <Button size="small" disabled={busy}
-                            onClick={() => void run(() => setStaffActive(row.id, !row.active))}>
-                            {row.active ? "Deactivate" : "Activate"}
-                          </Button>
-                        </>
-                      )}
+                      <Button size="small" onClick={() => { setEditing(row); setNewRole(row.role); }}>
+                        Edit
+                      </Button>
                     </td>
                   </tr>
                 );
@@ -188,8 +199,7 @@ const Staff = () => {
           </table>
         )}
         <p className="text-sm text-slate-500 mt-3">
-          Reset gives a one-time password the person changes at next sign-in. Sign-in is
-          username and password only. Staff accounts are hidden from player lists.
+          Sign-in is username and password only. Staff accounts are hidden from player lists.
         </p>
       </Paper>
 
@@ -206,6 +216,77 @@ const Staff = () => {
           or moved to another role.
         </Alert>
       </Paper>
+
+      <MyDialog open={!!editing} onClose={() => setEditing(null)}
+        headerText={editing ? `${COPY.editTitle} · ${editing.name}` : COPY.editTitle}>
+        {editing && (() => {
+          const self = editing.id === me;
+          const changed = newRole !== null && newRole !== editing.role;
+          return (
+            <div className="w-[min(560px,92vw)] p-6 flex flex-col gap-4">
+              <div className="grid grid-cols-2 gap-3">
+                <TextField size="small" label="Name" value={editing.name} disabled
+                  helperText={COPY.nameLocked} />
+                <TextField size="small" label="Username" value={editing.username ?? "—"} disabled
+                  helperText={COPY.usernameHelp} />
+              </div>
+              <div>
+                <p className="text-sm font-semibold">Role</p>
+                <RadioGroup row value={newRole ?? editing.role}
+                  onChange={(event) => setNewRole(Number(event.target.value))}>
+                  {ROLES.map((role) => (
+                    <FormControlLabel key={role} value={role} disabled={busy || self}
+                      control={<Radio size="small" />} label={STAFF_ROLE_LABELS[role]} />
+                  ))}
+                </RadioGroup>
+                <p className="text-xs text-slate-500">
+                  {self ? "You cannot change your own role. " : ""}{COPY.roleHelp}
+                </p>
+              </div>
+              {!self && (
+                <div className="flex flex-col gap-1">
+                  <div className="flex flex-wrap gap-2">
+                    <Button variant="outlined" disabled={busy || !editing.username}
+                      onClick={() => void reset(editing)}>
+                      Reset password
+                    </Button>
+                    <Button variant="outlined" color={editing.active ? "error" : "primary"} disabled={busy}
+                      onClick={() => void run(() => setStaffActive(editing.id, !editing.active))
+                        .then((ok) => { if (ok) setEditing(null); })}>
+                      {editing.active ? "Deactivate" : "Activate"}
+                    </Button>
+                  </div>
+                  <p className="text-xs text-slate-500">{COPY.resetHelp}</p>
+                </div>
+              )}
+              <div className="rounded border border-slate-200 p-3 flex flex-col gap-2">
+                <p className="font-semibold text-sm">{COPY.reviewTitle}</p>
+                <p className="text-sm">
+                  {changed
+                    ? `${editing.name} · role ${STAFF_ROLE_LABELS[editing.role]} → ${STAFF_ROLE_LABELS[newRole!]}`
+                    : COPY.noChange}
+                </p>
+                <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
+                  <dt className="text-slate-500">Applies</dt>
+                  <dd>{COPY.applies}</dd>
+                  <dt className="text-slate-500">Logged</dt>
+                  <dd>{COPY.logged}</dd>
+                  <dt className="text-slate-500">Who edits</dt>
+                  <dd>{COPY.whoEdits}</dd>
+                </dl>
+              </div>
+              <div className="flex justify-end gap-2">
+                <Button onClick={() => setNewRole(editing.role)} disabled={!changed || busy}>Discard</Button>
+                <Button variant="contained" disabled={!changed || busy || self}
+                  onClick={() => void run(() => setStaffRole(editing.id, newRole!))
+                    .then((ok) => { if (ok) setEditing(null); })}>
+                  Publish
+                </Button>
+              </div>
+            </div>
+          );
+        })()}
+      </MyDialog>
 
       <MyDialog open={!!adding} onClose={() => setAdding(null)} headerText="Add staff">
         {adding && (
