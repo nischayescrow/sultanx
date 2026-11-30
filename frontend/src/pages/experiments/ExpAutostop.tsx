@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { useSelector } from "react-redux";
 import toast from "react-hot-toast";
 import Alert from "@mui/material/Alert";
 import Button from "@mui/material/Button";
@@ -18,6 +19,8 @@ import {
 import { apiError } from "../../features/push-notification/push-notification.type";
 import { fmtRiyadh, httpStatus } from "../../features/game-config/datetime";
 import { useExperimentsData } from "../../features/experiments/useExperimentsData";
+import { StaffRole } from "../../lib/access/permissions";
+import type { RootState } from "../../store/store";
 
 type Edit = { threshold: string; action: string };
 type Pending =
@@ -31,11 +34,13 @@ const without = (m: Record<string, Edit>, id: string) =>
 /**
  * ADM-34 Auto-stop: the GDD Guardrails and Auto-Stop sheet, stored by the game
  * (`ab_autostop_rules`, §65 M2). A10: every test is armed by default; Low and
- * Medium can be switched off per test, High is always armed. Edits follow
- * `ab_roles.edit` and go to the audit log with the typed reason.
+ * Medium can be switched off per test, High is always armed. Only ADMIN edits
+ * thresholds (reply note 30); the game still allows LIVE_OPS / DESIGN / LEAD
+ * until NEW-12 moves the server rule. Edits go to the audit log with the reason.
  */
 const ExpAutostop = () => {
   const data = useExperimentsData();
+  const isAdmin = useSelector((state: RootState) => state.user.data?.role) === StaffRole.ADMIN;
   const [rules, setRules] = useState<AbAutostopRule[] | null>(null);
   const [editing, setEditing] = useState<Record<string, Edit>>({});
   const [pending, setPending] = useState<Pending>(null);
@@ -144,7 +149,7 @@ const ExpAutostop = () => {
                         ) : (
                           <Button
                             size="small"
-                            disabled={!data.canEdit}
+                            disabled={!isAdmin}
                             onClick={() =>
                               setEditing((m) => ({ ...m, [r.rule_id]: { threshold: r.threshold, action: r.action } }))
                             }
