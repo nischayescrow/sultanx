@@ -6,11 +6,10 @@ import type { SeasonCalendarConfig, SeasonTrailsConfig } from "../game-config.ty
 
 /** ADM-41 "What a boundary moves" (Admin canvas v26). */
 const BOUNDARY = [
-  ["Rank", "Leaderboard snapshot, then soft reset"],
+  ["Rank", "Soft reset · the leaderboard starts fresh"],
   ["Season trail", "Granted by highest rank reached (Saqr and above)"],
   ["Battle Pass", "New pass on the 1st; last pass in grace 7 days"],
   ["Prosperity Index", "Next change window"],
-  ["Plate leases", "Auto-unequip and re-auction"],
   ["Events", "Never cross a season boundary"],
 ] as const;
 

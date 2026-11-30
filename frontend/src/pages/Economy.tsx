@@ -1,5 +1,6 @@
 import ConfigKeyEditor from "../features/game-config/components/ConfigKeyEditor";
-import EconomyForm from "../features/game-config/components/EconomyForm";
+import HeaderLinks from "../features/game-config/components/HeaderLinks";
+import EconomyForm, { economyChecks } from "../features/game-config/components/EconomyForm";
 import RentalsForm from "../features/game-config/components/RentalsForm";
 import type {
   EconomyConfig,
@@ -12,11 +13,18 @@ import type {
  */
 const Economy = () => (
   <div className="flex-1 flex flex-col gap-6 p-6">
+    <HeaderLinks links={["audit"]} />
     <ConfigKeyEditor<EconomyConfig>
       configKey="economy"
       title="Economy values"
       intro="The RC numbers the server reads from config. They are design values: change the GDD first, then publish here with the GDD reference."
       requireGddRef
+      checks={economyChecks}
+      review={{
+        applies: "Next completed match · never mid-match",
+        whoEdits: "Design or Admin",
+        review: "Ashish",
+      }}
       renderForm={(props) => <EconomyForm {...props} />}
     />
     <ConfigKeyEditor<StoreRentalsKey>

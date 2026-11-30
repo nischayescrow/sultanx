@@ -63,8 +63,8 @@ const LeaderboardSettings = () => {
     },
     {
       name: "Crew",
-      by: "Average current-season RXP of all members",
-      who: `Crews with ${n(s?.crew.min_members)} or more members · Seasonal only`,
+      by: `Average current-season RXP of qualified members (${n(s?.seasonal.min_matches)}+ ranked matches)`,
+      who: `Crews with ${n(s?.crew.min_members)} or more qualified members · Seasonal only`,
       refresh: "Every ranked match end",
     },
     {
@@ -221,7 +221,8 @@ const LeaderboardSettings = () => {
             <MdInfoOutline className="text-sky-600 shrink-0 mt-0.5" />
             <span>
               View-only. Thresholds come from Rank rules and the Leaderboards GDD; nothing here can be
-              edited.
+              edited. Rows show position, rank badge and name; only a Captain&apos;s own row shows RXP (no
+              toggle).
             </span>
           </Paper>
         </div>

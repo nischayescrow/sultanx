@@ -2,6 +2,7 @@ import Alert from "@mui/material/Alert";
 import type { DifficultyRc, EconomyConfig } from "../game-config.type";
 import type { ConfigFormProps } from "./ConfigKeyEditor";
 import { NumberField } from "./fields";
+import type { ConfigCheck } from "./ReviewPanels";
 
 const DIFFICULTIES = ["easy", "medium", "hard"] as const;
 
@@ -20,6 +21,32 @@ const PASS_BUDGET = 2640;
 
 const passRc = (cadence: "daily" | "weekly", rc: DifficultyRc) =>
   DIFFICULTIES.reduce((sum, d) => sum + PER_PASS[cadence][d] * rc[d], 0);
+
+/** The board's Checks list for the economy key (ADM-42). */
+export const economyChecks = (value: EconomyConfig): ConfigCheck[] => {
+  const table = value.mission_rc_table;
+  const total = passRc("daily", table.daily) + passRc("weekly", table.weekly);
+  const rcValues = [
+    value.level_up_rc,
+    value.base_pay_rc,
+    value.ach_tier_rc,
+    value.rank_promotion_rc,
+    value.rc_daily_alert,
+    value.regular_rc_per_day ?? 0,
+    ...DIFFICULTIES.flatMap((d) => [table.daily[d], table.weekly[d]]),
+  ];
+  return [
+    { ok: rcValues.every((n) => Number.isInteger(n) && n >= 0), text: "Whole RC, 0 or more" },
+    { ok: null, text: "GDD reference filled", detail: "Asked when you save" },
+    {
+      ok: total === PASS_BUDGET,
+      text: "Mission RC per pass = 2,640 (1,280 daily + 1,360 weekly)",
+      detail: `Now ${total.toLocaleString()}`,
+    },
+    { ok: null, text: "Matches the value in that GDD row" },
+    { ok: null, text: "Economy dashboards compare against the new model" },
+  ];
+};
 
 /**
  * ADM-42 Economy values (`economy` key, DESIGN and ADMIN edit). Economy values
@@ -61,7 +88,7 @@ const EconomyForm = ({ value, onChange, disabled }: ConfigFormProps<EconomyConfi
           onChange={(next) => onChange({ ...value, rank_promotion_rc: next ?? 0 })} />
         <NumberField label="Daily RC alert" min={1} max={1000000} value={value.rc_daily_alert}
           disabled={disabled} width={260}
-          helper="GDD default 360 RC earned per active Captain per day (model 300 + 20%). Raises an alert only; never caps earnings."
+          helper="GDD default 360 RC earned per active Captain per day (model 300 + 20%). Raises an alert only; never caps earnings (Analytics › Alerts)."
           onChange={(next) => onChange({ ...value, rc_daily_alert: next ?? 1 })} />
         <NumberField label="Regular RC per day" min={1} max={100000}
           value={value.regular_rc_per_day ?? 320} disabled={disabled} width={260}

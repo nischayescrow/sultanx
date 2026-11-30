@@ -1,10 +1,12 @@
 import Alert from "@mui/material/Alert";
 import Button from "@mui/material/Button";
+import Chip from "@mui/material/Chip";
 import TextField from "@mui/material/TextField";
 import type { SeasonCalendarConfig, SeasonDef } from "../game-config.type";
 import type { ConfigFormProps } from "./ConfigKeyEditor";
 import { NumberField } from "./fields";
 import ArabicField from "./ArabicField";
+import type { ConfigCheck } from "./ReviewPanels";
 
 /** YYYY-MM of the month `months` after `start`. */
 const addMonths = (start: string, months: number) => {
@@ -13,9 +15,43 @@ const addMonths = (start: string, months: number) => {
   return `${Math.floor(total / 12)}-${String((total % 12) + 1).padStart(2, "0")}`;
 };
 
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** Board "Boundaries · Riyadh": "1 Feb 00:00 → 31 Mar 23:59" (last day = the day before the next season). */
+export const seasonBounds = (start: string, months: number) => {
+  const [, m] = start.split("-").map(Number);
+  const [ey, em] = addMonths(start, months).split("-").map(Number);
+  const lastDay = new Date(Date.UTC(ey, em - 1, 0)).getUTCDate();
+  return `1 ${MONTHS[m - 1]} 00:00 → ${lastDay} ${MONTHS[(em + 10) % 12]} 23:59`;
+};
+
 /** Current Riyadh month (UTC+3, no DST), YYYY-MM. */
 const riyadhMonth = () =>
   new Date(Date.now() + 3 * 3_600_000).toISOString().slice(0, 7);
+
+/** Board copy (ADM-41), kept here so a later language layer can pick it up. */
+export const SEASON_COPY = {
+  subtitle:
+    "Ranked seasons back to back. A season is 2 calendar months with 2 passes; Season 1, the soft-launch season, is one month with one test pass.",
+  estimates:
+    "Dates are estimates and move with the build; the order of seasons is fixed. Boundaries use the server clock (Asia/Riyadh).",
+} as const;
+
+/** The board's Checks list for the season calendar; the last two are rules, not computed from the value. */
+export const seasonChecks = (value: SeasonCalendarConfig): ConfigCheck[] => {
+  const seasons = value.seasons;
+  const numbered = seasons.every((s, i) => s.id === i + 1);
+  const backToBack = seasons.every((s, i) => i === 0 || s.start === addMonths(seasons[i - 1].start, seasons[i - 1].months));
+  const passesOk = seasons.every((s) => s.passes <= s.months);
+  return [
+    { ok: numbered, text: "Numbers run 1, 2, 3 with no gap" },
+    { ok: backToBack, text: "Back to back: no gap or overlap" },
+    { ok: passesOk, text: "Passes ≤ months" },
+    { ok: null, text: "Live and past seasons are locked" },
+    { ok: null, text: "Name the season before its first pass is scheduled" },
+    { ok: null, text: "Season Drift Trail IDs set before the season ends" },
+  ];
+};
 
 /**
  * ADM-41 Season calendar (`season_calendar`, ADMIN only: a change moves rank
@@ -49,13 +85,12 @@ const SeasonCalendarForm = ({
   };
 
   const started = (s: SeasonDef) => s.start <= now;
+  /** Board Status: live and past seasons are Locked, a future season is a Draft. */
+  const status = (s: SeasonDef) => (started(s) ? "Locked" : "Draft");
 
   return (
     <div className="flex flex-col gap-3">
-      <Alert severity="info">
-        Seasons run back to back. Changing a season moves every later rank reset,
-        Battle Pass month and the next Prosperity window.
-      </Alert>
+      <Alert severity="info">{SEASON_COPY.estimates}</Alert>
       <table className="w-full text-sm">
         <thead>
           <tr className="text-left text-slate-500">
@@ -64,7 +99,8 @@ const SeasonCalendarForm = ({
             <th className="py-1">First month (Riyadh)</th>
             <th className="py-1">Months</th>
             <th className="py-1">Battle Passes</th>
-            <th className="py-1">Ends before</th>
+            <th className="py-1">Boundaries · Riyadh</th>
+            <th className="py-1">Status</th>
           </tr>
         </thead>
         <tbody>
@@ -72,7 +108,7 @@ const SeasonCalendarForm = ({
             const locked = disabled || started(s);
             return (
               <tr key={s.id} className="border-t border-slate-100 align-top">
-                <td className="py-2">S{s.id}{started(s) ? " · started" : ""}</td>
+                <td className="py-2">{s.id}</td>
                 <td className="py-2 min-w-56">
                   <div className="flex flex-col gap-1">
                     <TextField size="small" label="Name · English" value={s.name?.en ?? ""}
@@ -105,7 +141,11 @@ const SeasonCalendarForm = ({
                     disabled={locked} width={110}
                     onChange={(next) => setSeason(i, { passes: next ?? 1 })} />
                 </td>
-                <td className="py-2">{addMonths(s.start, s.months)}-01</td>
+                <td className="py-2 whitespace-nowrap">{seasonBounds(s.start, s.months)}</td>
+                <td className="py-2">
+                  <Chip size="small" label={status(s)} color={started(s) ? "default" : "warning"}
+                    variant="outlined" />
+                </td>
               </tr>
             );
           })}

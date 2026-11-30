@@ -6,7 +6,7 @@ import toast from "react-hot-toast";
 import { fetchGameConfigKey } from "../features/game-config/services/game-config.service";
 import { apiError } from "../features/push-notification/push-notification.type";
 
-/** A half-open band of the `scoring` key (tenths of km/h or of a degree). */
+/** A band of the `scoring` key (tenths of km/h or of a degree; `hi` inclusive). */
 type Band = { lo: number; hi: number | null; value: number };
 
 type ScoringPayload = {
@@ -18,10 +18,36 @@ type ScoringPayload = {
 
 const tenths = (n: number) => (n / 10).toString();
 
-const bandLabel = (band: Band, unit: string) =>
-  band.hi === null
-    ? `${tenths(band.lo)}${unit} and up`
-    : `${tenths(band.lo)}–${tenths(band.hi)}${unit}`;
+/**
+ * Board labels in whole units (display only; the stored values and the
+ * scoring logic are untouched). Bands are stored in tenths with an inclusive
+ * `hi` and the next `lo` = hi + 1, so 400–599 reads "40–59" and 1001–1200
+ * reads "100–120".
+ */
+const bandLabel = (band: Band, bands: Band[], unit: string, openWord: "and above" | "Above") => {
+  const lo = Math.floor(band.lo / 10);
+  if (band.hi === null) {
+    return openWord === "Above" ? `Above ${lo}${unit}` : `${lo}${unit} and above`;
+  }
+  if (band.lo === 0) return `Below ${Math.floor((band.hi + 1) / 10)}${unit}`;
+  const hi = Math.floor(band.hi / 10);
+  const isLast = band === bands[bands.length - 1];
+  if (isLast && openWord === "Above") return `Above ${lo}${unit}`;
+  return `${lo}–${hi}${unit}`;
+};
+
+/** Tags the board puts on the best-multiplier band ("peak") and on the last, over-rotated band. */
+const angleTag = (band: Band, bands: Band[]) => {
+  const best = Math.max(...bands.map((b) => b.value));
+  if (band.value === best) return " · peak";
+  if (band === bands[bands.length - 1] && band.value < best) return " · over-rotation";
+  return "";
+};
+
+/** Board copy (ADM-45). */
+const SCORING_COPY = {
+  source: "Source: Drift Scoring System (Drift Logic PDF) · Game Modes Structure #10–12, #33, #35.",
+} as const;
 
 /**
  * ADM-45 Scoring constants: the drift formula every mode uses, read-only.
@@ -73,7 +99,7 @@ const ScoringConstants = () => {
               <tbody>
                 {scoring.payload.speed_points.map((band) => (
                   <tr key={band.lo} className="border-t border-slate-100">
-                    <td className="py-1">{bandLabel(band, " km/h")}</td>
+                    <td className="py-1">{bandLabel(band, scoring.payload.speed_points, " km/h", "and above")}</td>
                     <td className="py-1">{band.value}</td>
                   </tr>
                 ))}
@@ -92,7 +118,7 @@ const ScoringConstants = () => {
               <tbody>
                 {scoring.payload.angle_mult_x2.map((band) => (
                   <tr key={band.lo} className="border-t border-slate-100">
-                    <td className="py-1">{bandLabel(band, "°")}</td>
+                    <td className="py-1">{bandLabel(band, scoring.payload.angle_mult_x2, "°", "Above")}{angleTag(band, scoring.payload.angle_mult_x2)}</td>
                     <td className="py-1">{(band.value / 2).toFixed(1)}×</td>
                   </tr>
                 ))}
@@ -116,6 +142,7 @@ const ScoringConstants = () => {
           </Paper>
         </div>
       )}
+      <p className="text-sm text-slate-500">{SCORING_COPY.source}</p>
     </div>
   );
 };

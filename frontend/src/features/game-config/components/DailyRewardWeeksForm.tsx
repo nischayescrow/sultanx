@@ -7,9 +7,41 @@ import TextField from "@mui/material/TextField";
 import type { DailyRewardWeeksConfig, DailyWeekItems } from "../game-config.type";
 import { addDays, isMonday, isoWeekOf, mondayOfIsoWeek, riyadhWeekStart } from "../iso-week";
 import type { ConfigFormProps } from "./ConfigKeyEditor";
-import { blankItem, blankRental, CAR_ID } from "../daily-items";
+import { blankItem, blankRental } from "../daily-items";
+import type { ConfigCheck } from "./ReviewPanels";
 import DailyItemFields from "./DailyItemFields";
 import { NumberField, Toggle } from "./fields";
+
+/** Board copy (ADM-44), kept here so a later language layer can pick it up. */
+export const DAILY_COPY = {
+  carAuto: "Set automatically from Store drops. Any rarity.",
+  minutesHelp: "Admin config per week. Default 30 min. Timer starts on first drive; use before the Monday reset.",
+  day3Rule: "Day 3 rule: Common or Uncommon recolour. From the Season Theme Kit; rotate categories.",
+  weekHelp: "Monday–Sunday. Not tied to Battle Pass months.",
+} as const;
+
+/** Every week (launch and live-ops) of a weekly-items value. */
+const allWeeks = (value: DailyRewardWeeksConfig) => [...value.launch_weeks, ...value.weeks];
+
+/** The board's Checks list for the weekly items; rules not computable from the value are info lines. */
+export const dailyWeeksChecks = (value: DailyRewardWeeksConfig): ConfigCheck[] => {
+  const weeks = allWeeks(value);
+  return [
+    {
+      ok: (value.launch_start === null || isMonday(value.launch_start)) && value.weeks.every((w) => !!mondayOfIsoWeek(w.iso_week)),
+      text: "Week starts on a Monday",
+    },
+    { ok: null, text: "One reward per day, never combined" },
+    {
+      ok: weeks.every((w) => Number.isInteger(w.day5.minutes) && w.day5.minutes >= 1),
+      text: "Day 5 car is that week's Thursday drop · rental length set",
+    },
+    { ok: null, text: "Every item exists in the catalog and is cosmetic" },
+    { ok: null, text: "Day 7 items are not in the store or any other source" },
+    { ok: null, text: "Boosts multiply LXP only" },
+    { ok: null, text: "RC days are multiplied by the Prosperity Index" },
+  ];
+};
 
 /** One reward per day (DR R13): Day 3 cosmetic, Day 5 drop-car rental, Day 7 exclusive. */
 const WeekItems = ({
@@ -28,13 +60,15 @@ const WeekItems = ({
         onChange={(next) => onChange({ ...value, day3: next })} />
       <div className="flex flex-col gap-2 min-w-56 flex-1">
         <p className="text-sm font-semibold">Day 5 · Friday · drop-car rental</p>
-        <TextField size="small" label="Thursday drop car (CAR-###)" value={car} disabled={disabled}
-          error={!!car && !CAR_ID.test(car)}
-          helperText={car && !CAR_ID.test(car) ? "CAR-###" : car ? "Free rental, any rarity" : "Not set: Day 5 has no reward"}
-          onChange={(event) =>
-            onChange({ ...value, day5: { ...value.day5, car_id: event.target.value.toUpperCase() || null } })} />
-        <NumberField label="Minutes" min={1} max={10080} value={value.day5.minutes} disabled={disabled}
-          helper="Default 30; timer starts on first drive, use before Monday"
+        <div className="text-sm">
+          <span className="text-slate-500">Car: </span>
+          <span className="font-semibold">{car ? `This week's Thursday drop · ${car}` : "This week's Thursday drop"}</span>
+          <p className="text-xs text-slate-500">
+            {car ? "Read-only. " : "Not set yet. "}{DAILY_COPY.carAuto}
+          </p>
+        </div>
+        <NumberField label="Rental length (min)" min={1} max={10080} value={value.day5.minutes} disabled={disabled}
+          helper={DAILY_COPY.minutesHelp}
           onChange={(next) => onChange({ ...value, day5: { ...value.day5, minutes: next ?? 30 } })} />
       </div>
       <DailyItemFields label="Day 7 · Sunday · exclusive (Rare max; Epic in cultural weeks)" value={value.day7}
@@ -127,6 +161,7 @@ const DailyRewardWeeksForm = ({ value, onChange, disabled }: ConfigFormProps<Dai
 
       <Paper variant="outlined" className="p-3 flex flex-col gap-3">
         <p className="font-semibold">Weekly items · one entry per week, set before it starts</p>
+        <p className="text-sm text-slate-500">{DAILY_COPY.day3Rule} {DAILY_COPY.weekHelp}</p>
         {value.weeks.length === 0 && (
           <Alert severity="warning">No weeks set after the Launch weeks: those weeks give the fixed days only.</Alert>
         )}

@@ -1,10 +1,12 @@
 import ConfigKeyEditor from "../features/game-config/components/ConfigKeyEditor";
+import HeaderLinks from "../features/game-config/components/HeaderLinks";
 import LevelRewardsForm from "../features/game-config/components/LevelRewardsForm";
 import type { LevelRewardsConfig } from "../features/game-config/game-config.type";
 
 /** ADM-49 Level rewards (DriftGame `level_rewards` key, Design or Admin edit). */
 const LevelRewards = () => (
-  <div className="flex-1 flex flex-col p-6">
+  <div className="flex-1 flex flex-col gap-4 p-6">
+    <HeaderLinks links={["catalog", "audit"]} />
     <ConfigKeyEditor<LevelRewardsConfig>
       configKey="level_rewards"
       title="Player Level rewards"

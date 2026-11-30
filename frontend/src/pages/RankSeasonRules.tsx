@@ -4,7 +4,8 @@ import { Link } from "react-router-dom";
 import api from "../lib/api";
 import { fetchGameConfigKey } from "../features/game-config/services/game-config.service";
 import ConfigKeyEditor from "../features/game-config/components/ConfigKeyEditor";
-import RankKeyForm from "../features/game-config/components/RankKeyForm";
+import HeaderLinks from "../features/game-config/components/HeaderLinks";
+import RankKeyForm, { rankChecks } from "../features/game-config/components/RankKeyForm";
 import type {
   EconomyConfig,
   RankKeyConfig,
@@ -41,8 +42,8 @@ const entries = (ladder: RankLadderTier[]) => {
     });
 };
 
-/** The live RankXP ladder: shipped by DriftGame migrations, shown read-only. */
-const RankLadder = () => {
+/** The live RankXP ladder (shared by the soft-reset form, its checks and the ladder table). */
+const useActiveRankConfig = () => {
   const [config, setConfig] = useState<ActiveRankConfig | null>(null);
   useEffect(() => {
     api
@@ -50,6 +51,11 @@ const RankLadder = () => {
       .then((res) => setConfig(res.data.data))
       .catch(() => setConfig(null));
   }, []);
+  return config;
+};
+
+/** The live RankXP ladder: shipped by DriftGame migrations, shown read-only. */
+const RankLadder = ({ config }: { config: ActiveRankConfig | null }) => {
   if (!config) return null;
   return (
     <Paper className="p-4">
@@ -72,7 +78,7 @@ const RankLadder = () => {
             <tr key={tier.rank} className="border-t border-slate-100">
               <td className="py-1 pr-6">{rankLabel(tier.rank)}</td>
               <td className="py-1 pr-6" dir="rtl">{RANK_AR[tier.rank] ?? ""}</td>
-              <td className="py-1 pr-6">{tier.subTierCount || "—"}</td>
+              <td className="py-1 pr-6">{tier.subTierCount > 1 ? "I · II · III" : "Single tier"}</td>
               <td className="py-1 pr-6">{tier.xpPerSubTier}</td>
               <td className="py-1">{entry.toLocaleString()}</td>
             </tr>
@@ -148,29 +154,29 @@ const RankRewards = () => {
 };
 
 /** ADM-43 Rank rules: soft reset and win-streak scope (DriftGame `rank` key, LEAD approves). */
-const RankSeasonRules = () => (
-  <div className="flex-1 flex flex-col gap-4 p-6">
-    <ConfigKeyEditor<RankKeyConfig>
-      configKey="rank"
-      title="Rank rules"
-      intro={
-        <div className="flex flex-col gap-1">
-          <span>
-            Win-streak scope and the season soft reset. The ladder is shown read-only; RXP
-            formulas change only in the GDD. Every change needs LEAD approval.
-          </span>
-          <span>
-            Win streak resets on a loss, a quit or a new session. A draw keeps the streak (no
-            reset, no extension). RXP bonus: 2 wins +5 · 3 +10 · 4 +15 · 5+ +20 (cap).
-          </span>
-        </div>
-      }
-      requireGddRef
-      renderForm={(props) => <RankKeyForm {...props} />}
-    />
-    <RankRewards />
-    <RankLadder />
-  </div>
-);
+const RankSeasonRules = () => {
+  const config = useActiveRankConfig();
+  const ladder = config?.ladder ?? null;
+  return (
+    <div className="flex-1 flex flex-col gap-4 p-6">
+      <HeaderLinks links={["season", "audit"]} />
+      <ConfigKeyEditor<RankKeyConfig>
+        configKey="rank"
+        title="Rank rules"
+        intro="Win-streak scope, rank rewards and the season soft reset. The ladder is shown read-only; RXP formulas change only in the GDD. Every change needs LEAD approval."
+        requireGddRef
+        checks={(value) => rankChecks(value, ladder)}
+        review={{
+          applies: "Next season end · never mid-season",
+          whoEdits: "Design or Admin",
+          review: "Ashish",
+        }}
+        renderForm={(props) => <RankKeyForm {...props} ladder={ladder} />}
+      />
+      <RankRewards />
+      <RankLadder config={config} />
+    </div>
+  );
+};
 
 export default RankSeasonRules;

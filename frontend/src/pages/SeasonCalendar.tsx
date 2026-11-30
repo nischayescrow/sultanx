@@ -1,7 +1,11 @@
 import { useState } from "react";
 import ConfigKeyEditor from "../features/game-config/components/ConfigKeyEditor";
 import SeasonBoundaryPanel from "../features/game-config/components/SeasonBoundaryPanel";
-import SeasonCalendarForm from "../features/game-config/components/SeasonCalendarForm";
+import HeaderLinks from "../features/game-config/components/HeaderLinks";
+import SeasonCalendarForm, {
+  SEASON_COPY,
+  seasonChecks,
+} from "../features/game-config/components/SeasonCalendarForm";
 import SeasonTrailsForm from "../features/game-config/components/SeasonTrailsForm";
 import type {
   SeasonCalendarConfig,
@@ -17,10 +21,13 @@ const SeasonCalendar = () => {
   const refresh = () => setRefreshKey((n) => n + 1);
   return (
   <div className="flex-1 flex flex-col gap-4 p-6">
+    <HeaderLinks links={["audit"]} />
     <ConfigKeyEditor<SeasonCalendarConfig>
       configKey="season_calendar"
       title="Season Calendar"
-      intro="Seasons on the Riyadh clock, back to back. Rank resets, Battle Pass months and Prosperity Index changes follow these boundaries."
+      intro={`${SEASON_COPY.subtitle} Rank resets, Battle Pass months and Prosperity Index changes follow these boundaries.`}
+      checks={seasonChecks}
+      review={{ applies: "From the new season's start", whoEdits: "Admin only", review: "Ashish" }}
       renderForm={(props) => <SeasonCalendarForm {...props} />}
       onSaved={refresh}
     />
