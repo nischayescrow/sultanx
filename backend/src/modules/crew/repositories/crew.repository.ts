@@ -165,7 +165,7 @@ export class CrewRepository {
     >,
   ): Promise<MongoEntity<Crew> | null> {
     return await this.crewModel
-      .findByIdAndUpdate(id, { $set: patch }, { new: true })
+      .findByIdAndUpdate(id, { $set: patch }, { returnDocument: 'after' })
       .lean();
   }
 
@@ -177,14 +177,18 @@ export class CrewRepository {
       .findByIdAndUpdate(
         id,
         { $set: { leaderId: new Types.ObjectId(leaderId) } },
-        { new: true },
+        { returnDocument: 'after' },
       )
       .lean();
   }
 
   async incrementMemberCount(id: string): Promise<MongoEntity<Crew> | null> {
     return await this.crewModel
-      .findByIdAndUpdate(id, { $inc: { memberCount: 1 } }, { new: true })
+      .findByIdAndUpdate(
+        id,
+        { $inc: { memberCount: 1 } },
+        { returnDocument: 'after' },
+      )
       .lean();
   }
 
@@ -193,7 +197,7 @@ export class CrewRepository {
       .findOneAndUpdate(
         { _id: new Types.ObjectId(id), memberCount: { $gt: 1 } },
         { $inc: { memberCount: -1 } },
-        { new: true },
+        { returnDocument: 'after' },
       )
       .lean();
   }

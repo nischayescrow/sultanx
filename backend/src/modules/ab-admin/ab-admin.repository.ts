@@ -56,7 +56,7 @@ export class AbAdminRepository {
           },
           $setOnInsert: { expId },
         },
-        { upsert: true, new: true, setDefaultsOnInsert: true },
+        { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true },
       )
       .lean<AbSpecRow>()
       .orFail();
@@ -72,7 +72,7 @@ export class AbAdminRepository {
       .findOneAndUpdate(
         { expId },
         { $push: { approvals: approval } },
-        { new: true },
+        { returnDocument: 'after' },
       )
       .lean<AbSpecRow>()
       .orFail();
@@ -149,7 +149,7 @@ export class AbAdminRepository {
       .findOneAndUpdate(
         { ruleId },
         { $set: { ...fields, updatedBy: by } },
-        { new: true },
+        { returnDocument: 'after' },
       )
       .lean<AbAutostopRow>();
   }

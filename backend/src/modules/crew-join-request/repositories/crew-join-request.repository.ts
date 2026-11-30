@@ -100,7 +100,7 @@ export class CrewJoinRequestRepository {
     status: CrewJoinStatus,
   ): Promise<MongoEntity<CrewJoinRequest> | null> {
     return await this.requestModel
-      .findByIdAndUpdate(id, { $set: { status } }, { new: true })
+      .findByIdAndUpdate(id, { $set: { status } }, { returnDocument: 'after' })
       .lean();
   }
 
