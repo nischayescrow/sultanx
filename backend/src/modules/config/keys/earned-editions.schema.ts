@@ -19,6 +19,7 @@ import { storeItem } from '@/modules/store/front/store-items';
  *   and gets the "Earned" badge (`earnedEdition`, card tag EARNED), the
  *   Spotlight Earned Edition slot and `GET /store/earned`.
  * - Items that are never sold (rewards, kits, Day 7, VIP …) can't be listed.
+ * - BF25: `golive_at` schedules a row (NT-022 release push).
  */
 
 /** Earned Edition categories (Content Plan CNT-17a–c). */
@@ -51,6 +52,14 @@ export const earnedEditionsSchema = z
             .regex(/^[A-Z]{3}-\d{3}$/, 'expected an item id PREFIX-###'),
           /** RC only, 5,000–10,000 RC (Store Catalog #4). */
           price_rc: z.number().int().min(RC_MIN).max(RC_MAX),
+          /**
+           * BF25 · NT-022 (Notifications Triggers "Scheduler: EE golive"):
+           * when the row goes live. Before it the item is not an Earned
+           * Edition yet (it sells as before); at it every Captain active in
+           * the last 14 days gets the NT-022 push + Inbox note. No value =
+           * live now and no NT-022 (rows listed before BF25).
+           */
+          golive_at: z.iso.datetime().optional(),
         }),
       )
       // Engineering cap, not a GDD rule (the GDD plans 1–2 per season).

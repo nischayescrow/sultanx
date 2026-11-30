@@ -5,6 +5,7 @@ import { ClockModule } from '@/modules/clock/clock.module';
 import { RemoteConfigModule } from '@/modules/config/config.module';
 import { DailyRewardModule } from '@/modules/daily-reward/daily-reward.module';
 import { MissionModule } from '@/modules/mission/mission.module';
+import { NotifSendersModule } from '@/modules/notif-senders/notif-senders.module';
 import { NotifProfileRepository } from '@/modules/notif/repositories/notif-profile.repository';
 import { SendLogRepository } from '@/modules/notif/repositories/send-log.repository';
 import {
@@ -40,6 +41,8 @@ import { LocalSessionRepository } from './local-session.repository';
     AnalyticsModule,
     forwardRef(() => DailyRewardModule),
     forwardRef(() => MissionModule),
+    // BF25: NT-003 send time (NT-001 collision rule).
+    NotifSendersModule,
   ],
   controllers: [LocalNotifController],
   providers: [

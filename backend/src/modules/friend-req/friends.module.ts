@@ -15,6 +15,7 @@ import { ClockModule } from '../clock/clock.module';
 import { CrewMemberModule } from '../crew-member/crew-member.module';
 import { CrewModule } from '../crew/crew.module';
 import { PlayerRankStateModule } from '../player-rank-state/player-rank-state.module';
+import { NotifModule } from '../notif/notif.module';
 
 /**
  * M10 Friends suite (SOC-09, SET-13): `/friends` REST and the rules the
@@ -36,6 +37,7 @@ import { PlayerRankStateModule } from '../player-rank-state/player-rank-state.mo
     forwardRef(() => CrewMemberModule),
     forwardRef(() => CrewModule),
     forwardRef(() => PlayerRankStateModule),
+    forwardRef(() => NotifModule), // BF25 NT-025
   ],
   controllers: [FriendsController],
   providers: [FriendsService, FriendCardService],

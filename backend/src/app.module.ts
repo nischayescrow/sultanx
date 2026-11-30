@@ -96,6 +96,7 @@ import { ReplayModule } from './modules/replay/replay.module';
 import { InboxModule } from './modules/inbox/inbox.module';
 import { NotifModule } from './modules/notif/notif.module';
 import { LocalNotifModule } from './modules/notif-local/local-notif.module';
+import { NotifSendersModule } from './modules/notif-senders/notif-senders.module';
 import { SettingsModule } from './modules/settings/settings.module';
 import { SupportModule } from './modules/support/support.module';
 
@@ -250,6 +251,8 @@ import { SupportModule } from './modules/support/support.module';
     NotifModule,
     // BF17: NT-001 / NT-002 local notifications + EX-031 / 032 hooks.
     LocalNotifModule,
+    // BF25: NT-003 / 006 / 007 / 022 / 028 senders + permission re-ask.
+    NotifSendersModule,
     SettingsModule,
     SupportModule,
   ],
