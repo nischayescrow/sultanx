@@ -1,63 +1,115 @@
+import { RANK_DEFAULTS } from '../config/keys/rank.schema';
 import { PlayerRankNo } from '../user/schemas/user.schema';
 import { RankSubTier } from './schemas/player-rank-state.schema';
-import { buildLegacyRankConfigPayload as buildDefaultRankConfigPayload } from './testing/legacy-rank-config.fixture';
 import {
-  DEFAULT_PLACEMENT_MATCH_COUNT,
-  mapPeakRankToSoftReset,
-  nextPlacementRemaining,
-  SOFT_RESET_BY_PEAK,
+  carrySeasonState,
+  mround5,
+  softResetLanding,
 } from './season-rank-reset';
 
-describe('season-rank-reset mapping', () => {
-  const config = buildDefaultRankConfigPayload();
+const table = RANK_DEFAULTS.soft_reset;
 
-  it('maps PDF peak → compressed start with placement remaining', () => {
-    expect(mapPeakRankToSoftReset(PlayerRankNo.SULTAN_X, config)).toEqual(
+describe('season soft reset (Rank Algorithm #21 / #22 / #27, BF21)', () => {
+  it('#22 MROUND to 5: halves round up (Malik 562.5 → 565, not 563)', () => {
+    expect(mround5(562.5)).toBe(565);
+    expect(mround5(0.75 * 750)).toBe(565);
+    expect(mround5(562.4)).toBe(560);
+    expect(mround5(375)).toBe(375);
+    expect(mround5(0)).toBe(0);
+  });
+
+  it.each([
+    [PlayerRankNo.SULTAN_X, PlayerRankNo.AMEER, RankSubTier.III, 750],
+    [PlayerRankNo.MALIK, PlayerRankNo.FURSAN, RankSubTier.III, 565],
+    [PlayerRankNo.AMEER, PlayerRankNo.SAQR, RankSubTier.III, 375],
+    [PlayerRankNo.FURSAN, PlayerRankNo.SAQR, RankSubTier.II, 250],
+    [PlayerRankNo.SAQR, PlayerRankNo.SAQR, RankSubTier.I, 125],
+    [PlayerRankNo.SALIK, PlayerRankNo.SALIK, RankSubTier.NONE, 0],
+  ])('#21 table: rank %s → %s sub-tier %s at %s RXP', (end, rank, sub, xp) => {
+    expect(softResetLanding(end, table)).toEqual({
+      rank,
+      subTier: sub,
+      rankXp: xp,
+    });
+  });
+
+  it('follows the admin-edited table (ADM-43)', () => {
+    const edited = {
+      ...table,
+      malik: { rank: 'ameer' as const, sub_tier: 1, xp: 100 },
+    };
+    expect(softResetLanding(PlayerRankNo.MALIK, edited)).toEqual({
+      rank: PlayerRankNo.AMEER,
+      subTier: RankSubTier.I,
+      rankXp: 100,
+    });
+  });
+
+  it('carries from the rank at season end, no placement, fresh season fields', () => {
+    const carried = carrySeasonState(
+      {
+        seasonId: 1,
+        rank: PlayerRankNo.MALIK,
+        peakRankThisSeason: PlayerRankNo.MALIK,
+      },
+      2,
+      table,
+    );
+    expect(carried).toEqual({
+      rank: PlayerRankNo.FURSAN,
+      subTier: RankSubTier.III,
+      rankXp: 565,
+      peakRankThisSeason: PlayerRankNo.FURSAN,
+      demotionShieldActive: false,
+      duelWinStreak: 0,
+      lastRankedMatchAt: null,
+      lastDecayAt: null,
+      placementRemaining: 0,
+      seasonEndReveal: {
+        fromSeasonId: 1,
+        endRank: PlayerRankNo.MALIK,
+        shownAt: null,
+      },
+    });
+  });
+
+  it('falls back to the current rank when no peak is stored', () => {
+    const carried = carrySeasonState(
+      { seasonId: 1, rank: PlayerRankNo.AMEER, peakRankThisSeason: null },
+      2,
+      table,
+    );
+    expect(carried.rank).toBe(PlayerRankNo.SAQR);
+    expect(carried.rankXp).toBe(375);
+  });
+
+  it('a skipped season resets once per boundary (Sultan X → Ameer → Saqr III)', () => {
+    const carried = carrySeasonState(
+      {
+        seasonId: 1,
+        rank: PlayerRankNo.SULTAN_X,
+        peakRankThisSeason: PlayerRankNo.SULTAN_X,
+      },
+      3,
+      table,
+    );
+    expect(carried).toEqual(
       expect.objectContaining({
-        rank: PlayerRankNo.AMEER,
+        rank: PlayerRankNo.SAQR,
         subTier: RankSubTier.III,
-        rankXp: 300,
-        placementRemaining: DEFAULT_PLACEMENT_MATCH_COUNT,
-      }),
-    );
-    expect(mapPeakRankToSoftReset(PlayerRankNo.MALIK, config).rankXp).toBe(225);
-    expect(mapPeakRankToSoftReset(PlayerRankNo.AMEER, config).rankXp).toBe(150);
-    expect(mapPeakRankToSoftReset(PlayerRankNo.FURSAN, config)).toEqual(
-      expect.objectContaining({
-        rank: PlayerRankNo.SAQR,
-        subTier: RankSubTier.II,
-        rankXp: 100,
-      }),
-    );
-    expect(mapPeakRankToSoftReset(PlayerRankNo.SAQR, config)).toEqual(
-      expect.objectContaining({
-        rank: PlayerRankNo.SAQR,
-        subTier: RankSubTier.I,
-        rankXp: 50,
-      }),
-    );
-    expect(mapPeakRankToSoftReset(PlayerRankNo.SALIK, config)).toEqual(
-      expect.objectContaining({
-        rank: PlayerRankNo.SALIK,
-        subTier: RankSubTier.NONE,
-        rankXp: 0,
-        placementRemaining: 5,
+        rankXp: 375,
+        seasonEndReveal: {
+          fromSeasonId: 2,
+          endRank: PlayerRankNo.AMEER,
+          shownAt: null,
+        },
       }),
     );
   });
 
-  it('covers every PlayerRankNo in the PDF table', () => {
-    const ranks = Object.values(PlayerRankNo).filter(
-      (v): v is PlayerRankNo => typeof v === 'number',
-    );
-    for (const rank of ranks) {
-      expect(SOFT_RESET_BY_PEAK[rank]).toBeDefined();
-    }
-  });
-
-  it('decrements placement remaining to a floor of 0', () => {
-    expect(nextPlacementRemaining(5)).toBe(4);
-    expect(nextPlacementRemaining(1)).toBe(0);
-    expect(nextPlacementRemaining(0)).toBe(0);
+  it('goes forward only', () => {
+    expect(() =>
+      carrySeasonState({ seasonId: 2, rank: PlayerRankNo.SAQR }, 2, table),
+    ).toThrow(/forward only/);
   });
 });

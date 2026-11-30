@@ -49,6 +49,11 @@ export class RankDemotionConfig {
 export const RankDemotionConfigSchema =
   SchemaFactory.createForClass(RankDemotionConfig);
 
+/**
+ * @deprecated Ignored: RXP never decays (Rank Algorithm #27; BF21, Maulik
+ * §95.26). Nothing reads these fields; they stay on stored rank-config
+ * versions until a later clean-up migration (idempotent up / down) drops them.
+ */
 @Schema({ _id: false })
 export class RankDecayConfig {
   /** Off per Rank_Algorithm rule 15 (Sultan X has no inactivity penalty). */
@@ -348,6 +353,7 @@ export class RankConfig {
   @Prop({ type: RankDemotionConfigSchema, required: true })
   demotion: RankDemotionConfig;
 
+  /** @deprecated Ignored, nothing reads it (Rank #27; BF21 §95.26). Kept until a later clean-up migration. */
   @Prop({ type: RankDecayConfigSchema, required: true })
   decay: RankDecayConfig;
 

@@ -1,4 +1,3 @@
-import { NotFoundException } from '@nestjs/common';
 import { CrewSeasonScoreService } from './crew-season-score.service';
 import { CrewRole } from '../crew-member/schemas/crew-member.schema';
 import { Language } from '../game-setting/schemas/game-setting.schema';
@@ -30,14 +29,23 @@ describe('CrewSeasonScoreService', () => {
     testAccountIds: jest.fn().mockResolvedValue(new Set<string>()),
   };
   const findActive = jest.fn();
+  const findBySeasonId = jest.fn();
+  /** Like RankSeasonService (BF21: crew seasons follow season_calendar). */
   const seasonService = {
     findActive,
-    /** Like SeasonService: the first active season (tests use open seasons). */
-    currentSeason: jest.fn(
+    findBySeasonId,
+    seasonAt: jest.fn(
       async () => ((await findActive()) as { data: unknown[] }).data[0] ?? null,
     ),
-    requireActiveSeason: jest.fn(),
-    findBySeasonId: jest.fn(),
+    bySeasonId: jest.fn(async (id: number) => {
+      const { data } = (await findBySeasonId(id)) as {
+        data: { endDate: Date };
+      };
+      return {
+        ...data,
+        endsAt: new Date(new Date(data.endDate).getTime() + 1),
+      };
+    }),
   };
   const crewMemberService = {
     findCrewIdByUserId: jest.fn(),
@@ -132,7 +140,7 @@ describe('CrewSeasonScoreService', () => {
 
   describe('leaderboard', () => {
     it('returns listed crews in order, marks the caller crew, and counts ranked crews', async () => {
-      seasonService.requireActiveSeason.mockResolvedValue(season);
+      seasonService.findActive.mockResolvedValue({ data: [season] });
       crewMemberService.findCrewIdByUserId.mockResolvedValue(CREW_B);
       scoreRepo.findPage.mockResolvedValue([
         { crewId: CREW_A, score: 49550 },
@@ -175,14 +183,16 @@ describe('CrewSeasonScoreService', () => {
       ]);
     });
 
-    it('rejects the list when no season is active', async () => {
-      seasonService.requireActiveSeason.mockRejectedValue(
-        new NotFoundException('No active season found'),
-      );
+    it('reads the current rank season (BF21: season_calendar)', async () => {
+      seasonService.findActive.mockResolvedValue({ data: [season] });
+      crewMemberService.findCrewIdByUserId.mockResolvedValue(null);
+      scoreRepo.findPage.mockResolvedValue([]);
+      crewService.findCardsByIds.mockResolvedValue([]);
 
-      await expect(service.getLeaderboard(USER_ME)).rejects.toBeInstanceOf(
-        NotFoundException,
-      );
+      await service.getLeaderboard(USER_ME);
+
+      expect(seasonService.seasonAt).toHaveBeenCalled();
+      expect(scoreRepo.findPage).toHaveBeenCalledWith(1, 0, 50);
     });
   });
 
@@ -241,7 +251,12 @@ describe('CrewSeasonScoreService', () => {
     });
 
     it('M26d: a test account member never scores for the crew', async () => {
-      crewMemberService.listMemberUserIds.mockResolvedValue(['a', 'b', 'c', 'q']);
+      crewMemberService.listMemberUserIds.mockResolvedValue([
+        'a',
+        'b',
+        'c',
+        'q',
+      ]);
       sources.testAccountIds.mockResolvedValueOnce(new Set(['q']));
       sources.rankPositions.mockResolvedValue(
         new Map([
@@ -264,7 +279,11 @@ describe('CrewSeasonScoreService', () => {
       expect(scoreRepo.writeStanding).toHaveBeenCalledWith(
         CREW_A,
         1,
-        expect.objectContaining({ score: 900, qualifiedCount: 3, listed: true }),
+        expect.objectContaining({
+          score: 900,
+          qualifiedCount: 3,
+          listed: true,
+        }),
         1,
         expect.any(Date),
       );

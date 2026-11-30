@@ -10,7 +10,7 @@ import {
 import { CrewScoreRefreshScheduler } from './crew-score-refresh.scheduler';
 import { CrewSeasonScoreRepository } from './repositories/crew-season-score.repository';
 import { CrewScoreSourceRepository } from './repositories/crew-score-source.repository';
-import { SeasonService } from '../season/season.service';
+import { RankSeasonService } from '../season/rank-season.service';
 import { CrewMemberService } from '../crew-member/crew-member.service';
 import { CrewService } from '../crew/crew.service';
 import { UserService } from '../user/user.service';
@@ -70,8 +70,9 @@ export class CrewSeasonScoreService
   constructor(
     private readonly scoreRepo: CrewSeasonScoreRepository,
     private readonly sources: CrewScoreSourceRepository,
-    @Inject(forwardRef(() => SeasonService))
-    private readonly seasonService: SeasonService,
+    /** BF21: crew seasons follow the rank season (`season_calendar`). */
+    @Inject(forwardRef(() => RankSeasonService))
+    private readonly rankSeasons: RankSeasonService,
     @Inject(forwardRef(() => CrewMemberService))
     private readonly crewMemberService: CrewMemberService,
     @Inject(forwardRef(() => CrewService))
@@ -195,7 +196,7 @@ export class CrewSeasonScoreService
    */
   async recompute(
     crewId: string,
-    season?: MongoEntity<Season>,
+    season?: Season,
   ): Promise<MongoEntity<CrewSeasonScore> | null> {
     const target = season ?? (await this.activeSeason());
     if (!target) return null;
@@ -284,7 +285,7 @@ export class CrewSeasonScoreService
     page = 0,
   ): Promise<{ data: CrewLeaderboard }> {
     const [season, lang, rules, myCrewId] = await Promise.all([
-      this.seasonService.requireActiveSeason(),
+      this.rankSeasons.seasonAt(),
       this.gameSettingService.getUserLang(userId),
       this.crewConfigService.getActive(),
       this.crewMemberService.findCrewIdByUserId(userId),
@@ -442,8 +443,8 @@ export class CrewSeasonScoreService
     seasonId: number,
     at = new Date(),
   ): Promise<CrewSeasonEndResult> {
-    const { data: season } = await this.seasonService.findBySeasonId(seasonId);
-    if (new Date(season.endDate) > at) {
+    const season = await this.rankSeasons.bySeasonId(seasonId);
+    if (season.endsAt > at) {
       return { seasonId, status: 'not_ended' };
     }
 
@@ -487,15 +488,12 @@ export class CrewSeasonScoreService
     }
   }
 
-  /** Null when no season is current (BF19 §75.9: never an ended season). */
-  private async activeSeason(): Promise<MongoEntity<Season> | null> {
-    return this.seasonService.currentSeason();
+  /** The current rank season (`season_calendar`; never an ended season). */
+  private async activeSeason(): Promise<Season | null> {
+    return this.rankSeasons.seasonAt();
   }
 
-  private seasonView(
-    season: MongoEntity<Season>,
-    lang: Language,
-  ): CrewLeaderboardSeason {
+  private seasonView(season: Season, lang: Language): CrewLeaderboardSeason {
     return {
       seasonId: season.seasonId,
       name: this.seasonName(season.name, lang),

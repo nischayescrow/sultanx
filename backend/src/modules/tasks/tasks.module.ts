@@ -6,14 +6,12 @@ import { LeaderBoardTaskService } from './jobs/leaderboard-task.service';
 import { DailyRewardTaskService } from './jobs/daily-reward-task.service';
 import { DailyRewardModule } from '../daily-reward/daily-reward.module';
 import { UserTaskService } from './jobs/user-task.service';
-import { RankDecayTaskService } from './jobs/rank-decay-task.service';
 import { UserModule } from '../user/user.module';
 import { DeleteAccReqModule } from '../delete-acc-req/delete-acc-req.module';
 import { PlayerRankStateModule } from '../player-rank-state/player-rank-state.module';
 import { AppStatusModule } from '../app-status/app-status.module';
 import { AppStatusTaskService } from './jobs/app-status-task.service';
-import { SeasonTrailTaskService } from './jobs/season-trail-task.service';
-import { CrewSeasonTaskService } from './jobs/crew-season-task.service';
+import { SeasonEndTaskService } from './jobs/season-end-task.service';
 import { CrewSeasonScoreModule } from '../crew-season-score/crew-season-score.module';
 @Module({
   imports: [
@@ -31,10 +29,8 @@ import { CrewSeasonScoreModule } from '../crew-season-score/crew-season-score.mo
     LeaderBoardTaskService,
     DailyRewardTaskService,
     UserTaskService,
-    RankDecayTaskService,
     AppStatusTaskService,
-    SeasonTrailTaskService,
-    CrewSeasonTaskService,
+    SeasonEndTaskService,
   ],
   exports: [TasksService],
 })

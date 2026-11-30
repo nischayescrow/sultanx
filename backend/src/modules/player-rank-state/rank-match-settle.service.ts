@@ -47,6 +47,12 @@ export type RankSettleMatchArgs = {
   userLang?: Language;
   dto: SavePlayerMatchDataDto;
   peers: RankSettleLobbyPeer[];
+  /**
+   * When the match started (the join row's `createdAt`). The match counts for
+   * the rank season it started in (Rank Algorithm #16, BF21); unset = the
+   * current season.
+   */
+  startedAt?: Date;
 };
 
 export type RankSettleClientResult = {
@@ -100,9 +106,17 @@ export class RankMatchSettleService {
     }
 
     const identity = args.gameModeIdentity!;
-    // One state load + one active config for preview + apply
+    // One state load + one active config for preview + apply. The rank
+    // season comes from `season_calendar`, the season the match started in
+    // (BF21, Maulik §95.28); a late result on an ended season re-lands the
+    // next season's row (`updateState`).
     const [state, config] = await Promise.all([
-      this.playerRankStateService.ensureForCurrentSeason(args.userId),
+      args.startedAt
+        ? this.playerRankStateService.ensureForSeasonAt(
+            args.userId,
+            args.startedAt,
+          )
+        : this.playerRankStateService.ensureForCurrentSeason(args.userId),
       this.rankConfigService.getActive(),
     ]);
     if (!state) {

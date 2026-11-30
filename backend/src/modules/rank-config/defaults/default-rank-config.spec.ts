@@ -54,4 +54,32 @@ describe('default-rank-config', () => {
       750, 565, 375, 250, 125, 0,
     ]);
   });
+
+  it('BF21 §95.26: rank-config decay is deprecated and nothing reads it', () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const fs = require('fs') as typeof import('fs');
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const path = require('path') as typeof import('path');
+    const root = path.resolve(__dirname, '../../..');
+    const readers: string[] = [];
+    const walk = (dir: string) => {
+      for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+        const p = path.join(dir, e.name);
+        if (e.isDirectory()) walk(p);
+        else if (
+          e.name.endsWith('.ts') &&
+          !e.name.endsWith('.spec.ts') &&
+          !p.includes(`${path.sep}testing${path.sep}`) &&
+          /\.decay\b|\bDEFAULT_RANK_DECAY\b/.test(fs.readFileSync(p, 'utf8'))
+        ) {
+          readers.push(path.relative(root, p));
+        }
+      }
+    };
+    walk(path.join(root, 'modules'));
+    // Only the default builder still writes it (stored versions keep the shape).
+    expect(readers.map((r) => r.split(path.sep).join('/'))).toEqual([
+      'modules/rank-config/defaults/default-rank-config.ts',
+    ]);
+  });
 });

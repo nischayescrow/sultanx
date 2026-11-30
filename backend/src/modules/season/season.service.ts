@@ -26,10 +26,10 @@ export class SeasonService implements OnModuleInit {
   /**
    * Start-up check of the admin-managed season (BF19, Maulik §73 + §75.9).
    * The API always starts; with no active season, or an active season whose
-   * end date has passed, it logs at error level so it is noticed. Season
-   * numbers and resets follow `season_calendar` (ClockService); until BF21
-   * moves rank onto it, "current season" reads use `currentSeason()`, which
-   * is null in both cases (no crash, no ended season id).
+   * end date has passed, it logs at error level so it is noticed. This admin
+   * season now drives missions only: rank, the season boards and crew scores
+   * follow `season_calendar` (`RankSeasonService`, BF21). Mission "current
+   * season" reads use `currentSeason()`, which is null in both cases.
    * A database or Redis failure still stops start-up.
    */
   async onModuleInit() {
@@ -37,11 +37,11 @@ export class SeasonService implements OnModuleInit {
       const active = await this.seasonRepo.findActive();
       if (!active.length) {
         console.error(
-          `${NO_ACTIVE_SEASON_MESSAGE} starting anyway: rank, missions and season boards answer ${NO_ACTIVE_SEASON} until an admin activates a season`,
+          `${NO_ACTIVE_SEASON_MESSAGE} starting anyway: missions answer ${NO_ACTIVE_SEASON} until an admin activates a season (rank follows season_calendar)`,
         );
       } else if (!this.isEndDateAfterToday(active[0].endDate)) {
         console.error(
-          `${SEASON_ENDED_MESSAGE} seasonId ${active[0].seasonId} ended; starting anyway: rank, missions and season boards answer ${NO_ACTIVE_SEASON} until an admin activates the next season`,
+          `${SEASON_ENDED_MESSAGE} seasonId ${active[0].seasonId} ended; starting anyway: missions answer ${NO_ACTIVE_SEASON} until an admin activates the next season (rank follows season_calendar)`,
         );
       }
 
@@ -53,17 +53,40 @@ export class SeasonService implements OnModuleInit {
   }
 
   /**
-   * The current season: the active admin season whose end day (Riyadh) is
-   * today or later. Null when none is active or it has ended (BF19 §75.9).
+   * The current season: the active admin season that has started (start day,
+   * Riyadh, is today or earlier) and whose end day is today or later. Null
+   * when none is active or it has ended (BF19 §75.9). The start check lets a
+   * future season (e.g. the Ramadan season row, BF21 / Maulik §95.24) be
+   * active ahead of time without becoming current early; a row without a
+   * start date counts as started.
    */
   async currentSeason(
     now: Date = new Date(),
   ): Promise<MongoEntity<Season> | null> {
     const { data } = await this.findActive();
     return (
-      data.find((s) => this.isEndDateAfterToday(s.endDate, undefined, now)) ??
-      null
+      data.find(
+        (s) =>
+          this.hasStarted(s.startDate, now) &&
+          this.isEndDateAfterToday(s.endDate, undefined, now),
+      ) ?? null
     );
+  }
+
+  /** True when the season start calendar day (Riyadh) is today or earlier. */
+  private hasStarted(
+    startDate: Date | string | undefined,
+    now: Date = new Date(),
+  ): boolean {
+    const start = this.calendarDayNumber(startDate);
+    const today = this.calendarDayNumber(now);
+    if (start === null || today === null) return true;
+    return start <= today;
+  }
+
+  /** Riyadh calendar day YYYYMMDD of `value` (null when missing or invalid). */
+  riyadhDay(value: Date | string | undefined): number | null {
+    return this.calendarDayNumber(value);
   }
 
   /** True when the season end calendar day is today or later. Time of day is ignored. */

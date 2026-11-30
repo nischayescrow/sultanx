@@ -4,11 +4,14 @@ import {
   PlayerRankState,
   PlayerRankStateSchema,
 } from './schemas/player-rank-state.schema';
+import {
+  SeasonRankResetRun,
+  SeasonRankResetRunSchema,
+} from './schemas/season-rank-reset-run.schema';
 import { PlayerRankStateRepository } from './repositories/player-rank-state.repository';
 import { PlayerRankStateService } from './player-rank-state.service';
 import { RankProgressionService } from './rank-progression.service';
 import { RankMatchSettleService } from './rank-match-settle.service';
-import { RankDecayService } from './rank-decay.service';
 import { SeasonRankResetService } from './season-rank-reset.service';
 import { PlayerRankStateController } from './player-rank-state.controller';
 import { SeasonModule } from '../season/season.module';
@@ -32,6 +35,7 @@ import { SeasonTrailService } from './season-trail.service';
   imports: [
     MongooseModule.forFeature([
       { name: PlayerRankState.name, schema: PlayerRankStateSchema },
+      { name: SeasonRankResetRun.name, schema: SeasonRankResetRunSchema },
     ]),
     SeasonModule,
     RankConfigModule,
@@ -55,7 +59,6 @@ import { SeasonTrailService } from './season-trail.service';
     PlayerRankStateRepository,
     RankProgressionService,
     RankMatchSettleService,
-    RankDecayService,
     SeasonRankResetService,
     SeasonTrailService,
   ],
@@ -63,7 +66,6 @@ import { SeasonTrailService } from './season-trail.service';
     PlayerRankStateService,
     RankProgressionService,
     RankMatchSettleService,
-    RankDecayService,
     SeasonRankResetService,
     SeasonTrailService,
   ],
