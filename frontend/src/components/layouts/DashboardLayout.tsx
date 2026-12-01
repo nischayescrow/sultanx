@@ -53,6 +53,11 @@ const isOnPath = (pathname: string, item: NavItem) =>
 const groupHasPath = (group: NavGroup, pathname: string) =>
   group.items.some((item) => isOnPath(pathname, item));
 
+// Below this width the menu opens over the page (tablet / phone) instead of pushing it.
+const NARROW_QUERY = "(max-width: 900px)";
+const isNarrow = () =>
+  typeof window !== "undefined" && window.matchMedia(NARROW_QUERY).matches;
+
 const DashboardLayout = ({ children }: { children: ReactNode }) => {
   // Redux user state
   const userData = useSelector((state: RootState) => state.user.data);
@@ -61,7 +66,8 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
   const navigate = useNavigate();
   const location = useLocation();
   const dispatch = useDispatch<AppDispatch>();
-  const [openSideBar, setOpenSideBar] = useState(true);
+  const [narrow, setNarrow] = useState(isNarrow);
+  const [openSideBar, setOpenSideBar] = useState(() => !isNarrow());
   const [userMenu, setUserMenu] = useState<null | HTMLElement>(null);
   const groups = navForRole(userData?.role);
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
@@ -75,6 +81,24 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
     );
     if (current) setOpenGroups((prev) => ({ ...prev, [current.id]: true }));
   }, [location.pathname, role]);
+
+  // Follow the screen width: wide = menu open beside the page, narrow = rail + overlay menu.
+  useEffect(() => {
+    const mq = window.matchMedia(NARROW_QUERY);
+    const onChange = (e: MediaQueryListEvent) => {
+      setNarrow(e.matches);
+      setOpenSideBar(!e.matches);
+    };
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
+
+  // On a narrow screen, picking a page closes the overlay menu.
+  useEffect(() => {
+    if (isNarrow()) setOpenSideBar(false);
+  }, [location.pathname]);
+
+  const overlay = narrow && openSideBar;
 
   const toggleGroup = (id: string) => {
     if (!openSideBar) {
@@ -150,7 +174,7 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
           >
             <IoPersonOutline />
           </Avatar>
-          <span className="capitalize">{userData?.firstName ?? "Admin"}</span>
+          <span className="sx-user-name capitalize">{userData?.firstName ?? "Admin"}</span>
           {roleLabel && <span className="sx-bdg">{roleLabel}</span>}
           <IoIosArrowDown className="text-[var(--accent)]" />
         </button>
@@ -172,13 +196,20 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
         </Menu>
       </header>
 
-      <div className="flex-1 flex overflow-hidden">
+      <div className="flex-1 flex overflow-hidden relative">
+        {overlay && (
+          <div
+            className="sx-scrim"
+            aria-hidden="true"
+            onClick={() => setOpenSideBar(false)}
+          />
+        )}
         {/* Nav (adm.css .adm-nav), grouped by GDD domain (lib/navigation/nav.config.ts) */}
         <nav
           aria-label="Admin sections"
-          className={`sx-nav flex-none overflow-y-auto ${openSideBar ? "p-4" : "px-2 py-4"}`}
+          className={`sx-nav flex-none overflow-y-auto ${openSideBar ? "p-4" : "px-2 py-4"} ${overlay ? "sx-nav-over" : ""}`}
           style={{
-            width: openSideBar ? "17.5rem" : "4rem",
+            width: openSideBar ? "min(17.5rem, 85vw)" : "4rem",
             transition: "width 0.5s ease-in-out",
           }}
         >

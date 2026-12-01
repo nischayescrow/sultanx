@@ -148,6 +148,12 @@
 .sx-it:hover{color:var(--text);background:rgba(255,255,255,.04)}
 .sx-it.on{color:var(--text);background:var(--accent-wash);border-color:var(--line-strong)}
 .sx-main{min-width:0}
+/* Responsive shell: overlay menu on tablet / phone, wide tables scroll inside the page. */
+.sx-main{overflow-x:auto}
+.sx-nav-over{position:absolute;inset:0 auto 0 0;z-index:30;background:var(--bg-night);box-shadow:var(--shadow-panel,0 12px 40px rgba(0,0,0,.6))}
+.sx-scrim{position:absolute;inset:0;z-index:20;background:rgba(0,0,0,.55)}
+@media (max-width:1000px){.sx-clock{display:none}}
+@media (max-width:640px){.sx-top{gap:.5rem;padding:.5rem .75rem}.sx-user-name,.sx-user .sx-bdg{display:none}.sx-brand b{font-size:1.35rem}.sx-main .flex:not(.flex-col):not(.flex-nowrap){flex-wrap:wrap}}
 
 /* ===== Shared kit (adm.css .pnl / .adm-h1 / .fld / .lbl) ===== */
 .sx-pnl{min-width:0;display:flex;flex-direction:column;padding:2.25rem;border-radius:6px;border:1px solid var(--line);background:linear-gradient(180deg,rgba(46,46,50,.92),rgba(22,22,25,.92))}
