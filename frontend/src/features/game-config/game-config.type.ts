@@ -238,6 +238,9 @@ export type MaintenanceConfig = {
         started_at: string;
         /** ADM-08b chip (BF34b #6); staff-only, never sent to players. */
         category?: MaintenanceCategory | null;
+        /** ADM-08b "Started by": staff id; the admin BFF adds the name. */
+        started_by?: string | null;
+        started_by_name?: string | null;
       })
     | null;
 };

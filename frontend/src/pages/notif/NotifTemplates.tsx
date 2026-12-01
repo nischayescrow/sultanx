@@ -35,7 +35,7 @@ type Copy = { title: string; body: string; cta: string };
 const BLANK: Copy = { title: "", body: "", cta: "" };
 const COPY = {
   tone: "Tone tag",
-  image: "Push image",
+  image: "Media · push image",
   imageHint: "PNG or JPEG, up to 700 KB.",
   imageOff: "Image upload is not connected yet (the image bucket is not set up).",
   history: "Version history",

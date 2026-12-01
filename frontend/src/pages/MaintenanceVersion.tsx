@@ -91,7 +91,7 @@ const COPY = {
   ] as const,
   impactFailed: "Live counts could not be read. You can still start emergency maintenance.",
   categories: ["Security", "Exploit", "Backend incident"] as const,
-  categoryNote: "The category is stored with the emergency and shown in the audit log. Players never see it.",
+  categoryNote: "One category per event. Saved in the audit log and shown in Now. Players never see it.",
   versionsSee: [
     { when: "Below minimum", what: "'Update Required', one button 'Update Now' (APP-03)" },
     { when: "Below recommended", what: "Dismissible nudge, once per session (APP-04)" },
@@ -228,9 +228,14 @@ const MaintenanceVersion = () => {
                     label={categoryLabel(status.maintenance.payload.emergency?.category)} />
                 )}
               </div>
-              {state.start_at && <span>Starts: {formatPushDate(state.start_at)}</span>}
+              {state.start_at && (
+                <span>{state.kind === "emergency" ? "Emergency maintenance · since" : "Starts:"} {formatPushDate(state.start_at)}</span>
+              )}
               {state.banner_at && <span>Banner from: {formatPushDate(state.banner_at)}</span>}
-              {state.eta && <span>Back (ETA): {formatPushDate(state.eta)}</span>}
+              {state.eta && <span>Estimated return: {formatPushDate(state.eta)}</span>}
+              {state.kind === "emergency" && (
+                <span>Started by: {status.maintenance.payload.emergency?.started_by_name ?? "—"}</span>
+              )}
               {state.message && <span>Message: {state.message.en}</span>}
             </div>
             {canEdit && (
@@ -355,7 +360,7 @@ const MaintenanceVersion = () => {
               </div>
               <Alert severity="warning">{COPY.emergencyImpact}</Alert>
               <div className="flex flex-col gap-1">
-                <p className="font-semibold text-sm">Details</p>
+                <p className="font-semibold text-sm">Details · Category · stored with the event</p>
                 <div className="flex flex-wrap gap-2">
                   {COPY.categories.map((name) => (
                     <Chip key={name} label={name} color={category === name ? "error" : "default"}
@@ -377,7 +382,12 @@ const MaintenanceVersion = () => {
                     disabled={busy || !emMessage.en.trim() || !category}
                     onClick={() => setConfirm({
                       title: "Start emergency maintenance", label: "Take the game down",
-                      body: <Alert severity="error">Every player is disconnected now ({category}).</Alert>,
+                      body: (
+                        <div className="flex flex-col gap-2">
+                          <p className="text-sm"><b>Category:</b> {category}</p>
+                          <Alert severity="error">Every player is disconnected now.</Alert>
+                        </div>
+                      ),
                       run: (reason) => startEmergency({
                         eta: emEta ? fromRiyadhInput(emEta) : null,
                         message: emMessage,

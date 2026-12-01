@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import Button from "@mui/material/Button";
 import ReasonDialog from "../../components/ui/ReasonDialog";
@@ -17,6 +17,15 @@ import { attempt, useLoad, useRole } from "../../features/notif/notifHooks";
 import { fetchMonitor, fetchOptoutTicker, pauseCampaign, resumeCampaign } from "../../features/notif/services/notif.service";
 import { CATEGORY_LABEL, STATUS_LABEL, pct, ratio, type MonitorRow } from "../../features/notif/notif.type";
 import { canOpenPath } from "../../lib/navigation/nav.config";
+
+/** ADM-25 board KPI tile. */
+const Tile = ({ label, value, sub }: { label: string; value: ReactNode; sub: string }) => (
+  <div className="flex flex-col gap-1 rounded-md border border-slate-200 p-3">
+    <span className="text-xs uppercase tracking-wider text-slate-500">{label}</span>
+    <b className="text-xl">{value}</b>
+    <span className="text-xs text-slate-500">{sub}</span>
+  </div>
+);
 
 /**
  * ADM-25 Campaign live monitor: live counters, errors, opt-outs and the uninstall guard (over 0.1%
@@ -59,6 +68,13 @@ const NotifMonitor = () => {
   const scopes = [...new Set([...Object.keys(tk?.last_60m ?? {}), ...Object.keys(tk?.last_24h ?? {})])].sort();
   const scopeName = (k: string) => CATEGORY_LABEL[k] ?? (k === "global" ? "Global" : k);
   const peak = Math.max(1, ...perMinute.map((p) => p.sent));
+  // Board KPI tiles: last-hour opt-outs, worst campaign opt-out rate, worst uninstall guard.
+  const optOutsHour = Object.values(tk?.last_60m ?? {}).reduce((n, v) => n + v, 0);
+  const optRates = rows.map((r) => r.opt_out_events_window).filter((v): v is number => v != null);
+  const worstOpt = optRates.length ? Math.max(...optRates) : null;
+  const guards = rows.map((r) => r.uninstall_guard).filter((v): v is number => v != null);
+  const worstGuard = guards.length ? Math.max(...guards) : null;
+  const paused = rows.filter((r) => r.status === "paused");
 
   return (
     <NotifPage>
@@ -69,6 +85,23 @@ const NotifMonitor = () => {
         actions={canOpenPath(role, "/push-notifications/kill-switch") && <Button component={Link} to="/push-notifications/kill-switch" color="error" variant="outlined">Kill switch</Button>}
       />
       <LoadState of={mon} what="the live monitor" />
+      {paused.map((r) => (
+        <Note key={`paused-${r.id}`} warn>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span><b>Paused · {r.nt} · {r.name}</b> · {r.pause_reason ?? "No reason recorded"}</span>
+            <Button size="small" variant="outlined" disabled={!canPause || busy}
+              onClick={() => void write(() => resumeCampaign(r.id), "Resumed")}>Resume</Button>
+          </div>
+        </Note>
+      ))}
+      {mon.data && (
+        <div className="grid gap-3 sm:grid-cols-3">
+          <Tile label="Opt-outs · last hour" value={tk ? optOutsHour.toLocaleString() : <Tbd>[N]</Tbd>} sub="Every opt-out in the last 60 min" />
+          <Tile label="Opt-out · worst campaign" value={pct(worstOpt)} sub="Must stay under 0.5%" />
+          <Tile label="Uninstall guard · worst" value={worstGuard == null ? <Tbd>Waiting for analytics</Tbd> : `${(worstGuard * 100).toFixed(2)}%`}
+            sub="Over 0.1% in 24 h auto-pauses" />
+        </div>
+      )}
       <Note>
         Uninstall guard: over 0.1% within 24 h auto-pauses a campaign.
         {guardWaiting ? " Waiting for the analytics uninstall signal; no campaign is checked against it yet." : ""}
@@ -82,10 +115,11 @@ const NotifMonitor = () => {
           </Note>
         );
       })}
-      <Table head={["Campaign", "Sent", "Delivered", "Opened", "Errors", `Opt-outs (window ${windowH} h)`, "Uninstall guard", ""]}>
+      <Table head={["Campaign", "State", "Sent", "Delivered", "Opened", "Errors", `Opt-outs (window ${windowH} h)`, "Uninstall guard", ""]}>
         {rows.map((r) => (
           <tr key={r.id}>
-            <td className="font-bold">{r.nt} · {r.name} <Badge tone={r.status === "paused" ? "bad" : r.status === "running" ? "ok" : "info"}>{STATUS_LABEL[r.status]}</Badge></td>
+            <td className="font-bold">{r.nt} · {r.name}</td>
+            <td><Badge tone={r.status === "paused" ? "bad" : r.status === "running" ? "ok" : "info"}>{STATUS_LABEL[r.status]}</Badge></td>
             <td className="text-right">{r.sent.toLocaleString()}</td>
             <td className="text-right">{ratio(r.delivered, r.sent)}</td>
             <td className="text-right">{ratio(r.opened, r.sent)}</td>
@@ -105,7 +139,7 @@ const NotifMonitor = () => {
             </td>
           </tr>
         ))}
-        {mon.data && rows.length === 0 && <tr><td colSpan={8} className="text-slate-500">No scheduled, running or paused campaigns.</td></tr>}
+        {mon.data && rows.length === 0 && <tr><td colSpan={9} className="text-slate-500">No scheduled, running or paused campaigns.</td></tr>}
       </Table>
       <Panel label="Sends per minute" right={<span className="text-sm text-slate-500">Batches of {mon.data?.batch_size ?? 500} · last hour</span>}>
         {perMinute.length === 0 ? (

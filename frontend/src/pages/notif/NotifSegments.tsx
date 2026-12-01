@@ -122,17 +122,20 @@ const NotifSegments = () => {
       )}
       <Panel label="Segment requests">
         <LoadState of={requests} what="segment requests" />
-        <Table head={["Request", "Name", "Requested by", "Created"]}>
+        <Table head={["Request", "Logic asked for", "Requested by", "When", "Status"]}>
           {(requests.data ?? []).map((r) => (
             <tr key={r.id}>
-              <td className="font-bold whitespace-nowrap">{r.request_id}</td>
-              <td>{r.name}</td>
+              <td><span className="font-bold whitespace-nowrap">{r.request_id}</span> · {r.name}</td>
+              <td>{r.logic}</td>
               <td>{typeof r.requester_role === "number" ? STAFF_ROLE_LABELS[r.requester_role] ?? r.requester_role : r.requester_role}</td>
               <td>{formatPushDate(r.created_at)}</td>
+              {/* Board: Requested / In build / Live. Nothing moves a request on yet (open question), so every row is Requested. */}
+              <td><Badge tone="info">Requested</Badge></td>
             </tr>
           ))}
-          {requests.data?.length === 0 && <tr><td colSpan={4} className="text-slate-500">No segment requests yet.</td></tr>}
+          {requests.data?.length === 0 && <tr><td colSpan={5} className="text-slate-500">No segment requests yet.</td></tr>}
         </Table>
+        <p className="text-sm text-slate-500">A requested segment shows in the table above once it is live.</p>
         <p className="text-sm text-slate-500">Segment logic changes go through analytics review, not panel edits.</p>
       </Panel>
       <MyDialog open={asking} onClose={() => !sending && setAsking(false)} headerText="Request new segment">

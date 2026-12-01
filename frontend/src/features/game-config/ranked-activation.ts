@@ -29,6 +29,10 @@ export type RankedModeView = {
     approved_at: string;
     reason: string | null;
     lobby_version: number | null;
+    /** Name from the admin BFF (staff id → name). */
+    approved_by_name?: string | null;
+    /** The data bar at approval time (game `RankedBarSnapshot`). */
+    snapshot?: Partial<RankedBar> | null;
   } | null;
 };
 
