@@ -112,7 +112,8 @@ const BlockDialog = ({ open, busy, onClose, onConfirm }: {
   );
 };
 
-const AUTH_TYPES = ["Google", "Facebook", "Apple", "Guest", "Email"];
+// Read by position (game authType). 1 is kept for old rows; Facebook sign-in is retired (Nischay 2026-12-01).
+const AUTH_TYPES = ["Google", "Facebook (retired)", "Apple", "Guest", "Email"];
 
 const Card = <T,>({
   title,
