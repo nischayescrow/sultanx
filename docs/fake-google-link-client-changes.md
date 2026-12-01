@@ -19,8 +19,21 @@ Guests cannot buy (`403 guest_must_link` on `/iap/google/verify` and `/iap/googl
 - **`POST /auth/login/google`** never takes a fake code (same 400 everywhere, even on a dev server). Sign-in stays real Google only.
 - Code: `src/modules/auth/fake-google-link.ts`; tests: `fake-google-link.spec.ts`.
 
+## Update 2026-12-01: listed test accounts on a shared test server
+
+User decision (2026-12-01): Editor link tests against the live test server, for listed test accounts only.
+
+- New env **`FAKE_GOOGLE_LINK_PLAYER_IDS`**: 10-digit Player IDs, comma or space separated. Empty or unset = nobody (the default).
+- A fake code now also links when the linking Captain's Player ID is in that list, **and** `NODE_ENV` is not `production`, **and** `SOFT_LAUNCH` is not `true`. `IAP_VALIDATOR` can stay `google`. Same row as before (`metaData.fake: true`), same response, no Google call.
+- Not listed → the same 400 `FAKE_GOOGLE_LINK_REFUSED` as before.
+- The server refuses to start with a malformed entry, or with any entry and `NODE_ENV=production` (`env.validation.ts`). The shared servers leave `NODE_ENV` unset, so on them the list itself is the switch: **never set it on production**.
+- `POST /auth/login/google` still never takes a fake code. A fake-linked account keeps its current session only; once that session ends it can't sign in again (the guest row is disabled and fake sign-in is refused). Use throwaway test accounts.
+- Purchases are unchanged: a server with `IAP_VALIDATOR=google` still checks every receipt with Google, so Editor test purchases still fail there.
+- To use it on the live test server (Nischay): add `FAKE_GOOGLE_LINK_PLAYER_IDS=<player id>[,<player id>…]` to its env and restart. Remove the line to turn it off.
+
 ## Unity checklist
 
 - [x] `PlayGamesLogin.BeginAuth`, Editor only (`#if UNITY_EDITOR`): in Link mode, when the backend override is a loopback origin (Sultan X/Dev/Backend: Local), it sends `fake.google.<guid>` through `ApiHandler.LinkAcc`. On any other server, and on every device build, nothing changes.
+- [x] 2026-12-01: the Editor branch also runs with no override (the scene's server = the live test server). The server decides (`FAKE_GOOGLE_LINK_PLAYER_IDS`); a Captain who is not listed gets the 400 above. Device builds unchanged.
 - [x] No new parsing: a refused fake link arrives as `Protocol Error: 400 | {...}` → `AccountService` outcome `Failed` (silent reload, as for any other link failure).
 - [x] Store: Royal Gold / Vaults / VIP ask the server again when the Store comes back on top after Settings (`StoreView.Revealed`), so `accountLinked: true` is seen right after a link.

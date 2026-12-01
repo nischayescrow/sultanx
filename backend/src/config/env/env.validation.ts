@@ -113,6 +113,10 @@ const EnvSchema = z.object({
   // #M18 in-app purchases (Google Play). `fake` accepts made-up tokens and is
   // refused unless NODE_ENV is development or test (the server won't start).
   IAP_VALIDATOR: z.enum(['google', 'fake']).optional().default('google'),
+  // Editor link tests on a shared test server (auth/fake-google-link.ts): 10-digit
+  // Player IDs (comma / space separated) that may link a fake Google account.
+  // Empty / unset = nobody. Refused at start on NODE_ENV=production.
+  FAKE_GOOGLE_LINK_PLAYER_IDS: z.string().optional(),
   // Play app id + service-account key (file path or JSON). Unset = purchases 503.
   GOOGLE_PLAY_PACKAGE_NAME: z.string().optional(),
   GOOGLE_PLAY_SERVICE_ACCOUNT: z.string().optional(),
@@ -211,6 +215,24 @@ const CheckedEnvSchema = EnvSchema.superRefine((env, ctx) => {
         });
       }
     }
+  }
+  // Fake Google link list (auth/fake-google-link.ts): 10-digit Player IDs only, never on production.
+  const fakeLinkIds = (env.FAKE_GOOGLE_LINK_PLAYER_IDS ?? '')
+    .split(/[\s,]+/)
+    .filter(Boolean);
+  if (fakeLinkIds.some((id) => !/^\d{10}$/.test(id))) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['FAKE_GOOGLE_LINK_PLAYER_IDS'],
+      message: 'FAKE_GOOGLE_LINK_PLAYER_IDS takes 10-digit Player IDs only',
+    });
+  }
+  if (fakeLinkIds.length > 0 && env.NODE_ENV === 'production') {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['FAKE_GOOGLE_LINK_PLAYER_IDS'],
+      message: 'FAKE_GOOGLE_LINK_PLAYER_IDS is refused on NODE_ENV=production',
+    });
   }
   // BF34b NEW-5: real email only off dev / tests, with a host and a sender.
   if (env.MAIL_TRANSPORT === 'smtp') {

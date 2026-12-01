@@ -3,8 +3,11 @@ import {
   FAKE_GOOGLE_LINK_REFUSED,
   fakeGoogleAuthId,
   fakeGoogleLinkAllowed,
+  fakeGoogleLinkListed,
   isFakeGoogleCode,
+  parseFakeLinkPlayerIds,
 } from './fake-google-link';
+import { validate } from '../../config/env/env.validation';
 import {
   AuthProviderStatus,
   AuthType,
@@ -18,6 +21,7 @@ function setup() {
   const userService = {
     findByIdFullDoc: jest.fn(async () => ({
       _id: 'u1',
+      playerId: '3746024202',
       accStatus: UserAccStatus.ACTIVE,
     })),
     invalidateProfileCaches: jest.fn(async () => undefined),
@@ -72,7 +76,12 @@ async function refusal(p: Promise<unknown>) {
   throw new Error('expected a refusal');
 }
 
-const KEYS = ['NODE_ENV', 'IAP_VALIDATOR', 'SOFT_LAUNCH'] as const;
+const KEYS = [
+  'NODE_ENV',
+  'IAP_VALIDATOR',
+  'SOFT_LAUNCH',
+  'FAKE_GOOGLE_LINK_PLAYER_IDS',
+] as const;
 let saved: Record<string, string | undefined>;
 
 function setEnv(env: Partial<Record<(typeof KEYS)[number], string>>) {
@@ -199,6 +208,151 @@ describe('POST /auth/link/provider with a fake Google code', () => {
       ),
     ).resolves.toEqual({ status: 400, code: FAKE_GOOGLE_LINK_REFUSED });
     expect(userAuthProviderService.create).not.toHaveBeenCalled();
+  });
+});
+
+/** The linking account in setup() is Player ID 3746024202. */
+const ME = '3746024202';
+
+describe('FAKE_GOOGLE_LINK_PLAYER_IDS (shared test server, listed Captains only)', () => {
+  it('parses 10-digit ids split by commas / spaces and reports the rest', () => {
+    const { ids, bad } = parseFakeLinkPlayerIds(
+      ' 3746024202, 1234567890 \t 42,abcdefghij',
+    );
+    expect([...ids]).toEqual(['3746024202', '1234567890']);
+    expect(bad).toEqual(['42', 'abcdefghij']);
+    expect(parseFakeLinkPlayerIds(undefined).ids.size).toBe(0);
+  });
+
+  it.each([
+    [{ FAKE_GOOGLE_LINK_PLAYER_IDS: ME }, ME, true],
+    [{ FAKE_GOOGLE_LINK_PLAYER_IDS: `1111111111,${ME}` }, ME, true],
+    [{ NODE_ENV: 'staging', FAKE_GOOGLE_LINK_PLAYER_IDS: ME }, ME, true],
+    [{ FAKE_GOOGLE_LINK_PLAYER_IDS: '1111111111' }, ME, false],
+    [{ FAKE_GOOGLE_LINK_PLAYER_IDS: '' }, ME, false],
+    [{}, ME, false],
+    [{ FAKE_GOOGLE_LINK_PLAYER_IDS: ME }, null, false],
+    [{ NODE_ENV: 'production', FAKE_GOOGLE_LINK_PLAYER_IDS: ME }, ME, false],
+    [{ SOFT_LAUNCH: 'true', FAKE_GOOGLE_LINK_PLAYER_IDS: ME }, ME, false],
+  ])('%j, player %s → %s', (env, playerId, listed) => {
+    expect(fakeGoogleLinkListed(playerId, env)).toBe(listed);
+    expect(fakeGoogleAuthId(CODE, env, playerId) === CODE).toBe(listed);
+  });
+
+  it('a listed Captain still needs the exact code shape', () => {
+    expect(
+      fakeGoogleAuthId(
+        'fake.google.bad$chars!!',
+        {
+          FAKE_GOOGLE_LINK_PLAYER_IDS: ME,
+        },
+        ME,
+      ),
+    ).toBeNull();
+  });
+
+  it('links a listed Captain on a server with real receipts (the live test server)', async () => {
+    setEnv({ IAP_VALIDATOR: 'google', FAKE_GOOGLE_LINK_PLAYER_IDS: ME });
+    const { service, userAuthProviderService } = setup();
+    const google = jest.spyOn(service, 'getUserDataGoogle');
+
+    const res = await service.linkAuthProvider('u1', {
+      authType: AuthType.GOOGLE,
+      auth_code: CODE,
+    });
+
+    expect(google).not.toHaveBeenCalled();
+    expect(userAuthProviderService.create).toHaveBeenCalledWith({
+      userId: 'u1',
+      authType: AuthType.GOOGLE,
+      authId: CODE,
+      metaData: { fake: true },
+    });
+    expect(res.providers).toEqual([AuthType.GOOGLE]);
+  });
+
+  it('refuses a Captain who is not listed (400, no Google call, no row)', async () => {
+    setEnv({
+      IAP_VALIDATOR: 'google',
+      FAKE_GOOGLE_LINK_PLAYER_IDS: '1111111111',
+    });
+    const { service, userAuthProviderService } = setup();
+    const google = jest.spyOn(service, 'getUserDataGoogle');
+    await expect(
+      refusal(
+        service.linkAuthProvider('u1', {
+          authType: AuthType.GOOGLE,
+          auth_code: CODE,
+        }),
+      ),
+    ).resolves.toEqual({ status: 400, code: FAKE_GOOGLE_LINK_REFUSED });
+    expect(google).not.toHaveBeenCalled();
+    expect(userAuthProviderService.create).not.toHaveBeenCalled();
+  });
+
+  it('sign-in never takes a fake code, even for a listed Captain', async () => {
+    setEnv({ FAKE_GOOGLE_LINK_PLAYER_IDS: ME });
+    const { service } = setup();
+    await expect(
+      refusal(
+        service.loginWithGoogle({
+          auth_code: CODE,
+          primaryPlatform: 0,
+        } as never),
+      ),
+    ).resolves.toEqual({ status: 400, code: FAKE_GOOGLE_LINK_REFUSED });
+  });
+
+  describe('env validation', () => {
+    const base: Record<string, string> = Object.fromEntries(
+      [
+        'PORT',
+        'MONGODB_URI',
+        'REDIS_URI',
+        'REDIS_HOST',
+        'REDIS_PORT',
+        'REDIS_USERNAME',
+        'REDIS_PASSWORD',
+        'CACHE_TTL',
+        'GOOGLE_CLIENT_ID',
+        'GOOGLE_CLIENT_SECRET',
+        'ACCESS_TOKEN_SECRET',
+        'ACCESS_TOKEN_EXPIRES_IN',
+        'REFRESH_TOKEN_SECRET',
+        'REFRESH_TOKEN_EXPIRES_IN',
+        'FIREBASE_PROJECT_ID',
+        'FIREBASE_CLIENT_EMAIL',
+        'FIREBASE_PRIVATE_KEY',
+        'APPLE_CLIENT_ID',
+        'LEVEL_BASE_XP',
+        'LEVEL_MUTIPLIER',
+        'DEFAULT_LANGUAGE',
+        'THROTTLE_SHORT_TTL_MS',
+        'THROTTLE_SHORT_LIMIT',
+        'THROTTLE_TTL_MS',
+        'THROTTLE_LIMIT',
+      ].map((k) => [k, 'x']),
+    );
+
+    it('takes a list of Player IDs, or nothing', () => {
+      expect(() => validate({ ...base })).not.toThrow();
+      expect(() =>
+        validate({ ...base, FAKE_GOOGLE_LINK_PLAYER_IDS: `${ME}, 1111111111` }),
+      ).not.toThrow();
+    });
+
+    it('refuses a malformed entry and any list on production', () => {
+      expect(() =>
+        validate({ ...base, FAKE_GOOGLE_LINK_PLAYER_IDS: `${ME},abc` }),
+      ).toThrow(/10-digit/);
+      expect(() =>
+        validate({
+          ...base,
+          NODE_ENV: 'production',
+          FAKE_GOOGLE_LINK_PLAYER_IDS: ME,
+        }),
+      ).toThrow(/production/);
+    });
   });
 });
 
