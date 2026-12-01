@@ -166,7 +166,10 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
           aria-expanded={Boolean(userMenu) ? "true" : undefined}
           onClick={openUserMenu}
           className="sx-user"
+          aria-label={`Account: ${userData?.firstName ?? "Admin"}${roleLabel ? ` (${roleLabel})` : ""}`}
+          title={`${userData?.firstName ?? "Admin"}${roleLabel ? ` · ${roleLabel}` : ""}`}
         >
+          {/* User icon only; the menu holds just Logout (Kanak, UX2). */}
           <Avatar
             alt="Admin photo"
             src={userData?.picture ?? undefined}
@@ -174,9 +177,6 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
           >
             <IoPersonOutline />
           </Avatar>
-          <span className="sx-user-name capitalize">{userData?.firstName ?? "Admin"}</span>
-          {roleLabel && <span className="sx-bdg">{roleLabel}</span>}
-          <IoIosArrowDown className="text-[var(--accent)]" />
         </button>
         <Menu
           id="basic-menu"

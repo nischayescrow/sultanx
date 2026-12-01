@@ -98,7 +98,7 @@ const ExpCalendar = () => {
                   <span className="text-sm font-semibold">{c.row}</span>
                   <div className="relative h-8">
                     <div
-                      className={`absolute top-0 h-8 rounded border px-2 flex items-center text-sm font-semibold whitespace-nowrap overflow-hidden ${c.freeze ? "border-red-300 bg-red-50 text-red-800" : "border-slate-300 bg-slate-100"}`}
+                      className={`absolute top-0 h-8 rounded border px-2 leading-[1.875rem] text-sm font-semibold truncate ${c.freeze ? "border-red-300 bg-red-50 text-red-800" : "border-slate-300 bg-slate-100"}`}
                       style={{ left: `${at(c.from)}%`, width: `${at(c.to) - at(c.from) + 100 / SPAN_DAYS}%` }}
                       title={c.text}
                     >
@@ -139,7 +139,7 @@ const ExpCalendar = () => {
                     </span>
                     <div className="relative h-8">
                       <div
-                        className="absolute top-0 h-8 rounded border border-blue-300 bg-blue-50 px-2 flex items-center text-sm whitespace-nowrap overflow-hidden"
+                        className="absolute top-0 h-8 rounded border border-blue-300 bg-blue-50 px-2 leading-[1.875rem] text-sm truncate"
                         style={{ left: `${from}%`, width: `${Math.max(to - from, 100 / SPAN_DAYS)}%` }}
                         title={`${fmtRiyadh(start)} → ${fmtRiyadh(end)}`}
                       >

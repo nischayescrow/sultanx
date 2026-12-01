@@ -7,6 +7,7 @@ import PassDraftBar from "../features/battle-pass/components/PassDraftBar";
 import { changedPassIds, monthLabel, passStatus, seasonOf } from "../features/battle-pass/battle-pass.logic";
 import type { PassStatus } from "../features/battle-pass/battle-pass.type";
 import { useBattlePassData } from "../features/battle-pass/useBattlePassData";
+import RingLoader from "../components/common/loader/RingLoader";
 
 const STATUS_COLOR: Record<PassStatus, "default" | "info" | "success" | "warning"> = {
   draft: "default",
@@ -41,7 +42,7 @@ const BattlePasses = () => {
     [draft, active],
   );
 
-  if (!loaded || !working || !detail) return <p className="p-6">Loading…</p>;
+  if (!loaded || !working || !detail) return <RingLoader />;
 
   const now = serverNow();
   const rows = [...working.passes].sort((a, b) => a.month.localeCompare(b.month));

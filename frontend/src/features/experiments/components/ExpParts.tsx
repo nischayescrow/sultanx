@@ -7,6 +7,7 @@ import PassDraftBar from "../../battle-pass/components/PassDraftBar";
 import { AB_KEY, type AbConfig, type AbRiskTier, type AbState, type CollisionIssue } from "../experiments.type";
 import { STATE_COLOR, STATE_LABEL, TIER_LABEL } from "../experiments.logic";
 import type { ExperimentsData } from "../useExperimentsData";
+import RingLoader from "../../../components/common/loader/RingLoader";
 
 /** A section the board draws that is not stored yet: a short muted note naming the blocker. */
 export const StubNote = ({ children }: { children: ReactNode }) => (
@@ -62,7 +63,7 @@ const ExpPage = ({
 }) => {
   const { loaded, failed, detail, working, draft, canEdit, canApprove } = data;
   if (failed && !loaded) return <p className="p-6">The experiments could not be loaded.</p>;
-  if (!loaded || !working || !detail) return <p className="p-6">Loading…</p>;
+  if (!loaded || !working || !detail) return <RingLoader />;
   return (
     <div className="flex-1 flex flex-col p-6 gap-4">
       <div

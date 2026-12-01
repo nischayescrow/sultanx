@@ -31,6 +31,7 @@ import {
   formatPushDate,
 } from "../features/push-notification/push-notification.type";
 import { countText, countsAsOf, useLiveCounts } from "../features/overview/useLiveCounts";
+import RingLoader from "../components/common/loader/RingLoader";
 
 const PHASE_COLOR: Record<string, "default" | "info" | "warning" | "error"> = {
   none: "default",
@@ -198,7 +199,7 @@ const MaintenanceVersion = () => {
     }
   };
 
-  if (!status) return <p className="p-6">Loading…</p>;
+  if (!status) return <RingLoader />;
   const state = status.maintenance.state;
   const policy = status.version_policy.payload;
   const scheduledNotStarted = state.kind === "scheduled" && state.phase !== "active";

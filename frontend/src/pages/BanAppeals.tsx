@@ -33,6 +33,7 @@ import {
   type AppealRow,
   type TicketStatus,
 } from "../features/support/support.type";
+import RingLoader from "../components/common/loader/RingLoader";
 
 /** ADM-20 "Linked flags": the anti-cheat flags behind the suspension (BF34a #12). */
 const LINKED_FLAGS = "Linked flags";
@@ -178,7 +179,7 @@ const Appeal = ({ ticketNo, onDecided }: { ticketNo: string; onDecided: () => vo
     }
   };
 
-  if (loading) return <Paper className="p-4">Loading…</Paper>;
+  if (loading) return <RingLoader />;
   if (!appeal) return <Alert severity="warning">Appeal not found.</Alert>;
 
   const s = appeal.suspension_view;

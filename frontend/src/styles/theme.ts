@@ -177,6 +177,10 @@ const theme = createTheme({
     MuiInputLabel: {
       styleOverrides: {
         root: { color: SX.textMuted, fontWeight: 600, "&.Mui-focused": { color: SX.accent } },
+        // Filled inputs: the raised label gets the input colour so it reads as a notch, not text over the field.
+        outlined: {
+          "&.MuiInputLabel-shrink": { backgroundColor: SX.surfaceLo, padding: "0 6px", marginLeft: -6, borderRadius: 3 },
+        },
       },
     },
     MuiFormLabel: {

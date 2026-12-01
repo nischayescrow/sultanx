@@ -39,6 +39,7 @@ import { saveAbSpec, type AbSpec, type AbSpecBody } from "../../features/experim
 import { fromRiyadhInput, httpStatus, toRiyadhInput } from "../../features/game-config/datetime";
 import { validateGameConfig, type GameConfigValidation } from "../../features/game-config/services/game-config.service";
 import { apiError } from "../../features/push-notification/push-notification.type";
+import RingLoader from "../../components/common/loader/RingLoader";
 
 type VariantForm = {
   id: string;
@@ -974,7 +975,7 @@ const ExpBuilder = () => {
       {(ab) => {
         const existing = id ? ab.experiments.find((e) => e.exp_id === id) : undefined;
         if (id && !existing) return <Alert severity="warning">{id} is not in the registry.</Alert>;
-        if (!data.gov && !data.govFailed) return <p className="text-sm text-slate-500">Loading the spec…</p>;
+        if (!data.gov && !data.govFailed) return <RingLoader size="sm" label="Loading the spec" />;
         const row = id ? data.govOf(id) : null;
         const names = Object.fromEntries((row?.variants ?? []).map((v) => [v.id, { name: v.name, notes: v.notes }]));
         return (

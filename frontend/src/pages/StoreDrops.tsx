@@ -47,6 +47,7 @@ import {
 import { fetchCatalog, fetchCatalogItem } from "../features/item-catalog/services/item-catalog.service";
 import { RARITY_COLOR, fmtPrice, type CatalogRow } from "../features/item-catalog/item-catalog.type";
 import type { StoreRetro } from "../features/retro/retro.type";
+import RingLoader from "../components/common/loader/RingLoader";
 
 const Label = ({ children }: { children: ReactNode }) => (
   <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 mb-1">{children}</p>
@@ -151,7 +152,7 @@ const StoreDrops = () => {
   const name = (code: string) => catalog.get(code)?.name ?? store.catalog.get(code)?.name ?? code;
 
   if (store.failed && !working) return <p className="p-6">The store setting could not be loaded from the game.</p>;
-  if (!working) return <p className="p-6">Loading…</p>;
+  if (!working) return <RingLoader />;
 
   const nextDrop = drops.find((d) => Date.parse(d.at) > now) ?? null;
   const lastDay = drops.length ? gstDay(drops[drops.length - 1].at) : null;

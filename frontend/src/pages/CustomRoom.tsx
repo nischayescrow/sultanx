@@ -556,7 +556,7 @@ const CustomRoom = () => {
           </div>
 
           <div className="flex justify-between items-center gap-x-5 my-5">
-            <div className="flex gap-x-5">
+            <div className="flex gap-x-5 flex-wrap gap-y-3">
               {/* Game mode select */}
               <div className="min-w-45">
                 <FormControl fullWidth>
@@ -660,7 +660,7 @@ const CustomRoom = () => {
               </div>
 
               {/* Is Private Room */}
-              <div className="min-w-30">
+              <div className="min-w-40">
                 <FormControl fullWidth>
                   <InputLabel id="is-private-room-select-label">
                     Is Private Room
@@ -669,7 +669,7 @@ const CustomRoom = () => {
                     size="small"
                     labelId="is-private-room-select-label"
                     id="is-private-room-select"
-                    label="is-private-room"
+                    label="Is Private Room"
                     value={filters.isPrivateRoom ?? "all"}
                     onChange={(newValue) => {
                       setFilters((prev) => ({

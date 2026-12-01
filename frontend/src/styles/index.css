@@ -9,9 +9,12 @@
   --color-primary: #f0be5a;
   --font-noto-naskh: "Noto Naskh Arabic", sans-serif;
   --font-sans: "Rajdhani", "Cairo", sans-serif;
-  /* Board type floor: small text stays near the boards' 25px-at-1920 minimum. */
+  /* Small text a touch larger than Tailwind's default, for the Rajdhani face. */
   --text-xs: 0.875rem;
   --text-sm: 0.9375rem;
+  /* The menu takes ~280px, so side-by-side layouts switch on later than Tailwind's defaults. */
+  --breakpoint-lg: 72rem;
+  --breakpoint-xl: 96rem;
 
   --color-slate-50: rgba(255, 255, 255, 0.03);
   --color-slate-100: rgba(255, 255, 255, 0.08);
@@ -106,7 +109,7 @@
 @layer base {
   /* Fluid root: the boards draw at 1920 px with a 25 px floor; the admin scales up to ~20 px there and keeps
      16 px on laptops, so rem-based Tailwind and MUI sizes follow. */
-  html { font-size: clamp(16px, calc(8px + 0.85vw), 25px); }
+  html { font-size: clamp(15px, calc(10px + 0.4vw), 18px); }
   body {
     margin: 0;
     font-family: var(--font);
@@ -136,7 +139,7 @@
 .sx-clock{color:var(--text-muted);white-space:nowrap;font-weight:500}
 .sx-iconbtn{width:2.75rem;height:2.75rem;flex:none;display:flex;align-items:center;justify-content:center;border-radius:6px;border:1px solid var(--line);background:var(--surface-glass);color:var(--accent);font-size:1.375rem;cursor:pointer}
 .sx-iconbtn:hover{background:var(--accent-wash)}
-.sx-user{display:flex;align-items:center;gap:0.625rem;min-height:3rem;padding:4px 0.875rem 4px 5px;border-radius:1.75rem;border:1px solid var(--line);background:var(--bg-void);white-space:nowrap;font-weight:600;cursor:pointer}
+.sx-user{display:flex;align-items:center;justify-content:center;padding:4px;border-radius:50%;border:1px solid var(--line);background:var(--bg-void);cursor:pointer}.sx-user:hover,.sx-user[aria-expanded=true]{border-color:var(--line-strong)}
 .sx-bdg,.sx-badge{display:inline-flex;align-items:center;gap:6px;min-height:1.625rem;padding:0 0.5625rem;border-radius:3px;border:1px solid currentColor;background:var(--bg-void);font:700 0.875rem/1 var(--font);letter-spacing:.08em;text-transform:uppercase;color:var(--accent);white-space:nowrap}
 .sx-nav{border-right:1px solid var(--line-soft);background:rgba(7,9,11,.35)}
 .sx-grp{display:flex;align-items:center;gap:0.75rem;min-height:2.75rem;padding:0 0.75rem;border-radius:6px;border:1px solid transparent;font:700 0.9375rem/1.1 var(--font);letter-spacing:.12em;text-transform:uppercase;color:var(--text-muted);cursor:pointer}
@@ -153,7 +156,15 @@
 .sx-nav-over{position:absolute;inset:0 auto 0 0;z-index:30;background:var(--bg-night);box-shadow:var(--shadow-panel,0 12px 40px rgba(0,0,0,.6))}
 .sx-scrim{position:absolute;inset:0;z-index:20;background:rgba(0,0,0,.55)}
 @media (max-width:1000px){.sx-clock{display:none}}
-@media (max-width:640px){.sx-top{gap:.5rem;padding:.5rem .75rem}.sx-user-name,.sx-user .sx-bdg{display:none}.sx-brand b{font-size:1.35rem}.sx-main .flex:not(.flex-col):not(.flex-nowrap){flex-wrap:wrap}}
+@media (max-width:640px){.sx-top{gap:.5rem;padding:.5rem .75rem}.sx-brand b{font-size:1.35rem}.sx-main .flex:not(.flex-col):not(.flex-nowrap){flex-wrap:wrap}
+/* Phone: fixed-width panels, fields and min-w-[..] columns shrink to the screen (scroll areas and data grids keep their widths). */
+.sx-main :is(div,section,form,p,li,ul,dl,.MuiPaper-root,.MuiFormControl-root):not(.MuiDataGrid-root *):not(:is(.overflow-x-auto,.overflow-auto,.overflow-x-scroll,.overflow-scroll) *){max-width:100%}
+.sx-main .flex:not(.flex-col):not(.flex-nowrap) > .flex-1{flex-basis:min(100%,15rem)}
+.sx-main :is([class*="min-w-"],.MuiFormControl-root):not(table):not(.MuiDataGrid-root *):not(:is(.overflow-x-auto,.overflow-auto,.overflow-x-scroll,.overflow-scroll) *){min-width:0}
+.sx-main dd{min-width:0;overflow-wrap:anywhere}
+.sx-main .grid>*{min-width:0}
+.sx-main :is(.MuiButton-root,.MuiToggleButton-root){white-space:normal}
+.sx-main :is(.MuiToggleButtonGroup-root,.MuiButtonGroup-root){flex-wrap:wrap}}
 
 /* ===== Shared kit (adm.css .pnl / .adm-h1 / .fld / .lbl) ===== */
 .sx-pnl{min-width:0;display:flex;flex-direction:column;padding:2.25rem;border-radius:6px;border:1px solid var(--line);background:linear-gradient(180deg,rgba(46,46,50,.92),rgba(22,22,25,.92))}
@@ -166,6 +177,9 @@
 .sx-auth{background:radial-gradient(68.75rem 38.75rem at 30% 20%,rgba(240,190,90,.10),transparent 62%),linear-gradient(180deg,var(--bg-night),var(--bg-void))}
 .sx-auth-car{position:absolute;left:1%;bottom:8%;width:min(50vw,1000px);max-width:none;opacity:.9;filter:drop-shadow(0 30px 40px rgba(0,0,0,.6));pointer-events:none}
 @media (max-width:1100px){.sx-auth-car{opacity:.25;width:100vw;left:-10%}}
+/* Sign-in card: compact (Kanak, UX2). */
+.sx-auth-pnl{padding:1.75rem 2rem}.sx-auth-pnl .sx-h1{font-size:1.75rem}
+@media (max-width:640px){.sx-auth-pnl{padding:1.25rem}}
 
 /* Page and panel titles (adm.css .adm-h1 / .lbl) on the existing page markup. */
 .sx-main p.text-xl.font-bold,.sx-main p.text-xl.font-semibold,.sx-main p.text-2xl.font-bold{font-size:2rem;line-height:1.1;letter-spacing:.08em;text-transform:uppercase}
@@ -174,7 +188,11 @@
 .sx-main p.uppercase.tracking-wide.text-slate-500{color:var(--accent);letter-spacing:.14em}
 .sx-main .font-bold.uppercase{letter-spacing:.12em}
 /* Board .tbl th: dim uppercase caps. */
-.sx-main th{font-weight:700;letter-spacing:.1em;text-transform:uppercase}
+.sx-main th{font-weight:700;letter-spacing:.06em;text-transform:uppercase}
+/* Plain tables (no padding classes): keep columns apart so headers never run together. */
+.sx-main :is(th,td):not(.MuiTableCell-root):not([class*="px-"]):not([class*="pr-"]):not([class~="p-0"]):not([class*="p-1"]):not([class*="p-2"]):not([class*="p-3"]):not([class*="p-4"]):not(:last-child){padding-inline-end:.75rem}
+/* A table wider than its panel scrolls inside the panel instead of running under the next column. */
+.sx-main :has(> table){overflow-x:auto;max-width:100%}
 
 /* ===== UI polish (decision 2026-11-02, every canvas + Admin; canvas 8 adm.css) ===== */
 /* Scrollbars: slim gold thumb on a dark track, no arrow buttons. Hidden scrollbars (.hideScrollBar) stay hidden. */

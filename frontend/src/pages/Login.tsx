@@ -103,14 +103,14 @@ const Login = () => {
 
   return (
     <div className="myContainer flex-1 flex justify-end items-center py-10">
-      <div className="w-full max-w-xl">
+      <div className="w-full max-w-md">
         {step ? (
-          <form className="sx-pnl hi flex flex-col gap-4"
+          <form className="sx-pnl hi sx-auth-pnl flex flex-col gap-4"
             onSubmit={(event) => void handleNewPassword(event)}>
             <Brand />
             <div className="flex flex-col gap-y-2">
               <h1 className="sx-h1">Set a new password</h1>
-              <p className="font-medium text-slate-600">
+              <p className="text-sm font-medium text-slate-600">
                 Your password was reset. Choose your own to continue.
               </p>
             </div>
@@ -131,17 +131,17 @@ const Login = () => {
           </form>
         ) : (
         <form
-          className="sx-pnl hi flex flex-col"
+          className="sx-pnl hi sx-auth-pnl flex flex-col"
           onSubmit={handleSubmit(handleLogin)}
         >
           <Brand />
-          <div className="mt-6 mb-8 flex flex-col gap-y-3">
+          <div className="mt-5 mb-5 flex flex-col gap-y-2">
             <h1 className="sx-h1">{COPY.heading}</h1>
-            <p className="font-medium text-slate-600">{COPY.roles}</p>
+            <p className="text-sm font-medium text-slate-600">{COPY.roles}</p>
           </div>
 
           {/* Username */}
-          <div className="mb-3">
+          <div className="mb-1">
             <Controller
               name="username"
               control={control}
@@ -151,6 +151,7 @@ const Login = () => {
                   <TextField
                     type="text"
                     fullWidth
+                    size="small"
                     variant="outlined"
                     slotProps={{ htmlInput: { autoComplete: "username" } }}
                     name={name}
@@ -166,7 +167,7 @@ const Login = () => {
           </div>
 
           {/* Password */}
-          <div className="mb-5">
+          <div className="mb-3">
             <Controller
               name="password"
               control={control}
@@ -175,6 +176,7 @@ const Login = () => {
                   <span>Password</span>
                   <TextField
                     fullWidth
+                    size="small"
                     type={loginPassEye ? "text" : "password"}
                     variant="outlined"
                     name={name}
@@ -188,7 +190,7 @@ const Login = () => {
                             <button
                               type="button"
                               aria-label={loginPassEye ? "Hide password" : "Show password"}
-                              className="block p-2 text-xl text-[var(--accent)] cursor-pointer"
+                              className="block p-1.5 text-lg text-[var(--accent)] cursor-pointer"
                               onClick={handleLoginEye}
                             >
                               {loginPassEye ? <IoEyeOff /> : <IoEye />}
@@ -211,12 +213,12 @@ const Login = () => {
             />
           </div>
 
-          <div className="mb-6">
+          <div className="mb-4">
             <Button fullWidth size="large" type="submit" variant="contained">
               {COPY.signIn}
             </Button>
           </div>
-          <p className="text-slate-500">{COPY.footer}</p>
+          <p className="text-sm text-slate-500">{COPY.footer}</p>
 
           {/* <p className="flex justify-center items-center gap-1">
             <span className="text-sm font-semibold">
