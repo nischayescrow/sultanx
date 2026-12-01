@@ -85,8 +85,9 @@ export const popupsChecks = (value: PopupsConfig): ConfigCheck[] => {
     { ok: ids.length === new Set(ids).size, text: "Popup IDs are unique" },
     { ok: value.max_per_session <= 1, text: "Max 1 popup per session (fixed)" },
     {
-      ok: (value.cooldown_h ?? 24) >= 0 && (value.cooldown_h ?? 24) <= 720,
-      text: "Global cooldown is 0–720 h (default 24)",
+      // The game's popups schema: `cooldown_h` int 0–720.
+      ok: Number.isInteger(value.cooldown_h ?? 24) && (value.cooldown_h ?? 24) >= 0 && (value.cooldown_h ?? 24) <= 720,
+      text: "Global cooldown is a whole number of hours, 0–720 (default 24)",
     },
     { ok: null, text: "Offer and drop popups show only from Match 15; the game enforces it" },
   ];
@@ -107,6 +108,7 @@ const Section = ({ title, children }: { title: string; children: React.ReactNode
  * next Lobby visit; one admin can act alone (LC-R11).
  */
 const PopupsForm = ({ value, onChange, disabled }: ConfigFormProps<PopupsConfig>) => {
+  const [cooldownBlank, setCooldownBlank] = useState(false);
   const [selected, setSelected] = useState<string | null>(value.items[0]?.id ?? null);
   const item = value.items.find((i) => i.id === selected) ?? null;
   // Every id ever saved or handed out here; null until the history loads.
@@ -167,14 +169,21 @@ const PopupsForm = ({ value, onChange, disabled }: ConfigFormProps<PopupsConfig>
             <b>Max per session:</b> {value.max_per_session} (fixed at 1, across all popups).
           </p>
           <div className="flex flex-col gap-1">
+            {/* An empty box while retyping changes nothing (it used to send 0 h = no cooldown);
+                leaving it empty shows the stored value again. */}
             <NumberField
               label="Cooldown per Captain (h)"
               min={0}
               max={720}
-              value={value.cooldown_h ?? 24}
+              nullable
+              value={cooldownBlank ? null : (value.cooldown_h ?? 24)}
               disabled={disabled}
-              helper="One cooldown across all offer and drop popups. Default 24 h. Battle Pass popups are exempt."
-              onChange={(next) => onChange({ ...value, cooldown_h: next ?? 24 })}
+              helper="One cooldown across all offer and drop popups, whole hours. Default 24 h. Battle Pass popups are exempt."
+              onBlur={() => setCooldownBlank(false)}
+              onChange={(next) => {
+                setCooldownBlank(next === null);
+                if (next !== null) onChange({ ...value, cooldown_h: next });
+              }}
             />
           </div>
           {POPUP_RULES.map((rule) => (

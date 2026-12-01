@@ -11,7 +11,15 @@ import { DataGrid, type GridColDef } from "@mui/x-data-grid";
 import toast from "react-hot-toast";
 import { PaginationOption } from "../components/common/Constants";
 import { captainAuditHref } from "../features/audit/audit.type";
+import Dialog from "@mui/material/Dialog";
+import DialogActions from "@mui/material/DialogActions";
+import DialogContent from "@mui/material/DialogContent";
+import DialogTitle from "@mui/material/DialogTitle";
 import { canOpenPath } from "../lib/navigation/nav.config";
+import { canAccess } from "../lib/access/permissions";
+import { fmtRiyadh } from "../features/game-config/datetime";
+import { fetchCaptainHistory } from "../features/support/services/player-record.service";
+import type { CaptainHistoryRow } from "../features/support/player-record.type";
 import type { RootState } from "../store/store";
 import { httpStatus } from "../features/game-config/datetime";
 import { ConfirmDialog } from "../features/notif/components/NotifUi";
@@ -54,16 +62,105 @@ const REASON_FILTERS: { value: "" | ReportReason; label: string }[] = [
 
 const STATUS_FILTERS = ["", "open", "dismissed", "suspended", "name_removed"];
 
+/** Readable action of a Captain history row: the game route without its prefix. */
+const historyAction = (row: CaptainHistoryRow) =>
+  row.route ? `${row.method ?? ""} ${row.route.replace(/^\/?v1\//, "")}`.trim() : row.module;
+
 /**
- * Rows 33 / 44 (Ashish FINAL): "Captain's history" on ADM-18b / 18c opens
- * this Captain's moderation decisions in the audit log (ADM-39, filtered to
- * `player:<Player ID>`). Captain cases only. Hidden for roles that can't open
- * the audit page (same check as the nav), e.g. Support (Maulik §100), so the
- * link is never dead.
+ * Maulik §106 (Ashish §66): Support's "Captain's history". This Captain's
+ * moderation rows from the game (`support/admin/players/:id/history`), newest
+ * first, for roles that read players but can't open the full audit log.
+ */
+const CaptainHistoryDialog = ({ playerId, onClose }: { playerId: string; onClose: () => void }) => {
+  const [rows, setRows] = useState<CaptainHistoryRow[]>([]);
+  const [next, setNext] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = (before?: string) => {
+    setLoading(true);
+    fetchCaptainHistory(playerId, before)
+      .then((res) => {
+        setRows((old) => (before ? [...old, ...res.data.data] : res.data.data));
+        setNext(res.data.next_before);
+        setError(null);
+      })
+      .catch((err) => setError(apiError(err)))
+      .finally(() => setLoading(false));
+  };
+  useEffect(() => {
+    load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [playerId]);
+
+  return (
+    <Dialog open onClose={onClose} maxWidth="md" fullWidth>
+      <DialogTitle>Captain's history · Player ID {playerId}</DialogTitle>
+      <DialogContent className="flex flex-col gap-2">
+        {error && <Alert severity="error">{error}</Alert>}
+        {!error && !loading && rows.length === 0 && (
+          <p className="text-sm text-slate-500">No moderation decisions on this Captain yet.</p>
+        )}
+        {rows.length > 0 && (
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="text-left text-slate-500">
+                <th className="py-1 pr-3 font-normal">When</th>
+                <th className="py-1 pr-3 font-normal">Action</th>
+                <th className="py-1 pr-3 font-normal">By</th>
+                <th className="py-1 pr-3 font-normal">Outcome</th>
+                <th className="py-1 font-normal">Reason</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row) => (
+                <tr key={row.id} className="border-t border-slate-100 align-top">
+                  <td className="py-2 pr-3 whitespace-nowrap">{fmtRiyadh(row.at)}</td>
+                  <td className="py-2 pr-3">{historyAction(row)}</td>
+                  <td className="py-2 pr-3">{row.role}</td>
+                  <td className="py-2 pr-3">{row.outcome}</td>
+                  <td className="py-2">{row.reason ?? "—"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+        {loading && <p className="text-sm text-slate-500">Loading…</p>}
+      </DialogContent>
+      <DialogActions>
+        {next && (
+          <Button disabled={loading} onClick={() => load(next)}>Load older</Button>
+        )}
+        <Button onClick={onClose}>Close</Button>
+      </DialogActions>
+    </Dialog>
+  );
+};
+
+/**
+ * Rows 33 / 44 (Ashish FINAL): "Captain's history" on ADM-18b / 18c. Roles
+ * that can open the audit log get ADM-39 filtered to `player:<Player ID>`;
+ * Support and other Players roles without it get the game's Captain history
+ * (Maulik §106, Ashish §66: the full audit log stays closed to Support).
+ * Captain cases only.
  */
 const CaptainDecisionsLink = ({ playerId }: { playerId: string | null }) => {
   const role = useSelector((state: RootState) => state.user.data?.role);
-  if (!playerId || !canOpenPath(role, "/audit")) return null;
+  const [open, setOpen] = useState(false);
+  if (!playerId) return null;
+  if (!canOpenPath(role, "/audit")) {
+    if (!canAccess(role, "players")) return null;
+    return (
+      <>
+        {" · "}
+        <button type="button" className="text-blue-700 hover:underline" onClick={() => setOpen(true)}
+          title="This Captain's moderation decisions">
+          Captain's history
+        </button>
+        {open && <CaptainHistoryDialog playerId={playerId} onClose={() => setOpen(false)} />}
+      </>
+    );
+  }
   return (
     <>
       {" · "}

@@ -4,6 +4,7 @@ import type {
   PlayerRecord,
   PlayerSummaryRow,
   UnblockResult,
+  CaptainHistoryRow,
 } from "../player-record.type";
 
 /** BF34a #10 · ADM-17a rows for up to 50 Player IDs (Support + Admin). */
@@ -37,3 +38,14 @@ export const unblockPlayer = (playerId: string, reason: string) =>
 /** One idempotency key per click (game rule `^[A-Za-z0-9:_.-]{8,100}$`). */
 export const newGrantKey = (prefix: string) =>
   `${prefix}:${Date.now().toString(36)}:${Math.random().toString(36).slice(2, 10)}`;
+
+/**
+ * Maulik §106 · Support's "Captain's history": this Captain's moderation audit
+ * rows, newest first; `before` (the last row's `at`) pages back. The game allows
+ * Support, Live Ops, Design, QA and Admin (limit 1–100, default 50).
+ */
+export const fetchCaptainHistory = (playerId: string, before?: string, limit = 50) =>
+  api.get<{ data: CaptainHistoryRow[]; next_before: string | null }>(
+    `/admin/support/players/${encodeURIComponent(playerId)}/history`,
+    { params: { limit, ...(before ? { before } : {}) } },
+  );

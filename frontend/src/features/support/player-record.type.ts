@@ -209,3 +209,21 @@ export const RECORD_COPY = {
     timed: "This suspension has an end date: it ends on its date or by Reverse on the player's appeal (Ban Appeals).",
   },
 };
+
+/**
+ * Maulik §106 (Ashish §66) · one row of a Captain's moderation history
+ * (DriftGame `CaptainHistoryRow`: that Captain's audit rows only, newest first).
+ */
+export type CaptainHistoryRow = {
+  id: string;
+  at: string;
+  module: string;
+  actor_id: string | null;
+  role: string;
+  route: string | null;
+  method: string | null;
+  outcome: string;
+  reason: string | null;
+  before: unknown;
+  after: unknown;
+};
