@@ -336,6 +336,7 @@ export type PopupItem = {
    * hidden here: the global limit of 1 per session decides (Maulik §102 #3).
    */
   per_session: number;
+  /** Not used since Ashish row 14 (Maulik §104): the global `cooldown_h` decides. Kept; hidden here. */
   cooldown_h: number;
   per_day: number | null;
   per_window: number | null;
@@ -345,6 +346,11 @@ export type PopupItem = {
 export type PopupsConfig = {
   /** Lobby Config #21: at most 1 surfacing popup per app session (0 = off). */
   max_per_session: number;
+  /**
+   * Ashish row 14 (Maulik §104): one global cooldown per Captain across all offer / drop popups,
+   * in hours (default 24). Battle Pass popups are exempt.
+   */
+  cooldown_h?: number;
   items: PopupItem[];
 };
 

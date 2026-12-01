@@ -65,6 +65,8 @@ export const AuditSchema = SchemaFactory.createForClass(Audit);
 AuditSchema.index({ at: -1 });
 AuditSchema.index({ actorId: 1, at: -1 });
 AuditSchema.index({ target: 1, at: -1 });
+// ADM-39 module chip runs on the server over all rows (Maulik §105 #10).
+AuditSchema.index({ module: 1, at: -1 });
 
 const APPEND_ONLY_ERROR = 'admin_audit_log is append-only';
 

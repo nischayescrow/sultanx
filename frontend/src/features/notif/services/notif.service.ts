@@ -55,7 +55,7 @@ export const createTemplate = (body: {
   body: string;
   cta: string;
   tone?: string | null;
-  /** Push image as a URL (the game route takes `image_url`, https URL, max 1000). */
+  /** Push image URL from "Upload image" only; the game refuses any other URL (§105 NEW-14). */
   image_url?: string | null;
 }) => api.post<One<NotifTemplate>>(`${BASE}/templates`, body);
 
