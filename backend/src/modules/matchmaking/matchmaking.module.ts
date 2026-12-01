@@ -3,6 +3,9 @@ import { MongooseModule } from '@nestjs/mongoose';
 import { AccountPurgeModule } from '@/modules/account-purge/account-purge.module';
 import { AccountPurgeRegistry } from '@/modules/account-purge/account-purge.registry';
 import { AbHooksModule } from '@/modules/ab-hooks/ab-hooks.module';
+import { AssetDataModule } from '@/modules/assetData/assetData.module';
+import { MatchIdentityReader } from '@/modules/match-settle/match-identity';
+import { MatchIdentityRepository } from '@/modules/match-settle/repositories/match-identity.repository';
 import { AnalyticsModule } from '@/modules/analytics/analytics.module';
 import { ClockModule } from '@/modules/clock/clock.module';
 import { RemoteConfigModule } from '@/modules/config/config.module';
@@ -36,9 +39,16 @@ import {
     // BF26 EX-005: EV-039 at the search start; exclusions (BF16).
     AnalyticsModule,
     AbHooksModule,
+    // the search / versus cards' identity (the G06 result-card reader)
+    AssetDataModule,
   ],
   controllers: [MatchmakingController],
-  providers: [MatchmakingService, MatchmakingEntryRepository],
+  providers: [
+    MatchmakingService,
+    MatchmakingEntryRepository,
+    MatchIdentityRepository,
+    MatchIdentityReader,
+  ],
   exports: [MatchmakingService],
 })
 export class MatchmakingModule implements OnModuleInit {

@@ -33,6 +33,11 @@ import { MatchService } from '@/modules/match/match.service';
 import { MatchRosterService } from '@/modules/match/match-roster.service';
 import type { MatchRow } from '@/modules/match/repositories/match.repository';
 import { MatchStatus } from '@/modules/match/types/match.types';
+import {
+  MatchIdentityReader,
+  NO_IDENTITY,
+  type StandingIdentity,
+} from '@/modules/match-settle/match-identity';
 import { PlayerRankStateService } from '@/modules/player-rank-state/player-rank-state.service';
 import { RankConfigService } from '@/modules/rank-config/rank-config.service';
 import { RedisService } from '@/modules/redis/redis.service';
@@ -135,6 +140,7 @@ export class MatchmakingService implements OnModuleInit, OnModuleDestroy {
     @Optional() private readonly ab?: AbService,
     @Optional() private readonly exposures?: AnalyticsExposureService,
     @Optional() private readonly exclusions?: AbExclusionsService,
+    @Optional() private readonly identities?: MatchIdentityReader,
   ) {}
 
   onModuleInit(): void {
@@ -590,6 +596,11 @@ export class MatchmakingService implements OnModuleInit, OnModuleDestroy {
     const queue = match.queue!;
     const entries = await this.repo.byMatch(match._id);
     const cars = new Map(entries.map((e) => [String(e.userId), e.car]));
+    // the cards' photo, frames and title (one inventory read for every seat; never throws)
+    const ids = await this.identitiesOf([
+      ...queue.reserved,
+      ...queue.bots.map((b) => b.userId),
+    ]);
     const humans = await Promise.all(
       queue.reserved.map(async (userId, i) => {
         const [row, user] = await Promise.all([
@@ -604,6 +615,7 @@ export class MatchmakingService implements OnModuleInit, OnModuleDestroy {
           car: cars.get(userId) ?? null,
           plate: null,
           you: userId === me,
+          ...MatchmakingService.cardIdentity(ids.get(userId)),
         };
       }),
     );
@@ -616,8 +628,36 @@ export class MatchmakingService implements OnModuleInit, OnModuleDestroy {
       car: null,
       plate: b.plate ?? null,
       you: false,
+      ...MatchmakingService.cardIdentity(ids.get(b.userId)),
     }));
     return [...humans, ...bots];
+  }
+
+  private async identitiesOf(
+    userIds: string[],
+  ): Promise<Map<string, StandingIdentity>> {
+    if (!this.identities) return new Map();
+    try {
+      return await this.identities.read(userIds);
+    } catch {
+      return new Map();
+    }
+  }
+
+  /** A card's identity fields (no read = the blank photo / frames, no title). */
+  static cardIdentity(
+    id: StandingIdentity | undefined,
+  ): Pick<
+    QueuePlayerView,
+    'photo_id' | 'photo_frame_id' | 'name_frame_id' | 'title'
+  > {
+    const v = id ?? NO_IDENTITY;
+    return {
+      photo_id: v.photo_id,
+      photo_frame_id: v.photo_frame_id,
+      name_frame_id: v.name_frame_id,
+      title: v.title ? { id: v.title.id, name: v.title.name } : null,
+    };
   }
 
   private async push(userIds: string[]): Promise<void> {
