@@ -306,7 +306,14 @@ const LobbyForm = ({
   disabled,
   onOpenClub,
   liveSwitch,
+  live,
 }: ConfigFormProps<LobbyConfig> & { onOpenClub?: () => void }) => {
+  // Turn off / Turn on act on the live payload, so their state is what players have now,
+  // not unsaved edits on this page (which would make the switch a no-op live version).
+  const liveOn = (key: ModeKey) => {
+    const mode = (liveSwitch && live ? live : value).modes[key] as AnyMode | undefined;
+    return mode ? isOn(mode) : false;
+  };
   const [selected, setSelected] = useState<ModeKey | null>("drift_duel");
   const [turningOff, setTurningOff] = useState<ModeKey | null>(null);
   const [turningOn, setTurningOn] = useState<ModeKey | null>(null);
@@ -383,13 +390,13 @@ const LobbyForm = ({
                     ) : (
                       <Button size="small" onClick={() => setSelected(key)}>Edit</Button>
                     )}
-                    {key === "elimination" && !disabled && on && (
+                    {key === "elimination" && !disabled && liveOn(key) && (
                       <Button size="small" color="error"
                         onClick={() => setTurningOff(key)}>
                         Turn off
                       </Button>
                     )}
-                    {key === "elimination" && !disabled && !on && (
+                    {key === "elimination" && !disabled && !liveOn(key) && (
                       <Button size="small" color="success"
                         onClick={() => {
                           setOnReason("");

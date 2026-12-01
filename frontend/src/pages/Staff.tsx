@@ -250,7 +250,11 @@ const Staff = () => {
           };
           const profileChanged = Object.values(edits).some((v) => v !== undefined);
           const usernameOk = !edits.username || USERNAME.test(edits.username);
-          const namesOk = profile.firstName.trim() && profile.lastName.trim();
+          // Only an edited name must be non-empty: a role-only change on an older account
+          // with no last name stays possible.
+          const namesOk =
+            (edits.firstName === undefined || !!edits.firstName) &&
+            (edits.lastName === undefined || !!edits.lastName);
           const changed = roleChanged || profileChanged;
           const lines = [
             edits.firstName !== undefined || edits.lastName !== undefined

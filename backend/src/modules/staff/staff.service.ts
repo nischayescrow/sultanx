@@ -153,9 +153,32 @@ export class StaffService {
       await this.users.updateById(id, nameChange, undefined, UserRole.ADMIN);
     }
     if (usernameChange) {
-      await this.providers.updateById(String(login._id), {
-        authId: username,
-      });
+      try {
+        await this.providers.updateById(String(login._id), {
+          authId: username,
+        });
+      } catch (error) {
+        // Two saves of the same new username at once: the unique index refuses the
+        // second (E11000) after the check above passed. Put the name back so the
+        // refused save changes nothing, and answer as the check would.
+        if ((error as { code?: number })?.code !== 11000) throw error;
+        if (Object.keys(nameChange).length) {
+          await this.users.updateById(
+            id,
+            {
+              ...(nameChange.firstName !== undefined && staff.firstName
+                ? { firstName: staff.firstName }
+                : {}),
+              ...(nameChange.lastName !== undefined && staff.lastName
+                ? { lastName: staff.lastName }
+                : {}),
+            },
+            undefined,
+            UserRole.ADMIN,
+          );
+        }
+        throw new BadRequestException('Username already in use');
+      }
     }
     await this.audit.record({ target: `staff:${id}`, before, after });
     return { message: 'Staff details updated' };
