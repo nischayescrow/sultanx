@@ -2,9 +2,23 @@ import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument, SchemaTypes, Types } from 'mongoose';
 
 /**
+ * Ashish 2026-12-01 row 12: Submitted → In review → Accepted (GDD updated) /
+ * Rejected (reason required) / Parked. Rows written before have no status
+ * and read as `submitted`.
+ */
+export const DESIGN_CHANGE_STATUSES = [
+  'submitted',
+  'in_review',
+  'accepted',
+  'rejected',
+  'parked',
+] as const;
+export type DesignChangeStatus = (typeof DESIGN_CHANGE_STATUSES)[number];
+
+/**
  * BF34b NEW-6 (Ashish 2026-11-30 #5): a "Propose a design change" request
  * from ADM-45. It goes to Ashish (admin list + email) and never edits the
- * GDD or any config. Rows are never edited.
+ * GDD or any config. Only the status fields change after it is filed.
  */
 @Schema({
   collection: 'design_change_requests',
@@ -41,6 +55,19 @@ export class DesignChangeRequest {
   /** Email outcome (`MailSendResult`). */
   @Prop({ type: String, default: null })
   mailResult: string | null;
+
+  @Prop({ type: String, enum: DESIGN_CHANGE_STATUSES, default: 'submitted' })
+  status?: DesignChangeStatus;
+
+  /** Reason given with the last status change (required for Rejected). */
+  @Prop({ type: String, default: null, maxlength: 1000 })
+  statusReason?: string | null;
+
+  @Prop({ type: SchemaTypes.ObjectId, ref: 'User', default: null })
+  statusBy?: Types.ObjectId | null;
+
+  @Prop({ type: Date, default: null })
+  statusAt?: Date | null;
 
   createdAt?: Date;
 }

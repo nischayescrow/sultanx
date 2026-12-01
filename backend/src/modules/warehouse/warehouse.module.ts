@@ -1,4 +1,5 @@
 import { Global, Module } from '@nestjs/common';
+import { RemoteConfigModule } from '@/modules/config/config.module';
 import {
   FixtureWarehouseReader,
   NoneWarehouseReader,
@@ -14,6 +15,7 @@ import { WAREHOUSE_READER } from './warehouse.types';
  */
 @Global()
 @Module({
+  imports: [RemoteConfigModule],
   controllers: [WarehouseAdminController],
   providers: [
     {

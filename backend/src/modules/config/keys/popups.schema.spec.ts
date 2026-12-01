@@ -21,7 +21,11 @@ describe('popups config key (M05)', () => {
     const def = CONFIG_REGISTRY.popups;
     expect(def.editors).toEqual([UserRole.LIVE_OPS]);
     expect('approval' in def).toBe(false);
-    expect(POPUPS_DEFAULTS).toEqual({ max_per_session: 1, items: [] });
+    expect(POPUPS_DEFAULTS).toEqual({
+      max_per_session: 1,
+      cooldown_h: 24,
+      items: [],
+    });
     expect(popupsSchema.safeParse(POPUPS_DEFAULTS).success).toBe(true);
   });
 
@@ -71,12 +75,26 @@ describe('popups config key (M05)', () => {
     expect(parse([], { max_per_session: 0 }).success).toBe(true);
     expect(parse([], { max_per_session: 1 }).success).toBe(true);
     expect(parse([], { max_per_session: 2 }).success).toBe(false);
-    expect(upgradeStoredPopups({ max_per_session: 3, items: [] })).toEqual({
-      max_per_session: 1,
-      items: [],
-    });
-    const ok = { max_per_session: 0, items: [] };
+    expect(
+      upgradeStoredPopups({ max_per_session: 3, cooldown_h: 24, items: [] }),
+    ).toEqual({ max_per_session: 1, cooldown_h: 24, items: [] });
+    const ok = { max_per_session: 0, cooldown_h: 12, items: [] };
     expect(upgradeStoredPopups(ok)).toBe(ok);
+  });
+
+  it('Ashish row 14: a config stored without the global cooldown reads as 24 h; per-popup cooldown_h still loads', () => {
+    const old = { max_per_session: 1, items: [popupItem({ cooldown_h: 6 })] };
+    const read = popupsSchema.safeParse(upgradeStoredPopups(old));
+    expect(read.success).toBe(true);
+    expect(read.success && read.data.cooldown_h).toBe(24);
+    expect(read.success && read.data.items[0].cooldown_h).toBe(6);
+    const { cooldown_h: _omit, ...rest } = popupItem();
+    void _omit;
+    const noItemCooldown = popupsSchema.safeParse({
+      max_per_session: 1,
+      items: [rest],
+    });
+    expect(noItemCooldown.success).toBe(true);
   });
 
   it('§102 #3: per-popup per_session stays readable and defaults to 1 when left out', () => {

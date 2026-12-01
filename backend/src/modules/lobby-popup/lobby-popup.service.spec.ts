@@ -14,7 +14,11 @@ import {
 } from '@/modules/config/testing/in-memory-config.repos';
 import { popupItem } from '@/modules/config/testing/popup.fixture';
 import type { PopupItem } from '@/modules/config/keys/popups.schema';
-import { LobbyPopupService, popupBlock } from './lobby-popup.service';
+import {
+  lastCooldownShown,
+  LobbyPopupService,
+  popupBlock,
+} from './lobby-popup.service';
 import type {
   PopupShownInput,
   PopupStateRow,
@@ -105,11 +109,45 @@ describe('popupBlock (M05 cooldown, caps, Match 15)', () => {
     expect(popupBlock(popupItem(), undefined, ctx)).toBeNull();
   });
 
-  it('holds the same popup for its cooldown (default 24 h)', () => {
-    expect(popupBlock(popupItem(), state(), ctx)).toBe('cooldown');
-    const old = state({ lastShownAt: new Date(now.getTime() - 24 * H) });
-    expect(popupBlock(popupItem(), old, ctx)).toBeNull();
-    expect(popupBlock(popupItem({ cooldown_h: 0 }), state(), ctx)).toBeNull();
+  it('Ashish row 14: one global cooldown after any offer / drop popup; Battle Pass exempt; per-popup cooldown_h ignored', () => {
+    const offer = popupItem({
+      id: 'POP-002',
+      target: { kind: 'offer', ref: 'BND-001' },
+      cooldown_h: 0,
+    });
+    const drop = popupItem({
+      id: 'POP-003',
+      target: { kind: 'drop', ref: 'DRP-001' },
+    });
+    const bp = popupItem({
+      id: 'POP-004',
+      target: { kind: 'battle_pass', ref: null },
+    });
+    // A drop was shown 3 h ago: the offer waits (its own cooldown_h 0 is ignored).
+    const rows = [
+      state({
+        popupId: 'POP-003',
+        lastShownAt: new Date(now.getTime() - 3 * H),
+      }),
+    ];
+    const last = lastCooldownShown(rows, [offer, drop, bp]);
+    const cool = { ...ctx, cooldownH: 24, lastCooldownShownAt: last };
+    expect(popupBlock(offer, undefined, cool)).toBe('cooldown');
+    expect(popupBlock(bp, undefined, cool)).toBeNull();
+    // 24 h after the drop the offer is back.
+    expect(
+      popupBlock(offer, undefined, {
+        ...cool,
+        now: new Date(now.getTime() + 21 * H),
+      }),
+    ).toBeNull();
+    // A Battle Pass popup shown does not start the cooldown.
+    const bpRows = [state({ popupId: 'POP-004' })];
+    expect(lastCooldownShown(bpRows, [offer, drop, bp])).toBeNull();
+    // A shown popup no longer in the config still counts.
+    expect(lastCooldownShown([state({ popupId: 'POP-099' })], [offer])).toEqual(
+      state().lastShownAt,
+    );
   });
 
   it('applies the optional per-day and per-window caps', () => {
@@ -211,13 +249,18 @@ describe('LobbyPopupService', () => {
   it('serves eligible popups in priority order and records an impression once', async () => {
     const window = DEC;
     await setItems([
-      popupItem({ id: 'POP-001', priority: 2, window }),
+      popupItem({
+        id: 'POP-001',
+        priority: 2,
+        window,
+        target: { kind: 'offer', ref: 'BND-001' },
+      }),
       popupItem({ id: 'POP-002', priority: 1, window, platforms: ['ios'] }),
       popupItem({
         id: 'POP-003',
         priority: 1,
         window,
-        target: { kind: 'battle_pass', ref: null },
+        target: { kind: 'drop', ref: 'DRP-001' },
       }),
     ]);
     const client = { platform: 'android' as const, lang: Language.ENGLISH };
@@ -241,17 +284,55 @@ describe('LobbyPopupService', () => {
     });
     expect(states.rows[0].dayCount).toBe(1);
 
-    // Inside the cooldown the popup is not served and a new impression is refused.
+    // Row 14: a drop popup shown → the offer popup waits 24 h too.
     const after = await service.eligible(USER, client);
-    expect(after.data.items.map((p) => p.id)).toEqual(['POP-001']);
+    expect(after.data.items.map((p) => p.id)).toEqual([]);
     await expect(
-      service.shown(USER, 'POP-003', 'imp-2'),
+      service.shown(USER, 'POP-001', 'imp-2'),
+    ).rejects.toBeInstanceOf(ConflictException);
+    await expect(
+      service.shown(USER, 'POP-003', 'imp-3'),
     ).rejects.toBeInstanceOf(ConflictException);
 
-    // 24 h later it is back.
+    // 24 h later both are back.
     now = new Date(now.getTime() + 24 * H);
     const nextDay = await service.eligible(USER, client);
     expect(nextDay.data.items.map((p) => p.id)).toEqual(['POP-003', 'POP-001']);
+  });
+
+  it('Ashish row 14: a Battle Pass popup still shows inside the cooldown; still 1 popup per session; the admin hours apply', async () => {
+    await config.createDraft('popups', {
+      max_per_session: 1,
+      cooldown_h: 6,
+      items: [
+        popupItem({
+          id: 'POP-001',
+          window: DEC,
+          target: { kind: 'offer', ref: 'BND-001' },
+        }),
+        popupItem({
+          id: 'POP-002',
+          window: DEC,
+          target: { kind: 'battle_pass', ref: null },
+        }),
+      ],
+    });
+    const { version } = await config.getActive('popups', { fresh: true });
+    await config.activate('popups', version + 1);
+    const client = { lang: Language.ENGLISH };
+
+    await service.shown(USER, 'POP-001', 'imp-1');
+    const inside = await service.eligible(USER, client);
+    expect(inside.data.max_per_session).toBe(1);
+    expect(inside.data.items.map((p) => p.id)).toEqual(['POP-002']);
+    const bp = await service.shown(USER, 'POP-002', 'imp-2');
+    // No cooldown for the Battle Pass popup.
+    expect(bp.data.cooldown_ends_at).toBe(bp.data.shown_at);
+
+    // The global hours (6) decide, not the per-popup 24.
+    now = new Date(now.getTime() + 6 * H);
+    const later = await service.eligible(USER, client);
+    expect(later.data.items.map((p) => p.id)).toContain('POP-001');
   });
 
   it('hides offer popups before Match 15', async () => {

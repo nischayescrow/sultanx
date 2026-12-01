@@ -237,6 +237,8 @@ const BF34B_ROUTE_ROLES: Record<string, number[]> = {
   // NEW-6 ADM-45: LIVE_OPS, DESIGN, LEAD propose; the list is DESIGN only.
   'POST /design-change/admin': [6],
   'GET /design-change/admin': [],
+  // Row 12: only Ashish (DESIGN) moves a request on.
+  'POST /design-change/admin/:id/status': [],
   // #3 / #15 warehouse reads (config-page readers: LIVE_OPS, DESIGN, LEAD).
   'GET /warehouse/admin/status': [6],
   'GET /warehouse/admin/convergence': [6],

@@ -1,11 +1,15 @@
-import { ServiceUnavailableException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 
 /**
  * BF34b NEW-14 (Maulik §101.1): push images upload to a storage bucket
  * behind this interface. The bucket and its credentials come from Nischay
  * (env vars only: never committed, never logged). Until a bucket store is
- * plugged in, uploads answer 503 IMAGE_STORE_NOT_CONFIGURED and templates
- * keep `image_url` pointing at images that are already hosted.
+ * plugged in, uploads answer 503 IMAGE_STORE_NOT_CONFIGURED and campaigns
+ * go without an image: ADM-23a has only "Upload image", no URL fallback
+ * (Maulik §105, NEW-14 correction).
  */
 export const NOTIF_IMAGE_STORE = Symbol('NOTIF_IMAGE_STORE');
 
@@ -16,6 +20,8 @@ export interface StoredImage {
 
 export interface NotifImageStore {
   readonly configured: boolean;
+  /** True for a URL this store handed out from `put` (its public base). */
+  owns(url: string): boolean;
   put(input: {
     key: string;
     contentType: string;
@@ -25,11 +31,32 @@ export interface NotifImageStore {
 
 export class UnconfiguredImageStore implements NotifImageStore {
   readonly configured = false;
+  owns(): boolean {
+    return false;
+  }
   put(): Promise<StoredImage> {
     return Promise.reject(
       new ServiceUnavailableException({ code: 'IMAGE_STORE_NOT_CONFIGURED' }),
     );
   }
+}
+
+/**
+ * §105 NEW-14 correction: a template's `image_url` must come from an
+ * upload to the store; any other URL (or any URL while no store is set up)
+ * is refused.
+ */
+export function assertUploadedImage(
+  url: string | null | undefined,
+  store: NotifImageStore | undefined,
+): void {
+  if (!url) return;
+  if (store?.owns(url)) return;
+  throw new BadRequestException({
+    code: 'IMAGE_URL_NOT_UPLOADED',
+    message:
+      'A push image must be uploaded (ADM-23a "Upload image"); an image URL is not accepted',
+  });
 }
 
 type Env = Record<string, string | undefined>;

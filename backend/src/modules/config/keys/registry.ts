@@ -10,7 +10,11 @@ import {
   lobbySchema,
   upgradeStoredLobby,
 } from './lobby.schema';
-import { CAR_GRAB_DEFAULTS, carGrabSchema } from './club.schema';
+import {
+  CAR_GRAB_DEFAULTS,
+  carGrabSchema,
+  upgradeStoredCarGrab,
+} from './club.schema';
 import {
   PROSPERITY_DEFAULTS,
   prosperitySchema,
@@ -233,6 +237,7 @@ export const CONFIG_REGISTRY = {
     schema: carGrabSchema,
     defaults: CAR_GRAB_DEFAULTS,
     editors: [UserRole.LIVE_OPS],
+    upgradeStored: upgradeStoredCarGrab,
     description: 'Drift Club Car Grab & Swap',
   }),
   prosperity: defineKey({

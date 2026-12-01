@@ -37,6 +37,14 @@ export const OFFER_TARGET_KINDS: ReadonlySet<PopupTargetKind> = new Set([
 ]);
 export const OFFER_POPUP_MIN_MATCHES = 15;
 
+/**
+ * Ashish 2026-12-01 row 14 (Maulik §104, replaces §102 #3): one global
+ * cooldown per Captain across all offer / drop popups; Battle Pass popups
+ * are exempt.
+ */
+export const COOLDOWN_TARGET_KINDS: ReadonlySet<PopupTargetKind> =
+  OFFER_TARGET_KINDS;
+
 export const POPUP_PLATFORMS = ['android', 'ios'] as const;
 export type PopupPlatform = (typeof POPUP_PLATFORMS)[number];
 
@@ -80,8 +88,17 @@ const popupItem = z
      * read, hidden in the admin (Maulik §102 #3).
      */
     per_session: z.number().int().min(1).max(5).default(1),
-    /** Hours before the same Captain sees it again (default 24). */
-    cooldown_h: z.number().int().min(0).max(720),
+    /**
+     * Not used since Ashish row 14 (Maulik §104): the global
+     * `cooldown_h` of the key decides. Kept so stored configs still read;
+     * hidden in the admin.
+     */
+    cooldown_h: z
+      .number()
+      .int()
+      .min(0)
+      .max(720)
+      .default(POPUP_DEFAULT_COOLDOWN_H),
     /** Optional extra caps per Captain: per Asia/Riyadh day, per window. */
     per_day: z.number().int().min(1).max(24).nullable(),
     per_window: z.number().int().min(1).max(1_000).nullable(),
@@ -118,6 +135,17 @@ export const popupsSchema = z
      * surfacing popup per app session" (Maulik §102 #3). 1 = on, 0 = off.
      */
     max_per_session: z.number().int().min(0).max(1),
+    /**
+     * Ashish row 14: hours a Captain waits after any offer / drop popup
+     * before the next offer / drop popup (default 24). Battle Pass popups
+     * are exempt.
+     */
+    cooldown_h: z
+      .number()
+      .int()
+      .min(0)
+      .max(720)
+      .default(POPUP_DEFAULT_COOLDOWN_H),
     items: z.array(popupItem).max(50),
   })
   .superRefine((value, ctx) => {
@@ -139,18 +167,25 @@ export type PopupsConfig = z.infer<typeof popupsSchema>;
 
 /**
  * A stored payload in the §102 #3 shape: a global `max_per_session` above 1
- * (allowed before, up to 5) reads as 1, the GDD limit.
+ * (allowed before, up to 5) reads as 1, the GDD limit. A payload stored
+ * before row 14 has no global `cooldown_h`: it reads as 24 h.
  */
 export function upgradeStoredPopups(stored: unknown): unknown {
   if (!stored || typeof stored !== 'object') return stored;
-  const max = (stored as { max_per_session?: unknown }).max_per_session;
-  return typeof max === 'number' && max > 1
-    ? { ...stored, max_per_session: 1 }
-    : stored;
+  const s = stored as { max_per_session?: unknown; cooldown_h?: unknown };
+  const capped = typeof s.max_per_session === 'number' && s.max_per_session > 1;
+  const noCooldown = s.cooldown_h === undefined;
+  if (!capped && !noCooldown) return stored;
+  return {
+    ...stored,
+    ...(capped ? { max_per_session: 1 } : {}),
+    ...(noCooldown ? { cooldown_h: POPUP_DEFAULT_COOLDOWN_H } : {}),
+  };
 }
 
 export const POPUPS_DEFAULTS: PopupsConfig = {
   max_per_session: POPUP_DEFAULT_MAX_PER_SESSION,
+  cooldown_h: POPUP_DEFAULT_COOLDOWN_H,
   items: [],
 };
 
