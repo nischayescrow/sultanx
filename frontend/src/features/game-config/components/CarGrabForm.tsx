@@ -47,6 +47,10 @@ export const carGrabChecks = (value: CarGrabConfig): ConfigCheck[] => {
       text: "Min room players is 1–8; below it the slot runs a normal challenge",
     },
     {
+      ok: (value.convergence_red_flag_pct ?? 35) < (value.convergence_gate_pct ?? 50),
+      text: "Convergence red flag is below the gate (default 35 % / 50 %)",
+    },
+    {
       ok: !value.active_window || Date.parse(value.active_window.from) < Date.parse(value.active_window.to),
       text: "The active window starts before it ends",
     },
@@ -235,7 +239,15 @@ const CarGrabForm = ({ value, onChange, disabled }: ConfigFormProps<CarGrabConfi
           </div>
         )}
       </div>
-      {/* BF34b #3 (fix 22): ADM-05 convergence KPI, warehouse read. */}
+      {/* BF34b #3 (fix 22): ADM-05 convergence KPI, warehouse read; row 15 thresholds in config. */}
+      <div className="flex flex-wrap gap-3">
+        <NumberField label="Convergence gate (%)" min={1} max={100} value={value.convergence_gate_pct ?? 50}
+          disabled={disabled} helper="Default 50 % (GDD)"
+          onChange={(next) => set({ convergence_gate_pct: next ?? 50 })} />
+        <NumberField label="Convergence red flag (under %)" min={0} max={100} value={value.convergence_red_flag_pct ?? 35}
+          disabled={disabled} helper="Default 35 %"
+          onChange={(next) => set({ convergence_red_flag_pct: next ?? 35 })} />
+      </div>
       <ConvergenceTile />
     </div>
   );

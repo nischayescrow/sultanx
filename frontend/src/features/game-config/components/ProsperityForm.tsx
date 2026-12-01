@@ -50,6 +50,9 @@ export const PI_COPY = {
   english: "English",
   arabic: "Arabic (optional)",
   ships: "Ships in patch notes and as NT-031 to every player's Inbox.",
+  /** Ashish 2026-12-01 row 11 (Tycoon #15). */
+  hotfixRule:
+    "Category: Exploit only. An emergency hotfix is for an exploit, with a disclosure and the NT-031 Treasury Statement at go-live. Any other change waits for the next window (1 Feb 2027 in Season 1).",
   history:
     "Every change ships a Treasury Statement in patch notes and to every player's Inbox (NT-031), kept for the life of the account. Never silent. Season boundaries only. An exploit-driven emergency may be hotfixed, with disclosure.",
 } as const;
@@ -134,8 +137,8 @@ export const prosperityCheckList = (
       detail: `${(step * 100).toFixed(1)}% from ${inForce.toFixed(2)}`,
     },
     {
-      ok: pending.emergency ? !blank(pending.disclosure) : atBoundary,
-      text: "At a season boundary, or an emergency hotfix with disclosure",
+      ok: pending.emergency ? !blank(pending.disclosure) && pending.category === "exploit" : atBoundary,
+      text: "At a season boundary, or an emergency hotfix for an exploit, with disclosure",
     },
     { ok: !blank(pending.statement), text: "Treasury Statement written" },
   ];
@@ -191,6 +194,7 @@ const ProsperityForm = ({ value, onChange, disabled }: ConfigFormProps<Prosperit
       emergency: !nextSeason,
       statement: { en: "", ar: null },
       disclosure: nextSeason ? null : { en: "", ar: null },
+      category: nextSeason ? null : "exploit",
     });
 
   
@@ -280,6 +284,7 @@ const ProsperityForm = ({ value, onChange, disabled }: ConfigFormProps<Prosperit
                         ? new Date().toISOString()
                         : (nextSeason ?? pending.effective_from),
                       disclosure: emergency ? (pending.disclosure ?? { en: "", ar: null }) : null,
+                      category: emergency ? "exploit" : null,
                     });
                   }}>
                   <ToggleButton value="boundary">{PI_COPY.boundary}</ToggleButton>
@@ -290,6 +295,7 @@ const ProsperityForm = ({ value, onChange, disabled }: ConfigFormProps<Prosperit
                     ? "Takes effect now, with a disclosure."
                     : `Next season boundary: ${nextSeason ? dayLabel(nextSeason) : "none yet"}.`}
                 </p>
+                <p className="text-xs text-slate-500">{PI_COPY.hotfixRule}</p>
               </div>
             </div>
             {!pending.emergency && !nextSeason && (
@@ -362,7 +368,7 @@ const ProsperityForm = ({ value, onChange, disabled }: ConfigFormProps<Prosperit
               <li key={change.effective_from}>
                 <span className="font-semibold">{change.index.toFixed(2)}</span> from{" "}
                 {formatPushDate(change.effective_from)}
-                {change.emergency ? " · emergency" : ""}
+                {change.emergency ? ` · emergency${change.category ? ` (${change.category})` : ""}` : ""}
                 {change.market_review_ref ? ` · ${PI_COPY.marketReview}: ${change.market_review_ref}` : ""} · {change.statement.en}
               </li>
             ))}

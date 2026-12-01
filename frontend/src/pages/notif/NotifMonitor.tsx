@@ -62,7 +62,8 @@ const NotifMonitor = () => {
   /** Maulik §103 #4: the opt-out window is a config value (24 h), shown as the window. */
   const windowH = mon.data?.opt_out_window_h ?? 24;
   const perMinute = mon.data?.per_minute ?? [];
-  const spikes = rows.filter((r) => (r.error_spike?.errors ?? 0) > 0);
+  // Ashish row 13: the warning shows from the first failure; the scheduler pauses over the threshold.
+  const spikes = rows.filter((r) => r.status !== "paused" && (r.error_spike?.errors ?? 0) > 0);
   const guardWaiting = rows.length > 0 && rows.some((r) => r.uninstall_guard == null);
   const tk = ticker.data;
   const scopes = [...new Set([...Object.keys(tk?.last_60m ?? {}), ...Object.keys(tk?.last_24h ?? {})])].sort();
@@ -88,7 +89,10 @@ const NotifMonitor = () => {
       {paused.map((r) => (
         <Note key={`paused-${r.id}`} warn>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span><b>Paused · {r.nt} · {r.name}</b> · {r.pause_reason ?? "No reason recorded"}</span>
+            <span>
+              <b>{r.pause_reason?.startsWith("Auto-paused") ? "Auto-paused" : "Paused"} · {r.nt} · {r.name}</b> ·{" "}
+              {r.pause_reason?.replace(/^Auto-paused · /, "") ?? "No reason recorded"}
+            </span>
             <Button size="small" variant="outlined" disabled={!canPause || busy}
               onClick={() => void write(() => resumeCampaign(r.id), "Resumed")}>Resume</Button>
           </div>
@@ -111,7 +115,9 @@ const NotifMonitor = () => {
         return (
           <Note key={r.id} warn>
             <b>{r.nt} · {r.name}</b> · Error spike: {e.errors.toLocaleString()} of {(e.sent + e.errors).toLocaleString()} sends failed in the last {e.window_min} min ({(e.error_rate * 100).toFixed(1)}%).{" "}
-            No auto-pause threshold is set yet; nothing pauses on it.
+            {e.threshold != null
+              ? `Auto-pauses over ${(e.threshold * 100).toFixed(1)}% once ${(e.min_sends ?? 500).toLocaleString()} sends went out in ${e.window_min} min.`
+              : ""}
           </Note>
         );
       })}

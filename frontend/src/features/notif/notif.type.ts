@@ -238,8 +238,8 @@ export type MonitorRow = Campaign & {
   opt_outs: number;
   /** Share of opt-out events within the opt-out window (`Monitor.opt_out_window_h`) of this campaign's push. */
   opt_out_events_window?: number | null;
-  /** Last 60 min; `threshold` is null (not in the GDD), so nothing auto-pauses on it. */
-  error_spike?: { window_min: number; sent: number; errors: number; error_rate: number; threshold: number | null };
+  /** Ashish row 13: over `threshold` failed in the window, once `min_sends` went out in it, the campaign auto-pauses. */
+  error_spike?: { window_min: number; sent: number; errors: number; error_rate: number; threshold: number | null; min_sends?: number };
   uninstall_guard: number | null;
 };
 
@@ -272,6 +272,10 @@ export type Guardrails = {
     quiet_hours: { start: string; end: string };
     /** Opt-out window in hours (default 24). */
     opt_out_window_h?: number;
+    /** ADM-25 error spike (row 13): %, window minutes, minimum sends in the window. */
+    error_spike_fail_pct?: number;
+    error_spike_window_min?: number;
+    error_spike_min_sends?: number;
   };
   calendar_windows: CalendarMonth["ramadan"] extends infer R
     ? { version: number; ramadan: R; freeze_windows: CalendarMonth["freeze_windows"] }

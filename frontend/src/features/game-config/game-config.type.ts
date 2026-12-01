@@ -92,6 +92,9 @@ export type CarGrabConfig = {
   winner_delay_enabled: boolean;
   consolation_reward_enabled: boolean;
   active_window: { from: string; to: string } | null;
+  /** ADM-05 convergence (Ashish 2026-12-01 row 15): gate 50 %, red flag under 35 %. */
+  convergence_gate_pct?: number;
+  convergence_red_flag_pct?: number;
 };
 
 export const PROSPERITY_SOURCES = [
@@ -109,6 +112,8 @@ export type ProsperityChange = {
   emergency: boolean;
   statement: LocalizedText;
   disclosure: LocalizedText | null;
+  /** Emergency only: `exploit` is the one category (Ashish 2026-12-01 row 11). */
+  category?: "exploit" | null;
   /** BF34b #4 (ADM-06b): the seasonal Market Review this change comes from. */
   market_review_ref?: string | null;
 };

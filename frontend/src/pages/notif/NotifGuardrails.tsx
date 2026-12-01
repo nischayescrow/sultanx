@@ -56,6 +56,7 @@ const NotifGuardrails = () => {
     ["Ramadan dates", d ? (ram ? `${toRiyadhInput(ram.from).slice(0, 10)} → ${toRiyadhInput(ram.to).slice(0, 10)} (Riyadh)${ram.geos.length ? ` · ${ram.geos.join(", ")}` : " · all geos"}` : "Not set") : v(undefined), "Remote config (shared live-ops calendar)", "calendar_windows"],
     ["Dedupe", v(fixed && `${fixed.dedupe_hours.daily} h daily · ${fixed.dedupe_hours.other} h others`), "Same NT to the same player", null],
     ["Priority", v(fixed && `One winner per ${fixed.priority_slot_hours}-hour slot`), fixed?.priority ?? "", null],
+    ["Error spike", v(gr && `Over ${gr.error_spike_fail_pct ?? 5}% failed in ${gr.error_spike_window_min ?? 15} min → auto-pause`), `Counted once ${(gr?.error_spike_min_sends ?? 500).toLocaleString()} sends went out in the window · Resume is manual`, "notif_guardrails"],
     ["Uninstall guard", "Over 0.1% within 24 h → auto-pause", "Per campaign (needs the analytics uninstall signal)", null],
     ["Fatigue auto-throttle", GDD_RULES.fatigue[0], GDD_RULES.fatigue[1], null],
     ["Category opt-out", GDD_RULES.optOut[0], GDD_RULES.optOut[1], null],

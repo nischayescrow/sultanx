@@ -7,6 +7,8 @@ import api from "../../lib/api";
 type WarehouseRead = { source: "none" | "fixture" | string; refreshed_at: string | null };
 
 export type ConvergenceRead = WarehouseRead & {
+  /** Row 15 definition text from the game. */
+  definition?: string;
   gate_pct: number;
   red_flag_pct: number;
   weeks:
