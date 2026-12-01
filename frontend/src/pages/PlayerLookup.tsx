@@ -761,7 +761,10 @@ const PlayerLookup = () => {
                               </>
                             )}
                           </td>
-                          <td className="py-1 pr-3">{h.role}{h.actor_id ? ` · ${h.actor_id}` : ""}</td>
+                          <td className="py-1 pr-3">
+                            {/* Maulik §112 #3: staff name + role (the audit row keeps id + role). */}
+                            {h.actor_name ?? (h.actor_id ? "Unknown staff" : "System")} · {h.role}
+                          </td>
                           <td className="py-1">{h.reason || C.history.noReason}</td>
                         </tr>
                       ))}

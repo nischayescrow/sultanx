@@ -238,6 +238,8 @@ export type CaptainHistoryRow = {
   at: string;
   module: string;
   actor_id: string | null;
+  /** Maulik §112 #3: staff name (first + last from ADM-47, else the username); null if unknown. */
+  actor_name?: string | null;
   role: string;
   route: string | null;
   method: string | null;
