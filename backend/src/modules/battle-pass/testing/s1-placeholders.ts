@@ -43,7 +43,7 @@ export function withS1Placeholders(
     entries[ph] = {
       name: item.name,
       category: id.slice(0, 3),
-      rarity: item.rarity as BattlePassPlaceholder['rarity'],
+      rarity: item.rarity,
       stand_in: item.artFrom ?? null,
     };
   }

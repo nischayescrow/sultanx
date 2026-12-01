@@ -61,6 +61,10 @@ export class Suspension {
   @Prop({ type: Date, default: null })
   liftedAt: Date | null;
 
+  /** BF34a #12: the anti-cheat flags an ADM-19b Suspend came from. */
+  @Prop({ type: [SchemaTypes.ObjectId], ref: 'AntiCheatFlag', default: [] })
+  flagIds: Types.ObjectId[];
+
   createdAt?: Date;
   updatedAt?: Date;
 }

@@ -47,7 +47,11 @@ export const DEFAULT_RANK_DEMOTION: RankDemotionConfig = {
   shieldMatches: 1,
 };
 
-/** Removed by Rank_Algorithm rule 15. */
+/**
+ * @deprecated Removed by Rank_Algorithm rule 15 / #27; ignored, nothing reads
+ * it (BF21, Maulik §95.26). Still written so stored versions keep their shape
+ * until a later clean-up migration drops the field.
+ */
 export const DEFAULT_RANK_DECAY: RankDecayConfig = {
   enabled: false,
   graceDays: 7,

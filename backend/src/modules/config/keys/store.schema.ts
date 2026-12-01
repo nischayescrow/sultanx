@@ -3,10 +3,11 @@ import {
   AssetType,
 } from '@/modules/assetData/schemas/assetData.schema';
 import * as z from 'zod';
-import { CATALOG_BY_CODE } from '@/modules/catalog/catalog.data';
+import { CATALOG, CATALOG_BY_CODE } from '@/modules/catalog/catalog.data';
 import { isSellable } from '@/modules/catalog/catalog.rules';
 import {
   defaultDrops,
+  GST_OFFSET_MS,
   gstWeekdayHour,
 } from '@/modules/store/front/store-calendar';
 
@@ -57,6 +58,45 @@ function staticDealIssue(code: string): string | null {
   if (item.earnedEdition)
     return `${code} is an Earned Edition (never discounted)`;
   return null;
+}
+
+/**
+ * BF34a row 34 (Ashish 2026-11-30, Content Plan #3, Car Instance & Kit #5):
+ * a drop is one themed car with its full kit, so a drop car whose kit is
+ * short of its rarity's Kit Ladder, or whose kit pieces are not in the
+ * catalog, blocks publishing.
+ */
+export function dropKitIssue(code: string): string | null {
+  const car = CATALOG_BY_CODE.get(code);
+  if (!car) return null; // reported as "not a store car"
+  const want = CATALOG.kitLadder[car.rarity ?? '']?.length ?? 0;
+  const kit = car.kit ?? [];
+  const missing = kit.filter((k) => CATALOG_BY_CODE.get(k)?.carCode !== code);
+  if (want === 0 || kit.length < want || missing.length > 0) {
+    return `${code} has no full kit (${kit.length - missing.length}/${want} pieces): a drop is one themed car with its full kit`;
+  }
+  return null;
+}
+
+/**
+ * BF34a row 34 (Store Design #13): Re-Drops go live on the 3rd Thursday of
+ * the month at the drop hour (20:00 GST), alongside that week's new drop.
+ */
+export function isThirdDropWeekday(
+  at: Date,
+  weekday: number,
+  hourGst: number,
+): boolean {
+  const wh = gstWeekdayHour(at);
+  const g = new Date(at.getTime() + GST_OFFSET_MS);
+  const day = g.getUTCDate();
+  return (
+    wh.weekday === weekday &&
+    wh.hour === hourGst &&
+    g.getUTCMinutes() === 0 &&
+    day >= 15 &&
+    day <= 21
+  );
 }
 
 const dropSchema = z.strictObject({
@@ -305,6 +345,14 @@ export const storeSchema = z
           });
         }
         cars.add(c);
+        const kitIssue = dropKitIssue(c);
+        if (kitIssue) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['drops', i, 'cars', j],
+            message: kitIssue,
+          });
+        }
       });
       d.accessories.forEach((a, j) => {
         const item = CATALOG_BY_CODE.get(a);
@@ -328,6 +376,16 @@ export const storeSchema = z
       }
     });
     cfg.redrops.forEach((r, i) => {
+      if (
+        !isThirdDropWeekday(new Date(r.at), cfg.drop_weekday, cfg.drop_hour_gst)
+      ) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['redrops', i, 'at'],
+          message:
+            "a Re-Drop goes live on the 3rd drop weekday of the month at the drop hour (GST), alongside that week's new drop",
+        });
+      }
       r.items.forEach((code, j) => {
         const item = CATALOG_BY_CODE.get(code);
         // BF33 · Store Design #13: an item Archived in ADM-15 is an Archive

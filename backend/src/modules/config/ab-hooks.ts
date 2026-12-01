@@ -4,7 +4,7 @@ import type { SubscriptionsConfig } from './keys/subscriptions.schema';
 
 /**
  * BF16 (Maulik §70 item 4): pure parts of the server-side A/B arms of
- * EX-006 (Daily Bonus shape), EX-007 (daily mission RC) and EX-013 (Falcon
+ * EX-006 (Daily Reward RC split), EX-007 (daily mission RC) and EX-013 (Falcon
  * Vault price). The service side is `AbHooksService` (`modules/ab-hooks`).
  *
  * A variant value that does not fit the live config is ignored: the Captain
@@ -30,7 +30,7 @@ export function liveRcShape(cfg: DailyRewardConfig): DailyRcShape | null {
 }
 
 /**
- * A variant's `daily_reward.bonus_rc_shape`, or null when it is not two
+ * A variant's `daily_calendar.daily_rc`, or null when it is not two
  * whole positive RC amounts with the live weekly total (Backlog EX-006
  * guardrail "faucet total (fixed 350)": the test moves RC between the two
  * days, never adds or removes any).

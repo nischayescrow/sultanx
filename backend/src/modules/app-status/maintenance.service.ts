@@ -90,7 +90,7 @@ export class MaintenanceService {
         'A scheduled window is running; end it first',
       );
     }
-    
+
     const next: MaintenanceConfig = {
       ...current,
       banner_lead_s:
@@ -140,6 +140,10 @@ export class MaintenanceService {
         started_at: current.emergency?.started_at ?? now.toISOString(),
         eta: body.eta ?? null,
         message: body.message,
+        category:
+          body.category !== undefined
+            ? body.category
+            : (current.emergency?.category ?? null),
       },
     };
     const state = await this.save(next, actor);

@@ -73,6 +73,9 @@ export const INBOX_TEMPLATES: Readonly<
   },
   [InboxMessageType.ADMIN_NOTICE]: {
     default: { vars: [], text: true },
+    // BF34a NEW-13 (Maulik §101 #1): staff title `{ en, ar }` from ADM-17b
+    // (Notifications › templates has `title`); `default` keeps the fixed one.
+    titled: { vars: ['title'], text: true },
   },
   // Copy sheet rows.
   [InboxMessageType.SEASON_ENDING]: {

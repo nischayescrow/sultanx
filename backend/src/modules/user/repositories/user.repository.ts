@@ -428,6 +428,19 @@ export class UserRepository {
     return res.matchedCount === 1;
   }
 
+  /**
+   * BF34a NEW-11 Unblock: clears the legacy admin ban marker (`bannedAt`).
+   * True when a marker was cleared.
+   */
+  async clearLegacyBan(userId: string): Promise<boolean> {
+    if (!isValidObjectId(userId)) return false;
+    const res = await this.userModel.updateOne(
+      { _id: userId, bannedAt: { $ne: null } },
+      { $set: { bannedAt: null } },
+    );
+    return res.modifiedCount === 1;
+  }
+
   /** First names of staff accounts by _id (support thread authors). */
   async findStaffNames(ids: string[]): Promise<Map<string, string>> {
     const valid = ids.filter((id) => isValidObjectId(id));

@@ -5,11 +5,14 @@ import type {
   DailyRotationItem,
 } from '@/modules/config/keys/daily-reward.schema';
 import {
+  DAY5_RENTAL_DEFAULT_MIN,
+  type DailyRental,
   type DailyRewardWeeksConfig,
   type DailyWeekItems,
   isoWeekOf,
   mondayOfIsoWeek,
 } from '@/modules/config/keys/daily-reward-weeks.schema';
+import { riyadhWeekKey } from '@/modules/clock/clock.util';
 
 /** Calendar day: Monday = 1 … Sunday = 7 (DR KP1). */
 export type CalendarDay = 1 | 2 | 3 | 4 | 5 | 6 | 7;
@@ -78,6 +81,40 @@ export interface WeekPlan {
   launch_week: number | null;
   /** Null = no items for this week: the fixed days only (DR R4, MF4). */
   items: DailyWeekItems | null;
+  /**
+   * BF34a NEW-3 (Ashish 2026-11-30 #7): Day 5 = a rental of this week's
+   * Thursday drop car, filled automatically from the `store` drop calendar;
+   * live-ops sets only the minutes (the week's `day5.minutes`, else the
+   * default). `car_id` null = no drop this week: Day 5 gives nothing (DR R16).
+   */
+  day5: DailyRental;
+}
+
+/** The fields of a `store` drop the Day 5 fill reads. */
+export interface DropLike {
+  at: string;
+  /** First car = the debut car (Store Design #5). */
+  cars: readonly string[];
+}
+
+/**
+ * BF34a NEW-3 · DR R15: the drop car of the Mon–Sun Riyadh week starting
+ * `weekKey`: the debut car of the earliest drop that opens in that week
+ * (Thursday 8 PM GST; the launch drop opens Fri 1 Jan 2027). Null when no
+ * drop opens that week.
+ */
+export function dropCarOfWeek(
+  drops: readonly DropLike[],
+  weekKey: string,
+): string | null {
+  let best: { at: number; car: string } | null = null;
+  for (const d of drops) {
+    const at = Date.parse(d.at);
+    if (!Number.isFinite(at) || !d.cars.length) continue;
+    if (riyadhWeekKey(new Date(at)) !== weekKey) continue;
+    if (!best || at < best.at) best = { at, car: d.cars[0] };
+  }
+  return best ? best.car : null;
 }
 
 /**
@@ -89,9 +126,22 @@ export interface WeekPlan {
 export function weekPlanFor(
   weeks: DailyRewardWeeksConfig,
   weekKey: string,
+  drops: readonly DropLike[] | null = null,
 ): WeekPlan {
   const iso_week = isoWeekOf(weekKey);
   const base = { week_key: weekKey, iso_week };
+  // NEW-3: with the drop calendar, Day 5's car always comes from it (a stored
+  // `car_id` is ignored); without it (old callers, tests) the stored one.
+  const fill = (
+    items: DailyWeekItems | null,
+  ): Omit<WeekPlan, 'week_key' | 'iso_week' | 'source' | 'launch_week'> => {
+    const minutes = items?.day5.minutes ?? DAY5_RENTAL_DEFAULT_MIN;
+    const car_id = drops
+      ? dropCarOfWeek(drops, weekKey)
+      : (items?.day5.car_id ?? null);
+    const day5 = { car_id, minutes };
+    return { items: items ? { ...items, day5 } : null, day5 };
+  };
   if (weeks.launch_start) {
     const days = daysBetween(weeks.launch_start, weekKey);
     const index = Math.floor(days / 7);
@@ -101,7 +151,7 @@ export function weekPlanFor(
         ...base,
         source: 'launch',
         launch_week: index + 1,
-        items: { day3, day5, day7 },
+        ...fill({ day3, day5, day7 }),
       };
     }
   }
@@ -112,10 +162,10 @@ export function weekPlanFor(
       ...base,
       source: 'live_ops',
       launch_week: null,
-      items: { day3, day5, day7 },
+      ...fill({ day3, day5, day7 }),
     };
   }
-  return { ...base, source: 'none', launch_week: null, items: null };
+  return { ...base, source: 'none', launch_week: null, ...fill(null) };
 }
 
 /**
@@ -175,6 +225,8 @@ export function rewardFor(
   config: DailyRewardConfig,
   day: CalendarDay,
   items: DailyWeekItems | null,
+  /** NEW-3: the week plan's Day 5 (a drop week with no Day 3/7 items still rents the drop car). */
+  day5: DailyRental | null = items?.day5 ?? null,
 ): DayReward {
   const base = {
     day,
@@ -202,11 +254,11 @@ export function rewardFor(
         item: items ? items[`day${day}` as const] : null,
       };
     case 5: {
-      const car = items?.day5.car_id;
+      const car = day5?.car_id;
       return {
         ...base,
         rotating: true,
-        rental: car ? { car_id: car, minutes: items.day5.minutes } : null,
+        rental: car ? { car_id: car, minutes: day5.minutes } : null,
       };
     }
   }

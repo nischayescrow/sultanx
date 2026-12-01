@@ -5,7 +5,9 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { PlayerRankNo } from '@/modules/user/schemas/user.schema';
-import { SeasonService } from '../season/season.service';
+import { RankSeasonService } from '../season/rank-season.service';
+import { RemoteConfigService } from '../config/config.service';
+import { carrySeasonState } from './season-rank-reset';
 import { UserService } from '../user/user.service';
 import { RedisService } from '../redis/redis.service';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
@@ -69,16 +71,17 @@ export type PlayerRankStateClientView = {
 };
 
 /**
- * v1 vs future season/BP:
- * - v1: temp seasonId=1, placementRemaining=0.
- * - Future: SeasonRankResetService.softReset copies peakRankThisSeason through
- *   mapPeakRankToSoftReset, then 5 placement matches (14-day window).
+ * Seasonal rank rows (BF21): one row per Captain per `season_calendar`
+ * season (`RankSeasonService`). A Captain's first read of a new season
+ * creates that season's row from the soft reset of their latest earlier row
+ * (Rank Algorithm #21 / #22); no placement matches and no decay (#27).
  */
 @Injectable()
 export class PlayerRankStateService {
   constructor(
     private readonly stateRepo: PlayerRankStateRepository,
-    private readonly seasonService: SeasonService,
+    private readonly rankSeasons: RankSeasonService,
+    private readonly config: RemoteConfigService,
     @Inject(forwardRef(() => UserService))
     private readonly userService: UserService,
     private readonly redisService: RedisService,
@@ -116,27 +119,38 @@ export class PlayerRankStateService {
   }
 
   /**
-   * Seasonal state on the current season, or null when no season is current
-   * (BF19 §75.9): sign-up and match settlement skip rank instead of failing.
+   * Seasonal state on the current rank season. The `season_calendar` clock
+   * always has a season (pre-launch = Season 1), so this is never null; the
+   * nullable type stays for the BF19 callers.
    */
-  async ensureForCurrentSeason(userId: string) {
-    const seasonId = await this.currentSeasonId();
-    return seasonId === null ? null : this.ensureForUser(userId, seasonId);
+  async ensureForCurrentSeason(
+    userId: string,
+  ): Promise<MongoEntity<PlayerRankState> | null> {
+    return this.ensureForUser(userId, await this.currentSeasonId());
   }
 
-  /** The current season id, or null when none is current (BF19 §75.9). */
-  async currentSeasonId(now?: Date): Promise<number | null> {
-    return (await this.seasonService.currentSeason(now))?.seasonId ?? null;
+  /**
+   * Seasonal state for the season containing `at`: a match counts for the
+   * season it started in (Rank Algorithm #16).
+   */
+  async ensureForSeasonAt(
+    userId: string,
+    at: Date,
+  ): Promise<MongoEntity<PlayerRankState>> {
+    return this.ensureForUser(userId, await this.rankSeasons.seasonIdAt(at));
   }
 
-  /** Resolves target season: explicit id, otherwise the active season. */
+  /** The current rank season id (`season_calendar`). */
+  async currentSeasonId(now?: Date): Promise<number> {
+    return this.rankSeasons.seasonIdAt(now);
+  }
+
+  /** Resolves target season: explicit id, otherwise the current rank season. */
   async resolveSeasonId(seasonId?: number): Promise<number> {
     if (seasonId !== undefined) {
       return seasonId;
     }
-
-    const active = await this.seasonService.requireActiveSeason();
-    return active.seasonId;
+    return this.currentSeasonId();
   }
 
   /** One page of a season's rows with highest rank `peakAtLeast` or higher (season-end trail). */
@@ -178,7 +192,9 @@ export class PlayerRankStateService {
   }
 
   /**
-   * Idempotent: creates Salik (or current User.rank) state for the active season.
+   * Idempotent: creates the season's row on first read. With an earlier
+   * season's row it is the soft reset of the latest one (+ the PRG-04 reveal);
+   * a Captain's first season starts at User.rank (Salik for a new Captain).
    */
   async ensureForUser(
     userId: string,
@@ -193,23 +209,13 @@ export class PlayerRankStateService {
       return existing;
     }
 
-    const user = await this.userService.findLeanById(userId, { rank: 1 });
-    const rank = user ? user.rank : PlayerRankNo.SALIK;
-    const subTier = defaultSubTierForRank(rank);
+    const row = await this.newSeasonRow(userId, sid);
 
     try {
       const created = await this.stateRepo.create({
         userId,
         seasonId: sid,
-        rank,
-        subTier,
-        rankXp: 0,
-        demotionShieldActive: false,
-        duelWinStreak: 0,
-        lastRankedMatchAt: null,
-        lastDecayAt: null,
-        placementRemaining: 0,
-        peakRankThisSeason: rank,
+        ...row,
       });
       const lean = created.toObject() as MongoEntity<PlayerRankState>;
       await this.redisService.set(this.cacheKey(userId, sid), lean);
@@ -221,6 +227,72 @@ export class PlayerRankStateService {
       }
       throw error;
     }
+  }
+
+  /** Fields of a season's first row: soft reset or a first-season start. */
+  private async newSeasonRow(userId: string, seasonId: number) {
+    const prev = await this.stateRepo.findLatestBefore(userId, seasonId);
+    if (prev) {
+      const { soft_reset } = await this.config.get('rank');
+      return carrySeasonState(prev, seasonId, soft_reset);
+    }
+    const user = await this.userService.findLeanById(userId, { rank: 1 });
+    const rank = user ? user.rank : PlayerRankNo.SALIK;
+    return {
+      rank,
+      subTier: defaultSubTierForRank(rank),
+      rankXp: 0,
+      demotionShieldActive: false,
+      duelWinStreak: 0,
+      lastRankedMatchAt: null,
+      lastDecayAt: null,
+      placementRemaining: 0,
+      peakRankThisSeason: rank,
+      seasonEndReveal: null,
+    };
+  }
+
+  /**
+   * A match that started before the reset settled after it (Rank #16) and
+   * changed the ended season's row. If the next season's row exists and has
+   * no ranked match yet, it is re-landed from the updated row (the PRG-04
+   * reveal keeps its shown state). Returns the re-landed row, else null.
+   */
+  async relandAfterLateMatch(
+    userId: string,
+    endedSeasonId: number,
+  ): Promise<MongoEntity<PlayerRankState> | null> {
+    const nextId = endedSeasonId + 1;
+    const [ended, next] = await Promise.all([
+      this.stateRepo.findByUserAndSeason(userId, endedSeasonId),
+      this.stateRepo.findByUserAndSeason(userId, nextId),
+    ]);
+    if (!ended || !next || next.lastRankedMatchAt) return null;
+    const { soft_reset } = await this.config.get('rank');
+    const carried = carrySeasonState(ended, nextId, soft_reset);
+    if (
+      next.rank === carried.rank &&
+      next.subTier === carried.subTier &&
+      next.rankXp === carried.rankXp &&
+      next.seasonEndReveal?.endRank === carried.seasonEndReveal.endRank
+    ) {
+      return null;
+    }
+    const updated = await this.stateRepo.updateByUserAndSeason(userId, nextId, {
+      rank: carried.rank,
+      subTier: carried.subTier,
+      rankXp: carried.rankXp,
+      peakRankThisSeason: carried.peakRankThisSeason,
+      seasonEndReveal: {
+        ...carried.seasonEndReveal,
+        shownAt: next.seasonEndReveal?.shownAt ?? null,
+      },
+    });
+    await this.redisService.set(this.cacheKey(userId, nextId), updated);
+    if (nextId === (await this.currentSeasonId())) {
+      await this.syncUserDisplayRank(userId, carried.rank);
+    }
+    return updated;
   }
 
   async updateState(
@@ -254,8 +326,15 @@ export class PlayerRankStateService {
     await this.invalidateCache(userId, sid);
     await this.redisService.set(this.cacheKey(userId, sid), updated);
 
-    if (nextPatch.rank !== undefined) {
-      await this.syncUserDisplayRank(userId, nextPatch.rank);
+    // User.rank shows the current season only; a late match on an ended
+    // season (Rank #16) re-lands the next season's start instead.
+    const currentId = await this.currentSeasonId();
+    if (sid === currentId) {
+      if (nextPatch.rank !== undefined) {
+        await this.syncUserDisplayRank(userId, nextPatch.rank);
+      }
+    } else if (sid < currentId) {
+      await this.relandAfterLateMatch(userId, sid);
     }
 
     return updated;
@@ -373,7 +452,7 @@ export class PlayerRankStateService {
   ): Promise<PlayerRankStateClientView> {
     const seasonId = state.seasonId ?? (await this.resolveSeasonId());
     const [season, config, rankCatalog] = await Promise.all([
-      this.seasonService.requireActiveSeason(),
+      this.rankSeasons.bySeasonId(seasonId),
       this.rankConfigService.getActive(),
       this.playerRankService.findAll({
         rank: 1,

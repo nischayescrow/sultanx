@@ -1,5 +1,6 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument, SchemaTypes, Types } from 'mongoose';
+import { AUDIT_MODULES, type AuditModule } from '../audit-module';
 import {
   AdminAuditOutcome,
   AdminAuditSource,
@@ -56,6 +57,10 @@ export class AdminAudit {
 
   @Prop({ type: Date, required: true })
   at: Date;
+
+  /** BF34b #6 · ADM-39 module chip (`auditModuleOf`); missing on older rows. */
+  @Prop({ type: String, enum: AUDIT_MODULES })
+  module?: AuditModule | null;
 }
 
 export type AdminAuditDocument = HydratedDocument<AdminAudit>;
@@ -65,6 +70,7 @@ export const AdminAuditSchema = SchemaFactory.createForClass(AdminAudit);
 AdminAuditSchema.index({ at: -1 });
 AdminAuditSchema.index({ actorId: 1, at: -1 });
 AdminAuditSchema.index({ target: 1, at: -1 });
+AdminAuditSchema.index({ module: 1, at: -1 });
 
 const APPEND_ONLY_ERROR = 'admin_audit_log is append-only';
 

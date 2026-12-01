@@ -87,6 +87,10 @@
     "default": {
       "title": "A note from the Sultan X team",
       "body": "{text}"
+    },
+    "titled": {
+      "title": "{title}",
+      "body": "{text}"
     }
   },
   "season_ending": {

@@ -45,6 +45,80 @@ export class AbApproval {
 }
 const AbApprovalSchema = SchemaFactory.createForClass(AbApproval);
 
+/** One Rollout Control step (BF34a #15): promote / halt / resume. */
+@Schema({ _id: false })
+export class AbRolloutStep {
+  @Prop({
+    type: String,
+    enum: ['promote', 'halt', 'resume'],
+    required: true,
+  })
+  action: 'promote' | 'halt' | 'resume';
+
+  /** Ship ramp % after the step (of the layer traffic). */
+  @Prop({ type: Number, required: true })
+  pct: number;
+
+  @Prop({ type: SchemaTypes.ObjectId, default: null })
+  by: Types.ObjectId | null;
+
+  /** Staff role name at the time. */
+  @Prop({ type: String, default: '' })
+  role: string;
+
+  @Prop({ type: String, default: '' })
+  comment: string;
+
+  @Prop({ type: Date, required: true })
+  at: Date;
+}
+const AbRolloutStepSchema = SchemaFactory.createForClass(AbRolloutStep);
+
+/**
+ * Rollout Control state of a shipped test (BF34a #15; A/B Testing › Admin
+ * "Rollout Control": ship the winner by tier, High 1→10→50→100 %, Medium
+ * 10→50→100 %, Low direct to 100 %, 24 h soak per step on High / Medium;
+ * the config graduates into live-ops config). Stored state only: the
+ * assignment service does not serve the winner at a partial ship %.
+ */
+@Schema({ _id: false })
+export class AbRollout {
+  @Prop({
+    type: String,
+    enum: ['ramping', 'halted', 'graduated'],
+    required: true,
+  })
+  status: 'ramping' | 'halted' | 'graduated';
+
+  /** The shipped (winning) variant. */
+  @Prop({ type: String, required: true })
+  winnerVariantId: string;
+
+  @Prop({ type: Number, required: true })
+  stepPct: number;
+
+  /** When the current step started (the soak runs from here). */
+  @Prop({ type: Date, required: true })
+  stepAt: Date;
+
+  /**
+   * At 100 %: the live-ops config draft the winner graduated into (e.g.
+   * EX-017 → `club_car_grab.grab_slot_frequency`), or null when this test
+   * has no automatic graduation.
+   */
+  @Prop({ type: SchemaTypes.Mixed, default: null })
+  graduation: {
+    key: string;
+    version: number;
+    param: string;
+    value: unknown;
+  } | null;
+
+  @Prop({ type: [AbRolloutStepSchema], default: [] })
+  history: AbRolloutStep[];
+}
+const AbRolloutSchema = SchemaFactory.createForClass(AbRollout);
+
 /** `experiments`: the spec of one experiment (Data Model `experiments`). */
 @Schema({ collection: 'experiments', timestamps: true, minimize: false })
 export class AbExperimentSpec {
@@ -94,6 +168,29 @@ export class AbExperimentSpec {
 
   @Prop({ type: SchemaTypes.ObjectId, default: null })
   updatedBy: Types.ObjectId | null;
+
+  /**
+   * BF34a #15 (ADM-31 "Submitted · user · date"): who put the experiment in
+   * review (the drafter of the `ab` version that moved it to review) and
+   * when that version went live. Set on each new review round.
+   */
+  @Prop({ type: SchemaTypes.ObjectId, default: null })
+  submittedBy: Types.ObjectId | null;
+
+  @Prop({ type: Date, default: null })
+  submittedAt: Date | null;
+
+  /** The `ab` version that opened this review round. */
+  @Prop({ type: Number, default: null })
+  submittedVersion: number | null;
+
+  /** True while the review round is open (cleared when back in draft). */
+  @Prop({ type: Boolean, default: false })
+  submittedOpen: boolean;
+
+  /** BF34a #15 Rollout Control (null until the first promote). */
+  @Prop({ type: AbRolloutSchema, default: null })
+  rollout: AbRollout | null;
 
   createdAt?: Date;
   updatedAt?: Date;

@@ -79,6 +79,8 @@ export class PlayerReportRepository {
     crewId?: string | null;
     reason: CaseReason;
     surface: ReportSurface;
+    /** BF34b NEW-2: the reported match (match surfaces only). */
+    matchId?: string | null;
     now: Date;
   }): Promise<boolean> {
     try {
@@ -89,6 +91,7 @@ export class PlayerReportRepository {
         crewId: args.crewId ? new Types.ObjectId(args.crewId) : null,
         reason: args.reason,
         surface: args.surface,
+        matchId: args.matchId ? new Types.ObjectId(args.matchId) : null,
       });
     } catch (error) {
       if (isDuplicateKey(error)) return false;
@@ -211,5 +214,39 @@ export class PlayerReportRepository {
 
   async countOpenCases(): Promise<number> {
     return this.cases.countDocuments({ status: ReportCaseStatus.OPEN });
+  }
+
+  /**
+   * BF34a #11: cases on the same Captain (or crew id) closed as Name
+   * removed, other than `exceptCaseId`.
+   */
+  async countNameRemoved(
+    reportedId: string,
+    exceptCaseId: string,
+  ): Promise<number> {
+    if (!Types.ObjectId.isValid(reportedId)) return 0;
+    return this.cases.countDocuments({
+      reportedId: new Types.ObjectId(reportedId),
+      status: ReportCaseStatus.NAME_REMOVED,
+      _id: { $ne: new Types.ObjectId(exceptCaseId) },
+    });
+  }
+
+  /** BF34a #10: open cases on one Captain + the latest cases of any state. */
+  async casesAgainst(
+    reportedId: string,
+    limit: number,
+  ): Promise<{ open: number; recent: MongoEntity<ReportCase>[] }> {
+    const id = new Types.ObjectId(reportedId);
+    const filter = { reportedId: id, target: { $ne: ReportTarget.CREW } };
+    const [open, recent] = await Promise.all([
+      this.cases.countDocuments({ ...filter, status: ReportCaseStatus.OPEN }),
+      this.cases
+        .find(filter)
+        .sort({ lastReportedAt: -1, _id: -1 })
+        .limit(limit)
+        .lean(),
+    ]);
+    return { open, recent };
   }
 }

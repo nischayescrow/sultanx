@@ -88,10 +88,10 @@ const old = {
   completedMatches: 40,
 };
 
-describe('AbHooksService · EX-006 Daily Bonus shape', () => {
+describe('AbHooksService · EX-006 Daily Reward RC split', () => {
   const B = {
     variant: 'B',
-    params: { 'daily_reward.bonus_rc_shape': { day1: 175, day4: 175 } },
+    params: { 'daily_calendar.daily_rc': { day1: 175, day4: 175 } },
   };
 
   it('gives B its shape for the week, read at the week start', async () => {
@@ -136,7 +136,7 @@ describe('AbHooksService · EX-006 Daily Bonus shape', () => {
   it('falls back to control on a bad shape, an unknown Captain or a read failure', async () => {
     const bad = {
       variant: 'B',
-      params: { 'daily_reward.bonus_rc_shape': { day1: 300, day4: 300 } },
+      params: { 'daily_calendar.daily_rc': { day1: 300, day4: 300 } },
     };
     for (const m of [
       make({ assignment: bad, user: old }),
@@ -296,7 +296,7 @@ describe('AbHooksService · EX-013 Falcon Vault price', () => {
 describe('AbHooksService · pause / stop mid-term (Maulik §83 #3)', () => {
   const B6 = {
     variant: 'B',
-    params: { 'daily_reward.bonus_rc_shape': { day1: 175, day4: 175 } },
+    params: { 'daily_calendar.daily_rc': { day1: 175, day4: 175 } },
   };
   const B7 = {
     variant: 'B',

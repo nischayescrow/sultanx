@@ -35,6 +35,7 @@ export class PlayerReportController {
       body.player_id,
       body.reason,
       body.surface,
+      body.match_id ?? null,
     );
   }
 

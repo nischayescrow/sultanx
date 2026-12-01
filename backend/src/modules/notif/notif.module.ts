@@ -55,6 +55,23 @@ import {
 } from './schemas/sched-mark.schema';
 import { SendLog, SendLogSchema } from './schemas/send-log.schema';
 import {
+  NotifOptoutEvent,
+  NotifOptoutEventSchema,
+} from './schemas/optout-event.schema';
+import { OptoutEventRepository } from './repositories/optout-event.repository';
+import {
+  SegmentRequest,
+  SegmentRequestSchema,
+} from './schemas/segment-request.schema';
+import { NotifSegmentRequestsController } from './notif-segment-requests.controller';
+import { NotifSegmentRequestsService } from './notif-segment-requests.service';
+import { NotifImageController } from './media/notif-image.controller';
+import { NotifImageService } from './media/notif-image.service';
+import {
+  NOTIF_IMAGE_STORE,
+  UnconfiguredImageStore,
+} from './media/notif-image-store';
+import {
   NotifTestDevice,
   NotifTestDeviceSchema,
 } from './schemas/test-device.schema';
@@ -97,6 +114,8 @@ function fcmTransport(): FcmTransport {
       { name: NotifCampaign.name, schema: NotifCampaignSchema },
       { name: NotifTestDevice.name, schema: NotifTestDeviceSchema },
       { name: NotifSchedMark.name, schema: NotifSchedMarkSchema },
+      { name: NotifOptoutEvent.name, schema: NotifOptoutEventSchema },
+      { name: SegmentRequest.name, schema: SegmentRequestSchema },
     ]),
     ClockModule,
     RemoteConfigModule,
@@ -109,7 +128,12 @@ function fcmTransport(): FcmTransport {
     // AdminGuard (@AdminOnly) needs UserService.
     forwardRef(() => UserModule),
   ],
-  controllers: [NotifController, NotifAdminController],
+  controllers: [
+    NotifController,
+    NotifAdminController,
+    NotifSegmentRequestsController,
+    NotifImageController,
+  ],
   providers: [
     { provide: FCM_TRANSPORT, useFactory: fcmTransport },
     NotifService,
@@ -127,6 +151,14 @@ function fcmTransport(): FcmTransport {
     TemplateRepository,
     TestDeviceRepository,
     SchedMarkRepository,
+    OptoutEventRepository,
+    NotifSegmentRequestsService,
+    // BF34b NEW-14: the bucket store replaces this once Nischay's bucket exists.
+    {
+      provide: NOTIF_IMAGE_STORE,
+      useFactory: () => new UnconfiguredImageStore(),
+    },
+    NotifImageService,
   ],
   // M22: the Store registers the NT-012 wishlist check on the scheduler.
   exports: [

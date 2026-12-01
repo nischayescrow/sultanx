@@ -91,6 +91,18 @@ export const decisionBody = z.strictObject({
   reason,
 });
 
+/**
+ * POST ab/admin/experiments/:expId/rollout (BF34a #15 Rollout Control).
+ * The first promote names the shipped variant; later steps keep it.
+ */
+export const rolloutBody = z.strictObject({
+  action: z.enum(['promote', 'halt', 'resume']),
+  winner_variant_id: z.string().trim().min(1).max(16).optional(),
+  comment: text(500),
+  reason,
+});
+export type RolloutBody = z.infer<typeof rolloutBody>;
+
 /** PUT ab/admin/autostop-rules/:ruleId (threshold editor). */
 export const autostopRuleBody = z.strictObject({
   threshold: z.string().trim().min(1).max(120),

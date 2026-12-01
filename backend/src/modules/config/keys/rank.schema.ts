@@ -17,12 +17,17 @@ const SINGLE_TIER: ReadonlySet<RankName> = new Set(['salik', 'sultan_x']);
 
 const rankName = z.enum(RANK_NAMES);
 
-/** Where a player starts the new season (`sub_tier` 1|2|3 = I|II|III). */
+/**
+ * Where a player starts the new season (`sub_tier` 1|2|3 = I|II|III).
+ * BF34b NEW-10 (Ashish 2026-11-30 #6, Maulik §99): only `carry_pct` is
+ * stored and edited; the start RXP is calculated as
+ * MROUND(sub-tier size × carry %, 5) (`softResetXp`, RA Formulas #22).
+ */
 const softResetTarget = z
   .strictObject({
     rank: rankName,
     sub_tier: z.number().int().min(1).max(3).nullable(),
-    xp: z.number().int().min(0).max(5_000),
+    carry_pct: z.number().int().min(0).max(100),
   })
   .superRefine((target, ctx) => {
     const single = SINGLE_TIER.has(target.rank);
@@ -45,8 +50,10 @@ const softResetTarget = z
  *   session, so the default is `session`. The EXP MO-02 streak is per play
  *   session too (H-#3) and is not set here.
  * - `soft_reset` (G-09): RA Season Reset sheet, keyed by last season's peak
- *   rank: RXP = MROUND(sub-tier size × carry %, 5) (RA Formulas #22), so
- *   Malik → Fursan III is 565 (75 % × 750 = 562.5).
+ *   rank: start rank, sub-tier and carry %. RXP = MROUND(sub-tier size ×
+ *   carry %, 5) (RA Formulas #22), so Malik → Fursan III is 565
+ *   (75 % × 750 = 562.5). The sub-tier size is the GDD size of the start
+ *   rank (`LAUNCH_SUB_TIER_SIZE`, RA Formulas #16).
  *
  * Editable by ADMIN and DESIGN.
  */
@@ -80,12 +87,80 @@ export type RankConfig = z.infer<typeof rankSchema>;
 
 export const RANK_DEFAULTS: RankConfig = {
   streak_scope: 'session',
+  // RA Formulas #22: 75 % Sultan X / Malik / Ameer, 50 % Fursan, 25 % Saqr,
+  // 0 Salik → 750 · 565 · 375 · 250 · 125 · 0 RXP on the launch ladder.
   soft_reset: {
-    sultan_x: { rank: 'ameer', sub_tier: 3, xp: 750 },
-    malik: { rank: 'fursan', sub_tier: 3, xp: 565 },
-    ameer: { rank: 'saqr', sub_tier: 3, xp: 375 },
-    fursan: { rank: 'saqr', sub_tier: 2, xp: 250 },
-    saqr: { rank: 'saqr', sub_tier: 1, xp: 125 },
-    salik: { rank: 'salik', sub_tier: null, xp: 0 },
+    sultan_x: { rank: 'ameer', sub_tier: 3, carry_pct: 75 },
+    malik: { rank: 'fursan', sub_tier: 3, carry_pct: 75 },
+    ameer: { rank: 'saqr', sub_tier: 3, carry_pct: 75 },
+    fursan: { rank: 'saqr', sub_tier: 2, carry_pct: 50 },
+    saqr: { rank: 'saqr', sub_tier: 1, carry_pct: 25 },
+    salik: { rank: 'salik', sub_tier: null, carry_pct: 0 },
   },
 };
+
+/** RA Formulas #22: MROUND(x, 5); halves round up (562.5 → 565). */
+export function mround5(value: number): number {
+  return Math.floor(value / 5 + 0.5) * 5;
+}
+
+/** Start RXP for one row: MROUND(sub-tier size × carry %, 5). */
+export function softResetXp(carryPct: number, subTierSize: number): number {
+  return mround5((subTierSize * carryPct) / 100);
+}
+
+/**
+ * Sub-tier size (RXP) of each rank, RA Formulas #16 (= rank-config
+ * `DEFAULT_RANK_LADDER`, checked by rank.schema.spec). The soft-reset RXP is
+ * calculated on these sizes; `upgradeStoredRank` converts back with them.
+ */
+export const LAUNCH_SUB_TIER_SIZE: Readonly<Record<RankName, number>> = {
+  salik: 200,
+  saqr: 500,
+  fursan: 750,
+  ameer: 1000,
+  malik: 2000,
+  sultan_x: 5000,
+};
+
+/**
+ * Reads a stored pre-NEW-10 table (`xp` per row) as `carry_pct`: the whole
+ * percent whose calculated RXP gives back the stored `xp` on the launch
+ * ladder (750 → 75 % etc.). The `bf34bRankCarryPct` migration writes the
+ * same values.
+ */
+export function upgradeStoredRank(stored: unknown): unknown {
+  if (!stored || typeof stored !== 'object') return stored;
+  const table = (stored as { soft_reset?: unknown }).soft_reset;
+  if (!table || typeof table !== 'object') return stored;
+  let changed = false;
+  const next: Record<string, unknown> = {};
+  for (const [peak, row] of Object.entries(table)) {
+    if (
+      row &&
+      typeof row === 'object' &&
+      'xp' in row &&
+      !('carry_pct' in row)
+    ) {
+      const { xp, ...rest } = row as { xp: unknown; rank?: unknown };
+      const size = LAUNCH_SUB_TIER_SIZE[rest.rank as RankName];
+      next[peak] = { ...rest, carry_pct: carryPctFor(xp, size) };
+      changed = true;
+    } else {
+      next[peak] = row;
+    }
+  }
+  return changed ? { ...stored, soft_reset: next } : stored;
+}
+
+/** Smallest whole % whose calculated RXP equals `xp`, else the nearest. */
+export function carryPctFor(xp: unknown, size: number | undefined): unknown {
+  if (typeof xp !== 'number' || !size) return xp;
+  let best = 0;
+  for (let pct = 0; pct <= 100; pct += 1) {
+    const at = softResetXp(pct, size);
+    if (at === xp) return pct;
+    if (Math.abs(at - xp) < Math.abs(softResetXp(best, size) - xp)) best = pct;
+  }
+  return best;
+}

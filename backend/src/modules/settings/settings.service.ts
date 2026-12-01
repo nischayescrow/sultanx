@@ -23,6 +23,7 @@ import {
   CONTROL_DEFAULTS,
   effectiveViewerListFlag,
   SettingsView,
+  type ViewerListSource,
 } from './types/settings.types';
 
 /**
@@ -45,6 +46,33 @@ export class SettingsService {
   async get(userId: string): Promise<{ data: SettingsView }> {
     const doc = await this.loadOrCreate(userId);
     return { data: await this.toView(doc, userId) };
+  }
+
+  /**
+   * BF34a NEW-9 (ADM-17b Account panel, Ashish admin audit #10): the
+   * Captain's profile-viewer opt-out, read only. Unlike `get`, it never
+   * creates the settings doc: a Captain with none shows the default.
+   */
+  async viewerListStatus(userId: string): Promise<{
+    appear_in_viewer_lists: boolean;
+    source: ViewerListSource;
+  }> {
+    let stored: boolean | null | undefined;
+    try {
+      const doc = (await this.gameSettings.findByUserId(userId)).data;
+      stored = doc.privacy?.appearInViewerLists;
+    } catch (error) {
+      if (!(error instanceof NotFoundException)) throw error;
+    }
+    const [privacy, user] = await Promise.all([
+      this.config.get('account_privacy'),
+      this.users.findLeanById(userId, { storeCountry: 1 }),
+    ]);
+    const viewer = effectiveViewerListFlag(
+      stored,
+      effectiveViewerListDefault(privacy, user?.storeCountry),
+    );
+    return { appear_in_viewer_lists: viewer.value, source: viewer.source };
   }
 
   async update(

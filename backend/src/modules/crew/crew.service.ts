@@ -36,7 +36,7 @@ import { Crew } from './schemas/crew.schema';
 import { MongoEntity } from '@/types/common.type';
 import { CrewMemberService } from '../crew-member/crew-member.service';
 import { CrewRole } from '../crew-member/schemas/crew-member.schema';
-import { SeasonService } from '../season/season.service';
+import { RankSeasonService } from '../season/rank-season.service';
 import { LocalizationService } from '../localization/localization.service';
 import { GameSettingService } from '../game-setting/game-setting.service';
 import { CrewJoinRequestService } from '../crew-join-request/crew-join-request.service';
@@ -91,8 +91,8 @@ export class CrewService {
     private readonly crewJoinRequestService: CrewJoinRequestService,
     @Inject(forwardRef(() => CrewSeasonScoreService))
     private readonly crewSeasonScoreService: CrewSeasonScoreService,
-    @Inject(forwardRef(() => SeasonService))
-    private readonly seasonService: SeasonService,
+    @Inject(forwardRef(() => RankSeasonService))
+    private readonly rankSeasons: RankSeasonService,
     private readonly localService: LocalizationService,
     private readonly gameSettingService: GameSettingService,
     private readonly crewConfigService: CrewConfigService,
@@ -1017,9 +1017,9 @@ export class CrewService {
     return owned ? crew.emblemId : RUKN_EMBLEM;
   }
 
-  /** Null when no season is current (BF19 §75.9: never an ended season). */
+  /** The current rank season id (`season_calendar`, BF21). */
   private async activeSeasonId(): Promise<number | null> {
-    return (await this.seasonService.currentSeason())?.seasonId ?? null;
+    return this.rankSeasons.seasonIdAt();
   }
 
   private async makeCrewCode(): Promise<string> {

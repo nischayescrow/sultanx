@@ -4,6 +4,17 @@ import { localizedText } from './localized-text';
 /** `ar` optional until Phase 2 (admin decision 2026-10-22). */
 const message = localizedText(500);
 
+/**
+ * ADM-08b emergency category (BF34b #6, board chips): Security · Exploit ·
+ * Backend incident. Staff-only; never sent to the client.
+ */
+export const MAINTENANCE_CATEGORIES = [
+  'security',
+  'exploit',
+  'backend_incident',
+] as const;
+export type MaintenanceCategory = (typeof MAINTENANCE_CATEGORIES)[number];
+
 /** Window id: also keys the once-only socket events of that window. */
 const windowId = z
   .string()
@@ -44,6 +55,8 @@ export const maintenanceSchema = z
         started_at: z.iso.datetime(),
         eta: z.iso.datetime().nullable(),
         message,
+        /** BF34b #6; null on windows stored before it. */
+        category: z.enum(MAINTENANCE_CATEGORIES).nullable().default(null),
       })
       .nullable(),
   })

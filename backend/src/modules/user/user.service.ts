@@ -517,6 +517,16 @@ export class UserService {
     return blocked;
   }
 
+  /**
+   * BF34a NEW-11 Unblock: clears a legacy `bannedAt` and the cached profile,
+   * so `accStatus` alone decides the account again.
+   */
+  async clearLegacyBan(userId: string): Promise<boolean> {
+    const cleared = await this.userRepo.clearLegacyBan(userId);
+    if (cleared) await this.deleteUserCaches(userId);
+    return cleared;
+  }
+
   /** First names of staff accounts by _id. */
   findStaffNames(ids: string[]): Promise<Map<string, string>> {
     return this.userRepo.findStaffNames(ids);

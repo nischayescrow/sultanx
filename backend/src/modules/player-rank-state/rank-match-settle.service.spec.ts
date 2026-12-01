@@ -34,6 +34,7 @@ describe('RankMatchSettleService', () => {
   };
   const mockState = {
     ensureForCurrentSeason: jest.fn(),
+    ensureForSeasonAt: jest.fn(),
   };
   const mockConfig = {
     getActive: jest.fn(),
@@ -173,6 +174,38 @@ describe('RankMatchSettleService', () => {
     ).resolves.toBeNull();
 
     expect(mockProgression.applyToUser).not.toHaveBeenCalled();
+  });
+
+  it('BF21 §95.28: a match counts for the rank season it started in (season_calendar)', async () => {
+    // Started 31 Jan 23:58 Riyadh (Season 1), settled after the reset.
+    const startedAt = new Date('2027-01-31T20:58:00.000Z');
+    mockState.ensureForSeasonAt.mockResolvedValueOnce({
+      seasonId: 1,
+      rank: PlayerRankNo.SALIK,
+      subTier: RankSubTier.NONE,
+      rankXp: 200,
+      duelWinStreak: 0,
+    });
+    mockUser.findLeanById.mockResolvedValue(null);
+    await service.applyForSettledMatch({
+      userId: USER_ID,
+      matchId: MATCH_ID,
+      gameModeIdentity: RankedMode.DRIFT_DUEL,
+      roomType: RoomType.ONLINE_ROOM,
+      startedAt,
+      dto: { match_id: MATCH_ID, position: 1 },
+      peers: [{ userId: USER_ID, driftScore: 3000, position: 1 }],
+    });
+    expect(mockState.ensureForSeasonAt).toHaveBeenCalledWith(
+      USER_ID,
+      startedAt,
+    );
+    expect(mockState.ensureForCurrentSeason).not.toHaveBeenCalled();
+    expect(mockProgression.applyToUser).toHaveBeenCalledWith(
+      USER_ID,
+      40,
+      expect.objectContaining({ seasonId: 1 }),
+    );
   });
 
   it('BF19 §75.9: no current season = no RankXP, no crash', async () => {

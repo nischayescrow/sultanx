@@ -976,8 +976,13 @@ export class MatchSettleService implements OnModuleInit, OnModuleDestroy {
       return null;
     }
     const userId = String(p.userId);
+    // A match running at the reset counts for the season it started in
+    // (Rank Algorithm #16, BF21).
     const [state, config] = await Promise.all([
-      this.rankStates.ensureForCurrentSeason(userId),
+      this.rankStates.ensureForSeasonAt(
+        userId,
+        match.startedAt ?? match.createdAt ?? new Date(),
+      ),
       this.rankConfig.getActive(),
     ]);
     if (!state) {

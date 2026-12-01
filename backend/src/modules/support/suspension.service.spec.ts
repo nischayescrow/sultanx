@@ -227,6 +227,54 @@ describe('SuspensionService', () => {
     });
   });
 
+  describe('row 33 · the decision is filed under the Captain', () => {
+    const audit = { record: jest.fn() };
+    const withAudit = () =>
+      new SuspensionService(
+        repo as never,
+        tickets as never,
+        {
+          ...users,
+          findLeanById: jest.fn().mockResolvedValue({ playerId: '4829105736' }),
+        } as never,
+        auth as never,
+        reports as never,
+        deletes as never,
+        redis as never,
+        clock as never,
+        audit as never,
+      );
+
+    it('Suspend from a case: target player:<Player ID>', async () => {
+      await withAudit().suspendFromCase(CASE, STAFF, { permanent: true });
+      expect(audit.record).toHaveBeenCalledWith({
+        target: 'player:4829105736',
+      });
+    });
+
+    it('Block (ban): target player:<Player ID>; a refused ban files none', async () => {
+      users.findPlayerByPlayerId.mockResolvedValue({
+        _id: new Types.ObjectId(CAPTAIN),
+      });
+      users.blockForSuspension.mockResolvedValue(true);
+      await withAudit().banPlayer('8355720697', STAFF, {
+        reason: ReportReason.HARASSMENT,
+      });
+      expect(audit.record).toHaveBeenCalledWith({
+        target: 'player:8355720697',
+      });
+
+      audit.record.mockClear();
+      repo.active.mockResolvedValue(suspension());
+      await expect(
+        withAudit().banPlayer('8355720697', STAFF, {
+          reason: ReportReason.HARASSMENT,
+        }),
+      ).rejects.toBeDefined();
+      expect(audit.record).not.toHaveBeenCalled();
+    });
+  });
+
   describe('banPlayer (Users → Block, rule 17)', () => {
     const PLAYER_ID = '8355720697';
     beforeEach(() => {
@@ -321,7 +369,9 @@ describe('SuspensionService', () => {
       status: TicketStatus.OPEN,
       decision: null,
       createdAt: at(1),
-      messages: [{ from: TicketAuthor.PLAYER, text: 'please check', at: at(1) }],
+      messages: [
+        { from: TicketAuthor.PLAYER, text: 'please check', at: at(1) },
+      ],
       ...over,
     });
     const reply = (text: string, min: number) => ({
@@ -342,7 +392,11 @@ describe('SuspensionService', () => {
     it('Sent, then In review: one open ticket blocks a second (rule 18)', async () => {
       tickets.latestSuspendedReport.mockResolvedValueOnce(ticket());
       expect(await svc.supportStatus(suspension() as never)).toMatchObject({
-        ticket: { ticket_no: 'SX-10001', state: SupportLineState.SENT, reply: null },
+        ticket: {
+          ticket_no: 'SX-10001',
+          state: SupportLineState.SENT,
+          reply: null,
+        },
         can_report: false,
       });
       tickets.latestSuspendedReport.mockResolvedValueOnce(
@@ -409,7 +463,9 @@ describe('SuspensionService', () => {
     });
 
     it('carries the status feed with the APP-12 data', async () => {
-      repo.active.mockResolvedValue(suspension({ endsAt: null, durationDays: null }));
+      repo.active.mockResolvedValue(
+        suspension({ endsAt: null, durationDays: null }),
+      );
       tickets.latestSuspendedReport.mockResolvedValue(null);
       const res = await svc.signInRefusal(CAPTAIN);
       expect(res).toMatchObject({
@@ -583,7 +639,11 @@ describe('SuspensionService', () => {
 
     it('once it has its case, sign-in reads that case (no second one)', async () => {
       repo.active.mockResolvedValue(
-        suspension({ reason: NO_CASE_BAN_REASON, endsAt: null, durationDays: null }),
+        suspension({
+          reason: NO_CASE_BAN_REASON,
+          endsAt: null,
+          durationDays: null,
+        }),
       );
       const res = await svc.signInRefusal(CAPTAIN);
       expect(repo.create).not.toHaveBeenCalled();

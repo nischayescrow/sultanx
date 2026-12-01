@@ -177,9 +177,13 @@ describe('Claim concurrency / reserve-before-grant (e2e)', () => {
       Array.isArray(activeCycle.rewards) &&
       activeCycle.rewards.length >= 1;
 
+    // The season that has started (BF21: a future Ramadan row can be active).
     const season = await h.connection
       .collection('seasons')
-      .findOne({ isActive: true });
+      .findOne(
+        { isActive: true, startDate: { $lte: new Date() } },
+        { sort: { startDate: -1 } },
+      );
     if (!season) return;
 
     seasonId = Number(season.seasonId);

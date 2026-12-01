@@ -4,6 +4,7 @@ import {
   Inject,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { UserService } from '../user/user.service';
 import { ClockService } from '../clock/clock.service';
@@ -19,11 +20,18 @@ import {
   ReportTarget,
 } from './schemas/player-report.schema';
 import {
+  PlayerReportSummary,
   ReportCaseDetail,
   ReportCaseRow,
   ReportCrewRef,
   ReportPlayerRef,
 } from './types/player-report.types';
+import { ReportEvidenceService } from './services/report-evidence.service';
+import { AdminAuditService } from '@/modules/admin-audit/admin-audit.service';
+import { auditPlayerDecision } from './moderation-audit';
+
+/** BF34a #10: how many recent cases ADM-17b lists. */
+const RECENT_CASES = 10;
 
 export const REPORT_SELF = 'REPORT_SELF';
 export const PLAYER_NOT_FOUND = 'PLAYER_NOT_FOUND';
@@ -46,6 +54,12 @@ function isCrewCase(kase: Pick<ReportCase, 'target'>): boolean {
  * One open case per reported Captain and reason; each Captain counts once per
  * case. Human review only: nothing here changes the reported account.
  */
+/** BF34b NEW-2: surfaces where a report can name its match. */
+const MATCH_SURFACES: ReadonlySet<ReportSurface> = new Set([
+  ReportSurface.MATCH_PLAYERS,
+  ReportSurface.POST_MATCH,
+]);
+
 @Injectable()
 export class PlayerReportService {
   constructor(
@@ -55,6 +69,8 @@ export class PlayerReportService {
     private readonly clock: ClockService,
     @Inject(forwardRef(() => CrewService))
     private readonly crews: CrewService,
+    private readonly evidence: ReportEvidenceService,
+    @Optional() private readonly audit?: AdminAuditService,
   ) {}
 
   /** `POST /reports`. A repeat report on the same open case is accepted and not counted again. */
@@ -63,6 +79,7 @@ export class PlayerReportService {
     playerId: string,
     reason: ReportReason,
     surface: ReportSurface,
+    matchId?: string | null,
   ): Promise<{ data: { case_id: string; counted: boolean } }> {
     const target = await this.users.findUserByPlayerId(playerId, { _id: 1 });
     if (!target?._id) {
@@ -87,9 +104,61 @@ export class PlayerReportService {
       reportedId,
       reason,
       surface,
+      // BF34b NEW-2: kept only from the match surfaces.
+      matchId: MATCH_SURFACES.has(surface) ? (matchId ?? null) : null,
       now,
     });
+    if (counted && surface === ReportSurface.CHAT) {
+      await this.captureChat(String(kase._id), reporterId, reportedId, now);
+    }
     return { data: { case_id: String(kase._id), counted } };
+  }
+
+  /**
+   * BF34a #11: a counted Chat report keeps the reported Captain's latest
+   * crew chat messages as evidence, when both Captains share that crew.
+   * Best effort: the report stands even when nothing is stored.
+   */
+  private async captureChat(
+    caseId: string,
+    reporterId: string,
+    reportedId: string,
+    now: Date,
+  ): Promise<void> {
+    try {
+      const [mine, theirs] = await Promise.all([
+        this.crews.crewIdOf(reporterId),
+        this.crews.crewIdOf(reportedId),
+      ]);
+      if (!mine || mine !== theirs) return;
+      await this.evidence.capture({
+        caseId,
+        reporterId,
+        reportedId,
+        crewId: mine,
+        now,
+      });
+    } catch {
+      // capture() logs its own failures; a crew lookup failure stores nothing.
+    }
+  }
+
+  /**
+   * BF34a #10 · ADM-17b: open cases on this Captain + the latest cases of
+   * any state (Captain cases only).
+   */
+  async playerSummary(userId: string): Promise<PlayerReportSummary> {
+    const { open, recent } = await this.repo.casesAgainst(userId, RECENT_CASES);
+    return {
+      open_cases: open,
+      recent: recent.map((r) => ({
+        case_id: String(r._id),
+        reason: r.reason,
+        status: r.status,
+        reports: r.reportCount,
+        latest_at: r.lastReportedAt.toISOString(),
+      })),
+    };
   }
 
   /**
@@ -185,9 +254,11 @@ export class PlayerReportService {
       ...reports.map((r) => String(r.reporterId)),
       ...(kase.reviewedBy ? [String(kase.reviewedBy)] : []),
     ];
-    const [players, crews] = await Promise.all([
+    const [players, crews, evidence, earlierRemovals] = await Promise.all([
       this.playerRefs(ids),
       this.crewRefs(crewCase ? [String(kase.reportedId)] : []),
+      crewCase ? Promise.resolve([]) : this.evidence.ofCase(caseId),
+      this.repo.countNameRemoved(String(kase.reportedId), String(kase._id)),
     ]);
     const subject = this.subject(kase, players, crews);
     return {
@@ -207,6 +278,12 @@ export class PlayerReportService {
         latest_at: kase.lastReportedAt.toISOString(),
         reviewed_at: kase.reviewedAt ? kase.reviewedAt.toISOString() : null,
         note: kase.note ?? null,
+        chat_evidence: evidence.map((e) => ({
+          reporter: players.get(e.reporter_id) ?? this.unknownRef(),
+          captured_at: e.captured_at,
+          messages: e.messages,
+        })),
+        earlier_removals: earlierRemovals,
       },
     };
   }
@@ -231,7 +308,10 @@ export class PlayerReportService {
         message: 'This case is already closed.',
       });
     }
-    return this.getCase(caseId);
+    const out = await this.getCase(caseId);
+    // Row 33: a Captain case's decision is filed under the Captain (a crew case has none).
+    await auditPlayerDecision(this.audit, out.data.reported.player_id);
+    return out;
   }
 
   /**

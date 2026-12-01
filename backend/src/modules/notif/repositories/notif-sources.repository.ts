@@ -38,6 +38,19 @@ export interface SeasonRow {
  * `match-player-data`, `daily_counters`, `gameOpenLog`, `plate_auctions`,
  * `plate_escrows`, `subscriptions`, `users`.
  */
+/**
+ * Segment paging cursor: the last id of the previous page, or `{ only }` to
+ * test one Captain (BF34b #5, popup audience by segment).
+ */
+export type SegmentCursor = string | null | { only: string };
+
+function idAfter(cursor: string | { only: string }) {
+  if (typeof cursor === 'string') return { $gt: new Types.ObjectId(cursor) };
+  return Types.ObjectId.isValid(cursor.only)
+    ? new Types.ObjectId(cursor.only)
+    : { $in: [] };
+}
+
 @Injectable()
 export class NotifSourcesRepository {
   constructor(@InjectConnection() private readonly db: Connection) {}
@@ -289,9 +302,11 @@ export class NotifSourcesRepository {
   }
 
   // ── Segments (Mongo-backed; BigQuery import later) ──
+  // `after` pages through members in id order; `{ only }` (BF34b #5) asks
+  // whether that one Captain is a member (popup audience).
 
   /** SG-01: accounts created within the last 3 days. */
-  newPlayers(now: Date, after: string | null, limit: number) {
+  newPlayers(now: Date, after: SegmentCursor, limit: number) {
     return this.userIds(
       { createdAt: { $gte: new Date(now.getTime() - 3 * DAY) } },
       after,
@@ -306,7 +321,7 @@ export class NotifSourcesRepository {
   }
 
   /** SG-05: last open exactly 7, 14 or 30 days ago (one-day windows). */
-  async lapsed(now: Date, after: string | null, limit: number) {
+  async lapsed(now: Date, after: SegmentCursor, limit: number) {
     const or = [7, 14, 30].map((d) => ({
       lastOpenedAt: {
         $gte: new Date(now.getTime() - (d + 1) * DAY),
@@ -314,7 +329,7 @@ export class NotifSourcesRepository {
       },
     }));
     const match: Record<string, unknown> = {};
-    if (after) match.userId = { $gt: new Types.ObjectId(after) };
+    if (after) match.userId = idAfter(after);
     const rows = await this.col('gameOpenLog')
       .aggregate<{ _id: Types.ObjectId }>([
         { $match: match },
@@ -330,7 +345,7 @@ export class NotifSourcesRepository {
   /** SG-03: 5+ ranked (online) matches this ISO week. */
   async weeklyRankedDrifters(
     weekStart: Date,
-    after: string | null,
+    after: SegmentCursor,
     limit: number,
   ): Promise<string[]> {
     const match: Record<string, unknown> = {
@@ -338,7 +353,7 @@ export class NotifSourcesRepository {
       settled: true,
       createdAt: { $gte: weekStart },
     };
-    if (after) match.userId = { $gt: new Types.ObjectId(after) };
+    if (after) match.userId = idAfter(after);
     const rows = await this.col('match-player-data')
       .aggregate<{ _id: Types.ObjectId }>([
         { $match: match },
@@ -360,7 +375,7 @@ export class NotifSourcesRepository {
   async subStatusSegment(
     segmentId: 'SG-06' | 'SG-07',
     now: Date,
-    after: string | null,
+    after: SegmentCursor,
     limit: number,
   ): Promise<string[]> {
     const vip = ['vip', 'circle', 'sultans_circle'];
@@ -369,7 +384,7 @@ export class NotifSourcesRepository {
       state: { $in: [...ENTITLED_STATES] },
       expiresAt: { $gt: now },
     };
-    if (after) match.userId = { $gt: new Types.ObjectId(after) };
+    if (after) match.userId = idAfter(after);
     const held =
       segmentId === 'SG-06'
         ? { kinds: { $in: ['falcon', 'royal'] } }
@@ -408,11 +423,11 @@ export class NotifSourcesRepository {
 
   private async userIds(
     filter: Record<string, unknown>,
-    after: string | null,
+    after: SegmentCursor,
     limit: number,
   ): Promise<string[]> {
     const f: Record<string, unknown> = { ...filter };
-    if (after) f._id = { $gt: new Types.ObjectId(after) };
+    if (after) f._id = idAfter(after);
     const rows = await this.col('users')
       .find(f, { projection: { _id: 1 } })
       .sort({ _id: 1 })

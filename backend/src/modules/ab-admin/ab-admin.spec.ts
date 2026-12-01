@@ -2,6 +2,7 @@ import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
+  NotFoundException,
 } from '@nestjs/common';
 import { Types } from 'mongoose';
 import { ClockService } from '../clock/clock.service';
@@ -19,7 +20,10 @@ import { AB_AUTOSTOP_DEFAULTS } from './ab-admin.defaults';
 import type { AbAdminRepository } from './ab-admin.repository';
 import {
   approvalGap,
+  approvalProgress,
   collisions,
+  nextShipPct,
+  soakEndsAt,
   specGaps,
   type AbSpecLike,
 } from './ab-admin.rules';
@@ -38,6 +42,10 @@ const ADMIN: AbStaff = {
 const OPS: AbStaff = {
   actorId: '64b000000000000000000002',
   role: UserRole.LIVE_OPS,
+};
+const DESIGN: AbStaff = {
+  actorId: '64b000000000000000000003',
+  role: UserRole.DESIGN,
 };
 
 const exp = (over: Partial<AbExperiment> = {}): AbExperiment => ({
@@ -99,7 +107,7 @@ describe('ab-admin rules', () => {
       approvalGap(exp({ risk_tier: 'low' }), spec({ approvals: [ok('a')] })),
     ).toBeNull();
     expect(approvalGap(exp(), spec({ approvals: [ok('a')] }))).toMatch(
-      /Medium needs 2/,
+      /Medium needs the Design approval too/,
     );
     // The same reviewer twice counts once.
     expect(approvalGap(exp(), spec({ approvals: [ok('a'), ok('a')] }))).toMatch(
@@ -123,6 +131,78 @@ describe('ab-admin rules', () => {
       ),
     ).toMatch(/rejected/);
     expect(approvalGap(exp({ risk_tier: null }), spec())).toMatch(/risk tier/);
+  });
+
+  it('BF34a #15 GDD Governance: Low 1 (Lead or Design), Medium Lead + Design, High Design review then LEAD; ADMIN fills either', () => {
+    const t = (min: number) => new Date(Date.UTC(2027, 0, 1, 9, min));
+    const v = (by: string, role: string, at?: Date, decision = 'approve') => ({
+      by,
+      role,
+      decision: decision as 'approve' | 'reject',
+      at,
+    });
+    const gap = (
+      tier: 'low' | 'medium' | 'high',
+      ...a: ReturnType<typeof v>[]
+    ) => approvalGap(exp({ risk_tier: tier }), spec({ approvals: a }));
+    // Low: one approval from LEAD, DESIGN or ADMIN; other roles do not count.
+    expect(gap('low', v('a', 'DESIGN'))).toBeNull();
+    expect(gap('low', v('a', 'LEAD'))).toBeNull();
+    expect(gap('low', v('a', 'ADMIN'))).toBeNull();
+    expect(gap('low', v('a', 'LIVE_OPS'))).toMatch(/Low needs 1 approval/);
+    // Medium: a Lead and a Design approval from two people.
+    expect(gap('medium', v('a', 'DESIGN'))).toMatch(/Lead approval too/);
+    expect(gap('medium', v('a', 'DESIGN'), v('b', 'DESIGN'))).toMatch(
+      /Lead approval too/,
+    );
+    expect(gap('medium', v('a', 'LEAD'), v('b', 'DESIGN'))).toBeNull();
+    expect(gap('medium', v('a', 'ADMIN'), v('b', 'DESIGN'))).toBeNull();
+    expect(gap('medium', v('a', 'ADMIN'))).toMatch(/two different people/);
+    // High: Design reviews first, then LEAD (Bilkesh) approves.
+    expect(gap('high', v('a', 'LEAD', t(0)))).toMatch(/Design review first/);
+    expect(
+      gap('high', v('a', 'DESIGN', t(0)), v('b', 'LEAD', t(5))),
+    ).toBeNull();
+    expect(gap('high', v('b', 'LEAD', t(0)), v('a', 'DESIGN', t(5)))).toMatch(
+      /LEAD approval came first/,
+    );
+    expect(gap('high', v('a', 'ADMIN', t(0)), v('b', 'LEAD', t(5)))).toBeNull();
+    // Rows without a time (stored before BF34a) are not ordered.
+    expect(gap('high', v('b', 'LEAD'), v('a', 'DESIGN'))).toBeNull();
+    // "N of M" on the queue card.
+    expect(
+      approvalProgress(
+        exp({ risk_tier: 'high' }),
+        spec({ approvals: [v('a', 'DESIGN', t(0)), v('c', 'LIVE_OPS')] }),
+      ),
+    ).toEqual({ count: 1, needed: 2 });
+    expect(approvalProgress(exp({ risk_tier: null }), spec())).toEqual({
+      count: 0,
+      needed: null,
+    });
+  });
+
+  it('BF34a #15 ship ramp: High 1, 10, 50, 100; Medium 10, 50, 100; Low 100; 24 h soak', () => {
+    const walk = (tier: 'low' | 'medium' | 'high') => {
+      const out: number[] = [];
+      let pct: number | null = null;
+      while (pct !== 100) {
+        pct = nextShipPct(tier, pct);
+        out.push(pct);
+      }
+      return out;
+    };
+    expect(walk('high')).toEqual([1, 10, 50, 100]);
+    expect(walk('medium')).toEqual([10, 50, 100]);
+    expect(walk('low')).toEqual([100]);
+    const at = new Date('2027-03-01T10:00:00.000Z');
+    expect(soakEndsAt('high', at)?.toISOString()).toBe(
+      '2027-03-02T10:00:00.000Z',
+    );
+    expect(soakEndsAt('medium', at)?.toISOString()).toBe(
+      '2027-03-02T10:00:00.000Z',
+    );
+    expect(soakEndsAt('low', at)).toBeNull();
   });
 
   it('collisions: layer, drop calendar, season reset (warn); freeze (block)', () => {
@@ -253,6 +333,45 @@ function fakeRepo() {
       if (r) Object.assign(r, fields);
       return Promise.resolve(r ?? null);
     },
+    markSubmitted: (
+      id: string,
+      by: Types.ObjectId | null,
+      at: Date,
+      version: number,
+    ) => {
+      const row = specs.get(id);
+      if (row && row.submittedOpen !== true) {
+        Object.assign(row, {
+          submittedBy: by,
+          submittedAt: at,
+          submittedVersion: version,
+          submittedOpen: true,
+        });
+      }
+      return Promise.resolve();
+    },
+    closeSubmission: (id: string) => {
+      const row = specs.get(id);
+      if (row?.submittedOpen === true) row.submittedOpen = false;
+      return Promise.resolve();
+    },
+    saveRollout: (
+      id: string,
+      expected: { stepPct: number; status: string } | null,
+      rollout: Record<string, unknown>,
+    ) => {
+      const row = specs.get(id);
+      const cur = (row?.rollout ?? null) as {
+        stepPct: number;
+        status: string;
+      } | null;
+      const same = expected
+        ? cur?.stepPct === expected.stepPct && cur?.status === expected.status
+        : !cur;
+      if (!row || !same) return Promise.resolve(null);
+      row.rollout = rollout;
+      return Promise.resolve(row);
+    },
   };
   return repo as unknown as AbAdminRepository;
 }
@@ -273,9 +392,12 @@ async function setup(now = new Date('2026-12-25T09:00:00.000Z')) {
   const service = new AbAdminService(config, fakeRepo());
   service.onModuleInit();
   /** Writes `ab` the way the T35 API does (draft → activate). */
-  const write = async (payload: AbConfig) => {
-    const d = await config.createDraft('ab', payload, { reason: 'test' });
-    await config.activate('ab', d.version, { reason: 'test' });
+  const write = async (payload: AbConfig, by?: AbStaff) => {
+    const actor = { actorId: by?.actorId ?? undefined, reason: 'test' };
+    const d = await config.createDraft('ab', payload, actor);
+    await config.activate('ab', d.version, actor);
+    // The `ab` change listener (submitter) runs after the activation.
+    for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r));
   };
   return { service, config, write };
 }
@@ -409,13 +531,23 @@ describe('AbAdminService (M26 §65 M2)', () => {
     expect(e.getResponse().message).toMatch(/GCC launch month/);
   });
 
-  it('roles come from ab_roles; verdicts only in review', async () => {
+  it('roles come from ab_roles (BF34a #15: drafts by LIVE_OPS + DESIGN); verdicts only in review', async () => {
     const { service, write } = await setup();
-    const denied = await reject(service.saveSpec('EX-003', body(), OPS));
+    const denied = await reject(service.saveSpec('EX-003', body(), LEAD));
     expect(denied).toBeInstanceOf(ForbiddenException);
     expect(denied.getResponse().code).toBe('AB_ROLE_DENIED');
+    expect(denied.getResponse().message).toMatch(/LEAD cannot create/);
+    await service.saveSpec('EX-003', body(), OPS);
+    await service.saveSpec('EX-004', body(), DESIGN);
     await write(ab(exp()));
     await service.saveSpec('EX-003', body(), LEAD);
+    expect(
+      (
+        await reject(
+          service.review('EX-003', { decision: 'approve', comment: '' }, OPS),
+        )
+      ).getResponse().code,
+    ).toBe('AB_ROLE_DENIED');
     expect(
       await reject(
         service.review('EX-003', { decision: 'approve', comment: '' }, LEAD),
@@ -443,9 +575,50 @@ describe('AbAdminService (M26 §65 M2)', () => {
       service.updateAutostopRule(
         'srm',
         { threshold: 'chi-sq p < 0.001', action: 'Auto-pause' },
-        LEAD,
+        ADMIN,
       ),
     ).resolves.toMatchObject({ rule_id: 'srm', action: 'Auto-pause' });
+  });
+
+  it('NEW-12: only ADMIN edits the auto-stop limits, each edit audited', async () => {
+    const audit = { record: jest.fn(async () => undefined) };
+    const service = new AbAdminService(
+      { registerGuard: jest.fn(), onChange: jest.fn() } as never,
+      fakeRepo(),
+      undefined,
+      audit as never,
+    );
+    const edit = { threshold: '< 99.0%', action: 'Auto-stop' };
+    for (const who of [
+      LEAD,
+      { ...LEAD, role: UserRole.LIVE_OPS },
+      { ...LEAD, role: UserRole.DESIGN },
+    ]) {
+      expect(
+        (
+          await reject(service.updateAutostopRule('crash_free', edit, who))
+        ).getResponse(),
+      ).toMatchObject({ code: 'AB_AUTOSTOP_ADMIN_ONLY' });
+    }
+    expect(audit.record).not.toHaveBeenCalled();
+    await expect(
+      service.updateAutostopRule('crash_free', edit, ADMIN, 'Wave 1 limit'),
+    ).resolves.toMatchObject({ rule_id: 'crash_free', threshold: '< 99.0%' });
+    expect(audit.record).toHaveBeenCalledWith(
+      {
+        target: 'ab_autostop_rule:crash_free',
+        before: {
+          threshold: '< 99.3% or −0.3 pt vs control',
+          action: 'Auto-stop',
+        },
+        after: edit,
+        reason: 'Wave 1 limit',
+      },
+      { actorId: ADMIN.actorId },
+    );
+    await expect(
+      service.updateAutostopRule('nope', edit, ADMIN),
+    ).rejects.toBeInstanceOf(NotFoundException);
   });
 });
 
@@ -501,5 +674,210 @@ describe('AbAdminService · takes_effect_at (BF16, Maulik §83 #3)', () => {
     expect(await make('paused').at(exp('EX-007', 'paused'))).toBeNull();
     expect(await make('running').at(exp('EX-013', 'paused'))).toBeNull();
     expect(await make('running', true).at(exp('EX-007', 'paused'))).toBeNull();
+  });
+});
+
+describe('AbAdminService · BF34a #15 submitter, approvals N of M, Rollout Control', () => {
+  const ok = { decision: 'approve' as const, comment: 'ok' };
+  const ship = {
+    decision: 'ship' as const,
+    results_summary: 'B wins',
+    guardrails_ok: true,
+    rationale: 'test',
+    learnings: '',
+    follow_up_exp_id: null,
+  };
+  const ONLY_DATE = {
+    doNotFake: [
+      'hrtime',
+      'nextTick',
+      'performance',
+      'queueMicrotask',
+      'requestAnimationFrame',
+      'cancelAnimationFrame',
+      'requestIdleCallback',
+      'cancelIdleCallback',
+      'setImmediate',
+      'clearImmediate',
+      'setInterval',
+      'clearInterval',
+      'setTimeout',
+      'clearTimeout',
+    ] as const,
+  };
+  afterEach(() => jest.useRealTimers());
+
+  /** Draft → review → approved (per tier) → running → concluded with a "ship" decision. */
+  async function concluded(
+    s: Awaited<ReturnType<typeof setup>>,
+    e: AbExperiment,
+  ) {
+    const at = (state: AbExperiment['state']) => ab({ ...e, state });
+    await s.write(at('draft'));
+    await s.service.saveSpec(e.exp_id, body(), OPS);
+    await s.write(at('review'), OPS);
+    await s.service.review(e.exp_id, ok, DESIGN);
+    if (e.risk_tier !== 'low') await s.service.review(e.exp_id, ok, LEAD);
+    await s.write(at('approved'));
+    await s.write(at('running'));
+    await s.service.decide(e.exp_id, ship, LEAD);
+    await s.write(at('concluded'));
+  }
+
+  it('review records the submitter and time; the queue shows N of M; back to draft opens a new round', async () => {
+    const s = await setup();
+    await s.write(ab(exp()));
+    await s.service.saveSpec('EX-003', body(), OPS);
+    await s.write(ab(exp({ state: 'review' })), OPS);
+    let d = await s.service.detail('EX-003');
+    expect(d.spec).toMatchObject({
+      submitted_by: OPS.actorId,
+      submitted_at: '2026-12-25T09:00:00.000Z',
+      rollout: null,
+    });
+    expect(d).toMatchObject({ approvals_count: 0, approvals_needed: 2 });
+    await s.service.review('EX-003', ok, DESIGN);
+    d = await s.service.detail('EX-003');
+    expect(d).toMatchObject({ approvals_count: 1, approvals_needed: 2 });
+    expect(d).toMatchObject({
+      approval_gap: expect.stringMatching(/Lead approval too/),
+    });
+    // Another `ab` change while still in review keeps the round.
+    await s.write(
+      ab(exp({ state: 'review' }), exp({ exp_id: 'EX-004', layer: 'LY-04' })),
+      ADMIN,
+    );
+    expect((await s.service.detail('EX-003')).spec?.submitted_by).toBe(
+      OPS.actorId,
+    );
+    // Back to draft, then a new submission by DESIGN.
+    await s.write(ab(exp()), OPS);
+    await s.service.saveSpec('EX-003', body(), DESIGN);
+    await s.write(ab(exp({ state: 'review' })), DESIGN);
+    expect((await s.service.detail('EX-003')).spec?.submitted_by).toBe(
+      DESIGN.actorId,
+    );
+    const list = await s.service.list();
+    expect(list.experiments[0]).toMatchObject({
+      exp_id: 'EX-003',
+      approvals_count: 0,
+      approvals_needed: 2,
+      spec: { submitted_by: DESIGN.actorId },
+    });
+  });
+
+  it('EX-017 High: 1, 10, 50, 100 % with a 24 h soak, halt / resume, then a club_car_grab draft', async () => {
+    jest.useFakeTimers(ONLY_DATE);
+    jest.setSystemTime(new Date('2027-03-01T10:00:00.000Z'));
+    const s = await setup();
+    const e = exp({
+      exp_id: 'EX-017',
+      name: 'Car Grab cadence',
+      layer: 'LY-06',
+      unit: 'room',
+      risk_tier: 'high',
+      variants: [
+        { id: 'A', control: true, weight_bp: 5_000, params: {} },
+        {
+          id: 'B',
+          control: false,
+          weight_bp: 5_000,
+          params: { 'club_car_grab.grab_slot_frequency': 3 },
+        },
+      ],
+    });
+    await concluded(s, e);
+    const step = (
+      action: 'promote' | 'halt' | 'resume',
+      winner?: string,
+      who: AbStaff = LEAD,
+    ) =>
+      s.service.rollout(
+        'EX-017',
+        { action, winner_variant_id: winner, comment: action },
+        who,
+      );
+    const code = async (p: Promise<unknown>) =>
+      (await reject(p)).getResponse().code;
+
+    expect(await code(step('promote', 'B', OPS))).toBe('AB_ROLE_DENIED');
+    expect(await code(step('promote'))).toBe('AB_WINNER_INVALID');
+    expect(await code(step('promote', 'A'))).toBe('AB_WINNER_INVALID');
+    expect(await code(step('halt'))).toBe('AB_ROLLOUT_NOT_RAMPING');
+
+    let d = await step('promote', 'B');
+    expect(d.spec?.rollout).toMatchObject({
+      status: 'ramping',
+      winner_variant_id: 'B',
+      step_pct: 1,
+      graduation: null,
+    });
+    expect(await code(step('promote'))).toBe('AB_ROLLOUT_SOAK');
+    await step('halt');
+    expect(await code(step('promote'))).toBe('AB_ROLLOUT_HALTED');
+    jest.setSystemTime(new Date('2027-03-02T09:00:00.000Z'));
+    d = await step('resume');
+    expect(d.spec?.rollout).toMatchObject({ status: 'ramping', step_pct: 1 });
+    // The soak restarts at the resume.
+    jest.setSystemTime(new Date('2027-03-02T12:00:00.000Z'));
+    expect(await code(step('promote'))).toBe('AB_ROLLOUT_SOAK');
+    jest.setSystemTime(new Date('2027-03-03T09:00:00.000Z'));
+    expect((await step('promote')).spec?.rollout?.step_pct).toBe(10);
+    jest.setSystemTime(new Date('2027-03-04T09:00:00.000Z'));
+    expect(
+      (await step('promote', undefined, ADMIN)).spec?.rollout?.step_pct,
+    ).toBe(50);
+    jest.setSystemTime(new Date('2027-03-05T09:00:00.000Z'));
+    d = await step('promote');
+    const r = d.spec!.rollout!;
+    expect(r).toMatchObject({
+      status: 'graduated',
+      step_pct: 100,
+      graduation: {
+        key: 'club_car_grab',
+        param: 'club_car_grab.grab_slot_frequency',
+        value: 3,
+      },
+    });
+    expect(r.history.map((h) => `${h.action}:${h.pct}:${h.role}`)).toEqual([
+      'promote:1:LEAD',
+      'halt:1:LEAD',
+      'resume:1:LEAD',
+      'promote:10:LEAD',
+      'promote:50:ADMIN',
+      'promote:100:LEAD',
+    ]);
+    // Graduation is a config draft; the live value changes only through the
+    // config flow (approval, audit).
+    const draft = await s.config.entry('club_car_grab', r.graduation!.version);
+    expect(draft.status).toBe('draft');
+    expect(draft.payload).toMatchObject({ grab_slot_frequency: 3 });
+    expect((await s.config.get('club_car_grab')).grab_slot_frequency).toBe(4);
+    expect(await code(step('promote'))).toBe('AB_ROLLOUT_DONE');
+  });
+
+  it('Low ships straight to 100 % with no graduation target; needs concluded + a "ship" decision', async () => {
+    const s = await setup();
+    const e = exp({ risk_tier: 'low' });
+    await s.write(ab(e));
+    const early = await reject(
+      s.service.rollout(
+        'EX-003',
+        { action: 'promote', winner_variant_id: 'B', comment: '' },
+        LEAD,
+      ),
+    );
+    expect(early.getResponse().code).toBe('AB_NOT_CONCLUDED');
+    await concluded(s, e);
+    const d = await s.service.rollout(
+      'EX-003',
+      { action: 'promote', winner_variant_id: 'B', comment: 'ship' },
+      LEAD,
+    );
+    expect(d.spec?.rollout).toMatchObject({
+      status: 'graduated',
+      step_pct: 100,
+      graduation: null,
+    });
   });
 });

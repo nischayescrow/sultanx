@@ -3,13 +3,34 @@ import { HydratedDocument, SchemaTypes, Types } from 'mongoose';
 import { Verdict } from '../rules/types';
 import type { Finding } from '../rules/types';
 
-/** Review queue state (admin release / void arrives with T36). */
+/** Review queue state (ADM-19b decisions: BF34a #12). */
 export enum AntiCheatFlagStatus {
   OPEN = 'open',
+  /** No action: review only, the result stands. */
   RELEASED = 'released',
+  /** The match is not counted (Void, or Reclaim). */
   VOIDED = 'voided',
+  /** BF34a: voided and the account suspended (Suspension Screen + Ban Appeal). */
+  SUSPENDED = 'suspended',
   /** A later validation of the same match found nothing. */
   CLOSED = 'closed',
+}
+
+/** ADM-19b enforcement option a reviewer applied (BF34a #12). */
+export enum AntiCheatOutcome {
+  RELEASE = 'release',
+  VOID = 'void',
+  SUSPEND = 'suspend',
+  RECLAIM = 'reclaim',
+}
+
+/** RC taken back for a flag (Anti-Cheat #14), through RECLAIM ledger rows. */
+export interface AntiCheatReclaim {
+  /** RC the match paid. */
+  rcOwed: number;
+  /** RC debited so far (never more than the balance; RC never goes below 0). */
+  rcTaken: number;
+  at: Date;
 }
 
 /**
@@ -57,6 +78,30 @@ export class AntiCheatFlag {
    */
   @Prop({ type: String, default: null })
   autoClosedReason: string | null;
+
+  /** BF34a #12: the reviewer's decision (null while open). */
+  @Prop({ type: String, enum: AntiCheatOutcome, default: null })
+  outcome: AntiCheatOutcome | null;
+
+  @Prop({ type: SchemaTypes.ObjectId, ref: 'User', default: null })
+  decidedBy: Types.ObjectId | null;
+
+  /** Counts per period (ADM-19a "Voided / Suspended [PERIOD]") read this. */
+  @Prop({ type: Date, default: null })
+  decidedAt: Date | null;
+
+  @Prop({ type: String, default: null, maxlength: 1000 })
+  decisionReason: string | null;
+
+  /** The suspension a Suspend decision made (flag ↔ appeal link). */
+  @Prop({ type: SchemaTypes.ObjectId, ref: 'Suspension', default: null })
+  suspensionId: Types.ObjectId | null;
+
+  @Prop({ type: SchemaTypes.Mixed, default: null })
+  reclaim: AntiCheatReclaim | null;
+
+  createdAt?: Date;
+  updatedAt?: Date;
 }
 
 export type AntiCheatFlagDocument = HydratedDocument<AntiCheatFlag>;
@@ -74,4 +119,9 @@ AntiCheatFlagSchema.index(
 AntiCheatFlagSchema.index(
   { userId: 1, createdAt: -1 },
   { name: 'userId_1_createdAt_-1' },
+);
+/** BF34a: ADM-19a Voided / Suspended per period. */
+AntiCheatFlagSchema.index(
+  { status: 1, decidedAt: -1 },
+  { name: 'status_1_decidedAt_-1' },
 );
