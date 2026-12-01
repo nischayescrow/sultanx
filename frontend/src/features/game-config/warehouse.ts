@@ -17,9 +17,12 @@ export type ConvergenceRead = WarehouseRead & {
         grabs: number;
         players: number;
         reached: number;
+        /** Row 19: average of each announcement's % (each counts the same). */
         convergence_pct: number | null;
         below_gate: boolean;
         red_flag: boolean;
+        /** Row 19: announcements this week under the red flag. */
+        announcements_below_red_flag?: number;
       }[]
     | null;
 };

@@ -34,8 +34,9 @@ const COPY = {
 const time = (iso: string | null) => (iso ? ` · ${formatPushDate(iso)}` : "");
 
 /**
- * Maulik §108 #7 (interim until Ashish answers §68): who moves a segment
- * request. The game checks the same rule (`SEGMENT_REQUEST_MOVERS`).
+ * Maulik §108 #7 + §109 (Ashish §68 final): only ADMIN moves a segment
+ * request (In build, Live, Rejected). The game checks the same rule
+ * (`SEGMENT_REQUEST_MOVERS`).
  */
 const SEGMENT_REQUEST_MOVERS: number[] = [StaffRole.ADMIN];
 
@@ -43,7 +44,11 @@ const REQUEST_STATUS = {
   requested: { label: "Requested", tone: "info" },
   in_build: { label: "In build", tone: "acc" },
   live: { label: "Live", tone: "ok" },
+  rejected: { label: "Rejected", tone: "bad" },
 } as const;
+
+type MoveTo = "in_build" | "live" | "rejected";
+const MOVE_TITLE: Record<MoveTo, string> = { in_build: "Move to In build", live: "Mark Live", rejected: "Reject" };
 
 /** Refresh status cell: Live · time, Warehouse · time, or a muted "Not connected". */
 const RefreshStatus = ({ s }: { s: Segment }) => {
@@ -67,11 +72,21 @@ const NotifSegments = () => {
   const canAsk = !forbidden;
   const role = useSelector((state: RootState) => state.user.data?.role);
   const canMove = SEGMENT_REQUEST_MOVERS.includes(role ?? -1);
-  const [moving, setMoving] = useState<{ row: SegmentRequest; to: "in_build" | "live" } | null>(null);
+  const [moving, setMoving] = useState<{ row: SegmentRequest; to: MoveTo } | null>(null);
   const [moveForm, setMoveForm] = useState({ segment_id: "", reason: "" });
   const [moveError, setMoveError] = useState<string | null>(null);
   const [movingBusy, setMovingBusy] = useState(false);
   const segIdOk = !moveForm.segment_id.trim() || /^SG-\d{2,3}$/.test(moveForm.segment_id.trim());
+  // Maulik §109: Rejected needs a reason (the game refuses it without one).
+  const reasonOk = moving?.to !== "rejected" || !!moveForm.reason.trim();
+  // Maulik §110 #3: In build → In build changes the library id, so the id is required.
+  const changingId = moving?.to === "in_build" && moving.row.status === "in_build";
+  const idOk = !changingId || !!moveForm.segment_id.trim();
+  const startMove = (row: SegmentRequest, to: MoveTo) => {
+    setMoveForm({ segment_id: "", reason: "" });
+    setMoveError(null);
+    setMoving({ row, to });
+  };
 
   const move = async () => {
     if (!moving) return;
@@ -174,22 +189,29 @@ const NotifSegments = () => {
               <td>{r.logic}</td>
               <td>{typeof r.requester_role === "number" ? STAFF_ROLE_LABELS[r.requester_role] ?? r.requester_role : r.requester_role}</td>
               <td>{formatPushDate(r.created_at)}</td>
-              {/* Board: Requested / In build / Live (Maulik §108 #7). */}
+              {/* Board: Requested / In build / Live / Rejected (Maulik §108 #7, §109). */}
               <td>
                 <Badge tone={REQUEST_STATUS[r.status ?? "requested"].tone}>{REQUEST_STATUS[r.status ?? "requested"].label}</Badge>
                 {r.segment_id && <span className="text-sm text-slate-500"> · {r.segment_id}</span>}
+                {r.status === "rejected" && r.reject_reason && (
+                  <span className="block text-sm text-slate-500">{r.reject_reason}</span>
+                )}
               </td>
               {canMove && (
                 <td className="whitespace-nowrap">
                   {(r.status ?? "requested") === "requested" && (
-                    <Button size="small" onClick={() => { setMoveForm({ segment_id: "", reason: "" }); setMoveError(null); setMoving({ row: r, to: "in_build" }); }}>
-                      Move to In build
-                    </Button>
+                    <Button size="small" onClick={() => startMove(r, "in_build")}>Move to In build</Button>
                   )}
                   {r.status === "in_build" && (
-                    <Button size="small" onClick={() => { setMoveForm({ segment_id: "", reason: "" }); setMoveError(null); setMoving({ row: r, to: "live" }); }}>
-                      Mark Live
-                    </Button>
+                    <Button size="small" onClick={() => startMove(r, "live")}>Mark Live</Button>
+                  )}
+                  {/* Maulik §110 #3: ADMIN may change the library id while In build (audited). */}
+                  {r.status === "in_build" && (
+                    <Button size="small" onClick={() => startMove(r, "in_build")}>Change id</Button>
+                  )}
+                  {/* Maulik §109: Reject from Requested or In build, reason required. */}
+                  {((r.status ?? "requested") === "requested" || r.status === "in_build") && (
+                    <Button size="small" color="error" onClick={() => startMove(r, "rejected")}>Reject</Button>
                   )}
                 </td>
               )}
@@ -197,28 +219,36 @@ const NotifSegments = () => {
           ))}
           {requests.data?.length === 0 && <tr><td colSpan={canMove ? 6 : 5} className="text-slate-500">No segment requests yet.</td></tr>}
         </Table>
-        <p className="text-sm text-slate-500">An In build request turns Live by itself once its segment id shows in the segment library.</p>
+        <p className="text-sm text-slate-500">
+          An In build request turns Live by itself once its segment id shows in the segment library (at once if it is already
+          there). Only ADMIN moves requests; Rejected needs a reason. Every move is in the audit log.
+        </p>
         <p className="text-sm text-slate-500">A requested segment shows in the table above once it is live.</p>
         <p className="text-sm text-slate-500">Segment logic changes go through analytics review, not panel edits.</p>
       </Panel>
       <MyDialog
         open={!!moving}
         onClose={() => !movingBusy && setMoving(null)}
-        headerText={moving ? `${moving.row.request_id}: ${moving.to === "in_build" ? "Move to In build" : "Mark Live"}` : ""}
+        headerText={moving ? `${moving.row.request_id}: ${changingId ? "Change segment id" : MOVE_TITLE[moving.to]}` : ""}
       >
         <div className="w-[min(480px,92vw)] p-6 flex flex-col gap-4">
           {moving?.to === "in_build" && (
-            <TextField size="small" label="Library segment id (optional)" placeholder="SG-17" value={moveForm.segment_id}
+            <TextField size="small" label={changingId ? "New library segment id" : "Library segment id (optional)"} placeholder="SG-17"
+              value={moveForm.segment_id} required={changingId}
               onChange={(e) => setMoveForm({ ...moveForm, segment_id: e.target.value })}
-              error={!segIdOk} helperText="The request turns Live when this id shows in the segment library." />
+              error={!segIdOk}
+              helperText="Format SG-17, not linked to another open request. The request turns Live when this id shows in the segment library (at once if it is already there)." />
           )}
-          <TextField size="small" label="Reason (optional)" value={moveForm.reason}
+          <TextField size="small" label={moving?.to === "rejected" ? "Reason" : "Reason (optional)"} value={moveForm.reason}
+            required={moving?.to === "rejected"}
             onChange={(e) => setMoveForm({ ...moveForm, reason: e.target.value })}
-            slotProps={{ htmlInput: { maxLength: 500 } }} helperText={`${moveForm.reason.length}/500`} />
+            slotProps={{ htmlInput: { maxLength: 500 } }}
+            helperText={`${moving?.to === "rejected" ? "Required. Kept in the audit log and shown on the request. " : ""}${moveForm.reason.length}/500`} />
           {moveError && <Note warn>{moveError}</Note>}
           <div className="flex justify-end gap-2">
             <Button disabled={movingBusy} onClick={() => setMoving(null)}>Cancel</Button>
-            <Button variant="contained" disabled={movingBusy || !segIdOk} onClick={() => void move()}>Confirm</Button>
+            <Button variant="contained" color={moving?.to === "rejected" ? "error" : "primary"}
+              disabled={movingBusy || !segIdOk || !reasonOk || !idOk} onClick={() => void move()}>Confirm</Button>
           </div>
         </div>
       </MyDialog>

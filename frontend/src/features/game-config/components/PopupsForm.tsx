@@ -37,8 +37,9 @@ const targetLabel = (item: PopupItem) => {
 /**
  * Board copy for the ADM-07 "Rules for every popup" block (Lobby Config #22, #23;
  * row 40, Ashish FINAL): max 1 per session (fixed), New Captains rules read-only.
- * Ashish row 14 (Maulik §104): one global cooldown (hours, default 24) across all offer /
- * drop popups, Battle Pass exempt; the per-popup cooldown is hidden and no longer used.
+ * Ashish rows 14 + 16 (Maulik §104): one global cooldown (hours, default 24) across every
+ * popup (offer, drop, event, screen), Battle Pass exempt; the 1-per-session limit and the caps
+ * still apply on top. The per-popup cooldown is hidden and no longer used.
  */
 export const POPUP_RULES = [
   { label: "New Captains", text: "No popups before onboarding ends." },
@@ -173,7 +174,7 @@ const PopupsForm = ({ value, onChange, disabled }: ConfigFormProps<PopupsConfig>
               max={720}
               value={value.cooldown_h ?? 24}
               disabled={disabled}
-              helper="One cooldown across all offer and drop popups. Default 24 h. Battle Pass popups are exempt."
+              helper="One cooldown across every popup (offer, drop, event, screen). Default 24 h. Battle Pass popups are exempt. The 1-per-session limit and each popup's caps still apply."
               onChange={(next) => onChange({ ...value, cooldown_h: next ?? 24 })}
             />
           </div>

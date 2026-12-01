@@ -27,7 +27,7 @@ export type DesignChangeRequest = {
   status_at: string | null;
 };
 
-/** Ashish 2026-12-01 row 12: Submitted → In review → Accepted / Rejected / Parked. */
+/** Ashish 2026-12-01 row 12: Submitted → In review → Accepted / Rejected / Parked; row 17: Parked → In review. */
 export type DesignChangeStatus = "submitted" | "in_review" | "accepted" | "rejected" | "parked";
 const STATUS_LABEL: Record<DesignChangeStatus, string> = {
   submitted: "Submitted",
@@ -41,7 +41,7 @@ const NEXT: Record<DesignChangeStatus, DesignChangeStatus[]> = {
   in_review: ["accepted", "rejected", "parked"],
   accepted: [],
   rejected: [],
-  parked: [],
+  parked: ["in_review"],
 };
 const ACTION_LABEL: Partial<Record<DesignChangeStatus, string>> = {
   in_review: "Start review",
@@ -189,7 +189,7 @@ export const DesignChangeList = ({ reloadKey = 0 }: { reloadKey?: number }) => {
     <Paper className="p-4">
       <p className="font-semibold mb-2">Design change requests</p>
       <p className="text-xs text-slate-500 mb-2">
-        Submitted → In review → Accepted (GDD updated) / Rejected (reason required) / Parked. Only Ashish closes a
+        Submitted → In review → Accepted (GDD updated) / Rejected (reason required) / Parked (can be reopened). Only Ashish closes a
         request; every change is in the audit log.
       </p>
       {!rows ? (
@@ -225,7 +225,7 @@ export const DesignChangeList = ({ reloadKey = 0 }: { reloadKey?: number }) => {
                     {r.status_reason && <span className="text-xs text-slate-500">{r.status_reason}</span>}
                     {canMove && NEXT[r.status ?? "submitted"].map((to) => (
                       <Button key={to} size="small" onClick={() => { setMoving({ row: r, to }); setReason(""); }}>
-                        {ACTION_LABEL[to]}
+                        {r.status === "parked" && to === "in_review" ? "Reopen" : ACTION_LABEL[to]}
                       </Button>
                     ))}
                   </div>

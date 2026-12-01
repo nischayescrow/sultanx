@@ -157,10 +157,13 @@ export const fetchSegmentRequests = () => api.get<One<SegmentRequest[]>>(`${BASE
 export const createSegmentRequest = (body: { name: string; logic: string; use: string | null; reason: string }) =>
   api.post<One<SegmentRequest>>(`${BASE}/segments/requests`, body);
 
-/** Maulik §108 #7: ADMIN moves a request one step (In build may name the library segment id). */
+/**
+ * Maulik §108 #7: ADMIN moves a request one step (In build may name the library segment id).
+ * §109: or rejects it from Requested / In build, reason required.
+ */
 export const moveSegmentRequest = (
   id: string,
-  body: { status: "in_build" | "live"; segment_id?: string | null; reason?: string | null },
+  body: { status: "in_build" | "live" | "rejected"; segment_id?: string | null; reason?: string | null },
 ) => api.post<One<SegmentRequest>>(`${BASE}/segments/requests/${encodeURIComponent(id)}/status`, body);
 
 export const fetchMediaStatus = () => api.get<One<MediaStatus>>(`${BASE}/media/status`);
