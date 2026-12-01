@@ -17,11 +17,12 @@ export const CONVERGENCE_GATE_PCT = 50;
 export const CONVERGENCE_RED_FLAG_PCT = 35;
 /**
  * Row 15 definition: players who reach the spawn ping ÷ players in the room
- * when the announcement goes out, measured per announcement (a week sums
- * its announcements).
+ * when the announcement goes out, measured per announcement. Row 19: a
+ * week is the average of its announcements' % (each announcement weighs the
+ * same), plus how many announcements were under the red flag.
  */
 export const CONVERGENCE_DEFINITION =
-  'Players who reach the spawn ping ÷ players in the room when the announcement goes out, measured per announcement';
+  "Players who reach the spawn ping ÷ players in the room when the announcement goes out, measured per announcement; the week is the average of each announcement's % (each counts the same)";
 /** Tycoon #17 / Analytics T2 CPI: ≈10 median earn-days, band 8-12. */
 export const BASKET_TARGET_DAYS = 10;
 export const BASKET_BAND_DAYS: readonly [number, number] = [8, 12];
@@ -80,13 +81,18 @@ export class WarehouseAdminService {
       red_flag_pct: red,
       weeks:
         read.rows?.map((w) => {
-          const pct =
-            w.players > 0 ? round1((w.reached * 100) / w.players) : null;
+          // Row 19: mean of the per-announcement %, not players pooled.
+          const each = w.announcement_pct ?? [];
+          const pct = each.length
+            ? round1(each.reduce((a, b) => a + b, 0) / each.length)
+            : null;
           return {
             ...w,
             convergence_pct: pct,
             below_gate: pct !== null && pct < gate,
             red_flag: pct !== null && pct < red,
+            /** Row 19: announcements this week under the red flag (35 %). */
+            announcements_below_red_flag: each.filter((p) => p < red).length,
           };
         }) ?? null,
     };

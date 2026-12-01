@@ -306,6 +306,22 @@ describe('Ashish 2026-12-01 row 13: error-spike auto-pause', () => {
     }
   });
 
+  it('row 18: the 500 are counted in the same rolling 15-min window as the failures (499 never triggers, 500 can)', async () => {
+    // 499 sends in the window, 6 % failed: below 500, the 5 % rule does not apply.
+    const low = setup(469, 30);
+    await expect(low.service.errorSpike(low.c)).resolves.toBe(false);
+    // 500 sends in the window, 5.2 % failed: paused.
+    const at = setup(474, 26);
+    await expect(at.service.errorSpike(at.c)).resolves.toBe(true);
+    // One query, one window, for both the 500 and the failure %.
+    expect(at.countsFor).toHaveBeenCalledTimes(1);
+    expect(at.countsFor).toHaveBeenCalledWith(
+      expect.objectContaining({
+        at: { $gte: new Date(NOW.getTime() - 15 * 60_000) },
+      }),
+    );
+  });
+
   it('Inbox campaigns are never checked', async () => {
     const { service, countsFor, c } = setup(0, 600, 'inbox');
     await expect(service.errorSpike(c)).resolves.toBe(false);

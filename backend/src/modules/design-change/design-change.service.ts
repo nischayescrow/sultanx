@@ -46,7 +46,8 @@ export interface DesignChangeView {
 
 /**
  * Row 12: the arrows Submitted → In review → Accepted / Rejected / Parked.
- * Accepted, Rejected and Parked are closed.
+ * Row 17: Ashish can reopen a Parked request (Parked → In review).
+ * Accepted and Rejected stay closed.
  */
 export const DESIGN_CHANGE_NEXT: Readonly<
   Record<DesignChangeStatus, readonly DesignChangeStatus[]>
@@ -55,7 +56,7 @@ export const DESIGN_CHANGE_NEXT: Readonly<
   in_review: ['accepted', 'rejected', 'parked'],
   accepted: [],
   rejected: [],
-  parked: [],
+  parked: ['in_review'],
 };
 
 /** Ashish has the DESIGN role (he gets the request email and the list). */

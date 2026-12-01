@@ -38,12 +38,14 @@ export const OFFER_TARGET_KINDS: ReadonlySet<PopupTargetKind> = new Set([
 export const OFFER_POPUP_MIN_MATCHES = 15;
 
 /**
- * Ashish 2026-12-01 row 14 (Maulik §104, replaces §102 #3): one global
- * cooldown per Captain across all offer / drop popups; Battle Pass popups
- * are exempt.
+ * Ashish 2026-12-01 rows 14 + 16 (Maulik §104, replaces §102 #3): one
+ * global cooldown per Captain across every popup (offer, drop, event,
+ * screen); only Battle Pass popups are exempt. The 1-per-session limit and
+ * the per-popup caps still apply on top.
  */
-export const COOLDOWN_TARGET_KINDS: ReadonlySet<PopupTargetKind> =
-  OFFER_TARGET_KINDS;
+export const COOLDOWN_TARGET_KINDS: ReadonlySet<PopupTargetKind> = new Set(
+  POPUP_TARGET_KINDS.filter((k) => k !== 'battle_pass'),
+);
 
 export const POPUP_PLATFORMS = ['android', 'ios'] as const;
 export type PopupPlatform = (typeof POPUP_PLATFORMS)[number];
@@ -136,8 +138,8 @@ export const popupsSchema = z
      */
     max_per_session: z.number().int().min(0).max(1),
     /**
-     * Ashish row 14: hours a Captain waits after any offer / drop popup
-     * before the next offer / drop popup (default 24). Battle Pass popups
+     * Ashish rows 14 + 16: hours a Captain waits after any popup before
+     * the next popup (default 24). Battle Pass popups
      * are exempt.
      */
     cooldown_h: z
