@@ -10,7 +10,6 @@ import TextField from "@mui/material/TextField";
 import { DataGrid, type GridColDef } from "@mui/x-data-grid";
 import toast from "react-hot-toast";
 import { PaginationOption } from "../components/common/Constants";
-import { captainAuditHref } from "../features/audit/audit.type";
 import { canOpenPath } from "../lib/navigation/nav.config";
 import type { RootState } from "../store/store";
 import { httpStatus } from "../features/game-config/datetime";
@@ -55,20 +54,23 @@ const REASON_FILTERS: { value: "" | ReportReason; label: string }[] = [
 const STATUS_FILTERS = ["", "open", "dismissed", "suspended", "name_removed"];
 
 /**
- * Rows 33 / 44 (Ashish FINAL): "Captain's history" on ADM-18b / 18c opens
- * this Captain's moderation decisions in the audit log (ADM-39, filtered to
- * `player:<Player ID>`). Captain cases only. Hidden for roles that can't open
- * the audit page (same check as the nav), e.g. Support (Maulik §100), so the
- * link is never dead.
+ * Rows 33 / 44 (Ashish FINAL) + rows 20–21: "Captain's history" on ADM-18b /
+ * 18c opens ADM-17b (Player record) at its Captain's history section: this
+ * Captain's moderation decisions plus the Inbox notices sent to them.
+ * Captain cases only. Hidden for roles that can't open Player Lookup (same
+ * check as the nav), so the link is never dead.
  */
+const captainHistoryHref = (playerId: string) =>
+  `/player-lookup?${new URLSearchParams({ player: playerId, section: "history" }).toString()}`;
+
 const CaptainDecisionsLink = ({ playerId }: { playerId: string | null }) => {
   const role = useSelector((state: RootState) => state.user.data?.role);
-  if (!playerId || !canOpenPath(role, "/audit")) return null;
+  if (!playerId || !canOpenPath(role, "/player-lookup")) return null;
   return (
     <>
       {" · "}
-      <Link className="text-blue-700 hover:underline" to={captainAuditHref(playerId)}
-        title="This Captain's moderation decisions in the audit log">
+      <Link className="text-blue-700 hover:underline" to={captainHistoryHref(playerId)}
+        title="This Captain's moderation decisions and Inbox notices (Player record)">
         Captain's history
       </Link>
     </>

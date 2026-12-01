@@ -32,6 +32,7 @@ import {
   type Section,
 } from "../features/support/services/support.service";
 import {
+  fetchCaptainHistory,
   fetchPlayerRecord,
   fetchPlayerSummary,
   grantPlayerRenameCard,
@@ -42,6 +43,7 @@ import {
   ledgerChange,
   RECORD_COPY,
   signInText,
+  type CaptainHistoryRow,
   type LedgerAsset,
   type LedgerRow,
   type PlayerRecord,
@@ -67,8 +69,11 @@ const BLOCK_COPY = {
 const C = RECORD_COPY;
 const PLAYER_ID = /^\d{10}$/;
 const LEDGER_ASSETS: LedgerAsset[] = ["RC", "RG", "LXP", "RXP", "BPXP"];
-type TabId = "overview" | "wallet" | "inventory" | "matches" | "reports";
-const TABS: TabId[] = ["overview", "wallet", "inventory", "matches", "reports"];
+type TabId = "overview" | "wallet" | "inventory" | "matches" | "reports" | "history";
+const TABS: TabId[] = ["overview", "wallet", "inventory", "matches", "reports", "history"];
+/** Rows 20–21: `?section=history` (ADM-18 / 18c "Captain's history") opens that tab. */
+const tabFromSection = (section: string | null): TabId =>
+  TABS.includes(section as TabId) ? (section as TabId) : "overview";
 
 const BlockDialog = ({ open, busy, onClose, onConfirm }: {
   open: boolean;
@@ -192,7 +197,8 @@ const dateOnly = (iso: string | null | undefined) => (iso ? formatPushDate(iso) 
 
 /**
  * ADM-17a Player lookup and ADM-17b Player record (Admin canvas, Players; BF34a #10 + NEW-9 + NEW-11).
- * `?player=<Player ID>` (from a support ticket) searches and opens that player. The record (wallet
+ * `?player=<Player ID>` (from a support ticket) searches and opens that player; `&section=history`
+ * (ADM-18 / 18c "Captain's history", Ashish rows 20–21) opens the Captain's history tab. The record (wallet
  * ledger, Fortune, refunds, names, Rename Cards, subscriptions, reports, viewer opt-out) is served by
  * DriftGame to Support and Admin; other roles keep the admin lookup sections.
  */
@@ -212,7 +218,11 @@ const PlayerLookup = () => {
   const [summaries, setSummaries] = useState<Record<string, PlayerSummaryRow>>({});
   const [lookup, setLookup] = useState<Lookup | null>(null);
   const [loading, setLoading] = useState(false);
-  const [tab, setTab] = useState<TabId>("overview");
+  const sectionParam = params.get("section");
+  const [tab, setTab] = useState<TabId>(tabFromSection(sectionParam));
+  const [history, setHistory] = useState<Section<CaptainHistoryRow[]> & { next: string | null; busy: boolean; for: string }>(
+    { data: null, error: null, next: null, busy: false, for: "" },
+  );
   const [noticeOpen, setNoticeOpen] = useState(false);
   const [blockDialog, setBlockDialog] = useState<"block" | "unblock" | null>(null);
   const [blockBusy, setBlockBusy] = useState(false);
@@ -300,6 +310,10 @@ const PlayerLookup = () => {
   };
 
   useEffect(() => {
+    setTab(tabFromSection(sectionParam));
+  }, [sectionParam]);
+
+  useEffect(() => {
     if (!playerParam) return;
     void runSearch(playerParam).then((rows) => {
       const match = rows.filter((u) => u.playerId === playerParam);
@@ -309,6 +323,34 @@ const PlayerLookup = () => {
 
   const p = lookup?.profile;
   const rec = record.data;
+
+  /** Rows 20–21: Captain's history, read when the tab opens; Load more pages back. */
+  const loadHistory = useCallback(async (userId: string, playerId: string, before: string | null) => {
+    setHistory((h) => ({ ...h, busy: true, for: userId }));
+    try {
+      const r = await fetchCaptainHistory(playerId, before ? { before } : {});
+      if (openedRef.current !== userId) return;
+      setHistory((h) => ({
+        data: before ? [...(h.data ?? []), ...r.data.data] : r.data.data,
+        error: null,
+        next: r.data.next_before,
+        busy: false,
+        for: userId,
+      }));
+    } catch (error) {
+      if (openedRef.current !== userId) return;
+      setHistory({ data: null, error: apiError(error), next: null, busy: false, for: userId });
+    }
+  }, []);
+
+  useEffect(() => {
+    if (tab !== "history" || !p || history.for === p.id) return;
+    if (!PLAYER_ID.test(p.playerId)) {
+      setHistory({ data: null, error: C.recordError, next: null, busy: false, for: p.id });
+      return;
+    }
+    void loadHistory(p.id, p.playerId, null);
+  }, [tab, p, history.for, loadHistory]);
 
   /** Wallet tab: one ledger page per asset; Load more follows `next_cursor`. */
   const loadLedger = async (asset: LedgerAsset | "", cursor: string | null) => {
@@ -686,6 +728,54 @@ const PlayerLookup = () => {
                 <Card title="Mission progress" section={lookup.missions}>{(data) => <Json value={data} />}</Card>
               </div>
             </div>
+          )}
+
+          {tab === "history" && (
+            <Card title={C.history.title} hint={C.history.hint}
+              section={history.for === p.id ? history : { data: null, error: null }}>
+              {(rows) => (
+                <div className="flex flex-col gap-2">
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="text-left text-slate-500">
+                        <th className="py-1 pr-3">{C.history.time}</th>
+                        <th className="py-1 pr-3">{C.history.what}</th>
+                        <th className="py-1 pr-3">{C.history.by}</th>
+                        <th className="py-1">{C.history.reason}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {rows.map((h) => (
+                        <tr key={h.id} className="border-t border-slate-100 align-top">
+                          <td className="py-1 pr-3 whitespace-nowrap">{formatPushDate(h.at)}</td>
+                          <td className="py-1 pr-3">
+                            {h.kind === "inbox_notice" ? (
+                              <>
+                                <Chip size="small" label={C.history.notice} className="mr-1" />
+                                {h.title ?? "—"}
+                              </>
+                            ) : (
+                              <>
+                                <Chip size="small" label={h.module} className="mr-1" />
+                                {h.method} {h.route} · {h.outcome}
+                              </>
+                            )}
+                          </td>
+                          <td className="py-1 pr-3">{h.role}{h.actor_id ? ` · ${h.actor_id}` : ""}</td>
+                          <td className="py-1">{h.reason || C.history.noReason}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  {history.next && (
+                    <Button size="small" disabled={history.busy} className="self-start"
+                      onClick={() => void loadHistory(p.id, p.playerId, history.next)}>
+                      {C.history.more}
+                    </Button>
+                  )}
+                </div>
+              )}
+            </Card>
           )}
 
           {tab === "reports" && (

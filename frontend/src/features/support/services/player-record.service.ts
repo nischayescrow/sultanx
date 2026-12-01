@@ -1,5 +1,6 @@
 import api from "../../../lib/api";
 import type {
+  CaptainHistoryRow,
   LedgerAsset,
   PlayerRecord,
   PlayerSummaryRow,
@@ -20,6 +21,17 @@ export const fetchPlayerRecord = (
   api.get<{ data: PlayerRecord }>(`/admin/support/players/${encodeURIComponent(playerId)}/record`, {
     params,
   });
+
+/**
+ * Maulik §106 + Ashish rows 20–21 · "Captain's history" on ADM-17b: moderation
+ * decisions plus the Inbox notices sent to this Captain, newest first; page
+ * back with `before` = the last row's `at`.
+ */
+export const fetchCaptainHistory = (playerId: string, params: { before?: string; limit?: number } = {}) =>
+  api.get<{ data: CaptainHistoryRow[]; next_before: string | null }>(
+    `/admin/support/players/${encodeURIComponent(playerId)}/history`,
+    { params },
+  );
 
 /** BF34a #10 · ADM-17b Grant Rename Card by player: one card per key; a retry with the same key grants nothing more. */
 export const grantPlayerRenameCard = (playerId: string, idempotencyKey: string, reason: string) =>

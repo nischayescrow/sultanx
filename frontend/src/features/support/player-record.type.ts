@@ -148,6 +148,23 @@ export const RECORD_COPY = {
     inventory: "Inventory",
     matches: "Matches",
     reports: "Reports and flags",
+    history: "Captain's history",
+  },
+  /**
+   * Ashish rows 20–21: this Captain's moderation decisions plus the ADM-17b
+   * Inbox notices sent to them (title, sent by, time, reason). The game picks
+   * the rows; Support gets no wider audit access.
+   */
+  history: {
+    title: "Captain's history",
+    hint: "Moderation decisions and Inbox notices · newest first",
+    time: "Time",
+    what: "What",
+    by: "Sent / done by",
+    reason: "Reason",
+    notice: "Inbox notice",
+    noReason: "—",
+    more: "Load more",
   },
   kpi: {
     rc: { label: "Royal Coins", sub: "Earned only" },
@@ -208,4 +225,23 @@ export const RECORD_COPY = {
     stillBlocked: "The account is still blocked.",
     timed: "This suspension has an end date: it ends on its date or by Reverse on the player's appeal (Ban Appeals).",
   },
+};
+
+/**
+ * Ashish rows 20–21 · one "Captain's history" row (game `CaptainHistoryRow`):
+ * a moderation decision, or an ADM-17b Inbox notice sent to this Captain
+ * (title only, never the text or other recipients).
+ */
+export type CaptainHistoryRow = {
+  id: string;
+  kind: "moderation" | "inbox_notice";
+  at: string;
+  module: string;
+  actor_id: string | null;
+  role: string;
+  route: string | null;
+  method: string | null;
+  outcome: string;
+  reason: string | null;
+  title: string | null;
 };
