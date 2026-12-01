@@ -1,26 +1,77 @@
 import { useState } from "react";
 import Button from "@mui/material/Button";
+import TextField from "@mui/material/TextField";
+import MyDialog from "../../components/ui/MyDialog";
+import { STAFF_ROLE_LABELS } from "../../lib/access/permissions";
+import { formatPushDate } from "../../features/push-notification/push-notification.type";
 import {
   Badge,
   LoadState,
+  Note,
   NotifPage,
   PageHeader,
   Panel,
   Table,
   Tbd,
 } from "../../features/notif/components/NotifUi";
-import { attempt, useLoad } from "../../features/notif/notifHooks";
-import { fetchSegmentPreview, fetchSegments } from "../../features/notif/services/notif.service";
-import type { SegmentPreview } from "../../features/notif/notif.type";
+import { attempt, status, useLoad, useRole } from "../../features/notif/notifHooks";
+import { createSegmentRequest, fetchSegmentPreview, fetchSegmentRequests, fetchSegments } from "../../features/notif/services/notif.service";
+import { gameError, type Segment, type SegmentPreview } from "../../features/notif/notif.type";
 
 const COPY = {
   preview: "Preview",
   sampleNote: "Up to 20 sample players. Ids are pseudonymised (a one-way hash).",
 };
 
+const time = (iso: string | null) => (iso ? ` · ${formatPushDate(iso)}` : "");
+
+/** Refresh status cell: Live · time, Warehouse · time, or a muted "Not connected". */
+const RefreshStatus = ({ s }: { s: Segment }) => {
+  const r = s.refresh_status;
+  if (!r) return <span className="text-slate-400">—</span>;
+  if (r.state === "not_connected") return <span className="text-slate-400">Not connected</span>;
+  return <span>{r.state === "live" ? "Live" : "Warehouse"}{time(r.refreshed_at)}</span>;
+};
+
+/** Roles that may file a request (the game answers 403 to the rest): Admin, Live Ops, Design, Marketing, Lead. */
+const REQUEST_ROLES = [1, 2, 3, 4, 6];
+
 /** ADM-27 Segments: read-only segment logic from the GDD, resolved in DriftGame (no Firebase Audiences). */
 const NotifSegments = () => {
   const segs = useLoad(fetchSegments);
+  const role = useRole();
+  const requests = useLoad(fetchSegmentRequests);
+  const [forbidden, setForbidden] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const [form, setForm] = useState({ name: "", logic: "", use: "", reason: "" });
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [filed, setFiled] = useState<string | null>(null);
+  const canAsk = REQUEST_ROLES.includes(role ?? -1) && !forbidden;
+  const valid = !!form.name.trim() && !!form.logic.trim() && !!form.reason.trim();
+
+  const submit = async () => {
+    setSending(true);
+    setError(null);
+    try {
+      const res = await createSegmentRequest({
+        name: form.name.trim(),
+        logic: form.logic.trim(),
+        use: form.use.trim() || null,
+        reason: form.reason.trim(),
+      });
+      setFiled(res.data.data.request_id);
+      setAsking(false);
+      setForm({ name: "", logic: "", use: "", reason: "" });
+      void requests.reload();
+    } catch (e) {
+      if (status(e) === 403) {
+        setForbidden(true);
+        setAsking(false);
+      } else setError(gameError(e));
+    }
+    setSending(false);
+  };
   const [busy, setBusy] = useState<string | null>(null);
   const [shown, setShown] = useState<SegmentPreview | null>(null);
 
@@ -32,9 +83,15 @@ const NotifSegments = () => {
 
   return (
     <NotifPage>
-      <PageHeader crumb="Notifications · Segments" title="Segments" sub="Read-only segment logic from the GDD." />
+      <PageHeader
+        crumb="Notifications · Segments"
+        title="Segments"
+        sub="Read-only segment logic from the GDD."
+        actions={canAsk && <Button variant="contained" onClick={() => { setError(null); setAsking(true); }}>Request new segment</Button>}
+      />
+      {filed && <Note>Request filed as <b>{filed}</b>. Analytics will review it.</Note>}
       <LoadState of={segs} what="segments" />
-      <Table head={["ID", "Segment", "Logic", "Source", "Refresh", "Players", ""]}>
+      <Table head={["ID", "Segment", "Logic", "Source", "Refresh", "Refresh status", "Players", ""]}>
         {(segs.data ?? []).map((s) => (
           <tr key={s.id}>
             <td className="font-bold whitespace-nowrap">{s.id}</td>
@@ -42,8 +99,9 @@ const NotifSegments = () => {
             <td className="text-slate-600">{s.logic}</td>
             <td>{s.source}</td>
             <td>{s.refresh}</td>
+            <td><RefreshStatus s={s} /></td>
             <td className="text-right">
-              {s.available ? (s.players ?? 0).toLocaleString() : <span title={s.missing ?? ""}><Tbd>[N]</Tbd> <Badge>Not yet</Badge></span>}
+              {s.available ? (s.players == null ? "—" : s.players.toLocaleString()) : <span title={s.missing ?? ""}><Tbd>[N]</Tbd> <Badge>Not yet</Badge></span>}
             </td>
             <td className="text-right">
               <Button size="small" variant="outlined" disabled={!s.available || busy === s.id} onClick={() => void open(s.id)}>{COPY.preview}</Button>
@@ -65,6 +123,38 @@ const NotifSegments = () => {
           <p className="text-sm text-slate-500">{COPY.sampleNote}</p>
         </Panel>
       )}
+      <Panel label="Segment requests">
+        <LoadState of={requests} what="segment requests" />
+        <Table head={["Request", "Name", "Requested by", "Created"]}>
+          {(requests.data ?? []).map((r) => (
+            <tr key={r.id}>
+              <td className="font-bold whitespace-nowrap">{r.request_id}</td>
+              <td>{r.name}</td>
+              <td>{typeof r.requester_role === "number" ? STAFF_ROLE_LABELS[r.requester_role] ?? r.requester_role : r.requester_role}</td>
+              <td>{formatPushDate(r.created_at)}</td>
+            </tr>
+          ))}
+          {requests.data?.length === 0 && <tr><td colSpan={4} className="text-slate-500">No segment requests yet.</td></tr>}
+        </Table>
+        <p className="text-sm text-slate-500">Segment logic changes go through analytics review, not panel edits.</p>
+      </Panel>
+      <MyDialog open={asking} onClose={() => !sending && setAsking(false)} headerText="Request new segment">
+        <div className="w-[min(560px,92vw)] p-6 flex flex-col gap-4">
+          <TextField size="small" label="Name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })}
+            slotProps={{ htmlInput: { maxLength: 80 } }} helperText={`${form.name.length}/80`} />
+          <TextField size="small" label="Logic" multiline minRows={3} value={form.logic} onChange={(e) => setForm({ ...form, logic: e.target.value })}
+            slotProps={{ htmlInput: { maxLength: 500 } }} helperText={`${form.logic.length}/500`} />
+          <TextField size="small" label="Use (optional)" value={form.use} onChange={(e) => setForm({ ...form, use: e.target.value })}
+            slotProps={{ htmlInput: { maxLength: 200 } }} helperText={`${form.use.length}/200`} />
+          <TextField size="small" label="Reason" multiline minRows={2} value={form.reason} onChange={(e) => setForm({ ...form, reason: e.target.value })}
+            slotProps={{ htmlInput: { maxLength: 500 } }} helperText={`${form.reason.length}/500`} />
+          {error && <Note warn>{error}</Note>}
+          <div className="flex justify-end gap-2">
+            <Button disabled={sending} onClick={() => setAsking(false)}>Cancel</Button>
+            <Button variant="contained" disabled={sending || !valid} onClick={() => void submit()}>Send request</Button>
+          </div>
+        </div>
+      </MyDialog>
       <p className="text-sm text-slate-500">
         &quot;Not yet&quot; segments need data the game does not store yet (hover for what is missing); campaigns cannot target them.
       </p>

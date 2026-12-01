@@ -6,10 +6,13 @@
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
 import { ValidationPipe } from '@nestjs/common';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import cookieParser from 'cookie-parser';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  // NEW-14 push image (ADM-23a): a 700 KB image as base64 is about 0.95 MB.
+  app.useBodyParser('json', { limit: '1mb' });
 
   // CORS
   app.enableCors({

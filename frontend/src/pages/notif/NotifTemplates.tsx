@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import Button from "@mui/material/Button";
 import MenuItem from "@mui/material/MenuItem";
@@ -24,21 +24,41 @@ import {
   archiveTemplate,
   createTemplate,
   fetchCatalog,
+  fetchMediaStatus,
   fetchTemplates,
   submitTemplate,
+  uploadImage,
 } from "../../features/notif/services/notif.service";
-import type { NotifTemplate, TemplateStatus } from "../../features/notif/notif.type";
+import { gameError, type NotifTemplate, type TemplateStatus } from "../../features/notif/notif.type";
 
 type Copy = { title: string; body: string; cta: string };
 const BLANK: Copy = { title: "", body: "", cta: "" };
 const COPY = {
   tone: "Tone tag",
-  image: "Push image (URL)",
-  imageHint: "Paste an https image URL for now; upload comes later.",
-  imageBad: "Enter a full https:// URL.",
+  image: "Push image",
+  imageHint: "PNG or JPEG, up to 700 KB.",
+  imageOff: "Image upload is not connected yet (the image bucket is not set up).",
   history: "Version history",
 };
-const isUrl = (v: string) => !v.trim() || /^https?:\/\/\S+$/i.test(v.trim());
+const MAX_IMAGE = 716_800;
+const IMAGE_ERRORS: Record<string, string> = {
+  IMAGE_STORE_NOT_CONFIGURED: "Image upload is not connected yet (the image bucket is not set up).",
+  IMAGE_TYPE_NOT_ALLOWED: "Only PNG or JPEG images are allowed.",
+  IMAGE_EMPTY: "The image file is empty.",
+  IMAGE_TOO_LARGE: "The image is over 700 KB.",
+  IMAGE_TYPE_MISMATCH: "The file content does not match its PNG/JPEG type.",
+};
+const imageCode = (e: unknown) => {
+  const d = (e as { response?: { data?: { code?: string; message?: unknown } } })?.response?.data;
+  return d?.code ?? (typeof d?.message === "string" ? d.message : undefined);
+};
+const toBase64 = (file: File) =>
+  new Promise<string>((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result).split(",")[1] ?? "");
+    r.onerror = () => reject(r.error);
+    r.readAsDataURL(file);
+  });
 const TONE: Record<TemplateStatus, "ok" | "acc" | "info" | "dim"> = { approved: "ok", review: "info", draft: "acc", archived: "dim" };
 
 /**
@@ -51,6 +71,12 @@ const NotifTemplates = () => {
   const canApprove = canPush(role, "approve");
   const catalog = useLoad(fetchCatalog);
   const all = useLoad(() => fetchTemplates());
+  const media = useLoad(fetchMediaStatus);
+  const [uploading, setUploading] = useState(false);
+  const [imageError, setImageError] = useState<string | null>(null);
+  const [storeOff, setStoreOff] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const uploadOff = storeOff || media.data?.configured === false;
   const [nt, setNt] = useState("");
   const [variant, setVariant] = useState("A");
   const [loc, setLoc] = useState<"en" | "ar">("en");
@@ -94,6 +120,26 @@ const NotifTemplates = () => {
     return ok;
   };
 
+  const pickImage = async (file: File | undefined) => {
+    if (fileRef.current) fileRef.current.value = "";
+    if (!file) return;
+    setImageError(null);
+    const max = media.data?.max_bytes ?? MAX_IMAGE;
+    if (file.type !== "image/png" && file.type !== "image/jpeg") return setImageError(IMAGE_ERRORS.IMAGE_TYPE_NOT_ALLOWED);
+    if (file.size === 0) return setImageError(IMAGE_ERRORS.IMAGE_EMPTY);
+    if (file.size > max) return setImageError(IMAGE_ERRORS.IMAGE_TOO_LARGE);
+    setUploading(true);
+    try {
+      const res = await uploadImage({ content_type: file.type, data_base64: await toBase64(file) });
+      setImageUrl(res.data.data.url);
+    } catch (e) {
+      const code = imageCode(e);
+      if (code === "IMAGE_STORE_NOT_CONFIGURED") setStoreOff(true);
+      setImageError((code && IMAGE_ERRORS[code]) || gameError(e));
+    }
+    setUploading(false);
+  };
+
   const newVersion = () =>
     run(() => createTemplate({ nt, variant, locale: loc, title: copy.title.trim(), body: copy.body.trim(), cta: copy.cta.trim(), tone: tone.trim() || null, image_url: imageUrl.trim() || null }), "New draft version saved");
 
@@ -109,7 +155,7 @@ const NotifTemplates = () => {
         actions={
           <>
             <Button component={Link} to={`/push-notifications/test${nt ? `?nt=${nt}&variant=${variant}` : ""}`} variant="outlined">Test send</Button>
-            <Button variant="contained" disabled={!canEdit || busy || !nt || !isUrl(imageUrl) || !copy.title.trim() || !copy.body.trim() || !copy.cta.trim()}
+            <Button variant="contained" disabled={!canEdit || busy || !nt || !copy.title.trim() || !copy.body.trim() || !copy.cta.trim()}
               onClick={() => void newVersion()}>New version</Button>
           </>
         }
@@ -180,9 +226,22 @@ const NotifTemplates = () => {
             <div className="flex flex-wrap gap-3">
               <TextField size="small" label={COPY.tone} sx={{ flex: "1 1 200px" }} value={tone} disabled={!canEdit}
                 onChange={(e) => setTone(e.target.value)} slotProps={{ htmlInput: { maxLength: 80 } }} />
-              <TextField size="small" label={COPY.image} sx={{ flex: "2 1 320px" }} value={imageUrl} disabled={!canEdit}
-                error={!isUrl(imageUrl)} helperText={isUrl(imageUrl) ? COPY.imageHint : COPY.imageBad}
-                onChange={(e) => setImageUrl(e.target.value)} slotProps={{ htmlInput: { maxLength: 1000 } }} />
+              <div className="flex flex-[2_1_320px] flex-wrap items-center gap-3">
+                <span className="text-slate-600">{COPY.image}</span>
+                <input ref={fileRef} type="file" accept="image/png,image/jpeg" hidden onChange={(e) => void pickImage(e.target.files?.[0])} />
+                <Button size="small" variant="outlined" disabled={!canEdit || uploadOff || uploading} onClick={() => fileRef.current?.click()}>
+                  {uploading ? "Uploading…" : imageUrl ? "Replace image" : "Upload image"}
+                </Button>
+                {imageUrl && (
+                  <>
+                    <img src={imageUrl} alt="Push image preview" className="h-12 w-12 rounded-sm border border-slate-300 object-cover" />
+                    <Button size="small" color="error" disabled={!canEdit} onClick={() => { setImageUrl(""); setImageError(null); }}>Remove</Button>
+                  </>
+                )}
+                <span className={`w-full text-sm ${imageError || uploadOff ? "text-red-700" : "text-slate-500"}`}>
+                  {imageError ?? (uploadOff ? COPY.imageOff : COPY.imageHint)}
+                </span>
+              </div>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-slate-600">Variables</span>

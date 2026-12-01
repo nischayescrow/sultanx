@@ -15,6 +15,7 @@ import {
   CreateStaffDto,
   SetStaffActiveDto,
   SetStaffRoleDto,
+  UpdateStaffProfileDto,
 } from './dto/staff.dto';
 import { StaffService } from './staff.service';
 
@@ -34,6 +35,13 @@ export class StaffController {
   @HttpCode(HttpStatus.CREATED)
   invite(@Body() dto: CreateStaffDto) {
     return this.staff.invite(dto);
+  }
+
+  /** BF34b fix 25: name and username. */
+  @Patch(':id')
+  @HttpCode(HttpStatus.OK)
+  updateProfile(@Param('id') id: string, @Body() dto: UpdateStaffProfileDto) {
+    return this.staff.updateProfile(id, dto);
   }
 
   @Patch(':id/role')

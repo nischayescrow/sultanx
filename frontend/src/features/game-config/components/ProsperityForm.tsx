@@ -7,6 +7,7 @@ import Paper from "@mui/material/Paper";
 import TextField from "@mui/material/TextField";
 import { formatPushDate } from "../../push-notification/push-notification.type";
 import { fetchProsperityNextSeasonStart } from "../services/game-config.service";
+import { type CarBasketRead, fetchCarBasket, lastWeek } from "../warehouse";
 import {
   PROSPERITY_SOURCES,
   type LocalizedText,
@@ -35,6 +36,10 @@ export const PI_COPY = {
   boundsNote: "Max ±5% per change",
   nextWindow: "Next window",
   nextWindowNote: "Season boundary",
+  basket: "Car Basket Index",
+  basketNote: "Median earn-days · target about 10",
+  marketReview: "Market Review",
+  marketReviewHelp: "Which seasonal Market Review decided this change (reference).",
   proposeIntro: "Decided in the seasonal Market Review. Takes effect at the season boundary.",
   when: "When",
   boundary: "Season boundary",
@@ -55,6 +60,15 @@ export const PI_REVIEW: ReviewInfo = {
   whoEdits: "Live Ops",
   approval: "LEAD (Bilkesh) approves before it goes live",
 };
+
+/** "1 Feb 2027" (server clock, Asia/Riyadh). */
+const dayLabel = (iso: string) =>
+  new Date(iso).toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "Asia/Riyadh",
+  });
 
 const indexAt = (changes: ProsperityChange[], at: number) => {
   let index = 1;
@@ -151,6 +165,8 @@ const SOURCE_SHARES: { source: string; name: string; share: string; key: Prosper
 const ProsperityForm = ({ value, onChange, disabled }: ConfigFormProps<ProsperityConfig>) => {
   const [nextSeason, setNextSeason] = useState<string | null | undefined>(undefined);
   const [now] = useState(() => Date.now());
+  // BF34b #3: ADM-06a Car Basket Index (warehouse, display only).
+  const [basket, setBasket] = useState<CarBasketRead | null | undefined>(undefined);
   const history = value.changes.filter((c) => Date.parse(c.effective_from) <= now);
   const pending = value.changes[history.length] ?? null;
   const inForce = indexAt(value.changes, now);
@@ -159,7 +175,11 @@ const ProsperityForm = ({ value, onChange, disabled }: ConfigFormProps<Prosperit
     fetchProsperityNextSeasonStart()
       .then((res) => setNextSeason(res.data.data))
       .catch(() => setNextSeason(null));
+    fetchCarBasket()
+      .then((res) => setBasket(res.data.data))
+      .catch(() => setBasket(null));
   }, []);
+  const basketWeek = lastWeek(basket?.weeks);
 
   const setPending = (change: ProsperityChange | null) =>
     onChange({ ...value, changes: change ? [...history, change] : history });
@@ -179,7 +199,7 @@ const ProsperityForm = ({ value, onChange, disabled }: ConfigFormProps<Prosperit
       <div>
         <p className="text-sm text-slate-600">{PI_COPY.intro}</p>
       </div>
-      <div className="grid gap-3 md:grid-cols-3">
+      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
         <Paper variant="outlined" className="p-3">
           <p className="text-sm text-slate-500">{PI_COPY.current}</p>
           <p className="text-3xl font-bold">{inForce.toFixed(2)}</p>
@@ -193,9 +213,29 @@ const ProsperityForm = ({ value, onChange, disabled }: ConfigFormProps<Prosperit
         <Paper variant="outlined" className="p-3">
           <p className="text-sm text-slate-500">{PI_COPY.nextWindow}</p>
           <p className="text-2xl font-bold">
-            {nextSeason === undefined ? "…" : nextSeason ? formatPushDate(nextSeason) : "No season calendar yet"}
+            {nextSeason === undefined ? "…" : nextSeason ? dayLabel(nextSeason) : "No season calendar yet"}
           </p>
           <p className="text-xs text-slate-500">{PI_COPY.nextWindowNote}</p>
+        </Paper>
+        <Paper variant="outlined" className="p-3">
+          <p className="text-sm text-slate-500">{PI_COPY.basket}</p>
+          <p className={`text-3xl font-bold ${basket?.alert ? "text-amber-600" : ""}`}>
+            {basket === undefined ? "…" : basketWeek?.earn_days != null ? basketWeek.earn_days.toFixed(1) : "—"}
+          </p>
+          <p className="text-xs text-slate-500">{PI_COPY.basketNote}</p>
+          {basket && !basket.weeks && (
+            <p className="text-xs text-slate-500">Not connected yet (warehouse).</p>
+          )}
+          {basket?.alert && (
+            <p className="text-xs text-amber-700">
+              Outside {basket.band_days[0]}–{basket.band_days[1]} earn-days for 2 weeks running.
+            </p>
+          )}
+          {basketWeek && (
+            <p className="text-xs text-slate-500">
+              Week {basketWeek.week} · basket {basketWeek.basket_rc.toLocaleString("en-US")} RC
+            </p>
+          )}
         </Paper>
       </div>
 
@@ -221,6 +261,11 @@ const ProsperityForm = ({ value, onChange, disabled }: ConfigFormProps<Prosperit
               <NumberField label="New index" min={0.8} max={1.25} step={0.01}
                 value={pending.index} disabled={disabled} helper={`Now ${inForce.toFixed(2)}`}
                 onChange={(next) => setPending({ ...pending, index: next ?? inForce })} />
+              {/* BF34b #4 (ADM-06b): optional reference to the Market Review. */}
+              <TextField size="small" label={PI_COPY.marketReview} value={pending.market_review_ref ?? ""}
+                disabled={disabled} sx={{ minWidth: 260 }} helperText={PI_COPY.marketReviewHelp}
+                slotProps={{ htmlInput: { maxLength: 200 } }}
+                onChange={(e) => setPending({ ...pending, market_review_ref: e.target.value.trim() ? e.target.value : null })} />
               <div className="flex flex-col gap-1">
                 <p className="text-sm text-slate-500">{PI_COPY.when}</p>
                 <ToggleButtonGroup exclusive size="small" disabled={disabled}
@@ -243,7 +288,7 @@ const ProsperityForm = ({ value, onChange, disabled }: ConfigFormProps<Prosperit
                 <p className="text-xs text-slate-500">
                   {pending.emergency
                     ? "Takes effect now, with a disclosure."
-                    : `Next season boundary: ${nextSeason ? formatPushDate(nextSeason) : "none yet"}.`}
+                    : `Next season boundary: ${nextSeason ? dayLabel(nextSeason) : "none yet"}.`}
                 </p>
               </div>
             </div>
@@ -317,7 +362,8 @@ const ProsperityForm = ({ value, onChange, disabled }: ConfigFormProps<Prosperit
               <li key={change.effective_from}>
                 <span className="font-semibold">{change.index.toFixed(2)}</span> from{" "}
                 {formatPushDate(change.effective_from)}
-                {change.emergency ? " · emergency" : ""} · {change.statement.en}
+                {change.emergency ? " · emergency" : ""}
+                {change.market_review_ref ? ` · ${PI_COPY.marketReview}: ${change.market_review_ref}` : ""} · {change.statement.en}
               </li>
             ))}
           </ul>

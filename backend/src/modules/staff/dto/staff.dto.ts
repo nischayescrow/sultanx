@@ -1,6 +1,7 @@
 import {
   IsBoolean,
   IsEnum,
+  IsOptional,
   IsString,
   Matches,
   MaxLength,
@@ -34,6 +35,27 @@ export class CreateStaffDto {
 
   @IsEnum(UserRole)
   role: UserRole;
+}
+
+/** BF34b fix 25 (ADM-47): edit a staff member's name and sign-in username. */
+export class UpdateStaffProfileDto {
+  @IsOptional()
+  @Matches(/^[A-Za-z0-9._@-]{3,60}$/, {
+    message: 'Username: 3–60 letters, digits, . _ @ or -',
+  })
+  username?: string;
+
+  @IsOptional()
+  @IsString()
+  @MinLength(1)
+  @MaxLength(60)
+  firstName?: string;
+
+  @IsOptional()
+  @IsString()
+  @MinLength(1)
+  @MaxLength(60)
+  lastName?: string;
 }
 
 export class SetStaffRoleDto {

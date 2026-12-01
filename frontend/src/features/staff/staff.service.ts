@@ -4,6 +4,8 @@ import api from "../../lib/api";
 export type StaffRow = {
   id: string;
   name: string;
+  firstName: string | null;
+  lastName: string | null;
   username: string | null;
   role: number;
   roleName: string;
@@ -26,6 +28,12 @@ export const fetchStaff = () => api.get<{ data: StaffRow[] }>("/admin/staff");
 
 export const createStaff = (body: NewStaff) =>
   api.post<{ message: string }>("/admin/staff", body);
+
+/** BF34b fix 25: name and sign-in username (audited). */
+export const updateStaffProfile = (
+  id: string,
+  body: { firstName?: string; lastName?: string; username?: string },
+) => api.patch<{ message: string }>(`/admin/staff/${id}`, body);
 
 export const setStaffRole = (id: string, role: number) =>
   api.patch<{ message: string }>(`/admin/staff/${id}/role`, { role });

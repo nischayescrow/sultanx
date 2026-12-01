@@ -15,7 +15,7 @@ import ConfigKeyEditor from "../features/game-config/components/ConfigKeyEditor"
 import { NumberField } from "../features/game-config/components/fields";
 import ArabicField from "../features/game-config/components/ArabicField";
 import { fromRiyadhInput } from "../features/game-config/datetime";
-import type { LocalizedText } from "../features/game-config/game-config.type";
+import type { LocalizedText, MaintenanceCategory } from "../features/game-config/game-config.type";
 import {
   cancelMaintenance,
   endMaintenance,
@@ -91,8 +91,7 @@ const COPY = {
   ] as const,
   impactFailed: "Live counts could not be read. You can still start emergency maintenance.",
   categories: ["Security", "Exploit", "Backend incident"] as const,
-  categoryNote:
-    "The category is written at the start of the reason in the audit log (the game stores no separate category field).",
+  categoryNote: "The category is stored with the emergency and shown in the audit log. Players never see it.",
   versionsSee: [
     { when: "Below minimum", what: "'Update Required', one button 'Update Now' (APP-03)" },
     { when: "Below recommended", what: "Dismissible nudge, once per session (APP-04)" },
@@ -103,6 +102,15 @@ const COPY = {
 } as const;
 
 type EmergencyCategory = (typeof COPY.categories)[number];
+
+/** Chip label → game `MAINTENANCE_CATEGORIES` value (BF34b #6). */
+const CATEGORY_KEY: Record<EmergencyCategory, MaintenanceCategory> = {
+  Security: "security",
+  Exploit: "exploit",
+  "Backend incident": "backend_incident",
+};
+const categoryLabel = (key: MaintenanceCategory | null | undefined) =>
+  COPY.categories.find((name) => CATEGORY_KEY[name] === key) ?? null;
 
 const SeeList = ({ title, rows }: { title: string; rows: readonly { when: string; what: string }[] }) => (
   <div className="flex flex-col gap-1">
@@ -215,6 +223,10 @@ const MaintenanceVersion = () => {
               <div className="flex gap-2 items-center">
                 <Chip size="small" color={PHASE_COLOR[state.phase]} label={state.phase} />
                 {state.kind && <Chip size="small" variant="outlined" label={state.kind} />}
+                {state.kind === "emergency" && categoryLabel(status.maintenance.payload.emergency?.category) && (
+                  <Chip size="small" color="error" variant="outlined"
+                    label={categoryLabel(status.maintenance.payload.emergency?.category)} />
+                )}
               </div>
               {state.start_at && <span>Starts: {formatPushDate(state.start_at)}</span>}
               {state.banner_at && <span>Banner from: {formatPushDate(state.banner_at)}</span>}
@@ -369,7 +381,8 @@ const MaintenanceVersion = () => {
                       run: (reason) => startEmergency({
                         eta: emEta ? fromRiyadhInput(emEta) : null,
                         message: emMessage,
-                        reason: reason ? `${category}: ${reason}` : `${category}`,
+                        category: CATEGORY_KEY[category!],
+                        reason: reason || undefined,
                       }),
                     })}>
                     Start emergency maintenance

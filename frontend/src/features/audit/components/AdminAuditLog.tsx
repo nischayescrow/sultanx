@@ -15,7 +15,7 @@ import {
 } from "../../push-notification/push-notification.type";
 import { exportAudit, searchAudit } from "../services/audit.service";
 import type { AuditFilters, AuditRow } from "../audit.type";
-import { AUDIT_MODULES, auditModule, type AuditModule } from "../audit.type";
+import { AUDIT_MODULE_KEY, AUDIT_MODULES, auditModule, type AuditModule } from "../audit.type";
 import { diffPayloads } from "../../game-config/config-diff";
 
 /** First changed setting of a row and the old → new text; "+N more" when several changed. */
@@ -75,10 +75,11 @@ const AdminAuditLog = () => {
   const [exporting, setExporting] = useState(false);
   const [module, setModule] = useState<AuditModule | "All">("All");
 
-  const filters = (targetText = target): AuditFilters => ({
+  const filters = (targetText = target, mod = module): AuditFilters => ({
     actor: actor.trim(),
     target: targetText.trim(),
     outcome,
+    module: mod === "All" ? "" : AUDIT_MODULE_KEY[mod],
     from: dayBound(fromDay, false),
     to: dayBound(toDay, true),
   });
@@ -87,10 +88,11 @@ const AdminAuditLog = () => {
     page = paginationModel.page,
     pageSize = paginationModel.pageSize,
     targetText = target,
+    mod = module,
   ) => {
     setLoading(true);
     try {
-      const res = await searchAudit(filters(targetText), pageSize, page);
+      const res = await searchAudit(filters(targetText, mod), pageSize, page);
       setRows(res.data.data ?? []);
       setTotal(res.data.total ?? 0);
     } catch (error: any) {
@@ -156,8 +158,12 @@ const AdminAuditLog = () => {
     }
   };
 
-  const visibleRows =
-    module === "All" ? rows : rows.filter((row) => auditModule(row.target) === module);
+  // BF34b #6: the chips filter on the server (every page, export too).
+  const pickModule = (name: AuditModule | "All") => {
+    setModule(name);
+    if (paginationModel.page === 0) void load(0, paginationModel.pageSize, target, name);
+    else setPaginationModel((m) => ({ ...m, page: 0 }));
+  };
 
   const columns: GridColDef<AuditRow>[] = [
     {
@@ -172,7 +178,7 @@ const AdminAuditLog = () => {
       field: "module",
       headerName: "Module",
       width: 130,
-      valueGetter: (_value, row) => auditModule(row.target),
+      valueGetter: (_value, row) => auditModule(row),
     },
     {
       field: "target",
@@ -220,15 +226,10 @@ const AdminAuditLog = () => {
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap gap-2">
         {(["All", ...AUDIT_MODULES] as const).map((name) => (
-          <Chip key={name} label={name} clickable onClick={() => setModule(name)}
+          <Chip key={name} label={name} clickable onClick={() => pickModule(name)}
             color={module === name ? "primary" : "default"}
             variant={module === name ? "filled" : "outlined"} />
         ))}
-        {module !== "All" && (
-          <span className="text-xs text-slate-500 self-center">
-            The module is worked out from the target and filters the rows on this page.
-          </span>
-        )}
       </div>
       <div className="flex flex-wrap gap-3">
         <TextField
@@ -285,7 +286,7 @@ const AdminAuditLog = () => {
       </div>
       <Paper className="w-full" sx={{ height: 600 }}>
         <DataGrid
-          rows={visibleRows}
+          rows={rows}
           columns={columns}
           loading={loading}
           rowCount={total}

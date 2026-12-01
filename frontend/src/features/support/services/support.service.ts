@@ -50,9 +50,10 @@ export const fetchPlayerLookup = (userId: string) =>
 
 export const sendInboxNotice = (data: {
   userIds: string[];
+  /** NEW-13: staff title, shown in place of the fixed one. */
+  title: { en: string; ar: string };
   text: { en: string; ar: string };
-  deeplink?: string;
-  reason?: string;
+  reason: string;
 }) => api.post<{ message: string; data: { sent: number } }>(`/admin/inbox/notice`, data);
 
 // ------------------------------------------------------------------ M13 Customer Support (ADM-17b, ADM-20, ADM-21)

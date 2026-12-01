@@ -11,7 +11,10 @@ import {
   Req,
 } from '@nestjs/common';
 import type { Request } from 'express';
-import { RequirePermission } from '@/common/access/access.decorators';
+import {
+  AdminOnly,
+  RequirePermission,
+} from '@/common/access/access.decorators';
 import { AuthService } from '@/modules/auth/auth.service';
 import { AbVerdictDto } from './dto/ab-admin.dto';
 import { AbAdminProxyService } from './ab-admin.service';
@@ -135,7 +138,9 @@ export class AbAdminController {
     return this.ab.get('/autostop-rules', req);
   }
 
+  /** NEW-12: editing an auto-stop rule is ADMIN only (the game checks it too). */
   @Put('autostop-rules/:ruleId')
+  @AdminOnly()
   @HttpCode(HttpStatus.OK)
   updateRule(
     @Req() req: Request,

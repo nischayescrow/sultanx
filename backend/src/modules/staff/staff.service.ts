@@ -1,15 +1,23 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { AuditService } from '@/modules/audit/audit.service';
 import { AuthService } from '@/modules/auth/auth.service';
 import { RedisService } from '@/modules/redis/redis.service';
+import { AuthType } from '@/modules/user-auth-provider/schemas/user-auth-provider.schema';
 import { UserAuthProviderService } from '@/modules/user-auth-provider/user-auth-provider.service';
 import { UserAccStatus, UserRole } from '@/modules/user/schemas/user.schema';
 import { UserService } from '@/modules/user/user.service';
-import type { CreateStaffDto } from './dto/staff.dto';
+import type { CreateStaffDto, UpdateStaffProfileDto } from './dto/staff.dto';
 
 export interface StaffRow {
   id: string;
   name: string;
+  /** BF34b fix 25: editable parts of the name. */
+  firstName: string | null;
+  lastName: string | null;
   username: string | null;
   role: UserRole;
   roleName: string;
@@ -57,6 +65,8 @@ export class StaffService {
           id,
           name:
             [u.firstName, u.lastName].filter(Boolean).join(' ') || u.playerId,
+          firstName: u.firstName ?? null,
+          lastName: u.lastName ?? null,
           username: login?.authId ?? null,
           role,
           roleName: UserRole[role] ?? String(role),
@@ -90,6 +100,65 @@ export class StaffService {
       after: { username: dto.username, role: UserRole[dto.role] },
     });
     return { message: 'Staff account created', data: { id } };
+  }
+
+  /**
+   * BF34b fix 25: edit the name and the sign-in username. The username must
+   * be free; the person signs in with the new one from the next sign-in.
+   */
+  async updateProfile(id: string, dto: UpdateStaffProfileDto) {
+    const staff = (await this.users.findStaff()).find(
+      (u) => String(u._id) === id,
+    );
+    if (!staff) throw new NotFoundException('Staff account not found');
+    const before: Record<string, string | null> = {};
+    const after: Record<string, string | null> = {};
+
+    const firstName = dto.firstName?.trim();
+    const lastName = dto.lastName?.trim();
+    const nameChange: { firstName?: string; lastName?: string } = {};
+    if (firstName && firstName !== staff.firstName) {
+      nameChange.firstName = firstName;
+      before.firstName = staff.firstName ?? null;
+      after.firstName = firstName;
+    }
+    if (lastName && lastName !== staff.lastName) {
+      nameChange.lastName = lastName;
+      before.lastName = staff.lastName ?? null;
+      after.lastName = lastName;
+    }
+
+    const username = dto.username?.trim();
+    const login = (await this.providers.findEmailRowsByUserIds([id]))[0];
+    let usernameChange = false;
+    if (username && username !== login?.authId) {
+      if (!login) throw new BadRequestException('No username sign-in to edit');
+      const taken = await this.providers.findByAuthTypeAndAuthId(
+        AuthType.EMAIL,
+        username,
+      );
+      if (taken && String(taken.userId) !== id) {
+        throw new BadRequestException('Username already in use');
+      }
+      usernameChange = true;
+      before.username = login.authId;
+      after.username = username;
+    }
+
+    if (!usernameChange && !Object.keys(nameChange).length) {
+      return { message: 'Nothing to change' };
+    }
+    // Names first: a taken name fails before the username moves.
+    if (Object.keys(nameChange).length) {
+      await this.users.updateById(id, nameChange, undefined, UserRole.ADMIN);
+    }
+    if (usernameChange) {
+      await this.providers.updateById(String(login._id), {
+        authId: username,
+      });
+    }
+    await this.audit.record({ target: `staff:${id}`, before, after });
+    return { message: 'Staff details updated' };
   }
 
   async setRole(id: string, role: UserRole, actorId?: string) {

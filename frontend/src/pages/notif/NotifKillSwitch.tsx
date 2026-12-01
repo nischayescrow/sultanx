@@ -16,7 +16,7 @@ import { fetchKillSwitch, setKillSwitch } from "../../features/notif/services/no
 import { CATEGORY_LABEL } from "../../features/notif/notif.type";
 
 /** Board line (reply #24). Copy only: the Live Ops manager email is backend NEW-5; the page sends nothing. */
-const KILL_NOTE = "Audit log + email to Live Ops manager.";
+const KILL_NOTE = "Audit log + email to Live Ops manager";
 
 /**
  * ADM-26 Kill switch: the global and per-category flags (`notif` key), checked before every send batch.
@@ -65,6 +65,7 @@ const NotifKillSwitch = () => {
             Resume sending
           </Button>
         )}
+        <p className="text-sm text-slate-500">{KILL_NOTE}</p>
       </Panel>
       <Panel label="By category">
         <Table head={["Category", "Sends today", "Sending"]}>
@@ -87,7 +88,7 @@ const NotifKillSwitch = () => {
           autoComplete="current-password" onChange={(e) => setPassword(e.target.value)} />
       </div>
       <p className="text-sm text-slate-500">
-        {KILL_NOTE}{allowed ? "" : " Only an Admin can flip these flags."}
+        {allowed ? "" : "Only an Admin can flip these flags."}
       </p>
     </NotifPage>
   );

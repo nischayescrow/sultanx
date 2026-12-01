@@ -6,6 +6,7 @@ import { canPush } from "../../features/push-notification/push-access";
 import {
   Badge,
   LoadState,
+  Note,
   NotifPage,
   PageHeader,
   Panel,
@@ -13,8 +14,8 @@ import {
   Tbd,
 } from "../../features/notif/components/NotifUi";
 import { attempt, useLoad, useRole } from "../../features/notif/notifHooks";
-import { fetchMonitor, pauseCampaign, resumeCampaign } from "../../features/notif/services/notif.service";
-import { STATUS_LABEL, ratio, type MonitorRow } from "../../features/notif/notif.type";
+import { fetchMonitor, fetchOptoutTicker, pauseCampaign, resumeCampaign } from "../../features/notif/services/notif.service";
+import { CATEGORY_LABEL, STATUS_LABEL, pct, ratio, type MonitorRow } from "../../features/notif/notif.type";
 import { canOpenPath } from "../../lib/navigation/nav.config";
 
 /**
@@ -25,6 +26,7 @@ const NotifMonitor = () => {
   const role = useRole();
   const canPause = canPush(role, "pause");
   const mon = useLoad(fetchMonitor);
+  const ticker = useLoad(fetchOptoutTicker);
   const [pausing, setPausing] = useState<MonitorRow | null>(null);
   // One pause/resume at a time: a second click would only get the game's 409.
   const [busy, setBusy] = useState(false);
@@ -38,13 +40,22 @@ const NotifMonitor = () => {
   };
 
   const { reload } = mon;
+  const reloadTicker = ticker.reload;
   useEffect(() => {
-    const t = setInterval(() => void reload(), 30_000);
+    const t = setInterval(() => {
+      void reload();
+      void reloadTicker();
+    }, 30_000);
     return () => clearInterval(t);
-  }, [reload]);
+  }, [reload, reloadTicker]);
 
   const rows = mon.data?.campaigns ?? [];
   const perMinute = mon.data?.per_minute ?? [];
+  const spikes = rows.filter((r) => (r.error_spike?.errors ?? 0) > 0);
+  const guardWaiting = rows.length > 0 && rows.some((r) => r.uninstall_guard == null);
+  const tk = ticker.data;
+  const scopes = [...new Set([...Object.keys(tk?.last_60m ?? {}), ...Object.keys(tk?.last_24h ?? {})])].sort();
+  const scopeName = (k: string) => CATEGORY_LABEL[k] ?? (k === "global" ? "Global" : k);
   const peak = Math.max(1, ...perMinute.map((p) => p.sent));
 
   return (
@@ -56,6 +67,19 @@ const NotifMonitor = () => {
         actions={canOpenPath(role, "/push-notifications/kill-switch") && <Button component={Link} to="/push-notifications/kill-switch" color="error" variant="outlined">Kill switch</Button>}
       />
       <LoadState of={mon} what="the live monitor" />
+      <Note>
+        Uninstall guard: over 0.1% within 24 h auto-pauses a campaign.
+        {guardWaiting ? " Waiting for the analytics uninstall signal; no campaign is checked against it yet." : ""}
+      </Note>
+      {spikes.map((r) => {
+        const e = r.error_spike!;
+        return (
+          <Note key={r.id} warn>
+            <b>{r.nt} · {r.name}</b> · Error spike: {e.errors.toLocaleString()} of {(e.sent + e.errors).toLocaleString()} sends failed in the last {e.window_min} min ({(e.error_rate * 100).toFixed(1)}%).{" "}
+            No auto-pause threshold is set yet; nothing pauses on it.
+          </Note>
+        );
+      })}
       <Table head={["Campaign", "Sent", "Delivered", "Opened", "Errors", "Opt-outs", "Uninstall guard", ""]}>
         {rows.map((r) => (
           <tr key={r.id}>
@@ -64,8 +88,11 @@ const NotifMonitor = () => {
             <td className="text-right">{ratio(r.delivered, r.sent)}</td>
             <td className="text-right">{ratio(r.opened, r.sent)}</td>
             <td className="text-right">{ratio(r.errors, r.sent + r.errors)}</td>
-            <td className="text-right">{ratio(r.opt_outs, r.sent + r.opt_outs)}</td>
-            <td>{r.uninstall_guard == null ? <Tbd>[%] needs analytics</Tbd> : `${(r.uninstall_guard * 100).toFixed(2)}%`}</td>
+            <td className="text-right">
+              {r.opt_outs.toLocaleString()}
+              {r.opt_out_events_24h != null && <span className="text-slate-500"> · {pct(r.opt_out_events_24h)} within 24 h</span>}
+            </td>
+            <td>{r.uninstall_guard == null ? <Tbd>Waiting for analytics</Tbd> : `${(r.uninstall_guard * 100).toFixed(2)}%`}</td>
             <td className="text-right">
               {r.status === "paused" ? (
                 <Button size="small" variant="outlined" disabled={!canPause || busy}
@@ -93,6 +120,34 @@ const NotifMonitor = () => {
             Queue: {mon.data.queue.waiting} waiting · {mon.data.queue.delayed} deferred · {mon.data.queue.dead} dead-lettered
             {mon.data.transport_live ? "" : " · FCM is off on this server (stub transport)"}
           </span>
+        )}
+      </Panel>
+      <Panel label="Opt-out ticker" right={<span className="text-sm text-slate-500">No player data shown</span>}>
+        <LoadState of={ticker} what="the opt-out ticker" />
+        {tk && (
+          <>
+            <Table head={["Scope", "Last 60 min", "Last 24 h"]}>
+              {scopes.map((k) => (
+                <tr key={k}>
+                  <td className="font-bold">{scopeName(k)}</td>
+                  <td className="text-right">{(tk.last_60m[k] ?? 0).toLocaleString()}</td>
+                  <td className="text-right">{(tk.last_24h[k] ?? 0).toLocaleString()}</td>
+                </tr>
+              ))}
+              {scopes.length === 0 && <tr><td colSpan={3} className="text-slate-500">No opt-outs in the last 24 h.</td></tr>}
+            </Table>
+            <Table head={["Scope", "Time", "NT", "After push"]}>
+              {tk.events.map((ev, i) => (
+                <tr key={`${ev.at}-${i}`}>
+                  <td>{scopeName(ev.scope)}</td>
+                  <td>{new Date(ev.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</td>
+                  <td>{ev.nt ?? "—"}</td>
+                  <td>{ev.since_push_s == null ? "—" : `${ev.since_push_s.toLocaleString()} s after push`}</td>
+                </tr>
+              ))}
+              {tk.events.length === 0 && <tr><td colSpan={4} className="text-slate-500">No recent opt-out events.</td></tr>}
+            </Table>
+          </>
         )}
       </Panel>
       <ReasonDialog

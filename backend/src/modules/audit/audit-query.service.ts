@@ -2,6 +2,7 @@ import { forwardRef, Inject, Injectable } from '@nestjs/common';
 import { isObjectIdOrHexString } from 'mongoose';
 import { UserService } from '@/modules/user/user.service';
 import { MongoEntity } from '@/types/common.type';
+import { auditModuleOf, isAuditModuleChip } from './audit-module';
 import { AuditFilter, AuditRepository } from './repositories/audit.repository';
 import { Audit } from './schemas/audit.schema';
 import { AuditOutcome } from './types/audit.types';
@@ -13,6 +14,8 @@ export type AuditSearchInput = {
   target?: string;
   route?: string;
   outcome?: string;
+  /** BF34b #6: lobby_config | release | prosperity | live_ops | players | notifications | experiments. */
+  module?: string;
   from?: string;
   to?: string;
 };
@@ -62,6 +65,7 @@ export class AuditQueryService {
       )
         ? (input.outcome as AuditOutcome)
         : undefined,
+      module: isAuditModuleChip(input.module) ? input.module : undefined,
       from: toDate(input.from),
       to: toDate(input.to),
     };
@@ -100,6 +104,7 @@ export class AuditQueryService {
         before: row.before ?? null,
         after: row.after ?? null,
         reason: row.reason,
+        module: row.module ?? auditModuleOf(row.target, row.route),
         outcome: row.outcome,
         error: row.error,
         at: row.at,

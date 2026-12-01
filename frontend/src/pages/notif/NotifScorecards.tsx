@@ -15,7 +15,7 @@ import {
 } from "../../features/notif/components/NotifUi";
 import { attempt, useLoad } from "../../features/notif/notifHooks";
 import { fetchCampaigns, fetchScorecard } from "../../features/notif/services/notif.service";
-import { ratio, type Scorecard } from "../../features/notif/notif.type";
+import { pct, ratio, type Scorecard } from "../../features/notif/notif.type";
 
 /** ADM-28a Campaign scorecards: judged on uplift against the permanent 5% holdout, not opens. */
 const NotifScorecards = () => {
@@ -30,6 +30,8 @@ const NotifScorecards = () => {
 
   const total = (k: "sent" | "delivered" | "opened" | "deep_link") => (card?.variants ?? []).reduce((n, v) => n + v[k], 0);
   const sent = total("sent");
+  const optOutRate = card && sent + card.opt_out > 0 ? card.opt_out / (sent + card.opt_out) : null;
+  const optOutOver = optOutRate != null && optOutRate >= 0.005;
   const funnel: [string, number | null][] = [
     ["Sent", sent],
     ["Delivered", total("delivered")],
@@ -74,6 +76,10 @@ const NotifScorecards = () => {
           >
             {funnel.map(([k, n]) => <Kv key={k} k={k} v={n == null ? <Tbd>[N] · [%]</Tbd> : `${n.toLocaleString()} · ${ratio(n, sent)}`} />)}
             <Kv k="Holdout (not sent)" v={card.holdout.toLocaleString()} />
+            <Kv
+              k="Opt-out (campaign total)"
+              v={<span className={optOutOver ? "rounded-sm bg-amber-100 px-2 py-0.5 text-amber-800" : ""}>{card.opt_out.toLocaleString()} · {pct(optOutRate)}{optOutOver ? " · at or over 0.5%" : ""}</span>}
+            />
           </Panel>
           <Table head={["Variant", "Sent", "Open", "Deep link", "Conversion", "Opt-out"]}>
             {card.variants.map((v) => (
@@ -83,7 +89,7 @@ const NotifScorecards = () => {
                 <td className="text-right">{ratio(v.opened, v.sent)}</td>
                 <td className="text-right">{ratio(v.deep_link, v.sent)}</td>
                 <td className="text-right">{v.converted == null ? <Tbd>[%]</Tbd> : ratio(v.converted, v.sent)}</td>
-                <td className="text-right">{ratio(card.opt_out, sent + card.opt_out)}</td>
+                <td className="text-right">{v.opt_out == null ? "—" : `${v.opt_out.toLocaleString()} · ${ratio(v.opt_out, v.sent + v.opt_out)}`}</td>
               </tr>
             ))}
           </Table>

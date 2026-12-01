@@ -13,6 +13,8 @@ export type AuditRow = {
   reason: string | null;
   outcome: "ok" | "error";
   error: string | null;
+  /** BF34b #6: module key, stored by the game or derived by the BFF. */
+  module?: string;
   at: string;
 };
 
@@ -22,6 +24,8 @@ export type AuditFilters = {
   target?: string;
   route?: string;
   outcome?: "" | "ok" | "error";
+  /** BF34b #6: module key (see AUDIT_MODULE_KEY). */
+  module?: string;
   from?: string;
   to?: string;
 };
@@ -46,37 +50,17 @@ export const AUDIT_MODULES = [
 ] as const;
 export type AuditModule = (typeof AUDIT_MODULES)[number];
 
-const CONFIG_MODULE: Record<string, AuditModule> = {
-  lobby: "Lobby Config",
-  club_car_grab: "Lobby Config",
-  popups: "Lobby Config",
-  matchmaking: "Lobby Config",
-  bot_skill: "Lobby Config",
-  maintenance: "Release",
-  version_policy: "Release",
-  flags: "Release",
-  prosperity: "Prosperity",
-  notif_guardrails: "Notifications",
-  ab_roles: "Experiments",
+/** BF34b #6: the server's module key per chip (rows store or derive it; filtered server-side). */
+export const AUDIT_MODULE_KEY: Record<AuditModule, string> = {
+  "Lobby Config": "lobby_config",
+  Release: "release",
+  Prosperity: "prosperity",
+  "Live ops": "live_ops",
+  Players: "players",
+  Notifications: "notifications",
+  Experiments: "experiments",
 };
 
-/**
- * The module of a row, derived from its target (`config:<key>`, `notif:…`,
- * `user:…`). The audit row has no module field (ADM-39 / A-G25), so this is a
- * display grouping only. "Other" rows (e.g. staff) only show under All.
- */
-export const auditModule = (target: string | null): AuditModule | "Other" => {
-  if (!target) return "Other";
-  const [kind, rest = ""] = target.split(":");
-  if (kind === "config") {
-    const key = rest.split("@")[0];
-    if (key.startsWith("ab_") || key.startsWith("experiment")) return "Experiments";
-    if (key.startsWith("notif")) return "Notifications";
-    return CONFIG_MODULE[key] ?? "Live ops";
-  }
-  if (kind === "notif") return "Notifications";
-  if (kind === "user" || kind === "inventory" || kind === "iap_review" || kind === "player") return "Players";
-  if (kind === "experiment" || kind === "ab") return "Experiments";
-  if (kind === "catalog" || kind === "auction" || kind === "dropday") return "Live ops";
-  return "Other";
-};
+/** The chip label of a row's module; "Other" rows (e.g. staff) only show under All. */
+export const auditModule = (row: Pick<AuditRow, "module">): AuditModule | "Other" =>
+  AUDIT_MODULES.find((m) => AUDIT_MODULE_KEY[m] === row.module) ?? "Other";

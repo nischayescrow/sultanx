@@ -55,6 +55,9 @@ export interface StaffCall {
  * `config:changed`, bumps the client ETag and pushes maintenance/version
  * changes to players. Nothing here touches `config_entries` directly.
  */
+
+/** DriftGame `prosperity.service.ts` FIRST_CHANGE_SEASON (change both together). */
+const FIRST_CHANGE_SEASON = 2;
 @Injectable()
 export class GameConfigService {
   constructor(
@@ -306,7 +309,10 @@ export class GameConfigService {
       undefined,
     );
     const { current_season_id: current, list } = res.data.seasons;
-    return list.find((s) => s.id === current + 1)?.starts_at ?? null;
+    // BF34b NEW-1: the first window is Season 2 (1 Feb 2027), as the game's
+    // ProsperityService (FIRST_CHANGE_SEASON) applies it.
+    const next = Math.max(current + 1, FIRST_CHANGE_SEASON);
+    return list.find((s) => s.id === next)?.starts_at ?? null;
   }
 
   private async summaries(call: StaffCall): Promise<ConfigKeySummary[]> {

@@ -100,6 +100,25 @@ export class NotifController {
     return this.post(req, '/v1/admin/test-send', body);
   }
 
+  /** BF34b fix 26: remaining test sends today (game limit 20 per day). */
+  @Get('test-send/quota')
+  testSendQuota(@Req() req: Request) {
+    return this.get(req, '/v1/admin/test-send/quota');
+  }
+
+  // ── Push image (ADM-23a, NEW-14) ──
+
+  @Get('media/status')
+  mediaStatus(@Req() req: Request) {
+    return this.get(req, '/v1/admin/media/status');
+  }
+
+  /** `{content_type, data_base64}`; the game checks type, size and signature. */
+  @Post('media/images')
+  uploadImage(@Req() req: Request, @Body() body: Payload) {
+    return this.post(req, '/v1/admin/media/images', body);
+  }
+
   // ── Campaigns (ADM-22, 24, 25) ──
 
   @Get('campaigns')
@@ -168,6 +187,18 @@ export class NotifController {
     return this.get(req, '/v1/admin/segments');
   }
 
+  /** NEW-15: "Request new segment" (game roles LIVE_OPS, MARKETING, DESIGN, LEAD). */
+  @Get('segments/requests')
+  segmentRequests(@Req() req: Request) {
+    return this.get(req, '/v1/admin/segments/requests');
+  }
+
+  @Post('segments/requests')
+  @RequirePermission('notifications', 'read')
+  requestSegment(@Req() req: Request, @Body() body: Payload) {
+    return this.post(req, '/v1/admin/segments/requests', body);
+  }
+
   @Get('segments/:id/preview')
   segmentPreview(@Req() req: Request, @Param('id') id: string) {
     return this.get(req, `/v1/admin/segments/${seg(id)}/preview`);
@@ -188,6 +219,12 @@ export class NotifController {
   @Get('guardrails')
   guardrails(@Req() req: Request) {
     return this.get(req, '/v1/admin/notif/guardrails');
+  }
+
+  /** NEW-16: ADM-25 opt-out ticker (last 60 min / 24 h). */
+  @Get('optout-ticker')
+  optoutTicker(@Req() req: Request) {
+    return this.get(req, '/v1/admin/notif/optout-ticker');
   }
 
   @Get('analytics/campaign/:id')

@@ -35,8 +35,8 @@ const without = (m: Record<string, Edit>, id: string) =>
  * ADM-34 Auto-stop: the GDD Guardrails and Auto-Stop sheet, stored by the game
  * (`ab_autostop_rules`, §65 M2). A10: every test is armed by default; Low and
  * Medium can be switched off per test, High is always armed. Only ADMIN edits
- * thresholds (reply note 30); the game still allows LIVE_OPS / DESIGN / LEAD
- * until NEW-12 moves the server rule. Edits go to the audit log with the reason.
+ * thresholds (reply note 30, NEW-12): the BFF route is ADMIN-only too. Edits go
+ * to the audit log with the reason.
  */
 const ExpAutostop = () => {
   const data = useExperimentsData();

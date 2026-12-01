@@ -35,6 +35,10 @@ export class Audit {
   @Prop({ type: String, default: null })
   reason: string | null;
 
+  /** BF34b #6: ADM-39 module chip (DriftGame and admin rows since BF34b). */
+  @Prop({ type: String, default: null })
+  module?: string | null;
+
   @Prop({ type: String, enum: AuditOutcome, required: true })
   outcome: AuditOutcome;
 

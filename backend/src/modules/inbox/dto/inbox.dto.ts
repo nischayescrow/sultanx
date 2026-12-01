@@ -5,9 +5,7 @@ import {
   ArrayUnique,
   IsArray,
   IsMongoId,
-  IsOptional,
   IsString,
-  Matches,
   MaxLength,
   MinLength,
   ValidateNested,
@@ -25,7 +23,24 @@ class NoticeTextDto {
   ar: string;
 }
 
-/** An admin or compensation notice (Notifications R17), Inbox only. */
+/** NEW-13: the staff title, shown in place of the fixed one. */
+class NoticeTitleDto {
+  @IsString()
+  @MinLength(1)
+  @MaxLength(120)
+  en: string;
+
+  @IsString()
+  @MinLength(1)
+  @MaxLength(120)
+  ar: string;
+}
+
+/**
+ * An admin or compensation notice (Notifications R17), Inbox only.
+ * NEW-13 (fix 28): editable title, text only (no deeplink), reason required;
+ * the send is logged in the audit log (ADM-39).
+ */
 export class SendAdminNoticeDto {
   @IsArray()
   @ArrayMinSize(1)
@@ -35,19 +50,15 @@ export class SendAdminNoticeDto {
   userIds: string[];
 
   @ValidateNested()
+  @Type(() => NoticeTitleDto)
+  title: NoticeTitleDto;
+
+  @ValidateNested()
   @Type(() => NoticeTextDto)
   text: NoticeTextDto;
 
-  /** In-game route the message opens, e.g. sultanx://store. */
-  @IsOptional()
-  @Matches(/^sultanx:\/\/[a-z0-9_-]+(\/[A-Za-z0-9_.-]+)*$/, {
-    message: 'deeplink must be a sultanx:// route',
-  })
-  @MaxLength(200)
-  deeplink?: string;
-
-  @IsOptional()
   @IsString()
+  @MinLength(1)
   @MaxLength(1000)
-  reason?: string;
+  reason: string;
 }

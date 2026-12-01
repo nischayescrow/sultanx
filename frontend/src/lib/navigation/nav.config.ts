@@ -33,6 +33,7 @@ import {
   MdOutlineSpeed,
   MdOutlineWarningAmber,
   MdOutlineWorkspacePremium,
+  MdOutlineVerified,
   MdTune,
   MdOutlineCampaign,
   MdOutlineFlag,
@@ -93,6 +94,8 @@ export const NAV_GROUPS: NavGroup[] = [
     icon: IoMdSettings,
     items: [
       { to: "/lobby-config", label: "Lobby Config", icon: MdTune, area: "liveops" },
+      // ADM-04 (BF34b NEW-2): game read roles LIVE_OPS, DESIGN, LEAD; activate LEAD.
+      { to: "/ranked-activation", label: "Ranked activation", icon: MdOutlineVerified, area: "liveops", roles: [StaffRole.LIVE_OPS, StaffRole.DESIGN, StaffRole.LEAD] },
       { to: "/lobby-popups", label: "Lobby popups", icon: MdOutlineCampaign, area: "liveops" },
       { to: "/maintenance-version", label: "Maintenance & Version", icon: MdOutlineBuild, area: "liveops" },
       { to: "/prosperity", label: "Prosperity Index", icon: MdOutlineTrendingUp, area: "liveops" },

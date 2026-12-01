@@ -11,12 +11,16 @@ import type {
   Guardrails,
   KillSwitchState,
   LintIssue,
+  MediaStatus,
   Monitor,
   NotifTemplate,
+  OptoutTicker,
   Scorecard,
   Segment,
   SegmentPreview,
+  SegmentRequest,
   TestDevice,
+  TestSendQuota,
   TestSendResult,
 } from "../notif.type";
 
@@ -142,3 +146,18 @@ export const fetchScorecard = (id: string) =>
 
 export const fetchCategoryHealth = () =>
   api.get<One<CategoryHealth>>(`${BASE}/analytics/categories`);
+
+// BF34b: test-send quota, opt-out ticker, segment requests, image upload
+export const fetchTestSendQuota = () => api.get<One<TestSendQuota>>(`${BASE}/test-send/quota`);
+
+export const fetchOptoutTicker = () => api.get<One<OptoutTicker>>(`${BASE}/optout-ticker`);
+
+export const fetchSegmentRequests = () => api.get<One<SegmentRequest[]>>(`${BASE}/segments/requests`);
+
+export const createSegmentRequest = (body: { name: string; logic: string; use: string | null; reason: string }) =>
+  api.post<One<SegmentRequest>>(`${BASE}/segments/requests`, body);
+
+export const fetchMediaStatus = () => api.get<One<MediaStatus>>(`${BASE}/media/status`);
+
+export const uploadImage = (body: { content_type: "image/png" | "image/jpeg"; data_base64: string }) =>
+  api.post<One<{ url: string; key: string; bytes: number }>>(`${BASE}/media/images`, body);

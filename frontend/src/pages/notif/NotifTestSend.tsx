@@ -22,6 +22,7 @@ import {
   fetchCatalog,
   fetchTemplates,
   fetchTestDevices,
+  fetchTestSendQuota,
   removeTestDevice,
   testSend,
 } from "../../features/notif/services/notif.service";
@@ -34,6 +35,7 @@ const NotifTestSend = () => {
   const canTest = canPush(role, "test");
   const catalog = useLoad(fetchCatalog);
   const devices = useLoad(fetchTestDevices);
+  const quota = useLoad(fetchTestSendQuota);
   const [nt, setNt] = useState(params.get("nt") ?? "");
   const [variant, setVariant] = useState(params.get("variant") ?? "A");
   const [fetched, setFetched] = useState<NotifTemplate[]>([]);
@@ -42,7 +44,6 @@ const NotifTestSend = () => {
   const [player, setPlayer] = useState("");
   const [label, setLabel] = useState("");
   const [result, setResult] = useState<TestSendResult | null>(null);
-  const [sent, setSent] = useState(0);
   const [busy, setBusy] = useState(false);
   const [removing, setRemoving] = useState<{ id: string; label: string } | null>(null);
   // Only devices still on the list can be sent to (a removed one would get the game's 400).
@@ -60,6 +61,11 @@ const NotifTestSend = () => {
   const copy = template ? { title: template.title, body: template.body } : gdd ? { title: gdd.title, body: gdd.body } : null;
   const variantChoices = [...new Set([...(item?.variants.map((v) => v.variant) ?? []), ...templates.map((t) => t.variant)])].sort();
 
+  const q = quota.data;
+  const quotaText = q
+    ? `${q.remaining} of ${q.limit} left this hour${q.resets_at ? ` · resets ${new Date(q.resets_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : ""}`
+    : "— of 20 left this hour";
+
   const send = async () => {
     setBusy(true);
     await attempt(async () => {
@@ -69,8 +75,8 @@ const NotifTestSend = () => {
         device_ids: live,
       });
       setResult(res.data.data);
-      setSent((n) => n + live.length);
     }, "Test sent");
+    void quota.reload();
     setBusy(false);
   };
 
@@ -103,13 +109,13 @@ const NotifTestSend = () => {
         crumb="Notifications · Templates"
         crumbTo="/push-notifications/templates"
         title={`Test send${nt ? ` · ${nt}` : ""}`}
-        sub="Sends to allow-listed test devices only. 20 per hour."
+        sub="Sends to allow-listed test devices only. 20 per staff member per hour."
       />
       <LoadState of={devices} what="test devices" />
       <LoadState of={catalog} what="the NT catalog" />
       <div className="flex flex-wrap items-start gap-5">
         <div className="flex-[2_1_560px] min-w-0 flex flex-col gap-4">
-          <Panel label="Devices" right={<span className="text-sm text-slate-500">{sent} of 20 this hour (this session)</span>}>
+          <Panel label="Devices" right={<span className="text-sm text-slate-500">{quotaText}</span>}>
             <Table head={["Device", "Owner", "Send", ""]}>
               {(devices.data ?? []).map((d) => {
                 const on = picked.includes(d.id);
@@ -161,7 +167,7 @@ const NotifTestSend = () => {
                   slotProps={{ htmlInput: { maxLength: 120 } }} />
               ))}
             </div>
-            <Button variant="contained" sx={{ alignSelf: "flex-start" }} disabled={!canTest || busy || !copy || live.length === 0}
+            <Button variant="contained" sx={{ alignSelf: "flex-start" }} disabled={!canTest || busy || !copy || live.length === 0 || (q != null && q.remaining < live.length)}
               onClick={() => void send()}>Send test</Button>
           </Panel>
         </div>

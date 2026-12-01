@@ -177,7 +177,34 @@ export type Segment = {
   available: boolean;
   missing: string | null;
   players: number | null;
+  refresh_status?: {
+    state: "live" | "warehouse" | "not_connected";
+    source: "server" | "none" | "fixture";
+    refreshed_at: string | null;
+  };
 };
+
+export type SegmentRequest = {
+  id: string;
+  request_id: string;
+  name: string;
+  logic: string;
+  use: string | null;
+  reason: string;
+  requester_role: number | string;
+  mail_result: string | null;
+  created_at: string;
+};
+
+export type TestSendQuota = { limit: number; used: number; remaining: number; resets_at: string | null };
+
+export type OptoutTicker = {
+  events: { scope: string; at: string; campaign_id: string | null; nt: string | null; since_push_s: number | null }[];
+  last_60m: Record<string, number>;
+  last_24h: Record<string, number>;
+};
+
+export type MediaStatus = { configured: boolean; bucket_env_set: boolean; max_bytes: number; types: string[] };
 
 /** `segments/:id/preview`: the segment row plus the audience count and up to 20 pseudonymised sample ids. */
 export type SegmentPreview = Segment & { count: number | null; sample: string[] };
@@ -209,6 +236,10 @@ export type MonitorRow = Campaign & {
   errors: number;
   error_rate: number;
   opt_outs: number;
+  /** Share of opt-out events within 24 h of this campaign's push. */
+  opt_out_events_24h?: number | null;
+  /** Last 60 min; `threshold` is null (not in the GDD), so nothing auto-pauses on it. */
+  error_spike?: { window_min: number; sent: number; errors: number; error_rate: number; threshold: number | null };
   uninstall_guard: number | null;
 };
 
@@ -262,6 +293,7 @@ export type Scorecard = {
     deep_link: number;
     dismissed: number;
     converted: number | null;
+    opt_out?: number;
   }[];
   holdout: number;
   uplift: number | null;
@@ -274,7 +306,8 @@ export type CategoryHealth = {
   push_on: number;
   fatigued: number;
   quiet_hour_violations_30d: number;
-  categories: { category: NotifCategory; opt_in: number; opt_out: number; suppressed_optout_30d: number }[];
+  categories: { category: NotifCategory; opt_in: number; opt_out: number; suppressed_optout_30d: number; suppressed_optout_weekly?: number[] }[];
+  trend_weeks_from?: string;
 };
 
 export const STATUS_LABEL: Record<CampaignStatus, string> = {

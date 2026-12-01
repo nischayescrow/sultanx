@@ -16,11 +16,12 @@ export class AuditController {
     @Query('outcome') outcome?: string,
     @Query('from') from?: string,
     @Query('to') to?: string,
+    @Query('module') module?: string,
     @Query('limit') limit?: number,
     @Query('page') page?: number,
   ) {
     return this.auditQuery.search(
-      { actor, target, route, outcome, from, to },
+      { actor, target, route, outcome, from, to, module },
       limit,
       page,
     );
@@ -35,7 +36,16 @@ export class AuditController {
     @Query('outcome') outcome?: string,
     @Query('from') from?: string,
     @Query('to') to?: string,
+    @Query('module') module?: string,
   ) {
-    return this.auditQuery.export({ actor, target, route, outcome, from, to });
+    return this.auditQuery.export({
+      actor,
+      target,
+      route,
+      outcome,
+      from,
+      to,
+      module,
+    });
   }
 }

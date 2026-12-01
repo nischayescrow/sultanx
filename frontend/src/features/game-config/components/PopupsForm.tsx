@@ -12,6 +12,8 @@ import type { ConfigFormProps } from "./ConfigKeyEditor";
 import type { ConfigCheck, ReviewInfo } from "./ReviewPanels";
 import { NumberField, Toggle } from "./fields";
 import ArabicField from "./ArabicField";
+import { fetchSegments } from "../../notif/services/notif.service";
+import type { Segment } from "../../notif/notif.type";
 
 const TARGETS: { kind: PopupTargetKind; label: string; ref: string }[] = [
   { kind: "event", label: "Event", ref: "Event ID" },
@@ -109,6 +111,20 @@ const PopupsForm = ({ value, onChange, disabled }: ConfigFormProps<PopupsConfig>
   const item = value.items.find((i) => i.id === selected) ?? null;
   // Every id ever saved or handed out here; null until the history loads.
   const [usedIds, setUsedIds] = useState<Set<string> | null>(null);
+  // ADM-27 segments for the audience (null until loaded; [] if this role cannot read them).
+  const [segments, setSegments] = useState<Segment[] | null>(null);
+
+  useEffect(() => {
+    fetchSegments()
+      .then((res) => setSegments(res.data.data ?? []))
+      .catch(() => setSegments([]));
+  }, []);
+
+  const audienceLabel = (audience: string) => {
+    if (audience === "all") return "All Captains";
+    const seg = segments?.find((s) => s.id === audience);
+    return seg ? `${seg.id} · ${seg.name}` : audience;
+  };
 
   useEffect(() => {
     fetchUsedPopupIds()
@@ -185,7 +201,7 @@ const PopupsForm = ({ value, onChange, disabled }: ConfigFormProps<PopupsConfig>
                   </td>
                   <td className="py-1 pr-3">{targetLabel(i)}</td>
                   <td className="py-1 pr-3">{i.priority}</td>
-                  <td className="py-1 pr-3">All Captains</td>
+                  <td className="py-1 pr-3">{audienceLabel(i.audience)}</td>
                   <td className="py-1 pr-3">
                     {i.per_session} / session · {i.cooldown_h} h
                   </td>
@@ -396,14 +412,23 @@ const PopupsForm = ({ value, onChange, disabled }: ConfigFormProps<PopupsConfig>
                 select
                 size="small"
                 label="Audience"
-                value="all"
+                value={item.audience}
                 disabled={disabled}
-                helperText="Segments come with ADM-27 (built in the game backend)."
+                onChange={(event) => setItem({ audience: event.target.value })}
+                helperText="All Captains or one ADM-27 segment. Only segments the game can count are open."
               >
                 <MenuItem value="all">All Captains</MenuItem>
-                <MenuItem value="segment" disabled>
-                  Segment (ADM-27, later)
-                </MenuItem>
+                {segments === null && <MenuItem value="" disabled>Loading segments…</MenuItem>}
+                {item.audience !== "all" && !segments?.some((s) => s.id === item.audience) && (
+                  <MenuItem value={item.audience}>{item.audience} (not in the segment list)</MenuItem>
+                )}
+                {segments?.map((s) => (
+                  <MenuItem key={s.id} value={s.id} disabled={!s.available}>
+                    {s.id} · {s.name}
+                    {s.players != null ? ` · ${s.players.toLocaleString("en-US")} Captains` : ""}
+                    {!s.available ? " · not targetable yet" : ""}
+                  </MenuItem>
+                ))}
               </TextField>
               <TextField
                 select

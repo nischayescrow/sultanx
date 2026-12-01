@@ -7,6 +7,7 @@ import type { CarGrabConfig } from "../game-config.type";
 import type { ConfigFormProps } from "./ConfigKeyEditor";
 import type { ConfigCheck, ReviewInfo } from "./ReviewPanels";
 import { NumberField, Toggle } from "./fields";
+import ConvergenceTile from "./ConvergenceTile";
 import { fromLocalInput, toLocalInput } from "../datetime";
 import { fetchCatalog } from "../../item-catalog/services/item-catalog.service";
 
@@ -234,6 +235,8 @@ const CarGrabForm = ({ value, onChange, disabled }: ConfigFormProps<CarGrabConfi
           </div>
         )}
       </div>
+      {/* BF34b #3 (fix 22): ADM-05 convergence KPI, warehouse read. */}
+      <ConvergenceTile />
     </div>
   );
 };

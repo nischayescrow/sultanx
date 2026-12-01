@@ -24,6 +24,7 @@ import {
   resetStaffPassword,
   setStaffActive,
   setStaffRole,
+  updateStaffProfile,
   type NewStaff,
   type StaffRow,
 } from "../features/staff/staff.service";
@@ -48,15 +49,18 @@ const ROLE_INFO: [number, string][] = [
   [StaffRole.QA, "Gives RC, RG and items to test accounts only; cannot set the Test account flag (Admin only)"],
 ];
 
+/** Same rule as the BFF (CreateStaffDto / UpdateStaffProfileDto). */
+const USERNAME = /^[A-Za-z0-9._@-]{3,60}$/;
+
 /** Board copy for the ADM-47 edit panel and its "Review change" lines. */
 const COPY = {
   editTitle: "Edit",
   usernameHelp: "Unique. Used to sign in.",
-  nameLocked: "Not editable here yet",
+  nameHelp: "Shown in the audit log and approvals.",
   roleHelp: "One role per person.",
   resetHelp: "Reset gives a one-time password the person changes at next sign-in.",
   reviewTitle: "Review change",
-  noChange: "No changes yet. Pick another role to review it here.",
+  noChange: "No changes yet. Edit the name, username or role to review it here.",
   applies: "At the person's next page load",
   logged: "Who, old → new, when",
   whoEdits: "Admin only",
@@ -82,6 +86,16 @@ const Staff = () => {
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState<StaffRow | null>(null);
   const [newRole, setNewRole] = useState<number | null>(null);
+  const [profile, setProfile] = useState({ firstName: "", lastName: "", username: "" });
+  const startEdit = (row: StaffRow) => {
+    setEditing(row);
+    setNewRole(row.role);
+    setProfile({
+      firstName: row.firstName ?? "",
+      lastName: row.lastName ?? "",
+      username: row.username ?? "",
+    });
+  };
 
   const load = async () => {
     try {
@@ -194,7 +208,7 @@ const Staff = () => {
                       )}
                     </td>
                     <td className="py-2 whitespace-nowrap">
-                      <Button size="small" onClick={() => { setEditing(row); setNewRole(row.role); }}>
+                      <Button size="small" onClick={() => startEdit(row)}>
                         Edit
                       </Button>
                     </td>
@@ -227,14 +241,42 @@ const Staff = () => {
         headerText={editing ? `${COPY.editTitle} · ${editing.name}` : COPY.editTitle}>
         {editing && (() => {
           const self = editing.id === me;
-          const changed = newRole !== null && newRole !== editing.role;
+          const roleChanged = newRole !== null && newRole !== editing.role;
+          const edits = {
+            firstName: profile.firstName.trim() !== (editing.firstName ?? "") ? profile.firstName.trim() : undefined,
+            lastName: profile.lastName.trim() !== (editing.lastName ?? "") ? profile.lastName.trim() : undefined,
+            username:
+              editing.username && profile.username.trim() !== editing.username ? profile.username.trim() : undefined,
+          };
+          const profileChanged = Object.values(edits).some((v) => v !== undefined);
+          const usernameOk = !edits.username || USERNAME.test(edits.username);
+          const namesOk = profile.firstName.trim() && profile.lastName.trim();
+          const changed = roleChanged || profileChanged;
+          const lines = [
+            edits.firstName !== undefined || edits.lastName !== undefined
+              ? `Name ${editing.name} → ${[profile.firstName.trim(), profile.lastName.trim()].join(" ")}`
+              : null,
+            edits.username ? `Username ${editing.username} → ${edits.username}` : null,
+            roleChanged ? `Role ${STAFF_ROLE_LABELS[editing.role]} → ${STAFF_ROLE_LABELS[newRole!]}` : null,
+          ].filter(Boolean);
+          const publish = async () => {
+            if (profileChanged && !(await run(() => updateStaffProfile(editing.id, edits)))) return;
+            if (roleChanged && !(await run(() => setStaffRole(editing.id, newRole!)))) return;
+            setEditing(null);
+          };
           return (
             <div className="w-[min(560px,92vw)] p-6 flex flex-col gap-4">
               <div className="grid grid-cols-2 gap-3">
-                <TextField size="small" label="Name" value={editing.name} disabled
-                  helperText={COPY.nameLocked} />
-                <TextField size="small" label="Username" value={editing.username ?? "—"} disabled
-                  helperText={COPY.usernameHelp} />
+                <TextField size="small" label="First name" value={profile.firstName} disabled={busy}
+                  slotProps={{ htmlInput: { maxLength: 60 } }} helperText={COPY.nameHelp}
+                  onChange={(e) => setProfile((p) => ({ ...p, firstName: e.target.value }))} />
+                <TextField size="small" label="Last name" value={profile.lastName} disabled={busy}
+                  slotProps={{ htmlInput: { maxLength: 60 } }} helperText=" "
+                  onChange={(e) => setProfile((p) => ({ ...p, lastName: e.target.value }))} />
+                <TextField size="small" label="Username" value={editing.username ? profile.username : "—"}
+                  disabled={busy || !editing.username} error={!usernameOk}
+                  helperText={usernameOk ? COPY.usernameHelp : "3–60 letters, digits, . _ @ or -"}
+                  onChange={(e) => setProfile((p) => ({ ...p, username: e.target.value }))} />
               </div>
               <div>
                 <p className="text-sm font-semibold">Role</p>
@@ -268,9 +310,7 @@ const Staff = () => {
               <div className="rounded border border-slate-200 p-3 flex flex-col gap-2">
                 <p className="font-semibold text-sm">{COPY.reviewTitle}</p>
                 <p className="text-sm">
-                  {changed
-                    ? `${editing.name} · role ${STAFF_ROLE_LABELS[editing.role]} → ${STAFF_ROLE_LABELS[newRole!]}`
-                    : COPY.noChange}
+                  {changed ? `${editing.name} · ${lines.join(" · ")}` : COPY.noChange}
                 </p>
                 <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
                   <dt className="text-slate-500">Applies</dt>
@@ -282,10 +322,9 @@ const Staff = () => {
                 </dl>
               </div>
               <div className="flex justify-end gap-2">
-                <Button onClick={() => setNewRole(editing.role)} disabled={!changed || busy}>Discard</Button>
-                <Button variant="contained" disabled={!changed || busy || self}
-                  onClick={() => void run(() => setStaffRole(editing.id, newRole!))
-                    .then((ok) => { if (ok) setEditing(null); })}>
+                <Button onClick={() => startEdit(editing)} disabled={!changed || busy}>Discard</Button>
+                <Button variant="contained" disabled={!changed || busy || !usernameOk || !namesOk}
+                  onClick={() => void publish()}>
                   Publish
                 </Button>
               </div>

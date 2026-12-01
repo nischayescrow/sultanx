@@ -1,6 +1,7 @@
 import api from "../../../lib/api";
 import type {
   LocalizedText,
+  MaintenanceCategory,
   MaintenanceConfig,
   VersionPolicyConfig,
 } from "../game-config.type";
@@ -40,7 +41,8 @@ export const cancelMaintenance = (reason: string) =>
 export const startEmergency = (body: {
   eta: string | null;
   message: LocalizedText;
-  reason: string;
+  category: MaintenanceCategory;
+  reason?: string;
 }) => api.post(`${BASE}/maintenance/emergency`, body);
 
 export const endMaintenance = (reason: string) =>

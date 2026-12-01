@@ -165,7 +165,7 @@ const RankSeasonRules = () => {
         title="Rank rules"
         intro="Win-streak scope, rank rewards and the season soft reset. The ladder is shown read-only; RXP formulas change only in the GDD. Every change needs LEAD approval."
         requireGddRef
-        checks={(value) => rankChecks(value, ladder)}
+        checks={(value) => rankChecks(value)}
         review={{
           applies: "Next season end · never mid-season",
           whoEdits: "Design or Admin",

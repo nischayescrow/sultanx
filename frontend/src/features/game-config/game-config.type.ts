@@ -109,12 +109,14 @@ export type ProsperityChange = {
   emergency: boolean;
   statement: LocalizedText;
   disclosure: LocalizedText | null;
+  /** BF34b #4 (ADM-06b): the seasonal Market Review this change comes from. */
+  market_review_ref?: string | null;
 };
 
+/** BF34b NEW-1: `applies_to` is gone; the index applies to all five sources. */
 export type ProsperityConfig = {
   changes: ProsperityChange[];
   source_fine_tune: Record<ProsperitySource, number>;
-  applies_to: ProsperitySource[];
   rounding: "floor";
 };
 
@@ -128,10 +130,14 @@ export const RANK_NAMES = [
 ] as const;
 export type RankName = (typeof RANK_NAMES)[number];
 
+/**
+ * BF34b NEW-10: only `carry_pct` is stored; the start RXP is calculated by the
+ * game as MROUND(GDD sub-tier size × carry %, 5) (RA Formulas #22).
+ */
 export type SoftResetTarget = {
   rank: RankName;
   sub_tier: number | null;
-  xp: number;
+  carry_pct: number;
 };
 
 export type RankKeyConfig = {
@@ -227,8 +233,17 @@ export type MaintenanceWindow = {
 export type MaintenanceConfig = {
   banner_lead_s: number | null;
   scheduled: MaintenanceWindow | null;
-  emergency: (Omit<MaintenanceWindow, "start_at"> & { started_at: string }) | null;
+  emergency:
+    | (Omit<MaintenanceWindow, "start_at"> & {
+        started_at: string;
+        /** ADM-08b chip (BF34b #6); staff-only, never sent to players. */
+        category?: MaintenanceCategory | null;
+      })
+    | null;
 };
+
+/** ADM-08b emergency category (game `MAINTENANCE_CATEGORIES`). */
+export type MaintenanceCategory = "security" | "exploit" | "backend_incident";
 
 /** `version_policy` key (ADM-09): integer builds shared by Android and iOS. */
 export type VersionPolicyConfig = {
@@ -304,7 +319,8 @@ export type PopupItem = {
   art: string | null;
   window: { from: string; to: string };
   priority: number;
-  audience: "all";
+  /** "all" (All Captains) or one ADM-27 segment id `SG-##` (BF34b #5). */
+  audience: "all" | string;
   platforms: ("android" | "ios")[];
   min_build: number | null;
   per_session: number;

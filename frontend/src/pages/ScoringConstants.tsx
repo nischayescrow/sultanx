@@ -3,6 +3,10 @@ import Alert from "@mui/material/Alert";
 import Chip from "@mui/material/Chip";
 import Paper from "@mui/material/Paper";
 import toast from "react-hot-toast";
+import {
+  DesignChangeButton,
+  DesignChangeList,
+} from "../features/game-config/components/DesignChangePanel";
 import { fetchGameConfigKey } from "../features/game-config/services/game-config.service";
 import { apiError } from "../features/push-notification/push-notification.type";
 
@@ -58,6 +62,7 @@ const ScoringConstants = () => {
   const [scoring, setScoring] = useState<{ version: number; payload: ScoringPayload } | null>(
     null,
   );
+  const [sent, setSent] = useState(0);
 
   useEffect(() => {
     fetchGameConfigKey<ScoringPayload>("scoring")
@@ -67,13 +72,18 @@ const ScoringConstants = () => {
 
   return (
     <div className="flex-1 flex flex-col gap-4 p-6">
-      <div>
-        <p className="text-sm text-slate-500">Design config · Scoring</p>
-        <p className="text-xl font-bold">Scoring constants</p>
-        <p className="text-sm text-slate-600">
-          The drift formula every mode uses: points per second = speed points × angle
-          multiplier. Read-only here.
-        </p>
+      <div className="flex flex-wrap justify-between items-start gap-3">
+        <div>
+          <p className="text-sm text-slate-500">Design config · Scoring</p>
+          <p className="text-xl font-bold">Scoring constants</p>
+          <p className="text-sm text-slate-600">
+            The drift formula every mode uses: points per second = speed points × angle
+            multiplier. Read-only here.
+          </p>
+        </div>
+        {/* BF34b NEW-6 (fix 21): goes to Ashish; nothing changes here. */}
+        <DesignChangeButton sourcePage="ADM-45" defaultDoc="Drift Scoring System"
+          onSent={() => setSent((n) => n + 1)} />
       </div>
       <Alert severity="info">
         Locked. Scoring changes only through a GDD design change: Design proposes, Ashish
@@ -142,6 +152,7 @@ const ScoringConstants = () => {
           </Paper>
         </div>
       )}
+      <DesignChangeList reloadKey={sent} />
       <p className="text-sm text-slate-500">{SCORING_COPY.source}</p>
     </div>
   );

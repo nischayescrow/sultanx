@@ -22,6 +22,7 @@ import PlateAuction from "../pages/PlateAuction";
 import AuditLog from "../pages/AuditLog";
 import LobbyConfig from "../pages/LobbyConfig";
 import LobbyPopups from "../pages/LobbyPopups";
+import RankedActivation from "../pages/RankedActivation";
 import MaintenanceVersion from "../pages/MaintenanceVersion";
 import Prosperity from "../pages/Prosperity";
 import ScoringConstants from "../pages/ScoringConstants";
@@ -226,6 +227,8 @@ const AppRouter = createBrowserRouter([
       dashboardRoute("/store-drops", <StoreDrops />),
       dashboardRoute("/lobby-config", <LobbyConfig />),
       dashboardRoute("/lobby-popups", <LobbyPopups />),
+      // ADM-04 Ranked activation (BF34b NEW-2).
+      dashboardRoute("/ranked-activation", <RankedActivation />),
       dashboardRoute("/maintenance-version", <MaintenanceVersion />),
       dashboardRoute("/prosperity", <Prosperity />),
       dashboardRoute("/leaderboard-settings", <LeaderboardSettings />),
