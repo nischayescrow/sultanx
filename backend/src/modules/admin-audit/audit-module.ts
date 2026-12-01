@@ -1,50 +1,82 @@
 /**
- * BF34b #6 · ADM-39 module chips (board): All / Lobby Config / Release /
- * Prosperity / Live ops / Players / Notifications / Experiments. Every audit
- * row stores the module derived from its target (else its route); anything
- * outside the chips is `other` (shown under "All" only).
+ * ADM-39 audit `module` = the admin menu area of the page the change was made
+ * on (Maulik §103 #2): the areas in the admin's `lib/access/permissions.ts`
+ * (`AdminArea`) less dashboard / staff / testAccounts. Set on every row when
+ * it is written (`AdminAuditRepository.insert`); rows written before are
+ * mapped the same way when read (no backfill).
  *
- * The admin BFF keeps a copy of this mapping for rows written before the
- * field existed; change both together.
+ * ONE table: `config:<key>` targets map by key, other targets by prefix,
+ * else the route. Unit test: every config key and every audited admin route
+ * has a module. The admin BFF keeps a copy for its own routes and old rows;
+ * change both together.
  */
 export const AUDIT_MODULES = [
-  'lobby_config',
-  'release',
-  'prosperity',
-  'live_ops',
+  'liveops',
+  'design',
+  'progression',
+  'catalog',
+  'store',
   'players',
+  'social',
   'notifications',
-  'experiments',
-  'other',
+  'audit',
 ] as const;
 export type AuditModule = (typeof AUDIT_MODULES)[number];
 
-/** Config keys per chip; keys not listed are `other`. */
-const CONFIG_KEY_MODULE: Readonly<Record<string, AuditModule>> = {
-  lobby: 'lobby_config',
-  club_car_grab: 'lobby_config',
-  matchmaking: 'lobby_config',
-  bot_skill: 'lobby_config',
-  version_policy: 'release',
-  maintenance: 'release',
-  prosperity: 'prosperity',
+/**
+ * Config key → menu area of the admin page that edits it (admin
+ * `nav.config.ts`). Every key in `CONFIG_REGISTRY` must be listed (spec).
+ */
+export const CONFIG_KEY_MODULE: Readonly<Record<string, AuditModule>> = {
+  // Live Ops: Lobby Config, popups, Maintenance & Version, Prosperity,
+  // Events calendar, Item catalog, Battle Passes, experiments.
+  lobby: 'liveops',
+  club_car_grab: 'liveops',
+  matchmaking: 'liveops',
+  bot_skill: 'liveops',
+  popups: 'liveops',
+  version_policy: 'liveops',
+  maintenance: 'liveops',
+  prosperity: 'liveops',
+  live_events: 'liveops',
+  plates: 'liveops',
+  starter: 'liveops',
+  earned_editions: 'liveops',
+  battle_passes: 'liveops',
+  flags: 'liveops',
+  ab: 'liveops',
+  ab_roles: 'liveops',
+  // Design: Economy values (economy + store prices), Rank rules, Scoring,
+  // Achievements, Level rewards, Install attribution.
+  scoring: 'design',
+  rank: 'design',
+  economy: 'design',
+  store: 'design',
+  ach_defs: 'design',
+  level_rewards: 'design',
+  analytics_attribution: 'design',
+  // Season & Pass.
+  season_calendar: 'progression',
+  season_trails: 'progression',
+  mission_boards: 'progression',
+  daily_reward: 'progression',
+  daily_reward_weeks: 'progression',
+  // Store: purchases and the plate economy.
+  iap: 'store',
+  subscriptions: 'store',
+  plate_tiers: 'store',
+  // Players: support, privacy and anti-cheat settings.
+  anti_cheat_layers: 'players',
+  account_privacy: 'players',
+  help_centre: 'players',
+  legal: 'players',
+  // Social.
+  crew: 'social',
+  chat_filter: 'social',
+  // Push notifications.
   notif: 'notifications',
   notif_guardrails: 'notifications',
   calendar_windows: 'notifications',
-  ab: 'experiments',
-  ab_roles: 'experiments',
-  live_events: 'live_ops',
-  popups: 'live_ops',
-  store: 'live_ops',
-  starter: 'live_ops',
-  battle_passes: 'live_ops',
-  season_trails: 'live_ops',
-  mission_boards: 'live_ops',
-  daily_reward: 'live_ops',
-  daily_reward_weeks: 'live_ops',
-  earned_editions: 'live_ops',
-  plates: 'live_ops',
-  plate_tiers: 'live_ops',
 };
 
 /** Target prefixes (before the first `:`) other than `config`. */
@@ -52,8 +84,14 @@ const TARGET_MODULE: Readonly<Record<string, AuditModule>> = {
   notif: 'notifications',
   notif_segment_request: 'notifications',
   notif_image: 'notifications',
-  ab: 'experiments',
-  experiment: 'experiments',
+  ab: 'liveops',
+  experiment: 'liveops',
+  ab_autostop_rule: 'liveops',
+  catalog: 'liveops', // Item catalog page (Live Ops menu)
+  dropday: 'liveops',
+  ranked_activation: 'liveops',
+  auction: 'store',
+  design_change: 'design',
   user: 'players',
   player: 'players',
   inventory: 'players',
@@ -61,51 +99,64 @@ const TARGET_MODULE: Readonly<Record<string, AuditModule>> = {
   iap_review: 'players',
   report_case: 'players',
   suspension: 'players',
-  catalog: 'live_ops',
-  auction: 'live_ops',
-  dropday: 'live_ops',
-  ranked_activation: 'lobby_config',
-  ab_autostop_rule: 'experiments',
+  inbox_notice: 'players',
+  staff: 'audit',
 };
 
-/** Route patterns (after the leading `/`) for rows with no known target. */
-const ROUTE_MODULE: ReadonlyArray<[RegExp, AuditModule]> = [
-  [/^config\/admin\/(maintenance|version-policy)/, 'release'],
-  [/^config\/admin\/([a-z_]+)/, 'other'], // resolved by key below
+/**
+ * Route patterns (path after the leading `/`, `api/vN/` dropped), first match
+ * wins. `config/admin/:key/...` resolves by key. Dev seed / reset routes map to
+ * the area that owns their data.
+ */
+const ROUTE_MODULE: ReadonlyArray<[RegExp, AuditModule | 'config_key']> = [
+  [/^config\/admin\/(maintenance|version-policy)(\/|$)/, 'liveops'],
+  [/^config\/admin\/(:key|[a-z_]+)(\/|$)/, 'config_key'],
   [/^v1\/admin\//, 'notifications'],
-  [/^ab\/admin\//, 'experiments'],
+  [/^(ab\/admin|ranked-activation\/admin|game-setting)(\/|$)/, 'liveops'],
+  [/^(catalog\/admin|plates\/admin)(\/|$)/, 'liveops'],
+  [/^(plate-auction\/admin|store\/admin)(\/|$)/, 'store'],
   [
-    /^(support\/admin|reports|anti-cheat\/admin|admin\/qa|wallet\/admin)(\/|$)/,
+    /^(design-change\/admin|achievement-progress|leaderboard|level-progress)(\/|$)/,
+    'design',
+  ],
+  [/^(missions|player-rank-state|reward)(\/|$)/, 'progression'],
+  [
+    /^(support\/admin|reports\/admin|anti-cheat\/admin|admin\/qa|wallet\/admin|inventory|recent-player)(\/|$)/,
     'players',
   ],
-  [
-    /^(live-events|catalog\/admin|store|plates\/admin|plate-auction\/admin|battle-pass|missions)(\/|$)/,
-    'live_ops',
-  ],
-  [/^ranked-activation\/admin/, 'lobby_config'],
 ];
 
+/** True for a stored `module` value in the current list (older rows had chips). */
+export const isAuditModule = (v: unknown): v is AuditModule =>
+  typeof v === 'string' && (AUDIT_MODULES as readonly string[]).includes(v);
+
+/**
+ * Module of one audit row, or null when nothing in the table matches (the
+ * spec keeps every audited game route and config key mapped).
+ */
 export function auditModuleOf(
   target: string | null | undefined,
   route?: string | null,
-): AuditModule {
+): AuditModule | null {
   if (target) {
     const [head, rest = ''] = target.split(':', 2);
     if (head === 'config') {
-      const key = rest.split(/[@.]/, 1)[0];
-      return CONFIG_KEY_MODULE[key] ?? 'other';
+      const byKey = CONFIG_KEY_MODULE[rest.split(/[@.]/, 1)[0]];
+      if (byKey) return byKey;
+    } else {
+      const byTarget = TARGET_MODULE[head.split(/[@.]/, 1)[0]];
+      if (byTarget) return byTarget;
     }
-    const byTarget = TARGET_MODULE[head.split(/[@.]/, 1)[0]];
-    if (byTarget) return byTarget;
   }
   if (route) {
     const path = route.replace(/^\/+/, '').replace(/^api\/(v\d+\/)?/, '');
     for (const [pattern, module] of ROUTE_MODULE) {
       const m = path.match(pattern);
       if (!m) continue;
-      if (module === 'other' && m[1]) return CONFIG_KEY_MODULE[m[1]] ?? 'other';
-      return module;
+      if (module !== 'config_key') return module;
+      const byKey = CONFIG_KEY_MODULE[m[1]];
+      if (byKey) return byKey;
     }
   }
-  return 'other';
+  return null;
 }

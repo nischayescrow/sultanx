@@ -52,8 +52,8 @@ const softResetTarget = z
  * - `soft_reset` (G-09): RA Season Reset sheet, keyed by last season's peak
  *   rank: start rank, sub-tier and carry %. RXP = MROUND(sub-tier size ×
  *   carry %, 5) (RA Formulas #22), so Malik → Fursan III is 565
- *   (75 % × 750 = 562.5). The sub-tier size is the GDD size of the start
- *   rank (`LAUNCH_SUB_TIER_SIZE`, RA Formulas #16).
+ *   (75 % × 750 = 562.5). The sub-tier size is the start rank's
+ *   `xpPerSubTier` on the active rank-config ladder (Maulik §103 #1).
  *
  * Editable by ADMIN and DESIGN.
  */
@@ -104,15 +104,22 @@ export function mround5(value: number): number {
   return Math.floor(value / 5 + 0.5) * 5;
 }
 
-/** Start RXP for one row: MROUND(sub-tier size × carry %, 5). */
+/**
+ * Start RXP for one row: MROUND(sub-tier size × carry %, 5), kept below the
+ * sub-tier size (Maulik §103 #1): reaching the size would promote, so 100 %
+ * lands on the last multiple of 5 under it.
+ */
 export function softResetXp(carryPct: number, subTierSize: number): number {
-  return mround5((subTierSize * carryPct) / 100);
+  const below = Math.max(0, Math.ceil(subTierSize / 5) * 5 - 5);
+  return Math.min(mround5((subTierSize * carryPct) / 100), below);
 }
 
 /**
  * Sub-tier size (RXP) of each rank, RA Formulas #16 (= rank-config
- * `DEFAULT_RANK_LADDER`, checked by rank.schema.spec). The soft-reset RXP is
- * calculated on these sizes; `upgradeStoredRank` converts back with them.
+ * `DEFAULT_RANK_LADDER`, checked by rank.schema.spec). Only used to read a
+ * stored pre-NEW-10 `xp` table as carry % (`upgradeStoredRank`, the
+ * `bf34bRankCarryPct` migration fallback). The live soft reset reads the
+ * active rank-config ladder (Maulik §103 #1).
  */
 export const LAUNCH_SUB_TIER_SIZE: Readonly<Record<RankName, number>> = {
   salik: 200,

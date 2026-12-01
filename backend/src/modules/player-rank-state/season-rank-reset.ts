@@ -1,11 +1,9 @@
 import { PlayerRankNo } from '@/modules/user/schemas/user.schema';
-import {
-  LAUNCH_SUB_TIER_SIZE,
-  mround5,
-  softResetXp,
-} from '../config/keys/rank.schema';
+import type { RankConfigConstants } from '@/modules/rank-config/types/rank-config.types';
+import { mround5, softResetXp } from '../config/keys/rank.schema';
 import type { RankConfig, RankName } from '../config/keys/rank.schema';
 import { RankSubTier } from './schemas/player-rank-state.schema';
+import { getLadderTier } from './rank-progression.engine';
 
 /**
  * Season soft reset (Rank Algorithm, GDD 2026-11-26):
@@ -16,9 +14,10 @@ import { RankSubTier } from './schemas/player-rank-state.schema';
  *   config key `soft_reset` (defaults = the Season Reset sheet: 750 / 565 /
  *   375 / 250 / 125 / 0, RXP = MROUND(sub-tier size × carry %, 5)). The floor
  *   for the new season is the start rank. BF34b NEW-10: the key stores only
- *   the carry %; the RXP is calculated here from the GDD sub-tier size of the
- *   start rank (RA Formulas #16, `LAUNCH_SUB_TIER_SIZE`), so the values stay
- *   exactly 750 / 565 / 375 / 250 / 125 / 0 whatever ladder a database holds.
+ *   the carry %; the RXP is calculated here from the start rank's
+ *   `xpPerSubTier` on the active rank-config ladder, the one players promote
+ *   on (Maulik §103 #1; today's defaults give 750 / 565 / 375 / 250 / 125 / 0).
+ *   The RXP stays below the sub-tier size, and Salik (no sub-tiers) starts at 0.
  * - #27 / #19: no placement matches and no decay. A new Captain starts in
  *   Salik at 0 RXP; each season starts from the soft-reset position.
  */
@@ -43,30 +42,39 @@ export const RANK_NAME_BY_NO: Readonly<Record<PlayerRankNo, RankName>> = {
 
 export { mround5 };
 
-/** Sub-tier size (RXP) per rank (default: the GDD launch ladder). */
+/** Sub-tier size (RXP) per rank, from the active rank-config ladder. */
 export type SubTierSizes = Readonly<Record<RankName, number>>;
 
-/** Sizes from a rank-config ladder; ranks it lacks keep the launch size. */
+/**
+ * Each rank's `xpPerSubTier` from a rank-config ladder (`getLadderTier`): a
+ * ladder that lacks a rank throws, like promotion does.
+ */
 export function subTierSizesOf(
-  ladder: ReadonlyArray<{ rank: PlayerRankNo; xpPerSubTier: number }>,
+  ladder: RankConfigConstants['ladder'],
 ): SubTierSizes {
-  const sizes: Record<RankName, number> = { ...LAUNCH_SUB_TIER_SIZE };
-  for (const tier of ladder) {
-    const name = RANK_NAME_BY_NO[tier.rank];
-    if (name) sizes[name] = tier.xpPerSubTier;
-  }
-  return sizes;
+  const config = { ladder } as RankConfigConstants;
+  return Object.fromEntries(
+    (Object.keys(RANK_NO_BY_NAME) as RankName[]).map((name) => [
+      name,
+      getLadderTier(config, RANK_NO_BY_NAME[name]).xpPerSubTier,
+    ]),
+  ) as Record<RankName, number>;
+}
+
+/** Start RXP on rank `start`: Salik (no sub-tiers) always starts at 0. */
+function startXp(start: RankName, carryPct: number, sizes: SubTierSizes) {
+  return start === 'salik' ? 0 : softResetXp(carryPct, sizes[start]);
 }
 
 /** RXP per peak rank for a soft-reset table (ADM-43 read-only column). */
 export function softResetXpTable(
   table: RankConfig['soft_reset'],
-  sizes: SubTierSizes = LAUNCH_SUB_TIER_SIZE,
+  sizes: SubTierSizes,
 ): Record<RankName, number> {
   return Object.fromEntries(
     Object.entries(table).map(([peak, row]) => [
       peak,
-      softResetXp(row.carry_pct, sizes[row.rank]),
+      startXp(row.rank, row.carry_pct, sizes),
     ]),
   ) as Record<RankName, number>;
 }
@@ -82,13 +90,13 @@ export type SoftResetLanding = {
 export function softResetLanding(
   endRank: PlayerRankNo,
   table: RankConfig['soft_reset'],
-  sizes: SubTierSizes = LAUNCH_SUB_TIER_SIZE,
+  sizes: SubTierSizes,
 ): SoftResetLanding {
   const target = table[RANK_NAME_BY_NO[endRank] ?? 'salik'];
   return {
     rank: RANK_NO_BY_NAME[target.rank],
     subTier: (target.sub_tier ?? RankSubTier.NONE) as RankSubTier,
-    rankXp: softResetXp(target.carry_pct, sizes[target.rank]),
+    rankXp: startXp(target.rank, target.carry_pct, sizes),
   };
 }
 
@@ -124,7 +132,7 @@ export function carrySeasonState(
   },
   toSeasonId: number,
   table: RankConfig['soft_reset'],
-  sizes: SubTierSizes = LAUNCH_SUB_TIER_SIZE,
+  sizes: SubTierSizes,
 ): CarriedSeasonState {
   if (toSeasonId <= prev.seasonId) {
     throw new Error(

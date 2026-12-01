@@ -2,9 +2,12 @@
  * BF34b (Maulik §98 / §99, Ashish 2026-11-30 #2 / #4 / #6):
  *
  * - NEW-10 `rank`: `soft_reset` stores `carry_pct` per peak rank instead of
- *   `xp`. The RXP is calculated as MROUND(sub-tier size × carry %, 5) on the
- *   GDD sub-tier sizes (RA Formulas #16 / #22). Each stored `xp` becomes the
- *   smallest whole % that gives the same RXP back (750 → 75 %, 565 → 75 %,
+ *   `xp`. The RXP is calculated as MROUND(sub-tier size × carry %, 5), kept
+ *   below the sub-tier size (RA Formulas #22). The sizes are the start rank's
+ *   `xpPerSubTier` on the ACTIVE `rankConfigs` ladder, the one the server
+ *   resets on (Maulik §103 #1); without an active ladder, the GDD sizes
+ *   (RA Formulas #16). Each stored `xp` becomes the smallest whole % that
+ *   gives the same RXP back (on the GDD ladder: 750 → 75 %, 565 → 75 %,
  *   375 → 75 %, 250 → 50 %, 125 → 25 %, 0 → 0 %); an `xp` no whole % reaches
  *   gets the nearest one (`plan(db)` lists it as `inexact`).
  * - NEW-1 `prosperity`: the per-source `applies_to` list is dropped (the
@@ -31,7 +34,7 @@ const REASONS = {
     'BF34b NEW-1 (Maulik §98, Ashish #2): the index applies to all five RC sources; per-source applies_to dropped',
 };
 
-/** RA Formulas #16 sub-tier sizes (= rank.schema LAUNCH_SUB_TIER_SIZE). */
+/** RA Formulas #16 sub-tier sizes (= rank.schema LAUNCH_SUB_TIER_SIZE): fallback only. */
 const SUB_TIER_SIZE = {
   salik: 200,
   saqr: 500,
@@ -41,8 +44,48 @@ const SUB_TIER_SIZE = {
   sultan_x: 5000,
 };
 
+/** PlayerRankNo → config rank name (rankConfigs ladder rows use the number). */
+const RANK_NAME_BY_NO = {
+  1: 'sultan_x',
+  2: 'malik',
+  3: 'ameer',
+  4: 'fursan',
+  5: 'saqr',
+  6: 'salik',
+};
+
 const mround5 = (v) => Math.floor(v / 5 + 0.5) * 5;
-const xpOf = (pct, size) => mround5((size * pct) / 100);
+/** = rank.schema `softResetXp`: MROUND, kept below the sub-tier size. */
+const xpOf = (pct, size) =>
+  Math.min(
+    mround5((size * pct) / 100),
+    Math.max(0, Math.ceil(size / 5) * 5 - 5),
+  );
+
+/**
+ * Sub-tier sizes from the active `rankConfigs` ladder (`source: 'ladder'`),
+ * else the GDD sizes (`source: 'gdd'`). A ladder missing a rank is refused.
+ */
+async function ladderSizes(db) {
+  const active = await db
+    .collection('rankConfigs')
+    .findOne({ status: 'active' }, { projection: { ladder: 1, version: 1 } });
+  if (!active || !Array.isArray(active.ladder)) {
+    return { source: 'gdd', version: null, sizes: { ...SUB_TIER_SIZE } };
+  }
+  const sizes = {};
+  for (const tier of active.ladder) {
+    const name = RANK_NAME_BY_NO[tier.rank];
+    if (name) sizes[name] = tier.xpPerSubTier;
+  }
+  const missing = Object.keys(SUB_TIER_SIZE).filter(
+    (name) => typeof sizes[name] !== 'number',
+  );
+  if (missing.length) {
+    throw new Error(`active rankConfigs ladder lacks ${missing.join(', ')}`);
+  }
+  return { source: 'ladder', version: active.version ?? null, sizes };
+}
 
 /** Smallest whole % whose RXP equals `xp`, else the nearest. */
 function carryPctFor(xp, size) {
@@ -56,18 +99,24 @@ function carryPctFor(xp, size) {
 }
 
 /** The rank payload with `carry_pct` rows, or null when nothing to change. */
-function upgradeRank(payload) {
+function upgradeRank(payload, sizes = SUB_TIER_SIZE) {
   const table = payload && payload.soft_reset;
   if (!table || typeof table !== 'object') return null;
   let changed = false;
   const inexact = [];
   const soft_reset = {};
   for (const [peak, row] of Object.entries(table)) {
-    if (row && typeof row === 'object' && 'xp' in row && !('carry_pct' in row)) {
+    if (
+      row &&
+      typeof row === 'object' &&
+      'xp' in row &&
+      !('carry_pct' in row)
+    ) {
       const { xp, ...rest } = row;
-      const size = SUB_TIER_SIZE[rest.rank];
+      const size = sizes[rest.rank];
       const { pct, exact } = carryPctFor(xp, size);
-      if (!exact) inexact.push({ peak, xp, carry_pct: pct, xp_after: xpOf(pct, size) });
+      if (!exact)
+        inexact.push({ peak, xp, carry_pct: pct, xp_after: xpOf(pct, size) });
       soft_reset[peak] = { ...rest, carry_pct: pct };
       changed = true;
     } else {
@@ -91,11 +140,16 @@ const UPGRADES = { rank: upgradeRank, prosperity: upgradeProsperity };
 /** Read-only plan per key: the active version and what `up` would write. */
 async function plan(db) {
   const out = {};
+  const ladder = await ladderSizes(db);
   for (const key of Object.keys(UPGRADES)) {
     const active = await db
       .collection(CONFIG)
       .findOne({ key, status: 'active' });
-    const next = active ? UPGRADES[key](active.payload) : null;
+    const next = active
+      ? key === 'rank'
+        ? upgradeRank(active.payload, ladder.sizes)
+        : UPGRADES[key](active.payload)
+      : null;
     out[key] = {
       active: active ? { version: active.version } : null,
       replace: !!next,
@@ -105,6 +159,7 @@ async function plan(db) {
           ? 'rewritten to the BF34b shape'
           : 'already in the BF34b shape: kept',
       next: next ? next.payload : null,
+      ...(key === 'rank' ? { ladder } : {}),
       ...(key === 'rank' && next ? { inexact: next.inexact } : {}),
       ...(key === 'prosperity' && next ? { dropped: next.dropped } : {}),
       activeRow: active,
@@ -115,6 +170,7 @@ async function plan(db) {
 
 module.exports = {
   SUB_TIER_SIZE,
+  ladderSizes,
   carryPctFor,
   upgradeRank,
   upgradeProsperity,

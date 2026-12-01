@@ -7,7 +7,7 @@ import {
 import { PlayerRankNo } from '@/modules/user/schemas/user.schema';
 import { RankSeasonService } from '../season/rank-season.service';
 import { RemoteConfigService } from '../config/config.service';
-import { carrySeasonState } from './season-rank-reset';
+import { carrySeasonState, subTierSizesOf } from './season-rank-reset';
 import { UserService } from '../user/user.service';
 import { RedisService } from '../redis/redis.service';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
@@ -233,8 +233,16 @@ export class PlayerRankStateService {
   private async newSeasonRow(userId: string, seasonId: number) {
     const prev = await this.stateRepo.findLatestBefore(userId, seasonId);
     if (prev) {
-      const { soft_reset } = await this.config.get('rank');
-      return carrySeasonState(prev, seasonId, soft_reset);
+      const [{ soft_reset }, ladder] = await Promise.all([
+        this.config.get('rank'),
+        this.rankConfigService.getActive(),
+      ]);
+      return carrySeasonState(
+        prev,
+        seasonId,
+        soft_reset,
+        subTierSizesOf(ladder.ladder),
+      );
     }
     const user = await this.userService.findLeanById(userId, { rank: 1 });
     const rank = user ? user.rank : PlayerRankNo.SALIK;
@@ -268,8 +276,16 @@ export class PlayerRankStateService {
       this.stateRepo.findByUserAndSeason(userId, nextId),
     ]);
     if (!ended || !next || next.lastRankedMatchAt) return null;
-    const { soft_reset } = await this.config.get('rank');
-    const carried = carrySeasonState(ended, nextId, soft_reset);
+    const [{ soft_reset }, ladder] = await Promise.all([
+      this.config.get('rank'),
+      this.rankConfigService.getActive(),
+    ]);
+    const carried = carrySeasonState(
+      ended,
+      nextId,
+      soft_reset,
+      subTierSizesOf(ladder.ladder),
+    );
     if (
       next.rank === carried.rank &&
       next.subTier === carried.subTier &&

@@ -58,7 +58,10 @@ export class AdminAudit {
   @Prop({ type: Date, required: true })
   at: Date;
 
-  /** BF34b #6 · ADM-39 module chip (`auditModuleOf`); missing on older rows. */
+  /**
+   * ADM-39 admin menu area (`auditModuleOf`, Maulik §103 #2). Older rows may
+   * lack it or hold a BF34b chip name; readers map those by target / route.
+   */
   @Prop({ type: String, enum: AUDIT_MODULES })
   module?: AuditModule | null;
 }

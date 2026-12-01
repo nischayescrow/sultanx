@@ -24,6 +24,12 @@ export const notifGuardrailsSchema = z.strictObject({
   quiet_hours: z
     .strictObject({ start: clock, end: clock })
     .refine((w) => w.start !== w.end, 'start and end must differ'),
+  /**
+   * Hours after a campaign's push in which a push / category turn-off counts
+   * against it (ADM-25 monitor, KPI "Category opt-out rate"). 24 h until
+   * Ashish confirms (§67 open; Maulik §103 #4). Not a cap.
+   */
+  opt_out_window_h: z.number().int().min(1).max(168).default(24),
 });
 
 export type NotifGuardrails = z.infer<typeof notifGuardrailsSchema>;
@@ -34,6 +40,7 @@ export const NOTIF_GUARDRAILS_DEFAULTS: NotifGuardrails = {
   weekly_cap_fatigued: 4,
   weekly_cap_overlap: 8,
   quiet_hours: { start: '23:00', end: '09:00' },
+  opt_out_window_h: 24,
 };
 
 /** Reads the first stored shape (it also held Ramadan, dedupe and slot fields). */
@@ -46,6 +53,7 @@ export function upgradeStoredNotifGuardrails(stored: unknown): unknown {
     weekly_cap_fatigued: s.weekly_cap_fatigued,
     weekly_cap_overlap: s.weekly_cap_overlap,
     quiet_hours: s.quiet_hours,
+    opt_out_window_h: s.opt_out_window_h,
   };
 }
 

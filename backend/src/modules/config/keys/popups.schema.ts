@@ -74,8 +74,12 @@ const popupItem = z
       .refine((p) => new Set(p).size === p.length, 'platforms repeat'),
     /** Builds below it never see the popup; null = every build. */
     min_build: z.number().int().min(1).max(2_000_000_000).nullable(),
-    /** Times per session for this popup (default 1). */
-    per_session: z.number().int().min(1).max(5),
+    /**
+     * Times per session for this popup (default 1). Not in the GDD and, with
+     * the global limit at 1, it has no effect: kept so stored configs still
+     * read, hidden in the admin (Maulik §102 #3).
+     */
+    per_session: z.number().int().min(1).max(5).default(1),
     /** Hours before the same Captain sees it again (default 24). */
     cooldown_h: z.number().int().min(0).max(720),
     /** Optional extra caps per Captain: per Asia/Riyadh day, per window. */
@@ -109,8 +113,11 @@ export type PopupItem = z.infer<typeof popupItem>;
  */
 export const popupsSchema = z
   .strictObject({
-    /** Popups per session across all popups (default 1). */
-    max_per_session: z.number().int().min(0).max(5),
+    /**
+     * Popups per session across all popups: Lobby Config #21 "At most 1
+     * surfacing popup per app session" (Maulik §102 #3). 1 = on, 0 = off.
+     */
+    max_per_session: z.number().int().min(0).max(1),
     items: z.array(popupItem).max(50),
   })
   .superRefine((value, ctx) => {
@@ -129,6 +136,18 @@ export const popupsSchema = z
   });
 
 export type PopupsConfig = z.infer<typeof popupsSchema>;
+
+/**
+ * A stored payload in the §102 #3 shape: a global `max_per_session` above 1
+ * (allowed before, up to 5) reads as 1, the GDD limit.
+ */
+export function upgradeStoredPopups(stored: unknown): unknown {
+  if (!stored || typeof stored !== 'object') return stored;
+  const max = (stored as { max_per_session?: unknown }).max_per_session;
+  return typeof max === 'number' && max > 1
+    ? { ...stored, max_per_session: 1 }
+    : stored;
+}
 
 export const POPUPS_DEFAULTS: PopupsConfig = {
   max_per_session: POPUP_DEFAULT_MAX_PER_SESSION,

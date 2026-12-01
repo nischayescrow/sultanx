@@ -19,7 +19,7 @@ export class AdminAuditRepository {
       entry.actorId && Types.ObjectId.isValid(entry.actorId)
         ? new Types.ObjectId(entry.actorId)
         : null;
-    // BF34b #6: the ADM-39 module chip, derived once at write time.
+    // ADM-39 module = admin menu area (Maulik §103 #2), set at write time.
     const module = auditModuleOf(entry.target, entry.route);
     await this.auditModel.create([{ ...entry, actorId, module }], { session });
   }

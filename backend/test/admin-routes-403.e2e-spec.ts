@@ -197,9 +197,10 @@ const NOTIF_ROUTE_ROLES: Record<string, number[]> = {
   'GET /v1/admin/test-send/quota': NOTIF_READ,
   // BF34b NEW-16: opt-out ticker (monitor read).
   'GET /v1/admin/notif/optout-ticker': NOTIF_READ,
-  // BF34b NEW-15: Request new segment (send builders) + the request list.
-  'POST /v1/admin/segments/requests': [4, 6],
-  'GET /v1/admin/segments/requests': NOTIF_READ,
+  // BF34b NEW-15: Request new segment + the request list, every admin role
+  // (Maulik §103 #5: a ticket and an audit row only).
+  'POST /v1/admin/segments/requests': [4, 5, 6, 7, 8],
+  'GET /v1/admin/segments/requests': [4, 5, 6, 7, 8],
   // BF34b NEW-14: push image upload (template editors) + bucket status.
   'GET /v1/admin/media/status': NOTIF_READ,
   'POST /v1/admin/media/images': [4],

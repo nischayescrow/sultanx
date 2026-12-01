@@ -893,12 +893,15 @@ export class NotifAdminService {
       page: 1,
       limit: 100,
     });
-    // BF34b NEW-16: Captains who turned push / the category off within
-    // 24 h of this campaign's push (KPI "Category opt-out rate").
+    // BF34b NEW-16: Captains who turned push / the category off within the
+    // opt-out window of this campaign's push (KPI "Category opt-out rate");
+    // the window is `notif_guardrails.opt_out_window_h`, 24 h (§103 #4).
+    const { opt_out_window_h: windowH } =
+      await this.config.get('notif_guardrails');
     const shares = this.optouts
       ? await this.optouts.perCampaign(
           rows.map((r) => r._id),
-          24 * 60 * 60,
+          windowH * 60 * 60,
         )
       : null;
     const campaigns = await Promise.all(
@@ -930,7 +933,7 @@ export class NotifAdminService {
           errors: failed,
           error_rate: sent + failed ? failed / (sent + failed) : 0,
           opt_outs: counts.reasons[SuppressReason.OPT_OUT] ?? 0,
-          opt_out_events_24h: shares ? (shares[String(r._id)] ?? 0) : null,
+          opt_out_events_window: shares ? (shares[String(r._id)] ?? 0) : null,
           /**
            * BF34b NEW-16 (ADM-25 error-spike banner): FCM failures in the
            * last hour. The GDD gives no spike threshold yet (question for
@@ -954,6 +957,7 @@ export class NotifAdminService {
     );
     return {
       campaigns,
+      opt_out_window_h: windowH,
       per_minute: await this.sendLog.perMinute(
         new Date(now.getTime() - 60 * 60 * 1000),
       ),
