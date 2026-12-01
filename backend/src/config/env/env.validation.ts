@@ -135,6 +135,51 @@ const EnvSchema = z.object({
   GA4_IOS_FIREBASE_APP_ID: z.string().optional(),
   GA4_IOS_API_SECRET: z.string().optional(),
 
+  // #BF34b NEW-5 staff mailer (Maulik §98). `log` (default): mails go to the
+  // server log only (dev / tests always). `smtp`: the Google Workspace SMTP
+  // relay, staging / production only; Nischay sets the relay and the sending
+  // account per environment. Never log these values.
+  MAIL_TRANSPORT: z.enum(['log', 'smtp']).optional().default('log'),
+  SMTP_HOST: z.string().optional(),
+  SMTP_PORT: z
+    .string()
+    .optional()
+    .refine((v) => v === undefined || /^\d{1,5}$/.test(v), {
+      message: 'SMTP_PORT must be a port number',
+    }),
+  // 'true' = TLS from the start (465); otherwise STARTTLS is required (587).
+  SMTP_SECURE: z.enum(['true', 'false']).optional(),
+  SMTP_USER: z.string().optional(),
+  SMTP_PASS: z.string().optional(),
+  MAIL_FROM: z.string().optional(),
+  // Comma-separated staff addresses per recipient role.
+  MAIL_TO_LEAD: z.string().optional(),
+  MAIL_TO_DESIGN: z.string().optional(),
+  MAIL_TO_LIVE_OPS_MANAGER: z.string().optional(),
+  MAIL_TO_ANALYTICS: z.string().optional(),
+  MAIL_RATE_PER_HOUR: z
+    .string()
+    .optional()
+    .refine((v) => v === undefined || /^[1-9]\d{0,3}$/.test(v), {
+      message: 'MAIL_RATE_PER_HOUR must be a whole number 1-9999',
+    }),
+
+  // #BF34b NEW-14 push image bucket (Nischay). Optional; until all three are
+  // set and the bucket store is added, uploads answer 503. Never log these.
+  NOTIF_IMAGE_BUCKET: z.string().optional(),
+  NOTIF_IMAGE_PUBLIC_BASE_URL: z
+    .string()
+    .optional()
+    .refine((v) => v === undefined || v === '' || /^https:\/\//.test(v), {
+      message: 'NOTIF_IMAGE_PUBLIC_BASE_URL must start with https://',
+    }),
+  NOTIF_IMAGE_BUCKET_CREDENTIALS: z.string().optional(),
+
+  // #BF34b #3 / #15 warehouse reader (Maulik §101.2). `none` (default): admin
+  // analytics reads say "not connected". `fixture`: sample rows for dev /
+  // tests, refused in production. The BigQuery reader comes with A26.
+  WAREHOUSE_SOURCE: z.enum(['none', 'fixture']).optional(),
+
   // #HTTP API rate limiting (Nest Throttler)
   THROTTLE_SHORT_TTL_MS: z.string().min(1, 'Throttle short ttl is required!'),
   THROTTLE_SHORT_LIMIT: z.string().min(1, 'Throttle short limit is required!'),
@@ -166,6 +211,41 @@ const CheckedEnvSchema = EnvSchema.superRefine((env, ctx) => {
         });
       }
     }
+  }
+  // BF34b NEW-5: real email only off dev / tests, with a host and a sender.
+  if (env.MAIL_TRANSPORT === 'smtp') {
+    if (env.NODE_ENV === 'development' || env.NODE_ENV === 'test') {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['MAIL_TRANSPORT'],
+        message: 'MAIL_TRANSPORT=smtp is not allowed on development / test',
+      });
+    }
+    for (const key of ['SMTP_HOST', 'MAIL_FROM'] as const) {
+      if (!env[key]?.trim()) {
+        ctx.addIssue({
+          code: 'custom',
+          path: [key],
+          message: `MAIL_TRANSPORT=smtp needs ${key}`,
+        });
+      }
+    }
+  }
+  // BF34b: fixture analytics rows never reach production.
+  if (env.WAREHOUSE_SOURCE === 'fixture' && env.NODE_ENV === 'production') {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['WAREHOUSE_SOURCE'],
+      message: 'WAREHOUSE_SOURCE=fixture is not allowed in production',
+    });
+  }
+  // SMTP login is both or neither (the relay may allow by IP instead).
+  if (Boolean(env.SMTP_USER?.trim()) !== Boolean(env.SMTP_PASS)) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['SMTP_PASS'],
+      message: 'set both SMTP_USER and SMTP_PASS, or neither',
+    });
   }
   // An iOS pair is both or neither.
   if (

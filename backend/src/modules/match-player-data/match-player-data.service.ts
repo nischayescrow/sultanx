@@ -615,6 +615,8 @@ export class MatchPlayerDataService {
               isPrivateRoom: savedMatchData.isPrivateRoom === true,
               userLang,
               dto,
+              // Join row = match start: the match counts for that rank season (BF21).
+              startedAt: savedMatchData.createdAt,
               peers: rows.map((row) => ({
                 userId: String(row.userId),
                 driftScore: row.driftScore,

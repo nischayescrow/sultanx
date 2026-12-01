@@ -1,5 +1,6 @@
 import { CONFIG_REGISTRY } from './keys/registry';
 import { SEASON_CALENDAR_DEFAULTS } from './keys/season-calendar.schema';
+import { upgradeStored } from './config.service';
 
 type Doc = Record<string, unknown> & { _id?: number };
 type Migration = {
@@ -12,9 +13,10 @@ const migration =
   require('../../../migrations/20261021105957-m03SeasonCalendarRankKey.js') as Migration;
 /** BF19 later moves the M03 list to the 2026-11-26 launch dates. */
 // eslint-disable-next-line @typescript-eslint/no-require-imports
-const bf19 = require('../../../migrations/20261126120000-bf19LaunchCalendar.js') as {
-  upgrades: { season_calendar(p: unknown): unknown };
-};
+const bf19 =
+  require('../../../migrations/20261126120000-bf19LaunchCalendar.js') as {
+    upgrades: { season_calendar(p: unknown): unknown };
+  };
 
 const SOFT_RESET = {
   sultan_x: { rank: 'ameer', sub_tier: 3, xp: 750 },
@@ -122,9 +124,11 @@ describe('20261021105957-m03SeasonCalendarRankKey migration', () => {
       streak_scope: 'session',
       soft_reset: SOFT_RESET,
     });
-    expect(CONFIG_REGISTRY.rank.schema.safeParse(rank.payload).success).toBe(
-      true,
-    );
+    // BF34b NEW-10: the stored `xp` table reads as carry % (upgradeStoredRank).
+    expect(
+      CONFIG_REGISTRY.rank.schema.safeParse(upgradeStored('rank', rank.payload))
+        .success,
+    ).toBe(true);
 
     expect(docs.find((d) => d._id === 1)?.status).toBe('retired');
     expect(docs.find((d) => d._id === 3)?.status).toBe('retired');

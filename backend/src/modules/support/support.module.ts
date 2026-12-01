@@ -34,6 +34,15 @@ import { SupportContentService } from './support-content.service';
 import { SuspensionExpiryService } from './jobs/suspension-expiry.service';
 import { SupportController } from './support.controller';
 import { SupportAdminController } from './support-admin.controller';
+import { TicketPurchaseService } from './ticket-purchase.service';
+import {
+  IapPurchase,
+  IapPurchaseSchema,
+} from '../iap/schemas/iap-purchase.schema';
+import {
+  Subscription,
+  SubscriptionSchema,
+} from '../iap/schemas/subscription.schema';
 
 /** M13 Support, Help Centre, legal pages, suspensions and appeals (canvas 7). */
 @Module({
@@ -43,6 +52,9 @@ import { SupportAdminController } from './support-admin.controller';
       { name: SupportAttachment.name, schema: SupportAttachmentSchema },
       { name: SupportCounter.name, schema: SupportCounterSchema },
       { name: Suspension.name, schema: SuspensionSchema },
+      // BF34a #13: ADM-21b order state (read only).
+      { name: IapPurchase.name, schema: IapPurchaseSchema },
+      { name: Subscription.name, schema: SubscriptionSchema },
     ]),
     forwardRef(() => AuthModule),
     forwardRef(() => UserModule),
@@ -66,6 +78,7 @@ import { SupportAdminController } from './support-admin.controller';
     SuspensionService,
     SupportRenameService,
     SupportContentService,
+    TicketPurchaseService,
     SuspensionExpiryService,
   ],
   exports: [SuspensionService, SupportService],

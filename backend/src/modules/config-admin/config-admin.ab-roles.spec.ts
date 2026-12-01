@@ -99,22 +99,42 @@ const err = async (p: Promise<unknown>) => {
 };
 
 describe('ConfigAdminService · ab_roles (M26 §65 M1)', () => {
-  it('defaults: ADMIN and LEAD create, edit, approve and ramp; others are refused', async () => {
+  it('defaults (BF34a #15, GDD Governance "Admin roles"): drafts by LIVE_OPS + DESIGN; LEAD / DESIGN approve; LEAD ramps', async () => {
     const { service, config } = await setup();
     await expect(config.get('ab_roles')).resolves.toEqual({
-      create: ['ADMIN', 'LEAD'],
-      edit: ['ADMIN', 'LEAD'],
-      approve: ['ADMIN', 'LEAD'],
+      create: ['ADMIN', 'LIVE_OPS', 'DESIGN'],
+      edit: ['ADMIN', 'LIVE_OPS', 'DESIGN', 'LEAD'],
+      approve: ['ADMIN', 'DESIGN', 'LEAD'],
       ramp: ['ADMIN', 'LEAD'],
     });
-    const lead = await service.createDraft('ab', ab(exp()), as(UserRole.LEAD));
-    expect(lead.status).toBe(ConfigEntryStatus.DRAFT);
     for (const role of [UserRole.LIVE_OPS, UserRole.DESIGN]) {
-      const e = await err(service.createDraft('ab', ab(exp()), as(role)));
-      expect(e).toBeInstanceOf(ForbiddenException);
-      expect(e.getResponse().code).toBe(AB_ROLE_DENIED);
-      expect(e.getResponse().message).toMatch(/cannot create experiments/);
+      const d = await service.createDraft('ab', ab(exp()), as(role));
+      expect(d.status).toBe(ConfigEntryStatus.DRAFT);
     }
+    const e = await err(
+      service.createDraft('ab', ab(exp()), as(UserRole.LEAD)),
+    );
+    expect(e).toBeInstanceOf(ForbiddenException);
+    expect(e.getResponse().code).toBe(AB_ROLE_DENIED);
+    expect(e.getResponse().message).toMatch(/cannot create experiments/);
+  });
+
+  it('High tier: DESIGN reviews but only LEAD (or ADMIN) signs the version off (BF34a #15)', async () => {
+    const { service } = await setup();
+    const high = await service.createDraft(
+      'ab',
+      ab(exp({ risk_tier: 'high' })),
+      as(UserRole.DESIGN),
+    );
+    const e = await err(
+      service.approve('ab', high.version, as(UserRole.DESIGN)),
+    );
+    expect(e).toBeInstanceOf(ForbiddenException);
+    expect(e.getResponse()).toMatchObject({ code: AB_ROLE_DENIED });
+    expect(e.getResponse().message).toMatch(/Live Ops manager \(LEAD\)/);
+    await expect(
+      service.approve('ab', high.version, as(UserRole.LEAD)),
+    ).resolves.toMatchObject({ approved_at: expect.any(String) });
   });
 
   it('LEAD still cannot edit keys it is no editor of', async () => {

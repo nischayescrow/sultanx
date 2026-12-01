@@ -181,6 +181,22 @@ describe('MaintenanceService (P8.2.5–6, MV-R1–R4)', () => {
     );
   });
 
+  it('BF34b #6: emergency stores the ADM-08b category; it is not in the client state', async () => {
+    const state = await service.emergency(
+      { message: MSG, eta: null, category: 'exploit' },
+      { actorId: 'a' },
+    );
+    expect((await config.get('maintenance')).emergency?.category).toBe(
+      'exploit',
+    );
+    expect(JSON.stringify(state)).not.toContain('exploit');
+    // An update without a category keeps the stored one.
+    await service.emergency({ message: MSG, eta: null }, { actorId: 'a' });
+    expect((await config.get('maintenance')).emergency?.category).toBe(
+      'exploit',
+    );
+  });
+
   it('end with nothing running is a 409', async () => {
     await expect(service.end({})).rejects.toBeInstanceOf(ConflictException);
   });

@@ -48,9 +48,13 @@ export const DAY5_RENTAL_DEFAULT_MIN = 30;
 
 /**
  * Day 5: a free rental of this week's Thursday drop car, any rarity (DR R15,
- * Car Trial & Rental R12). `car_id` null = no drop car set yet: Day 5 has
- * no reward that week. The timer starts on first drive; the rental must be
- * used before the Monday reset (rental system, M17).
+ * Car Trial & Rental R12). The timer starts on first drive; the rental must
+ * be used before the Monday reset (rental system, M17).
+ *
+ * BF34a NEW-3 (Ashish 2026-11-30 #7): the car is filled automatically from
+ * that week's Thursday drop in the `store` key (`weekPlanFor` with the drop
+ * calendar); live-ops sets only `minutes`. A stored `car_id` is kept for old
+ * payloads but no longer read by the game.
  */
 const rentalSchema = z.strictObject({
   car_id: z.string().regex(CAR_ID, 'expected CAR-###').nullable(),

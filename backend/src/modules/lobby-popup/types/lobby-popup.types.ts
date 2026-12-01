@@ -1,8 +1,9 @@
 import type { ClientPopupView } from '@/modules/config/types/client-config-view.types';
 
 /** Why a live popup is not served to a Captain now. */
+/** `audience` (BF34b #5): the Captain is not in the popup's segment. */
 export type PopupBlock =
-  'not_live' | 'matches' | 'cooldown' | 'per_day' | 'per_window';
+  'not_live' | 'audience' | 'matches' | 'cooldown' | 'per_day' | 'per_window';
 
 /** `GET /lobby/popups` → `data`. */
 export interface LobbyPopupsView {

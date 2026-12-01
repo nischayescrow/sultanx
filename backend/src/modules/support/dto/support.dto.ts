@@ -192,6 +192,17 @@ export class BanPlayerDto {
   note?: string;
 }
 
+/**
+ * BF34a NEW-11 · ADM-17b Unblock (reply #16): the reason is required and
+ * kept in the audit log (ADM-39); it is never shown to the Captain.
+ */
+export class UnblockPlayerDto {
+  @IsString()
+  @MinLength(3)
+  @MaxLength(500)
+  reason: string;
+}
+
 /** `GET /support/help` and `/support/legal` (public: shown before sign-in). */
 export class ContentQueryDto {
   @IsOptional()
@@ -212,4 +223,16 @@ export class GrantRenameCardDto {
   @IsString()
   @Matches(/^[A-Za-z0-9:_.-]{8,100}$/)
   idempotencyKey: string;
+}
+
+/**
+ * BF34a #10 · ADM-17b Grant Rename Card by player (Customer Support #9:
+ * support's only grant). One key per click; the reason is required and kept
+ * on the card's audit row and the admin audit log.
+ */
+export class GrantPlayerRenameCardDto extends GrantRenameCardDto {
+  @IsString()
+  @MinLength(3)
+  @MaxLength(500)
+  reason: string;
 }

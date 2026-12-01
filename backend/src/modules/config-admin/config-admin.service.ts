@@ -186,6 +186,7 @@ export class ConfigAdminService {
     const key = keyOf(raw);
     if (key === AB_KEY) {
       await this.assertAbAction(['approve'], actor);
+      await this.assertHighTierSigner(version, actor);
     } else if (actor.role !== UserRole.ADMIN && actor.role !== UserRole.LEAD) {
       throw new ForbiddenException({
         code: CONFIG_NOT_APPROVER,
@@ -253,6 +254,33 @@ export class ConfigAdminService {
       await this.push(key);
     }
     return this.version(key, row.version);
+  }
+
+  /**
+   * BF34a #15 (GDD A/B Governance "Admin roles": High = DESIGN review, then
+   * LEAD approves): an `ab` version that needs sign-off (a High-tier change)
+   * is signed by LEAD or ADMIN only, even though `ab_roles.approve` also
+   * lists DESIGN (the Low / Medium reviewer).
+   */
+  private async assertHighTierSigner(
+    version: number,
+    actor: StaffActor,
+  ): Promise<void> {
+    if (actor.role === UserRole.ADMIN || actor.role === UserRole.LEAD) return;
+    const row = await this.config.entry(AB_KEY, version);
+    const parsed = CONFIG_REGISTRY[AB_KEY].schema.safeParse(
+      upgradeStored(AB_KEY, row.payload),
+    );
+    if (!parsed.success) return;
+    const active = await this.config.getActive(AB_KEY, { fresh: true });
+    const reason = approvalReason(AB_KEY, parsed.data, active.payload);
+    if (reason) {
+      throw new ForbiddenException({
+        code: AB_ROLE_DENIED,
+        message: `${roleName(actor.role)} cannot sign off this change (${reason}): High tier is approved by the Live Ops manager (LEAD)`,
+        actions: ['approve'],
+      });
+    }
   }
 
   /**

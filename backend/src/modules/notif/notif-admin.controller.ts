@@ -127,6 +127,13 @@ export class NotifAdminController {
     return this.admin.listCampaigns(parseBody(campaignListQuery, query ?? {}));
   }
 
+  /** BF34b NEW-16 · ADM-25 opt-out ticker (same readers as the monitor). */
+  @AdminRead(...ALL_READ)
+  @Get('notif/optout-ticker')
+  async optoutTicker() {
+    return { data: await this.admin.optoutTicker() };
+  }
+
   @AdminRead(...ALL_READ)
   @Get('campaigns/running')
   async running() {
@@ -292,6 +299,13 @@ export class NotifAdminController {
   @Delete('test-devices/:id')
   async removeTestDevice(@Param('id') id: string) {
     return { data: await this.admin.removeTestDevice(id) };
+  }
+
+  /** BF34b #14 (N-08): this staff member's test sends left this hour. */
+  @AdminRead(...CAMPAIGN_READ)
+  @Get('test-send/quota')
+  async testQuota(@Req() req: FastifyRequest) {
+    return { data: await this.admin.testQuota(actorOf(req).id) };
   }
 
   @AdminOnly(...CAMPAIGN_EDIT)

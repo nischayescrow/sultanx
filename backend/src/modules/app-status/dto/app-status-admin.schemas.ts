@@ -1,6 +1,7 @@
 import * as z from 'zod';
 import { BadRequestException } from '@nestjs/common';
 import { localizedText } from '@/modules/config/keys/localized-text';
+import { MAINTENANCE_CATEGORIES } from '@/modules/config/keys/maintenance.schema';
 
 const build = z.number().int().min(1).max(2_000_000_000);
 const storeUrl = z
@@ -61,6 +62,8 @@ export const scheduleBody = z.strictObject({
 export const emergencyBody = z.strictObject({
   eta: z.iso.datetime().nullable().optional(),
   message,
+  /** ADM-08b category chip (BF34b #6). Optional for older admin builds. */
+  category: z.enum(MAINTENANCE_CATEGORIES).nullable().optional(),
   reason,
 });
 

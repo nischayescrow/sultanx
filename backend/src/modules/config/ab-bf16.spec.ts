@@ -47,7 +47,7 @@ const withAlt = (enabled = true): SubscriptionsConfig =>
 function ex006(over: Partial<AbExperiment> = {}): AbExperiment {
   return {
     exp_id: 'EX-006',
-    name: 'Daily Bonus shape',
+    name: 'Daily Reward RC split',
     layer: 'LY-02',
     unit: 'user',
     state: 'running',
@@ -60,7 +60,7 @@ function ex006(over: Partial<AbExperiment> = {}): AbExperiment {
         id: 'B',
         control: false,
         weight_bp: 5_000,
-        params: { 'daily_reward.bonus_rc_shape': { day1: 175, day4: 175 } },
+        params: { 'daily_calendar.daily_rc': { day1: 175, day4: 175 } },
       },
     ],
     ...over,
@@ -285,9 +285,7 @@ describe('BF16 · ab schema', () => {
     expect(schemaIssues(ex006({ unit: 'room' }))).toMatch(/user-unit/);
     const extra = ex006();
     extra.variants[1].params['client.ftue_ladder'] = [7, 12, 18, 25];
-    expect(schemaIssues(extra)).toMatch(
-      /sets daily_reward.bonus_rc_shape only/,
-    );
+    expect(schemaIssues(extra)).toMatch(/sets daily_calendar.daily_rc only/);
     // A draft may lack the value; review needs it.
     const empty = ex013({ state: 'draft' });
     empty.variants[1].params = {};
@@ -305,13 +303,13 @@ describe('BF16 · ab schema', () => {
       layer: 'LY-04',
     };
     expect(schemaIssues(other)).toMatch(
-      /daily_reward.bonus_rc_shape is read for EX-006 only/,
+      /daily_calendar.daily_rc is read for EX-006 only/,
     );
   });
 
-  it('param paths: only the hook param in daily_reward / economy / subscriptions', () => {
+  it('param paths: only the hook param in daily_calendar / economy / subscriptions', () => {
     expect(
-      abParamError('daily_reward.bonus_rc_shape', { day1: 175, day4: 175 }),
+      abParamError('daily_calendar.daily_rc', { day1: 175, day4: 175 }),
     ).toBeNull();
     expect(
       abParamError('economy.mission_rc_table.daily', {
@@ -353,7 +351,7 @@ describe('BF16 · AbService', () => {
     const { publish } = await setup();
     await expect(publish({ experiments: [ex006()] })).resolves.toBeUndefined();
     const bad = ex006();
-    bad.variants[1].params['daily_reward.bonus_rc_shape'] = {
+    bad.variants[1].params['daily_calendar.daily_rc'] = {
       day1: 200,
       day4: 200,
     };
@@ -395,7 +393,7 @@ describe('BF16 · AbService', () => {
     // The week that started while the test ran keeps its arm after the pause.
     const a = await ab.assignmentAt(u, 'EX-006', weekStart, now);
     expect(a?.variant).toBe('B');
-    expect(a?.params['daily_reward.bonus_rc_shape']).toEqual({
+    expect(a?.params['daily_calendar.daily_rc']).toEqual({
       day1: 175,
       day4: 175,
     });

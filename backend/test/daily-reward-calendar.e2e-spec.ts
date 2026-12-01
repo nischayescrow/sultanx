@@ -33,6 +33,7 @@ import {
   DAILY_REWARD_WEEKS_DEFAULTS,
   type DailyRewardWeeksConfig,
 } from '../src/modules/config/keys/daily-reward-weeks.schema';
+import type { StoreConfig } from '../src/modules/config/keys/store.schema';
 
 const MONDAY = new Date('2026-10-19T09:00:00.000Z'); // 12:00 Riyadh
 const TUESDAY = new Date('2026-10-20T10:17:42.000Z');
@@ -54,11 +55,16 @@ describe('Daily Reward calendar (e2e)', () => {
   const userOid = () => new Types.ObjectId(player.mongoId);
 
   /**
-   * Serves `weeks` as `daily_reward_weeks` and the GDD fixed days as
-   * `daily_reward` (no dev config write; dev may still hold the M04 version
-   * until the MF4 migration runs).
+   * Serves `weeks` as `daily_reward_weeks`, the GDD fixed days as
+   * `daily_reward`, and `drops` as the store drop calendar (no dev config
+   * write; dev may still hold the M04 version until the MF4 migration runs).
+   * BF34a NEW-3: Day 5 is always that week's Thursday drop car, so the spec
+   * owns the drops too (none unless a case stubs them).
    */
-  const stubWeeks = (weeks: DailyRewardWeeksConfig) => {
+  const stubWeeks = (
+    weeks: DailyRewardWeeksConfig,
+    drops: StoreConfig['drops'] = [],
+  ) => {
     configSpy?.mockRestore();
     const config = h.app.get(RemoteConfigService);
     const get = config.get.bind(config) as (key: string) => Promise<unknown>;
@@ -69,7 +75,9 @@ describe('Daily Reward calendar (e2e)', () => {
           ? weeks
           : key === 'daily_reward'
             ? DAILY_REWARD_DEFAULTS
-            : get(key)) as typeof config.get);
+            : key === 'store'
+              ? { ...((await get(key)) as StoreConfig), drops }
+              : get(key)) as typeof config.get);
   };
   const weeksWith = (over: Partial<DailyRewardWeeksConfig>) => ({
     ...structuredClone(DAILY_REWARD_WEEKS_DEFAULTS),
@@ -294,8 +302,18 @@ describe('Daily Reward calendar (e2e)', () => {
 
     it('Friday: the drop-car rental is recorded and granted once (M17)', async () => {
       const launch = weeksWith({ launch_start: '2026-10-19' });
-      launch.launch_weeks[0].day5 = { car_id: 'CAR-031', minutes: 30 };
-      stubWeeks(launch);
+      // NEW-3: admin keeps only the minutes; a stored car is ignored and the
+      // car is the debut car of that week's Thursday drop (8 PM GST).
+      launch.launch_weeks[0].day5 = { car_id: 'CAR-001', minutes: 30 };
+      stubWeeks(launch, [
+        {
+          id: 'DROP-90',
+          name: 'E2E drop',
+          cars: ['CAR-031'],
+          accessories: [],
+          at: '2026-10-22T16:00:00.000Z',
+        },
+      ]);
       at(FRIDAY);
       const cal = await calendar();
       expect(cal.body.data.days[4]).toMatchObject({

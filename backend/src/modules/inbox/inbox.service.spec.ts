@@ -346,6 +346,44 @@ describe('List, read state and templates (P7.18.4, P7.18.5)', () => {
   });
 });
 
+describe('BF34a NEW-13 admin notice with a staff title', () => {
+  it('stores the title as a var and renders it per language; default keeps the fixed title', async () => {
+    const { repo, service } = setup();
+    const text = { en: 'Servers are back.', ar: 'عادت الخوادم.' };
+    await service.write({
+      userId: USER,
+      type: InboxMessageType.ADMIN_NOTICE,
+      sourceRef: 'notice-1',
+      template: 'titled',
+      vars: { title: { en: 'Maintenance over', ar: 'انتهت الصيانة' } },
+      text,
+    });
+    await service.write({
+      userId: USER,
+      type: InboxMessageType.ADMIN_NOTICE,
+      sourceRef: 'notice-2',
+      text,
+    });
+    const [titled, plain] = repo.rows.map((r) =>
+      service.view(r as never, Language.ENGLISH),
+    );
+    expect(titled).toMatchObject({
+      title: 'Maintenance over',
+      body: 'Servers are back.',
+    });
+    expect(plain).toMatchObject({ title: 'A note from the Sultan X team' });
+    await expect(
+      service.write({
+        userId: USER,
+        type: InboxMessageType.ADMIN_NOTICE,
+        sourceRef: 'notice-3',
+        template: 'titled',
+        text,
+      }),
+    ).rejects.toMatchObject({ response: { code: 'INBOX_INVALID' } });
+  });
+});
+
 describe('Inbox copy files', () => {
   const placeholders = (s: string) =>
     [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]);

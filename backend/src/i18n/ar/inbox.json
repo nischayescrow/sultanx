@@ -69,6 +69,10 @@
     "default": {
       "title": "رسالة من فريق Sultan X",
       "body": "{text}"
+    },
+    "titled": {
+      "title": "{title}",
+      "body": "{text}"
     }
   },
   "season_ending": {

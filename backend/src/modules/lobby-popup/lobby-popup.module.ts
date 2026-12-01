@@ -5,6 +5,7 @@ import { AccountPurgeRegistry } from '../account-purge/account-purge.registry';
 import { ClockModule } from '../clock/clock.module';
 import { RemoteConfigModule } from '../config/config.module';
 import { UserModule } from '../user/user.module';
+import { NotifModule } from '../notif/notif.module';
 import { LobbyPopupController } from './lobby-popup.controller';
 import { LobbyPopupService } from './lobby-popup.service';
 import { LobbyPopupStateRepository } from './repositories/lobby-popup-state.repository';
@@ -22,6 +23,8 @@ import {
     ClockModule,
     RemoteConfigModule,
     forwardRef(() => UserModule),
+    // BF34b #5: popup audience by segment (NotifSchedulerService.isInSegment).
+    forwardRef(() => NotifModule),
     AccountPurgeModule,
   ],
   controllers: [LobbyPopupController],

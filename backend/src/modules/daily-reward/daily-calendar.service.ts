@@ -180,18 +180,19 @@ export class DailyCalendarService implements OnModuleInit {
     }
 
     if (!row) {
-      const [config, weeks] = await Promise.all([
+      const [config, weeks, store] = await Promise.all([
         this.config.get('daily_reward'),
         this.config.get('daily_reward_weeks'),
+        this.config.get('store'),
       ]);
       const day = calendarDayOf(dayKey, weekKey);
-      const plan = weekPlanFor(weeks, weekKey);
+      const plan = weekPlanFor(weeks, weekKey, store.drops);
       const week = await this.weekConfig(
         userId,
         this.clock.startOfWeek(at),
         config,
       );
-      const reward = rewardFor(week, day, plan.items);
+      const reward = rewardFor(week, day, plan.items, plan.day5);
       if (!hasReward(reward)) {
         throw new BadRequestException({
           statusCode: 400,
@@ -281,11 +282,12 @@ export class DailyCalendarService implements OnModuleInit {
     const at = this.clock.now();
     const todayKey = this.clock.dayKey(at);
     const weekKey = this.clock.weekKey(at);
-    const [base, weeks] = await Promise.all([
+    const [base, weeks, store] = await Promise.all([
       this.config.get('daily_reward'),
       this.config.get('daily_reward_weeks'),
+      this.config.get('store'),
     ]);
-    const plan = weekPlanFor(weeks, weekKey);
+    const plan = weekPlanFor(weeks, weekKey, store.drops);
     const config = await this.weekConfig(
       userId,
       this.clock.startOfWeek(at),
@@ -300,7 +302,7 @@ export class DailyCalendarService implements OnModuleInit {
     const byDay = new Map(rows.map((r) => [r.dayKey, r]));
 
     const days = CALENDAR_DAYS.map((day) => {
-      const reward = rewardFor(config, day, plan.items);
+      const reward = rewardFor(config, day, plan.items, plan.day5);
       const dayKey = addDays(weekKey, day - 1);
       const claim = byDay.get(dayKey);
       return {
@@ -348,9 +350,15 @@ export class DailyCalendarService implements OnModuleInit {
    */
   async schedule(count: number): Promise<DailyWeekScheduleRow[]> {
     const current = this.clock.weekKey(this.clock.now());
-    const weeks = await this.config.get('daily_reward_weeks');
+    const [weeks, store] = await Promise.all([
+      this.config.get('daily_reward_weeks'),
+      this.config.get('store'),
+    ]);
     return Array.from({ length: count }, (_, i) =>
-      scheduleRow(weekPlanFor(weeks, addDays(current, i * 7)), i === 0),
+      scheduleRow(
+        weekPlanFor(weeks, addDays(current, i * 7), store.drops),
+        i === 0,
+      ),
     );
   }
 
@@ -369,9 +377,10 @@ export class DailyCalendarService implements OnModuleInit {
     );
     const keys = starts.map((s) => this.clock.dayKey(s));
     const firstWeek = this.clock.weekKey(today);
-    const [config, weeks, rows] = await Promise.all([
+    const [config, weeks, store, rows] = await Promise.all([
       this.config.get('daily_reward'),
       this.config.get('daily_reward_weeks'),
+      this.config.get('store'),
       this.claims.findInRange(userId, firstWeek, keys[keys.length - 1]),
     ]);
     const claimed = new Set(rows.map((r) => r.dayKey));
@@ -390,10 +399,12 @@ export class DailyCalendarService implements OnModuleInit {
       const dayKey = keys[i];
       const weekKey = this.clock.weekKey(startsAt);
       const day = calendarDayOf(dayKey, weekKey);
+      const plan = weekPlanFor(weeks, weekKey, store.drops);
       const reward = rewardFor(
         byWeek.get(weekKey) ?? config,
         day,
-        weekPlanFor(weeks, weekKey).items,
+        plan.items,
+        plan.day5,
       );
       let before = 0;
       for (const k of claimed) if (k >= weekKey && k < dayKey) before++;
@@ -710,15 +721,17 @@ function scheduleRow(plan: WeekPlan, current: boolean): DailyWeekScheduleRow {
     source: plan.source,
     launch_week: plan.launch_week,
     day3: pick('day3'),
-    day5: items
-      ? { car_id: items.day5.car_id, minutes: items.day5.minutes }
-      : null,
+    // NEW-3: the car is this week's drop car (auto); only the minutes are set.
+    day5: { car_id: plan.day5.car_id, minutes: plan.day5.minutes },
     day7: pick('day7'),
-    warning: !items
-      ? 'No items: fixed days only'
-      : items.day5.car_id === null
-        ? 'No drop car: Day 5 has no reward'
-        : null,
+    warning:
+      !items && plan.day5.car_id === null
+        ? 'No items: fixed days only'
+        : !items
+          ? 'No Day 3 / Day 7 items this week'
+          : plan.day5.car_id === null
+            ? 'No drop car: Day 5 has no reward'
+            : null,
   };
 }
 

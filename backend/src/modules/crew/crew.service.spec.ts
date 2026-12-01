@@ -74,10 +74,13 @@ describe('CrewService', () => {
   const seasonService = {
     findActive,
     /** Like SeasonService: the first active season (tests use open seasons). */
-    currentSeason: jest.fn(
+    /** Like RankSeasonService.seasonIdAt (BF21). */
+    seasonIdAt: jest.fn(
       async () =>
-        ((await findActive()) as { data: unknown[] } | undefined)?.data[0] ??
-        null,
+        (
+          ((await findActive()) as { data: { seasonId: number }[] } | undefined)
+            ?.data[0] ?? null
+        )?.seasonId ?? null,
     ),
   };
   const localService = {

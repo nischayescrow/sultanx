@@ -1,7 +1,9 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { PlayerRankStateService } from './player-rank-state.service';
 import { PlayerRankStateRepository } from './repositories/player-rank-state.repository';
-import { SeasonService } from '../season/season.service';
+import { RankSeasonService } from '../season/rank-season.service';
+import { RemoteConfigService } from '../config/config.service';
+import { RANK_DEFAULTS } from '../config/keys/rank.schema';
 import { UserService } from '../user/user.service';
 import { RedisService } from '../redis/redis.service';
 import { PlayerRankNo } from '../user/schemas/user.schema';
@@ -28,18 +30,26 @@ describe('PlayerRankStateService', () => {
     create: jest.fn(),
     updateByUserAndSeason: jest.fn(),
     deleteByUserId: jest.fn(),
+    findLatestBefore: jest.fn().mockResolvedValue(null),
   };
 
-  const mockSeason = {
-    currentSeason: jest.fn().mockResolvedValue({ seasonId: TEMP_SEASON_ID }),
-    requireActiveSeason: jest.fn().mockResolvedValue({
-      seasonId: TEMP_SEASON_ID,
-      name: { en: 'Season I (Temp)', ar: 'الموسم الأول' },
-      totalWeeks: 8,
-      startDate: new Date('2026-01-01T00:00:00.000Z'),
-      endDate: new Date('2099-12-31T23:59:59.000Z'),
-      isActive: true,
-    }),
+  // BF21: the rank season comes from season_calendar (RankSeasonService).
+  const seasonView = {
+    seasonId: TEMP_SEASON_ID,
+    name: { en: 'Season I (Temp)', ar: 'الموسم الأول' },
+    totalWeeks: 8,
+    startDate: new Date('2026-01-01T00:00:00.000Z'),
+    endDate: new Date('2099-12-31T23:59:59.000Z'),
+    endsAt: new Date('2100-01-01T00:00:00.000Z'),
+    isActive: true,
+    preLaunch: false,
+  };
+  const mockRankSeasons = {
+    seasonIdAt: jest.fn(),
+    bySeasonId: jest.fn(),
+  };
+  const mockConfig = {
+    get: jest.fn(),
   };
 
   const mockUser = {
@@ -121,11 +131,16 @@ describe('PlayerRankStateService', () => {
   beforeEach(async () => {
     jest.clearAllMocks();
     mockGameSetting.getUserLang.mockResolvedValue(Language.ENGLISH);
+    mockRepo.findLatestBefore.mockResolvedValue(null);
+    mockRankSeasons.seasonIdAt.mockResolvedValue(TEMP_SEASON_ID);
+    mockRankSeasons.bySeasonId.mockResolvedValue(seasonView);
+    mockConfig.get.mockResolvedValue(RANK_DEFAULTS);
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         PlayerRankStateService,
         { provide: PlayerRankStateRepository, useValue: mockRepo },
-        { provide: SeasonService, useValue: mockSeason },
+        { provide: RankSeasonService, useValue: mockRankSeasons },
+        { provide: RemoteConfigService, useValue: mockConfig },
         { provide: UserService, useValue: mockUser },
         { provide: RedisService, useValue: mockRedis },
         { provide: RankConfigService, useValue: mockRankConfig },
@@ -140,11 +155,122 @@ describe('PlayerRankStateService', () => {
     service = module.get(PlayerRankStateService);
   });
 
-  it('BF19 §75.9: ensureForCurrentSeason skips (null) when no season is current', async () => {
-    mockSeason.currentSeason.mockResolvedValueOnce(null);
-    await expect(service.ensureForCurrentSeason('u1')).resolves.toBeNull();
-    expect(mockRepo.findByUserAndSeason).not.toHaveBeenCalled();
-    expect(mockRepo.create).not.toHaveBeenCalled();
+  it('BF21: ensureForCurrentSeason reads the season_calendar season', async () => {
+    mockRankSeasons.seasonIdAt.mockResolvedValueOnce(2);
+    const existing = { userId: 'u1', seasonId: 2, rank: PlayerRankNo.SAQR };
+    mockRepo.findByUserAndSeason.mockResolvedValueOnce(existing);
+    await expect(service.ensureForCurrentSeason('u1')).resolves.toEqual(
+      existing,
+    );
+    expect(mockRepo.findByUserAndSeason).toHaveBeenCalledWith('u1', 2);
+  });
+
+  it('BF21 #16: ensureForSeasonAt uses the season the match started in', async () => {
+    const startedAt = new Date('2027-01-31T20:59:00.000Z'); // 23:59 Riyadh
+    mockRankSeasons.seasonIdAt.mockResolvedValueOnce(1);
+    mockRepo.findByUserAndSeason.mockResolvedValueOnce({ seasonId: 1 });
+    await service.ensureForSeasonAt('u1', startedAt);
+    expect(mockRankSeasons.seasonIdAt).toHaveBeenCalledWith(startedAt);
+    expect(mockRepo.findByUserAndSeason).toHaveBeenCalledWith('u1', 1);
+  });
+
+  it('BF21 #21/#22: a new season row is the soft reset of the latest earlier row', async () => {
+    mockRepo.findByUserAndSeason.mockResolvedValueOnce(null);
+    mockRepo.findLatestBefore.mockResolvedValueOnce({
+      seasonId: 1,
+      rank: PlayerRankNo.FURSAN,
+      peakRankThisSeason: PlayerRankNo.MALIK,
+    });
+    mockRepo.create.mockImplementationOnce((row) =>
+      Promise.resolve({ toObject: () => row }),
+    );
+
+    const row = await service.ensureForUser('u1', 2);
+    expect(mockUser.findLeanById).not.toHaveBeenCalled();
+    expect(mockRepo.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userId: 'u1',
+        seasonId: 2,
+        rank: PlayerRankNo.FURSAN,
+        subTier: RankSubTier.III,
+        rankXp: 565, // MROUND(562.5, 5), not 563
+        placementRemaining: 0,
+        peakRankThisSeason: PlayerRankNo.FURSAN,
+        seasonEndReveal: {
+          fromSeasonId: 1,
+          endRank: PlayerRankNo.MALIK,
+          shownAt: null,
+        },
+      }),
+    );
+    expect(row.rankXp).toBe(565);
+  });
+
+  it('BF21: updateState on an ended season re-lands the next season (no User.rank sync)', async () => {
+    mockRankSeasons.seasonIdAt.mockResolvedValue(2);
+    const shownAt = new Date('2027-02-01T08:00:00.000Z');
+    mockRepo.findByUserAndSeason
+      // updateState: the ended season's row
+      .mockResolvedValueOnce({
+        seasonId: 1,
+        rank: PlayerRankNo.FURSAN,
+        peakRankThisSeason: PlayerRankNo.FURSAN,
+      })
+      // reland: ended row (after the late match) + next row
+      .mockResolvedValueOnce({
+        seasonId: 1,
+        rank: PlayerRankNo.AMEER,
+        peakRankThisSeason: PlayerRankNo.AMEER,
+      })
+      .mockResolvedValueOnce({
+        seasonId: 2,
+        rank: PlayerRankNo.SAQR,
+        subTier: RankSubTier.II,
+        rankXp: 250,
+        lastRankedMatchAt: null,
+        seasonEndReveal: {
+          fromSeasonId: 1,
+          endRank: PlayerRankNo.FURSAN,
+          shownAt,
+        },
+      });
+    mockRepo.updateByUserAndSeason
+      .mockResolvedValueOnce({ seasonId: 1, rank: PlayerRankNo.AMEER })
+      .mockResolvedValueOnce({ seasonId: 2, rank: PlayerRankNo.SAQR });
+    mockUser.findLeanById.mockResolvedValue({ rank: PlayerRankNo.SAQR });
+
+    await service.updateState('u1', { rank: PlayerRankNo.AMEER }, 1);
+
+    expect(mockRepo.updateByUserAndSeason).toHaveBeenLastCalledWith(
+      'u1',
+      2,
+      expect.objectContaining({
+        rank: PlayerRankNo.SAQR,
+        subTier: RankSubTier.III,
+        rankXp: 375,
+        seasonEndReveal: {
+          fromSeasonId: 1,
+          endRank: PlayerRankNo.AMEER,
+          shownAt,
+        },
+      }),
+    );
+    // Display rank follows the re-landed current row, never the ended one.
+    expect(mockUser.updateById).not.toHaveBeenCalledWith('u1', {
+      rank: PlayerRankNo.AMEER,
+    });
+  });
+
+  it('BF21: no re-land once the next season has a ranked match', async () => {
+    mockRepo.findByUserAndSeason
+      .mockResolvedValueOnce({ seasonId: 1, rank: PlayerRankNo.AMEER })
+      .mockResolvedValueOnce({
+        seasonId: 2,
+        rank: PlayerRankNo.SAQR,
+        lastRankedMatchAt: new Date(),
+      });
+    await expect(service.relandAfterLateMatch('u1', 1)).resolves.toBeNull();
+    expect(mockRepo.updateByUserAndSeason).not.toHaveBeenCalled();
   });
 
   it('returns existing state from ensureForUser', async () => {

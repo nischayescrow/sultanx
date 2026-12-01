@@ -6,7 +6,9 @@ import {
   Injectable,
   NotFoundException,
   OnModuleInit,
+  Optional,
 } from '@nestjs/common';
+import { NotifSchedulerService } from '@/modules/notif/notif-scheduler.service';
 import { Language } from '@/modules/game-setting/schemas/game-setting.schema';
 import { RemoteConfigService } from '@/modules/config/config.service';
 import { ClockService } from '@/modules/clock/clock.service';
@@ -102,6 +104,10 @@ export class LobbyPopupService implements OnModuleInit {
     @Inject(forwardRef(() => UserService))
     private readonly users: UserService,
     private readonly states: LobbyPopupStateRepository,
+    // BF34b #5: popup audience by segment (ADM-27).
+    @Optional()
+    @Inject(forwardRef(() => NotifSchedulerService))
+    private readonly segments?: NotifSchedulerService,
   ) {}
 
   onModuleInit(): void {
@@ -130,9 +136,10 @@ export class LobbyPopupService implements OnModuleInit {
   ): Promise<{ data: LobbyPopupsView }> {
     const now = this.clock.now();
     const popups = await this.config.get('popups');
-    const live = popups.items.filter(
+    const fits = popups.items.filter(
       (item) => popupLive(item, now) && popupFitsClient(item, client),
     );
+    const live = await this.inAudience(userId, fits);
     if (live.length === 0) {
       return { data: { max_per_session: popups.max_per_session, items: [] } };
     }
@@ -172,13 +179,16 @@ export class LobbyPopupService implements OnModuleInit {
     if (state?.lastImpressionId === impressionId) {
       return { data: shownView(item, state, true) };
     }
-    const block = popupLive(item, now)
-      ? popupBlock(item, state ?? undefined, {
-          now,
-          dayKey: this.clock.dayKey(now),
-          completedMatches: await this.completedMatches(userId),
-        })
-      : 'not_live';
+    const inAudience = (await this.inAudience(userId, [item])).length === 1;
+    const block = !inAudience
+      ? 'audience'
+      : popupLive(item, now)
+        ? popupBlock(item, state ?? undefined, {
+            now,
+            dayKey: this.clock.dayKey(now),
+            completedMatches: await this.completedMatches(userId),
+          })
+        : 'not_live';
     if (block) {
       // A concurrent request with the same impression may have just written it.
       const latest = await this.states.findOne(userId, popupId);
@@ -200,6 +210,35 @@ export class LobbyPopupService implements OnModuleInit {
       windowFrom: new Date(item.window.from),
     });
     return { data: shownView(item, row, row.lastShownAt < now) };
+  }
+
+  /**
+   * BF34b #5: keeps the popups whose audience holds this Captain ("all", or
+   * a member of the segment now). Each segment is checked once per call; no
+   * segment resolver (or a failure) hides the segment popups.
+   */
+  private async inAudience(
+    userId: string,
+    items: PopupItem[],
+  ): Promise<PopupItem[]> {
+    const ids = [
+      ...new Set(items.map((i) => i.audience).filter((a) => a !== 'all')),
+    ];
+    const member = new Map<string, boolean>();
+    await Promise.all(
+      ids.map(async (id) => {
+        let ok = false;
+        try {
+          ok = (await this.segments?.isInSegment(id, userId)) ?? false;
+        } catch {
+          ok = false;
+        }
+        member.set(id, ok);
+      }),
+    );
+    return items.filter(
+      (i) => i.audience === 'all' || member.get(i.audience) === true,
+    );
   }
 
   private async completedMatches(userId: string): Promise<number> {

@@ -1,5 +1,6 @@
 /**
- * Rank system smoke (config, state APIs, Redis, settle/progression, decay wiring).
+ * Rank system smoke (config, state APIs, Redis, settle/progression, season-end
+ * soft reset + PRG-04 reveal across a simulated season end, BF21).
  *
  * Run: npm run test:e2e:rank-system
  * Requires backend/.env with MongoDB + Redis.
@@ -16,14 +17,19 @@ import { PlayerRankNo } from '../src/modules/user/schemas/user.schema';
 import { RankSubTier } from '../src/modules/player-rank-state/schemas/player-rank-state.schema';
 import { RankProgressionService } from '../src/modules/player-rank-state/rank-progression.service';
 import { RankMatchSettleService } from '../src/modules/player-rank-state/rank-match-settle.service';
-import { RankDecayService } from '../src/modules/player-rank-state/rank-decay.service';
+import { ClockService } from '../src/modules/clock/clock.service';
+import { RankSeasonService } from '../src/modules/season/rank-season.service';
 import { PlayerRankStateService } from '../src/modules/player-rank-state/player-rank-state.service';
 import { RankProgressionEventType } from '../src/modules/player-rank-state/rank-progression.engine';
-import { RoomType, DoNotFinishReason } from '../src/modules/match-player-data/schemas/match-players-data.schema';
+import {
+  RoomType,
+  DoNotFinishReason,
+} from '../src/modules/match-player-data/schemas/match-players-data.schema';
 import { RankedMode } from '../src/modules/rank-config/types/rank-xp.types';
 import { RankConfigService } from '../src/modules/rank-config/rank-config.service';
 import { TEMP_SEASON_ID } from '../src/modules/season/season.constants';
 import { playerRankStateCacheKey } from '../src/modules/player-rank-state/rank-cache.keys';
+import { RedisService } from '../src/modules/redis/redis.service';
 
 function mongoIdFromJwt(token: string): string {
   const payload = JSON.parse(
@@ -70,7 +76,8 @@ describe('Rank system (e2e)', () => {
       expect(body.season).toEqual(
         expect.objectContaining({
           seasonId: TEMP_SEASON_ID,
-          totalWeeks: 8,
+          // BF21: the rank season is season_calendar's (Season 1 = Jan 2027, 4 weeks)
+          totalWeeks: 4,
         }),
       );
       expect(body.player).toEqual(
@@ -233,13 +240,94 @@ describe('Rank system (e2e)', () => {
       expect(training).toBeNull();
       expect(freePlay).toBeNull();
     });
+  });
 
-    it('RankDecayService.runDailyDecay is wired (no-op for Salik)', async () => {
-      const decay = h.app.get(RankDecayService);
-      const result = await decay.runDailyDecay();
-      expect(result.seasonId).toBe(TEMP_SEASON_ID);
-      expect(result.scanned).toBeGreaterThanOrEqual(0);
-      expect(result.decayed).toBeGreaterThanOrEqual(0);
+  /**
+   * BF21: a simulated season end for one Captain (the clock is moved past
+   * the Season 1 reset; the all-Captains batch is not run on a shared DB).
+   */
+  describe('Season end (Rank #16 / #21 / #22, PRG-04)', () => {
+    let clockSpy: jest.SpyInstance | undefined;
+
+    afterEach(() => {
+      clockSpy?.mockRestore();
+      clockSpy = undefined;
+    });
+
+    it('Malik at season end → Fursan III 565 RXP, reveal once, then gone', async () => {
+      const state = h.app.get(PlayerRankStateService);
+      const seasons = h.app.get(RankSeasonService);
+      const clock = h.app.get(ClockService);
+      const { end } = await seasons.bounds(TEMP_SEASON_ID);
+
+      // Season 1: the Captain finished at Malik (no placement, no decay).
+      const secondaryId = mongoIdFromJwt(secondary.accessToken);
+      await state.updateState(
+        secondaryId,
+        {
+          rank: PlayerRankNo.MALIK,
+          subTier: RankSubTier.NONE,
+          rankXp: 0,
+          peakRankThisSeason: PlayerRankNo.MALIK,
+        },
+        TEMP_SEASON_ID,
+      );
+
+      // A match started one minute before the reset counts for Season 1.
+      const lateStart = new Date(end.getTime() - 60_000);
+      const lateRow = await state.ensureForSeasonAt(secondaryId, lateStart);
+      expect(lateRow.seasonId).toBe(TEMP_SEASON_ID);
+
+      // 00:30 Asia/Riyadh on the 1st: first login of Season 2.
+      const afterReset = new Date(end.getTime() + 30 * 60_000);
+      clockSpy = jest.spyOn(clock, 'now').mockReturnValue(afterReset);
+
+      const first = await request(h.server)
+        .get('/player-rank-state/season-reveal')
+        .set(h.authHeader(secondary.accessToken));
+      expect(first.status).toBe(200);
+      const reveal = first.body?.data;
+      expect(reveal?.ended).toEqual(
+        expect.objectContaining({
+          seasonId: TEMP_SEASON_ID,
+          rank: PlayerRankNo.MALIK,
+        }),
+      );
+      expect(reveal?.start).toEqual(
+        expect.objectContaining({
+          seasonId: TEMP_SEASON_ID + 1,
+          rank: PlayerRankNo.FURSAN,
+          subTier: RankSubTier.III,
+          rankXp: 565,
+          xpPerSubTier: 750,
+        }),
+      );
+      expect(reveal?.trail?.tint).toBe('malik');
+
+      const row = await h.connection
+        .collection('player-rank-state')
+        .findOne({
+          userId: new Types.ObjectId(secondaryId),
+          seasonId: TEMP_SEASON_ID + 1,
+        });
+      expect(row?.placementRemaining).toBe(0);
+
+      const ack = await request(h.server)
+        .post('/player-rank-state/season-reveal/ack')
+        .set(h.authHeader(secondary.accessToken));
+      expect([200, 201]).toContain(ack.status);
+
+      const again = await request(h.server)
+        .get('/player-rank-state/season-reveal')
+        .set(h.authHeader(secondary.accessToken));
+      expect(again.body?.data).toBeNull();
+
+      // Restore today's clock; drop the simulated season's cache entry.
+      clockSpy.mockRestore();
+      clockSpy = undefined;
+      await h.app
+        .get(RedisService)
+        .del(playerRankStateCacheKey(secondaryId, TEMP_SEASON_ID + 1));
     });
   });
 

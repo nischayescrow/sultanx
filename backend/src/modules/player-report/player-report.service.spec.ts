@@ -34,6 +34,8 @@ describe('PlayerReportService', () => {
     dismiss: jest.fn(),
     listCases: jest.fn(),
     countOpenCases: jest.fn(),
+    countNameRemoved: jest.fn(),
+    casesAgainst: jest.fn(),
   };
   const users = {
     findUserByPlayerId: jest.fn(),
@@ -45,6 +47,7 @@ describe('PlayerReportService', () => {
     crewIdOf: jest.fn(),
     findCardsByIds: jest.fn(),
   };
+  const evidence = { capture: jest.fn(), ofCase: jest.fn() };
   let svc: PlayerReportService;
 
   beforeEach(() => {
@@ -54,7 +57,11 @@ describe('PlayerReportService', () => {
       users as never,
       clock as never,
       crews as never,
+      evidence as never,
     );
+    repo.countNameRemoved.mockResolvedValue(0);
+    evidence.ofCase.mockResolvedValue([]);
+    evidence.capture.mockResolvedValue(0);
     crews.findRecord.mockResolvedValue({ _id: CREW });
     crews.crewIdOf.mockResolvedValue(null);
     crews.findCardsByIds.mockResolvedValue([
@@ -79,7 +86,11 @@ describe('PlayerReportService', () => {
       ReportSurface.FRIEND_LIST,
     );
     expect(res.data).toEqual({ case_id: CASE, counted: true });
-    expect(repo.openCase).toHaveBeenCalledWith(THEM, ReportReason.HARASSMENT, NOW);
+    expect(repo.openCase).toHaveBeenCalledWith(
+      THEM,
+      ReportReason.HARASSMENT,
+      NOW,
+    );
     expect(repo.addReport).toHaveBeenCalledWith(
       expect.objectContaining({
         caseId: CASE,
@@ -92,18 +103,37 @@ describe('PlayerReportService', () => {
 
   it('a repeat report is accepted but not counted twice', async () => {
     repo.addReport.mockResolvedValue(false);
-    const res = await svc.submit(ME, '4829105736', ReportReason.CHEATING, ReportSurface.RECENT);
+    const res = await svc.submit(
+      ME,
+      '4829105736',
+      ReportReason.CHEATING,
+      ReportSurface.RECENT,
+    );
     expect(res.data.counted).toBe(false);
   });
 
   it('refuses yourself and unknown players', async () => {
     users.findUserByPlayerId.mockResolvedValueOnce({ _id: ME });
     expect(
-      await codeOf(svc.submit(ME, '1111111111', ReportReason.CHEATING, ReportSurface.SEARCH)),
+      await codeOf(
+        svc.submit(
+          ME,
+          '1111111111',
+          ReportReason.CHEATING,
+          ReportSurface.SEARCH,
+        ),
+      ),
     ).toBe('REPORT_SELF');
     users.findUserByPlayerId.mockResolvedValueOnce(null);
     expect(
-      await codeOf(svc.submit(ME, '9999999999', ReportReason.CHEATING, ReportSurface.SEARCH)),
+      await codeOf(
+        svc.submit(
+          ME,
+          '9999999999',
+          ReportReason.CHEATING,
+          ReportSurface.SEARCH,
+        ),
+      ),
     ).toBe('PLAYER_NOT_FOUND');
   });
 
@@ -123,7 +153,10 @@ describe('PlayerReportService', () => {
       { reporterId: ME, surface: ReportSurface.POST_MATCH, createdAt: NOW },
     ]);
     const { data } = await svc.getCase(CASE);
-    expect(data.reported).toEqual({ player_id: '4829105736', username: 'ZainDrift' });
+    expect(data.reported).toEqual({
+      player_id: '4829105736',
+      username: 'ZainDrift',
+    });
     expect(data.reports).toEqual([
       {
         reporter: { player_id: '1111111111', username: 'Me' },
@@ -139,7 +172,37 @@ describe('PlayerReportService', () => {
     expect(await codeOf(svc.dismiss(CASE, ME, 'ok'))).toBe('CASE_NOT_OPEN');
     repo.dismiss.mockResolvedValueOnce(null);
     repo.findCase.mockResolvedValueOnce(null);
-    expect(await codeOf(svc.dismiss(CASE, ME, undefined))).toBe('CASE_NOT_FOUND');
+    expect(await codeOf(svc.dismiss(CASE, ME, undefined))).toBe(
+      'CASE_NOT_FOUND',
+    );
+  });
+
+  it('row 33: Dismiss on a Captain case is filed under player:<Player ID>; a crew case is not', async () => {
+    const audit = { record: jest.fn() };
+    const audited = new PlayerReportService(
+      repo as never,
+      users as never,
+      clock as never,
+      crews as never,
+      evidence as never,
+      audit as never,
+    );
+    repo.dismiss.mockResolvedValue({ _id: CASE });
+    const read = jest.spyOn(audited, 'getCase');
+    read.mockResolvedValueOnce({
+      data: { reported: { player_id: '4829105736', username: 'ZainDrift' } },
+    } as never);
+    await audited.dismiss(CASE, ME, 'ok');
+    expect(audit.record).toHaveBeenCalledWith({
+      target: 'player:4829105736',
+    });
+
+    audit.record.mockClear();
+    read.mockResolvedValueOnce({
+      data: { reported: { player_id: null, username: null } },
+    } as never);
+    await audited.dismiss(CASE, ME, 'ok');
+    expect(audit.record).not.toHaveBeenCalled();
   });
 
   describe('M21 round 2 · Report a Crew (Crew System R18, SOC-14c)', () => {

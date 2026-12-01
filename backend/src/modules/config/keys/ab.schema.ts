@@ -73,8 +73,11 @@ export const AB_LIVE_STATES: ReadonlySet<AbState> = new Set([
  * (so never targetable): `scoring` (locked, A/B R4), `rank`, `prosperity`
  * (index uniformity, A/B R4), `season_calendar` and `ab` itself. Reward and
  * rate values are not config keys at all (LC-R2, plan T37), except the three
- * exact BF16 params of `AB_HOOK_PARAMS` (`daily_reward`, `economy`,
+ * exact BF16 params of `AB_HOOK_PARAMS` (`daily_calendar`, `economy`,
  * `subscriptions`: one field each, A/B Specs EX-006 / 007 / 013).
+ * `daily_calendar` is the A/B Specs namespace of the Daily Reward weekly
+ * calendar (EX-006 "daily_calendar config", Ashish 2026-11-30 #16), not a
+ * config key: the EX-006 hook applies it to the live `daily_reward` days.
  */
 export const AB_TARGET_KEYS = {
   lobby: { schema: lobbySchema, defaults: LOBBY_DEFAULTS },
@@ -109,19 +112,20 @@ export const AB_TARGET_KEYS = {
     defaults: { daily_cap: 2 },
   },
   /**
-   * BF16 EX-006 "Daily Bonus shape" (LY-02): only the RC of Day 1 and Day 4
-   * (Specs: A 150 / 200, B 175 / 175). The weekly total stays the live one
-   * (Backlog guardrail "faucet total (fixed 350)"), checked when the test
+   * BF16 EX-006 "Daily Reward RC split" (LY-02): only the RC of Day 1 and
+   * Day 4 (Specs: A 150 / 200, B 175 / 175). The weekly total stays the live
+   * one (Backlog guardrail "faucet total (fixed 350)"), checked when the test
    * starts and again by the hook. Exact path only (`AB_HOOK_PARAMS`).
+   * BF34a NEW-7: was `daily_reward.bonus_rc_shape` (`upgradeStoredAb`).
    */
-  daily_reward: {
+  daily_calendar: {
     schema: z.strictObject({
-      bonus_rc_shape: z.strictObject({
+      daily_rc: z.strictObject({
         day1: z.number().int().min(1).max(100_000),
         day4: z.number().int().min(1).max(100_000),
       }),
     }),
-    defaults: { bonus_rc_shape: { day1: 150, day4: 200 } },
+    defaults: { daily_rc: { day1: 150, day4: 200 } },
   },
   /**
    * BF16 EX-007 "Daily mission RC premium" (LY-02): only the daily row of the
@@ -167,7 +171,7 @@ export const AB_DAILY_SHAPE_EXP = 'EX-006';
 export const AB_MISSION_RC_EXP = 'EX-007';
 export const AB_FALCON_PRICE_EXP = 'EX-013';
 export const AB_HOOK_PARAMS: Readonly<Record<string, string>> = {
-  [AB_DAILY_SHAPE_EXP]: 'daily_reward.bonus_rc_shape',
+  [AB_DAILY_SHAPE_EXP]: 'daily_calendar.daily_rc',
   [AB_MISSION_RC_EXP]: 'economy.mission_rc_table.daily',
   [AB_FALCON_PRICE_EXP]: 'subscriptions.falcon_product',
 };
@@ -841,3 +845,55 @@ export const abSchema = z
 export type AbConfig = z.infer<typeof abSchema>;
 
 export const AB_DEFAULTS: AbConfig = { experiments: [] };
+
+/**
+ * BF34a NEW-7 (Ashish 2026-11-30 #16 / #17, Maulik §98): variant param
+ * paths renamed since they were stored, old → new. EX-006's
+ * `daily_reward.bonus_rc_shape` is `daily_calendar.daily_rc` (A/B Specs
+ * canonical); migration `bf34aDailyCalendarRename` rewrites the live `ab`.
+ */
+export const AB_RENAMED_PARAMS: Readonly<Record<string, string>> = {
+  'daily_reward.bonus_rc_shape': 'daily_calendar.daily_rc',
+};
+
+/** BF34a NEW-7: the registry name of EX-006 (Ashish #17, ADM-30 / 31). */
+export const AB_EX006_NAME = 'Daily Reward RC split';
+
+/**
+ * A stored `ab` payload with the renamed param paths (`AB_RENAMED_PARAMS`),
+ * so versions written before BF34a (drafts, retired versions read by
+ * `registryAt` for a running Daily Reward week) still validate. Anything it
+ * does not recognise is returned as is (the schema then decides).
+ */
+export function upgradeStoredAb(stored: unknown): unknown {
+  if (!stored || typeof stored !== 'object') return stored;
+  const exps = (stored as { experiments?: unknown }).experiments;
+  if (!Array.isArray(exps)) return stored;
+  let changed = false;
+  const experiments = exps.map((exp: unknown) => {
+    const variants = (exp as { variants?: unknown } | null)?.variants;
+    if (!Array.isArray(variants)) return exp;
+    let expChanged = false;
+    const next = variants.map((v: unknown) => {
+      const params = (v as { params?: unknown } | null)?.params;
+      if (!params || typeof params !== 'object' || Array.isArray(params)) {
+        return v;
+      }
+      const keys = Object.keys(params);
+      if (!keys.some((k) => k in AB_RENAMED_PARAMS)) return v;
+      expChanged = true;
+      const renamed: Record<string, unknown> = {};
+      for (const k of keys) {
+        const to = AB_RENAMED_PARAMS[k] ?? k;
+        // A param already under the new path wins over the old one.
+        if (to !== k && to in params) continue;
+        renamed[to] = (params as Record<string, unknown>)[k];
+      }
+      return { ...(v as object), params: renamed };
+    });
+    if (!expChanged) return exp;
+    changed = true;
+    return { ...(exp as object), variants: next };
+  });
+  return changed ? { ...(stored as object), experiments } : stored;
+}

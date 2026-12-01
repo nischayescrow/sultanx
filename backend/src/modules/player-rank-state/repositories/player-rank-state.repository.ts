@@ -30,6 +30,7 @@ export class PlayerRankStateRepository {
     lastDecayAt?: Date | null;
     placementRemaining?: number;
     peakRankThisSeason?: PlayerRankNo;
+    seasonEndReveal?: PlayerRankStatePatch['seasonEndReveal'];
   }): Promise<PlayerRankStateDocument> {
     const doc = new this.stateModel({
       ...data,
@@ -83,6 +84,42 @@ export class PlayerRankStateRepository {
     return query.lean();
   }
 
+  /** The user's latest row of a season before `seasonId` (soft reset source). */
+  async findLatestBefore(
+    userId: string,
+    seasonId: number,
+  ): Promise<MongoEntity<PlayerRankState> | null> {
+    return this.stateModel
+      .findOne({
+        userId: new Types.ObjectId(userId),
+        seasonId: { $lt: seasonId },
+      })
+      .sort({ seasonId: -1 })
+      .lean();
+  }
+
+  /** One `_id` page of a season's user ids (season-end soft reset batch). */
+  async listSeasonUserIds(opts: {
+    seasonId: number;
+    afterId?: string;
+    limit: number;
+  }): Promise<{ _id: Types.ObjectId; userId: Types.ObjectId }[]> {
+    const filter: Record<string, unknown> = { seasonId: opts.seasonId };
+    if (opts.afterId) {
+      filter._id = { $gt: new Types.ObjectId(opts.afterId) };
+    }
+    return this.stateModel
+      .find(filter, { userId: 1 })
+      .sort({ _id: 1 })
+      .limit(opts.limit)
+      .lean<{ _id: Types.ObjectId; userId: Types.ObjectId }[]>();
+  }
+
+  /** Counts a season's rows (season-end run report). */
+  async countSeason(seasonId: number): Promise<number> {
+    return this.stateModel.countDocuments({ seasonId });
+  }
+
   /** Patches ladder fields on the unique (userId, seasonId) document. */
   async updateByUserAndSeason(
     userId: string,
@@ -115,7 +152,6 @@ export class PlayerRankStateRepository {
     });
   }
 
-  /** Cursor-paginated Sultan X rows eligible for inactivity decay (cron batch). */
   /**
    * Rows of a season whose highest rank reached is `peakAtLeast` or higher
    * (lower PlayerRankNo = higher prestige), in `_id` order for paging.
@@ -150,32 +186,5 @@ export class PlayerRankStateRepository {
           peakRankThisSeason: PlayerRankNo;
         }[]
       >();
-  }
-
-  async findDecayCandidates(opts: {
-    seasonId: number;
-    rank: PlayerRankNo;
-    floorXp: number;
-    inactiveBefore: Date;
-    afterId?: string;
-    limit: number;
-  }): Promise<MongoEntity<PlayerRankState>[]> {
-    const filter: Record<string, unknown> = {
-      seasonId: opts.seasonId,
-      rank: opts.rank,
-      rankXp: { $gt: opts.floorXp },
-      $or: [
-        { lastRankedMatchAt: { $ne: null, $lte: opts.inactiveBefore } },
-        { lastRankedMatchAt: null, createdAt: { $lte: opts.inactiveBefore } },
-      ],
-    };
-    if (opts.afterId) {
-      filter._id = { $gt: new Types.ObjectId(opts.afterId) };
-    }
-    return this.stateModel
-      .find(filter)
-      .sort({ _id: 1 })
-      .limit(opts.limit)
-      .lean();
   }
 }

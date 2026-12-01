@@ -17,6 +17,11 @@ export type PlayerRankStatePatch = Partial<{
   lastDecayAt: Date | null;
   placementRemaining: number;
   peakRankThisSeason: PlayerRankNo;
+  seasonEndReveal: {
+    fromSeasonId: number;
+    endRank: PlayerRankNo;
+    shownAt: Date | null;
+  } | null;
 }>;
 
 /** Lower PlayerRankNo = higher prestige (SULTAN_X=1 … SALIK=6). */

@@ -154,15 +154,10 @@ describe('M22 ECO-01 Race Income slip', () => {
     },
   );
 
-  it('Cup prizes are outside the Index (no cup source in applies_to)', () => {
+  it('Cup prizes are outside the Index (no cup source; BF34b NEW-1 dropped applies_to)', () => {
     const cfg = withIndex(1.05);
-    expect(cfg.applies_to as string[]).not.toContain('cup');
-    // A source outside applies_to always gets ×1.
-    const rate = rateOf(
-      { ...cfg, applies_to: cfg.applies_to.filter((s) => s !== 'match') },
-      'match',
-      AT,
-    );
-    expect(applyRate(28, rate)).toBe(28);
+    // One global Index on the five RC sources; Cups are not one of them.
+    expect(Object.keys(cfg.source_fine_tune)).not.toContain('cup');
+    expect('applies_to' in cfg).toBe(false);
   });
 });

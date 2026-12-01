@@ -3,6 +3,7 @@ import {
   ConflictException,
   ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
   OnModuleInit,
   Optional,
@@ -14,10 +15,15 @@ import { abNextTermStart, abTermStart } from '../config/ab-hooks';
 import type { AbRoleAction } from '../config/keys/ab-roles.schema';
 import type { AbConfig, AbExperiment } from '../config/keys/ab.schema';
 import { UserRole } from '../user/schemas/user.schema';
+import { AdminAuditService } from '../admin-audit/admin-audit.service';
 import {
   AB_DECIDED_STATES,
+  AB_GRADUATION_PARAMS,
   approvalGap,
+  approvalProgress,
   collisions,
+  nextShipPct,
+  soakEndsAt,
   specGaps,
   type Collision,
 } from './ab-admin.rules';
@@ -28,7 +34,8 @@ import {
   type AbSpecRow,
   type AbVariantRow,
 } from './ab-admin.repository';
-import type { SpecBody } from './dto/ab-admin.dto';
+import type { RolloutBody, SpecBody } from './dto/ab-admin.dto';
+import type { AbRollout } from './schemas/ab-admin.schemas';
 
 export interface AbStaff {
   actorId: string | null;
@@ -57,17 +64,58 @@ const iso = (d: Date | null | undefined) =>
  */
 @Injectable()
 export class AbAdminService implements OnModuleInit {
+  private readonly logger = new Logger(AbAdminService.name);
+
   constructor(
     private readonly config: RemoteConfigService,
     private readonly repo: AbAdminRepository,
     // BF16 (Maulik §83 #3): registry at a term start, for `takes_effect_at`.
     @Optional() private readonly ab?: AbService,
+    // BF34a NEW-12: every auto-stop limit edit gets its own audit row.
+    @Optional() private readonly audit?: AdminAuditService,
   ) {}
 
   onModuleInit(): void {
     this.config.registerGuard('ab', (next, current) =>
       this.guardStates(next, current),
     );
+    // BF34a #15: who submitted each experiment for review, and when.
+    this.config.onChange((m) => {
+      if (m.key !== 'ab') return;
+      this.recordSubmissions(m.version).catch((err: unknown) =>
+        this.logger.error(
+          `AB_SUBMITTED_RECORD_FAILED v=${m.version}: ${String(err)}`,
+        ),
+      );
+    });
+  }
+
+  /**
+   * BF34a #15 (ADM-31 "Submitted · user · date"): when an `ab` version goes
+   * live, each experiment it puts in review opens a review round (the
+   * version's drafter, else its activator; the activation time) unless one
+   * is open; each one back in draft closes its round. Runs on every replica
+   * (conditional writes, same values).
+   */
+  async recordSubmissions(version: number): Promise<void> {
+    const [row, live] = await Promise.all([
+      this.config.entry('ab', version),
+      this.config.getVersion('ab', version),
+    ]);
+    const by = row.createdBy ?? row.activatedBy ?? null;
+    const at = row.activatedAt ? new Date(row.activatedAt) : new Date();
+    for (const exp of live.payload.experiments) {
+      if (exp.state === 'review') {
+        await this.repo.markSubmitted(
+          exp.exp_id,
+          by ? oid(by.toString()) : null,
+          at,
+          version,
+        );
+      } else if (exp.state === 'draft') {
+        await this.repo.closeSubmission(exp.exp_id);
+      }
+    }
   }
 
   /** Every registry experiment with its spec, notes and decision (ADM-30…38). */
@@ -290,19 +338,205 @@ export class AbAdminService implements OnModuleInit {
     return (await this.repo.autostopRules()).map(ruleView);
   }
 
+  /**
+   * BF34a NEW-12 (Maulik §101 #1): only ADMIN edits the auto-stop limits
+   * (A/B Testing › Auto-Stop Config names "Admin, Data"; Data is not a staff
+   * role yet, so ADMIN only, whatever `ab_roles.edit` says). Every edit is
+   * audited with the old and new limit. Arming is separate (`arm`), and the
+   * High tier stays always armed.
+   */
   async updateAutostopRule(
     ruleId: string,
     fields: { threshold: string; action: string },
     actor: AbStaff,
+    reason?: string,
   ) {
-    await this.assertRole('edit', actor);
+    if (actor.role !== UserRole.ADMIN) {
+      throw new ForbiddenException({
+        code: 'AB_AUTOSTOP_ADMIN_ONLY',
+        message: 'Only an Admin can edit the auto-stop limits.',
+      });
+    }
+    const current = (await this.repo.autostopRules()).find(
+      (r) => r.ruleId === ruleId,
+    );
+    if (!current) throw new NotFoundException(`No auto-stop rule ${ruleId}`);
+    const before = { threshold: current.threshold, action: current.action };
     const row = await this.repo.updateAutostopRule(
       ruleId,
       fields,
       oid(actor.actorId),
     );
     if (!row) throw new NotFoundException(`No auto-stop rule ${ruleId}`);
+    await this.audit?.record(
+      {
+        target: `ab_autostop_rule:${ruleId}`,
+        before,
+        after: { threshold: row.threshold, action: row.action },
+        reason: reason ?? null,
+      },
+      { actorId: actor.actorId },
+    );
     return ruleView(row);
+  }
+
+  /**
+   * BF34a #15 Rollout Control (A/B Testing › Admin "Rollout Control":
+   * Promote, Halt): ships the winner of a concluded test whose decision is
+   * "ship", step by step per tier with the soak between steps. At 100 % the
+   * winner graduates into live-ops config as a config draft (EX-017 →
+   * `club_car_grab.grab_slot_frequency`), which goes live through the
+   * normal config flow (approval, audit). Roles: `ab_roles.ramp`.
+   */
+  async rollout(expId: string, body: RolloutBody, actor: AbStaff) {
+    await this.assertRole('ramp', actor);
+    const [exp, spec, decision] = await Promise.all([
+      this.registryExp(expId),
+      this.repo.spec(expId),
+      this.repo.decision(expId),
+    ]);
+    if (!exp) throw new NotFoundException(`${expId} is not in the registry`);
+    if (exp.state !== 'concluded' && exp.state !== 'rolled_out') {
+      throw new ConflictException({
+        code: 'AB_NOT_CONCLUDED',
+        message: `${expId} is ${exp.state}: conclude it before shipping`,
+      });
+    }
+    if (!spec) throw new NotFoundException(`${expId} has no spec`);
+    if (decision?.decision !== 'ship') {
+      throw new ConflictException({
+        code: 'AB_NOT_SHIPPED',
+        message: `${expId} has no "ship" decision in the Decision Log`,
+      });
+    }
+    if (!exp.risk_tier) {
+      throw new ConflictException({
+        code: 'AB_NO_TIER',
+        message: `${expId} has no risk tier`,
+      });
+    }
+    const tier = exp.risk_tier;
+    const now = new Date();
+    const step = (action: 'promote' | 'halt' | 'resume', pct: number) => ({
+      action,
+      pct,
+      by: oid(actor.actorId),
+      role: UserRole[actor.role],
+      comment: body.comment,
+      at: now,
+    });
+    const current = spec.rollout ?? null;
+    let next: AbRollout;
+
+    if (body.action === 'promote') {
+      if (current?.status === 'halted') {
+        throw new ConflictException({
+          code: 'AB_ROLLOUT_HALTED',
+          message: `${expId} rollout is halted: resume it first`,
+        });
+      }
+      if (current?.status === 'graduated') {
+        throw new ConflictException({
+          code: 'AB_ROLLOUT_DONE',
+          message: `${expId} is already at 100 %`,
+        });
+      }
+      let winner: string;
+      if (!current) {
+        const v = exp.variants.find((x) => x.id === body.winner_variant_id);
+        if (!v || v.control) {
+          throw new BadRequestException({
+            code: 'AB_WINNER_INVALID',
+            message: `name the shipped (non-control) variant of ${expId}`,
+          });
+        }
+        winner = v.id;
+      } else {
+        winner = current.winnerVariantId;
+        const ends = soakEndsAt(tier, new Date(current.stepAt));
+        if (ends && ends.getTime() > now.getTime()) {
+          throw new ConflictException({
+            code: 'AB_ROLLOUT_SOAK',
+            message: `${expId} soaks at ${current.stepPct} % until ${ends.toISOString()} (24 h per step)`,
+            soak_ends_at: ends.toISOString(),
+          });
+        }
+      }
+      const pct = nextShipPct(tier, current ? current.stepPct : null);
+      next = {
+        status: pct === 100 ? 'graduated' : 'ramping',
+        winnerVariantId: winner,
+        stepPct: pct,
+        stepAt: now,
+        graduation: null,
+        history: [...(current?.history ?? []), step('promote', pct)],
+      };
+      if (pct === 100) {
+        next.graduation = await this.graduate(exp, winner, actor);
+      }
+    } else if (body.action === 'halt') {
+      if (current?.status !== 'ramping') {
+        throw new ConflictException({
+          code: 'AB_ROLLOUT_NOT_RAMPING',
+          message: `${expId} has no rollout step to halt`,
+        });
+      }
+      next = {
+        ...current,
+        status: 'halted',
+        history: [...current.history, step('halt', current.stepPct)],
+      };
+    } else {
+      if (current?.status !== 'halted') {
+        throw new ConflictException({
+          code: 'AB_ROLLOUT_NOT_HALTED',
+          message: `${expId} rollout is not halted`,
+        });
+      }
+      // The step's soak runs again from the resume.
+      next = {
+        ...current,
+        status: 'ramping',
+        stepAt: now,
+        history: [...current.history, step('resume', current.stepPct)],
+      };
+    }
+
+    const saved = await this.repo.saveRollout(
+      expId,
+      current ? { stepPct: current.stepPct, status: current.status } : null,
+      next,
+    );
+    if (!saved) {
+      throw new ConflictException({
+        code: 'AB_ROLLOUT_CHANGED',
+        message: `${expId} rollout changed meanwhile; reload`,
+      });
+    }
+    return this.detail(expId);
+  }
+
+  /** The config draft the shipped arm graduates into, or null (no automatic graduation). */
+  private async graduate(
+    exp: AbExperiment,
+    winnerId: string,
+    actor: AbStaff,
+  ): Promise<AbRollout['graduation']> {
+    const target = AB_GRADUATION_PARAMS[exp.exp_id];
+    if (!target) return null;
+    const param = `${target.key}.${target.field}`;
+    const value = exp.variants.find((v) => v.id === winnerId)?.params[param];
+    if (value === undefined) return null;
+    const live = await this.config.get(target.key);
+    const draft = await this.config.createDraft(
+      target.key,
+      { ...live, [target.field]: value },
+      {
+        actorId: actor.actorId,
+        reason: `${exp.exp_id} shipped (${winnerId}): ${param} = ${JSON.stringify(value)} graduates into live-ops config (BF34a #15)`,
+      },
+    );
+    return { key: target.key, version: draft.version, param, value };
   }
 
   async collisionsOf(expId: string): Promise<Collision[]> {
@@ -421,6 +655,7 @@ export class AbAdminService implements OnModuleInit {
     takesEffectAt: string | null = null,
   ) {
     const note = new Map(notes.map((n) => [n.variantId, n]));
+    const progress = approvalProgress(exp, spec);
     return {
       exp_id: exp.exp_id,
       registered: true,
@@ -442,6 +677,9 @@ export class AbAdminService implements OnModuleInit {
       spec: spec ? specView(spec) : null,
       spec_gaps: specGaps(spec),
       approval_gap: approvalGap(exp, spec),
+      /** BF34a #15 (ADM-31 "N of M"): counted approvals and the tier's need. */
+      approvals_count: progress.count,
+      approvals_needed: progress.needed,
       autostop_armed: spec?.autostopArmed ?? true,
       decision: decision ? decisionView(decision) : null,
       /** BF16 (Maulik §83 #3): see `takesEffectAt`. */
@@ -471,6 +709,29 @@ function specView(s: AbSpecRow) {
     })),
     autostop_armed: s.autostopArmed,
     updated_at: iso(s.updatedAt),
+    /** BF34a #15 (ADM-31 "Submitted · user · date"): the open or last review round. */
+    submitted_by: s.submittedBy ? s.submittedBy.toString() : null,
+    submitted_at: iso(s.submittedAt),
+    /** BF34a #15 Rollout Control; null until the first promote. */
+    rollout: s.rollout ? rolloutView(s.rollout) : null,
+  };
+}
+
+function rolloutView(r: AbRollout) {
+  return {
+    status: r.status,
+    winner_variant_id: r.winnerVariantId,
+    step_pct: r.stepPct,
+    step_at: iso(r.stepAt),
+    graduation: r.graduation ?? null,
+    history: (r.history ?? []).map((h) => ({
+      action: h.action,
+      pct: h.pct,
+      by: h.by ? h.by.toString() : null,
+      role: h.role,
+      comment: h.comment,
+      at: iso(h.at),
+    })),
   };
 }
 

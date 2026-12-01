@@ -11,6 +11,7 @@ import {
   hasReward,
   rewardFor,
   startedWeekChanges,
+  dropCarOfWeek,
   weekPlanFor,
 } from './daily-calendar';
 
@@ -242,5 +243,69 @@ describe('daily calendar (Daily_Reward GDD)', () => {
       expect(state(today, false, false)).toBe('LOCKED');
       expect(state('2026-10-19', false, false)).toBe('LOCKED');
     });
+  });
+});
+
+describe("BF34a NEW-3 · dropCarOfWeek (DR R15: Day 5 = the week's drop car)", () => {
+  const drops = [
+    { at: '2027-01-01T08:00:00Z', cars: ['CAR-001', 'CAR-002'] }, // launch drop, Fri 1 Jan
+    { at: '2027-01-07T16:00:00Z', cars: ['CAR-010'] }, // Thu 7 Jan 20:00 GST
+    { at: '2027-01-14T16:00:00Z', cars: ['CAR-020'] },
+  ];
+
+  it('takes the debut (first) car of the drop that opens in the Mon–Sun Riyadh week', () => {
+    expect(dropCarOfWeek(drops, '2026-12-28')).toBe('CAR-001');
+    expect(dropCarOfWeek(drops, '2027-01-04')).toBe('CAR-010');
+    expect(dropCarOfWeek(drops, '2027-01-11')).toBe('CAR-020');
+  });
+
+  it('null when no drop opens that week', () => {
+    expect(dropCarOfWeek(drops, '2027-01-18')).toBeNull();
+    expect(dropCarOfWeek([], '2027-01-04')).toBeNull();
+  });
+
+  it('the Riyadh week boundary: Sunday 21:00 UTC is Monday 00:00 Riyadh', () => {
+    const edge = [{ at: '2027-01-10T21:00:00Z', cars: ['CAR-030'] }];
+    expect(dropCarOfWeek(edge, '2027-01-04')).toBeNull();
+    expect(dropCarOfWeek(edge, '2027-01-11')).toBe('CAR-030');
+  });
+
+  it('two drops in one week: the earliest wins', () => {
+    const two = [
+      { at: '2027-01-08T10:00:00Z', cars: ['CAR-050'] },
+      { at: '2027-01-07T16:00:00Z', cars: ['CAR-040'] },
+    ];
+    expect(dropCarOfWeek(two, '2027-01-04')).toBe('CAR-040');
+  });
+
+  it('weekPlanFor with drops: the drop car replaces a stored car; minutes stay', () => {
+    const weeks = {
+      launch_start: '2027-01-04',
+      launch_weeks: [
+        {
+          week: 1,
+          day3: {
+            item_id: 'TRL-020',
+            name: { en: 'A', ar: null },
+            asset_ref: null,
+          },
+          day5: { car_id: 'CAR-099', minutes: 45 },
+          day7: {
+            item_id: 'TRL-021',
+            name: { en: 'B', ar: null },
+            asset_ref: null,
+          },
+        },
+      ],
+      weeks: [],
+    };
+    const plan = weekPlanFor(weeks, '2027-01-04', drops);
+    expect(plan.day5).toEqual({ car_id: 'CAR-010', minutes: 45 });
+    expect(plan.items?.day5).toEqual({ car_id: 'CAR-010', minutes: 45 });
+    const none = weekPlanFor(weeks, '2026-12-28', drops);
+    expect(none.items).toBeNull();
+    expect(none.day5).toEqual({ car_id: 'CAR-001', minutes: 30 });
+    // Without the drop calendar (old callers): the stored car.
+    expect(weekPlanFor(weeks, '2027-01-04').day5.car_id).toBe('CAR-099');
   });
 });

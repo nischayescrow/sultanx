@@ -1,7 +1,11 @@
 import { BadRequestException } from '@nestjs/common';
 import { ClockService } from '@/modules/clock/clock.service';
 import { RemoteConfigService } from './config.service';
-import { PROSPERITY_DEFAULTS } from './keys/prosperity.schema';
+import {
+  PROSPERITY_DEFAULTS,
+  PROSPERITY_SOURCES,
+  upgradeStoredProsperity,
+} from './keys/prosperity.schema';
 import { applyRate, ProsperityService } from './prosperity.service';
 import {
   fakeRedis,
@@ -15,6 +19,10 @@ const DISCLOSURE = { en: 'Exploit hotfix', ar: 'إصلاح عاجل' };
 const SEASON_2_START = '2027-01-31T21:00:00.000Z';
 
 async function setup() {
+  const audits: Array<{
+    target: string;
+    after: Record<string, unknown> | null;
+  }> = [];
   const clock = new ClockService();
   const now = { value: new Date('2027-01-10T12:00:00Z') };
   jest.spyOn(clock, 'now').mockImplementation(() => now.value);
@@ -24,7 +32,9 @@ async function setup() {
     new InMemoryConfigSnapshots() as never,
     redis.service as never,
     redis.client as never,
-    { record: async () => undefined } as never,
+    {
+      record: async (c: (typeof audits)[number]) => void audits.push(c),
+    } as never,
     clock,
   );
   await config.onModuleInit();
@@ -38,7 +48,7 @@ async function setup() {
     await config.activate('prosperity', draft.version, { reason: 'test' });
     return draft;
   };
-  return { clock, now, config, prosperity, propose };
+  return { clock, now, config, prosperity, propose, audits };
 }
 
 const codeOf = (err: unknown) =>
@@ -185,6 +195,71 @@ describe('ProsperityService', () => {
     ).resolves.toEqual(new Date('2027-03-31T21:00:00.000Z'));
   });
 
+  it('NEW-1: before and during Season 1 the next window is 1 Feb 2027', async () => {
+    const { prosperity, propose, now, config } = await setup();
+    // Before launch (season index 0) the next window skips Season 1.
+    await expect(
+      prosperity.nextSeasonStart(new Date('2026-12-15T09:00:00Z')),
+    ).resolves.toEqual(new Date(SEASON_2_START));
+    await expect(
+      prosperity.nextSeasonStart(new Date('2027-01-01T00:00:00Z')),
+    ).resolves.toEqual(new Date(SEASON_2_START));
+
+    // A change proposed before 1 Jan waits for 1 Feb (Season 1 = launch values).
+    now.value = new Date('2026-12-20T10:00:00Z');
+    await propose({
+      index: 1.05,
+      statement: STATEMENT,
+      market_review_ref: 'Market Review S1',
+    });
+    const { changes } = await config.get('prosperity');
+    expect(changes.at(-1)).toMatchObject({
+      effective_from: SEASON_2_START,
+      market_review_ref: 'Market Review S1',
+    });
+    await expect(
+      prosperity.indexFor('match', new Date('2027-01-15T00:00:00Z')),
+    ).resolves.toMatchObject({ index: 1 });
+    await expect(
+      prosperity.indexFor('milestone', new Date(SEASON_2_START)),
+    ).resolves.toMatchObject({ index: 1.05 });
+  });
+
+  it('ADM-06b: market_review_ref is copied to the draft and activation audit rows', async () => {
+    const { propose, audits } = await setup();
+    await propose({
+      index: 1.05,
+      statement: STATEMENT,
+      market_review_ref: 'MR S1 #3',
+    });
+    const rows = audits.filter(
+      (a) =>
+        a.target.startsWith('config:prosperity') &&
+        (a.after?.version ?? 1) !== 1,
+    );
+    expect(rows.map((a) => a.after?.market_review_ref)).toEqual([
+      'MR S1 #3', // draft
+      'MR S1 #3', // activation
+    ]);
+    await propose({ index: 0.97, statement: STATEMENT });
+    expect(audits.at(-1)?.after).not.toHaveProperty('market_review_ref');
+  });
+
+  it('NEW-1: a stored per-source `applies_to` is dropped; all five sources move', async () => {
+    const { prosperity } = await setup();
+    expect(
+      upgradeStoredProsperity({
+        ...PROSPERITY_DEFAULTS,
+        applies_to: ['match'],
+      }),
+    ).toEqual(PROSPERITY_DEFAULTS);
+    for (const source of PROSPERITY_SOURCES) {
+      await expect(prosperity.indexFor(source)).resolves.toMatchObject({
+        index: 1,
+      });
+    }
+  });
+
   it('multiplies in integer basis points and floors (G-12)', async () => {
     expect(
       applyRate(18, { index: 1.1, index_bp: 11_000, fine_tune_bp: 10_000 }),
@@ -199,11 +274,13 @@ describe('ProsperityService', () => {
       applyRate(20, { index: 0.95, index_bp: 9_500, fine_tune_bp: 11_000 }),
     ).toBe(20);
     const { prosperity, config } = await setup();
-    const draft = await config.createDraft('prosperity', {
-      ...PROSPERITY_DEFAULTS,
-      applies_to: ['match'],
-    });
-    await config.activate('prosperity', draft.version);
+    // NEW-1: no per-source `applies_to` any more (one global multiplier).
+    await expect(
+      config.createDraft('prosperity', {
+        ...PROSPERITY_DEFAULTS,
+        applies_to: ['match'],
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
     await expect(prosperity.apply(18, 'match')).resolves.toMatchObject({
       granted: 18,
     });

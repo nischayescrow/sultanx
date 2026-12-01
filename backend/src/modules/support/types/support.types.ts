@@ -220,6 +220,8 @@ export type AdminAppealDetail = AdminAppealRow & {
     reports: number;
     status: string;
   } | null;
+  /** BF34a #12: anti-cheat flags behind the suspension (ADM-19b Suspend). */
+  linked_flag_ids: string[];
   appeal_text: string;
   messages: TicketMessageView[];
 };

@@ -1,5 +1,5 @@
 import { forwardRef, Inject, Injectable } from '@nestjs/common';
-import { SeasonService } from '../season/season.service';
+import { RankSeasonService } from '../season/rank-season.service';
 import { RankConfigService } from '../rank-config/rank-config.service';
 import { FriendReqService } from '../friend-req/friend-req.service';
 import { GamemodeService } from '../gamemode/gamemode.service';
@@ -93,7 +93,8 @@ export class LadderBoardService {
 
   constructor(
     private readonly sources: LadderSourceRepository,
-    private readonly seasonService: SeasonService,
+    /** BF21: season boards follow the rank season (`season_calendar`). */
+    private readonly rankSeasons: RankSeasonService,
     private readonly rankConfig: RankConfigService,
     @Inject(forwardRef(() => FriendReqService))
     private readonly friendReqService: FriendReqService,
@@ -135,7 +136,7 @@ export class LadderBoardService {
     query: LadderBoardQuery,
   ): Promise<{ data: LadderBoardView }> {
     const [season, lang] = await Promise.all([
-      this.seasonService.requireActiveSeason() as Promise<Season>,
+      this.rankSeasons.seasonAt(),
       this.gameSettingService.getUserLang(userId),
     ]);
     const view =

@@ -4,6 +4,7 @@ import { ClientSession, Model, Types } from 'mongoose';
 import { AdminAudit, AdminAuditDocument } from '../schemas/admin-audit.schema';
 import type { AdminAuditEntry } from '../types/admin-audit.types';
 import { MongoEntity } from '@/types/common.type';
+import { auditModuleOf } from '../audit-module';
 
 /** Insert and read only: the audit log is never updated or deleted. */
 @Injectable()
@@ -18,7 +19,9 @@ export class AdminAuditRepository {
       entry.actorId && Types.ObjectId.isValid(entry.actorId)
         ? new Types.ObjectId(entry.actorId)
         : null;
-    await this.auditModel.create([{ ...entry, actorId }], { session });
+    // BF34b #6: the ADM-39 module chip, derived once at write time.
+    const module = auditModuleOf(entry.target, entry.route);
+    await this.auditModel.create([{ ...entry, actorId, module }], { session });
   }
 
   /** Newest first, optionally for one target (e.g. `config:lobby.modes`). */

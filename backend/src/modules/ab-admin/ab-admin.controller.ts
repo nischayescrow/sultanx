@@ -23,6 +23,7 @@ import {
   decisionBody,
   expIdParam,
   planBody,
+  rolloutBody,
   specBody,
 } from './dto/ab-admin.dto';
 
@@ -138,6 +139,24 @@ export class AbAdminController {
     };
   }
 
+  /** BF34a #15 Rollout Control: promote / halt / resume a shipped winner (`ab_roles.ramp`). */
+  @AdminOnly(UserRole.LIVE_OPS, UserRole.DESIGN, UserRole.LEAD)
+  @Post('experiments/:expId/rollout')
+  @HttpCode(HttpStatus.OK)
+  async rollout(
+    @Req() req: FastifyRequest,
+    @Param('expId') expId: string,
+    @Body() body: Record<string, unknown>,
+  ) {
+    return {
+      data: await this.service.rollout(
+        parseBody(expIdParam, expId),
+        parseBody(rolloutBody, body),
+        staffOf(req),
+      ),
+    };
+  }
+
   @AdminRead(UserRole.LIVE_OPS, UserRole.DESIGN, UserRole.LEAD)
   @Get('decisions')
   async decisions(@Query('q') q?: string) {
@@ -154,7 +173,8 @@ export class AbAdminController {
     return { data: await this.service.autostopRules() };
   }
 
-  @AdminOnly(UserRole.LIVE_OPS, UserRole.DESIGN, UserRole.LEAD)
+  /** BF34a NEW-12: ADMIN only (Data is not a staff role yet). */
+  @AdminOnly()
   @Put('autostop-rules/:ruleId')
   async rule(
     @Req() req: FastifyRequest,
@@ -167,6 +187,7 @@ export class AbAdminController {
         ruleId.slice(0, 40),
         { threshold: parsed.threshold, action: parsed.action },
         staffOf(req),
+        parsed.reason,
       ),
     };
   }

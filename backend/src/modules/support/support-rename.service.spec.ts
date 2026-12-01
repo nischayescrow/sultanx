@@ -74,6 +74,31 @@ describe('M21 · Rename Cards on the staff side (Customer Support #9)', () => {
       expect(notif.writeInbox).not.toHaveBeenCalled();
     });
 
+    it('row 33: filed under player:<Player ID>', async () => {
+      const audit = { record: jest.fn() };
+      users.findLeanById.mockResolvedValue({
+        firstName: 'BadName',
+        playerId: '4829105736',
+      });
+      await new SupportRenameService(
+        tickets as never,
+        stack as never,
+        reports as never,
+        users as never,
+        auth as never,
+        crews as never,
+        notif as never,
+        audit as never,
+      ).removeUsernameFromCase(CASE, STAFF, null);
+      expect(users.findLeanById).toHaveBeenCalledWith(PLAYER, {
+        firstName: 1,
+        playerId: 1,
+      });
+      expect(audit.record).toHaveBeenCalledWith({
+        target: 'player:4829105736',
+      });
+    });
+
     it('NT-037 to the Captain: Inbox + push, reason and new name', async () => {
       await service.removeUsernameFromCase(CASE, STAFF, null);
       const vars = {

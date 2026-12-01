@@ -16,6 +16,11 @@
  * price changes. BF14: the notif experiment picker is a campaign read (4–6).
  * M26d: QA 8 passes only the ADM-17b test-account reads and the gift route
  * (QA_ROUTES), not even the Overview.
+ * BF34b: LEAD reads ranked activation and activates (NEW-2), and proposes
+ * design changes (NEW-6); the request list is DESIGN only; the test-send
+ * quota (#14), the opt-out ticker (NEW-16), segment requests (NEW-15) and
+ * the image upload status (NEW-14) are notif reads; LEAD reads the
+ * warehouse analytics (#3 / #15). SUPPORT and QA get none of them.
  *
  * Run: npm run test:e2e -- --runInBand --testPathPatterns=admin-routes-403
  */
@@ -97,9 +102,11 @@ const LEAD_ROUTES = [
   'POST /ab/admin/experiments/:expId/approvals',
   'PUT /ab/admin/experiments/:expId/autostop',
   'POST /ab/admin/experiments/:expId/decision',
+  // BF34a #15: staged rollout / halt / resume (ramp = ADMIN, LEAD).
+  'POST /ab/admin/experiments/:expId/rollout',
   'GET /ab/admin/decisions',
   'GET /ab/admin/autostop-rules',
-  'PUT /ab/admin/autostop-rules/:ruleId',
+  // BF34a NEW-12: PUT /ab/admin/autostop-rules/:ruleId is ADMIN only.
   // M26c ADM-15 / 15c: live item catalog reads, price-change sign-off.
   'GET /catalog/admin/items',
   'GET /catalog/admin/items/:code',
@@ -186,10 +193,66 @@ const NOTIF_ROUTE_ROLES: Record<string, number[]> = {
   'GET /v1/admin/analytics/categories': NOTIF_READ,
   // BF14: LY-05 experiment picker in the Campaign Builder (campaign read).
   'GET /v1/admin/notif/experiments': NOTIF_READ,
+  // BF34b #14 (N-08): test sends left this hour (campaign read).
+  'GET /v1/admin/test-send/quota': NOTIF_READ,
+  // BF34b NEW-16: opt-out ticker (monitor read).
+  'GET /v1/admin/notif/optout-ticker': NOTIF_READ,
+  // BF34b NEW-15: Request new segment (send builders) + the request list.
+  'POST /v1/admin/segments/requests': [4, 6],
+  'GET /v1/admin/segments/requests': NOTIF_READ,
+  // BF34b NEW-14: push image upload (template editors) + bucket status.
+  'GET /v1/admin/media/status': NOTIF_READ,
+  'POST /v1/admin/media/images': [4],
 };
+
+/**
+ * BF34a (Maulik §97, soft-launch admin gate): the shared roles 4–8 each new
+ * route lets in. SUPPORT gets only what its pages need.
+ */
+const BF34A_ROUTE_ROLES: Record<string, number[]> = {
+  // #1 ADM-03c / ADM-08b live counts (config readers: VIEWER, LEAD).
+  'GET /admin/overview/live': [5, 6],
+  // #10 ADM-18b player record, ADM-17 search summary, Rename Card by player.
+  'GET /support/admin/players/:playerId/record': [7],
+  'GET /support/admin/players/summary': [7],
+  'POST /support/admin/players/:playerId/rename-card': [7],
+  // NEW-11 ADM-17b Unblock: ADMIN, LEAD (Nischay 2026-11-30 #2).
+  'POST /support/admin/players/:playerId/unblock': [6],
+  // #12 ADM-19a / 19b anti-cheat reads (actions are ADMIN only).
+  'GET /anti-cheat/admin/layers': [7],
+  'GET /anti-cheat/admin/flags': [7],
+  'GET /anti-cheat/admin/counts': [7],
+  'GET /anti-cheat/admin/flags/:flagId': [7],
+};
+
+/**
+ * BF34b (Maulik §97): the shared roles 4–8 each new route lets in.
+ * SUPPORT and QA need none of them.
+ */
+const BF34B_ROUTE_ROLES: Record<string, number[]> = {
+  // NEW-2 ADM-04 ranked activation: Bilkesh (LEAD) reads and approves.
+  'GET /ranked-activation/admin': [6],
+  'POST /ranked-activation/admin/:mode/activate': [6],
+  // NEW-6 ADM-45: LIVE_OPS, DESIGN, LEAD propose; the list is DESIGN only.
+  'POST /design-change/admin': [6],
+  'GET /design-change/admin': [],
+  // #3 / #15 warehouse reads (config-page readers: LIVE_OPS, DESIGN, LEAD).
+  'GET /warehouse/admin/status': [6],
+  'GET /warehouse/admin/convergence': [6],
+  'GET /warehouse/admin/car-basket': [6],
+  'GET /warehouse/admin/ab/:expId': [6],
+};
+
+/** BF34a / BF34b routes a given shared role passes. */
+const bf34aRoutesFor = (role: number) =>
+  Object.entries({ ...BF34A_ROUTE_ROLES, ...BF34B_ROUTE_ROLES })
+    .filter(([, roles]) => roles.includes(role))
+    .map(([key]) => key);
 
 /** The shared roles 4–8 a route lets in (ADMIN and roles 2–3 not counted). */
 const sharedRolesFor = (key: string): number[] =>
+  BF34A_ROUTE_ROLES[key] ??
+  BF34B_ROUTE_ROLES[key] ??
   NOTIF_ROUTE_ROLES[key] ??
   (ALL_STAFF_ROUTES.includes(key)
     ? [4, 5, 6, 7]
@@ -355,23 +418,25 @@ describe('Admin-only seed/reset/test routes (e2e)', () => {
           ...SUPPORT_ROUTES,
           ...QA_ROUTES,
           ...Object.keys(NOTIF_ROUTE_ROLES),
+          ...Object.keys(BF34A_ROUTE_ROLES),
+          ...Object.keys(BF34B_ROUTE_ROLES),
           ...ALL_STAFF_ROUTES,
-        ].filter(
-          (k) => !keys.has(k),
-        ),
+        ].filter((k) => !keys.has(k)),
       ).toEqual([]);
       expect(
         guarded()
           .filter((r) => r.roles.includes(7))
           .map(keyOf)
           .sort(),
-      ).toEqual([...SUPPORT_ROUTES, ...ALL_STAFF_ROUTES].sort());
+      ).toEqual(
+        [...SUPPORT_ROUTES, ...ALL_STAFF_ROUTES, ...bf34aRoutesFor(7)].sort(),
+      );
       expect(
         guarded()
           .filter((r) => r.roles.includes(8))
           .map(keyOf)
           .sort(),
-      ).toEqual([...QA_ROUTES].sort());
+      ).toEqual([...QA_ROUTES, ...bf34aRoutesFor(8)].sort());
     });
 
     it.each([4, 5, 6, 7, 8])(

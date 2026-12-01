@@ -23,6 +23,8 @@ export interface RenameCardChange {
   /** Unique per change: a retry with the same ref writes nothing. */
   ref: string;
   staffId?: string | null;
+  /** BF34a #10: the staff reason (support grant by player). */
+  reason?: string | null;
 }
 
 function isDuplicateKey(error: unknown): boolean {
@@ -147,6 +149,7 @@ export class RenameCardStack {
         change.staffId && Types.ObjectId.isValid(change.staffId)
           ? oid(change.staffId)
           : null,
+      ...(change.reason ? { reason: change.reason } : {}),
     };
   }
 

@@ -58,6 +58,13 @@ export class RenameCardCredit {
   @Prop({ type: SchemaTypes.ObjectId, required: false, default: null })
   staffId?: Types.ObjectId | null;
 
+  /**
+   * BF34a #10: why staff granted it (ADM-17b Grant Rename Card by player,
+   * reason required). Unset on every other row.
+   */
+  @Prop({ type: String, required: false, default: undefined, maxlength: 500 })
+  reason?: string;
+
   /** Rebuilt from the history by the one-time fill (m21RenameCardStack). */
   @Prop({ type: Boolean, required: false, default: undefined })
   migrated?: boolean;
