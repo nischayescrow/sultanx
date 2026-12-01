@@ -19,6 +19,7 @@ import { SettingsService } from '../settings/settings.service';
 import { PlayerReportService } from '../player-report/player-report.service';
 import { ClockService } from '../clock/clock.service';
 import { DevicePlatform, UserAccStatus } from '../user/schemas/user.schema';
+import { AuthType } from '../user-auth-provider/schemas/user-auth-provider.schema';
 import { activeSignInMethods } from '../settings/types/settings.types';
 import {
   IapPurchase,
@@ -49,6 +50,16 @@ import {
 } from './types/player-record.types';
 
 export const PLAYER_NOT_FOUND = 'PLAYER_NOT_FOUND';
+
+/**
+ * Maulik §112 #3: a Captain's history row as admin screens get it, with the
+ * staff member's name (first + last name from ADM-47, else the sign-in
+ * username). The audit row itself keeps only the staff id + role. Players
+ * never get this: their Inbox shows a notice as from the game.
+ */
+export type CaptainHistoryView = CaptainHistoryRow & {
+  actor_name: string | null;
+};
 /** M18b review rule (Ashish 2026-11-23): refunds counted over 90 days. */
 export const REFUND_WINDOW_DAYS = 90;
 /** Subscriptions listed on the record, newest expiry first. */
@@ -118,15 +129,50 @@ export class PlayerRecordService {
   async history(
     playerId: string,
     page: { limit: number; before?: Date },
-  ): Promise<{ data: CaptainHistoryRow[]; next_before: string | null }> {
+  ): Promise<{ data: CaptainHistoryView[]; next_before: string | null }> {
     const user = await this.findPlayer(playerId);
     const rows = this.audit
       ? await this.audit.captainHistory(user.playerId, page, String(user._id))
       : [];
+    const names = await this.staffNames(rows.map((r) => r.actor_id));
     return {
-      data: rows,
+      data: rows.map((r) => ({
+        ...r,
+        actor_name: r.actor_id ? (names.get(r.actor_id) ?? null) : null,
+      })),
       next_before: rows.length === page.limit ? rows[rows.length - 1].at : null,
     };
+  }
+
+  /**
+   * Maulik §112 #3: staff id → "First Last" (ADM-47), falling back to the
+   * sign-in username (the email login's id). Unknown ids are left out.
+   */
+  private async staffNames(
+    ids: (string | null)[],
+  ): Promise<Map<string, string>> {
+    const unique = [
+      ...new Set(
+        ids.filter((id): id is string => !!id && Types.ObjectId.isValid(id)),
+      ),
+    ];
+    if (!unique.length) return new Map();
+    const full = await this.users.findFullNamesByIds(unique);
+    const names = new Map<string, string>();
+    for (const id of unique) {
+      const name = full.get(id)?.trim();
+      if (name) {
+        names.set(id, name);
+        continue;
+      }
+      const login = await this.providers.findByUserIdAndAuthType(
+        id,
+        AuthType.EMAIL,
+        { authId: 1 },
+      );
+      if (login?.authId) names.set(id, login.authId);
+    }
+    return names;
   }
 
   /** `GET support/admin/players/:playerId/record` (ADM-17b). */
