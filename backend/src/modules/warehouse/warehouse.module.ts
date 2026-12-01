@@ -1,4 +1,5 @@
 import { forwardRef, Global, Module } from '@nestjs/common';
+import { RemoteConfigModule } from '@/modules/config/config.module';
 import { UserModule } from '@/modules/user/user.module';
 import {
   FixtureWarehouseReader,
@@ -15,7 +16,7 @@ import { WAREHOUSE_READER } from './warehouse.types';
  */
 @Global()
 @Module({
-  imports: [forwardRef(() => UserModule)],
+  imports: [RemoteConfigModule, forwardRef(() => UserModule)],
   controllers: [WarehouseAdminController],
   providers: [
     {

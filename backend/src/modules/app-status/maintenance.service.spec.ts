@@ -197,6 +197,21 @@ describe('MaintenanceService (P8.2.5–6, MV-R1–R4)', () => {
     );
   });
 
+  it('ADM-08b: emergency keeps who started it; later edits keep the starter', async () => {
+    const state = await service.emergency(
+      { message: MSG, eta: null, category: 'security' },
+      { actorId: 'staff-1' },
+    );
+    expect((await config.get('maintenance')).emergency?.started_by).toBe(
+      'staff-1',
+    );
+    expect(JSON.stringify(state)).not.toContain('staff-1');
+    await service.emergency({ message: MSG, eta: null }, { actorId: 'staff-2' });
+    expect((await config.get('maintenance')).emergency?.started_by).toBe(
+      'staff-1',
+    );
+  });
+
   it('end with nothing running is a 409', async () => {
     await expect(service.end({})).rejects.toBeInstanceOf(ConflictException);
   });

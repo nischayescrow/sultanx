@@ -16,6 +16,7 @@ import { UserService } from '@/modules/user/user.service';
 import { popupView } from '@/modules/config/client-config-view.service';
 import {
   byPopupPriority,
+  COOLDOWN_TARGET_KINDS,
   OFFER_POPUP_MIN_MATCHES,
   OFFER_TARGET_KINDS,
   popupFitsClient,
@@ -41,13 +42,24 @@ const HOUR_MS = 3_600_000;
  * Why `item` cannot show to this Captain now, or null when it can. Live,
  * platform and build are checked by the caller.
  * - Offer and drop popups wait for Match 15 (Onboarding R4).
- * - Cooldown per popup (default 24 h) and the optional per-day / per-window
- *   caps (ADM-07).
+ * - Ashish row 14 (Maulik §104): one global cooldown (default 24 h) after
+ *   any offer / drop popup shown to this Captain holds every offer / drop
+ *   popup; Battle Pass popups are exempt. The per-popup `cooldown_h` is
+ *   ignored.
+ * - The optional per-day / per-window caps of each popup (ADM-07, §102 #2).
  */
 export function popupBlock(
   item: PopupItem,
   state: PopupStateRow | undefined,
-  ctx: { now: Date; dayKey: string; completedMatches: number },
+  ctx: {
+    now: Date;
+    dayKey: string;
+    completedMatches: number;
+    /** Global cooldown in hours (`popups.cooldown_h`). */
+    cooldownH?: number;
+    /** Last time any offer / drop popup was shown to this Captain. */
+    lastCooldownShownAt?: Date | null;
+  },
 ): PopupBlock | null {
   if (
     OFFER_TARGET_KINDS.has(item.target.kind) &&
@@ -55,13 +67,15 @@ export function popupBlock(
   ) {
     return 'matches';
   }
-  if (!state) return null;
   if (
-    state.lastShownAt.getTime() + item.cooldown_h * HOUR_MS >
-    ctx.now.getTime()
+    COOLDOWN_TARGET_KINDS.has(item.target.kind) &&
+    ctx.lastCooldownShownAt &&
+    ctx.lastCooldownShownAt.getTime() + (ctx.cooldownH ?? 0) * HOUR_MS >
+      ctx.now.getTime()
   ) {
     return 'cooldown';
   }
+  if (!state) return null;
   if (
     item.per_day !== null &&
     state.dayKey === ctx.dayKey &&
@@ -77,6 +91,24 @@ export function popupBlock(
     return 'per_window';
   }
   return null;
+}
+
+/**
+ * Row 14: the last offer / drop popup shown to this Captain. A row whose
+ * popup is no longer in the config counts too (its kind is unknown).
+ */
+export function lastCooldownShown(
+  rows: readonly PopupStateRow[],
+  items: readonly PopupItem[],
+): Date | null {
+  const kind = new Map(items.map((i) => [i.id, i.target.kind]));
+  let last: Date | null = null;
+  for (const row of rows) {
+    const k = kind.get(row.popupId);
+    if (k !== undefined && !COOLDOWN_TARGET_KINDS.has(k)) continue;
+    if (!last || row.lastShownAt > last) last = row.lastShownAt;
+  }
+  return last;
 }
 
 /** Same season number at the window's start and its last instant. */
@@ -148,7 +180,13 @@ export class LobbyPopupService implements OnModuleInit {
       this.states.findForUser(userId),
     ]);
     const byId = new Map(rows.map((row) => [row.popupId, row]));
-    const ctx = { now, dayKey: this.clock.dayKey(now), completedMatches };
+    const ctx = {
+      now,
+      dayKey: this.clock.dayKey(now),
+      completedMatches,
+      cooldownH: popups.cooldown_h,
+      lastCooldownShownAt: lastCooldownShown(rows, popups.items),
+    };
     const items = live
       .filter((item) => popupBlock(item, byId.get(item.id), ctx) === null)
       .sort(byPopupPriority)
@@ -175,25 +213,28 @@ export class LobbyPopupService implements OnModuleInit {
         code: 'POPUP_NOT_FOUND',
       });
     }
-    const state = await this.states.findOne(userId, popupId);
+    const rows = await this.states.findForUser(userId);
+    const state = rows.find((r) => r.popupId === popupId);
     if (state?.lastImpressionId === impressionId) {
-      return { data: shownView(item, state, true) };
+      return { data: shownView(item, state, true, popups.cooldown_h) };
     }
     const inAudience = (await this.inAudience(userId, [item])).length === 1;
     const block = !inAudience
       ? 'audience'
       : popupLive(item, now)
-        ? popupBlock(item, state ?? undefined, {
+        ? popupBlock(item, state, {
             now,
             dayKey: this.clock.dayKey(now),
             completedMatches: await this.completedMatches(userId),
+            cooldownH: popups.cooldown_h,
+            lastCooldownShownAt: lastCooldownShown(rows, popups.items),
           })
         : 'not_live';
     if (block) {
       // A concurrent request with the same impression may have just written it.
       const latest = await this.states.findOne(userId, popupId);
       if (latest?.lastImpressionId === impressionId) {
-        return { data: shownView(item, latest, true) };
+        return { data: shownView(item, latest, true, popups.cooldown_h) };
       }
       throw new ConflictException({
         message: `Popup ${popupId} cannot show now (${block})`,
@@ -209,7 +250,9 @@ export class LobbyPopupService implements OnModuleInit {
       dayKey: this.clock.dayKey(now),
       windowFrom: new Date(item.window.from),
     });
-    return { data: shownView(item, row, row.lastShownAt < now) };
+    return {
+      data: shownView(item, row, row.lastShownAt < now, popups.cooldown_h),
+    };
   }
 
   /**
@@ -255,16 +298,19 @@ export class LobbyPopupService implements OnModuleInit {
   }
 }
 
+/** Row 14: offer / drop popups wait the global cooldown; others none. */
 function shownView(
   item: PopupsConfig['items'][number],
   row: PopupStateRow,
   replay: boolean,
+  cooldownH: number,
 ): PopupShownView {
+  const hours = COOLDOWN_TARGET_KINDS.has(item.target.kind) ? cooldownH : 0;
   return {
     id: item.id,
     shown_at: row.lastShownAt.toISOString(),
     cooldown_ends_at: new Date(
-      row.lastShownAt.getTime() + item.cooldown_h * HOUR_MS,
+      row.lastShownAt.getTime() + hours * HOUR_MS,
     ).toISOString(),
     replay,
   };

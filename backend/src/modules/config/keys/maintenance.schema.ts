@@ -57,6 +57,8 @@ export const maintenanceSchema = z
         message,
         /** BF34b #6; null on windows stored before it. */
         category: z.enum(MAINTENANCE_CATEGORIES).nullable().default(null),
+        /** ADM-08b "Started by": staff id; null on windows stored before it. */
+        started_by: z.string().max(64).nullable().default(null),
       })
       .nullable(),
   })

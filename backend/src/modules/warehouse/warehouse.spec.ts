@@ -99,6 +99,28 @@ describe('BF34b #3 / #15 warehouse reader', () => {
     ]);
   });
 
+  it('Ashish row 15: gate and red flag come from club_car_grab', async () => {
+    const config = {
+      get: jest.fn(async () => ({
+        convergence_gate_pct: 48,
+        convergence_red_flag_pct: 34,
+      })),
+    };
+    const out = await new WarehouseAdminService(
+      new FixtureWarehouseReader(),
+      config as never,
+    ).convergence(4);
+    expect(config.get).toHaveBeenCalledWith('club_car_grab');
+    expect(out).toMatchObject({ gate_pct: 48, red_flag_pct: 34 });
+    expect(out.definition).toMatch(/per announcement/);
+    expect(out.weeks?.map((w) => [w.below_gate, w.red_flag])).toEqual([
+      [false, false],
+      [true, false],
+      [true, true],
+      [true, false],
+    ]);
+  });
+
   it('ADM-06a: earn-days = basket ÷ median daily RC; alert after 2 weeks outside 8-12', async () => {
     const out = await svc(new FixtureWarehouseReader()).carBasket(4);
     expect(out.weeks?.map((w) => [w.earn_days, w.in_band])).toEqual([

@@ -3,6 +3,7 @@ import { MODULE_METADATA } from '@nestjs/common/constants';
 import { requestContext } from '@/common/request-context/request-context';
 import { AdminAuditModule } from './admin-audit.module';
 import { AdminAuditService } from './admin-audit.service';
+import { AdminAuditRepository } from './repositories/admin-audit.repository';
 import { AdminAuditSchema } from './schemas/admin-audit.schema';
 import type { AdminAuditEntry } from './types/admin-audit.types';
 import { AdminAuditOutcome } from './types/admin-audit.types';
@@ -119,5 +120,110 @@ describe('admin_audit_log storage', () => {
       AdminAuditModule,
     ) as unknown[] | undefined;
     expect(controllers ?? []).toHaveLength(0);
+  });
+});
+
+/** Maulik §106 (Ashish §66): Support's "Captain's history". */
+describe('AdminAuditService.captainHistory (§106)', () => {
+  const ME = '4829105736';
+  const OTHER = '4829105737';
+  const at = (h: number) => new Date(Date.UTC(2026, 10, 30, h));
+  const row = (o: Record<string, unknown>) => ({
+    _id: new mongoose.Types.ObjectId(),
+    actorId: null,
+    role: 'SUPPORT',
+    route: '/support/admin/reports/:id/decision',
+    method: 'POST',
+    before: null,
+    after: null,
+    reason: null,
+    outcome: 'ok',
+    ip: '10.0.0.1',
+    params: { id: 'x' },
+    query: { q: 1 },
+    error: null,
+    ...o,
+  });
+  const store = [
+    row({ target: `player:${ME}`, module: 'players', at: at(1) }),
+    row({ target: `player:${ME}`, module: 'social', at: at(2) }),
+    // Written before `module` existed: mapped from the target -> players.
+    row({ target: `player:${ME}`, at: at(3) }),
+    // Same Captain, not a moderation module.
+    row({ target: `player:${ME}`, module: 'store', at: at(4) }),
+    row({ target: `player:${OTHER}`, module: 'players', at: at(5) }),
+    row({ target: `player:${ME}9`, module: 'players', at: at(6) }),
+    row({ target: 'config:lobby', module: 'liveops', at: at(7) }),
+  ];
+  // The repository query's Mongo semantics, applied in memory.
+  const repo = {
+    findForTargetInModules: jest.fn(
+      async (
+        target: string,
+        modules: readonly string[],
+        page: { limit: number; before?: Date },
+      ) =>
+        store
+          .filter((r) => r.target === target)
+          .filter(
+            (r) => r.module == null || modules.includes(r.module as string),
+          )
+          .filter((r) => !page.before || (r.at as Date) < page.before)
+          .sort((a, b) => +(b.at as Date) - +(a.at as Date))
+          .slice(0, page.limit),
+    ),
+  };
+  const service = new AdminAuditService(repo as never);
+
+  it("returns only this Captain's moderation rows, newest first, without ip / params / query", async () => {
+    const rows = await service.captainHistory(ME, { limit: 50 });
+    expect(rows.map((r) => [r.module, r.at])).toEqual([
+      ['players', at(3).toISOString()],
+      ['social', at(2).toISOString()],
+      ['players', at(1).toISOString()],
+    ]);
+    expect(repo.findForTargetInModules).toHaveBeenCalledWith(
+      `player:${ME}`,
+      ['players', 'social'],
+      { limit: 50 },
+    );
+    for (const r of rows) {
+      for (const k of ['ip', 'params', 'query', 'error'])
+        expect(r).not.toHaveProperty(k);
+    }
+  });
+
+  it("never returns another Captain's rows or non-moderation rows, even if the store hands them back", async () => {
+    repo.findForTargetInModules.mockResolvedValueOnce(store as never);
+    const rows = await service.captainHistory(ME, { limit: 50 });
+    expect(rows.map((r) => r.id)).toEqual(
+      store.slice(0, 3).map((r) => String(r._id)),
+    );
+  });
+
+  it('pages back with `before`', async () => {
+    const rows = await service.captainHistory(ME, { limit: 1, before: at(3) });
+    expect(rows.map((r) => r.at)).toEqual([at(2).toISOString()]);
+  });
+
+  it('the repository query pins the exact target and the module list', async () => {
+    const q = {
+      sort: jest.fn(() => q),
+      limit: jest.fn(() => q),
+      lean: jest.fn(async () => []),
+    };
+    const model = { find: jest.fn(() => q) };
+    const r = new AdminAuditRepository(model as never);
+    await r.findForTargetInModules(`player:${ME}`, ['players', 'social'], {
+      limit: 20,
+      before: at(9),
+    });
+    expect(model.find).toHaveBeenCalledWith({
+      target: `player:${ME}`,
+      $or: [{ module: { $in: ['players', 'social'] } }, { module: null }],
+      at: { $lt: at(9) },
+    });
+    expect(q.sort).toHaveBeenCalledWith({ at: -1 });
+    expect(q.limit).toHaveBeenCalledWith(20);
   });
 });

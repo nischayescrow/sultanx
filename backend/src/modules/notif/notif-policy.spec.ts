@@ -280,12 +280,34 @@ describe('shared live-ops calendar + guardrail flags (GDD sync 2026-10-23)', () 
     expect(inRamadan({ ramadan: null, freeze_windows: [] }, new Date())).toBe(false);
   });
 
-  it('notif_guardrails holds only caps and quiet hours; older rows still read', () => {
+  it('notif_guardrails holds caps, quiet hours and the opt-out window; older rows still read', () => {
     expect(Object.keys(NOTIF_GUARDRAILS_DEFAULTS).sort()).toEqual(
-      ['daily_cap', 'quiet_hours', 'weekly_cap', 'weekly_cap_fatigued', 'weekly_cap_overlap'],
+      ['daily_cap', 'error_spike_fail_pct', 'error_spike_min_sends', 'error_spike_window_min', 'opt_out_window_h', 'quiet_hours', 'weekly_cap', 'weekly_cap_fatigued', 'weekly_cap_overlap'],
     );
     const old = { ...NOTIF_GUARDRAILS_DEFAULTS, ramadan_window: { start: '19:30', end: '23:30' }, ramadan_geos: [], dedupe_hours_daily: 20, fallback_tz: 'Asia/Riyadh' };
     expect(notifGuardrailsSchema.safeParse(upgradeStoredNotifGuardrails(old)).success).toBe(true);
     expect(notifGuardrailsSchema.safeParse({ ...NOTIF_GUARDRAILS_DEFAULTS, daily_cap: 3 }).success).toBe(false);
+  });
+
+  it('Maulik §103 #4: the opt-out window is a config value, 24 h by default (also for rows stored before it)', () => {
+    expect(NOTIF_GUARDRAILS_DEFAULTS.opt_out_window_h).toBe(24);
+    const { opt_out_window_h: _omit, ...before } = NOTIF_GUARDRAILS_DEFAULTS;
+    void _omit;
+    const read = notifGuardrailsSchema.safeParse(upgradeStoredNotifGuardrails(before));
+    expect(read.success && read.data.opt_out_window_h).toBe(24);
+    expect(notifGuardrailsSchema.safeParse({ ...NOTIF_GUARDRAILS_DEFAULTS, opt_out_window_h: 0 }).success).toBe(false);
+  });
+
+  it('Ashish row 13: error spike is over 5 % failed in 15 min, once 500 sends went out (also for rows stored before it)', () => {
+    expect(NOTIF_GUARDRAILS_DEFAULTS).toMatchObject({
+      error_spike_fail_pct: 5,
+      error_spike_window_min: 15,
+      error_spike_min_sends: 500,
+    });
+    const { error_spike_fail_pct: _a, error_spike_window_min: _b, error_spike_min_sends: _c, ...before } = NOTIF_GUARDRAILS_DEFAULTS;
+    void [_a, _b, _c];
+    const read = notifGuardrailsSchema.safeParse(upgradeStoredNotifGuardrails(before));
+    expect(read.success && read.data).toMatchObject({ error_spike_fail_pct: 5, error_spike_window_min: 15, error_spike_min_sends: 500 });
+    expect(notifGuardrailsSchema.safeParse({ ...NOTIF_GUARDRAILS_DEFAULTS, error_spike_fail_pct: 0 }).success).toBe(false);
   });
 });

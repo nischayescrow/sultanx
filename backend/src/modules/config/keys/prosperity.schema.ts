@@ -29,6 +29,13 @@ export function toBp(value: number): number {
 const atMostFourDecimals = (v: number) =>
   Math.abs(v * 10_000 - Math.round(v * 10_000)) < 1e-6;
 
+/**
+ * Ashish 2026-12-01 row 11 (Tycoon #15): the emergency corridor is for an
+ * exploit only; any other change waits for the next window (1 Feb 2027 in
+ * Season 1). Stored on emergency changes; older changes have none.
+ */
+export const PROSPERITY_EMERGENCY_CATEGORIES = ['exploit'] as const;
+
 /** `ar` optional until Phase 2 (admin decision 2026-10-22). */
 const statement = localizedText(2_000);
 
@@ -46,6 +53,8 @@ const indexChange = z.strictObject({
   statement,
   /** Emergency corridor only: the disclosure shown with the hotfix. */
   disclosure: statement.nullable(),
+  /** Emergency corridor only: why (row 11: `exploit` is the only one). */
+  category: z.enum(PROSPERITY_EMERGENCY_CATEGORIES).nullable().optional(),
   /**
    * BF34b #4 (gap G-14): the seasonal Market Review this change comes from
    * (Tycoon #15: changes are decided there). Free text reference, optional.

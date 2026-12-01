@@ -4,7 +4,7 @@ import { ClientSession, Model, Types } from 'mongoose';
 import { AdminAudit, AdminAuditDocument } from '../schemas/admin-audit.schema';
 import type { AdminAuditEntry } from '../types/admin-audit.types';
 import { MongoEntity } from '@/types/common.type';
-import { auditModuleOf } from '../audit-module';
+import { auditModuleOf, type AuditModule } from '../audit-module';
 
 /** Insert and read only: the audit log is never updated or deleted. */
 @Injectable()
@@ -19,9 +19,31 @@ export class AdminAuditRepository {
       entry.actorId && Types.ObjectId.isValid(entry.actorId)
         ? new Types.ObjectId(entry.actorId)
         : null;
-    // BF34b #6: the ADM-39 module chip, derived once at write time.
+    // ADM-39 module = admin menu area (Maulik §103 #2), set at write time.
     const module = auditModuleOf(entry.target, entry.route);
     await this.auditModel.create([{ ...entry, actorId, module }], { session });
+  }
+
+  /**
+   * §106: rows for exactly one target in the given modules, newest first.
+   * Rows written before `module` existed (no field) come back too; the
+   * service maps and filters them.
+   */
+  async findForTargetInModules(
+    target: string,
+    modules: readonly AuditModule[],
+    page: { limit: number; before?: Date },
+  ): Promise<MongoEntity<AdminAudit>[]> {
+    const query: Record<string, unknown> = {
+      target,
+      $or: [{ module: { $in: [...modules] } }, { module: null }],
+    };
+    if (page.before) query.at = { $lt: page.before };
+    return this.auditModel
+      .find(query)
+      .sort({ at: -1 })
+      .limit(page.limit)
+      .lean();
   }
 
   /** Newest first, optionally for one target (e.g. `config:lobby.modes`). */

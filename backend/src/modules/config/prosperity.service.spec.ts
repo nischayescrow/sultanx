@@ -168,7 +168,12 @@ describe('ProsperityService', () => {
   it('rejects an emergency change without a disclosure; applies one with it at once', async () => {
     const { prosperity, propose } = await setup();
     const err = await prosperity
-      .proposeIndex({ index: 0.95, statement: STATEMENT, emergency: true })
+      .proposeIndex({
+        index: 0.95,
+        statement: STATEMENT,
+        emergency: true,
+        category: 'exploit',
+      })
       .catch((e: unknown) => e);
     expect(codeOf(err)).toBe('PROSPERITY_DISCLOSURE_REQUIRED');
 
@@ -177,10 +182,28 @@ describe('ProsperityService', () => {
       statement: STATEMENT,
       emergency: true,
       disclosure: DISCLOSURE,
+      category: 'exploit',
     });
     await expect(prosperity.indexFor('mission')).resolves.toMatchObject({
       index: 0.95,
     });
+  });
+
+  it('row 11: an emergency change is for an exploit only; a boundary change has no category', async () => {
+    const { prosperity } = await setup();
+    const noCategory = await prosperity
+      .proposeIndex({
+        index: 0.95,
+        statement: STATEMENT,
+        emergency: true,
+        disclosure: DISCLOSURE,
+      })
+      .catch((e: unknown) => e);
+    expect(codeOf(noCategory)).toBe('PROSPERITY_EMERGENCY_EXPLOIT_ONLY');
+    const boundary = await prosperity
+      .proposeIndex({ index: 0.95, statement: STATEMENT, category: 'exploit' })
+      .catch((e: unknown) => e);
+    expect(codeOf(boundary)).toBe('PROSPERITY_CATEGORY_EMERGENCY_ONLY');
   });
 
   it('takes the next season start from the season calendar (B8)', async () => {

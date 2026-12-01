@@ -25,7 +25,9 @@ describe('campaign schedule helpers', () => {
   it('weekly runs land on the weekday; until ends the run', () => {
     const c = schedule({ repeat: CampaignRepeat.WEEKLY, weekday: 4 });
     expect(nextDate(c, '2026-11-02')).toBe('2026-11-05'); // Thursday
-    expect(nextDate(schedule({ until: '2026-11-01' }), '2026-11-02')).toBeNull();
+    expect(
+      nextDate(schedule({ until: '2026-11-01' }), '2026-11-02'),
+    ).toBeNull();
   });
 
   it('a local-time run starts in the earliest zone (UTC+14)', () => {
@@ -89,7 +91,10 @@ describe('NT-031 Treasury Statement (B7)', () => {
   it('an emergency hotfix live now writes the statement to active Captains once', async () => {
     const now = new Date('2026-11-04T10:00:00Z');
     const { service, inbox, marks } = setup(
-      [change(1.05, '2026-10-01T00:00:00.000Z'), change(0.95, '2026-11-04T09:59:00.000Z', true)],
+      [
+        change(1.05, '2026-10-01T00:00:00.000Z'),
+        change(0.95, '2026-11-04T09:59:00.000Z', true),
+      ],
       now,
     );
     await service.treasury();
@@ -102,13 +107,19 @@ describe('NT-031 Treasury Statement (B7)', () => {
         text: { en: 'Index 0.95', ar: null },
       }),
     );
-    expect(marks.claim).toHaveBeenCalledWith('nt031:2026-11-04T09:59:00.000Z', now);
+    expect(marks.claim).toHaveBeenCalledWith(
+      'nt031:2026-11-04T09:59:00.000Z',
+      now,
+    );
   });
 
   it('M22 ECO-06 read fields: sources, Regular Captain day/week, hotfix disclosure', async () => {
     const now = new Date('2026-11-04T10:00:00Z');
     const { service, inbox } = setup(
-      [change(1.05, '2026-10-01T00:00:00.000Z'), change(1, '2026-11-04T09:59:00.000Z', true)],
+      [
+        change(1.05, '2026-10-01T00:00:00.000Z'),
+        change(1, '2026-11-04T09:59:00.000Z', true),
+      ],
       now,
     );
     await service.treasury();
@@ -227,5 +238,77 @@ describe('M22 NT-012 wishlist check (Maulik s49: 19:30 local, restock at once)',
     at('2026-11-24T16:35:00Z');
     await service.wishlist();
     expect(w.restockId).not.toHaveBeenCalled();
+  });
+});
+
+describe('Ashish 2026-12-01 row 13: error-spike auto-pause', () => {
+  const NOW = new Date('2027-01-10T12:00:00Z');
+  const setup = (sent: number, failed: number, channel = 'push') => {
+    const update = jest.fn(async () => ({}));
+    const countsFor = jest.fn(async () => ({
+      outcomes: { sent, failed },
+      reasons: {},
+      delivered: 0,
+      variants: {},
+      variantReasons: {},
+    }));
+    const config = {
+      get: jest.fn(async () => ({
+        error_spike_fail_pct: 5,
+        error_spike_window_min: 15,
+        error_spike_min_sends: 500,
+      })),
+    };
+    const service = new NotifSchedulerService(
+      {} as never,
+      {} as never,
+      {} as never,
+      { update } as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      config as never,
+      { now: () => NOW } as never,
+      {} as never,
+      undefined,
+      undefined,
+      { countsFor } as never,
+    );
+    const c = { _id: 'c1', nt: 'NT-021', channel } as never;
+    return { service, update, countsFor, c };
+  };
+
+  it('pauses a push campaign over 5 % failed in the last 15 min (Resume stays manual)', async () => {
+    const { service, update, countsFor, c } = setup(560, 40);
+    await expect(service.errorSpike(c)).resolves.toBe(true);
+    expect(countsFor).toHaveBeenCalledWith(
+      expect.objectContaining({
+        at: { $gte: new Date(NOW.getTime() - 15 * 60_000) },
+      }),
+    );
+    expect(update).toHaveBeenCalledWith('c1', ['running'], {
+      status: 'paused',
+      pauseReason:
+        'Auto-paused · error spike: 40 of 600 sends failed in 15 min (over 5%)',
+      updatedAt: NOW,
+    });
+  });
+
+  it('does not count until 500 sends went out in the window, and 5 % exactly is not over', async () => {
+    for (const [sent, failed] of [
+      [400, 99],
+      [570, 30],
+    ]) {
+      const { service, update, c } = setup(sent, failed);
+      await expect(service.errorSpike(c)).resolves.toBe(false);
+      expect(update).not.toHaveBeenCalled();
+    }
+  });
+
+  it('Inbox campaigns are never checked', async () => {
+    const { service, countsFor, c } = setup(0, 600, 'inbox');
+    await expect(service.errorSpike(c)).resolves.toBe(false);
+    expect(countsFor).not.toHaveBeenCalled();
   });
 });

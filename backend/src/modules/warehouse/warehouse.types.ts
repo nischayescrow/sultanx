@@ -28,11 +28,11 @@ export interface WarehouseRead<T> {
 export interface ConvergenceWeek {
   /** ISO week, e.g. `2027-W05`. */
   week: string;
-  /** Car Grab instances in the week. */
+  /** Car Grab announcements in the week. */
   grabs: number;
-  /** Players in the grab rooms. */
+  /** Players in the room when each announcement went out, summed. */
   players: number;
-  /** Of them, players who reached the spawn ping. */
+  /** Of them, players who reached the spawn ping, summed. */
   reached: number;
 }
 
