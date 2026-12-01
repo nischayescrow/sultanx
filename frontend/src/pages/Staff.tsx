@@ -55,7 +55,7 @@ const USERNAME = /^[A-Za-z0-9._@-]{3,60}$/;
 /** Board copy for the ADM-47 edit panel and its "Review change" lines. */
 const COPY = {
   editTitle: "Edit",
-  usernameHelp: "Unique. Used to sign in.",
+  usernameHelp: "Editable. Unique; used to sign in from the next sign-in.",
   nameHelp: "Shown in the audit log and approvals.",
   roleHelp: "One role per person.",
   resetHelp: "Reset gives a one-time password the person changes at next sign-in.",

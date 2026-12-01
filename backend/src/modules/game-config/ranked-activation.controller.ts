@@ -11,6 +11,12 @@ import {
 import type { Request } from 'express';
 import { RequirePermission } from '@/common/access/access.decorators';
 import { GameApiService } from '@/modules/game-api/game-api.service';
+import { GameConfigService } from './game-config.service';
+
+type Approval = {
+  approved_by?: string | null;
+  approved_by_name?: string | null;
+};
 
 /**
  * BF34b NEW-2 · ADM-04 Ranked activation, on the game's
@@ -21,11 +27,29 @@ import { GameApiService } from '@/modules/game-api/game-api.service';
 @RequirePermission('liveops', 'read')
 @Controller('admin/ranked-activation')
 export class RankedActivationController {
-  constructor(private readonly game: GameApiService) {}
+  constructor(
+    private readonly game: GameApiService,
+    private readonly gameConfig: GameConfigService,
+  ) {}
 
+  /** The approval record gets the approver's name (ADM-04 board). */
   @Get()
-  overview(@Req() req: Request) {
-    return this.game.get('/ranked-activation/admin', req.headers.authorization);
+  async overview(@Req() req: Request) {
+    const res = await this.game.get<{
+      data?: { modes?: { last_approval?: Approval | null }[] };
+    }>('/ranked-activation/admin', req.headers.authorization);
+    const approvals = (res.data?.modes ?? [])
+      .map((m) => m.last_approval)
+      .filter((a): a is Approval => !!a);
+    const names = await this.gameConfig.staffNames(
+      approvals.map((a) => a.approved_by),
+    );
+    for (const a of approvals) {
+      a.approved_by_name = a.approved_by
+        ? (names.get(a.approved_by) ?? 'Unknown')
+        : null;
+    }
+    return res;
   }
 
   @Post(':mode/activate')

@@ -92,6 +92,9 @@ export type CarGrabConfig = {
   winner_delay_enabled: boolean;
   consolation_reward_enabled: boolean;
   active_window: { from: string; to: string } | null;
+  /** ADM-05 convergence (Ashish 2026-12-01 row 15): gate 50 %, red flag under 35 %. */
+  convergence_gate_pct?: number;
+  convergence_red_flag_pct?: number;
 };
 
 export const PROSPERITY_SOURCES = [
@@ -109,6 +112,8 @@ export type ProsperityChange = {
   emergency: boolean;
   statement: LocalizedText;
   disclosure: LocalizedText | null;
+  /** Emergency only: `exploit` is the one category (Ashish 2026-12-01 row 11). */
+  category?: "exploit" | null;
   /** BF34b #4 (ADM-06b): the seasonal Market Review this change comes from. */
   market_review_ref?: string | null;
 };
@@ -238,6 +243,9 @@ export type MaintenanceConfig = {
         started_at: string;
         /** ADM-08b chip (BF34b #6); staff-only, never sent to players. */
         category?: MaintenanceCategory | null;
+        /** ADM-08b "Started by": staff id; the admin BFF adds the name. */
+        started_by?: string | null;
+        started_by_name?: string | null;
       })
     | null;
 };
@@ -323,7 +331,12 @@ export type PopupItem = {
   audience: "all" | string;
   platforms: ("android" | "ios")[];
   min_build: number | null;
+  /**
+   * Kept by the game (default 1) so stored configs read; not in the GDD and
+   * hidden here: the global limit of 1 per session decides (Maulik §102 #3).
+   */
   per_session: number;
+  /** Not used since Ashish row 14 (Maulik §104): the global `cooldown_h` decides. Kept; hidden here. */
   cooldown_h: number;
   per_day: number | null;
   per_window: number | null;
@@ -331,7 +344,13 @@ export type PopupItem = {
 
 /** `popups` key: Lobby surfacing popups (Lobby Config R18, Live Events R10, ADM-07). */
 export type PopupsConfig = {
+  /** Lobby Config #21: at most 1 surfacing popup per app session (0 = off). */
   max_per_session: number;
+  /**
+   * Ashish row 14 (Maulik §104): one global cooldown per Captain across all offer / drop popups,
+   * in hours (default 24). Battle Pass popups are exempt.
+   */
+  cooldown_h?: number;
   items: PopupItem[];
 };
 

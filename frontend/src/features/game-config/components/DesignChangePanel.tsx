@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useSelector } from "react-redux";
 import Button from "@mui/material/Button";
+import Chip from "@mui/material/Chip";
 import Paper from "@mui/material/Paper";
 import TextField from "@mui/material/TextField";
 import toast from "react-hot-toast";
@@ -21,7 +22,36 @@ export type DesignChangeRequest = {
   source_page: string | null;
   proposer_role: string;
   created_at: string;
+  status: DesignChangeStatus;
+  status_reason: string | null;
+  status_at: string | null;
 };
+
+/** Ashish 2026-12-01 row 12: Submitted → In review → Accepted / Rejected / Parked. */
+export type DesignChangeStatus = "submitted" | "in_review" | "accepted" | "rejected" | "parked";
+const STATUS_LABEL: Record<DesignChangeStatus, string> = {
+  submitted: "Submitted",
+  in_review: "In review",
+  accepted: "Accepted",
+  rejected: "Rejected",
+  parked: "Parked",
+};
+const NEXT: Record<DesignChangeStatus, DesignChangeStatus[]> = {
+  submitted: ["in_review"],
+  in_review: ["accepted", "rejected", "parked"],
+  accepted: [],
+  rejected: [],
+  parked: [],
+};
+const ACTION_LABEL: Partial<Record<DesignChangeStatus, string>> = {
+  in_review: "Start review",
+  accepted: "Accept",
+  rejected: "Reject",
+  parked: "Park",
+};
+
+const setDesignChangeStatus = (id: string, body: { status: DesignChangeStatus; reason: string | null }) =>
+  api.post<{ data: DesignChangeRequest }>(`/admin/design-change/${encodeURIComponent(id)}/status`, body);
 
 const proposeDesignChange = (body: {
   gdd_doc: string;
@@ -34,9 +64,11 @@ const proposeDesignChange = (body: {
 const fetchDesignChanges = () =>
   api.get<{ data: DesignChangeRequest[]; total: number }>("/admin/design-change?limit=25");
 
-/** Who may propose (game: LIVE_OPS, DESIGN, LEAD, ADMIN) and who reads the list (DESIGN, ADMIN). */
+/** Who may propose and view the list (game: LIVE_OPS, DESIGN, LEAD, ADMIN; Maulik §108 #6). */
 const PROPOSERS: number[] = [StaffRole.ADMIN, StaffRole.LIVE_OPS, StaffRole.DESIGN, StaffRole.LEAD];
-const READERS: number[] = [StaffRole.ADMIN, StaffRole.DESIGN];
+const READERS: number[] = PROPOSERS;
+/** Only Ashish (DESIGN) moves a request on (row 12); the game refuses ADMIN too. */
+const CLOSER = StaffRole.DESIGN;
 
 const EMPTY = { gdd_doc: "", gdd_rule: "", change: "", reason: "" };
 
@@ -119,23 +151,47 @@ export const DesignChangeButton = ({
   );
 };
 
-/** Ashish's list of requests (Design and Admin only; other roles see nothing). */
+/** The request list: every ADM-45 role views it; only Ashish (DESIGN) moves a request. */
 export const DesignChangeList = ({ reloadKey = 0 }: { reloadKey?: number }) => {
   const role = useSelector((state: RootState) => state.user.data?.role);
   const canRead = READERS.includes(role ?? -1);
+  const canMove = role === CLOSER;
   const [rows, setRows] = useState<DesignChangeRequest[] | null>(null);
+  const [moving, setMoving] = useState<{ row: DesignChangeRequest; to: DesignChangeStatus } | null>(null);
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [tick, setTick] = useState(0);
 
   useEffect(() => {
     if (!canRead) return;
     fetchDesignChanges()
       .then((res) => setRows(res.data.data ?? []))
       .catch((error) => toast.error(apiError(error)));
-  }, [canRead, reloadKey]);
+  }, [canRead, reloadKey, tick]);
+
+  const move = async () => {
+    if (!moving) return;
+    setBusy(true);
+    try {
+      await setDesignChangeStatus(moving.row.id, { status: moving.to, reason: reason.trim() || null });
+      toast.success(`${moving.row.request_id}: ${STATUS_LABEL[moving.to]}`);
+      setMoving(null);
+      setTick((t) => t + 1);
+    } catch (error) {
+      toast.error(apiError(error));
+    } finally {
+      setBusy(false);
+    }
+  };
 
   if (!canRead) return null;
   return (
     <Paper className="p-4">
       <p className="font-semibold mb-2">Design change requests</p>
+      <p className="text-xs text-slate-500 mb-2">
+        Submitted → In review → Accepted (GDD updated) / Rejected (reason required) / Parked. Only Ashish closes a
+        request; every change is in the audit log.
+      </p>
       {!rows ? (
         <p className="text-sm">Loading…</p>
       ) : rows.length === 0 ? (
@@ -149,7 +205,8 @@ export const DesignChangeList = ({ reloadKey = 0 }: { reloadKey?: number }) => {
               <th className="py-1 pr-3 font-normal">Proposed change</th>
               <th className="py-1 pr-3 font-normal">Reason</th>
               <th className="py-1 pr-3 font-normal">From</th>
-              <th className="py-1 font-normal">When</th>
+              <th className="py-1 pr-3 font-normal">When</th>
+              <th className="py-1 font-normal">Status</th>
             </tr>
           </thead>
           <tbody>
@@ -160,12 +217,41 @@ export const DesignChangeList = ({ reloadKey = 0 }: { reloadKey?: number }) => {
                 <td className="py-2 pr-3 whitespace-pre-wrap">{r.change}</td>
                 <td className="py-2 pr-3 whitespace-pre-wrap">{r.reason}</td>
                 <td className="py-2 pr-3">{r.proposer_role}{r.source_page ? ` · ${r.source_page}` : ""}</td>
-                <td className="py-2">{formatPushDate(r.created_at)}</td>
+                <td className="py-2 pr-3">{formatPushDate(r.created_at)}</td>
+                <td className="py-2">
+                  <div className="flex flex-col items-start gap-1">
+                    <Chip size="small" variant="outlined" label={STATUS_LABEL[r.status ?? "submitted"]}
+                      color={r.status === "accepted" ? "success" : r.status === "rejected" ? "error" : "default"} />
+                    {r.status_reason && <span className="text-xs text-slate-500">{r.status_reason}</span>}
+                    {canMove && NEXT[r.status ?? "submitted"].map((to) => (
+                      <Button key={to} size="small" onClick={() => { setMoving({ row: r, to }); setReason(""); }}>
+                        {ACTION_LABEL[to]}
+                      </Button>
+                    ))}
+                  </div>
+                </td>
               </tr>
             ))}
           </tbody>
         </table>
       )}
+      <MyDialog open={!!moving} onClose={() => !busy && setMoving(null)}
+        headerText={moving ? `${moving.row.request_id} → ${STATUS_LABEL[moving.to]}` : "Change status"}>
+        {moving && (
+          <div className="w-[min(520px,92vw)] p-6 flex flex-col gap-3">
+            <TextField label={moving.to === "rejected" ? "Reason" : "Reason (optional)"} required={moving.to === "rejected"}
+              multiline minRows={2} value={reason} slotProps={{ htmlInput: { maxLength: 1000 } }}
+              onChange={(e) => setReason(e.target.value)} />
+            <div className="flex justify-end gap-2">
+              <Button onClick={() => setMoving(null)} disabled={busy}>Cancel</Button>
+              <Button variant="contained" disabled={busy || (moving.to === "rejected" && !reason.trim())}
+                onClick={() => void move()}>
+                {ACTION_LABEL[moving.to]}
+              </Button>
+            </div>
+          </div>
+        )}
+      </MyDialog>
     </Paper>
   );
 };

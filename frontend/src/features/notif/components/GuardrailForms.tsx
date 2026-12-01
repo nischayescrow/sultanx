@@ -11,6 +11,12 @@ export type NotifGuardrailsConfig = {
   weekly_cap_fatigued: number;
   weekly_cap_overlap: number;
   quiet_hours: { start: string; end: string };
+  /** Hours after a push in which an opt-out counts against the campaign (default 24; Ashish §67 open). */
+  opt_out_window_h?: number;
+  /** ADM-25 error spike (Ashish 2026-12-01 row 13): over 5 % failed in 15 min, once 500 sends went out. */
+  error_spike_fail_pct?: number;
+  error_spike_window_min?: number;
+  error_spike_min_sends?: number;
 };
 
 export type CalendarWindowsConfig = {
@@ -43,6 +49,23 @@ export const NotifGuardrailsForm = ({ value, onChange, disabled }: ConfigFormPro
         slotProps={{ inputLabel: { shrink: true } }} helperText="GDD 09:00"
         onChange={(e) => onChange({ ...value, quiet_hours: { ...value.quiet_hours, end: e.target.value } })} />
     </div>
+    <div className="flex flex-wrap gap-3">
+      <NumberField label="Opt-out window (hours)" min={1} max={168} value={value.opt_out_window_h ?? 24} disabled={disabled}
+        helper="An opt-out within this many hours of a push counts against that campaign · default 24 h" width={320}
+        onChange={(n) => onChange({ ...value, opt_out_window_h: n ?? 24 })} />
+    </div>
+    <div className="flex flex-wrap gap-3">
+      <NumberField label="Error spike · failed sends over (%)" min={0.1} max={100} value={value.error_spike_fail_pct ?? 5} disabled={disabled}
+        helper="A running campaign auto-pauses above this · default 5 %" width={280}
+        onChange={(n) => onChange({ ...value, error_spike_fail_pct: n ?? 5 })} />
+      <NumberField label="Error spike · window (minutes)" min={1} max={1440} value={value.error_spike_window_min ?? 15} disabled={disabled}
+        helper="Default 15 min" width={240}
+        onChange={(n) => onChange({ ...value, error_spike_window_min: n ?? 15 })} />
+      <NumberField label="Error spike · counted from (sends)" min={1} max={1000000} value={value.error_spike_min_sends ?? 500} disabled={disabled}
+        helper="Only once this many went out in the window · default 500" width={280}
+        onChange={(n) => onChange({ ...value, error_spike_min_sends: n ?? 500 })} />
+    </div>
+    <p className="text-xs text-slate-500">Resume after an auto-pause is manual (live monitor).</p>
   </div>
 );
 

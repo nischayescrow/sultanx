@@ -36,38 +36,29 @@ export const RANK_COPY = {
   draw: "Keeps the streak · no reset, no extension",
   bonus: "2 wins +5 · 3 +10 · 4 +15 · 5+ +20 (cap)",
   softResetNote:
-    "RXP in the start sub-tier = sub-tier size × carry %, rounded to the nearest 5. The new start rank is that season's floor. Admin edits only the carry %; the game works out the RXP from the GDD sub-tier size.",
-  ladderDiffers:
-    "The live rank ladder has other sub-tier sizes than the GDD. The soft reset uses the GDD sizes shown here.",
+    "RXP in the start sub-tier = sub-tier size × carry %, rounded to the nearest 5 and kept below the sub-tier size. The sub-tier size comes from the live rank ladder. Salik has no sub-tiers and starts at 0. The new start rank is that season's floor. Admin edits only the carry %; the game works out the RXP.",
+  noLadder: "The rank ladder did not load, so the RXP cannot be shown. The carry % can still be edited.",
 } as const;
 
 /**
- * GDD sub-tier size (RXP) per rank, RA Formulas #16 = game
- * `LAUNCH_SUB_TIER_SIZE`; the game calculates the soft-reset RXP on these.
+ * Sub-tier size (RXP) of a config rank on the live rank ladder, the one the
+ * game resets on (Maulik §103 #1); null while the ladder is not loaded.
  */
-const GDD_SUB_TIER_SIZE: Record<RankName, number> = {
-  salik: 200,
-  saqr: 500,
-  fursan: 750,
-  ameer: 1000,
-  malik: 2000,
-  sultan_x: 5000,
-};
+const subTierSize = (ladder: RankLadderTier[] | null, rank: RankName): number | null =>
+  ladder?.find((tier) => tier.rank === RANK_NO[rank])?.xpPerSubTier ?? null;
 
 /** Rank Algorithm #22: MROUND(x, 5), halves round up (562.5 → 565), as the game. */
 const mround5 = (n: number) => Math.floor(n / 5 + 0.5) * 5;
 
-/** Start RXP for one row (read-only; the game stores only the carry %). */
-const softResetXp = (carryPct: number, rank: RankName) =>
-  mround5((GDD_SUB_TIER_SIZE[rank] * carryPct) / 100);
-
-/** True when a loaded live ladder has another sub-tier size than the GDD for any rank. */
-const ladderDiffers = (ladder: RankLadderTier[] | null) =>
-  !!ladder &&
-  RANK_NAMES.some((rank) => {
-    const live = ladder.find((tier) => tier.rank === RANK_NO[rank])?.xpPerSubTier;
-    return live != null && live !== GDD_SUB_TIER_SIZE[rank];
-  });
+/**
+ * Start RXP for one row, as the game (`softResetXp`): kept below the sub-tier
+ * size; Salik (no sub-tiers) starts at 0. Read-only; only the carry % is stored.
+ */
+const softResetXp = (carryPct: number, rank: RankName, size: number | null) => {
+  if (rank === "salik") return 0;
+  if (size == null) return null;
+  return Math.min(mround5((size * carryPct) / 100), Math.max(0, Math.ceil(size / 5) * 5 - 5));
+};
 
 /** The board's Checks list for the rank key. */
 export const rankChecks = (value: RankKeyConfig): ConfigCheck[] => {
@@ -97,8 +88,8 @@ export const rankChecks = (value: RankKeyConfig): ConfigCheck[] => {
  * Rank season rules (Rank_Algorithm › Season Reset): where each peak rank
  * starts the next season, and what the RankXP win streak counts across.
  * Admin edits the start rank, sub-tier and carry %; the RXP in the start
- * sub-tier is read-only: MROUND(GDD sub-tier size × carry %, 5); only
- * `carry_pct` is stored (BF34b NEW-10, Ashish 2026-11-30 #6).
+ * sub-tier is read-only: MROUND(live sub-tier size × carry %, 5); only
+ * `carry_pct` is stored (BF34b NEW-10, Ashish 2026-11-30 #6, Maulik §103 #1).
  */
 const RankKeyForm = ({
   value,
@@ -142,7 +133,7 @@ const RankKeyForm = ({
       </div>
 
       <p className="font-semibold">Soft reset at season end</p>
-      {ladderDiffers(ladder) && <p className="text-sm text-amber-700">{RANK_COPY.ladderDiffers}</p>}
+      {!ladder && <p className="text-sm text-amber-700">{RANK_COPY.noLadder}</p>}
       <table className="text-sm w-full max-w-3xl">
         <thead>
           <tr className="text-left text-slate-500">
@@ -157,7 +148,8 @@ const RankKeyForm = ({
           {[...RANK_NAMES].reverse().map((peak) => {
             const target = value.soft_reset[peak];
             const allowed = RANK_NAMES.slice(0, RANK_NAMES.indexOf(peak) + 1);
-            const size = GDD_SUB_TIER_SIZE[target.rank];
+            const size = subTierSize(ladder, target.rank);
+            const rxp = softResetXp(target.carry_pct, target.rank, size);
             return (
               <tr key={peak} className="border-t border-slate-100">
                 <td className="py-2 font-semibold">{LABEL[peak]}</td>
@@ -185,18 +177,18 @@ const RankKeyForm = ({
                 <td className="py-2">
                   <NumberField label="" min={0} max={100} step={1}
                     value={target.carry_pct}
-                    disabled={disabled} helper=" " width={100}
+                    disabled={disabled || target.rank === "salik"} helper=" " width={100}
                     onChange={(next) =>
                       setTarget(peak, { carry_pct: Math.min(100, Math.max(0, Math.round(next ?? 0))) })
                     } />
                 </td>
                 <td className="py-2">
-                  <TextField size="small" value={softResetXp(target.carry_pct, target.rank)} sx={{ width: 100 }}
+                  <TextField size="small" value={rxp ?? "—"} sx={{ width: 100 }}
                     slotProps={{
                       input: { readOnly: true },
                       htmlInput: { "aria-label": `RXP in sub-tier for ${LABEL[peak]}` },
                     }}
-                    helperText={`of ${size}`} />
+                    helperText={target.rank === "salik" ? "no sub-tiers" : size != null ? `of ${size}` : " "} />
                 </td>
               </tr>
             );

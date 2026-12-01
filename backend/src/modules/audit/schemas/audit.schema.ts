@@ -35,7 +35,7 @@ export class Audit {
   @Prop({ type: String, default: null })
   reason: string | null;
 
-  /** BF34b #6: ADM-39 module chip (DriftGame and admin rows since BF34b). */
+  /** ADM-39 admin menu area (Maulik §103 #2); older rows: none or a BF34b chip name. */
   @Prop({ type: String, default: null })
   module?: string | null;
 
@@ -65,6 +65,8 @@ export const AuditSchema = SchemaFactory.createForClass(Audit);
 AuditSchema.index({ at: -1 });
 AuditSchema.index({ actorId: 1, at: -1 });
 AuditSchema.index({ target: 1, at: -1 });
+// ADM-39 module chip runs on the server over all rows (Maulik §105 #10).
+AuditSchema.index({ module: 1, at: -1 });
 
 const APPEND_ONLY_ERROR = 'admin_audit_log is append-only';
 

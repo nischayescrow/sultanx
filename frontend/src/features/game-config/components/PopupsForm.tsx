@@ -37,14 +37,10 @@ const targetLabel = (item: PopupItem) => {
 /**
  * Board copy for the ADM-07 "Rules for every popup" block (Lobby Config #22, #23;
  * row 40, Ashish FINAL): max 1 per session (fixed), New Captains rules read-only.
- * The cooldown is an hours input on each popup (default 24 h); the game has no
- * global cooldown field.
+ * Ashish row 14 (Maulik §104): one global cooldown (hours, default 24) across all offer /
+ * drop popups, Battle Pass exempt; the per-popup cooldown is hidden and no longer used.
  */
 export const POPUP_RULES = [
-  {
-    label: "Cooldown per player",
-    text: "Hours before the same popup shows again. Default 24 h. Set on each popup.",
-  },
   { label: "New Captains", text: "No popups before onboarding ends." },
   {
     label: "Offers and drops",
@@ -87,7 +83,11 @@ export const popupsChecks = (value: PopupsConfig): ConfigCheck[] => {
       detail: noCopy.length ? names(noCopy) : undefined,
     },
     { ok: ids.length === new Set(ids).size, text: "Popup IDs are unique" },
-    { ok: value.max_per_session === 1, text: "Max 1 popup per session (fixed)" },
+    { ok: value.max_per_session <= 1, text: "Max 1 popup per session (fixed)" },
+    {
+      ok: (value.cooldown_h ?? 24) >= 0 && (value.cooldown_h ?? 24) <= 720,
+      text: "Global cooldown is 0–720 h (default 24)",
+    },
     { ok: null, text: "Offer and drop popups show only from Match 15; the game enforces it" },
   ];
 };
@@ -166,6 +166,17 @@ const PopupsForm = ({ value, onChange, disabled }: ConfigFormProps<PopupsConfig>
           <p className="text-sm text-slate-600">
             <b>Max per session:</b> {value.max_per_session} (fixed at 1, across all popups).
           </p>
+          <div className="flex flex-col gap-1">
+            <NumberField
+              label="Cooldown per Captain (h)"
+              min={0}
+              max={720}
+              value={value.cooldown_h ?? 24}
+              disabled={disabled}
+              helper="One cooldown across all offer and drop popups. Default 24 h. Battle Pass popups are exempt."
+              onChange={(next) => onChange({ ...value, cooldown_h: next ?? 24 })}
+            />
+          </div>
           {POPUP_RULES.map((rule) => (
             <p key={rule.label} className="text-sm text-slate-600">
               <b>{rule.label}:</b> {rule.text}
@@ -183,7 +194,7 @@ const PopupsForm = ({ value, onChange, disabled }: ConfigFormProps<PopupsConfig>
                 <th className="py-1 pr-3">Target</th>
                 <th className="py-1 pr-3">Priority</th>
                 <th className="py-1 pr-3">Audience</th>
-                <th className="py-1 pr-3">Cap · cooldown</th>
+                <th className="py-1 pr-3">Caps</th>
                 <th className="py-1 pr-3">Window (Riyadh)</th>
                 <th className="py-1">Enabled</th>
               </tr>
@@ -203,7 +214,13 @@ const PopupsForm = ({ value, onChange, disabled }: ConfigFormProps<PopupsConfig>
                   <td className="py-1 pr-3">{i.priority}</td>
                   <td className="py-1 pr-3">{audienceLabel(i.audience)}</td>
                   <td className="py-1 pr-3">
-                    {i.per_session} / session · {i.cooldown_h} h
+                    {[
+                      `${value.max_per_session} / session`,
+                      i.per_day !== null ? `${i.per_day} / day` : null,
+                      i.per_window !== null ? `${i.per_window} / window` : null,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
                   </td>
                   <td className="py-1 pr-3 whitespace-nowrap">
                     {toRiyadhInput(i.window.from).replace("T", " ")} → {toRiyadhInput(i.window.to).replace("T", " ")}
@@ -375,15 +392,6 @@ const PopupsForm = ({ value, onChange, disabled }: ConfigFormProps<PopupsConfig>
                 />
               </div>
               <div className="flex flex-wrap gap-3">
-                <NumberField
-                  label="Cooldown (h)"
-                  min={0}
-                  max={720}
-                  value={item.cooldown_h}
-                  disabled={disabled}
-                  helper="Default 24."
-                  onChange={(next) => setItem({ cooldown_h: next ?? 24 })}
-                />
                 <NumberField
                   label="Per day"
                   nullable

@@ -55,7 +55,7 @@ export const createTemplate = (body: {
   body: string;
   cta: string;
   tone?: string | null;
-  /** Push image as a URL (the game route takes `image_url`, https URL, max 1000). */
+  /** Push image URL from "Upload image" only; the game refuses any other URL (§105 NEW-14). */
   image_url?: string | null;
 }) => api.post<One<NotifTemplate>>(`${BASE}/templates`, body);
 
@@ -156,6 +156,12 @@ export const fetchSegmentRequests = () => api.get<One<SegmentRequest[]>>(`${BASE
 
 export const createSegmentRequest = (body: { name: string; logic: string; use: string | null; reason: string }) =>
   api.post<One<SegmentRequest>>(`${BASE}/segments/requests`, body);
+
+/** Maulik §108 #7: ADMIN moves a request one step (In build may name the library segment id). */
+export const moveSegmentRequest = (
+  id: string,
+  body: { status: "in_build" | "live"; segment_id?: string | null; reason?: string | null },
+) => api.post<One<SegmentRequest>>(`${BASE}/segments/requests/${encodeURIComponent(id)}/status`, body);
 
 export const fetchMediaStatus = () => api.get<One<MediaStatus>>(`${BASE}/media/status`);
 

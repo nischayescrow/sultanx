@@ -1,3 +1,5 @@
+import type { AdminArea } from "../../lib/access/permissions";
+
 /** One row of the shared admin audit log (admin + DriftGame staff actions). */
 export type AuditRow = {
   id: string;
@@ -38,29 +40,36 @@ export type AuditFilters = {
 export const captainAuditHref = (playerId: string) =>
   `/audit?${new URLSearchParams({ target: `player:${playerId}` }).toString()}`;
 
-/** Module chips of the ADM-39 board (Admin canvas config master, `audit` view). */
+/**
+ * ADM-39 module chips = the admin menu areas (`AdminArea` in
+ * `lib/access/permissions.ts`), Maulik §103 #2. Labels follow the menu.
+ */
 export const AUDIT_MODULES = [
-  "Lobby Config",
-  "Release",
-  "Prosperity",
-  "Live ops",
+  "Live Ops",
+  "Design",
+  "Season & Pass",
+  "Catalog",
+  "Store",
   "Players",
+  "Social",
   "Notifications",
-  "Experiments",
+  "Audit",
 ] as const;
 export type AuditModule = (typeof AUDIT_MODULES)[number];
 
-/** BF34b #6: the server's module key per chip (rows store or derive it; filtered server-side). */
-export const AUDIT_MODULE_KEY: Record<AuditModule, string> = {
-  "Lobby Config": "lobby_config",
-  Release: "release",
-  Prosperity: "prosperity",
-  "Live ops": "live_ops",
+/** The server's module key (admin area) per chip; rows store it or are mapped on read, filtered server-side. */
+export const AUDIT_MODULE_KEY: Record<AuditModule, AdminArea> = {
+  "Live Ops": "liveops",
+  Design: "design",
+  "Season & Pass": "progression",
+  Catalog: "catalog",
+  Store: "store",
   Players: "players",
+  Social: "social",
   Notifications: "notifications",
-  Experiments: "experiments",
+  Audit: "audit",
 };
 
-/** The chip label of a row's module; "Other" rows (e.g. staff) only show under All. */
+/** The chip label of a row's module; a row no area matches shows under All only. */
 export const auditModule = (row: Pick<AuditRow, "module">): AuditModule | "Other" =>
   AUDIT_MODULES.find((m) => AUDIT_MODULE_KEY[m] === row.module) ?? "Other";

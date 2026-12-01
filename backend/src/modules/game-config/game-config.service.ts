@@ -183,8 +183,39 @@ export class GameConfigService {
    * keep the window ids and push `maintenance:status` / `config:changed` to
    * players; the body goes through as is and DriftGame validates it.
    */
-  appStatus(call: StaffCall) {
-    return this.game.get('/config/admin/app-status', call.authorization);
+  async appStatus(call: StaffCall) {
+    const res = await this.game.get<{
+      data?: {
+        maintenance?: {
+          payload?: {
+            emergency?: Record<string, unknown> & {
+              started_by?: string | null;
+            };
+          };
+        };
+      };
+    }>('/config/admin/app-status', call.authorization);
+    // ADM-08b "Now": who started the emergency, by name.
+    const emergency = res.data?.maintenance?.payload?.emergency;
+    if (emergency?.started_by) {
+      const names = await this.staffNames([emergency.started_by]);
+      emergency.started_by_name = names.get(emergency.started_by) ?? 'Unknown';
+    }
+    return res;
+  }
+
+  /** Staff id → "First Last" (else the player id), for game rows that hold ids. */
+  async staffNames(ids: (string | null | undefined)[]) {
+    const unique = [...new Set(ids)].filter((id): id is string => !!id);
+    const briefs = unique.length
+      ? await this.userService.findBriefByIds(unique)
+      : [];
+    return new Map(
+      briefs.map((b) => [
+        b.id,
+        [b.firstName, b.lastName].filter(Boolean).join(' ') || b.playerId,
+      ]),
+    );
   }
 
   appStatusAction(

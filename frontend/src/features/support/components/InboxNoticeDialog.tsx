@@ -51,26 +51,30 @@ const InboxNoticeForm = ({ userIds, onClose, onSent }: Omit<Props, "open">) => {
 
   return (
     <div className="w-[min(620px,92vw)] p-6 flex flex-col gap-3">
+      <p className="text-sm font-semibold">Admin / compensation notice · text only</p>
       <p className="text-sm text-slate-600">
         To {userIds.length} Captain{userIds.length === 1 ? "" : "s"}. Shown in the
         Inbox for 90 days. This sends text only; grant items or currency separately.
       </p>
-      <TextField size="small" label="Title (English)" value={titleEn}
+      <TextField size="small" label="Title · English" value={titleEn}
         slotProps={{ htmlInput: { maxLength: 120 } }} onChange={(e) => setTitleEn(e.target.value)} />
       <ArabicField label="Title" value={titleAr} english={titleEn} maxLength={120}
         onChange={setTitleAr} />
-      <TextField label="Message (English)" multiline minRows={3} value={en}
+      <TextField label="Message · English" multiline minRows={3} value={en}
         slotProps={{ htmlInput: { maxLength: 2000 } }} onChange={(e) => setEn(e.target.value)} />
       <ArabicField label="Message" value={ar} english={en} maxLength={2000} multiline
         onChange={setAr} />
-      <TextField label="Reason (audit log)" required value={reason} onChange={(e) => setReason(e.target.value)}
+      <TextField label="Reason" required value={reason} onChange={(e) => setReason(e.target.value)}
         helperText="Logged in the audit log. For example the ticket number or incident" />
       <div className="flex justify-end gap-2">
         <Button onClick={onClose} disabled={busy}>Cancel</Button>
         <Button variant="contained" disabled={!valid || busy} onClick={() => void send()}>
-          Send notice
+          Send to Inbox
         </Button>
       </div>
+      <p className="text-xs text-slate-500">
+        No attachments (claimable items come with Inbox v2). Logged in ADM-39.
+      </p>
     </div>
   );
 };

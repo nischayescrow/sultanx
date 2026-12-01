@@ -231,6 +231,10 @@ const AdminAuditLog = () => {
             variant={module === name ? "filled" : "outlined"} />
         ))}
       </div>
+      <p className="text-sm text-slate-500">
+        Module chips and the filters below run on the server over all rows, not just this page.
+        {" "}Showing {rows.length.toLocaleString("en-US")} of {total.toLocaleString("en-US")} matching rows.
+      </p>
       <div className="flex flex-wrap gap-3">
         <TextField
           label="Who"

@@ -24,17 +24,18 @@ type PasswordStep = { password_change: true; challenge: string };
 
 const COPY = {
   brand: "SULTAN X Admin",
-  welcome: "Welcome back!",
+  // Ashish row 48: the ADM-01 board wins (it follows the GDD, Notifications Security row).
+  heading: "Sign in",
   signIn: "Sign in",
   roles:
-    "Role-based access: Admin, Lead, Live Ops, Design, Marketing, Support, QA, Viewer. Players never see this site.",
+    "Role-based access: Admin, Lead, Live Ops, Design, Marketing, Support, QA and Viewer (ADM-47). Players never see this site.",
   footer: "Username and password only. The password is asked again for kill switches and approvals.",
 } as const;
 
 const Login = () => {
   const dispatch = useDispatch();
   const navigate = useNavigate();
-  const [loginPassEye, setLoginPassEye] = useState(true);
+  const [loginPassEye, setLoginPassEye] = useState(false);
   const [step, setStep] = useState<PasswordStep | null>(null);
   const [newPassword, setNewPassword] = useState("");
   const [repeat, setRepeat] = useState("");
@@ -128,7 +129,7 @@ const Login = () => {
           onSubmit={handleSubmit(handleLogin)}
         >
           <div className="mb-10 flex flex-col items-center gap-y-1">
-            <p className="text-lg font-semibold text-blue-800">{COPY.welcome}</p>
+            <p className="text-lg font-semibold text-blue-800">{COPY.heading}</p>
             <p className="font-medium text-slate-400 text-center">{COPY.roles}</p>
           </div>
 

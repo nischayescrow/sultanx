@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useSelector } from "react-redux";
+import { Link } from "react-router-dom";
 import Alert from "@mui/material/Alert";
 import Button from "@mui/material/Button";
 import Chip from "@mui/material/Chip";
@@ -27,13 +28,28 @@ const COPY = {
     "Both modes are post-launch. Counting starts the day a mode goes live. Before activation, RC, LXP and missions apply normally; only RXP is withheld.",
   rule: "4 weeks live or 50,000 matches, whichever comes first, and both rates under their limits.",
   approves: "Bilkesh (Lead)",
-  /** Ashish 2026-11-30 #1 definitions (GMS #23–#25). */
-  definitions: [
-    "Match-length variation: standard deviation ÷ mean of the mode's completed match times since go-live.",
-    "Exploit reports: matches with a Cheating report or an anti-cheat hold (each match counted once) ÷ all matches of the mode.",
-    "When the bar is met, Bilkesh gets an admin notice and one email per mode.",
+  /** Maulik §103 #3: the modes are not in the game's MATCH_MODES yet, so no match is counted. */
+  noMatches: "No matches yet",
+  /** Ashish 2026-11-30 #1 definitions (GMS #23–#25), as the ADM-04 board lists them. */
+  measured: [
+    ["Match-length variation", "Standard deviation ÷ mean of completed match times for the mode, over the measuring window."],
+    ["Exploit reports", "Matches with a Cheating report or an anti-cheat hold (each match counted once) ÷ all matches in the mode."],
+    ["Alert", "When the bar is met: an admin notice + one email per mode to Bilkesh (Lead)."],
+    ["Approval record", "Approver, time and metric snapshot, here and in the audit log (ADM-39)."],
   ],
 } as const;
+
+/** "6 weeks · 41,200 matches · exploit 0.4% · variation 12%" from the approval snapshot. */
+const snapshotText = (s: Partial<RankedModeView["bar"]> | null | undefined) => {
+  if (!s) return "—";
+  const parts = [
+    s.weeks_live != null ? `${s.weeks_live} weeks live` : null,
+    s.matches != null ? `${s.matches.toLocaleString("en-US")} matches` : null,
+    s.exploit_pct != null ? `exploit ${s.exploit_pct}%` : null,
+    s.variation_pct != null ? `variation ${s.variation_pct}%` : null,
+  ].filter(Boolean);
+  return parts.length ? parts.join(" · ") : "—";
+};
 
 const n = (v: number | null | undefined, unit = "") =>
   v == null ? "—" : `${v.toLocaleString("en-US")}${unit}`;
@@ -59,7 +75,9 @@ const ModeCard = ({
     // one chip showed "Met" next to a weeks figure that was short of 4.
     [
       "Weeks live or matches",
-      `${b.go_live_at ? `${n(b.weeks_live)} weeks (${n(b.days_live)} days)` : "Not live"} · ${n(b.matches)} matches`,
+      `${b.go_live_at ? `${n(b.weeks_live)} weeks (${n(b.days_live)} days)` : "Not live"} · ${
+        b.matches > 0 ? `${n(b.matches)} matches` : COPY.noMatches
+      }`,
       `${bar.weeks_live} weeks or ${n(bar.matches)} matches`,
       b.checks.live_or_volume,
     ],
@@ -118,15 +136,25 @@ const ModeCard = ({
       )}
       {mode.last_approval && (
         <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm rounded border border-slate-200 p-3">
-          <dt className="text-slate-500">Approved</dt>
+          <dt className="text-slate-500">Approved by</dt>
           <dd>
-            {formatPushDate(mode.last_approval.approved_at)}
+            {mode.last_approval.approved_by_name ?? "—"}
             {mode.last_approval.approver_role ? ` · ${mode.last_approval.approver_role}` : ""}
           </dd>
+          <dt className="text-slate-500">When</dt>
+          <dd>{formatPushDate(mode.last_approval.approved_at)}</dd>
+          <dt className="text-slate-500">Metric snapshot</dt>
+          <dd>{snapshotText(mode.last_approval.snapshot)}</dd>
           <dt className="text-slate-500">Reason</dt>
           <dd>{mode.last_approval.reason ?? "—"}</dd>
           <dt className="text-slate-500">Lobby Config</dt>
           <dd>{mode.last_approval.lobby_version != null ? `v${mode.last_approval.lobby_version}` : "—"}</dd>
+          <dt className="text-slate-500">Audit log</dt>
+          <dd>
+            <Link to={`/audit?target=${encodeURIComponent(`ranked_activation:${mode.mode}`)}`} className="underline">
+              Open in ADM-39
+            </Link>
+          </dd>
         </dl>
       )}
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -208,9 +236,14 @@ const RankedActivation = () => {
       )}
       <Paper variant="outlined" sx={{ p: 2 }}>
         <p className="text-sm font-semibold">How the bar is measured</p>
-        <ul className="list-disc pl-5 text-sm text-slate-600">
-          {COPY.definitions.map((line) => <li key={line}>{line}</li>)}
-        </ul>
+        <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm mt-1">
+          {COPY.measured.map(([label, text]) => (
+            <div key={label} className="contents">
+              <dt className="text-slate-500">{label}</dt>
+              <dd className="text-slate-700">{text}</dd>
+            </div>
+          ))}
+        </dl>
       </Paper>
 
       <MyDialog open={!!confirm} onClose={() => setConfirm(null)}

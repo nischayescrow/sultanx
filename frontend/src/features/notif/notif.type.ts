@@ -194,7 +194,13 @@ export type SegmentRequest = {
   requester_role: number | string;
   mail_result: string | null;
   created_at: string;
+  /** Maulik §108 #7: Requested / In build / Live. */
+  status?: SegmentRequestStatus;
+  segment_id?: string | null;
+  status_at?: string | null;
 };
+
+export type SegmentRequestStatus = "requested" | "in_build" | "live";
 
 export type TestSendQuota = { limit: number; used: number; remaining: number; resets_at: string | null };
 
@@ -236,15 +242,17 @@ export type MonitorRow = Campaign & {
   errors: number;
   error_rate: number;
   opt_outs: number;
-  /** Share of opt-out events within 24 h of this campaign's push. */
-  opt_out_events_24h?: number | null;
-  /** Last 60 min; `threshold` is null (not in the GDD), so nothing auto-pauses on it. */
-  error_spike?: { window_min: number; sent: number; errors: number; error_rate: number; threshold: number | null };
+  /** Share of opt-out events within the opt-out window (`Monitor.opt_out_window_h`) of this campaign's push. */
+  opt_out_events_window?: number | null;
+  /** Ashish row 13: over `threshold` failed in the window, once `min_sends` went out in it, the campaign auto-pauses. */
+  error_spike?: { window_min: number; sent: number; errors: number; error_rate: number; threshold: number | null; min_sends?: number };
   uninstall_guard: number | null;
 };
 
 export type Monitor = {
   campaigns: MonitorRow[];
+  /** `notif_guardrails.opt_out_window_h`: hours after a push an opt-out counts against the campaign (24 h, §103 #4). */
+  opt_out_window_h?: number;
   per_minute: { minute: string; sent: number }[];
   queue: { waiting: number; delayed: number; dead: number };
   batch_size: number;
@@ -268,6 +276,12 @@ export type Guardrails = {
     weekly_cap_fatigued: number;
     weekly_cap_overlap: number;
     quiet_hours: { start: string; end: string };
+    /** Opt-out window in hours (default 24). */
+    opt_out_window_h?: number;
+    /** ADM-25 error spike (row 13): %, window minutes, minimum sends in the window. */
+    error_spike_fail_pct?: number;
+    error_spike_window_min?: number;
+    error_spike_min_sends?: number;
   };
   calendar_windows: CalendarMonth["ramadan"] extends infer R
     ? { version: number; ramadan: R; freeze_windows: CalendarMonth["freeze_windows"] }
