@@ -32,6 +32,14 @@ const COPY = {
   footer: "Username and password only. The password is asked again for kill switches and approvals.",
 } as const;
 
+/** Brand line (adm.css .adm-brand): SULTAN X + gold "Admin". */
+const Brand = () => (
+  <div className="sx-brand" aria-label={COPY.brand}>
+    <b>SULTAN X</b>
+    <span>Admin</span>
+  </div>
+);
+
 const Login = () => {
   const dispatch = useDispatch();
   const navigate = useNavigate();
@@ -94,17 +102,15 @@ const Login = () => {
   };
 
   return (
-    <div className="myContainer flex-1 flex justify-end items-center">
-      <div className="w-lg ">
-        <div className="flex flex-col items-center gap-y-1 mb-7">
-          <p className="text-4xl font-bold text-white">{COPY.brand}</p>
-        </div>
+    <div className="myContainer flex-1 flex justify-end items-center py-10">
+      <div className="w-full max-w-xl">
         {step ? (
-          <form className="p-7 bg-white rounded-sm shadow-md flex flex-col gap-4"
+          <form className="sx-pnl hi flex flex-col gap-4"
             onSubmit={(event) => void handleNewPassword(event)}>
-            <div className="flex flex-col items-center gap-y-1">
-              <p className="text-lg font-semibold text-blue-800">Set a new password</p>
-              <p className="font-medium text-slate-500 text-center">
+            <Brand />
+            <div className="flex flex-col gap-y-2">
+              <h1 className="sx-h1">Set a new password</h1>
+              <p className="font-medium text-slate-600">
                 Your password was reset. Choose your own to continue.
               </p>
             </div>
@@ -125,12 +131,13 @@ const Login = () => {
           </form>
         ) : (
         <form
-          className=" p-7 bg-white rounded-sm shadow-md"
+          className="sx-pnl hi flex flex-col"
           onSubmit={handleSubmit(handleLogin)}
         >
-          <div className="mb-10 flex flex-col items-center gap-y-1">
-            <p className="text-lg font-semibold text-blue-800">{COPY.heading}</p>
-            <p className="font-medium text-slate-400 text-center">{COPY.roles}</p>
+          <Brand />
+          <div className="mt-6 mb-8 flex flex-col gap-y-3">
+            <h1 className="sx-h1">{COPY.heading}</h1>
+            <p className="font-medium text-slate-600">{COPY.roles}</p>
           </div>
 
           {/* Username */}
@@ -139,13 +146,13 @@ const Login = () => {
               name="username"
               control={control}
               render={({ field: { onChange, value, name } }) => (
-                <>
+                <label className="sx-fld">
+                  <span>Username</span>
                   <TextField
                     type="text"
                     fullWidth
-                    size="small"
-                    label="Username"
                     variant="outlined"
+                    slotProps={{ htmlInput: { autoComplete: "username" } }}
                     name={name}
                     value={value}
                     onChange={onChange}
@@ -153,7 +160,7 @@ const Login = () => {
                   <p className="min-h-5 text-sm text-red-600">
                     {errors.username ? errors.username.message : ""}
                   </p>
-                </>
+                </label>
               )}
             />
           </div>
@@ -164,23 +171,24 @@ const Login = () => {
               name="password"
               control={control}
               render={({ field: { onChange, value, name } }) => (
-                <>
+                <label className="sx-fld">
+                  <span>Password</span>
                   <TextField
                     fullWidth
-                    size="small"
-                    label="Password"
                     type={loginPassEye ? "text" : "password"}
                     variant="outlined"
                     name={name}
                     value={value}
                     onChange={onChange}
                     slotProps={{
+                      htmlInput: { autoComplete: "current-password" },
                       input: {
                         endAdornment: (
                           <InputAdornment position="start">
                             <button
                               type="button"
-                              className="block p-2 text-xl text-black cursor-pointer"
+                              aria-label={loginPassEye ? "Hide password" : "Show password"}
+                              className="block p-2 text-xl text-[var(--accent)] cursor-pointer"
                               onClick={handleLoginEye}
                             >
                               {loginPassEye ? <IoEyeOff /> : <IoEye />}
@@ -198,17 +206,17 @@ const Login = () => {
                   <p className="min-h-5 text-sm text-red-600">
                     {errors.password ? errors.password.message : ""}
                   </p>
-                </>
+                </label>
               )}
             />
           </div>
 
-          <div className="mb-7">
-            <Button fullWidth type="submit" variant="contained">
+          <div className="mb-6">
+            <Button fullWidth size="large" type="submit" variant="contained">
               {COPY.signIn}
             </Button>
           </div>
-          <p className="text-xs text-slate-500 text-center">{COPY.footer}</p>
+          <p className="text-slate-500">{COPY.footer}</p>
 
           {/* <p className="flex justify-center items-center gap-1">
             <span className="text-sm font-semibold">

@@ -47,10 +47,10 @@ const LABEL_COL = "230px";
 type Bar = { key: string; text: string; col: string; tone: "acc" | "info" | "dim" | "bad"; to?: string };
 
 const BAR_STYLE: Record<Bar["tone"], { background: string; color: string; border: string }> = {
-  acc: { background: "#fef3c7", color: "#92400e", border: "#f59e0b" },
-  info: { background: "#dbeafe", color: "#1e40af", border: "#60a5fa" },
-  dim: { background: "#f1f5f9", color: "#475569", border: "#cbd5e1" },
-  bad: { background: "#fee2e2", color: "#991b1b", border: "#f87171" },
+  acc: { background: "rgba(240,190,90,0.14)", color: "#fcd85c", border: "rgba(240,190,90,0.8)" },
+  info: { background: "rgba(120,220,236,0.12)", color: "#78dcec", border: "rgba(120,220,236,0.7)" },
+  dim: { background: "rgba(255,255,255,0.05)", color: "#c8d0d8", border: "rgba(255,255,255,0.14)" },
+  bad: { background: "rgba(255,120,104,0.12)", color: "#ff7868", border: "rgba(255,120,104,0.7)" },
 };
 
 /**

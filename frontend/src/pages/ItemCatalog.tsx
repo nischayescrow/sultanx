@@ -294,7 +294,7 @@ const ItemCatalog = () => {
                 <td className="p-2 whitespace-nowrap">{r.tab}</td>
                 <td
                   className="p-2 whitespace-nowrap font-semibold"
-                  style={{ color: RARITY_COLOR[r.rarity ?? ""] ?? "#64748b" }}
+                  style={{ color: RARITY_COLOR[r.rarity ?? ""] ?? "#a8b0b8" }}
                 >
                   {cap(r.rarity)}
                 </td>

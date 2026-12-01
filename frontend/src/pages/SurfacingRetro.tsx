@@ -310,7 +310,7 @@ const SurfacingRetro = () => {
                   disabled={!canEdit}
                   onClick={() => toggle(c.itemCode)}
                   aria-pressed={on}
-                  className={`text-left rounded border p-4 ${on ? "border-blue-600 ring-1 ring-blue-600" : "border-slate-200"}`}
+                  className={`text-left rounded border p-4 ${on ? "border-amber-400 ring-1 ring-amber-400 bg-amber-100" : "border-slate-200"}`}
                 >
                   <div className="flex justify-between items-center gap-2">
                     <b>{c.name}</b>

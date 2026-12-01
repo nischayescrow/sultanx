@@ -58,7 +58,7 @@ import { BATTLE_PASSES_KEY, useBattlePassData } from "../features/battle-pass/us
 type Data = ReturnType<typeof useBattlePassData>;
 
 const TONE_ICON = { ok: "✓", warn: "!", info: "i" } as const;
-const TONE_COLOR = { ok: "#16a34a", warn: "#d97706", info: "#2563eb" } as const;
+const TONE_COLOR = { ok: "#5ed096", warn: "#f0be5a", info: "#78dcec" } as const;
 const MAX_LISTED_CHANGES = 12;
 /** DriftGame `battle-passes.schema.ts`: 5 chapters of 6 tiers (BF30). */
 const MAX_CHAPTERS = BP_CHAPTERS;
@@ -714,7 +714,7 @@ const PassEditor = ({ data, initial, isNew }: { data: Data; initial: BpPass; isN
             <ul className="flex flex-col gap-1.5">
               {problems.map((text) => (
                 <li key={text} className="text-sm flex gap-2">
-                  <b style={{ color: "#dc2626" }}>×</b>
+                  <b style={{ color: "#ff7868" }}>×</b>
                   <span>{text}</span>
                 </li>
               ))}

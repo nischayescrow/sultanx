@@ -1067,7 +1067,7 @@ const GameData = () => {
                     sx={{
                       "&.MuiCircularProgress-root": {
                         animationDuration: "500ms",
-                        color: "white",
+                        color: "currentColor",
                       },
                     }}
                   />
@@ -1377,7 +1377,7 @@ const GameData = () => {
                       sx={{
                         "&.MuiCircularProgress-root": {
                           animationDuration: "500ms",
-                          color: "white",
+                          color: "currentColor",
                         },
                       }}
                     />
@@ -1424,7 +1424,7 @@ const GameData = () => {
                     sx={{
                       "&.MuiCircularProgress-root": {
                         animationDuration: "500ms",
-                        color: "white",
+                        color: "currentColor",
                       },
                     }}
                   />

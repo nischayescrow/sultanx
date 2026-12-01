@@ -640,7 +640,7 @@ const Crew = () => {
                     sx={{
                       "&.MuiCircularProgress-root": {
                         animationDuration: "500ms",
-                        color: "white",
+                        color: "currentColor",
                       },
                     }}
                   />
@@ -859,7 +859,7 @@ const Crew = () => {
                       sx={{
                         "&.MuiCircularProgress-root": {
                           animationDuration: "500ms",
-                          color: "white",
+                          color: "currentColor",
                         },
                       }}
                     />
@@ -910,7 +910,7 @@ const Crew = () => {
                     sx={{
                       "&.MuiCircularProgress-root": {
                         animationDuration: "500ms",
-                        color: "white",
+                        color: "currentColor",
                       },
                     }}
                   />

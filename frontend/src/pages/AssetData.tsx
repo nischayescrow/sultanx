@@ -1075,7 +1075,7 @@ const AssetData = () => {
                     sx={{
                       "&.MuiCircularProgress-root": {
                         animationDuration: "500ms",
-                        color: "white",
+                        color: "currentColor",
                       },
                     }}
                   />
@@ -1549,7 +1549,7 @@ const AssetData = () => {
                       sx={{
                         "&.MuiCircularProgress-root": {
                           animationDuration: "500ms",
-                          color: "white",
+                          color: "currentColor",
                         },
                       }}
                     />
@@ -1603,7 +1603,7 @@ const AssetData = () => {
                     sx={{
                       "&.MuiCircularProgress-root": {
                         animationDuration: "500ms",
-                        color: "white",
+                        color: "currentColor",
                       },
                     }}
                   />

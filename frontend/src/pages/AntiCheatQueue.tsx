@@ -361,7 +361,7 @@ const FlagCase = ({ flagId, onOpen }: { flagId: string; onOpen: (id: string | nu
                   <button key={o.id} type="button" disabled={off} aria-pressed={pick === o.id}
                     onClick={() => setPick(o.id)}
                     className={`text-left rounded-md border px-3 py-2 flex flex-col gap-1 ${
-                      pick === o.id ? "border-blue-600 bg-blue-50" : "border-slate-200"
+                      pick === o.id ? "border-amber-400 bg-amber-100" : "border-slate-200"
                     } ${off ? "opacity-60 cursor-not-allowed" : "cursor-pointer"}`}>
                     <b className="text-sm">{o.label}</b>
                     <span className="text-xs text-slate-600">{blocked ? C.heldNote : o.text}</span>

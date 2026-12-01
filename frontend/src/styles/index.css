@@ -1,10 +1,174 @@
-@import url("https://fonts.googleapis.com/css2?family=Noto+Naskh+Arabic:wght@400..700&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Noto+Naskh+Arabic:wght@400..700&family=Rajdhani:wght@500;600;700&family=Cairo:wght@500;600;700&display=swap");
 @import "tailwindcss";
 
+/* ===== UX2 (Maulik §102 #1): the boards' dark / gold design, Admin canvas 8 (adm.css, ds/sultanx tokens, Royal).
+   One palette for Tailwind and MUI (styles/theme.ts). The light Tailwind scales the pages use are remapped to the
+   board tokens, so page markup and layouts stay as they are:
+   slate = text / lines on dark · red = bad · green / emerald = ok · blue / sky / cyan = info · amber = accent. ===== */
 @theme {
-  --color-primary: #405189;
+  --color-primary: #f0be5a;
   --font-noto-naskh: "Noto Naskh Arabic", sans-serif;
+  --font-sans: "Rajdhani", "Cairo", sans-serif;
+  /* Board type floor: small text stays near the boards' 25px-at-1920 minimum. */
+  --text-xs: 0.875rem;
+  --text-sm: 0.9375rem;
+
+  --color-slate-50: rgba(255, 255, 255, 0.03);
+  --color-slate-100: rgba(255, 255, 255, 0.08);
+  --color-slate-200: rgba(255, 255, 255, 0.14);
+  --color-slate-300: rgba(255, 255, 255, 0.24);
+  --color-slate-400: #959ea8;
+  --color-slate-500: #a8b0b8;
+  --color-slate-600: #c8d0d8;
+  --color-slate-700: #e2e7ec;
+  --color-slate-800: #eef1f4;
+  --color-slate-900: #07090b;
+  --color-slate-950: #07090b;
+
+  --color-red-50: rgba(255, 120, 104, 0.08);
+  --color-red-100: rgba(255, 120, 104, 0.14);
+  --color-red-200: rgba(255, 120, 104, 0.35);
+  --color-red-300: rgba(255, 120, 104, 0.5);
+  --color-red-400: rgba(255, 120, 104, 0.7);
+  --color-red-500: #ff7868;
+  --color-red-600: #ff7868;
+  --color-red-700: #ff7868;
+  --color-red-800: #fa968c;
+  --color-red-900: #fa968c;
+
+  --color-green-50: rgba(94, 208, 150, 0.08);
+  --color-green-100: rgba(94, 208, 150, 0.14);
+  --color-green-200: rgba(94, 208, 150, 0.35);
+  --color-green-300: rgba(94, 208, 150, 0.5);
+  --color-green-400: rgba(94, 208, 150, 0.7);
+  --color-green-500: #5ed096;
+  --color-green-600: #5ed096;
+  --color-green-700: #5ed096;
+  --color-green-800: #8de0b5;
+  --color-emerald-50: rgba(94, 208, 150, 0.08);
+  --color-emerald-100: rgba(94, 208, 150, 0.14);
+  --color-emerald-300: rgba(94, 208, 150, 0.5);
+  --color-emerald-500: #5ed096;
+  --color-emerald-600: #5ed096;
+  --color-emerald-700: #5ed096;
+
+  --color-blue-50: rgba(120, 220, 236, 0.08);
+  --color-blue-100: rgba(120, 220, 236, 0.14);
+  --color-blue-200: rgba(120, 220, 236, 0.35);
+  --color-blue-300: rgba(120, 220, 236, 0.5);
+  --color-blue-400: rgba(120, 220, 236, 0.7);
+  --color-blue-500: #78dcec;
+  --color-blue-600: #78dcec;
+  --color-blue-700: #78dcec;
+  --color-blue-800: #a6e9f3;
+  --color-sky-50: rgba(120, 220, 236, 0.08);
+  --color-sky-200: rgba(120, 220, 236, 0.35);
+  --color-sky-600: #78dcec;
+  --color-sky-700: #78dcec;
+  --color-cyan-50: rgba(120, 220, 236, 0.08);
+  --color-cyan-300: rgba(120, 220, 236, 0.5);
+  --color-cyan-400: rgba(120, 220, 236, 0.7);
+  --color-cyan-500: #78dcec;
+  --color-cyan-700: #78dcec;
+  --color-cyan-800: #78dcec;
+  --color-cyan-900: #a6e9f3;
+
+  --color-amber-50: rgba(240, 190, 90, 0.08);
+  --color-amber-100: rgba(240, 190, 90, 0.14);
+  --color-amber-200: rgba(240, 190, 90, 0.32);
+  --color-amber-300: rgba(240, 190, 90, 0.5);
+  --color-amber-400: rgba(240, 190, 90, 0.8);
+  --color-amber-500: #f0be5a;
+  --color-amber-600: #f0be5a;
+  --color-amber-700: #f0be5a;
+  --color-amber-800: #fcd85c;
+  --color-amber-950: #1a1204;
+  --color-orange-600: #f58c28;
+
+  --color-violet-50: rgba(176, 108, 236, 0.08);
+  --color-violet-300: rgba(176, 108, 236, 0.5);
+  --color-violet-700: #b06cec;
+  --color-purple-100: rgba(176, 108, 236, 0.14);
+  --color-purple-600: #b06cec;
 }
+
+:root {
+  --bg-void: #07090b; --bg-night: #101216; --surface-hi: #2e2e32; --surface-lo: #161619;
+  --surface-glass: rgba(255, 255, 255, 0.05); --line-soft: rgba(255, 255, 255, 0.14);
+  --accent: #f0be5a; --accent-hi: #fcd85c; --accent-mid: #deaa46; --accent-deep: #d0961c; --on-accent: #1a1204;
+  --line: rgba(240, 190, 90, 0.32); --line-strong: rgba(240, 190, 90, 0.8); --accent-wash: rgba(240, 190, 90, 0.14);
+  --text: #ffffff; --text-muted: #c8d0d8; --text-dim: #a8b0b8; --steel-lo: #78828e;
+  --ok: #5ed096; --bad: #ff7868; --bad-soft: #fa968c; --info: #78dcec;
+  --font: "Rajdhani", "Cairo", sans-serif;
+  color-scheme: dark;
+}
+
+@layer base {
+  /* Fluid root: the boards draw at 1920 px with a 25 px floor; the admin scales up to ~20 px there and keeps
+     16 px on laptops, so rem-based Tailwind and MUI sizes follow. */
+  html { font-size: clamp(16px, calc(8px + 0.85vw), 25px); }
+  body {
+    margin: 0;
+    font-family: var(--font);
+    font-weight: 500;
+    color: var(--text);
+    background: radial-gradient(1100px 620px at 88% -10%, rgba(240, 190, 90, 0.05), transparent 62%),
+      linear-gradient(180deg, var(--bg-night), var(--bg-void)) fixed;
+    background-color: var(--bg-void);
+  }
+  /* Tailwind 4 borders default to currentColor; on dark that is a white line. Board hairline instead. */
+  *, ::after, ::before, ::backdrop, ::file-selector-button { border-color: var(--line-soft); }
+  h1, h2, h3 { letter-spacing: 0.06em; }
+}
+
+/* Light-only utilities the pages still use, re-pointed at the board tokens. Unlayered, so they win over the
+   Tailwind utility layer. */
+.bg-white { background-color: var(--surface-lo); }
+.text-black { color: var(--text); }
+.bg-primary { color: var(--on-accent); background-image: linear-gradient(180deg, var(--accent-hi), var(--accent-deep)); }
+.text-primary { color: var(--accent); }
+
+/* ===== Shell (adm.css .adm-top / .adm-nav / .adm-user), on the admin's web scale ===== */
+.sx-top{display:flex;align-items:center;gap:1rem;min-height:4.5rem;padding:0.5rem 1.5rem;border-bottom:1px solid var(--line);background:linear-gradient(180deg,var(--surface-hi),var(--bg-night));flex:none}
+.sx-brand{display:flex;align-items:baseline;gap:0.625rem;white-space:nowrap}
+.sx-brand b{font:700 1.75rem/1 var(--font);letter-spacing:.08em;color:var(--text)}
+.sx-brand span{font:700 1.0625rem/1 var(--font);letter-spacing:.14em;text-transform:uppercase;color:var(--accent)}
+.sx-clock{color:var(--text-muted);white-space:nowrap;font-weight:500}
+.sx-iconbtn{width:2.75rem;height:2.75rem;flex:none;display:flex;align-items:center;justify-content:center;border-radius:6px;border:1px solid var(--line);background:var(--surface-glass);color:var(--accent);font-size:1.375rem;cursor:pointer}
+.sx-iconbtn:hover{background:var(--accent-wash)}
+.sx-user{display:flex;align-items:center;gap:0.625rem;min-height:3rem;padding:4px 0.875rem 4px 5px;border-radius:1.75rem;border:1px solid var(--line);background:var(--bg-void);white-space:nowrap;font-weight:600;cursor:pointer}
+.sx-bdg,.sx-badge{display:inline-flex;align-items:center;gap:6px;min-height:1.625rem;padding:0 0.5625rem;border-radius:3px;border:1px solid currentColor;background:var(--bg-void);font:700 0.875rem/1 var(--font);letter-spacing:.08em;text-transform:uppercase;color:var(--accent);white-space:nowrap}
+.sx-nav{border-right:1px solid var(--line-soft);background:rgba(7,9,11,.35)}
+.sx-grp{display:flex;align-items:center;gap:0.75rem;min-height:2.75rem;padding:0 0.75rem;border-radius:6px;border:1px solid transparent;font:700 0.9375rem/1.1 var(--font);letter-spacing:.12em;text-transform:uppercase;color:var(--text-muted);cursor:pointer}
+.sx-grp:hover{color:var(--text)}
+.sx-grp.open{color:var(--accent)}
+.sx-grp.cur{background:var(--accent-wash);border-color:var(--line-strong)}
+.sx-grp .sx-c{color:var(--text-dim)}
+.sx-it{display:flex;align-items:center;min-height:2.5rem;padding:0 0.75rem 0 2.75rem;border-radius:6px;border:1px solid transparent;font:600 1rem/1.15 var(--font);color:var(--text-muted)}
+.sx-it:hover{color:var(--text);background:rgba(255,255,255,.04)}
+.sx-it.on{color:var(--text);background:var(--accent-wash);border-color:var(--line-strong)}
+.sx-main{min-width:0}
+
+/* ===== Shared kit (adm.css .pnl / .adm-h1 / .fld / .lbl) ===== */
+.sx-pnl{min-width:0;display:flex;flex-direction:column;padding:2.25rem;border-radius:6px;border:1px solid var(--line);background:linear-gradient(180deg,rgba(46,46,50,.92),rgba(22,22,25,.92))}
+.sx-pnl.hi{border-color:var(--line-strong);box-shadow:0 0.75rem 2.5rem rgba(0,0,0,.5)}
+.sx-h1{font:700 2.125rem/1.1 var(--font);letter-spacing:.08em;text-transform:uppercase;color:var(--text)}
+.sx-lbl{font:700 0.9375rem/1.15 var(--font);letter-spacing:.14em;text-transform:uppercase;color:var(--accent)}
+.sx-fld{display:flex;flex-direction:column;gap:0.5rem;min-width:0}
+.sx-fld>span{font:700 0.9375rem/1.15 var(--font);letter-spacing:.1em;text-transform:uppercase;color:var(--text-muted)}
+/* Sign-in ground: the game's own car render on the board ground (no third-party marks). */
+.sx-auth{background:radial-gradient(68.75rem 38.75rem at 30% 20%,rgba(240,190,90,.10),transparent 62%),linear-gradient(180deg,var(--bg-night),var(--bg-void))}
+.sx-auth-car{position:absolute;left:1%;bottom:8%;width:min(50vw,1000px);max-width:none;opacity:.9;filter:drop-shadow(0 30px 40px rgba(0,0,0,.6));pointer-events:none}
+@media (max-width:1100px){.sx-auth-car{opacity:.25;width:100vw;left:-10%}}
+
+/* Page and panel titles (adm.css .adm-h1 / .lbl) on the existing page markup. */
+.sx-main p.text-xl.font-bold,.sx-main p.text-xl.font-semibold,.sx-main p.text-2xl.font-bold{font-size:2rem;line-height:1.1;letter-spacing:.08em;text-transform:uppercase}
+/* Page eyebrow above a title (board .lbl): gold caps. */
+.sx-main p.text-sm.text-slate-500:has(+ p.text-xl.font-bold),.sx-main span.text-sm.text-slate-500:has(+ p.text-xl.font-bold){color:var(--accent);font-weight:700;letter-spacing:.14em;text-transform:uppercase}
+.sx-main p.uppercase.tracking-wide.text-slate-500{color:var(--accent);letter-spacing:.14em}
+.sx-main .font-bold.uppercase{letter-spacing:.12em}
+/* Board .tbl th: dim uppercase caps. */
+.sx-main th{font-weight:700;letter-spacing:.1em;text-transform:uppercase}
 
 /* ===== UI polish (decision 2026-11-02, every canvas + Admin; canvas 8 adm.css) ===== */
 /* Scrollbars: slim gold thumb on a dark track, no arrow buttons. Hidden scrollbars (.hideScrollBar) stay hidden. */
@@ -17,7 +181,7 @@
 @supports not selector(::-webkit-scrollbar){*{scrollbar-width:thin;scrollbar-color:var(--accent-mid,#deaa46) rgba(7,9,11,.55)}}
 
 /* Search / input hint text: the hint at 50% opacity, typed text at full opacity. The hint takes the field's text
-   colour (adm.css: var(--text,#fff) on its dark kit; this panel is light, so the fallback is the input's own colour).
+   colour (adm.css: var(--text,#fff) on its dark kit).
    MUI's own "hide the hint under a resting label" rule is more specific and still wins.
    Typed text is already at full opacity, so no `input{opacity:1}` here: as an unlayered rule it would beat
    Tailwind's opacity-* utilities on inputs. */

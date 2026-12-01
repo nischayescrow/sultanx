@@ -561,7 +561,7 @@ const ReportCase = ({ caseId, onBack }: { caseId: string; onBack: () => void }) 
                 aria-pressed={o.key === outcome && open}
                 onClick={() => setOutcome(o.key)}
                 className={`text-left rounded-md border p-3 flex flex-col gap-1 ${
-                  o.key === outcome && open ? "border-blue-600 bg-blue-50" : "border-slate-200"
+                  o.key === outcome && open ? "border-amber-400 bg-amber-100" : "border-slate-200"
                 } ${!allowed(o) ? "opacity-50 cursor-not-allowed" : ""}`}
               >
                 <span className="font-semibold">{o.title}</span>

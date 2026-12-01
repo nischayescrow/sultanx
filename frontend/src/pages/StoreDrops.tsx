@@ -449,7 +449,7 @@ const StoreDrops = () => {
             <ul className="text-sm flex flex-col gap-1">
               {issues.map((t) => (
                 <li key={t} className="flex gap-2">
-                  <b style={{ color: "#dc2626" }}>×</b>
+                  <b style={{ color: "#ff7868" }}>×</b>
                   {t}
                 </li>
               ))}

@@ -5,11 +5,15 @@ import { RouterProvider } from "react-router-dom";
 import AppRouter from "./router/AppRouter.tsx";
 import { Provider } from "react-redux";
 import AppStore from "./store/store.ts";
+import { ThemeProvider } from "@mui/material/styles";
+import theme from "./styles/theme.ts";
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <Provider store={AppStore}>
-      <RouterProvider router={AppRouter} />
-    </Provider>
+    <ThemeProvider theme={theme}>
+      <Provider store={AppStore}>
+        <RouterProvider router={AppRouter} />
+      </Provider>
+    </ThemeProvider>
   </StrictMode>,
 );

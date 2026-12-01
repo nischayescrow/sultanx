@@ -34,13 +34,13 @@ const CATEGORY: Record<LevelRewardCategory, { label: string; prefix: string }> =
 };
 
 const RARITY_COLOR: Record<LevelRewardRow["rarity"], string> = {
-  common: "#64748b",
-  uncommon: "#16a34a",
-  rare: "#2563eb",
-  epic: "#9333ea",
-  legendary: "#d97706",
-  royal: "#b91c1c",
-  utility: "#475569",
+  common: "#a8b0b8",
+  uncommon: "#6ec864",
+  rare: "#4696eb",
+  epic: "#b06cec",
+  legendary: "#f58c28",
+  royal: "#fcd85c",
+  utility: "#c8d0d8",
 };
 
 const cap = (s: unknown) => {

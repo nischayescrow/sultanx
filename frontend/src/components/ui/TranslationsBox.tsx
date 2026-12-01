@@ -45,7 +45,7 @@ const TranslationsBox = ({
       </div>
 
       {showBox && (
-        <div className="relative mt-3 border border-[#BDBDBD] rounded-sm p-2">
+        <div className="relative mt-3 border border-[var(--line-soft)] rounded-sm p-2">
           {data ? (
             <table className="w-full">
               <thead>
@@ -67,7 +67,7 @@ const TranslationsBox = ({
                 {(Object.keys(data) as Array<keyof LocalizedTextType>).map(
                   (key) => (
                     <tr key={`TanslationBox-${data[key]}`}>
-                      <td className="p-2 text-[#aaaaaa]">
+                      <td className="p-2 text-[var(--text-dim)]">
                         {LanguagesName[key]}
                       </td>
                       <td className="p-2">
@@ -76,14 +76,14 @@ const TranslationsBox = ({
                             <textarea
                               value={data[key] ?? ""}
                               disabled
-                              className="w-full min-h-24 pe-9 text-lg px-3.5 py-1 border border-[#BDBDBD] rounded-sm disabled:text-[#aaaaaa] font-noto-naskh"
+                              className="w-full min-h-24 pe-9 text-lg px-3.5 py-1 border border-[var(--line-soft)] rounded-sm disabled:text-[var(--text-dim)] font-noto-naskh"
                             />
                           ) : (
                             <input
                               type="text"
                               value={data[key] ?? ""}
                               disabled
-                              className="h-10 w-full text-lg ps-3.5 pe-9 py-1 border border-[#BDBDBD] rounded-sm disabled:text-[#aaaaaa] font-noto-naskh"
+                              className="h-10 w-full text-lg ps-3.5 pe-9 py-1 border border-[var(--line-soft)] rounded-sm disabled:text-[var(--text-dim)] font-noto-naskh"
                             />
                           )}
 

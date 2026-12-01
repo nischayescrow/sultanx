@@ -630,7 +630,7 @@ const UserFeedback = () => {
                       sx={{
                         "&.MuiCircularProgress-root": {
                           animationDuration: "500ms",
-                          color: "white",
+                          color: "currentColor",
                         },
                       }}
                     />
@@ -678,7 +678,7 @@ const UserFeedback = () => {
                     sx={{
                       "&.MuiCircularProgress-root": {
                         animationDuration: "500ms",
-                        color: "white",
+                        color: "currentColor",
                       },
                     }}
                   />

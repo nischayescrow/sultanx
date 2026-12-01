@@ -715,7 +715,7 @@ const Store = () => {
                   sx={{
                     "&.MuiCircularProgress-root": {
                       animationDuration: "500ms",
-                      color: "white",
+                      color: "currentColor",
                     },
                   }}
                 />
@@ -925,7 +925,7 @@ const Store = () => {
                     sx={{
                       "&.MuiCircularProgress-root": {
                         animationDuration: "500ms",
-                        color: "white",
+                        color: "currentColor",
                       },
                     }}
                   />
@@ -974,7 +974,7 @@ const Store = () => {
                     sx={{
                       "&.MuiCircularProgress-root": {
                         animationDuration: "500ms",
-                        color: "white",
+                        color: "currentColor",
                       },
                     }}
                   />

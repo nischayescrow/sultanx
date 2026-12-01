@@ -52,7 +52,7 @@ import {
 import { LIVE_EVENTS_KEY, useLiveEventsData, type LiveEventsData } from "../features/live-events/useLiveEventsData";
 
 const TONE_ICON = { ok: "✓", warn: "!", info: "i" } as const;
-const TONE_COLOR = { ok: "#16a34a", warn: "#d97706", info: "#2563eb" } as const;
+const TONE_COLOR = { ok: "#5ed096", warn: "#f0be5a", info: "#78dcec" } as const;
 
 const SUBTITLE: Record<LiveEventTemplate, string> = {
   cultural: "Cultural event template: a themed store set for the window and a 7-day login calendar.",
@@ -377,7 +377,7 @@ const EventEditor = ({
                         onChange={(code) => setDay(d.day!, code)}
                       />
                     ) : (
-                      <b className="text-2xl" style={{ color: "#b45309" }}>
+                      <b className="text-2xl" style={{ color: "#f0be5a" }}>
                         {CALENDAR_RC[d.n]} RC
                       </b>
                     )}
@@ -614,7 +614,7 @@ const EventEditor = ({
         </div>
 
         <div className="w-[380px] flex flex-col gap-4">
-          <Paper className="p-4 flex flex-col gap-2" sx={{ borderTop: "3px solid #f59e0b" }}>
+          <Paper className="p-4 flex flex-col gap-2" sx={{ borderTop: "3px solid #f0be5a" }}>
             <p className="font-semibold">Checks</p>
             <ul className="flex flex-col gap-2">
               {checks.map((c) => (
