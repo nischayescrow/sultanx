@@ -98,7 +98,7 @@ Several developers share this repo. **Nischay** (backend) owns `main`: only he m
 
 - Push or commit to `main`. Only Nischay merges into `main`.
 - Use `git push --force` or `git reset --hard` on a shared branch.
-- Change these files without care, since several developers edit them: `backend/src/config/env/env.validation.ts`, `backend/src/main.ts`, `backend/test/utils/e2e-harness.ts`. Take extra care with conflicts in them, and tell the user when you change them.
+- Change these files only with care, since several developers edit them: `backend/src/config/env/env.validation.ts`, `backend/src/main.ts`, `backend/test/utils/e2e-harness.ts`. Take extra care with conflicts in them, and tell the user when you change them.
 
 ## Rules
 
