@@ -1,6 +1,7 @@
-import { Module } from '@nestjs/common';
+import { forwardRef, Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { ClockModule } from '@/modules/clock/clock.module';
+import { UserModule } from '@/modules/user/user.module';
 import { DesignChangeController } from './design-change.controller';
 import { DesignChangeService } from './design-change.service';
 import {
@@ -15,6 +16,7 @@ import {
       { name: DesignChangeRequest.name, schema: DesignChangeRequestSchema },
     ]),
     ClockModule,
+    forwardRef(() => UserModule),
   ],
   controllers: [DesignChangeController],
   providers: [DesignChangeService],
