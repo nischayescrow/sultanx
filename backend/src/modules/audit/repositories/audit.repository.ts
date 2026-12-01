@@ -3,11 +3,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import { ClientSession, Model, Types } from 'mongoose';
 import { MongoEntity } from '@/types/common.type';
 import { escapeRegex } from '@/utils/helperFunctions';
-import {
-  auditModuleOf,
-  type AuditModuleChip,
-  moduleQuery,
-} from '../audit-module';
+import { auditModuleOf, type AuditModule, moduleQuery } from '../audit-module';
 import { Audit, AuditDocument } from '../schemas/audit.schema';
 import type { AuditEntry, AuditOutcome } from '../types/audit.types';
 
@@ -18,7 +14,7 @@ export type AuditFilter = {
   route?: string;
   outcome?: AuditOutcome;
   /** BF34b #6: ADM-39 module chip. */
-  module?: AuditModuleChip;
+  module?: AuditModule;
   from?: Date;
   to?: Date;
 };

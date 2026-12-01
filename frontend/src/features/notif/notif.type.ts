@@ -236,8 +236,8 @@ export type MonitorRow = Campaign & {
   errors: number;
   error_rate: number;
   opt_outs: number;
-  /** Share of opt-out events within 24 h of this campaign's push. */
-  opt_out_events_24h?: number | null;
+  /** Share of opt-out events within the opt-out window (`Monitor.opt_out_window_h`) of this campaign's push. */
+  opt_out_events_window?: number | null;
   /** Last 60 min; `threshold` is null (not in the GDD), so nothing auto-pauses on it. */
   error_spike?: { window_min: number; sent: number; errors: number; error_rate: number; threshold: number | null };
   uninstall_guard: number | null;
@@ -245,6 +245,8 @@ export type MonitorRow = Campaign & {
 
 export type Monitor = {
   campaigns: MonitorRow[];
+  /** `notif_guardrails.opt_out_window_h`: hours after a push an opt-out counts against the campaign (24 h, §103 #4). */
+  opt_out_window_h?: number;
   per_minute: { minute: string; sent: number }[];
   queue: { waiting: number; delayed: number; dead: number };
   batch_size: number;
@@ -268,6 +270,8 @@ export type Guardrails = {
     weekly_cap_fatigued: number;
     weekly_cap_overlap: number;
     quiet_hours: { start: string; end: string };
+    /** Opt-out window in hours (default 24). */
+    opt_out_window_h?: number;
   };
   calendar_windows: CalendarMonth["ramadan"] extends infer R
     ? { version: number; ramadan: R; freeze_windows: CalendarMonth["freeze_windows"] }

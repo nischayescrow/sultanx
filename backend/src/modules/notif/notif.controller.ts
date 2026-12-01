@@ -12,7 +12,7 @@ import {
   Req,
 } from '@nestjs/common';
 import type { Request } from 'express';
-import { RequirePermission } from '@/common/access/access.decorators';
+import { AnyStaff, RequirePermission } from '@/common/access/access.decorators';
 import { GameApiService } from '@/modules/game-api/game-api.service';
 
 type Payload = Record<string, unknown>;
@@ -187,14 +187,18 @@ export class NotifController {
     return this.get(req, '/v1/admin/segments');
   }
 
-  /** NEW-15: "Request new segment" (game roles LIVE_OPS, MARKETING, DESIGN, LEAD). */
+  /**
+   * NEW-15: "Request new segment" and the request list, open to every admin
+   * role (Maulik §103 #5): a ticket and an audit row only, no segment edits.
+   */
   @Get('segments/requests')
+  @AnyStaff()
   segmentRequests(@Req() req: Request) {
     return this.get(req, '/v1/admin/segments/requests');
   }
 
   @Post('segments/requests')
-  @RequirePermission('notifications', 'read')
+  @AnyStaff()
   requestSegment(@Req() req: Request, @Body() body: Payload) {
     return this.post(req, '/v1/admin/segments/requests', body);
   }

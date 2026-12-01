@@ -2,7 +2,7 @@ import { forwardRef, Inject, Injectable } from '@nestjs/common';
 import { isObjectIdOrHexString } from 'mongoose';
 import { UserService } from '@/modules/user/user.service';
 import { MongoEntity } from '@/types/common.type';
-import { auditModuleOf, isAuditModuleChip } from './audit-module';
+import { isAuditModule, rowModule } from './audit-module';
 import { AuditFilter, AuditRepository } from './repositories/audit.repository';
 import { Audit } from './schemas/audit.schema';
 import { AuditOutcome } from './types/audit.types';
@@ -65,7 +65,7 @@ export class AuditQueryService {
       )
         ? (input.outcome as AuditOutcome)
         : undefined,
-      module: isAuditModuleChip(input.module) ? input.module : undefined,
+      module: isAuditModule(input.module) ? input.module : undefined,
       from: toDate(input.from),
       to: toDate(input.to),
     };
@@ -104,7 +104,8 @@ export class AuditQueryService {
         before: row.before ?? null,
         after: row.after ?? null,
         reason: row.reason,
-        module: row.module ?? auditModuleOf(row.target, row.route),
+        // Maulik §103 #2: older rows are mapped on read (no backfill).
+        module: rowModule(row),
         outcome: row.outcome,
         error: row.error,
         at: row.at,

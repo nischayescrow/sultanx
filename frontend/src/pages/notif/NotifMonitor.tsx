@@ -50,6 +50,8 @@ const NotifMonitor = () => {
   }, [reload, reloadTicker]);
 
   const rows = mon.data?.campaigns ?? [];
+  /** Maulik §103 #4: the opt-out window is a config value (24 h), shown as the window. */
+  const windowH = mon.data?.opt_out_window_h ?? 24;
   const perMinute = mon.data?.per_minute ?? [];
   const spikes = rows.filter((r) => (r.error_spike?.errors ?? 0) > 0);
   const guardWaiting = rows.length > 0 && rows.some((r) => r.uninstall_guard == null);
@@ -80,7 +82,7 @@ const NotifMonitor = () => {
           </Note>
         );
       })}
-      <Table head={["Campaign", "Sent", "Delivered", "Opened", "Errors", "Opt-outs", "Uninstall guard", ""]}>
+      <Table head={["Campaign", "Sent", "Delivered", "Opened", "Errors", `Opt-outs (window ${windowH} h)`, "Uninstall guard", ""]}>
         {rows.map((r) => (
           <tr key={r.id}>
             <td className="font-bold">{r.nt} · {r.name} <Badge tone={r.status === "paused" ? "bad" : r.status === "running" ? "ok" : "info"}>{STATUS_LABEL[r.status]}</Badge></td>
@@ -90,7 +92,7 @@ const NotifMonitor = () => {
             <td className="text-right">{ratio(r.errors, r.sent + r.errors)}</td>
             <td className="text-right">
               {r.opt_outs.toLocaleString()}
-              {r.opt_out_events_24h != null && <span className="text-slate-500"> · {pct(r.opt_out_events_24h)} within 24 h</span>}
+              {r.opt_out_events_window != null && <span className="text-slate-500"> · {pct(r.opt_out_events_window)} within {windowH} h</span>}
             </td>
             <td>{r.uninstall_guard == null ? <Tbd>Waiting for analytics</Tbd> : `${(r.uninstall_guard * 100).toFixed(2)}%`}</td>
             <td className="text-right">

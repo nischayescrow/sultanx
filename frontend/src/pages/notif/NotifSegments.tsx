@@ -14,7 +14,7 @@ import {
   Table,
   Tbd,
 } from "../../features/notif/components/NotifUi";
-import { attempt, status, useLoad, useRole } from "../../features/notif/notifHooks";
+import { attempt, status, useLoad } from "../../features/notif/notifHooks";
 import { createSegmentRequest, fetchSegmentPreview, fetchSegmentRequests, fetchSegments } from "../../features/notif/services/notif.service";
 import { gameError, type Segment, type SegmentPreview } from "../../features/notif/notif.type";
 
@@ -33,13 +33,9 @@ const RefreshStatus = ({ s }: { s: Segment }) => {
   return <span>{r.state === "live" ? "Live" : "Warehouse"}{time(r.refreshed_at)}</span>;
 };
 
-/** Roles that may file a request (the game answers 403 to the rest): Admin, Live Ops, Design, Marketing, Lead. */
-const REQUEST_ROLES = [1, 2, 3, 4, 6];
-
 /** ADM-27 Segments: read-only segment logic from the GDD, resolved in DriftGame (no Firebase Audiences). */
 const NotifSegments = () => {
   const segs = useLoad(fetchSegments);
-  const role = useRole();
   const requests = useLoad(fetchSegmentRequests);
   const [forbidden, setForbidden] = useState(false);
   const [asking, setAsking] = useState(false);
@@ -47,7 +43,8 @@ const NotifSegments = () => {
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [filed, setFiled] = useState<string | null>(null);
-  const canAsk = REQUEST_ROLES.includes(role ?? -1) && !forbidden;
+  // Maulik §103 #5: every admin role may file a request (a ticket and an audit row only).
+  const canAsk = !forbidden;
   const valid = !!form.name.trim() && !!form.logic.trim() && !!form.reason.trim();
 
   const submit = async () => {

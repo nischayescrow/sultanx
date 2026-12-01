@@ -27,6 +27,8 @@ const COPY = {
     "Both modes are post-launch. Counting starts the day a mode goes live. Before activation, RC, LXP and missions apply normally; only RXP is withheld.",
   rule: "4 weeks live or 50,000 matches, whichever comes first, and both rates under their limits.",
   approves: "Bilkesh (Lead)",
+  /** Maulik §103 #3: the modes are not in the game's MATCH_MODES yet, so no match is counted. */
+  noMatches: "No matches yet",
   /** Ashish 2026-11-30 #1 definitions (GMS #23–#25). */
   definitions: [
     "Match-length variation: standard deviation ÷ mean of the mode's completed match times since go-live.",
@@ -61,7 +63,7 @@ const ModeCard = ({
       `${bar.weeks_live} weeks`,
       b.checks.live_or_volume,
     ],
-    ["Matches", n(b.matches), n(bar.matches), b.checks.live_or_volume],
+    ["Matches", b.matches > 0 ? n(b.matches) : COPY.noMatches, n(bar.matches), b.checks.live_or_volume],
     [
       "Exploit reports",
       b.exploit_pct == null ? "—" : `${b.exploit_pct}% (${n(b.exploit_matches)} matches)`,

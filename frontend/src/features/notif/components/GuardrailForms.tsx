@@ -11,6 +11,8 @@ export type NotifGuardrailsConfig = {
   weekly_cap_fatigued: number;
   weekly_cap_overlap: number;
   quiet_hours: { start: string; end: string };
+  /** Hours after a push in which an opt-out counts against the campaign (default 24; Ashish §67 open). */
+  opt_out_window_h?: number;
 };
 
 export type CalendarWindowsConfig = {
@@ -42,6 +44,11 @@ export const NotifGuardrailsForm = ({ value, onChange, disabled }: ConfigFormPro
       <TextField size="small" type="time" label="Quiet hours end (local)" value={value.quiet_hours.end} disabled={disabled}
         slotProps={{ inputLabel: { shrink: true } }} helperText="GDD 09:00"
         onChange={(e) => onChange({ ...value, quiet_hours: { ...value.quiet_hours, end: e.target.value } })} />
+    </div>
+    <div className="flex flex-wrap gap-3">
+      <NumberField label="Opt-out window (hours)" min={1} max={168} value={value.opt_out_window_h ?? 24} disabled={disabled}
+        helper="An opt-out within this many hours of a push counts against that campaign · default 24 h" width={320}
+        onChange={(n) => onChange({ ...value, opt_out_window_h: n ?? 24 })} />
     </div>
   </div>
 );

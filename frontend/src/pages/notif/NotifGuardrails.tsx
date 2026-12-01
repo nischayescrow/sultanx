@@ -51,6 +51,7 @@ const NotifGuardrails = () => {
     ["Fatigued cap", v(gr && `${gr.weekly_cap_fatigued} per week`), "GDD maximum 4 · SG-16", "notif_guardrails"],
     ["Overlap cap", v(gr && `${gr.weekly_cap_overlap} per week`), "GDD maximum 8 · only when drop week and season end overlap", "notif_guardrails"],
     ["Quiet hours", v(gr && `${gr.quiet_hours.start} – ${gr.quiet_hours.end} local`), "All players · GDD 23:00–09:00", "notif_guardrails"],
+    ["Opt-out window", v(gr && `${gr.opt_out_window_h ?? 24} h after a push`), "Opt-outs counted against a campaign on the live monitor · default 24 h", "notif_guardrails"],
     ["Ramadan window", v(fixed && `${fixed.ramadan_window.start} – ${fixed.ramadan_window.end} local`), "SG-14 fasting geos, Ramadan dates", null],
     ["Ramadan dates", d ? (ram ? `${toRiyadhInput(ram.from).slice(0, 10)} → ${toRiyadhInput(ram.to).slice(0, 10)} (Riyadh)${ram.geos.length ? ` · ${ram.geos.join(", ")}` : " · all geos"}` : "Not set") : v(undefined), "Remote config (shared live-ops calendar)", "calendar_windows"],
     ["Dedupe", v(fixed && `${fixed.dedupe_hours.daily} h daily · ${fixed.dedupe_hours.other} h others`), "Same NT to the same player", null],

@@ -323,6 +323,10 @@ export type PopupItem = {
   audience: "all" | string;
   platforms: ("android" | "ios")[];
   min_build: number | null;
+  /**
+   * Kept by the game (default 1) so stored configs read; not in the GDD and
+   * hidden here: the global limit of 1 per session decides (Maulik §102 #3).
+   */
   per_session: number;
   cooldown_h: number;
   per_day: number | null;
@@ -331,6 +335,7 @@ export type PopupItem = {
 
 /** `popups` key: Lobby surfacing popups (Lobby Config R18, Live Events R10, ADM-07). */
 export type PopupsConfig = {
+  /** Lobby Config #21: at most 1 surfacing popup per app session (0 = off). */
   max_per_session: number;
   items: PopupItem[];
 };

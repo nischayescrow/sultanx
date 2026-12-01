@@ -87,7 +87,7 @@ export const popupsChecks = (value: PopupsConfig): ConfigCheck[] => {
       detail: noCopy.length ? names(noCopy) : undefined,
     },
     { ok: ids.length === new Set(ids).size, text: "Popup IDs are unique" },
-    { ok: value.max_per_session === 1, text: "Max 1 popup per session (fixed)" },
+    { ok: value.max_per_session <= 1, text: "Max 1 popup per session (fixed)" },
     { ok: null, text: "Offer and drop popups show only from Match 15; the game enforces it" },
   ];
 };
@@ -203,7 +203,7 @@ const PopupsForm = ({ value, onChange, disabled }: ConfigFormProps<PopupsConfig>
                   <td className="py-1 pr-3">{i.priority}</td>
                   <td className="py-1 pr-3">{audienceLabel(i.audience)}</td>
                   <td className="py-1 pr-3">
-                    {i.per_session} / session · {i.cooldown_h} h
+                    {value.max_per_session} / session · {i.cooldown_h} h
                   </td>
                   <td className="py-1 pr-3 whitespace-nowrap">
                     {toRiyadhInput(i.window.from).replace("T", " ")} → {toRiyadhInput(i.window.to).replace("T", " ")}

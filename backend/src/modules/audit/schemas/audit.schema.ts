@@ -35,7 +35,7 @@ export class Audit {
   @Prop({ type: String, default: null })
   reason: string | null;
 
-  /** BF34b #6: ADM-39 module chip (DriftGame and admin rows since BF34b). */
+  /** ADM-39 admin menu area (Maulik §103 #2); older rows: none or a BF34b chip name. */
   @Prop({ type: String, default: null })
   module?: string | null;
 
