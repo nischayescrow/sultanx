@@ -121,7 +121,7 @@ export class PlayerRecordService {
   ): Promise<{ data: CaptainHistoryRow[]; next_before: string | null }> {
     const user = await this.findPlayer(playerId);
     const rows = this.audit
-      ? await this.audit.captainHistory(user.playerId, page)
+      ? await this.audit.captainHistory(user.playerId, page, String(user._id))
       : [];
     return {
       data: rows,

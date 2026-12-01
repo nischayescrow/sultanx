@@ -254,9 +254,12 @@ describe("PlayerRecord Captain's history (§106)", () => {
       playerId: '4829105736',
     });
     const out = await make().history('4829105736', { limit: 50 });
-    expect(audit.captainHistory).toHaveBeenCalledWith('4829105736', {
-      limit: 50,
-    });
+    // Rows 20–21: the user id brings in this Captain's Inbox notices.
+    expect(audit.captainHistory).toHaveBeenCalledWith(
+      '4829105736',
+      { limit: 50 },
+      USER,
+    );
     expect(out).toEqual({ data: [], next_before: null });
   });
 

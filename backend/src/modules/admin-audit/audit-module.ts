@@ -35,6 +35,14 @@ export const CAPTAIN_HISTORY_MODULES: readonly AuditModule[] = [
 ];
 
 /**
+ * Ashish rows 20–21: the history also lists the ADM-17b Inbox notices sent
+ * to this Captain (audit target `inbox_notice:<id>`, written by the admin
+ * website, recipients in `after.userIds`). Only title, sender, time and
+ * reason are shown; never the text or the other recipients.
+ */
+export const CAPTAIN_HISTORY_NOTICE_PREFIX = 'inbox_notice:';
+
+/**
  * Config key → menu area of the admin page that edits it (admin
  * `nav.config.ts`). Every key in `CONFIG_REGISTRY` must be listed (spec).
  */

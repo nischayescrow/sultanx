@@ -5,6 +5,7 @@ import { AdminAuditRepository } from './repositories/admin-audit.repository';
 import {
   auditModuleOf,
   CAPTAIN_HISTORY_MODULES,
+  CAPTAIN_HISTORY_NOTICE_PREFIX,
   type AuditModule,
 } from './audit-module';
 import { playerAuditTarget } from '@/modules/player-report/moderation-audit';
@@ -140,14 +141,15 @@ export class AdminAuditService {
   async captainHistory(
     playerId: string,
     page: { limit: number; before?: Date },
+    /** Rows 20–21: the Captain's user id, to add their Inbox notices. */
+    userId?: string,
   ): Promise<CaptainHistoryRow[]> {
     const target = playerAuditTarget(playerId);
-    const rows = await this.repo.findForTargetInModules(
-      target,
-      CAPTAIN_HISTORY_MODULES,
-      page,
-    );
-    return rows
+    const [rows, notices] = await Promise.all([
+      this.repo.findForTargetInModules(target, CAPTAIN_HISTORY_MODULES, page),
+      userId ? this.repo.findInboxNoticesFor(userId, page) : [],
+    ]);
+    const moderation = rows
       .filter((r) => r.target === target)
       .map((r) => ({
         row: r,
@@ -157,8 +159,9 @@ export class AdminAuditService {
         (x): x is typeof x & { module: AuditModule } =>
           x.module !== null && CAPTAIN_HISTORY_MODULES.includes(x.module),
       )
-      .map(({ row: r, module }) => ({
+      .map(({ row: r, module }): CaptainHistoryRow => ({
         id: String(r._id),
+        kind: 'moderation',
         at: r.at.toISOString(),
         module,
         actor_id: r.actorId ? String(r.actorId) : null,
@@ -167,9 +170,36 @@ export class AdminAuditService {
         method: r.method,
         outcome: r.outcome,
         reason: r.reason,
+        title: null,
         before: r.before,
         after: r.after,
       }));
+    const inbox = notices
+      .filter(
+        (r) =>
+          !!userId &&
+          !!r.target?.startsWith(CAPTAIN_HISTORY_NOTICE_PREFIX) &&
+          noticeRecipients(r.after).includes(userId),
+      )
+      .map((r): CaptainHistoryRow => ({
+        id: String(r._id),
+        kind: 'inbox_notice',
+        at: r.at.toISOString(),
+        module: 'players',
+        actor_id: r.actorId ? String(r.actorId) : null,
+        role: r.role,
+        route: r.route,
+        method: r.method,
+        outcome: r.outcome,
+        reason: r.reason,
+        // Title only: never the text or the other recipients.
+        title: noticeTitle(r.after),
+        before: null,
+        after: null,
+      }));
+    return [...moderation, ...inbox]
+      .sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0))
+      .slice(0, page.limit);
   }
 
   /** Logs instead of throwing: the admin action already ran and cannot be undone here. */
@@ -187,9 +217,11 @@ function describeError(err: unknown): string {
     : text;
 }
 
-/** One row of a Captain's history (§106). */
+/** One row of a Captain's history (§106; rows 20–21 add Inbox notices). */
 export interface CaptainHistoryRow {
   id: string;
+  /** A moderation decision, or an ADM-17b Inbox notice sent to the Captain. */
+  kind: 'moderation' | 'inbox_notice';
   at: string;
   module: string;
   actor_id: string | null;
@@ -198,6 +230,18 @@ export interface CaptainHistoryRow {
   method: string | null;
   outcome: string;
   reason: string | null;
+  /** Inbox notice title (English); null for moderation rows. */
+  title: string | null;
   before: unknown;
   after: unknown;
 }
+
+const noticeRecipients = (after: unknown): string[] => {
+  const ids = (after as { userIds?: unknown } | null)?.userIds;
+  return Array.isArray(ids) ? ids.map(String) : [];
+};
+
+const noticeTitle = (after: unknown): string | null => {
+  const t = (after as { title?: { en?: unknown } } | null)?.title?.en;
+  return typeof t === 'string' ? t : null;
+};

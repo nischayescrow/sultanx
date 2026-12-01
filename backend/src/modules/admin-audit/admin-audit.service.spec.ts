@@ -196,9 +196,86 @@ describe('AdminAuditService.captainHistory (§106)', () => {
   it("never returns another Captain's rows or non-moderation rows, even if the store hands them back", async () => {
     repo.findForTargetInModules.mockResolvedValueOnce(store as never);
     const rows = await service.captainHistory(ME, { limit: 50 });
+    // Rows 20-21: the merged list is always newest first.
     expect(rows.map((r) => r.id)).toEqual(
-      store.slice(0, 3).map((r) => String(r._id)),
+      store
+        .slice(0, 3)
+        .reverse()
+        .map((r) => String(r._id)),
     );
+  });
+
+  it('rows 20–21: adds the Inbox notices sent to this Captain (title, sender, time, reason only)', async () => {
+    const USER_ME = '507f1f77bcf86cd799439011';
+    const USER_OTHER = '507f1f77bcf86cd799439012';
+    const notice = (o: Record<string, unknown>) =>
+      row({
+        target: 'inbox_notice:abc',
+        role: 'SUPPORT',
+        actorId: new mongoose.Types.ObjectId('64b7f1f77bcf86cd79943901'),
+        route: '/admin/inbox/notice',
+        reason: 'compensation for the outage',
+        after: {
+          title: { en: 'Sorry for the outage', ar: 'x' },
+          text: { en: 'secret body', ar: 'x' },
+          userIds: [USER_ME, USER_OTHER],
+          sent: 2,
+        },
+        ...o,
+      });
+    const mine = notice({ at: at(5) });
+    const notMine = notice({
+      at: at(8),
+      after: { title: { en: 'Other' }, userIds: [USER_OTHER] },
+    });
+    const notes = {
+      ...repo,
+      findInboxNoticesFor: jest.fn(async () => [notMine, mine]),
+    };
+    const s = new AdminAuditService(notes as never);
+    const rows = await s.captainHistory(ME, { limit: 50 }, USER_ME);
+    expect(notes.findInboxNoticesFor).toHaveBeenCalledWith(USER_ME, {
+      limit: 50,
+    });
+    expect(rows.map((r) => [r.kind, r.at])).toEqual([
+      ['inbox_notice', at(5).toISOString()],
+      ['moderation', at(3).toISOString()],
+      ['moderation', at(2).toISOString()],
+      ['moderation', at(1).toISOString()],
+    ]);
+    expect(rows[0]).toMatchObject({
+      title: 'Sorry for the outage',
+      reason: 'compensation for the outage',
+      role: 'SUPPORT',
+      actor_id: '64b7f1f77bcf86cd79943901',
+      before: null,
+      after: null,
+    });
+    // Never the text or the other recipients.
+    expect(JSON.stringify(rows)).not.toMatch(/secret body|799439012/);
+    // Without a user id, no notices are read.
+    const plain = await s.captainHistory(ME, { limit: 50 });
+    expect(plain.every((r) => r.kind === 'moderation')).toBe(true);
+    // The limit holds across both lists.
+    expect(await s.captainHistory(ME, { limit: 2 }, USER_ME)).toHaveLength(2);
+  });
+
+  it('rows 20–21: the notice query pins the inbox_notice target and the recipient', async () => {
+    const q = {
+      sort: jest.fn(() => q),
+      limit: jest.fn(() => q),
+      lean: jest.fn(async () => []),
+    };
+    const model = { find: jest.fn(() => q) };
+    await new AdminAuditRepository(model as never).findInboxNoticesFor(
+      '507f1f77bcf86cd799439011',
+      { limit: 10, before: at(9) },
+    );
+    expect(model.find).toHaveBeenCalledWith({
+      target: { $regex: '^inbox_notice:' },
+      'after.userIds': '507f1f77bcf86cd799439011',
+      at: { $lt: at(9) },
+    });
   });
 
   it('pages back with `before`', async () => {
