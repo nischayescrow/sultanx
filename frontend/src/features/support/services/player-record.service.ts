@@ -49,3 +49,4 @@ export const unblockPlayer = (playerId: string, reason: string) =>
 /** One idempotency key per click (game rule `^[A-Za-z0-9:_.-]{8,100}$`). */
 export const newGrantKey = (prefix: string) =>
   `${prefix}:${Date.now().toString(36)}:${Math.random().toString(36).slice(2, 10)}`;
+

@@ -246,4 +246,7 @@ export type CaptainHistoryRow = {
   outcome: string;
   reason: string | null;
   title: string | null;
+  /** Game audit payloads (moderation rows; null on Inbox notices). */
+  before: unknown;
+  after: unknown;
 };

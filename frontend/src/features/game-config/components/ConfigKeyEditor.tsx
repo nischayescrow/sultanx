@@ -50,6 +50,8 @@ export type ConfigFormProps<T> = {
    * are kept, with the same change applied. Resolves true when it went live.
    */
   liveSwitch?: (apply: (payload: T) => T, reason: string) => Promise<boolean>;
+  /** The payload live now (what players have). A live switch reads its state from this, not `value`. */
+  live?: T;
 };
 
 type Pending =
@@ -397,7 +399,7 @@ function ConfigKeyEditor<T>({
           />
         ) : (
           <FormErrorBoundary resetKey={working}>
-            {renderForm({ value: working, onChange: setWorking, disabled: !canEdit, liveSwitch })}
+            {renderForm({ value: working, onChange: setWorking, disabled: !canEdit, liveSwitch, live: live.payload })}
           </FormErrorBoundary>
         )}
 

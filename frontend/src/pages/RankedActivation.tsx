@@ -71,13 +71,16 @@ const ModeCard = ({
 }) => {
   const b = mode.bar;
   const rows: [string, string, string, boolean][] = [
+    // One either/or bar in the game (`checks.live_or_volume`), so one row: two rows sharing
+    // one chip showed "Met" next to a weeks figure that was short of 4.
     [
-      "Weeks live",
-      b.go_live_at ? `${n(b.weeks_live)} (${n(b.days_live)} days)` : "Not live",
-      `${bar.weeks_live} weeks`,
+      "Weeks live or matches",
+      `${b.go_live_at ? `${n(b.weeks_live)} weeks (${n(b.days_live)} days)` : "Not live"} · ${
+        b.matches > 0 ? `${n(b.matches)} matches` : COPY.noMatches
+      }`,
+      `${bar.weeks_live} weeks or ${n(bar.matches)} matches`,
       b.checks.live_or_volume,
     ],
-    ["Matches", b.matches > 0 ? n(b.matches) : COPY.noMatches, n(bar.matches), b.checks.live_or_volume],
     [
       "Exploit reports",
       b.exploit_pct == null ? "—" : `${b.exploit_pct}% (${n(b.exploit_matches)} matches)`,

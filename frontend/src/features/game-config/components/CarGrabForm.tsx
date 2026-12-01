@@ -47,6 +47,13 @@ export const carGrabChecks = (value: CarGrabConfig): ConfigCheck[] => {
       text: "Min room players is 1–8; below it the slot runs a normal challenge",
     },
     {
+      // The game's club schema: gate 1–100, red flag 0–100 (decimals allowed).
+      ok:
+        (value.convergence_gate_pct ?? 50) >= 1 && (value.convergence_gate_pct ?? 50) <= 100 &&
+        (value.convergence_red_flag_pct ?? 35) >= 0 && (value.convergence_red_flag_pct ?? 35) <= 100,
+      text: "Convergence gate is 1–100 % and red flag 0–100 %",
+    },
+    {
       ok: (value.convergence_red_flag_pct ?? 35) < (value.convergence_gate_pct ?? 50),
       text: "Convergence red flag is below the gate (default 35 % / 50 %)",
     },
@@ -67,6 +74,7 @@ const CarGrabForm = ({ value, onChange, disabled }: ConfigFormProps<CarGrabConfi
   const [carId, setCarId] = useState("");
   const [cars, setCars] = useState<CatalogCar[] | null>(null);
   const set = (patch: Partial<CarGrabConfig>) => onChange({ ...value, ...patch });
+  const [blank, setBlank] = useState<"gate" | "flag" | null>(null);
   const nextId = carId.trim().toUpperCase();
   const validId = CAR_ID.test(nextId);
 
@@ -241,12 +249,24 @@ const CarGrabForm = ({ value, onChange, disabled }: ConfigFormProps<CarGrabConfi
       </div>
       {/* BF34b #3 (fix 22): ADM-05 convergence KPI, warehouse read; row 15 thresholds in config. */}
       <div className="flex flex-wrap gap-3">
-        <NumberField label="Convergence gate (%)" min={1} max={100} value={value.convergence_gate_pct ?? 50}
-          disabled={disabled} helper="Default 50 % (GDD)"
-          onChange={(next) => set({ convergence_gate_pct: next ?? 50 })} />
-        <NumberField label="Convergence red flag (under %)" min={0} max={100} value={value.convergence_red_flag_pct ?? 35}
-          disabled={disabled} helper="Default 35 %"
-          onChange={(next) => set({ convergence_red_flag_pct: next ?? 35 })} />
+        {/* An empty box while retyping changes nothing (it used to send 0, which the game
+            refuses for the gate); leaving it empty shows the stored value again. */}
+        <NumberField label="Convergence gate (%)" min={1} max={100} nullable
+          value={blank === "gate" ? null : (value.convergence_gate_pct ?? 50)}
+          disabled={disabled} helper="1–100. Default 50 % (GDD)"
+          onBlur={() => setBlank(null)}
+          onChange={(next) => {
+            setBlank(next === null ? "gate" : null);
+            if (next !== null) set({ convergence_gate_pct: next });
+          }} />
+        <NumberField label="Convergence red flag (under %)" min={0} max={100} nullable
+          value={blank === "flag" ? null : (value.convergence_red_flag_pct ?? 35)}
+          disabled={disabled} helper="0–100. Default 35 %"
+          onBlur={() => setBlank(null)}
+          onChange={(next) => {
+            setBlank(next === null ? "flag" : null);
+            if (next !== null) set({ convergence_red_flag_pct: next });
+          }} />
       </div>
       <ConvergenceTile />
     </div>
