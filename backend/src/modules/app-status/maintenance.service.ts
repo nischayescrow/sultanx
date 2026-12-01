@@ -144,6 +144,10 @@ export class MaintenanceService {
           body.category !== undefined
             ? body.category
             : (current.emergency?.category ?? null),
+        // The first start keeps its starter; ETA / message edits do not change it.
+        started_by: current.emergency
+          ? current.emergency.started_by
+          : (actor.actorId ?? null),
       },
     };
     const state = await this.save(next, actor);
