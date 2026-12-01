@@ -203,6 +203,24 @@ export class NotifController {
     return this.post(req, '/v1/admin/segments/requests', body);
   }
 
+  /**
+   * Maulik §108 #7 (interim until Ashish answers §68): Requested → In build
+   * → Live. The game lets only ADMIN move a request and writes the audit
+   * row.
+   */
+  @Post('segments/requests/:id/status')
+  moveSegmentRequest(
+    @Req() req: Request,
+    @Param('id') id: string,
+    @Body() body: Payload,
+  ) {
+    return this.post(
+      req,
+      `/v1/admin/segments/requests/${seg(id)}/status`,
+      body,
+    );
+  }
+
   @Get('segments/:id/preview')
   segmentPreview(@Req() req: Request, @Param('id') id: string) {
     return this.get(req, `/v1/admin/segments/${seg(id)}/preview`);

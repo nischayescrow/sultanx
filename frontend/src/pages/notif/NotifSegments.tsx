@@ -1,8 +1,10 @@
 import { useState } from "react";
+import { useSelector } from "react-redux";
 import Button from "@mui/material/Button";
 import TextField from "@mui/material/TextField";
 import MyDialog from "../../components/ui/MyDialog";
-import { STAFF_ROLE_LABELS } from "../../lib/access/permissions";
+import { STAFF_ROLE_LABELS, StaffRole } from "../../lib/access/permissions";
+import type { RootState } from "../../store/store";
 import { formatPushDate } from "../../features/push-notification/push-notification.type";
 import {
   Badge,
@@ -15,8 +17,14 @@ import {
   Tbd,
 } from "../../features/notif/components/NotifUi";
 import { attempt, status, useLoad } from "../../features/notif/notifHooks";
-import { createSegmentRequest, fetchSegmentPreview, fetchSegmentRequests, fetchSegments } from "../../features/notif/services/notif.service";
-import { gameError, type Segment, type SegmentPreview } from "../../features/notif/notif.type";
+import {
+  createSegmentRequest,
+  fetchSegmentPreview,
+  fetchSegmentRequests,
+  fetchSegments,
+  moveSegmentRequest,
+} from "../../features/notif/services/notif.service";
+import { gameError, type Segment, type SegmentPreview, type SegmentRequest } from "../../features/notif/notif.type";
 
 const COPY = {
   preview: "Preview",
@@ -24,6 +32,18 @@ const COPY = {
 };
 
 const time = (iso: string | null) => (iso ? ` · ${formatPushDate(iso)}` : "");
+
+/**
+ * Maulik §108 #7 (interim until Ashish answers §68): who moves a segment
+ * request. The game checks the same rule (`SEGMENT_REQUEST_MOVERS`).
+ */
+const SEGMENT_REQUEST_MOVERS: number[] = [StaffRole.ADMIN];
+
+const REQUEST_STATUS = {
+  requested: { label: "Requested", tone: "info" },
+  in_build: { label: "In build", tone: "acc" },
+  live: { label: "Live", tone: "ok" },
+} as const;
 
 /** Refresh status cell: Live · time, Warehouse · time, or a muted "Not connected". */
 const RefreshStatus = ({ s }: { s: Segment }) => {
@@ -45,6 +65,31 @@ const NotifSegments = () => {
   const [filed, setFiled] = useState<string | null>(null);
   // Maulik §103 #5: every admin role may file a request (a ticket and an audit row only).
   const canAsk = !forbidden;
+  const role = useSelector((state: RootState) => state.user.data?.role);
+  const canMove = SEGMENT_REQUEST_MOVERS.includes(role ?? -1);
+  const [moving, setMoving] = useState<{ row: SegmentRequest; to: "in_build" | "live" } | null>(null);
+  const [moveForm, setMoveForm] = useState({ segment_id: "", reason: "" });
+  const [moveError, setMoveError] = useState<string | null>(null);
+  const [movingBusy, setMovingBusy] = useState(false);
+  const segIdOk = !moveForm.segment_id.trim() || /^SG-\d{2,3}$/.test(moveForm.segment_id.trim());
+
+  const move = async () => {
+    if (!moving) return;
+    setMovingBusy(true);
+    setMoveError(null);
+    try {
+      await moveSegmentRequest(moving.row.id, {
+        status: moving.to,
+        segment_id: moving.to === "in_build" ? moveForm.segment_id.trim() || null : undefined,
+        reason: moveForm.reason.trim() || null,
+      });
+      setMoving(null);
+      void requests.reload();
+    } catch (e) {
+      setMoveError(gameError(e));
+    }
+    setMovingBusy(false);
+  };
   const valid = !!form.name.trim() && !!form.logic.trim() && !!form.reason.trim();
 
   const submit = async () => {
@@ -122,22 +167,61 @@ const NotifSegments = () => {
       )}
       <Panel label="Segment requests">
         <LoadState of={requests} what="segment requests" />
-        <Table head={["Request", "Logic asked for", "Requested by", "When", "Status"]}>
+        <Table head={["Request", "Logic asked for", "Requested by", "When", "Status", ...(canMove ? [""] : [])]}>
           {(requests.data ?? []).map((r) => (
             <tr key={r.id}>
               <td><span className="font-bold whitespace-nowrap">{r.request_id}</span> · {r.name}</td>
               <td>{r.logic}</td>
               <td>{typeof r.requester_role === "number" ? STAFF_ROLE_LABELS[r.requester_role] ?? r.requester_role : r.requester_role}</td>
               <td>{formatPushDate(r.created_at)}</td>
-              {/* Board: Requested / In build / Live. Nothing moves a request on yet (open question), so every row is Requested. */}
-              <td><Badge tone="info">Requested</Badge></td>
+              {/* Board: Requested / In build / Live (Maulik §108 #7). */}
+              <td>
+                <Badge tone={REQUEST_STATUS[r.status ?? "requested"].tone}>{REQUEST_STATUS[r.status ?? "requested"].label}</Badge>
+                {r.segment_id && <span className="text-sm text-slate-500"> · {r.segment_id}</span>}
+              </td>
+              {canMove && (
+                <td className="whitespace-nowrap">
+                  {(r.status ?? "requested") === "requested" && (
+                    <Button size="small" onClick={() => { setMoveForm({ segment_id: "", reason: "" }); setMoveError(null); setMoving({ row: r, to: "in_build" }); }}>
+                      Move to In build
+                    </Button>
+                  )}
+                  {r.status === "in_build" && (
+                    <Button size="small" onClick={() => { setMoveForm({ segment_id: "", reason: "" }); setMoveError(null); setMoving({ row: r, to: "live" }); }}>
+                      Mark Live
+                    </Button>
+                  )}
+                </td>
+              )}
             </tr>
           ))}
-          {requests.data?.length === 0 && <tr><td colSpan={5} className="text-slate-500">No segment requests yet.</td></tr>}
+          {requests.data?.length === 0 && <tr><td colSpan={canMove ? 6 : 5} className="text-slate-500">No segment requests yet.</td></tr>}
         </Table>
+        <p className="text-sm text-slate-500">An In build request turns Live by itself once its segment id shows in the segment library.</p>
         <p className="text-sm text-slate-500">A requested segment shows in the table above once it is live.</p>
         <p className="text-sm text-slate-500">Segment logic changes go through analytics review, not panel edits.</p>
       </Panel>
+      <MyDialog
+        open={!!moving}
+        onClose={() => !movingBusy && setMoving(null)}
+        headerText={moving ? `${moving.row.request_id}: ${moving.to === "in_build" ? "Move to In build" : "Mark Live"}` : ""}
+      >
+        <div className="w-[min(480px,92vw)] p-6 flex flex-col gap-4">
+          {moving?.to === "in_build" && (
+            <TextField size="small" label="Library segment id (optional)" placeholder="SG-17" value={moveForm.segment_id}
+              onChange={(e) => setMoveForm({ ...moveForm, segment_id: e.target.value })}
+              error={!segIdOk} helperText="The request turns Live when this id shows in the segment library." />
+          )}
+          <TextField size="small" label="Reason (optional)" value={moveForm.reason}
+            onChange={(e) => setMoveForm({ ...moveForm, reason: e.target.value })}
+            slotProps={{ htmlInput: { maxLength: 500 } }} helperText={`${moveForm.reason.length}/500`} />
+          {moveError && <Note warn>{moveError}</Note>}
+          <div className="flex justify-end gap-2">
+            <Button disabled={movingBusy} onClick={() => setMoving(null)}>Cancel</Button>
+            <Button variant="contained" disabled={movingBusy || !segIdOk} onClick={() => void move()}>Confirm</Button>
+          </div>
+        </div>
+      </MyDialog>
       <MyDialog open={asking} onClose={() => !sending && setAsking(false)} headerText="Request new segment">
         <div className="w-[min(560px,92vw)] p-6 flex flex-col gap-4">
           <TextField size="small" label="Name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })}

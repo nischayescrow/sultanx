@@ -85,6 +85,11 @@ describe('permission matrix (GDD roles)', () => {
     expect(canAccess(UserRole.SUPPORT, 'players', 'write')).toBe(true);
   });
 
+  it("§106: Support reads a Captain's history (players) but never the full audit log", () => {
+    expect(canAccess(UserRole.SUPPORT, 'players', 'read')).toBe(true);
+    expect(canAccess(UserRole.SUPPORT, 'audit', 'read')).toBe(false);
+  });
+
   it('keeps push-only roles on notifications', () => {
     for (const role of [UserRole.MARKETING, UserRole.VIEWER, UserRole.LEAD]) {
       expect(canAccess(role, 'notifications', 'read')).toBe(true);

@@ -185,6 +185,23 @@ export class SupportController {
   }
 
   /**
+   * Maulik §106 (Ashish §66) Support's "Captain's history": this Captain's
+   * moderation audit rows only (`limit`, `before`). The game picks the rows;
+   * the full audit log (ADM-39, `audit` area) stays closed to Support.
+   */
+  @Get('players/:playerId/history')
+  playerHistory(
+    @Req() req: Request,
+    @Param('playerId') playerId: string,
+    @Query() query: Payload,
+  ) {
+    return this.game.get(
+      `/support/admin/players/${encodeURIComponent(playerId)}/history${queryOf(query, ['limit', 'before'])}`,
+      req.headers.authorization,
+    );
+  }
+
+  /**
    * BF34a #10 · ADM-17b Grant Rename Card by player `{ idempotencyKey,
    * reason }` (Customer Support #9: support's only grant). One card per
    * click; a retry with the same key grants nothing more.

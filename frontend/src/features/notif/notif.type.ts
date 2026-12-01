@@ -194,7 +194,13 @@ export type SegmentRequest = {
   requester_role: number | string;
   mail_result: string | null;
   created_at: string;
+  /** Maulik §108 #7: Requested / In build / Live. */
+  status?: SegmentRequestStatus;
+  segment_id?: string | null;
+  status_at?: string | null;
 };
+
+export type SegmentRequestStatus = "requested" | "in_build" | "live";
 
 export type TestSendQuota = { limit: number; used: number; remaining: number; resets_at: string | null };
 

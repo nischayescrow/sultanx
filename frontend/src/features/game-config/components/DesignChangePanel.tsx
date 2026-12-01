@@ -64,9 +64,9 @@ const proposeDesignChange = (body: {
 const fetchDesignChanges = () =>
   api.get<{ data: DesignChangeRequest[]; total: number }>("/admin/design-change?limit=25");
 
-/** Who may propose (game: LIVE_OPS, DESIGN, LEAD, ADMIN) and who reads the list (DESIGN, ADMIN). */
+/** Who may propose and view the list (game: LIVE_OPS, DESIGN, LEAD, ADMIN; Maulik §108 #6). */
 const PROPOSERS: number[] = [StaffRole.ADMIN, StaffRole.LIVE_OPS, StaffRole.DESIGN, StaffRole.LEAD];
-const READERS: number[] = [StaffRole.ADMIN, StaffRole.DESIGN];
+const READERS: number[] = PROPOSERS;
 /** Only Ashish (DESIGN) moves a request on (row 12); the game refuses ADMIN too. */
 const CLOSER = StaffRole.DESIGN;
 
@@ -151,7 +151,7 @@ export const DesignChangeButton = ({
   );
 };
 
-/** Ashish's list of requests (Design and Admin only; other roles see nothing). */
+/** The request list: every ADM-45 role views it; only Ashish (DESIGN) moves a request. */
 export const DesignChangeList = ({ reloadKey = 0 }: { reloadKey?: number }) => {
   const role = useSelector((state: RootState) => state.user.data?.role);
   const canRead = READERS.includes(role ?? -1);

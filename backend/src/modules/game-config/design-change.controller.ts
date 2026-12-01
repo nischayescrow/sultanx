@@ -15,7 +15,8 @@ import { GameApiService } from '@/modules/game-api/game-api.service';
 
 /**
  * BF34b NEW-6 · ADM-45 "Propose a design change". Propose: LIVE_OPS, DESIGN,
- * LEAD (the roles that read the config pages); list: DESIGN. The game checks
+ * LEAD (the roles that read the config pages); list: the same roles (Maulik
+ * §108 #6). The game checks
  * the role, validates the body, audits it and emails Ashish. Nothing in the
  * config or the GDD changes.
  * Status (Ashish 2026-12-01 row 12): Submitted → In review → Accepted /
