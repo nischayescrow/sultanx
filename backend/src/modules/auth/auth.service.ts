@@ -1273,14 +1273,19 @@ export class AuthService {
         }
 
         if (isFakeGoogleCode(auth_code)) {
-          // Editor purchase tests only (fake-google-link.ts): local dev server with fake receipts on.
-          const fakeId = fakeGoogleAuthId(auth_code);
+          // Editor tests only (fake-google-link.ts): local dev server with fake receipts on, or a
+          // listed test Captain (FAKE_GOOGLE_LINK_PLAYER_IDS) on a non-production server.
+          const fakeId = fakeGoogleAuthId(
+            auth_code,
+            process.env,
+            findUser.playerId,
+          );
           if (!fakeId) {
             this.logger.warn(`fake Google link refused userId=${userId}`);
             throw fakeGoogleRefused();
           }
           this.logger.warn(
-            `fake Google link userId=${userId} (NODE_ENV=development, IAP_VALIDATOR=fake)`,
+            `fake Google link userId=${userId} playerId=${findUser.playerId} (dev server or FAKE_GOOGLE_LINK_PLAYER_IDS)`,
           );
           authId = fakeId;
           metaData = { fake: true };

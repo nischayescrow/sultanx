@@ -42,6 +42,17 @@ export interface QueuePlayerView {
    */
   plate: BotPlateView | null;
   you: boolean;
+  /**
+   * The Captain's equipped identity for the search / versus cards (Matchmaking
+   * PLY-04 / 07 / 10, Rank Rewards TTL-013 "pre-race"): the same ids the profile,
+   * friend and result cards send. An empty photo / photo frame / name frame is -1
+   * (the client draws the admin's blank art, BF11), no title is null. A bot is
+   * a leased bot account: its own equipped items.
+   */
+  photo_id: number;
+  photo_frame_id: number;
+  name_frame_id: number;
+  title: { id: number; name: string } | null;
 }
 
 /**
