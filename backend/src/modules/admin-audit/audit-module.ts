@@ -24,6 +24,17 @@ export const AUDIT_MODULES = [
 export type AuditModule = (typeof AUDIT_MODULES)[number];
 
 /**
+ * Maulik §106 (Ashish §66): Support's "Captain's history" lists only the
+ * moderation rows about one Captain: target `player:<Player ID>` in these
+ * modules (report decisions, username / crew-name removals, suspensions and
+ * their outcomes, Rename Card grants). One place to change.
+ */
+export const CAPTAIN_HISTORY_MODULES: readonly AuditModule[] = [
+  'players',
+  'social',
+];
+
+/**
  * Config key → menu area of the admin page that edits it (admin
  * `nav.config.ts`). Every key in `CONFIG_REGISTRY` must be listed (spec).
  */

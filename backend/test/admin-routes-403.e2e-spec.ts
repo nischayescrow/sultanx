@@ -201,6 +201,8 @@ const NOTIF_ROUTE_ROLES: Record<string, number[]> = {
   // (Maulik §103 #5: a ticket and an audit row only).
   'POST /v1/admin/segments/requests': [4, 5, 6, 7, 8],
   'GET /v1/admin/segments/requests': [4, 5, 6, 7, 8],
+  // Maulik §108 #7: only ADMIN moves a segment request (SEGMENT_REQUEST_MOVERS).
+  'POST /v1/admin/segments/requests/:id/status': [],
   // BF34b NEW-14: push image upload (template editors) + bucket status.
   'GET /v1/admin/media/status': NOTIF_READ,
   'POST /v1/admin/media/images': [4],
@@ -216,6 +218,8 @@ const BF34A_ROUTE_ROLES: Record<string, number[]> = {
   // #10 ADM-18b player record, ADM-17 search summary, Rename Card by player.
   'GET /support/admin/players/:playerId/record': [7],
   'GET /support/admin/players/summary': [7],
+  // Maulik §106: Captain's history (SUPPORT + QA; LIVE_OPS / DESIGN not counted here).
+  'GET /support/admin/players/:playerId/history': [7, 8],
   'POST /support/admin/players/:playerId/rename-card': [7],
   // NEW-11 ADM-17b Unblock: ADMIN, LEAD (Nischay 2026-11-30 #2).
   'POST /support/admin/players/:playerId/unblock': [6],
@@ -234,9 +238,9 @@ const BF34B_ROUTE_ROLES: Record<string, number[]> = {
   // NEW-2 ADM-04 ranked activation: Bilkesh (LEAD) reads and approves.
   'GET /ranked-activation/admin': [6],
   'POST /ranked-activation/admin/:mode/activate': [6],
-  // NEW-6 ADM-45: LIVE_OPS, DESIGN, LEAD propose; the list is DESIGN only.
+  // NEW-6 ADM-45: LIVE_OPS, DESIGN, LEAD propose and (§108 #6) view the list.
   'POST /design-change/admin': [6],
-  'GET /design-change/admin': [],
+  'GET /design-change/admin': [6],
   // Row 12: only Ashish (DESIGN) moves a request on.
   'POST /design-change/admin/:id/status': [],
   // #3 / #15 warehouse reads (config-page readers: LIVE_OPS, DESIGN, LEAD).

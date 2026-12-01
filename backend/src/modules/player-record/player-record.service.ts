@@ -3,9 +3,14 @@ import {
   Inject,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
+import {
+  AdminAuditService,
+  type CaptainHistoryRow,
+} from '@/modules/admin-audit/admin-audit.service';
 import { UserService } from '../user/user.service';
 import { UserAuthProviderService } from '../user-auth-provider/user-auth-provider.service';
 import { WalletService } from '../wallet/wallet.service';
@@ -102,7 +107,27 @@ export class PlayerRecordService {
     private readonly sessions: Model<PlaySessionDocument>,
     @InjectModel(DeviceToken.name)
     private readonly devices: Model<DeviceTokenDocument>,
+    // Maulik §106: Captain's history reads the audit log (global module).
+    @Optional() private readonly audit?: AdminAuditService,
   ) {}
+
+  /**
+   * `GET support/admin/players/:playerId/history` (Maulik §106, Ashish §66):
+   * this Captain's moderation rows only, newest first. `before` pages back.
+   */
+  async history(
+    playerId: string,
+    page: { limit: number; before?: Date },
+  ): Promise<{ data: CaptainHistoryRow[]; next_before: string | null }> {
+    const user = await this.findPlayer(playerId);
+    const rows = this.audit
+      ? await this.audit.captainHistory(user.playerId, page)
+      : [];
+    return {
+      data: rows,
+      next_before: rows.length === page.limit ? rows[rows.length - 1].at : null,
+    };
+  }
 
   /** `GET support/admin/players/:playerId/record` (ADM-17b). */
   async record(

@@ -1,7 +1,13 @@
 import { Types } from 'mongoose';
 import { ClockService } from '@/modules/clock/clock.service';
 import { NotifService } from './notif.service';
-import { NotifSegmentRequestsService } from './notif-segment-requests.service';
+import {
+  NotifSegmentRequestsService,
+  SEGMENT_REQUEST_MOVERS,
+} from './notif-segment-requests.service';
+import { NotifSegmentRequestsController } from './notif-segment-requests.controller';
+import { ADMIN_ROLES_KEY } from '@/common/decorators/admin-roles.constant';
+import { ConflictException } from '@nestjs/common';
 import { UserRole } from '@/modules/user/schemas/user.schema';
 import {
   FixtureWarehouseReader,
@@ -9,6 +15,7 @@ import {
 } from '@/modules/warehouse/warehouse-readers';
 import { NotifAdminService, TEST_SENDS_PER_HOUR } from './notif-admin.service';
 import { SendLogRepository } from './repositories/send-log.repository';
+import { OptoutEventRepository } from './repositories/optout-event.repository';
 import {
   NOTIF_CATEGORIES,
   NotifCategory,
@@ -382,5 +389,349 @@ describe('BF34b NEW-15 segments', () => {
       { _id: created[0]._id },
       { $set: { mailResult: 'no_recipient' } },
     );
+  });
+});
+
+/**
+ * Maulik §107: an opt-out counts against a campaign only within
+ * `notif_guardrails.opt_out_window_h` (24 h) of that campaign's push; with
+ * two or more pushes in the window it counts against the most recent only.
+ */
+describe('§107 opt-out window attribution', () => {
+  const H = 3600;
+  const A = new Types.ObjectId();
+  const B = new Types.ObjectId();
+  type Ev = {
+    lastCampaignId: Types.ObjectId | null;
+    sincePushS: number | null;
+  };
+
+  /** The repository's real pipeline, evaluated in memory ($match + $group). */
+  function repoOver(events: Ev[]) {
+    const model = {
+      aggregate: jest.fn(async (pipeline: Record<string, any>[]) => {
+        const m = pipeline[0].$match;
+        const ids = (m.lastCampaignId.$in as Types.ObjectId[]).map(String);
+        const n = new Map<string, number>();
+        for (const e of events) {
+          if (!e.lastCampaignId || !ids.includes(String(e.lastCampaignId)))
+            continue;
+          if (e.sincePushS === null || e.sincePushS > m.sincePushS.$lte)
+            continue;
+          const k = String(e.lastCampaignId);
+          n.set(k, (n.get(k) ?? 0) + 1);
+        }
+        return [...n].map(([k, v]) => ({ _id: new Types.ObjectId(k), n: v }));
+      }),
+    };
+    return new OptoutEventRepository(model as never);
+  }
+
+  it('23 h after the push counts; 25 h does not', async () => {
+    const repo = repoOver([
+      { lastCampaignId: A, sincePushS: 23 * H },
+      { lastCampaignId: A, sincePushS: 25 * H },
+      { lastCampaignId: A, sincePushS: 24 * H },
+    ]);
+    expect(await repo.perCampaign([A], 24 * H)).toEqual({ [String(A)]: 2 });
+  });
+
+  it('changing opt_out_window_h moves the window', async () => {
+    const repo = repoOver([
+      { lastCampaignId: A, sincePushS: 23 * H },
+      { lastCampaignId: A, sincePushS: 25 * H },
+    ]);
+    expect(await repo.perCampaign([A], 12 * H)).toEqual({});
+    expect(await repo.perCampaign([A], 48 * H)).toEqual({ [String(A)]: 2 });
+  });
+
+  it('the monitor reads the window from config each time', async () => {
+    let windowH = 24;
+    const perCampaign = jest.fn(async () => ({}));
+    const clock = new ClockService();
+    jest.spyOn(clock, 'now').mockReturnValue(NOW);
+    const none = {} as never;
+    const svc = new NotifAdminService(
+      none,
+      { list: async () => ({ rows: [], total: 0 }) } as never,
+      none,
+      { perMinute: async () => [] } as never,
+      none,
+      none,
+      none,
+      none,
+      { transportLive: false } as never,
+      none,
+      { counts: async () => ({}) } as never,
+      {
+        get: async () => ({
+          opt_out_window_h: windowH,
+          error_spike_window_min: 15,
+        }),
+      } as never,
+      none,
+      clock,
+      none,
+      none,
+      none,
+      undefined,
+      { perCampaign } as never,
+    );
+    expect((await svc.monitor()).opt_out_window_h).toBe(24);
+    windowH = 6;
+    expect((await svc.monitor()).opt_out_window_h).toBe(6);
+    expect(perCampaign.mock.calls.map((c) => (c as unknown[])[1])).toEqual([
+      24 * H,
+      6 * H,
+    ]);
+  });
+
+  it('two pushes inside the window: only the later campaign gets the opt-out, once', async () => {
+    const recorded: Ev[] = [];
+    const clock = new ClockService();
+    jest.spyOn(clock, 'now').mockReturnValue(NOW);
+    const earlier = {
+      nt: 'NT-016',
+      campaignId: A,
+      at: new Date(NOW.getTime() - 5 * H * 1000),
+    };
+    const later = {
+      nt: 'NT-020',
+      campaignId: B,
+      at: new Date(NOW.getTime() - 2 * H * 1000),
+    };
+    const svc = new NotifService(
+      {} as never,
+      {
+        findByUser: async () => ({ pushEnabled: true }),
+        patch: async (_u: string, set: Record<string, unknown>) => set,
+      } as never,
+      {
+        lastPerCategory: async () => ({
+          [NotifCategory.LIVEOPS]: earlier,
+          [NotifCategory.SOCIAL]: later,
+        }),
+      } as never,
+      {} as never,
+      clock,
+      {
+        record: jest.fn(async (rows: Ev[]) => void recorded.push(...rows)),
+      } as never,
+    );
+    await svc.updatePreferences('507f1f77bcf86cd799439011', {
+      push_enabled: false,
+    } as never);
+    expect(recorded).toEqual([
+      expect.objectContaining({
+        scope: 'push',
+        lastCampaignId: B,
+        sincePushS: 2 * H,
+      }),
+    ]);
+    const repo = repoOver(recorded);
+    expect(await repo.perCampaign([A, B], 24 * H)).toEqual({
+      [String(B)]: 1,
+    });
+  });
+
+  it('within one category the newest push is the one kept (sort by time, then first)', async () => {
+    const aggregate = jest.fn(async () => []);
+    await new SendLogRepository({ aggregate } as never).lastPerCategory(
+      '507f1f77bcf86cd799439011',
+    );
+    const pipeline = (aggregate.mock.calls[0] as unknown[])[0] as Record<
+      string,
+      unknown
+    >[];
+    expect(pipeline[1]).toEqual({ $sort: { at: -1 } });
+    expect(pipeline[2]).toEqual({
+      $group: { _id: '$category', row: { $first: '$$ROOT' } },
+    });
+  });
+});
+
+/** Maulik §108 #7 (interim until Ashish answers §68): ADM-27 request moves. */
+describe('§108 #7 segment request moves', () => {
+  type R = Record<string, any>;
+  function setup(rows: R[], warehouseIds: string[] = []) {
+    const model = {
+      findById: (id: string) => ({
+        lean: async () => {
+          const r = rows.find((x) => String(x._id) === id);
+          return r ? { ...r } : null;
+        },
+      }),
+      find: (q: R) => ({
+        lean: async () =>
+          rows
+            .filter((r) => r.status === q.status && r.segmentId != null)
+            .map((r) => ({ ...r })),
+      }),
+      updateOne: jest.fn(async (q: R, u: R) => {
+        const r = rows.find((x) => String(x._id) === String(q._id));
+        const st = r?.status ?? null;
+        const ok =
+          r &&
+          (typeof q.status === 'string'
+            ? st === q.status
+            : (q.status.$in as unknown[]).includes(st));
+        if (!ok) return { matchedCount: 0 };
+        Object.assign(r, u.$set);
+        return { matchedCount: 1 };
+      }),
+    };
+    // list() reads with sort/limit/lean after syncLive.
+    const listFind = model.find;
+    (model as R).find = (q: R) =>
+      q && q.status
+        ? listFind(q)
+        : {
+            sort: () => ({
+              limit: () => ({ lean: async () => rows.map((r) => ({ ...r })) }),
+            }),
+          };
+    const audit = { record: jest.fn(async () => undefined) };
+    const clock = new ClockService();
+    jest.spyOn(clock, 'now').mockReturnValue(NOW);
+    const warehouse = {
+      segmentCounts: async () => ({
+        source: 'fixture',
+        refreshed_at: null,
+        rows: Object.fromEntries(warehouseIds.map((i) => [i, 10])),
+      }),
+    };
+    const svc = new NotifSegmentRequestsService(
+      model as never,
+      clock,
+      audit as never,
+      undefined,
+      warehouse as never,
+    );
+    return { svc, audit, model };
+  }
+  const req = (o: R = {}) => ({
+    _id: new Types.ObjectId(),
+    requestNo: 3,
+    name: 'Garage browsers',
+    logic: 'opened Garage >= 3 times in 7d',
+    use: null,
+    reason: 'Drop teaser',
+    requesterRole: 'MARKETING',
+    mailResult: null,
+    createdAt: NOW,
+    ...o,
+  });
+
+  it('only ADMIN moves a request (the one role constant is empty; ADMIN always passes)', () => {
+    expect(SEGMENT_REQUEST_MOVERS).toEqual([]);
+    expect(
+      Reflect.getMetadata(
+        ADMIN_ROLES_KEY,
+        NotifSegmentRequestsController.prototype.move,
+      ),
+    ).toEqual([]);
+  });
+
+  it('Requested -> In build (with the library id) -> Live, each move audited', async () => {
+    const row = req(); // filed before §108: no status field = requested
+    const { svc, audit } = setup([row]);
+    const a = await svc.move(
+      String(row._id),
+      { status: 'in_build', segment_id: 'SG-17' },
+      { actorId: 'admin1' },
+    );
+    expect(a).toMatchObject({
+      request_id: 'SRQ-0003',
+      status: 'in_build',
+      segment_id: 'SG-17',
+      status_at: NOW.toISOString(),
+    });
+    const b = await svc.move(
+      String(row._id),
+      { status: 'live', reason: 'shipped' },
+      { actorId: 'admin1' },
+    );
+    expect(b).toMatchObject({ status: 'live', segment_id: 'SG-17' });
+    expect(audit.record.mock.calls).toEqual([
+      [
+        {
+          target: 'notif_segment_request:SRQ-0003',
+          before: { status: 'requested', segment_id: null },
+          after: { status: 'in_build', segment_id: 'SG-17' },
+          reason: null,
+        },
+        { actorId: 'admin1' },
+      ],
+      [
+        {
+          target: 'notif_segment_request:SRQ-0003',
+          before: { status: 'in_build', segment_id: 'SG-17' },
+          after: { status: 'live', segment_id: 'SG-17' },
+          reason: 'shipped',
+        },
+        { actorId: 'admin1' },
+      ],
+    ]);
+  });
+
+  it('no skipping, no going back, no segment id outside In build; unknown id 404', async () => {
+    const fresh = req();
+    const live = req({ status: 'live', segmentId: 'SG-17' });
+    const { svc, audit } = setup([fresh, live]);
+    await expect(
+      svc.move(String(fresh._id), { status: 'live' }, { actorId: 'a' }),
+    ).rejects.toBeInstanceOf(ConflictException);
+    await expect(
+      svc.move(String(live._id), { status: 'in_build' }, { actorId: 'a' }),
+    ).rejects.toBeInstanceOf(ConflictException);
+    const ib = req({ status: 'in_build' });
+    const two = setup([ib]);
+    await expect(
+      two.svc.move(
+        String(ib._id),
+        { status: 'live', segment_id: 'SG-18' },
+        { actorId: 'a' },
+      ),
+    ).rejects.toBeInstanceOf(ConflictException);
+    await expect(
+      svc.move('nope', { status: 'in_build' }, { actorId: 'a' }),
+    ).rejects.toMatchObject({ status: 404 });
+    expect(audit.record).not.toHaveBeenCalled();
+  });
+
+  it('turns Live by itself once its segment shows in the library (warehouse import), once, with a SYSTEM audit row', async () => {
+    const waiting = req({ status: 'in_build', segmentId: 'SG-17' });
+    const notYet = req({
+      requestNo: 4,
+      status: 'in_build',
+      segmentId: 'SG-18',
+    });
+    const { svc, audit } = setup([waiting, notYet], ['SG-17']);
+    const list = await svc.list();
+    expect(list.map((r) => [r.request_id, r.status])).toEqual([
+      ['SRQ-0003', 'live'],
+      ['SRQ-0004', 'in_build'],
+    ]);
+    expect(audit.record).toHaveBeenCalledTimes(1);
+    expect(audit.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        target: 'notif_segment_request:SRQ-0003',
+        before: { status: 'in_build', segment_id: 'SG-17' },
+        after: { status: 'live', segment_id: 'SG-17' },
+      }),
+      { actorId: null },
+    );
+    await svc.list();
+    expect(audit.record).toHaveBeenCalledTimes(1);
+  });
+
+  it('a library segment from the code list counts too; a race never moves it twice', async () => {
+    const waiting = req({ status: 'in_build', segmentId: 'SG-01' });
+    const { svc, audit, model } = setup([waiting]);
+    model.updateOne.mockResolvedValueOnce({ matchedCount: 0 });
+    expect(await svc.syncLive()).toBe(0);
+    expect(audit.record).not.toHaveBeenCalled();
+    expect(await svc.syncLive()).toBe(1);
+    expect(waiting.status).toBe('live');
   });
 });

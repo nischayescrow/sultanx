@@ -2,6 +2,8 @@ import { ClockService } from '@/modules/clock/clock.service';
 import { UserRole } from '@/modules/user/schemas/user.schema';
 import { Types } from 'mongoose';
 import { DesignChangeService, requestCode } from './design-change.service';
+import { DesignChangeController } from './design-change.controller';
+import { ADMIN_ROLES_KEY } from '@/common/decorators/admin-roles.constant';
 
 function fakeModel() {
   const rows: Record<string, unknown>[] = [];
@@ -222,5 +224,24 @@ describe('Ashish 2026-12-01 row 12: design-change statuses', () => {
         ),
       ).rejects.toMatchObject({ status: 403 });
     }
+  });
+});
+
+describe('§108 #6 ADM-45 roles', () => {
+  const rolesOf = (fn: unknown) =>
+    [
+      ...(Reflect.getMetadata(ADMIN_ROLES_KEY, fn as object) as number[]),
+    ].sort();
+
+  it('everyone who can submit can view the list; only DESIGN moves a request (ADMIN always passes the guard)', () => {
+    const p = DesignChangeController.prototype;
+    const submitters = [
+      UserRole.LIVE_OPS,
+      UserRole.DESIGN,
+      UserRole.LEAD,
+    ].sort();
+    expect(rolesOf(p.create)).toEqual(submitters);
+    expect(rolesOf(p.list)).toEqual(submitters);
+    expect(rolesOf(p.setStatus)).toEqual([UserRole.DESIGN]);
   });
 });

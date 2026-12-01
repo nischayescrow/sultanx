@@ -3,6 +3,9 @@ import {
   Controller,
   ForbiddenException,
   Get,
+  HttpCode,
+  HttpStatus,
+  Param,
   Post,
   Req,
 } from '@nestjs/common';
@@ -11,7 +14,10 @@ import * as z from 'zod';
 import { AdminOnly, AdminRead } from '@/common/decorators/admin-only.decorator';
 import { parseBody } from '@/modules/app-status/dto/app-status-admin.schemas';
 import { STAFF_ROLES } from '@/modules/user/schemas/user.schema';
-import { NotifSegmentRequestsService } from './notif-segment-requests.service';
+import {
+  NotifSegmentRequestsService,
+  SEGMENT_REQUEST_MOVERS,
+} from './notif-segment-requests.service';
 
 const text = (max: number) => z.string().trim().min(1).max(max);
 const requestBody = z.strictObject({
@@ -19,6 +25,17 @@ const requestBody = z.strictObject({
   logic: text(500),
   use: z.string().trim().max(200).nullable().optional(),
   reason: text(500),
+});
+/** §108 #7: one step forward; the segment id only with In build. */
+const moveBody = z.strictObject({
+  status: z.enum(['in_build', 'live']),
+  segment_id: z
+    .string()
+    .trim()
+    .regex(/^SG-\d{2,3}$/)
+    .nullable()
+    .optional(),
+  reason: z.string().trim().max(500).nullable().optional(),
 });
 
 /**
@@ -38,6 +55,25 @@ export class NotifSegmentRequestsController {
       data: await this.service.create(parseBody(requestBody, body ?? {}), {
         actorId: req.user ?? null,
         role: req.staffRole,
+      }),
+    };
+  }
+
+  /**
+   * Maulik §108 #7 (interim until Ashish answers §68): only ADMIN (plus
+   * `SEGMENT_REQUEST_MOVERS`) moves a request; audited.
+   */
+  @AdminOnly(...SEGMENT_REQUEST_MOVERS)
+  @Post('segments/requests/:id/status')
+  @HttpCode(HttpStatus.OK)
+  async move(
+    @Req() req: FastifyRequest,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    return {
+      data: await this.service.move(id, parseBody(moveBody, body ?? {}), {
+        actorId: req.user ?? null,
       }),
     };
   }

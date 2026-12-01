@@ -1,5 +1,8 @@
 import { HttpException } from '@nestjs/common';
 import { PlayerRecordService } from './player-record.service';
+import { PlayerRecordController } from './player-record.controller';
+import { ADMIN_ROLES_KEY } from '@/common/decorators/admin-roles.constant';
+import { UserRole } from '../user/schemas/user.schema';
 import { DevicePlatform, UserAccStatus } from '../user/schemas/user.schema';
 
 /** BF34a #10 + NEW-9 · ADM-17a/17b Player record. */
@@ -219,5 +222,87 @@ describe('PlayerRecordService', () => {
       },
     ]);
     expect(users.findPlayerByPlayerId).toHaveBeenCalledTimes(2);
+  });
+});
+
+/** Maulik §106 (Ashish §66): Support's "Captain's history". */
+describe("PlayerRecord Captain's history (§106)", () => {
+  const users = { findPlayerByPlayerId: jest.fn() };
+  const audit = { captainHistory: jest.fn(async () => []) };
+  const make = () =>
+    new PlayerRecordService(
+      users as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      audit as never,
+    );
+
+  beforeEach(() => jest.clearAllMocks());
+
+  it('reads only the requested Captain, by Player ID', async () => {
+    users.findPlayerByPlayerId.mockResolvedValue({
+      _id: USER,
+      playerId: '4829105736',
+    });
+    const out = await make().history('4829105736', { limit: 50 });
+    expect(audit.captainHistory).toHaveBeenCalledWith('4829105736', {
+      limit: 50,
+    });
+    expect(out).toEqual({ data: [], next_before: null });
+  });
+
+  it('404 for an unknown Captain, with no audit read', async () => {
+    users.findPlayerByPlayerId.mockResolvedValue(null);
+    const err = await make()
+      .history('4829105736', { limit: 50 })
+      .catch((e: unknown) => e);
+    expect((err as HttpException).getStatus()).toBe(404);
+    expect(audit.captainHistory).not.toHaveBeenCalled();
+  });
+
+  it('no query parameter can widen it: anything but limit / before is 400', () => {
+    const records = { history: jest.fn() };
+    const ctl = new PlayerRecordController(records as never);
+    for (const raw of [
+      { target: 'config:lobby' },
+      { module: 'store' },
+      { playerId: '4829105737' },
+      { limit: '500' },
+    ]) {
+      expect(() => ctl.history('4829105736', raw)).toThrow(HttpException);
+    }
+    expect(records.history).not.toHaveBeenCalled();
+    void ctl.history('4829105736', {
+      limit: '10',
+      before: '2026-11-30T00:00:00Z',
+    });
+    expect(records.history).toHaveBeenCalledWith('4829105736', {
+      limit: 10,
+      before: new Date('2026-11-30T00:00:00Z'),
+    });
+  });
+
+  it('SUPPORT and the roles with Players access may read it (ADMIN always passes)', () => {
+    const roles = Reflect.getMetadata(
+      ADMIN_ROLES_KEY,
+      PlayerRecordController.prototype.history,
+    ) as number[];
+    expect([...roles].sort()).toEqual(
+      [
+        UserRole.LIVE_OPS,
+        UserRole.DESIGN,
+        UserRole.SUPPORT,
+        UserRole.QA,
+      ].sort(),
+    );
   });
 });

@@ -1,10 +1,19 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument, SchemaTypes, Types } from 'mongoose';
 
+/** ADM-27 board: Requested / In build / Live (Maulik §108 #7). */
+export const SEGMENT_REQUEST_STATUSES = [
+  'requested',
+  'in_build',
+  'live',
+] as const;
+export type SegmentRequestStatus = (typeof SEGMENT_REQUEST_STATUSES)[number];
+
 /**
  * BF34b NEW-15 · Notifications › Segments "Request new segment (ticket to
  * analytics)". Stored and emailed to the analytics role; the segment
- * library itself never changes from the panel. Rows are never edited.
+ * library itself never changes from the panel. Only the status (and the
+ * library segment id it waits for) changes after filing (Maulik §108 #7).
  */
 @Schema({
   collection: 'notif_segment_requests',
@@ -38,6 +47,20 @@ export class SegmentRequest {
   /** Email outcome (`MailSendResult`). */
   @Prop({ type: String, default: null })
   mailResult: string | null;
+
+  /** Rows filed before §108 #7 have none: read as `requested`. */
+  @Prop({ type: String, enum: SEGMENT_REQUEST_STATUSES, default: 'requested' })
+  status?: SegmentRequestStatus;
+
+  /**
+   * The library segment id (e.g. `SG-17`) set when the request goes In
+   * build; the request turns Live when that id shows in the segment library.
+   */
+  @Prop({ type: String, default: null })
+  segmentId?: string | null;
+
+  @Prop({ type: Date, default: null })
+  statusAt?: Date | null;
 
   createdAt?: Date;
 }

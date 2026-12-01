@@ -44,7 +44,8 @@ const listQuery = z.strictObject({
  * BF34b NEW-6 · ADM-45 "Propose a design change" (Ashish 2026-11-30 #5).
  * - Propose: LIVE_OPS, DESIGN, LEAD (the roles that read the config pages)
  *   and ADMIN; audited; emails Ashish. It never edits the GDD or config.
- * - List: DESIGN (Ashish) and ADMIN.
+ * - List (Maulik §108 #6): everyone with ADM-45 access views it
+ *   (LIVE_OPS, DESIGN, LEAD and ADMIN).
  * - Status (Ashish 2026-12-01 row 12): DESIGN (Ashish) only; the service
  *   refuses ADMIN too. Audited.
  * MARKETING, VIEWER, SUPPORT and QA get 403.
@@ -86,7 +87,7 @@ export class DesignChangeController {
     };
   }
 
-  @AdminRead(UserRole.DESIGN)
+  @AdminRead(UserRole.LIVE_OPS, UserRole.DESIGN, UserRole.LEAD)
   @Get()
   async list(@Query() query: Record<string, unknown>) {
     return this.service.list(parseBody(listQuery, query ?? {}));
