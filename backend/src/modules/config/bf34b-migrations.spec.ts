@@ -8,12 +8,20 @@ import {
   upgradeStoredProsperity,
 } from './keys/prosperity.schema';
 import { CONFIG_REGISTRY } from './keys/registry';
+import { DEFAULT_RANK_LADDER } from '../rank-config/defaults/default-rank-config';
+import { PlayerRankNo } from '../user/schemas/user.schema';
 
 type Doc = Record<string, unknown>;
 type CarryMigration = {
   SUB_TIER_SIZE: Record<string, number>;
   carryPctFor(xp: number, size: number): { pct: number; exact: boolean };
-  upgradeRank(p: unknown): { payload: Doc; inexact: Doc[] } | null;
+  upgradeRank(
+    p: unknown,
+    sizes?: Record<string, number>,
+  ): { payload: Doc; inexact: Doc[] } | null;
+  ladderSizes(
+    db: unknown,
+  ): Promise<{ source: string; version: number | null; sizes: Doc }>;
   upgradeProsperity(p: unknown): { payload: Doc; dropped: unknown } | null;
   plan(db: unknown): Promise<Record<string, Doc>>;
   up(db: unknown): Promise<void>;
@@ -46,8 +54,8 @@ const OLD_PROSPERITY = {
   ],
 };
 
-/** Just enough of the Mongo driver for this migration (`config_entries`). */
-function fakeDb(rows: Doc[]) {
+/** Just enough of the Mongo driver for this migration (`config_entries`, `rankConfigs`). */
+function fakeDb(rows: Doc[], rankConfigs: Doc[] = []) {
   let id = 0;
   const matches = (d: Doc, q: Doc) =>
     Object.entries(q).every(([k, v]) => d[k] === v);
@@ -83,7 +91,12 @@ function fakeDb(rows: Doc[]) {
       if (i >= 0) rows.splice(i, 1);
     },
   };
-  return { collection: () => coll };
+  const ranks = {
+    findOne: async (q: Doc) => rankConfigs.find((d) => matches(d, q)) ?? null,
+  };
+  return {
+    collection: (name: string) => (name === 'rankConfigs' ? ranks : coll),
+  };
 }
 
 const row = (
@@ -116,6 +129,39 @@ describe('BF34b migration bf34bRankCarryPct (NEW-10, NEW-1)', () => {
     expect(CONFIG_REGISTRY.rank.schema.safeParse(out?.payload).success).toBe(
       true,
     );
+  });
+
+  it('§103 #1: plan converts on the active rankConfigs ladder, else the GDD sizes', async () => {
+    const gddLadder = DEFAULT_RANK_LADDER;
+    const rows = [row('rank', 1, 'active', OLD_RANK)];
+    const onGdd = await migration.plan(
+      fakeDb(rows, [{ status: 'active', version: 3, ladder: gddLadder }]),
+    );
+    expect(onGdd.rank).toMatchObject({
+      replace: true,
+      next: RANK_DEFAULTS,
+      inexact: [],
+      ladder: { source: 'ladder', version: 3 },
+    });
+    expect((await migration.plan(fakeDb(rows))).rank).toMatchObject({
+      next: RANK_DEFAULTS,
+      ladder: { source: 'gdd', version: null },
+    });
+    // Fursan sub-tier 1,000 on the live ladder: stored 565 is 56.5 % -> 56 % (560, the first nearest; inexact).
+    const moved = gddLadder.map((t) =>
+      t.rank === PlayerRankNo.FURSAN ? { ...t, xpPerSubTier: 1000 } : t,
+    );
+    const onMoved = await migration.plan(
+      fakeDb(rows, [{ status: 'active', version: 4, ladder: moved }]),
+    );
+    expect(onMoved.rank.inexact).toEqual([
+      { peak: 'malik', xp: 565, carry_pct: 56, xp_after: 560 },
+    ]);
+    await expect(
+      migration.ladderSizes(
+        fakeDb(rows, [{ status: 'active', ladder: gddLadder.slice(1) }]),
+      ),
+    ).rejects.toThrow(/lacks/);
   });
 
   it('NEW-10: an xp no whole % reaches is listed as inexact', () => {

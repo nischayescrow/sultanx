@@ -66,7 +66,9 @@ export function applyRate(base: number, rate: ProsperityRate): number {
  * were, and may add (or replace) one pending change that:
  * - stays within 0.80–1.25 and ±5 % of the index in force before it;
  * - carries a Treasury Statement (EN; AR from Phase 2);
- * - starts at the next season boundary, or now when `emergency` with a disclosure.
+ * - starts at the next season boundary, or now when `emergency` with a
+ *   disclosure and the category `exploit` (Ashish 2026-12-01 row 11,
+ *   Tycoon #15). NT-031 goes to the Inbox when the change goes live.
  */
 @Injectable()
 export class ProsperityService implements OnModuleInit {
@@ -124,6 +126,7 @@ export class ProsperityService implements OnModuleInit {
       statement: LocalizedText;
       emergency?: boolean;
       disclosure?: LocalizedText | null;
+      category?: ProsperityChange['category'];
       market_review_ref?: string | null;
     },
     actor: ConfigActor = {},
@@ -146,6 +149,7 @@ export class ProsperityService implements OnModuleInit {
           emergency,
           statement: input.statement,
           disclosure: input.disclosure ?? null,
+          ...(input.category ? { category: input.category } : {}),
           ...(input.market_review_ref
             ? { market_review_ref: input.market_review_ref }
             : {}),
@@ -215,6 +219,12 @@ export class ProsperityService implements OnModuleInit {
     }
 
     if (change.emergency) {
+      if (change.category !== 'exploit') {
+        reject(
+          'PROSPERITY_EMERGENCY_EXPLOIT_ONLY',
+          'An emergency change is for an exploit only; any other change waits for the next change window',
+        );
+      }
       if (!change.disclosure) {
         reject(
           'PROSPERITY_DISCLOSURE_REQUIRED',
@@ -230,6 +240,12 @@ export class ProsperityService implements OnModuleInit {
       return;
     }
 
+    if (change.category) {
+      reject(
+        'PROSPERITY_CATEGORY_EMERGENCY_ONLY',
+        'Only an emergency change has a category',
+      );
+    }
     const start = await this.nextSeasonStart(at);
     if (from !== start.getTime()) {
       reject(

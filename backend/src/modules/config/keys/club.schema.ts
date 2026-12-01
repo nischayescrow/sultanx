@@ -25,6 +25,14 @@ export const carGrabSchema = z.strictObject({
       message: 'active_window.from must be before to',
     })
     .nullable(),
+  /**
+   * ADM-05 convergence (Ashish 2026-12-01 row 15): players who reach the
+   * spawn ping ÷ players in the room when the announcement goes out,
+   * measured per announcement. Gate 50 % (GDD), red flag under 35 %.
+   * Read by the warehouse KPI only; never by the match.
+   */
+  convergence_gate_pct: z.number().min(1).max(100).default(50),
+  convergence_red_flag_pct: z.number().min(0).max(100).default(35),
 });
 
 export type CarGrabConfig = z.infer<typeof carGrabSchema>;
@@ -37,4 +45,17 @@ export const CAR_GRAB_DEFAULTS: CarGrabConfig = {
   winner_delay_enabled: false,
   consolation_reward_enabled: false,
   active_window: null,
+  convergence_gate_pct: 50,
+  convergence_red_flag_pct: 35,
 };
+
+/** Rows stored before row 15 have no convergence values: read as 50 / 35. */
+export function upgradeStoredCarGrab(stored: unknown): unknown {
+  if (!stored || typeof stored !== 'object') return stored;
+  const s = stored as Record<string, unknown>;
+  return {
+    ...s,
+    convergence_gate_pct: s.convergence_gate_pct ?? 50,
+    convergence_red_flag_pct: s.convergence_red_flag_pct ?? 35,
+  };
+}

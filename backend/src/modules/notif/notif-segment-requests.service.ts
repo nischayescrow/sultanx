@@ -1,4 +1,10 @@
-import { Injectable, Optional } from '@nestjs/common';
+import {
+  ConflictException,
+  Inject,
+  Injectable,
+  NotFoundException,
+  Optional,
+} from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import { AdminAuditService } from '@/modules/admin-audit/admin-audit.service';
@@ -6,9 +12,37 @@ import { ClockService } from '@/modules/clock/clock.service';
 import { MailerService } from '@/modules/mailer/mailer.service';
 import { UserRole } from '@/modules/user/schemas/user.schema';
 import {
+  WAREHOUSE_READER,
+  type WarehouseReader,
+} from '@/modules/warehouse/warehouse.types';
+import { NOTIF_SEGMENTS } from './notif-segments';
+import {
   SegmentRequest,
   type SegmentRequestDocument,
+  type SegmentRequestStatus,
 } from './schemas/segment-request.schema';
+
+/**
+ * Maulik §108 #7 (interim until Ashish answers §68): the roles, besides
+ * ADMIN (who always passes the admin guard), that move a segment request
+ * Requested → In build → Live. Empty = ADMIN only. The one place to change
+ * when Ashish names another role.
+ */
+export const SEGMENT_REQUEST_MOVERS: readonly UserRole[] = [];
+
+/** The only moves: one step forward. */
+const NEXT_STATUS: Record<SegmentRequestStatus, SegmentRequestStatus | null> = {
+  requested: 'in_build',
+  in_build: 'live',
+  live: null,
+};
+
+export interface SegmentRequestMove {
+  status: SegmentRequestStatus;
+  /** Library id the request waits for; only with `in_build`. */
+  segment_id?: string | null;
+  reason?: string | null;
+}
 
 export interface SegmentRequestInput {
   name: string;
@@ -27,6 +61,9 @@ export interface SegmentRequestView {
   requester_role: string;
   mail_result: string | null;
   created_at: string;
+  status: SegmentRequestStatus;
+  segment_id: string | null;
+  status_at: string | null;
 }
 
 export const segmentRequestCode = (n: number) =>
@@ -47,6 +84,10 @@ export class NotifSegmentRequestsService {
     private readonly clock: ClockService,
     private readonly audit: AdminAuditService,
     @Optional() private readonly mailer?: MailerService,
+    // §108 #7: BigQuery-backed segment ids (the import) count as library.
+    @Optional()
+    @Inject(WAREHOUSE_READER)
+    private readonly warehouse?: WarehouseReader,
   ) {}
 
   async create(
@@ -84,7 +125,118 @@ export class NotifSegmentRequestsService {
     return toView({ ...row, mailResult });
   }
 
+  /**
+   * Maulik §108 #7: ADMIN (plus `SEGMENT_REQUEST_MOVERS`) moves a request one
+   * step: Requested → In build (optionally naming the library segment id it
+   * waits for) → Live. Audited (old → new status).
+   */
+  async move(
+    id: string,
+    body: SegmentRequestMove,
+    actor: { actorId: string | null },
+  ): Promise<SegmentRequestView> {
+    const row = Types.ObjectId.isValid(id)
+      ? await this.model.findById(id).lean<Row>()
+      : null;
+    if (!row) {
+      throw new NotFoundException({ code: 'NOTIF_SEGMENT_REQUEST_NOT_FOUND' });
+    }
+    const from = row.status ?? 'requested';
+    if (NEXT_STATUS[from] !== body.status) {
+      throw new ConflictException({
+        code: 'NOTIF_SEGMENT_REQUEST_BAD_MOVE',
+        message: `A ${from} request can only move to ${NEXT_STATUS[from] ?? 'nothing (it is live)'}`,
+      });
+    }
+    if (body.segment_id && body.status !== 'in_build') {
+      throw new ConflictException({
+        code: 'NOTIF_SEGMENT_REQUEST_BAD_MOVE',
+        message: 'The library segment id is set when the request goes In build',
+      });
+    }
+    const segmentId =
+      body.status === 'in_build'
+        ? (body.segment_id ?? null)
+        : (row.segmentId ?? null);
+    return this.apply(row, body.status, segmentId, {
+      actorId: actor.actorId,
+      reason: body.reason ?? null,
+    });
+  }
+
+  /**
+   * Maulik §108 #7: an In build request whose segment id now shows in the
+   * segment library (`NOTIF_SEGMENTS`, or a warehouse import row) turns
+   * Live by itself, with a SYSTEM audit row. Runs before each list read.
+   */
+  async syncLive(): Promise<number> {
+    const waiting = await this.model
+      .find({ status: 'in_build', segmentId: { $ne: null } })
+      .lean<Row[]>();
+    if (!waiting.length) return 0;
+    const library = await this.libraryIds();
+    let moved = 0;
+    for (const row of waiting) {
+      if (!row.segmentId || !library.has(row.segmentId)) continue;
+      try {
+        await this.apply(row, 'live', row.segmentId, {
+          actorId: null,
+          reason: `segment ${row.segmentId} is in the segment library`,
+        });
+        moved += 1;
+      } catch (error) {
+        if (!(error instanceof ConflictException)) throw error;
+      }
+    }
+    return moved;
+  }
+
+  private async libraryIds(): Promise<Set<string>> {
+    const ids = new Set(NOTIF_SEGMENTS.map((s) => s.id));
+    const read = this.warehouse
+      ? await this.warehouse.segmentCounts().catch(() => null)
+      : null;
+    for (const id of Object.keys(read?.rows ?? {})) ids.add(id);
+    return ids;
+  }
+
+  /** Conditional on the status read, so a race never moves it twice. */
+  private async apply(
+    row: Row,
+    to: SegmentRequestStatus,
+    segmentId: string | null,
+    by: { actorId: string | null; reason: string | null },
+  ): Promise<SegmentRequestView> {
+    const from = row.status ?? 'requested';
+    const statusAt = this.clock.now();
+    const res = await this.model.updateOne(
+      {
+        _id: row._id,
+        status: from === 'requested' ? { $in: ['requested', null] } : from,
+      },
+      { $set: { status: to, segmentId, statusAt } },
+    );
+    if (res.matchedCount === 0) {
+      throw new ConflictException({
+        code: 'NOTIF_SEGMENT_REQUEST_MOVED',
+        message: 'The request was moved by someone else; reload',
+      });
+    }
+    const code = segmentRequestCode(row.requestNo);
+    await this.audit.record(
+      {
+        target: `notif_segment_request:${code}`,
+        before: { status: from, segment_id: row.segmentId ?? null },
+        after: { status: to, segment_id: segmentId },
+        reason: by.reason,
+      },
+      { actorId: by.actorId },
+    );
+    return toView({ ...row, status: to, segmentId, statusAt });
+  }
+
   async list(limit = 50): Promise<SegmentRequestView[]> {
+    await this.syncLive();
     const rows = await this.model
       .find()
       .sort({ requestNo: -1 })
@@ -138,5 +290,8 @@ function toView(r: Row): SegmentRequestView {
     requester_role: r.requesterRole,
     mail_result: r.mailResult ?? null,
     created_at: (r.createdAt ?? new Date(0)).toISOString(),
+    status: r.status ?? 'requested',
+    segment_id: r.segmentId ?? null,
+    status_at: r.statusAt ? r.statusAt.toISOString() : null,
   };
 }

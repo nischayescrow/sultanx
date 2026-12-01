@@ -10,7 +10,11 @@ import {
   lobbySchema,
   upgradeStoredLobby,
 } from './lobby.schema';
-import { CAR_GRAB_DEFAULTS, carGrabSchema } from './club.schema';
+import {
+  CAR_GRAB_DEFAULTS,
+  carGrabSchema,
+  upgradeStoredCarGrab,
+} from './club.schema';
 import {
   PROSPERITY_DEFAULTS,
   prosperitySchema,
@@ -62,7 +66,11 @@ import {
   versionPolicySchema,
 } from './version-policy.schema';
 import { MAINTENANCE_DEFAULTS, maintenanceSchema } from './maintenance.schema';
-import { POPUPS_DEFAULTS, popupsSchema } from './popups.schema';
+import {
+  POPUPS_DEFAULTS,
+  popupsSchema,
+  upgradeStoredPopups,
+} from './popups.schema';
 import { NOTIF_DEFAULTS, notifSchema } from './notif.schema';
 import {
   NOTIF_GUARDRAILS_DEFAULTS,
@@ -229,6 +237,7 @@ export const CONFIG_REGISTRY = {
     schema: carGrabSchema,
     defaults: CAR_GRAB_DEFAULTS,
     editors: [UserRole.LIVE_OPS],
+    upgradeStored: upgradeStoredCarGrab,
     description: 'Drift Club Car Grab & Swap',
   }),
   prosperity: defineKey({
@@ -365,6 +374,8 @@ export const CONFIG_REGISTRY = {
     defaults: POPUPS_DEFAULTS,
     // One admin can act alone, no second approval (LC-R11, ADM-07).
     editors: [UserRole.LIVE_OPS],
+    // Maulik §102 #3: a stored global cap above 1 reads as 1.
+    upgradeStored: upgradeStoredPopups,
     description:
       'Lobby surfacing popups: target, copy, window, priority, caps, cooldown, audience (LC-R18, M05)',
   }),

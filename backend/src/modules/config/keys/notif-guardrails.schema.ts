@@ -24,6 +24,22 @@ export const notifGuardrailsSchema = z.strictObject({
   quiet_hours: z
     .strictObject({ start: clock, end: clock })
     .refine((w) => w.start !== w.end, 'start and end must differ'),
+  /**
+   * Hours after a campaign's push in which a push / category turn-off counts
+   * against it (ADM-25 monitor, KPI "Category opt-out rate"). 24 h until
+   * Ashish confirms (§67 open; Maulik §103 #4). Not a cap.
+   */
+  opt_out_window_h: z.number().int().min(1).max(168).default(24),
+  /**
+   * ADM-25 error spike (Ashish 2026-12-01 row 13): a running push campaign
+   * auto-pauses when failed sends are over `error_spike_fail_pct` % of its
+   * sends in the last `error_spike_window_min` minutes, counted only once
+   * `error_spike_min_sends` messages have gone out in that window. Resume
+   * is manual.
+   */
+  error_spike_fail_pct: z.number().min(0.1).max(100).default(5),
+  error_spike_window_min: z.number().int().min(1).max(1440).default(15),
+  error_spike_min_sends: z.number().int().min(1).max(1_000_000).default(500),
 });
 
 export type NotifGuardrails = z.infer<typeof notifGuardrailsSchema>;
@@ -34,6 +50,10 @@ export const NOTIF_GUARDRAILS_DEFAULTS: NotifGuardrails = {
   weekly_cap_fatigued: 4,
   weekly_cap_overlap: 8,
   quiet_hours: { start: '23:00', end: '09:00' },
+  opt_out_window_h: 24,
+  error_spike_fail_pct: 5,
+  error_spike_window_min: 15,
+  error_spike_min_sends: 500,
 };
 
 /** Reads the first stored shape (it also held Ramadan, dedupe and slot fields). */
@@ -46,6 +66,10 @@ export function upgradeStoredNotifGuardrails(stored: unknown): unknown {
     weekly_cap_fatigued: s.weekly_cap_fatigued,
     weekly_cap_overlap: s.weekly_cap_overlap,
     quiet_hours: s.quiet_hours,
+    opt_out_window_h: s.opt_out_window_h,
+    error_spike_fail_pct: s.error_spike_fail_pct,
+    error_spike_window_min: s.error_spike_window_min,
+    error_spike_min_sends: s.error_spike_min_sends,
   };
 }
 

@@ -36,7 +36,13 @@ export class OptoutEventRepository {
     return Object.fromEntries(rows.map((r) => [r._id, r.n]));
   }
 
-  /** Turn-offs within `withinS` seconds of a push from each campaign. */
+  /**
+   * Turn-offs within `withinS` seconds of a push from each campaign. Maulik
+   * §107: each turn-off row holds only the Captain's most recent push (in
+   * that category, or any category for `push`), so with two pushes inside
+   * the window only the later campaign counts it, never both. `withinS`
+   * comes from `notif_guardrails.opt_out_window_h` on every read.
+   */
   async perCampaign(
     campaignIds: Types.ObjectId[],
     withinS: number,

@@ -1,7 +1,11 @@
 import { Logger } from '@nestjs/common';
 import { SeasonEndTaskService } from './season-end-task.service';
 import { SeasonRankResetService } from '@/modules/player-rank-state/season-rank-reset.service';
-import { carrySeasonState } from '@/modules/player-rank-state/season-rank-reset';
+import {
+  carrySeasonState,
+  subTierSizesOf,
+} from '@/modules/player-rank-state/season-rank-reset';
+import { DEFAULT_RANK_LADDER } from '@/modules/rank-config/defaults/default-rank-config';
 import { RankSeasonService } from '@/modules/season/rank-season.service';
 import { ClockService } from '@/modules/clock/clock.service';
 import { BattlePassService } from '@/modules/battle-pass/battle-pass.service';
@@ -115,7 +119,12 @@ function world() {
         _id: `r${rankRows.length + 1}`,
         userId,
         seasonId,
-        ...carrySeasonState(prev, seasonId, RANK_DEFAULTS.soft_reset),
+        ...carrySeasonState(
+          prev,
+          seasonId,
+          RANK_DEFAULTS.soft_reset,
+          subTierSizesOf(DEFAULT_RANK_LADDER),
+        ),
       };
       rankRows.push(row);
       return row;

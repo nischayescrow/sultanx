@@ -1,10 +1,27 @@
-import { BadRequestException, Inject, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  Inject,
+  Injectable,
+  Optional,
+} from '@nestjs/common';
+import { RemoteConfigService } from '@/modules/config/config.service';
 import { WAREHOUSE_READER, type WarehouseReader } from './warehouse.types';
 
-/** Analytics T2 Car Grab funnel: convergence ≥ 50 % is the gate. */
+/**
+ * Analytics T2 Car Grab funnel: convergence ≥ 50 % is the gate. Since
+ * Ashish 2026-12-01 row 15 the live values are `club_car_grab`
+ * `convergence_gate_pct` / `convergence_red_flag_pct`; these are the defaults.
+ */
 export const CONVERGENCE_GATE_PCT = 50;
 /** Analytics alerts: weekly convergence < 35 % is the red flag (SEV-3). */
 export const CONVERGENCE_RED_FLAG_PCT = 35;
+/**
+ * Row 15 definition: players who reach the spawn ping ÷ players in the room
+ * when the announcement goes out, measured per announcement (a week sums
+ * its announcements).
+ */
+export const CONVERGENCE_DEFINITION =
+  'Players who reach the spawn ping ÷ players in the room when the announcement goes out, measured per announcement';
 /** Tycoon #17 / Analytics T2 CPI: ≈10 median earn-days, band 8-12. */
 export const BASKET_TARGET_DAYS = 10;
 export const BASKET_BAND_DAYS: readonly [number, number] = [8, 12];
@@ -34,7 +51,16 @@ export function weeksParam(raw: string | undefined): number {
 export class WarehouseAdminService {
   constructor(
     @Inject(WAREHOUSE_READER) private readonly reader: WarehouseReader,
+    @Optional() private readonly config?: RemoteConfigService,
   ) {}
+
+  private async convergenceLimits(): Promise<{ gate: number; red: number }> {
+    if (!this.config) {
+      return { gate: CONVERGENCE_GATE_PCT, red: CONVERGENCE_RED_FLAG_PCT };
+    }
+    const g = await this.config.get('club_car_grab');
+    return { gate: g.convergence_gate_pct, red: g.convergence_red_flag_pct };
+  }
 
   status() {
     return {
@@ -45,11 +71,13 @@ export class WarehouseAdminService {
 
   async convergence(weeks: number) {
     const read = await this.reader.grabConvergence(weeks);
+    const { gate, red } = await this.convergenceLimits();
     return {
       source: read.source,
       refreshed_at: read.refreshed_at,
-      gate_pct: CONVERGENCE_GATE_PCT,
-      red_flag_pct: CONVERGENCE_RED_FLAG_PCT,
+      definition: CONVERGENCE_DEFINITION,
+      gate_pct: gate,
+      red_flag_pct: red,
       weeks:
         read.rows?.map((w) => {
           const pct =
@@ -57,8 +85,8 @@ export class WarehouseAdminService {
           return {
             ...w,
             convergence_pct: pct,
-            below_gate: pct !== null && pct < CONVERGENCE_GATE_PCT,
-            red_flag: pct !== null && pct < CONVERGENCE_RED_FLAG_PCT,
+            below_gate: pct !== null && pct < gate,
+            red_flag: pct !== null && pct < red,
           };
         }) ?? null,
     };

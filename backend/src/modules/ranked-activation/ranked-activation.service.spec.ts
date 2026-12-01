@@ -7,8 +7,10 @@ import {
   InMemoryConfigSnapshots,
 } from '@/modules/config/testing/in-memory-config.repos';
 import { UserRole } from '@/modules/user/schemas/user.schema';
+import { MATCH_MODES } from '@/modules/match/types/match.types';
 import {
   evaluateRankedBar,
+  RANKED_MODES,
   type RankedModeStats,
 } from './ranked-activation.logic';
 import { RankedActivationService } from './ranked-activation.service';
@@ -67,6 +69,11 @@ describe('BF34b NEW-2 ranked-activation bar (GMS #23, Ashish #1)', () => {
       variation: false,
     });
     expect(bar.met).toBe(false);
+  });
+
+  it('Maulik §103 #3: the ranked modes stay out of MATCH_MODES', () => {
+    for (const mode of RANKED_MODES)
+      expect(MATCH_MODES as readonly string[]).not.toContain(mode);
   });
 
   it('not live / no matches: nothing to measure, not met', () => {

@@ -3,6 +3,12 @@ import type { ClientSession } from 'mongoose';
 import { requestContext } from '@/common/request-context/request-context';
 import { AdminAuditRepository } from './repositories/admin-audit.repository';
 import {
+  auditModuleOf,
+  CAPTAIN_HISTORY_MODULES,
+  type AuditModule,
+} from './audit-module';
+import { playerAuditTarget } from '@/modules/player-report/moderation-audit';
+import {
   AdminAuditChange,
   AdminAuditDraft,
   AdminAuditEntry,
@@ -125,6 +131,47 @@ export class AdminAuditService {
     await this.repo.insert(entry, opts.session);
   }
 
+  /**
+   * Maulik §106 (Ashish §66) Support's "Captain's history": only rows whose
+   * target is this Captain (`player:<Player ID>`) and whose module is a
+   * moderation module (`CAPTAIN_HISTORY_MODULES`). Nothing a caller passes
+   * widens the target or the modules. No IP, params or query come back.
+   */
+  async captainHistory(
+    playerId: string,
+    page: { limit: number; before?: Date },
+  ): Promise<CaptainHistoryRow[]> {
+    const target = playerAuditTarget(playerId);
+    const rows = await this.repo.findForTargetInModules(
+      target,
+      CAPTAIN_HISTORY_MODULES,
+      page,
+    );
+    return rows
+      .filter((r) => r.target === target)
+      .map((r) => ({
+        row: r,
+        module: r.module ?? auditModuleOf(r.target, r.route),
+      }))
+      .filter(
+        (x): x is typeof x & { module: AuditModule } =>
+          x.module !== null && CAPTAIN_HISTORY_MODULES.includes(x.module),
+      )
+      .map(({ row: r, module }) => ({
+        id: String(r._id),
+        at: r.at.toISOString(),
+        module,
+        actor_id: r.actorId ? String(r.actorId) : null,
+        role: r.role,
+        route: r.route,
+        method: r.method,
+        outcome: r.outcome,
+        reason: r.reason,
+        before: r.before,
+        after: r.after,
+      }));
+  }
+
   /** Logs instead of throwing: the admin action already ran and cannot be undone here. */
   reportWriteFailure(err: unknown, draft: AdminAuditDraft): void {
     this.logger.error(
@@ -138,4 +185,19 @@ function describeError(err: unknown): string {
   return text.length > MAX_ERROR_LENGTH
     ? text.slice(0, MAX_ERROR_LENGTH)
     : text;
+}
+
+/** One row of a Captain's history (§106). */
+export interface CaptainHistoryRow {
+  id: string;
+  at: string;
+  module: string;
+  actor_id: string | null;
+  role: string;
+  route: string | null;
+  method: string | null;
+  outcome: string;
+  reason: string | null;
+  before: unknown;
+  after: unknown;
 }

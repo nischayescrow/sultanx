@@ -1,4 +1,11 @@
-import { Injectable, Optional } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+  Optional,
+} from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import { AdminAuditService } from '@/modules/admin-audit/admin-audit.service';
@@ -8,6 +15,7 @@ import { UserRole } from '@/modules/user/schemas/user.schema';
 import {
   DesignChangeRequest,
   type DesignChangeRequestDocument,
+  type DesignChangeStatus,
 } from './schemas/design-change-request.schema';
 
 export interface DesignChangeInput {
@@ -30,7 +38,28 @@ export interface DesignChangeView {
   proposer_role: string;
   mail_result: string | null;
   created_at: string;
+  status: DesignChangeStatus;
+  status_reason: string | null;
+  status_by: string | null;
+  status_at: string | null;
 }
+
+/**
+ * Row 12: the arrows Submitted → In review → Accepted / Rejected / Parked.
+ * Accepted, Rejected and Parked are closed.
+ */
+export const DESIGN_CHANGE_NEXT: Readonly<
+  Record<DesignChangeStatus, readonly DesignChangeStatus[]>
+> = {
+  submitted: ['in_review'],
+  in_review: ['accepted', 'rejected', 'parked'],
+  accepted: [],
+  rejected: [],
+  parked: [],
+};
+
+/** Ashish has the DESIGN role (he gets the request email and the list). */
+export const DESIGN_CHANGE_CLOSER = UserRole.DESIGN;
 
 export const requestCode = (n: number) => `DCR-${String(n).padStart(4, '0')}`;
 
@@ -88,6 +117,72 @@ export class DesignChangeService {
     const mailResult = mail?.result ?? null;
     await this.model.updateOne({ _id: row._id }, { $set: { mailResult } });
     return toView({ ...row, mailResult });
+  }
+
+  /**
+   * Row 12: only Ashish (DESIGN) moves a request on; Rejected needs a
+   * reason. One audit row per change (old → new status).
+   */
+  async setStatus(
+    id: string,
+    input: { status: DesignChangeStatus; reason?: string | null },
+    actor: { actorId: string | null; role: UserRole },
+  ): Promise<DesignChangeView> {
+    if (actor.role !== DESIGN_CHANGE_CLOSER) {
+      throw new ForbiddenException(
+        'Only Ashish (Design) moves a design-change request on',
+      );
+    }
+    const reason = input.reason?.trim() || null;
+    if (input.status === 'rejected' && !reason) {
+      throw new BadRequestException('A rejection needs a reason');
+    }
+    if (!Types.ObjectId.isValid(id)) {
+      throw new NotFoundException('Design-change request not found');
+    }
+    const row = await this.model.findById(id).lean<RequestRow>();
+    if (!row) throw new NotFoundException('Design-change request not found');
+    const from = row.status ?? 'submitted';
+    if (!DESIGN_CHANGE_NEXT[from].includes(input.status)) {
+      throw new ConflictException(
+        `A ${from} request cannot move to ${input.status}`,
+      );
+    }
+    const at = this.clock.now();
+    const updated = await this.model
+      .findOneAndUpdate(
+        {
+          _id: row._id,
+          // Rows from before row 12 have no status (= submitted).
+          status: from === 'submitted' ? { $in: ['submitted', null] } : from,
+        },
+        {
+          $set: {
+            status: input.status,
+            statusReason: reason,
+            statusBy:
+              actor.actorId && Types.ObjectId.isValid(actor.actorId)
+                ? new Types.ObjectId(actor.actorId)
+                : null,
+            statusAt: at,
+          },
+        },
+        { new: true },
+      )
+      .lean<RequestRow>();
+    if (!updated) {
+      throw new ConflictException('The request changed; reload and retry');
+    }
+    await this.audit.record(
+      {
+        target: `design_change:${requestCode(row.requestNo)}`,
+        before: { status: from },
+        after: { status: input.status },
+        reason,
+      },
+      { actorId: actor.actorId },
+    );
+    return toView(updated);
   }
 
   async list(page: { page: number; limit: number }): Promise<{
@@ -156,5 +251,9 @@ function toView(r: RequestRow): DesignChangeView {
     proposer_role: r.proposerRole,
     mail_result: r.mailResult ?? null,
     created_at: (r.createdAt ?? new Date(0)).toISOString(),
+    status: r.status ?? 'submitted',
+    status_reason: r.statusReason ?? null,
+    status_by: r.statusBy ? String(r.statusBy) : null,
+    status_at: r.statusAt ? r.statusAt.toISOString() : null,
   };
 }

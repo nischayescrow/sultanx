@@ -1,5 +1,9 @@
-import { HttpException } from '@nestjs/common';
-import { imageBucketEnvSet, UnconfiguredImageStore } from './notif-image-store';
+import { BadRequestException, HttpException } from '@nestjs/common';
+import {
+  assertUploadedImage,
+  imageBucketEnvSet,
+  UnconfiguredImageStore,
+} from './notif-image-store';
 import {
   NOTIF_IMAGE_MAX_BYTES,
   NotifImageService,
@@ -98,5 +102,28 @@ describe('BF34b NEW-14 push image upload', () => {
         NOTIF_IMAGE_BUCKET_CREDENTIALS: 'c',
       }),
     ).toBe(true);
+  });
+});
+
+describe('§105 NEW-14 correction: no image URL fallback (ADM-23a)', () => {
+  it('a template image must be a URL the store handed out; none while no store is set up', () => {
+    expect(() => assertUploadedImage(null, undefined)).not.toThrow();
+    expect(() =>
+      assertUploadedImage(
+        'https://cdn.example.com/a.png',
+        new UnconfiguredImageStore(),
+      ),
+    ).toThrow(BadRequestException);
+    const store = {
+      configured: true,
+      owns: (u: string) => u.startsWith('https://img.example/'),
+      put: jest.fn(),
+    };
+    expect(() =>
+      assertUploadedImage('https://img.example/push/1.png', store),
+    ).not.toThrow();
+    expect(() =>
+      assertUploadedImage('https://elsewhere.example/1.png', store),
+    ).toThrow(BadRequestException);
   });
 });

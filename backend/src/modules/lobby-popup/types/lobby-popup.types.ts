@@ -17,7 +17,10 @@ export interface LobbyPopupsView {
 export interface PopupShownView {
   id: string;
   shown_at: string;
-  /** The same popup does not show again before this instant. */
+  /**
+   * Row 14: no offer / drop popup shows again before this instant (global
+   * cooldown); equals `shown_at` for popups without a cooldown.
+   */
   cooldown_ends_at: string;
   /** True when this impression id was already counted. */
   replay: boolean;

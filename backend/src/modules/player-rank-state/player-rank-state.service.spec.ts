@@ -11,6 +11,7 @@ import { RankSubTier } from './schemas/player-rank-state.schema';
 import { TEMP_SEASON_ID } from '../season/season.constants';
 import { RankConfigService } from '../rank-config/rank-config.service';
 import { buildLegacyRankConfigPayload as buildDefaultRankConfigPayload } from './testing/legacy-rank-config.fixture';
+import { buildDefaultRankConfigPayload as buildGddRankConfigPayload } from '../rank-config/defaults/default-rank-config';
 import { PlayerRankService } from '../player-rank/player-rank.service';
 import { GameDataService } from '../gameData/gameData.service';
 import { AssetDataService } from '../assetData/assetData.service';
@@ -135,6 +136,7 @@ describe('PlayerRankStateService', () => {
     mockRankSeasons.seasonIdAt.mockResolvedValue(TEMP_SEASON_ID);
     mockRankSeasons.bySeasonId.mockResolvedValue(seasonView);
     mockConfig.get.mockResolvedValue(RANK_DEFAULTS);
+    mockRankConfig.getActive.mockResolvedValue(buildDefaultRankConfigPayload());
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         PlayerRankStateService,
@@ -175,6 +177,8 @@ describe('PlayerRankStateService', () => {
   });
 
   it('BF21 #21/#22: a new season row is the soft reset of the latest earlier row', async () => {
+    // The soft reset reads the live ladder (Maulik §103 #1): the GDD one here.
+    mockRankConfig.getActive.mockResolvedValue(buildGddRankConfigPayload());
     mockRepo.findByUserAndSeason.mockResolvedValueOnce(null);
     mockRepo.findLatestBefore.mockResolvedValueOnce({
       seasonId: 1,
@@ -207,6 +211,7 @@ describe('PlayerRankStateService', () => {
   });
 
   it('BF21: updateState on an ended season re-lands the next season (no User.rank sync)', async () => {
+    mockRankConfig.getActive.mockResolvedValue(buildGddRankConfigPayload());
     mockRankSeasons.seasonIdAt.mockResolvedValue(2);
     const shownAt = new Date('2027-02-01T08:00:00.000Z');
     mockRepo.findByUserAndSeason

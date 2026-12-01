@@ -31,6 +31,7 @@ import {
 import { NotifService } from './notif.service';
 import { DeviceTokenRepository } from './repositories/device-token.repository';
 import { NotifProfileRepository } from './repositories/notif-profile.repository';
+import { SendLogRepository } from './repositories/send-log.repository';
 import {
   CampaignRepository,
   type CampaignRow,
@@ -153,6 +154,9 @@ const VAULT_REMINDER_WINDOW = 4 * HOUR;
  * once); the daily stale-token sweep.
  * `NOTIF_SCHEDULER=off` disables the tick (tests drive `tick()` directly).
  */
+/** `pauseReason` prefix of an error-spike auto-pause (ADM-25 banner). */
+export const ERROR_SPIKE_PAUSE = 'Auto-paused · error spike';
+
 @Injectable()
 export class NotifSchedulerService implements OnModuleInit {
   private readonly logger = new Logger(NotifSchedulerService.name);
@@ -178,6 +182,7 @@ export class NotifSchedulerService implements OnModuleInit {
     private readonly inbox: InboxService,
     @Optional() private readonly ab?: AbService,
     @Optional() private readonly exposures?: AnalyticsExposureService,
+    @Optional() private readonly sendLog?: SendLogRepository,
   ) {}
 
   onModuleInit(): void {
@@ -457,7 +462,39 @@ export class NotifSchedulerService implements OnModuleInit {
         inc[key] = (inc[key] ?? 0) + 1;
       }
       await this.campaigns.incCounters(c._id, inc);
+      if (await this.errorSpike(c)) return true;
     }
+  }
+
+  /**
+   * ADM-25 error spike (Ashish 2026-12-01 row 13): after each batch, a push
+   * campaign whose failed sends are over the guardrail % of its sends in the
+   * window (once the window holds the minimum number of sends) is paused.
+   * Resume is manual (ADM-25). True when it stopped the campaign.
+   */
+  async errorSpike(c: CampaignRow): Promise<boolean> {
+    if (!this.sendLog || c.channel !== CampaignChannel.PUSH) return false;
+    const now = this.clock.now();
+    const g = await this.config.get('notif_guardrails');
+    const recent = await this.sendLog.countsFor({
+      campaignId: c._id,
+      isTest: false,
+      at: { $gte: new Date(now.getTime() - g.error_spike_window_min * 60_000) },
+    });
+    const failed = recent.outcomes[SendOutcome.FAILED] ?? 0;
+    const total = (recent.outcomes[SendOutcome.SENT] ?? 0) + failed;
+    if (total < g.error_spike_min_sends) return false;
+    if (failed * 100 <= g.error_spike_fail_pct * total) return false;
+    const reason =
+      `${ERROR_SPIKE_PAUSE}: ${failed} of ${total} sends failed in ` +
+      `${g.error_spike_window_min} min (over ${g.error_spike_fail_pct}%)`;
+    const paused = await this.campaigns.update(
+      c._id,
+      [CampaignStatus.RUNNING],
+      { status: CampaignStatus.PAUSED, pauseReason: reason, updatedAt: now },
+    );
+    if (paused) this.logger.warn(`${c.nt} ${String(c._id)} ${reason}`);
+    return true;
   }
 
   /**

@@ -48,6 +48,11 @@ import {
 } from './notif-scheduler.service';
 import { NotifSendService, deeplinkOf } from './notif-send.service';
 import { NotifQueueService } from './notif-queue.service';
+import {
+  assertUploadedImage,
+  NOTIF_IMAGE_STORE,
+  type NotifImageStore,
+} from './media/notif-image-store';
 import type { CampaignBody, TemplateBody } from './dto/notif-admin.schemas';
 import { DeliveryEventRepository } from './repositories/delivery-event.repository';
 import { DeviceTokenRepository } from './repositories/device-token.repository';
@@ -136,6 +141,10 @@ export class NotifAdminService {
     @Optional()
     @Inject(WAREHOUSE_READER)
     private readonly warehouse?: WarehouseReader,
+    // §105 NEW-14 correction: push images come from an upload only.
+    @Optional()
+    @Inject(NOTIF_IMAGE_STORE)
+    private readonly images?: NotifImageStore,
   ) {}
 
   // ── Catalog ──
@@ -183,6 +192,7 @@ export class NotifAdminService {
     if (hasLintErrors(lint)) {
       throw new BadRequestException({ code: 'NOTIF_LINT', issues: lint });
     }
+    assertUploadedImage(body.image_url, this.images);
     const now = this.clock.now();
     const version =
       (await this.templates.latestVersion(body.nt, body.variant, body.locale)) +
@@ -883,7 +893,6 @@ export class NotifAdminService {
 
   async monitor() {
     const now = this.clock.now();
-    const hourAgo = new Date(now.getTime() - HOUR);
     const { rows } = await this.campaigns.list({
       status: [
         CampaignStatus.RUNNING,
@@ -893,12 +902,18 @@ export class NotifAdminService {
       page: 1,
       limit: 100,
     });
-    // BF34b NEW-16: Captains who turned push / the category off within
-    // 24 h of this campaign's push (KPI "Category opt-out rate").
+    // BF34b NEW-16: Captains who turned push / the category off within the
+    // opt-out window of this campaign's push (KPI "Category opt-out rate");
+    // the window is `notif_guardrails.opt_out_window_h`, 24 h (§103 #4).
+    const guard = await this.config.get('notif_guardrails');
+    const windowH = guard.opt_out_window_h;
+    const spikeFrom = new Date(
+      now.getTime() - guard.error_spike_window_min * 60 * 1000,
+    );
     const shares = this.optouts
       ? await this.optouts.perCampaign(
           rows.map((r) => r._id),
-          24 * 60 * 60,
+          windowH * 60 * 60,
         )
       : null;
     const campaigns = await Promise.all(
@@ -913,7 +928,7 @@ export class NotifAdminService {
         const recent = await this.sendLog.countsFor({
           campaignId: r._id,
           isTest: false,
-          at: { $gte: hourAgo },
+          at: { $gte: spikeFrom },
         });
         const recentSent = recent.outcomes[SendOutcome.SENT] ?? 0;
         const recentFailed = recent.outcomes[SendOutcome.FAILED] ?? 0;
@@ -930,21 +945,22 @@ export class NotifAdminService {
           errors: failed,
           error_rate: sent + failed ? failed / (sent + failed) : 0,
           opt_outs: counts.reasons[SuppressReason.OPT_OUT] ?? 0,
-          opt_out_events_24h: shares ? (shares[String(r._id)] ?? 0) : null,
+          opt_out_events_window: shares ? (shares[String(r._id)] ?? 0) : null,
           /**
-           * BF34b NEW-16 (ADM-25 error-spike banner): FCM failures in the
-           * last hour. The GDD gives no spike threshold yet (question for
-           * Ashish), so nothing auto-pauses on it and `threshold` is null.
+           * ADM-25 error spike (Ashish 2026-12-01 row 13): FCM failures in
+           * the guardrail window; over `threshold` (once `min_sends` have
+           * gone out in it) the scheduler auto-pauses the campaign.
            */
           error_spike: {
-            window_min: 60,
+            window_min: guard.error_spike_window_min,
             sent: recentSent,
             errors: recentFailed,
             error_rate:
               recentSent + recentFailed
                 ? recentFailed / (recentSent + recentFailed)
                 : 0,
-            threshold: null,
+            threshold: guard.error_spike_fail_pct / 100,
+            min_sends: guard.error_spike_min_sends,
           },
           suppressed: counts.reasons,
           /** Needs the uninstall signal from analytics (X.3.22). */
@@ -954,6 +970,7 @@ export class NotifAdminService {
     );
     return {
       campaigns,
+      opt_out_window_h: windowH,
       per_minute: await this.sendLog.perMinute(
         new Date(now.getTime() - 60 * 60 * 1000),
       ),
