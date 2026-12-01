@@ -6,6 +6,8 @@ import MenuItem from "@mui/material/MenuItem";
 import Menu from "@mui/material/Menu";
 import Avatar from "@mui/material/Avatar";
 import { IoIosArrowDown } from "react-icons/io";
+import { IoLogOutOutline } from "react-icons/io5";
+import { MdOutlineAdminPanelSettings } from "react-icons/md";
 import { NavLink, matchPath, useLocation, useNavigate } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
 import type { AppDispatch, RootState } from "../../store/store";
@@ -20,7 +22,7 @@ import {
   type NavGroup,
   type NavItem,
 } from "../../lib/navigation/nav.config";
-import { STAFF_ROLE_LABELS } from "../../lib/access/permissions";
+import { STAFF_ROLE_LABELS, canAccess } from "../../lib/access/permissions";
 
 /** Server clock line (boards: "Server clock · Asia/Riyadh · [DATE · TIME]"). */
 const riyadhClock = new Intl.DateTimeFormat("en-GB", {
@@ -75,6 +77,8 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
   // Open the group that holds the current page.
   const role = userData?.role;
   const roleLabel = role != null ? STAFF_ROLE_LABELS[role] : undefined;
+  const fullName =
+    [userData?.firstName, userData?.lastName].filter(Boolean).join(" ") || "Admin";
   useEffect(() => {
     const current = navForRole(role).find((group) =>
       groupHasPath(group, location.pathname),
@@ -166,10 +170,10 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
           aria-expanded={Boolean(userMenu) ? "true" : undefined}
           onClick={openUserMenu}
           className="sx-user"
-          aria-label={`Account: ${userData?.firstName ?? "Admin"}${roleLabel ? ` (${roleLabel})` : ""}`}
-          title={`${userData?.firstName ?? "Admin"}${roleLabel ? ` · ${roleLabel}` : ""}`}
+          aria-label={`Account: ${fullName}${roleLabel ? ` (${roleLabel})` : ""}`}
+          title={`${fullName}${roleLabel ? ` · ${roleLabel}` : ""}`}
         >
-          {/* User icon only; the menu holds just Logout (Kanak, UX2). */}
+          {/* User icon; the menu opens the profile card + Logout (Kanak, UX2). */}
           <Avatar
             alt="Admin photo"
             src={userData?.picture ?? undefined}
@@ -192,7 +196,39 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
             horizontal: "right",
           }}
         >
-          <MenuItem onClick={handleLogout}>Logout</MenuItem>
+          {/* Profile card: who is signed in and how the password works (ADM-01 / ADM-47). */}
+          <div className="sx-prof" role="presentation">
+            <div className="flex items-center gap-3">
+              <Avatar alt="" src={userData?.picture ?? undefined} sx={{ width: 44, height: 44 }}>
+                <IoPersonOutline />
+              </Avatar>
+              <div className="min-w-0">
+                <p className="sx-prof-name">{fullName}</p>
+                {roleLabel && <span className="sx-bdg">{roleLabel}</span>}
+              </div>
+            </div>
+            <div className="sx-prof-row">
+              <span>Password</span>
+              <p>
+                Asked again for kill switches and approvals. To change it, an Admin resets it in Staff and roles,
+                then you choose a new one at your next sign-in.
+              </p>
+            </div>
+          </div>
+          {canAccess(role, "staff") && (
+            <MenuItem
+              onClick={() => {
+                closeUserMenu();
+                navigate("/staff");
+              }}
+              sx={{ gap: 1 }}
+            >
+              <MdOutlineAdminPanelSettings aria-hidden /> Staff and roles
+            </MenuItem>
+          )}
+          <MenuItem onClick={handleLogout} sx={{ gap: 1 }}>
+            <IoLogOutOutline aria-hidden /> Logout
+          </MenuItem>
         </Menu>
       </header>
 

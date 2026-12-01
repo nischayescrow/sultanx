@@ -147,6 +147,7 @@
 .sx-grp.open{color:var(--accent)}
 .sx-grp.cur{background:var(--accent-wash);border-color:var(--line-strong)}
 .sx-grp .sx-c{color:var(--text-dim)}
+.sx-grp>span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:.08em;min-width:0}
 .sx-it{display:flex;align-items:center;min-height:2.5rem;padding:0 0.75rem 0 2.75rem;border-radius:6px;border:1px solid transparent;font:600 1rem/1.15 var(--font);color:var(--text-muted)}
 .sx-it:hover{color:var(--text);background:rgba(255,255,255,.04)}
 .sx-it.on{color:var(--text);background:var(--accent-wash);border-color:var(--line-strong)}
@@ -155,6 +156,12 @@
 .sx-main{overflow-x:auto}
 .sx-nav-over{position:absolute;inset:0 auto 0 0;z-index:30;background:var(--bg-night);box-shadow:var(--shadow-panel,0 12px 40px rgba(0,0,0,.6))}
 .sx-scrim{position:absolute;inset:0;z-index:20;background:rgba(0,0,0,.55)}
+/* Profile card in the user menu. */
+.sx-prof{display:flex;flex-direction:column;gap:.875rem;width:min(20rem,calc(100vw - 2rem));padding:.75rem 1rem 1rem;margin-bottom:.375rem;border-bottom:1px solid var(--line)}
+.sx-prof-name{font:700 1.125rem/1.2 var(--font);color:var(--text);margin-bottom:.25rem;overflow-wrap:anywhere}
+.sx-prof-row{display:flex;flex-direction:column;gap:.25rem}
+.sx-prof-row>span{font:700 .8125rem/1.15 var(--font);letter-spacing:.12em;text-transform:uppercase;color:var(--text-muted)}
+.sx-prof-row>p{font-size:.875rem;line-height:1.4;color:var(--text-muted)}
 @media (max-width:1000px){.sx-clock{display:none}}
 @media (max-width:640px){.sx-top{gap:.5rem;padding:.5rem .75rem}.sx-brand b{font-size:1.35rem}.sx-main .flex:not(.flex-col):not(.flex-nowrap){flex-wrap:wrap}
 /* Phone: fixed-width panels, fields and min-w-[..] columns shrink to the screen (scroll areas and data grids keep their widths). */

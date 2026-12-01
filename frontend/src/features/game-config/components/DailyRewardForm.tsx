@@ -115,7 +115,7 @@ const DailyRewardForm = ({ value, onChange, disabled }: ConfigFormProps<DailyRew
                   <td className="py-2">
                     {day.lxp_boost ? (
                       <NumberField label="" min={1} max={168} step={0.5} value={day.lxp_boost.duration_s / 3600}
-                        disabled={disabled} width={100} helper="Hours · starts on claim"
+                        disabled={disabled} width={150} helper="Hours · starts on claim"
                         onChange={(next) =>
                           setDay(key, {
                             ...day,
