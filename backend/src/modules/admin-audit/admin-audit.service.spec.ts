@@ -297,14 +297,16 @@ describe('AdminAuditService.captainHistory (§106)', () => {
       ['/support/admin/report-cases/:caseId/suspend', 'suspended'],
       ['/api/support/admin/appeals/:ticketNo/decision', 'appeal_decided'],
       ['/anti-cheat/admin/flags/:flagId/suspend', 'anti_cheat_suspended'],
+      ['/anti-cheat/admin/flags/:flagId/release', 'anti_cheat_released'],
+      ['/anti-cheat/admin/flags/:flagId/void', 'anti_cheat_voided'],
+      ['/api/anti-cheat/admin/flags/:flagId/reclaim', 'anti_cheat_reclaimed'],
       ['/api/v1/support/admin/players/:playerId/ban', 'blocked'],
       ['/support/admin/players/:playerId/unblock', 'unblocked'],
     ];
     const hidden = [
       '/support/admin/players/:playerId/rename-card',
-      '/anti-cheat/admin/flags/:flagId/release',
-      '/anti-cheat/admin/flags/:flagId/void',
-      '/anti-cheat/admin/flags/:flagId/reclaim',
+      '/anti-cheat/admin/flags',
+      '/anti-cheat/admin/flags/:flagId/release/x',
       '/inventory/admin/grant',
       '/config/admin/:key',
       '/support/admin/players/:playerId/ban/x',
@@ -326,6 +328,97 @@ describe('AdminAuditService.captainHistory (§106)', () => {
       shown.map(([, d]) => d).reverse(),
     );
     expect(captainHistoryDecision('/x')).toBeNull();
+  });
+
+  it('§117: each of the 4 anti-cheat actions shows for this Captain with who, when, reason and match ID / amount; another Captain never', async () => {
+    const OTHER = '9999999999';
+    const STAFF_ID = '64b7f1f77bcf86cd79943911';
+    const ac = (
+      who: string,
+      action: string,
+      m: number,
+      after: Record<string, unknown>,
+    ) =>
+      row({
+        target: `player:${who}`,
+        module: 'players',
+        route: `/anti-cheat/admin/flags/:flagId/${action}`,
+        at: new Date(Date.UTC(2026, 11, 2, 10, m)),
+        reason: `${action} reason`,
+        actorId: new mongoose.Types.ObjectId(STAFF_ID),
+        after: { flag_id: `F${m}`, ...after },
+      });
+    const reclaim = { rc_owed: 120, rc_taken: 80, rc_short: 40, at: 'x' };
+    const store = [
+      ac(ME, 'suspend', 1, { match_id: 'M1', reclaim: null }),
+      ac(ME, 'release', 2, { match_id: 'M2', reclaim: null }),
+      ac(ME, 'void', 3, { match_id: 'M3', reclaim: null }),
+      ac(ME, 'reclaim', 4, { match_id: 'M4', reclaim }),
+      ac(OTHER, 'void', 5, { match_id: 'MX', reclaim: null }),
+      ac(OTHER, 'reclaim', 6, { match_id: 'MY', reclaim }),
+    ];
+    const s = new AdminAuditService({
+      findForTargetInModules: jest.fn(
+        async (target: string, _m: unknown, _p: unknown, route: RegExp) =>
+          store.filter(
+            (r) => r.target === target && route.test(r.route as string),
+          ),
+      ),
+    } as never);
+    const out = await s.captainHistory(ME, { limit: 50 });
+    expect(
+      out.map((r) => [
+        r.decision,
+        r.match_id,
+        r.amount_rc,
+        r.reason,
+        r.actor_id,
+        r.at,
+      ]),
+    ).toEqual([
+      [
+        'anti_cheat_reclaimed',
+        'M4',
+        80,
+        'reclaim reason',
+        STAFF_ID,
+        store[3].at.toISOString(),
+      ],
+      [
+        'anti_cheat_voided',
+        'M3',
+        null,
+        'void reason',
+        STAFF_ID,
+        store[2].at.toISOString(),
+      ],
+      [
+        'anti_cheat_released',
+        'M2',
+        null,
+        'release reason',
+        STAFF_ID,
+        store[1].at.toISOString(),
+      ],
+      [
+        'anti_cheat_suspended',
+        'M1',
+        null,
+        'suspend reason',
+        STAFF_ID,
+        store[0].at.toISOString(),
+      ],
+    ]);
+    expect(out.some((r) => ['MX', 'MY'].includes(r.match_id as string))).toBe(
+      false,
+    );
+    // Even if the store hands back another Captain's rows, they are dropped.
+    const leaky = new AdminAuditService({
+      findForTargetInModules: jest.fn(async () => store),
+    } as never);
+    expect(
+      (await leaky.captainHistory(ME, { limit: 50 })).map((r) => r.match_id),
+    ).toEqual(['M4', 'M3', 'M2', 'M1']);
   });
 
   it('the repository query pins the exact target and the module list', async () => {

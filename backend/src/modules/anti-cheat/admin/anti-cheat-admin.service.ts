@@ -509,6 +509,8 @@ export class AntiCheatAdminService {
         outcome: after.outcome ?? null,
         suspension_id: after.suspensionId ? String(after.suspensionId) : null,
         reclaim,
+        // §117: Captain's history shows the match ID (and reclaim amount).
+        match_id: String(before.matchId),
       },
       reason: reason.trim(),
     };

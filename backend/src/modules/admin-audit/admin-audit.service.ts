@@ -190,6 +190,7 @@ export class AdminAuditService {
         outcome: r.outcome,
         reason: r.reason,
         title: null,
+        ...antiCheatDetail(r.after),
         before: r.before,
         after: r.after,
       }));
@@ -214,6 +215,8 @@ export class AdminAuditService {
         reason: r.reason,
         // Title only: never the text or the other recipients.
         title: noticeTitle(r.after),
+        match_id: null,
+        amount_rc: null,
         before: null,
         after: null,
       }));
@@ -254,9 +257,28 @@ export interface CaptainHistoryRow {
   reason: string | null;
   /** Inbox notice title (English); null for moderation rows. */
   title: string | null;
+  /** §117: the match of an anti-cheat action (null on rows before §117). */
+  match_id: string | null;
+  /** §117: RC taken back by a reclaim (null when no reclaim ran). */
+  amount_rc: number | null;
   before: unknown;
   after: unknown;
 }
+
+/** §117: match ID + reclaimed RC from an anti-cheat audit row's `after`. */
+const antiCheatDetail = (
+  after: unknown,
+): { match_id: string | null; amount_rc: number | null } => {
+  const a = after as {
+    match_id?: unknown;
+    reclaim?: { rc_taken?: unknown } | null;
+  } | null;
+  const taken = a?.reclaim?.rc_taken;
+  return {
+    match_id: typeof a?.match_id === 'string' ? a.match_id : null,
+    amount_rc: typeof taken === 'number' ? taken : null,
+  };
+};
 
 const noticeRecipients = (after: unknown): string[] => {
   const ids = (after as { userIds?: unknown } | null)?.userIds;

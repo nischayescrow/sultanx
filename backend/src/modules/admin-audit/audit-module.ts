@@ -35,9 +35,10 @@ export const CAPTAIN_HISTORY_MODULES: readonly AuditModule[] = [
 ];
 
 /**
- * Customer Support #22 (GDD 2026-12-02): the Captain's history rows are
- * reports, name removals, suspensions, appeal decisions, anti-cheat
- * suspensions and Block / Unblock (plus Inbox notices, below). Support sees
+ * Customer Support #22 (GDD 2026-12-02, Maulik §117): the Captain's history
+ * rows are reports, name removals, suspensions, appeal decisions, anti-cheat
+ * actions (suspension, release of a held match, match void, reward reclaim,
+ * with match ID / amount) and Block / Unblock (plus Inbox notices). Support sees
  * only these; never config, price, staff or kill-switch rows (those stay in
  * the full ADM-39 for roles with audit read).
  */
@@ -47,6 +48,9 @@ export const CAPTAIN_HISTORY_DECISIONS = [
   'suspended',
   'appeal_decided',
   'anti_cheat_suspended',
+  'anti_cheat_released',
+  'anti_cheat_voided',
+  'anti_cheat_reclaimed',
   'blocked',
   'unblocked',
 ] as const;
@@ -55,10 +59,8 @@ export type CaptainHistoryDecision = (typeof CAPTAIN_HISTORY_DECISIONS)[number];
 /**
  * The admin route of each decision (path after the leading `/`, `api/vN/`
  * dropped). A `player:<id>` row from any other route (a Rename Card grant,
- * an anti-cheat release / void / reclaim, …) is not shown in the history.
- * Maulik §115: release / void / reclaim stay ADM-39 only until Ashish (§70)
- * answers; if yes, add their three `anti-cheat/admin/flags/[^/]+/…` rows here
- * (this list is the only filter) plus a test.
+ * a QA or inventory change, …) is not shown in the history. This list is
+ * the only filter. Maulik §117 (Ashish §70): every anti-cheat action shows.
  */
 const CAPTAIN_HISTORY_ROUTES: ReadonlyArray<[string, CaptainHistoryDecision]> =
   [
@@ -67,6 +69,9 @@ const CAPTAIN_HISTORY_ROUTES: ReadonlyArray<[string, CaptainHistoryDecision]> =
     ['support/admin/report-cases/[^/]+/suspend', 'suspended'],
     ['support/admin/appeals/[^/]+/decision', 'appeal_decided'],
     ['anti-cheat/admin/flags/[^/]+/suspend', 'anti_cheat_suspended'],
+    ['anti-cheat/admin/flags/[^/]+/release', 'anti_cheat_released'],
+    ['anti-cheat/admin/flags/[^/]+/void', 'anti_cheat_voided'],
+    ['anti-cheat/admin/flags/[^/]+/reclaim', 'anti_cheat_reclaimed'],
     ['support/admin/players/[^/]+/ban', 'blocked'],
     ['support/admin/players/[^/]+/unblock', 'unblocked'],
   ];
