@@ -765,6 +765,9 @@ const PlayerLookup = () => {
                                   className="mr-1"
                                 />
                                 {h.method} {h.route} · {h.outcome}
+                                {/* Maulik §117: anti-cheat rows show the match ID and the RC reclaimed. */}
+                                {h.match_id && <> · Match {h.match_id}</>}
+                                {h.amount_rc != null && <> · {h.amount_rc} RC reclaimed</>}
                               </>
                             )}
                           </td>

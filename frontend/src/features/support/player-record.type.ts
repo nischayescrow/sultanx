@@ -228,8 +228,9 @@ export const RECORD_COPY = {
 };
 
 /**
- * Customer Support #22 (Maulik §114 #2): the only Captain's history row types: reports, name removals,
- * suspensions, appeal decisions, anti-cheat suspensions, Block / Unblock and Inbox notices.
+ * Customer Support #22 (Maulik §114 #2, §117): the only Captain's history row types: reports, name removals,
+ * suspensions, appeal decisions, anti-cheat actions (suspension, release, void, reclaim), Block / Unblock and
+ * Inbox notices.
  */
 export const CAPTAIN_HISTORY_DECISION_LABEL = {
   report_dismissed: "Report dismissed",
@@ -237,6 +238,9 @@ export const CAPTAIN_HISTORY_DECISION_LABEL = {
   suspended: "Suspended",
   appeal_decided: "Appeal decided",
   anti_cheat_suspended: "Anti-cheat suspension",
+  anti_cheat_released: "Anti-cheat release",
+  anti_cheat_voided: "Anti-cheat match void",
+  anti_cheat_reclaimed: "Anti-cheat reclaim",
   blocked: "Blocked",
   unblocked: "Unblocked",
   inbox_notice: "Inbox notice",
@@ -264,6 +268,10 @@ export type CaptainHistoryRow = {
   outcome: string;
   reason: string | null;
   title: string | null;
+  /** §117: the match of an anti-cheat action (null otherwise). */
+  match_id?: string | null;
+  /** §117: RC taken back by an anti-cheat reclaim (null otherwise). */
+  amount_rc?: number | null;
   /** Game audit payloads (moderation rows; null on Inbox notices). */
   before: unknown;
   after: unknown;
