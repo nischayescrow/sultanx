@@ -41,6 +41,7 @@ import {
   type FlagStatus,
   type FlagView,
 } from "../features/anti-cheat/anti-cheat.type";
+import RingLoader from "../components/common/loader/RingLoader";
 
 const C = AC_COPY;
 
@@ -278,7 +279,7 @@ const FlagCase = ({ flagId, onOpen }: { flagId: string; onOpen: (id: string | nu
     }}>{C.caseCrumb}</Link>
   );
 
-  if (loading) return <div className="flex-1 p-6"><Paper className="p-4">{C.loading}</Paper></div>;
+  if (loading) return <div className="flex-1 p-6"><RingLoader label={C.loading.replace("…", "")} /></div>;
   if (!flag) {
     return (
       <div className="flex-1 p-6 flex flex-col gap-3">

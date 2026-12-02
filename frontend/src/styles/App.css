@@ -1,5 +1,5 @@
 .myContainer {
-  padding: 0px 80px;
+  padding: 0 clamp(16px, 6vw, 80px);
 }
 
 .hideScrollBar {

@@ -44,6 +44,8 @@ import {
   RECORD_COPY,
   signInText,
   type CaptainHistoryRow,
+  captainHistoryLabel,
+  reclaimText,
   type LedgerAsset,
   type LedgerRow,
   type PlayerRecord,
@@ -757,8 +759,12 @@ const PlayerLookup = () => {
                               </>
                             ) : (
                               <>
-                                <Chip size="small" label={h.module} className="mr-1" />
+                                {/* Maulik §114 #2: the Customer Support #22 type, else the module. */}
+                                <Chip size="small" label={captainHistoryLabel(h)} className="mr-1" />
                                 {h.method} {h.route} · {h.outcome}
+                                {/* Maulik §117: anti-cheat rows show the match ID and the RC reclaimed (match total). */}
+                                {h.match_id && <> · Match {h.match_id}</>}
+                                {reclaimText(h) && <> · {reclaimText(h)}</>}
                               </>
                             )}
                           </td>

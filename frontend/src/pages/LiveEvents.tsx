@@ -25,6 +25,7 @@ import {
 } from "../features/live-events/live-events.logic";
 import { LIVE_EVENT_TEMPLATES, type EventStatus, type LiveEventTemplate } from "../features/live-events/live-events.type";
 import { LIVE_EVENTS_KEY, useLiveEventsData } from "../features/live-events/useLiveEventsData";
+import RingLoader from "../components/common/loader/RingLoader";
 
 const STATUS_COLOR: Record<EventStatus, "default" | "info" | "success" | "warning"> = {
   draft: "default",
@@ -84,7 +85,7 @@ const LiveEvents = () => {
   );
 
   if (failed && !loaded) return <p className="p-6">Live events could not be loaded.</p>;
-  if (!loaded || !working || !detail) return <p className="p-6">Loading…</p>;
+  if (!loaded || !working || !detail) return <RingLoader />;
 
   const clashIds = [...overlapClashes(working.events).keys()];
 

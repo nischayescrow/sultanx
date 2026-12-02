@@ -228,6 +228,46 @@ export const RECORD_COPY = {
 };
 
 /**
+ * Customer Support #22 (Maulik §114 #2, §117): the only Captain's history row types: reports, name removals,
+ * suspensions, appeal decisions, anti-cheat actions (suspension, release, void, reclaim), Block / Unblock and
+ * Inbox notices.
+ */
+export const CAPTAIN_HISTORY_DECISION_LABEL = {
+  report_dismissed: "Report dismissed",
+  name_removed: "Name removed",
+  suspended: "Suspended",
+  appeal_decided: "Appeal decided",
+  anti_cheat_suspended: "Anti-cheat suspension",
+  anti_cheat_released: "Anti-cheat release",
+  anti_cheat_voided: "Anti-cheat match void",
+  anti_cheat_reclaimed: "Anti-cheat reclaim",
+  blocked: "Blocked",
+  unblocked: "Unblocked",
+  inbox_notice: "Inbox notice",
+} as const;
+export type CaptainHistoryDecision = keyof typeof CAPTAIN_HISTORY_DECISION_LABEL;
+
+/** Chip text of a moderation row: its type, else the module (also for a type this admin does not know yet). */
+export const captainHistoryLabel = (row: { decision?: string | null; module: string }): string =>
+  row.decision && Object.hasOwn(CAPTAIN_HISTORY_DECISION_LABEL, row.decision)
+    ? CAPTAIN_HISTORY_DECISION_LABEL[row.decision as CaptainHistoryDecision]
+    : row.module;
+
+/**
+ * §117 RC text of an anti-cheat row, or null. The game's `amount_rc` is the match's running total
+ * (`rc_taken` of the flag, not this action's share), so it reads "so far"; the owed amount comes from
+ * the row's `after.reclaim.rc_owed` when present, so a 0 shows the Captain had already spent it.
+ */
+export const reclaimText = (row: { amount_rc?: number | null; after: unknown }): string | null => {
+  const taken = row.amount_rc;
+  if (taken == null) return null;
+  const owed = (row.after as { reclaim?: { rc_owed?: unknown } | null } | null)?.reclaim?.rc_owed;
+  if (typeof owed !== "number") return `${taken} RC reclaimed for this match so far`;
+  const short = Math.max(0, owed - taken);
+  return `${taken} of ${owed} RC reclaimed for this match so far${short > 0 ? ` (${short} RC already spent)` : ""}`;
+};
+
+/**
  * Ashish rows 20–21 · one "Captain's history" row (game `CaptainHistoryRow`):
  * a moderation decision, or an ADM-17b Inbox notice sent to this Captain
  * (title only, never the text or other recipients).
@@ -235,6 +275,8 @@ export const RECORD_COPY = {
 export type CaptainHistoryRow = {
   id: string;
   kind: "moderation" | "inbox_notice";
+  /** Maulik §114 #2 (Customer Support #22): the row type; the game sends only these. */
+  decision?: CaptainHistoryDecision;
   at: string;
   module: string;
   actor_id: string | null;
@@ -246,6 +288,10 @@ export type CaptainHistoryRow = {
   outcome: string;
   reason: string | null;
   title: string | null;
+  /** §117: the match of an anti-cheat action (null otherwise). */
+  match_id?: string | null;
+  /** §117: RC taken back by an anti-cheat reclaim (null otherwise). */
+  amount_rc?: number | null;
   /** Game audit payloads (moderation rows; null on Inbox notices). */
   before: unknown;
   after: unknown;

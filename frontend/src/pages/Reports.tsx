@@ -39,6 +39,7 @@ import {
   type ReportCrewRef,
   type ReportReason,
 } from "../features/report/report.type";
+import RingLoader from "../components/common/loader/RingLoader";
 
 const REASON_FILTERS: { value: "" | ReportReason; label: string }[] = [
   { value: "", label: "All" },
@@ -403,7 +404,7 @@ const ReportCase = ({ caseId, onBack }: { caseId: string; onBack: () => void }) 
     }
   };
 
-  if (loading) return <div className="p-6">Loading…</div>;
+  if (loading) return <RingLoader />;
   if (!kase) {
     return (
       <div className="p-6 flex flex-col gap-3 items-start">

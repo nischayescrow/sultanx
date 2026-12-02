@@ -28,6 +28,7 @@ import {
   type NewStaff,
   type StaffRow,
 } from "../features/staff/staff.service";
+import RingLoader from "../components/common/loader/RingLoader";
 
 const ROLES = Object.values(StaffRole);
 
@@ -176,7 +177,7 @@ const Staff = () => {
 
       <Paper className="p-4 overflow-x-auto">
         {rows === null ? (
-          <p className="text-sm">Loading…</p>
+          <RingLoader size="sm" />
         ) : shown.length === 0 ? (
           <p className="text-sm text-slate-500">No staff accounts.</p>
         ) : (

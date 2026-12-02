@@ -37,6 +37,7 @@ import {
   type PlateAuctionRow,
   type TwoDigitWeek,
 } from "../features/plate-auction/services/plate-auction.service";
+import RingLoader from "../components/common/loader/RingLoader";
 
 /** The board's Duration choices, kept inside the configured Crown length (24–72 h, #14). */
 const DURATIONS = [24, 48, 72];
@@ -240,7 +241,7 @@ const PlateAuction = () => {
             {rows.length === 0 && (
               <tr>
                 <td colSpan={8} className="py-3 text-slate-500">
-                  {loading ? "Loading…" : "No plate auctions yet."}
+                  {loading ? <RingLoader size="sm" /> : "No plate auctions yet."}
                 </td>
               </tr>
             )}

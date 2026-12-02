@@ -9,6 +9,7 @@ import {
 } from "../features/game-config/components/DesignChangePanel";
 import { fetchGameConfigKey } from "../features/game-config/services/game-config.service";
 import { apiError } from "../features/push-notification/push-notification.type";
+import RingLoader from "../components/common/loader/RingLoader";
 
 /** A band of the `scoring` key (tenths of km/h or of a degree; `hi` inclusive). */
 type Band = { lo: number; hi: number | null; value: number };
@@ -91,7 +92,7 @@ const ScoringConstants = () => {
         multipliers in ranked.
       </Alert>
       {!scoring ? (
-        <p className="text-sm">Loading…</p>
+        <RingLoader size="sm" />
       ) : (
         <div className="grid gap-4 md:grid-cols-2">
           <Paper className="p-4">

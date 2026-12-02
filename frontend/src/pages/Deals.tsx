@@ -38,6 +38,7 @@ import {
   type StoreDealsConfig,
 } from "../features/deals/deals.type";
 import { useDealsData, type DealsData } from "../features/deals/useDealsData";
+import RingLoader from "../components/common/loader/RingLoader";
 
 type TabId = "daily" | "car" | "event" | "seasonal";
 type SaleForm = {
@@ -239,7 +240,7 @@ const Deals = () => {
 
   if (failed && !loaded)
     return <p className="p-6">The store config could not be loaded.</p>;
-  if (!loaded || !working || !detail) return <p className="p-6">Loading…</p>;
+  if (!loaded || !working || !detail) return <RingLoader />;
 
   const cal = SALES_CALENDAR.find((c) => c.id === sale.id);
   const dIssues = dailyIssues(dItem, dPct, dayValue, today);

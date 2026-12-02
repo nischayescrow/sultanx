@@ -31,6 +31,7 @@ import {
   type RedropVeto,
   type StoreRetro,
 } from "../features/retro/retro.type";
+import RingLoader from "../components/common/loader/RingLoader";
 
 type Decision = "rest" | "keep";
 
@@ -154,7 +155,7 @@ const SurfacingRetro = () => {
 
   if (failed && !retro)
     return <p className="p-6">The retro could not be loaded from the game.</p>;
-  if (!retro) return <p className="p-6">Loading…</p>;
+  if (!retro) return <RingLoader />;
 
   const toggle = (code: string) => {
     const cur = selected;

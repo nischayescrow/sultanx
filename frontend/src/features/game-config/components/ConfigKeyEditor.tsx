@@ -38,6 +38,7 @@ import {
   type ReviewInfo,
 } from "./ReviewPanels";
 import { httpStatus } from "../datetime";
+import RingLoader from "../../../components/common/loader/RingLoader";
 
 export type ConfigFormProps<T> = {
   value: T;
@@ -284,7 +285,7 @@ function ConfigKeyEditor<T>({
   };
 
   if (!detail || working === null) {
-    return <p className="p-6">Loading…</p>;
+    return <RingLoader />;
   }
 
   const live = detail.active;

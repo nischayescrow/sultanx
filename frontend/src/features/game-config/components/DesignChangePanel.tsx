@@ -10,6 +10,7 @@ import api from "../../../lib/api";
 import MyDialog from "../../../components/ui/MyDialog";
 import { StaffRole } from "../../../lib/access/permissions";
 import { apiError, formatPushDate } from "../../push-notification/push-notification.type";
+import RingLoader from "../../../components/common/loader/RingLoader";
 
 /** BF34b NEW-6: one design change request (game `DesignChangeView`). */
 export type DesignChangeRequest = {
@@ -193,7 +194,7 @@ export const DesignChangeList = ({ reloadKey = 0 }: { reloadKey?: number }) => {
         request; every change is in the audit log.
       </p>
       {!rows ? (
-        <p className="text-sm">Loading…</p>
+        <RingLoader size="sm" />
       ) : rows.length === 0 ? (
         <p className="text-sm text-slate-500">No requests yet.</p>
       ) : (

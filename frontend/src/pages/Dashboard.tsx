@@ -19,6 +19,7 @@ import {
   QUEUE_META,
   type AdminOverview,
 } from "../features/overview/overview.type";
+import RingLoader from "../components/common/loader/RingLoader";
 
 const Label = ({ children }: { children: ReactNode }) => (
   <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 mb-1">
@@ -153,7 +154,7 @@ const Dashboard = () => {
             {!ov && !failed && (
               <tr>
                 <td className="py-2" colSpan={5}>
-                  Loading…
+                  <RingLoader size="sm" />
                 </td>
               </tr>
             )}
@@ -186,7 +187,7 @@ const Dashboard = () => {
           {!showAudit ? (
             <p className="text-sm text-slate-600 mt-2">Your role can't open the audit log.</p>
           ) : recent === null ? (
-            <p className="text-sm mt-2">Loading…</p>
+            <RingLoader size="sm" className="mt-2" />
           ) : recent.length === 0 ? (
             <p className="text-sm text-slate-600 mt-2">No changes recorded yet.</p>
           ) : (

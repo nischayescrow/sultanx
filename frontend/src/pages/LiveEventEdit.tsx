@@ -50,6 +50,7 @@ import {
   type LiveEventTemplate,
 } from "../features/live-events/live-events.type";
 import { LIVE_EVENTS_KEY, useLiveEventsData, type LiveEventsData } from "../features/live-events/useLiveEventsData";
+import RingLoader from "../components/common/loader/RingLoader";
 
 const TONE_ICON = { ok: "✓", warn: "!", info: "i" } as const;
 const TONE_COLOR = { ok: "#5ed096", warn: "#f0be5a", info: "#78dcec" } as const;
@@ -278,7 +279,7 @@ const EventEditor = ({
               <p className="font-semibold">Basics</p>
               <Chip size="small" label={STATUS_LABEL[status]} />
             </div>
-            <div className="grid gap-4" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))" }}>
+            <div className="grid gap-4" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(min(260px, 100%), 1fr))" }}>
               <TextField
                 size="small"
                 label="Name · English"
@@ -363,7 +364,8 @@ const EventEditor = ({
           {ev.template === "cultural" && ev.calendar && (
             <Paper className="p-4 flex flex-col gap-3">
               <p className="font-semibold">Login calendar · 7 days</p>
-              <div className="grid gap-2" style={{ gridTemplateColumns: "repeat(7, minmax(0, 1fr))" }}>
+              <div className="overflow-x-auto">
+              <div className="grid gap-2 min-w-[42rem]" style={{ gridTemplateColumns: "repeat(7, minmax(0, 1fr))" }}>
                 {CALENDAR_DAYS.map((d) => (
                   <div key={d.n} className="border border-slate-200 rounded-sm p-2 flex flex-col gap-2 min-w-0">
                     <span className="text-sm text-slate-500">Day {d.n}</span>
@@ -384,6 +386,7 @@ const EventEditor = ({
                     <span className="text-xs text-slate-500">{d.sub}</span>
                   </div>
                 ))}
+              </div>
               </div>
               <p className="text-xs text-slate-500">
                 Day 1 and Day 4 RC are fixed by the GDD and outside the Prosperity Index (Live Events #12–13). A day
@@ -664,7 +667,7 @@ const LiveEventEdit = () => {
   const fresh = params.get("new");
 
   if (data.failed && !data.loaded) return <p className="p-6">Live events could not be loaded.</p>;
-  if (!data.loaded || !data.working) return <p className="p-6">Loading…</p>;
+  if (!data.loaded || !data.working) return <RingLoader />;
 
   if (id) {
     const found = data.working.events.find((e) => e.id === id);

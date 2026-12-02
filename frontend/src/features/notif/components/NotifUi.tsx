@@ -4,6 +4,7 @@ import Button from "@mui/material/Button";
 import MyDialog from "../../../components/ui/MyDialog";
 import { canOpenPath } from "../../../lib/navigation/nav.config";
 import { useRole } from "../notifHooks";
+import RingLoader from "../../../components/common/loader/RingLoader";
 
 /** Shared pieces of the ADM-22…29 pages (board layout: page header, panels, key/value rows, phone preview). */
 
@@ -155,7 +156,7 @@ export const AnalyticsTabs = ({ on }: { on: "score" | "health" }) => {
 };
 
 /**
- * What a `useLoad` result is doing while it has nothing to show: "Loading…", or the game's error with Retry.
+ * What a `useLoad` result is doing while it has nothing to show: a ring loader, or the game's error with Retry.
  * Pages render it above data that would otherwise look empty or default (an empty monitor, "Sending").
  */
 export const LoadState = ({
@@ -178,7 +179,7 @@ export const LoadState = ({
         </div>
       </Note>
     );
-  if (of.loading && of.data == null) return <Note>Loading {what}…</Note>;
+  if (of.loading && of.data == null) return <RingLoader label={`Loading ${what}`} />;
   return null;
 };
 

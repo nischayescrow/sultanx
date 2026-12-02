@@ -54,6 +54,7 @@ import {
   SHIPPED_THEMES,
 } from "../features/battle-pass/battle-pass.type";
 import { BATTLE_PASSES_KEY, useBattlePassData } from "../features/battle-pass/useBattlePassData";
+import RingLoader from "../components/common/loader/RingLoader";
 
 type Data = ReturnType<typeof useBattlePassData>;
 
@@ -373,7 +374,7 @@ const PassEditor = ({ data, initial, isNew }: { data: Data; initial: BpPass; isN
                 }
               />
             </div>
-            <div className="grid gap-4" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))" }}>
+            <div className="grid gap-4" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(min(260px, 100%), 1fr))" }}>
               <TextField
                 size="small"
                 label="Pass ID"
@@ -810,7 +811,7 @@ const BattlePassEdit = () => {
   const isNew = params.get("new") === "1";
   const id = params.get("id");
 
-  if (!data.loaded || !data.working) return <p className="p-6">Loading…</p>;
+  if (!data.loaded || !data.working) return <RingLoader />;
 
   const found = data.working.passes.find((p) => p.id === (id ?? data.working!.passes[0]?.id));
   const initial = isNew ? blankPass(data.working, data.serverNow()) : found;

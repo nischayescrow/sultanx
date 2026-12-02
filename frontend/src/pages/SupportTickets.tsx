@@ -37,6 +37,7 @@ import {
   type TicketRow,
   type TicketStatus,
 } from "../features/support/support.type";
+import RingLoader from "../components/common/loader/RingLoader";
 
 /** BF34a #13 · ADM-21b Purchase panel (board ADM-Players-Master; Customer Support rule 8). */
 const PURCHASE_COPY = {
@@ -331,7 +332,7 @@ const Ticket = ({ ticketNo, onBack }: { ticketNo: string; onBack: () => void }) 
     }
   };
 
-  if (loading) return <div className="p-6">Loading…</div>;
+  if (loading) return <RingLoader />;
   if (!ticket) {
     return (
       <div className="p-6 flex flex-col gap-3 items-start">
@@ -372,7 +373,7 @@ const Ticket = ({ ticketNo, onBack }: { ticketNo: string; onBack: () => void }) 
               shot ? (
                 <img src={shot} alt="Screenshot from the player" className="max-h-96 self-start rounded border border-slate-200" />
               ) : (
-                <p className="text-sm text-slate-500">Loading screenshot…</p>
+                <RingLoader size="sm" label="Loading screenshot" />
               )
             )}
             <Kv label="Auto-attached">
