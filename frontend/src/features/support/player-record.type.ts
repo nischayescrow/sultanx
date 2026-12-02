@@ -228,6 +228,22 @@ export const RECORD_COPY = {
 };
 
 /**
+ * Customer Support #22 (Maulik §114 #2): the only Captain's history row types: reports, name removals,
+ * suspensions, appeal decisions, anti-cheat suspensions, Block / Unblock and Inbox notices.
+ */
+export const CAPTAIN_HISTORY_DECISION_LABEL = {
+  report_dismissed: "Report dismissed",
+  name_removed: "Name removed",
+  suspended: "Suspended",
+  appeal_decided: "Appeal decided",
+  anti_cheat_suspended: "Anti-cheat suspension",
+  blocked: "Blocked",
+  unblocked: "Unblocked",
+  inbox_notice: "Inbox notice",
+} as const;
+export type CaptainHistoryDecision = keyof typeof CAPTAIN_HISTORY_DECISION_LABEL;
+
+/**
  * Ashish rows 20–21 · one "Captain's history" row (game `CaptainHistoryRow`):
  * a moderation decision, or an ADM-17b Inbox notice sent to this Captain
  * (title only, never the text or other recipients).
@@ -235,6 +251,8 @@ export const RECORD_COPY = {
 export type CaptainHistoryRow = {
   id: string;
   kind: "moderation" | "inbox_notice";
+  /** Maulik §114 #2 (Customer Support #22): the row type; the game sends only these. */
+  decision?: CaptainHistoryDecision;
   at: string;
   module: string;
   actor_id: string | null;

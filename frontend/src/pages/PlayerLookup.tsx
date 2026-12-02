@@ -44,6 +44,7 @@ import {
   RECORD_COPY,
   signInText,
   type CaptainHistoryRow,
+  CAPTAIN_HISTORY_DECISION_LABEL,
   type LedgerAsset,
   type LedgerRow,
   type PlayerRecord,
@@ -757,7 +758,12 @@ const PlayerLookup = () => {
                               </>
                             ) : (
                               <>
-                                <Chip size="small" label={h.module} className="mr-1" />
+                                {/* Maulik §114 #2: the Customer Support #22 type, else the module. */}
+                                <Chip
+                                  size="small"
+                                  label={h.decision ? CAPTAIN_HISTORY_DECISION_LABEL[h.decision] : h.module}
+                                  className="mr-1"
+                                />
                                 {h.method} {h.route} · {h.outcome}
                               </>
                             )}

@@ -53,7 +53,8 @@ export const AB_HOOK_RULES: Readonly<Record<string, { unit: AbUnit; params: read
  * this one param only (required from review on). No other test may set it.
  */
 export const AB_BF16_HOOKS: Readonly<Record<string, { layer: AbLayer; param: string }>> = {
-  "EX-006": { layer: "LY-02", param: "daily_reward.bonus_rc_shape" },
+  // EX-006 "Daily Reward RC split" (Maulik §114 #2): the Day 1 / Day 4 RC, e.g. { day1: 175, day4: 175 }.
+  "EX-006": { layer: "LY-02", param: "daily_calendar.daily_rc" },
   "EX-007": { layer: "LY-02", param: "economy.mission_rc_table.daily" },
   "EX-013": { layer: "LY-03", param: "subscriptions.falcon_product" },
 };
