@@ -198,7 +198,10 @@ describe('AntiCheatAdminService (BF34a #12)', () => {
     expect(t.audit.record).toHaveBeenLastCalledWith(
       expect.objectContaining({
         reason: 'looks fine',
-        after: expect.objectContaining({ flag_id: String(t.flag._id) }),
+        after: expect.objectContaining({
+          flag_id: String(t.flag._id),
+          match_id: String(t.flag.matchId),
+        }),
       }),
     );
   });
