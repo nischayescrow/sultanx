@@ -26,13 +26,68 @@ export type AuditModule = (typeof AUDIT_MODULES)[number];
 /**
  * Maulik §106 (Ashish §66): Support's "Captain's history" lists only the
  * moderation rows about one Captain: target `player:<Player ID>` in these
- * modules (report decisions, username / crew-name removals, suspensions and
- * their outcomes, Rename Card grants). One place to change.
+ * modules, and (Customer Support #22, Maulik §114 #2) only the decision
+ * types in `CAPTAIN_HISTORY_ROUTES`. One place to change.
  */
 export const CAPTAIN_HISTORY_MODULES: readonly AuditModule[] = [
   'players',
   'social',
 ];
+
+/**
+ * Customer Support #22 (GDD 2026-12-02): the Captain's history rows are
+ * reports, name removals, suspensions, appeal decisions, anti-cheat
+ * suspensions and Block / Unblock (plus Inbox notices, below). Support sees
+ * only these; never config, price, staff or kill-switch rows (those stay in
+ * the full ADM-39 for roles with audit read).
+ */
+export const CAPTAIN_HISTORY_DECISIONS = [
+  'report_dismissed',
+  'name_removed',
+  'suspended',
+  'appeal_decided',
+  'anti_cheat_suspended',
+  'blocked',
+  'unblocked',
+] as const;
+export type CaptainHistoryDecision = (typeof CAPTAIN_HISTORY_DECISIONS)[number];
+
+/**
+ * The admin route of each decision (path after the leading `/`, `api/vN/`
+ * dropped). A `player:<id>` row from any other route (a Rename Card grant,
+ * an anti-cheat release / void / reclaim, …) is not shown in the history.
+ * Maulik §115: release / void / reclaim stay ADM-39 only until Ashish (§70)
+ * answers; if yes, add their three `anti-cheat/admin/flags/[^/]+/…` rows here
+ * (this list is the only filter) plus a test.
+ */
+const CAPTAIN_HISTORY_ROUTES: ReadonlyArray<[string, CaptainHistoryDecision]> =
+  [
+    ['reports/admin/[^/]+/dismiss', 'report_dismissed'],
+    ['support/admin/report-cases/[^/]+/remove-username', 'name_removed'],
+    ['support/admin/report-cases/[^/]+/suspend', 'suspended'],
+    ['support/admin/appeals/[^/]+/decision', 'appeal_decided'],
+    ['anti-cheat/admin/flags/[^/]+/suspend', 'anti_cheat_suspended'],
+    ['support/admin/players/[^/]+/ban', 'blocked'],
+    ['support/admin/players/[^/]+/unblock', 'unblocked'],
+  ];
+
+const ROUTE_PREFIX = '^/*(?:api/(?:v\\d+/)?)?';
+
+/** One pattern for the repository query: any Captain's history route. */
+export const CAPTAIN_HISTORY_ROUTE = new RegExp(
+  `${ROUTE_PREFIX}(?:${CAPTAIN_HISTORY_ROUTES.map(([p]) => p).join('|')})$`,
+);
+
+/** The decision type of a stored route, or null when it is not one. */
+export function captainHistoryDecision(
+  route: string | null | undefined,
+): CaptainHistoryDecision | null {
+  if (!route) return null;
+  for (const [pattern, decision] of CAPTAIN_HISTORY_ROUTES) {
+    if (new RegExp(`${ROUTE_PREFIX}${pattern}$`).test(route)) return decision;
+  }
+  return null;
+}
 
 /**
  * Ashish rows 20–21: the history also lists the ADM-17b Inbox notices sent

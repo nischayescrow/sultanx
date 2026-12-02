@@ -3,6 +3,7 @@ import { MODULE_METADATA } from '@nestjs/common/constants';
 import { requestContext } from '@/common/request-context/request-context';
 import { AdminAuditModule } from './admin-audit.module';
 import { AdminAuditService } from './admin-audit.service';
+import { CAPTAIN_HISTORY_ROUTE, captainHistoryDecision } from './audit-module';
 import { AdminAuditRepository } from './repositories/admin-audit.repository';
 import { AdminAuditSchema } from './schemas/admin-audit.schema';
 import type { AdminAuditEntry } from './types/admin-audit.types';
@@ -132,7 +133,7 @@ describe('AdminAuditService.captainHistory (§106)', () => {
     _id: new mongoose.Types.ObjectId(),
     actorId: null,
     role: 'SUPPORT',
-    route: '/support/admin/reports/:id/decision',
+    route: '/support/admin/players/:playerId/ban',
     method: 'POST',
     before: null,
     after: null,
@@ -162,9 +163,11 @@ describe('AdminAuditService.captainHistory (§106)', () => {
         target: string,
         modules: readonly string[],
         page: { limit: number; before?: Date },
+        route?: RegExp,
       ) =>
         store
           .filter((r) => r.target === target)
+          .filter((r) => !route || route.test(r.route as string))
           .filter(
             (r) => r.module == null || modules.includes(r.module as string),
           )
@@ -186,6 +189,7 @@ describe('AdminAuditService.captainHistory (§106)', () => {
       `player:${ME}`,
       ['players', 'social'],
       { limit: 50 },
+      CAPTAIN_HISTORY_ROUTE,
     );
     for (const r of rows) {
       for (const k of ['ip', 'params', 'query', 'error'])
@@ -283,6 +287,47 @@ describe('AdminAuditService.captainHistory (§106)', () => {
     expect(rows.map((r) => r.at)).toEqual([at(2).toISOString()]);
   });
 
+  it('§114 #2 (Customer Support #22): only the GDD row types, each labelled; other player rows never show', async () => {
+    const at2 = (m: number) => new Date(Date.UTC(2026, 11, 2, 9, m));
+    const mine = (route: string, m: number) =>
+      row({ target: `player:${ME}`, module: 'players', route, at: at2(m) });
+    const shown: [string, string][] = [
+      ['/reports/admin/:caseId/dismiss', 'report_dismissed'],
+      ['/support/admin/report-cases/:caseId/remove-username', 'name_removed'],
+      ['/support/admin/report-cases/:caseId/suspend', 'suspended'],
+      ['/api/support/admin/appeals/:ticketNo/decision', 'appeal_decided'],
+      ['/anti-cheat/admin/flags/:flagId/suspend', 'anti_cheat_suspended'],
+      ['/api/v1/support/admin/players/:playerId/ban', 'blocked'],
+      ['/support/admin/players/:playerId/unblock', 'unblocked'],
+    ];
+    const hidden = [
+      '/support/admin/players/:playerId/rename-card',
+      '/anti-cheat/admin/flags/:flagId/release',
+      '/anti-cheat/admin/flags/:flagId/void',
+      '/anti-cheat/admin/flags/:flagId/reclaim',
+      '/inventory/admin/grant',
+      '/config/admin/:key',
+      '/support/admin/players/:playerId/ban/x',
+      null,
+    ];
+    const rows = [
+      ...shown.map(([r], i) => mine(r, i)),
+      ...hidden.map((r, i) => mine(r as string, 20 + i)),
+    ];
+    // Both the query pattern and the row filter hold the line.
+    for (const [r] of shown) expect(CAPTAIN_HISTORY_ROUTE.test(r)).toBe(true);
+    for (const r of hidden)
+      expect(r !== null && CAPTAIN_HISTORY_ROUTE.test(r)).toBe(false);
+    const s = new AdminAuditService({
+      findForTargetInModules: jest.fn(async () => rows),
+    } as never);
+    const out = await s.captainHistory(ME, { limit: 50 });
+    expect(out.map((r) => r.decision)).toEqual(
+      shown.map(([, d]) => d).reverse(),
+    );
+    expect(captainHistoryDecision('/x')).toBeNull();
+  });
+
   it('the repository query pins the exact target and the module list', async () => {
     const q = {
       sort: jest.fn(() => q),
@@ -291,13 +336,16 @@ describe('AdminAuditService.captainHistory (§106)', () => {
     };
     const model = { find: jest.fn(() => q) };
     const r = new AdminAuditRepository(model as never);
-    await r.findForTargetInModules(`player:${ME}`, ['players', 'social'], {
-      limit: 20,
-      before: at(9),
-    });
+    await r.findForTargetInModules(
+      `player:${ME}`,
+      ['players', 'social'],
+      { limit: 20, before: at(9) },
+      CAPTAIN_HISTORY_ROUTE,
+    );
     expect(model.find).toHaveBeenCalledWith({
       target: `player:${ME}`,
       $or: [{ module: { $in: ['players', 'social'] } }, { module: null }],
+      route: CAPTAIN_HISTORY_ROUTE,
       at: { $lt: at(9) },
     });
     expect(q.sort).toHaveBeenCalledWith({ at: -1 });

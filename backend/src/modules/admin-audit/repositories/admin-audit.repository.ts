@@ -37,11 +37,14 @@ export class AdminAuditRepository {
     target: string,
     modules: readonly AuditModule[],
     page: { limit: number; before?: Date },
+    /** §114 #2: only rows from these routes (Captain's history types). */
+    route?: RegExp,
   ): Promise<MongoEntity<AdminAudit>[]> {
     const query: Record<string, unknown> = {
       target,
       $or: [{ module: { $in: [...modules] } }, { module: null }],
     };
+    if (route) query.route = route;
     if (page.before) query.at = { $lt: page.before };
     return this.auditModel
       .find(query)

@@ -6,7 +6,10 @@ import {
   auditModuleOf,
   CAPTAIN_HISTORY_MODULES,
   CAPTAIN_HISTORY_NOTICE_PREFIX,
+  CAPTAIN_HISTORY_ROUTE,
+  captainHistoryDecision,
   type AuditModule,
+  type CaptainHistoryDecision,
 } from './audit-module';
 import { playerAuditTarget } from '@/modules/player-report/moderation-audit';
 import {
@@ -135,8 +138,10 @@ export class AdminAuditService {
   /**
    * Maulik §106 (Ashish §66) Support's "Captain's history": only rows whose
    * target is this Captain (`player:<Player ID>`) and whose module is a
-   * moderation module (`CAPTAIN_HISTORY_MODULES`). Nothing a caller passes
-   * widens the target or the modules. No IP, params or query come back.
+   * moderation module (`CAPTAIN_HISTORY_MODULES`) and (§114 #2, Customer
+   * Support #22) whose route is one of the GDD decision types. Nothing a
+   * caller passes widens the target, the modules or the types. No IP,
+   * params or query come back.
    */
   async captainHistory(
     playerId: string,
@@ -146,7 +151,12 @@ export class AdminAuditService {
   ): Promise<CaptainHistoryRow[]> {
     const target = playerAuditTarget(playerId);
     const [rows, notices] = await Promise.all([
-      this.repo.findForTargetInModules(target, CAPTAIN_HISTORY_MODULES, page),
+      this.repo.findForTargetInModules(
+        target,
+        CAPTAIN_HISTORY_MODULES,
+        page,
+        CAPTAIN_HISTORY_ROUTE,
+      ),
       userId ? this.repo.findInboxNoticesFor(userId, page) : [],
     ]);
     const moderation = rows
@@ -154,14 +164,23 @@ export class AdminAuditService {
       .map((r) => ({
         row: r,
         module: r.module ?? auditModuleOf(r.target, r.route),
+        decision: captainHistoryDecision(r.route),
       }))
       .filter(
-        (x): x is typeof x & { module: AuditModule } =>
-          x.module !== null && CAPTAIN_HISTORY_MODULES.includes(x.module),
+        (
+          x,
+        ): x is typeof x & {
+          module: AuditModule;
+          decision: CaptainHistoryDecision;
+        } =>
+          x.module !== null &&
+          CAPTAIN_HISTORY_MODULES.includes(x.module) &&
+          x.decision !== null,
       )
-      .map(({ row: r, module }): CaptainHistoryRow => ({
+      .map(({ row: r, module, decision }): CaptainHistoryRow => ({
         id: String(r._id),
         kind: 'moderation',
+        decision,
         at: r.at.toISOString(),
         module,
         actor_id: r.actorId ? String(r.actorId) : null,
@@ -184,6 +203,7 @@ export class AdminAuditService {
       .map((r): CaptainHistoryRow => ({
         id: String(r._id),
         kind: 'inbox_notice',
+        decision: 'inbox_notice',
         at: r.at.toISOString(),
         module: 'players',
         actor_id: r.actorId ? String(r.actorId) : null,
@@ -222,6 +242,8 @@ export interface CaptainHistoryRow {
   id: string;
   /** A moderation decision, or an ADM-17b Inbox notice sent to the Captain. */
   kind: 'moderation' | 'inbox_notice';
+  /** §114 #2: the Customer Support #22 row type. */
+  decision: CaptainHistoryDecision | 'inbox_notice';
   at: string;
   module: string;
   actor_id: string | null;
