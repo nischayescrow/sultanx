@@ -90,12 +90,56 @@ describe('BF34b #3 / #15 warehouse reader', () => {
     const out = await svc(new FixtureWarehouseReader()).convergence(4);
     expect(out.source).toBe('fixture');
     expect(
-      out.weeks?.map((w) => [w.convergence_pct, w.below_gate, w.red_flag]),
+      out.weeks?.map((w) => [
+        w.convergence_pct,
+        w.below_gate,
+        w.red_flag,
+        w.announcements_below_red_flag,
+      ]),
     ).toEqual([
-      [55, false, false],
-      [47, true, false],
-      [33.9, true, true],
-      [34, true, true],
+      [55, false, false, 0],
+      [47, true, false, 0],
+      [33.9, true, true, 3],
+      [34, true, true, 3],
+    ]);
+  });
+
+  it('Ashish row 19: the week is the mean of each announcement % (a big room does not outweigh a small one)', async () => {
+    const reader = {
+      source: 'fixture',
+      grabConvergence: async () => ({
+        source: 'fixture',
+        refreshed_at: null,
+        rows: [
+          {
+            week: '2027-W06',
+            grabs: 2,
+            // 900 of 1000 in a big room (90 %), 1 of 10 in a small one (10 %):
+            // pooled would be 89.2 %; the mean is 50 %.
+            players: 1010,
+            reached: 901,
+            announcement_pct: [90, 10],
+          },
+          {
+            week: '2027-W07',
+            grabs: 0,
+            players: 0,
+            reached: 0,
+            announcement_pct: [],
+          },
+        ],
+      }),
+    };
+    const out = await svc(reader as never).convergence(2);
+    expect(
+      out.weeks?.map((w) => [
+        w.convergence_pct,
+        w.red_flag,
+        w.announcements_below_red_flag,
+      ]),
+    ).toEqual([
+      [50, false, 1],
+      [null, false, 0],
     ]);
   });
 
@@ -113,11 +157,17 @@ describe('BF34b #3 / #15 warehouse reader', () => {
     expect(config.get).toHaveBeenCalledWith('club_car_grab');
     expect(out).toMatchObject({ gate_pct: 48, red_flag_pct: 34 });
     expect(out.definition).toMatch(/per announcement/);
-    expect(out.weeks?.map((w) => [w.below_gate, w.red_flag])).toEqual([
-      [false, false],
-      [true, false],
-      [true, true],
-      [true, false],
+    expect(
+      out.weeks?.map((w) => [
+        w.below_gate,
+        w.red_flag,
+        w.announcements_below_red_flag,
+      ]),
+    ).toEqual([
+      [false, false, 0],
+      [true, false, 0],
+      [true, true, 3],
+      [true, false, 1],
     ]);
   });
 

@@ -17,6 +17,7 @@ import { STAFF_ROLES } from '@/modules/user/schemas/user.schema';
 import {
   NotifSegmentRequestsService,
   SEGMENT_REQUEST_MOVERS,
+  SEGMENT_LIBRARY_ID,
 } from './notif-segment-requests.service';
 
 const text = (max: number) => z.string().trim().min(1).max(max);
@@ -28,13 +29,9 @@ const requestBody = z.strictObject({
 });
 /** §108 #7: one step forward; the segment id only with In build. */
 const moveBody = z.strictObject({
-  status: z.enum(['in_build', 'live']),
-  segment_id: z
-    .string()
-    .trim()
-    .regex(/^SG-\d{2,3}$/)
-    .nullable()
-    .optional(),
+  // Maulik §109: Rejected (ADMIN only, reason required in the service).
+  status: z.enum(['in_build', 'live', 'rejected']),
+  segment_id: z.string().trim().regex(SEGMENT_LIBRARY_ID).nullable().optional(),
   reason: z.string().trim().max(500).nullable().optional(),
 });
 

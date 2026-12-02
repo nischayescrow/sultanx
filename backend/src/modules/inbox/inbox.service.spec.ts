@@ -372,6 +372,26 @@ describe('BF34a NEW-13 admin notice with a staff title', () => {
       body: 'Servers are back.',
     });
     expect(plain).toMatchObject({ title: 'A note from the Sultan X team' });
+    // Maulik §112 #3: the Captain sees it from the game, never a staff identity.
+    for (const v of [titled, plain]) {
+      expect(Object.keys(v).sort()).toEqual(
+        [
+          'body',
+          'category',
+          'created_at',
+          'deeplink',
+          'expires_at',
+          'id',
+          'nt',
+          'read',
+          'retention',
+          'title',
+          'type',
+          'vars',
+        ].sort(),
+      );
+      expect(Object.keys(v.vars).every((k) => k === 'title')).toBe(true);
+    }
     await expect(
       service.write({
         userId: USER,

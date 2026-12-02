@@ -42,9 +42,9 @@ const HOUR_MS = 3_600_000;
  * Why `item` cannot show to this Captain now, or null when it can. Live,
  * platform and build are checked by the caller.
  * - Offer and drop popups wait for Match 15 (Onboarding R4).
- * - Ashish row 14 (Maulik §104): one global cooldown (default 24 h) after
- *   any offer / drop popup shown to this Captain holds every offer / drop
- *   popup; Battle Pass popups are exempt. The per-popup `cooldown_h` is
+ * - Ashish rows 14 + 16 (Maulik §104): one global cooldown (default 24 h)
+ *   after any popup shown to this Captain holds every popup (offer, drop,
+ *   event, screen); Battle Pass popups are exempt. The per-popup `cooldown_h` is
  *   ignored.
  * - The optional per-day / per-window caps of each popup (ADM-07, §102 #2).
  */
@@ -57,7 +57,7 @@ export function popupBlock(
     completedMatches: number;
     /** Global cooldown in hours (`popups.cooldown_h`). */
     cooldownH?: number;
-    /** Last time any offer / drop popup was shown to this Captain. */
+    /** Last time any cooldown popup (all but Battle Pass) was shown. */
     lastCooldownShownAt?: Date | null;
   },
 ): PopupBlock | null {
@@ -94,7 +94,7 @@ export function popupBlock(
 }
 
 /**
- * Row 14: the last offer / drop popup shown to this Captain. A row whose
+ * Rows 14 + 16: the last popup (any but Battle Pass) shown to this Captain. A row whose
  * popup is no longer in the config counts too (its kind is unknown).
  */
 export function lastCooldownShown(
@@ -298,7 +298,7 @@ export class LobbyPopupService implements OnModuleInit {
   }
 }
 
-/** Row 14: offer / drop popups wait the global cooldown; others none. */
+/** Rows 14 + 16: every popup but Battle Pass waits the global cooldown. */
 function shownView(
   item: PopupsConfig['items'][number],
   row: PopupStateRow,

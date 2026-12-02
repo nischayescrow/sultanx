@@ -34,6 +34,11 @@ export interface ConvergenceWeek {
   players: number;
   /** Of them, players who reached the spawn ping, summed. */
   reached: number;
+  /**
+   * Ashish row 19: each announcement's convergence % (reached ÷ in room ×
+   * 100), one entry per announcement. Aggregates only, no player ids.
+   */
+  announcement_pct: number[];
 }
 
 /** ADM-06a · Car Basket Index inputs per ISO week (Analytics T2 CPI). */
