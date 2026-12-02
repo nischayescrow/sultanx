@@ -7,8 +7,14 @@ import {
 } from './notif-segment-requests.service';
 import { NotifSegmentRequestsController } from './notif-segment-requests.controller';
 import { ADMIN_ROLES_KEY } from '@/common/decorators/admin-roles.constant';
-import { ConflictException } from '@nestjs/common';
-import { UserRole } from '@/modules/user/schemas/user.schema';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+} from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
+import { AdminGuard } from '@/common/guards/admin.guard';
+import { STAFF_ROLES, UserRole } from '@/modules/user/schemas/user.schema';
 import {
   FixtureWarehouseReader,
   WAREHOUSE_FIXTURE,
@@ -567,6 +573,17 @@ describe('§108 #7 segment request moves', () => {
             .filter((r) => r.status === q.status && r.segmentId != null)
             .map((r) => ({ ...r })),
       }),
+      findOne: (q: R) => ({
+        lean: async () => {
+          const r = rows.find(
+            (x) =>
+              String(x._id) !== String(q._id.$ne) &&
+              x.segmentId === q.segmentId &&
+              (q.status.$in as unknown[]).includes(x.status ?? null),
+          );
+          return r ? { ...r } : null;
+        },
+      }),
       updateOne: jest.fn(async (q: R, u: R) => {
         const r = rows.find((x) => String(x._id) === String(q._id));
         const st = r?.status ?? null;
@@ -723,6 +740,190 @@ describe('§108 #7 segment request moves', () => {
     );
     await svc.list();
     expect(audit.record).toHaveBeenCalledTimes(1);
+  });
+
+  it('§109: non-ADMIN roles get 403 on any move; ADMIN passes', async () => {
+    const ctx = (user: string) =>
+      ({
+        switchToHttp: () => ({ getRequest: () => ({ user }) }),
+        getHandler: () => NotifSegmentRequestsController.prototype.move,
+        getClass: () => NotifSegmentRequestsController,
+      }) as never;
+    const users = {
+      isAdmin: jest.fn(async (u: string) => u === 'admin'),
+      getStaffRole: jest.fn(async () => UserRole.MARKETING),
+    };
+    const guard = new AdminGuard(users as never, new Reflector());
+    const others = STAFF_ROLES.filter((r) => r !== UserRole.ADMIN);
+    expect(others.length).toBeGreaterThan(0);
+    for (const role of others) {
+      users.getStaffRole.mockResolvedValueOnce(role);
+      await expect(
+        guard.canActivate(ctx(`staff-${role}`)),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+    }
+    await expect(guard.canActivate(ctx('admin'))).resolves.toBe(true);
+  });
+
+  it('§109: ADMIN rejects from Requested or In build with a reason, audited; no reason is refused', async () => {
+    const fresh = req();
+    const ib = req({ requestNo: 4, status: 'in_build', segmentId: 'SG-17' });
+    const { svc, audit } = setup([fresh, ib]);
+    for (const blank of [undefined, null, '', '   ']) {
+      await expect(
+        svc.move(
+          String(fresh._id),
+          { status: 'rejected', reason: blank },
+          { actorId: 'admin1' },
+        ),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    }
+    expect(audit.record).not.toHaveBeenCalled();
+    const a = await svc.move(
+      String(fresh._id),
+      { status: 'rejected', reason: '  duplicate of SG-12 ' },
+      { actorId: 'admin1' },
+    );
+    expect(a).toMatchObject({
+      status: 'rejected',
+      reject_reason: 'duplicate of SG-12',
+      status_at: NOW.toISOString(),
+    });
+    const b = await svc.move(
+      String(ib._id),
+      { status: 'rejected', reason: 'logic not buildable' },
+      { actorId: 'admin1' },
+    );
+    expect(b).toMatchObject({ status: 'rejected', segment_id: 'SG-17' });
+    expect(audit.record.mock.calls[0]).toEqual([
+      {
+        target: 'notif_segment_request:SRQ-0003',
+        before: { status: 'requested', segment_id: null },
+        after: { status: 'rejected', segment_id: null },
+        reason: 'duplicate of SG-12',
+      },
+      { actorId: 'admin1' },
+    ]);
+    expect(audit.record).toHaveBeenCalledTimes(2);
+    // Rejected and Live are closed.
+    for (const to of ['in_build', 'live', 'rejected'] as const) {
+      await expect(
+        svc.move(
+          String(fresh._id),
+          { status: to, reason: 'x' },
+          { actorId: 'a' },
+        ),
+      ).rejects.toBeInstanceOf(ConflictException);
+    }
+    const live = req({ requestNo: 5, status: 'live' });
+    await expect(
+      setup([live]).svc.move(
+        String(live._id),
+        { status: 'rejected', reason: 'x' },
+        { actorId: 'a' },
+      ),
+    ).rejects.toBeInstanceOf(ConflictException);
+  });
+
+  it('§109: a Rejected request never turns Live, even if its segment shows in the library', async () => {
+    const rejected = req({ status: 'rejected', segmentId: 'SG-17' });
+    const { svc, audit } = setup([rejected], ['SG-17']);
+    const list = await svc.list();
+    expect(list.map((r) => r.status)).toEqual(['rejected']);
+    expect(audit.record).not.toHaveBeenCalled();
+  });
+
+  it('§110: a wrong id format is refused; an id linked to another open request is refused', async () => {
+    const fresh = req();
+    const other = req({ requestNo: 4, status: 'in_build', segmentId: 'SG-40' });
+    const closed = req({
+      requestNo: 5,
+      status: 'rejected',
+      segmentId: 'SG-41',
+    });
+    const { svc, audit } = setup([fresh, other, closed]);
+    for (const bad of ['SG-1', 'sg-40', 'SEG-40', 'SG-4000']) {
+      await expect(
+        svc.move(
+          String(fresh._id),
+          { status: 'in_build', segment_id: bad },
+          { actorId: 'admin1' },
+        ),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    }
+    await expect(
+      svc.move(
+        String(fresh._id),
+        { status: 'in_build', segment_id: 'SG-40' },
+        { actorId: 'admin1' },
+      ),
+    ).rejects.toMatchObject({
+      response: { code: 'NOTIF_SEGMENT_REQUEST_SEGMENT_ID_TAKEN' },
+    });
+    expect(audit.record).not.toHaveBeenCalled();
+    // A Rejected request no longer holds its id.
+    await expect(
+      svc.move(
+        String(fresh._id),
+        { status: 'in_build', segment_id: 'SG-41' },
+        { actorId: 'admin1' },
+      ),
+    ).resolves.toMatchObject({ status: 'in_build', segment_id: 'SG-41' });
+  });
+
+  it('§110: an id already in the library goes straight to Live, with an audit row', async () => {
+    const fresh = req();
+    const { svc, audit } = setup([fresh], ['SG-42']);
+    const out = await svc.move(
+      String(fresh._id),
+      { status: 'in_build', segment_id: 'SG-42' },
+      { actorId: 'admin1' },
+    );
+    expect(out).toMatchObject({ status: 'live', segment_id: 'SG-42' });
+    expect(audit.record.mock.calls.map((c) => [c[0].after, c[1]])).toEqual([
+      [{ status: 'in_build', segment_id: 'SG-42' }, { actorId: 'admin1' }],
+      [{ status: 'live', segment_id: 'SG-42' }, { actorId: null }],
+    ]);
+  });
+
+  it('§110: ADMIN changes the id while In build (audited); the new id turns Live once when it appears', async () => {
+    const ib = req({ status: 'in_build', segmentId: 'SG-43' });
+    const { svc, audit } = setup([ib], ['SG-44']);
+    // No id: nothing to change.
+    await expect(
+      svc.move(String(ib._id), { status: 'in_build' }, { actorId: 'admin1' }),
+    ).rejects.toBeInstanceOf(ConflictException);
+    const changed = await svc.move(
+      String(ib._id),
+      { status: 'in_build', segment_id: 'SG-45', reason: 'typo' },
+      { actorId: 'admin1' },
+    );
+    expect(changed).toMatchObject({ status: 'in_build', segment_id: 'SG-45' });
+    expect(audit.record).toHaveBeenCalledWith(
+      {
+        target: 'notif_segment_request:SRQ-0003',
+        before: { status: 'in_build', segment_id: 'SG-43' },
+        after: { status: 'in_build', segment_id: 'SG-45' },
+        reason: 'typo',
+      },
+      { actorId: 'admin1' },
+    );
+    // Changing to an id already in the library goes Live at once.
+    const live = await svc.move(
+      String(ib._id),
+      { status: 'in_build', segment_id: 'SG-44' },
+      { actorId: 'admin1' },
+    );
+    expect(live).toMatchObject({ status: 'live', segment_id: 'SG-44' });
+    expect(audit.record).toHaveBeenCalledTimes(3);
+    // Live is closed: no more id changes.
+    await expect(
+      svc.move(
+        String(ib._id),
+        { status: 'in_build', segment_id: 'SG-46' },
+        { actorId: 'admin1' },
+      ),
+    ).rejects.toBeInstanceOf(ConflictException);
   });
 
   it('a library segment from the code list counts too; a race never moves it twice', async () => {

@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   Inject,
   Injectable,
@@ -30,11 +31,18 @@ import {
  */
 export const SEGMENT_REQUEST_MOVERS: readonly UserRole[] = [];
 
-/** The only moves: one step forward. */
-const NEXT_STATUS: Record<SegmentRequestStatus, SegmentRequestStatus | null> = {
-  requested: 'in_build',
-  in_build: 'live',
-  live: null,
+/**
+ * The only moves: one step forward, or Rejected (Maulik §109) from
+ * Requested or In build. Live and Rejected are closed.
+ */
+const NEXT_STATUS: Record<
+  SegmentRequestStatus,
+  readonly SegmentRequestStatus[]
+> = {
+  requested: ['in_build', 'rejected'],
+  in_build: ['live', 'rejected'],
+  live: [],
+  rejected: [],
 };
 
 export interface SegmentRequestMove {
@@ -64,7 +72,12 @@ export interface SegmentRequestView {
   status: SegmentRequestStatus;
   segment_id: string | null;
   status_at: string | null;
+  /** Maulik §109: the reason ADMIN gave for Rejected; null otherwise. */
+  reject_reason: string | null;
 }
+
+/** Maulik §110 #1: the segment library's id format (`SG-01`, `SG-17`, …). */
+export const SEGMENT_LIBRARY_ID = /^SG-\d{2,3}$/;
 
 export const segmentRequestCode = (n: number) =>
   `SRQ-${String(n).padStart(4, '0')}`;
@@ -128,7 +141,11 @@ export class NotifSegmentRequestsService {
   /**
    * Maulik §108 #7: ADMIN (plus `SEGMENT_REQUEST_MOVERS`) moves a request one
    * step: Requested → In build (optionally naming the library segment id it
-   * waits for) → Live. Audited (old → new status).
+   * waits for) → Live. Maulik §109: or to Rejected from Requested / In build,
+   * reason required. Audited (old → new status).
+   * Maulik §110: the id is in the library format and not linked to another
+   * open request; ADMIN may change it while In build (audited); an id
+   * already in the library sends the request straight to Live (audited).
    */
   async move(
     id: string,
@@ -142,10 +159,26 @@ export class NotifSegmentRequestsService {
       throw new NotFoundException({ code: 'NOTIF_SEGMENT_REQUEST_NOT_FOUND' });
     }
     const from = row.status ?? 'requested';
-    if (NEXT_STATUS[from] !== body.status) {
+    const next = NEXT_STATUS[from];
+    // §110 #3: In build → In build changes the library segment id.
+    const changeId = from === 'in_build' && body.status === 'in_build';
+    if (changeId && !body.segment_id) {
       throw new ConflictException({
         code: 'NOTIF_SEGMENT_REQUEST_BAD_MOVE',
-        message: `A ${from} request can only move to ${NEXT_STATUS[from] ?? 'nothing (it is live)'}`,
+        message: 'Give the new library segment id',
+      });
+    }
+    if (!changeId && !next.includes(body.status)) {
+      throw new ConflictException({
+        code: 'NOTIF_SEGMENT_REQUEST_BAD_MOVE',
+        message: `A ${from} request can only move to ${next.length ? next.join(' or ') : `nothing (it is ${from})`}`,
+      });
+    }
+    const reason = body.reason?.trim() || null;
+    if (body.status === 'rejected' && !reason) {
+      throw new BadRequestException({
+        code: 'NOTIF_SEGMENT_REQUEST_REASON_REQUIRED',
+        message: 'Rejecting a segment request needs a reason',
       });
     }
     if (body.segment_id && body.status !== 'in_build') {
@@ -158,10 +191,56 @@ export class NotifSegmentRequestsService {
       body.status === 'in_build'
         ? (body.segment_id ?? null)
         : (row.segmentId ?? null);
-    return this.apply(row, body.status, segmentId, {
+    if (body.status === 'in_build' && segmentId) {
+      await this.assertSegmentIdFree(segmentId, row);
+    }
+    const moved = await this.apply(row, body.status, segmentId, {
       actorId: actor.actorId,
-      reason: body.reason ?? null,
+      reason,
     });
+    // §110 #2: an id already in the library goes straight to Live.
+    if (
+      body.status === 'in_build' &&
+      segmentId &&
+      (await this.libraryIds()).has(segmentId)
+    ) {
+      return this.apply(
+        { ...row, status: 'in_build', segmentId },
+        'live',
+        segmentId,
+        {
+          actorId: null,
+          reason: `segment ${segmentId} is in the segment library`,
+        },
+      );
+    }
+    return moved;
+  }
+
+  /**
+   * Maulik §110 #1: library format, and not linked to another open request
+   * (Requested / In build).
+   */
+  private async assertSegmentIdFree(segmentId: string, row: Row) {
+    if (!SEGMENT_LIBRARY_ID.test(segmentId)) {
+      throw new BadRequestException({
+        code: 'NOTIF_SEGMENT_REQUEST_BAD_SEGMENT_ID',
+        message: 'The library segment id looks like SG-17',
+      });
+    }
+    const taken = await this.model
+      .findOne({
+        _id: { $ne: row._id },
+        segmentId,
+        status: { $in: ['requested', 'in_build', null] },
+      })
+      .lean<Row>();
+    if (taken) {
+      throw new ConflictException({
+        code: 'NOTIF_SEGMENT_REQUEST_SEGMENT_ID_TAKEN',
+        message: `${segmentId} is already linked to ${segmentRequestCode(taken.requestNo)}`,
+      });
+    }
   }
 
   /**
@@ -214,7 +293,14 @@ export class NotifSegmentRequestsService {
         _id: row._id,
         status: from === 'requested' ? { $in: ['requested', null] } : from,
       },
-      { $set: { status: to, segmentId, statusAt } },
+      {
+        $set: {
+          status: to,
+          segmentId,
+          statusAt,
+          ...(to === 'rejected' ? { rejectReason: by.reason } : {}),
+        },
+      },
     );
     if (res.matchedCount === 0) {
       throw new ConflictException({
@@ -232,7 +318,13 @@ export class NotifSegmentRequestsService {
       },
       { actorId: by.actorId },
     );
-    return toView({ ...row, status: to, segmentId, statusAt });
+    return toView({
+      ...row,
+      status: to,
+      segmentId,
+      statusAt,
+      ...(to === 'rejected' ? { rejectReason: by.reason } : {}),
+    });
   }
 
   async list(limit = 50): Promise<SegmentRequestView[]> {
@@ -293,5 +385,6 @@ function toView(r: Row): SegmentRequestView {
     status: r.status ?? 'requested',
     segment_id: r.segmentId ?? null,
     status_at: r.statusAt ? r.statusAt.toISOString() : null,
+    reject_reason: r.rejectReason ?? null,
   };
 }

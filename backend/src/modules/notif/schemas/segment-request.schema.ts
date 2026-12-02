@@ -1,11 +1,15 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument, SchemaTypes, Types } from 'mongoose';
 
-/** ADM-27 board: Requested / In build / Live (Maulik §108 #7). */
+/**
+ * ADM-27 board: Requested / In build / Live (Maulik §108 #7) / Rejected
+ * (Maulik §109, Ashish §68: ADMIN only, reason required).
+ */
 export const SEGMENT_REQUEST_STATUSES = [
   'requested',
   'in_build',
   'live',
+  'rejected',
 ] as const;
 export type SegmentRequestStatus = (typeof SEGMENT_REQUEST_STATUSES)[number];
 
@@ -61,6 +65,10 @@ export class SegmentRequest {
 
   @Prop({ type: Date, default: null })
   statusAt?: Date | null;
+
+  /** Maulik §109: why ADMIN rejected it (required for Rejected). */
+  @Prop({ type: String, default: null, maxlength: 500 })
+  rejectReason?: string | null;
 
   createdAt?: Date;
 }

@@ -42,10 +42,34 @@ export const WAREHOUSE_FIXTURE = {
     number
   >,
   convergence: [
-    { week: '2027-W02', grabs: 41, players: 520, reached: 286 },
-    { week: '2027-W03', grabs: 44, players: 560, reached: 263 },
-    { week: '2027-W04', grabs: 47, players: 610, reached: 207 },
-    { week: '2027-W05', grabs: 52, players: 680, reached: 231 },
+    {
+      week: '2027-W02',
+      grabs: 5,
+      players: 520,
+      reached: 286,
+      announcement_pct: [60, 55, 50, 58, 52],
+    },
+    {
+      week: '2027-W03',
+      grabs: 5,
+      players: 560,
+      reached: 263,
+      announcement_pct: [52, 44, 47, 45, 47],
+    },
+    {
+      week: '2027-W04',
+      grabs: 5,
+      players: 610,
+      reached: 207,
+      announcement_pct: [40, 30, 33, 31.5, 35],
+    },
+    {
+      week: '2027-W05',
+      grabs: 4,
+      players: 680,
+      reached: 231,
+      announcement_pct: [36, 34, 32, 34],
+    },
   ] as ConvergenceWeek[],
   basket: [
     { week: '2027-W02', basket_rc: 3300, median_daily_rc: 345 },

@@ -18,7 +18,7 @@ export interface PopupShownView {
   id: string;
   shown_at: string;
   /**
-   * Row 14: no offer / drop popup shows again before this instant (global
+   * Rows 14 + 16: no popup (Battle Pass aside) shows again before this instant (global
    * cooldown); equals `shown_at` for popups without a cooldown.
    */
   cooldown_ends_at: string;

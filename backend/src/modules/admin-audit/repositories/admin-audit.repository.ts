@@ -4,7 +4,11 @@ import { ClientSession, Model, Types } from 'mongoose';
 import { AdminAudit, AdminAuditDocument } from '../schemas/admin-audit.schema';
 import type { AdminAuditEntry } from '../types/admin-audit.types';
 import { MongoEntity } from '@/types/common.type';
-import { auditModuleOf, type AuditModule } from '../audit-module';
+import {
+  auditModuleOf,
+  CAPTAIN_HISTORY_NOTICE_PREFIX,
+  type AuditModule,
+} from '../audit-module';
 
 /** Insert and read only: the audit log is never updated or deleted. */
 @Injectable()
@@ -37,6 +41,26 @@ export class AdminAuditRepository {
     const query: Record<string, unknown> = {
       target,
       $or: [{ module: { $in: [...modules] } }, { module: null }],
+    };
+    if (page.before) query.at = { $lt: page.before };
+    return this.auditModel
+      .find(query)
+      .sort({ at: -1 })
+      .limit(page.limit)
+      .lean();
+  }
+
+  /**
+   * Rows 20–21: ADM-17b Inbox notice rows whose recipients include this
+   * user (`after.userIds`, Mongo user ids as strings), newest first.
+   */
+  async findInboxNoticesFor(
+    userId: string,
+    page: { limit: number; before?: Date },
+  ): Promise<MongoEntity<AdminAudit>[]> {
+    const query: Record<string, unknown> = {
+      target: { $regex: `^${CAPTAIN_HISTORY_NOTICE_PREFIX}` },
+      'after.userIds': userId,
     };
     if (page.before) query.at = { $lt: page.before };
     return this.auditModel

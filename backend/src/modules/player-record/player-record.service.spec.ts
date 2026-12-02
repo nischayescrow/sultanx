@@ -227,12 +227,16 @@ describe('PlayerRecordService', () => {
 
 /** Maulik §106 (Ashish §66): Support's "Captain's history". */
 describe("PlayerRecord Captain's history (§106)", () => {
-  const users = { findPlayerByPlayerId: jest.fn() };
-  const audit = { captainHistory: jest.fn(async () => []) };
+  const users = {
+    findPlayerByPlayerId: jest.fn(),
+    findFullNamesByIds: jest.fn(),
+  };
+  const providers = { findByUserIdAndAuthType: jest.fn() };
+  const audit = { captainHistory: jest.fn(async (): Promise<unknown[]> => []) };
   const make = () =>
     new PlayerRecordService(
       users as never,
-      {} as never,
+      providers as never,
       {} as never,
       {} as never,
       {} as never,
@@ -254,10 +258,65 @@ describe("PlayerRecord Captain's history (§106)", () => {
       playerId: '4829105736',
     });
     const out = await make().history('4829105736', { limit: 50 });
-    expect(audit.captainHistory).toHaveBeenCalledWith('4829105736', {
-      limit: 50,
-    });
+    // Rows 20–21: the user id brings in this Captain's Inbox notices.
+    expect(audit.captainHistory).toHaveBeenCalledWith(
+      '4829105736',
+      { limit: 50 },
+      USER,
+    );
     expect(out).toEqual({ data: [], next_before: null });
+  });
+
+  it('§112 #3: admin rows carry the staff name (first + last, else the username), never on the Captain side', async () => {
+    users.findPlayerByPlayerId.mockResolvedValue({
+      _id: USER,
+      playerId: '4829105736',
+    });
+    const NAMED = '64b7f1f77bcf86cd79943901';
+    const UNNAMED = '64b7f1f77bcf86cd79943902';
+    const GONE = '64b7f1f77bcf86cd79943903';
+    const row = (id: string, actor: string | null) => ({
+      id,
+      kind: 'inbox_notice',
+      at: '2026-12-01T10:00:00.000Z',
+      actor_id: actor,
+      role: 'SUPPORT',
+      title: 'Sorry',
+    });
+    audit.captainHistory.mockResolvedValueOnce([
+      row('a', NAMED),
+      row('b', UNNAMED),
+      row('c', GONE),
+      row('d', null),
+      row('e', NAMED),
+    ]);
+    users.findFullNamesByIds.mockResolvedValue(
+      new Map([
+        [NAMED, 'Sara Haddad'],
+        [UNNAMED, ' '],
+      ]),
+    );
+    providers.findByUserIdAndAuthType.mockImplementation(async (id: string) =>
+      id === UNNAMED ? { authId: 'support.amal' } : null,
+    );
+    const out = await make().history('4829105736', { limit: 50 });
+    expect(out.data.map((r) => [r.id, r.actor_name, r.role])).toEqual([
+      ['a', 'Sara Haddad', 'SUPPORT'],
+      ['b', 'support.amal', 'SUPPORT'],
+      ['c', null, 'SUPPORT'],
+      ['d', null, 'SUPPORT'],
+      ['e', 'Sara Haddad', 'SUPPORT'],
+    ]);
+    // One name read for the distinct ids; username only where no name.
+    expect(users.findFullNamesByIds).toHaveBeenCalledTimes(1);
+    expect(users.findFullNamesByIds).toHaveBeenCalledWith([
+      NAMED,
+      UNNAMED,
+      GONE,
+    ]);
+    expect(
+      providers.findByUserIdAndAuthType.mock.calls.map((c) => c[0]),
+    ).toEqual([UNNAMED, GONE]);
   });
 
   it('404 for an unknown Captain, with no audit read', async () => {

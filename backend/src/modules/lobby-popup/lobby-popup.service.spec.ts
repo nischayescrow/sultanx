@@ -150,6 +150,53 @@ describe('popupBlock (M05 cooldown, caps, Match 15)', () => {
     );
   });
 
+  it('Ashish row 16: event and screen popups are held by the global cooldown too, and start it', () => {
+    const offer = popupItem({
+      id: 'POP-002',
+      target: { kind: 'offer', ref: 'BND-001' },
+    });
+    const event = popupItem({
+      id: 'POP-005',
+      target: { kind: 'event', ref: 'EV-001' },
+    });
+    const screen = popupItem({
+      id: 'POP-006',
+      target: { kind: 'screen', ref: 'garage' },
+    });
+    const bp = popupItem({
+      id: 'POP-004',
+      target: { kind: 'battle_pass', ref: null },
+    });
+    const items = [offer, event, screen, bp];
+    // A screen popup shown 2 h ago starts the cooldown for every popup...
+    const last = lastCooldownShown(
+      [
+        state({
+          popupId: 'POP-006',
+          lastShownAt: new Date(now.getTime() - 2 * H),
+        }),
+      ],
+      items,
+    );
+    const cool = { ...ctx, cooldownH: 24, lastCooldownShownAt: last };
+    for (const item of [offer, event, screen]) {
+      expect(popupBlock(item, undefined, cool)).toBe('cooldown');
+    }
+    // ...but not for Battle Pass.
+    expect(popupBlock(bp, undefined, cool)).toBeNull();
+    // An event popup starts it too.
+    expect(lastCooldownShown([state({ popupId: 'POP-005' })], items)).toEqual(
+      state().lastShownAt,
+    );
+    // The caps still apply on top once the cooldown is over.
+    const capped = popupItem({
+      id: 'POP-007',
+      target: { kind: 'event', ref: 'EV-002' },
+      per_day: 1,
+    });
+    expect(popupBlock(capped, state({ dayCount: 1 }), ctx)).toBe('per_day');
+  });
+
   it('applies the optional per-day and per-window caps', () => {
     const item = popupItem({ cooldown_h: 0, per_day: 2, per_window: 3 });
     expect(popupBlock(item, state({ dayCount: 2 }), ctx)).toBe('per_day');

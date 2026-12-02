@@ -175,14 +175,24 @@ describe('Ashish 2026-12-01 row 12: design-change statuses', () => {
     );
   });
 
-  it('follows the arrows: no skipping In review, closed requests stay closed', async () => {
+  it('follows the arrows: no skipping In review, Accepted / Rejected stay closed', async () => {
     await expect(
       setup().service.setStatus(String(ID), { status: 'accepted' }, ashish),
     ).rejects.toMatchObject({ status: 409 });
+    for (const closed of ['accepted', 'rejected'] as const) {
+      await expect(
+        setup(closed).service.setStatus(
+          String(ID),
+          { status: 'in_review' },
+          ashish,
+        ),
+      ).rejects.toMatchObject({ status: 409 });
+    }
+    // Row 17: Parked can only go back to In review.
     await expect(
       setup('parked').service.setStatus(
         String(ID),
-        { status: 'in_review' },
+        { status: 'accepted' },
         ashish,
       ),
     ).rejects.toMatchObject({ status: 409 });
@@ -191,6 +201,16 @@ describe('Ashish 2026-12-01 row 12: design-change statuses', () => {
         setup('in_review').service.setStatus(String(ID), { status }, ashish),
       ).resolves.toMatchObject({ status });
     }
+  });
+
+  it('row 17: Ashish reopens a Parked request (Parked -> In review)', async () => {
+    await expect(
+      setup('parked').service.setStatus(
+        String(ID),
+        { status: 'in_review' },
+        ashish,
+      ),
+    ).resolves.toMatchObject({ status: 'in_review' });
   });
 
   it('Rejected needs a reason, kept on the request', async () => {

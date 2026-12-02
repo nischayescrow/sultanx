@@ -33,6 +33,11 @@ const rename =
   require('../../../migrations/20261130120000-bf34aDailyCalendarRename.js') as RenameMigration;
 const roles =
   require('../../../migrations/20261130120100-bf34aAbRolesGdd.js') as RolesMigration;
+const noticeIndex =
+  require('../../../migrations/20261201120000-bf34aInboxNoticeIndex.js') as Omit<
+    Migration,
+    'plan'
+  > & { INDEX_NAME: string; KEYS: Record<string, number> };
 /* eslint-enable @typescript-eslint/no-require-imports */
 
 const OLD = 'daily_reward.bonus_rc_shape';
@@ -287,5 +292,52 @@ describe('BF34a #15 migration · ab_roles GDD defaults', () => {
     expect(await roles.plan(db)).toMatchObject({ replace: false, next: null });
     await roles.up(db);
     expect(rows).toHaveLength(1);
+  });
+});
+
+describe('BF34a §112 #4 migration · Inbox notice index (fake db)', () => {
+  function fakeDb(missing = false) {
+    const indexes: { name: string; key: unknown }[] = [
+      { name: '_id_', key: { _id: 1 } },
+    ];
+    const coll = {
+      listIndexes: () => ({
+        toArray: async () => {
+          if (missing) throw new Error('ns not found');
+          return indexes.map((i) => ({ ...i }));
+        },
+      }),
+      createIndex: jest.fn(async (key: unknown, o: { name: string }) => {
+        missing = false;
+        indexes.push({ name: o.name, key });
+        return o.name;
+      }),
+      dropIndex: jest.fn(async (name: string) => {
+        indexes.splice(
+          indexes.findIndex((i) => i.name === name),
+          1,
+        );
+      }),
+    };
+    const db = { collection: jest.fn(() => coll) };
+    return { db, coll, indexes };
+  }
+
+  it('builds { after.userIds, at -1 } only when missing; down drops it', async () => {
+    const log = jest.spyOn(console, 'log').mockImplementation(() => {});
+    const { db, coll, indexes } = fakeDb(true);
+    await noticeIndex.up(db);
+    expect(db.collection).toHaveBeenCalledWith('admin_audit_log');
+    expect(coll.createIndex).toHaveBeenCalledWith(
+      { 'after.userIds': 1, at: -1 },
+      { name: 'after_userIds_at' },
+    );
+    await noticeIndex.up(db);
+    expect(coll.createIndex).toHaveBeenCalledTimes(1);
+    await noticeIndex.down(db);
+    expect(indexes.map((i) => i.name)).toEqual(['_id_']);
+    await noticeIndex.down(db);
+    expect(coll.dropIndex).toHaveBeenCalledTimes(1);
+    log.mockRestore();
   });
 });
