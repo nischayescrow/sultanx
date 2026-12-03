@@ -101,6 +101,23 @@ describe('PlayerReportService', () => {
     );
   });
 
+  it('QA-FR B5: match_id is kept only on a Cheating report from a match surface', async () => {
+    const MATCH = '507f1f77bcf86cd7994390dd';
+    const cases: [ReportReason, ReportSurface, string | null][] = [
+      [ReportReason.CHEATING, ReportSurface.POST_MATCH, MATCH],
+      [ReportReason.HARASSMENT, ReportSurface.POST_MATCH, null],
+      [ReportReason.OFFENSIVE_PROFILE, ReportSurface.POST_MATCH, null],
+      [ReportReason.CHEATING, ReportSurface.FRIEND_LIST, null],
+    ];
+    for (const [reason, surface, kept] of cases) {
+      repo.addReport.mockClear();
+      await svc.submit(ME, '4829105736', reason, surface, MATCH);
+      expect(repo.addReport).toHaveBeenCalledWith(
+        expect.objectContaining({ reason, matchId: kept }),
+      );
+    }
+  });
+
   it('a repeat report is accepted but not counted twice', async () => {
     repo.addReport.mockResolvedValue(false);
     const res = await svc.submit(

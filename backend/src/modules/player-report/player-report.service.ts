@@ -104,8 +104,12 @@ export class PlayerReportService {
       reportedId,
       reason,
       surface,
-      // BF34b NEW-2: kept only from the match surfaces.
-      matchId: MATCH_SURFACES.has(surface) ? (matchId ?? null) : null,
+      // BF34b NEW-2: kept only on a Cheating report from a match surface
+      // (QA-FR B5: the only reason the exploit % reads).
+      matchId:
+        reason === ReportReason.CHEATING && MATCH_SURFACES.has(surface)
+          ? (matchId ?? null)
+          : null,
       now,
     });
     if (counted && surface === ReportSurface.CHAT) {

@@ -10,6 +10,7 @@ import {
   NotFoundException,
   Optional,
 } from '@nestjs/common';
+import { randomUUID } from 'crypto';
 import { FriendReqRepository } from './repository/friend-req.repository';
 import {
   FRIEND_REQUEST_TTL_DAYS,
@@ -60,6 +61,8 @@ export const FriendCode = {
   REQUEST_NOT_FOUND: 'REQUEST_NOT_FOUND',
   NOT_FRIENDS: 'NOT_FRIENDS',
   BLOCK_SELF: 'BLOCK_SELF',
+  /** QA-FR B1/B2/B4: the pair lock stayed busy; the client shows its retry toast. */
+  FRIEND_BUSY: 'FRIEND_BUSY',
 } as const;
 export type FriendCode = (typeof FriendCode)[keyof typeof FriendCode];
 
@@ -70,6 +73,17 @@ export type FriendRequestUpdate = {
 };
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * QA-FR B1/B2/B4: send, accept and block hold a short Redis lock on both
+ * Captains, so two writes on the same Captain run one after the other
+ * (mutual sends, the 200 / 50 caps, a request racing a block).
+ */
+const LOCK_PREFIX = 'friends:lock:';
+const LOCK_TTL_MS = 5_000;
+const LOCK_WAIT_MS = 3_000;
+const LOCK_RETRY_MS = 25;
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** Rows store the status as a plain number. */
 const statusOf = (row: { status: number }): FriendReqStatus => row.status;
@@ -307,6 +321,18 @@ export class FriendsService {
     if (receiverId === senderId) {
       throw this.error(400, FriendCode.FRIEND_SELF, 'You cannot add yourself.');
     }
+    return this.withPairLock(senderId, receiverId, () =>
+      this.sendLocked(now, senderId, receiverId, receiverPlayerId),
+    );
+  }
+
+  /** `send` under the pair lock: every check sees the other side's last write. */
+  private async sendLocked(
+    now: Date,
+    senderId: string,
+    receiverId: string,
+    receiverPlayerId: string,
+  ): Promise<{ data: FriendSendResult }> {
     // R22/R23: a player who blocked you reads as not found.
     if (await this.blocks.isBlockedBy(senderId, receiverId)) {
       throw this.notFound();
@@ -376,12 +402,7 @@ export class FriendsService {
 
     let requestId: string;
     try {
-      const created = await this.repo.createPending(
-        senderId,
-        receiverId,
-        this.expiryFrom(now),
-      );
-      requestId = String(created._id);
+      requestId = await this.createPendingRow(now, senderId, receiverId);
     } catch (error) {
       if ((error as { code?: number })?.code === 11000) {
         throw this.error(
@@ -411,6 +432,39 @@ export class FriendsService {
         player_id: receiverPlayerId,
       },
     };
+  }
+
+  /**
+   * QA-FR B3: an expired pending row the TTL sweep has not removed yet still
+   * holds the unique index; drop it and create the new request once more.
+   */
+  private async createPendingRow(
+    now: Date,
+    senderId: string,
+    receiverId: string,
+  ): Promise<string> {
+    const create = async () =>
+      String(
+        (
+          await this.repo.createPending(
+            senderId,
+            receiverId,
+            this.expiryFrom(now),
+          )
+        )._id,
+      );
+    try {
+      return await create();
+    } catch (error) {
+      if ((error as { code?: number })?.code !== 11000) throw error;
+      const cleared = await this.repo.deleteExpiredPending(
+        senderId,
+        receiverId,
+        now,
+      );
+      if (cleared === 0) throw error;
+      return await create();
+    }
   }
 
   /**
@@ -447,11 +501,13 @@ export class FriendsService {
   ): Promise<{ data: { player_id: string } }> {
     const req = await this.incomingRequest(userId, requestId);
     const senderId = String(req.senderId);
-    await this.assertFriendRoom(userId, senderId);
-    const accepted = await this.repo.acceptIfStatus(requestId, [
-      FriendReqStatus.PENDING,
-    ]);
-    if (!accepted) throw this.requestNotFound();
+    await this.withPairLock(userId, senderId, async () => {
+      await this.assertFriendRoom(userId, senderId);
+      const accepted = await this.repo.acceptIfStatus(requestId, [
+        FriendReqStatus.PENDING,
+      ]);
+      if (!accepted) throw this.requestNotFound();
+    });
     await this.afterAccepted(requestId, senderId, userId);
     return { data: { player_id: await this.playerIdOf(senderId) } };
   }
@@ -529,6 +585,15 @@ export class FriendsService {
         'You cannot block yourself.',
       );
     }
+    await this.withPairLock(userId, target.id, () =>
+      this.blockLocked(userId, target.id),
+    );
+    return { data: { blocked: true } };
+  }
+
+  /** `block` under the pair lock, so a request sent at the same moment cannot outlive it (QA-FR B4). */
+  private async blockLocked(userId: string, targetId: string): Promise<void> {
+    const target = { id: targetId };
     await this.blocks.add(userId, target.id);
 
     const now = this.clock.now();
@@ -557,7 +622,6 @@ export class FriendsService {
       }
       await this.legacy.invalidateFriendReqCaches(userId, target.id, id);
     }
-    return { data: { blocked: true } };
   }
 
   /** SET-13 Unblock (and its Undo is another block). */
@@ -620,6 +684,48 @@ export class FriendsService {
       if (blockedSet.has(id)) out.set(id, 'blocked');
     }
     return out;
+  }
+
+  /**
+   * Runs `run` while holding the lock of both Captains (sorted, so two calls
+   * never wait on each other crosswise). Waits up to 3 s, then FRIEND_BUSY.
+   */
+  private async withPairLock<T>(
+    a: string,
+    b: string,
+    run: () => Promise<T>,
+  ): Promise<T> {
+    const keys = [...new Set([a, b])].sort().map((id) => LOCK_PREFIX + id);
+    const token = randomUUID();
+    const held: string[] = [];
+    const release = () =>
+      Promise.all(
+        held
+          .splice(0)
+          .map((k) => this.redis.unlock(k, token).catch(() => false)),
+      );
+    const deadline = Date.now() + LOCK_WAIT_MS;
+    try {
+      for (;;) {
+        for (const key of keys) {
+          if (!(await this.redis.tryLock(key, token, LOCK_TTL_MS))) break;
+          held.push(key);
+        }
+        if (held.length === keys.length) break;
+        await release();
+        if (Date.now() >= deadline) {
+          throw this.error(
+            409,
+            FriendCode.FRIEND_BUSY,
+            "Couldn't reach the server. Try again.",
+          );
+        }
+        await sleep(LOCK_RETRY_MS + Math.floor(Math.random() * LOCK_RETRY_MS));
+      }
+      return await run();
+    } finally {
+      await release();
+    }
   }
 
   /** At 200 friends Add and Accept are refused (R12). */
