@@ -89,7 +89,9 @@ export class FriendCardService {
                 ? tier.subTier
                 : defaultSubTierForRank(p.rank_id),
           },
-          crew_tag: tags.get(id) ?? null,
+          crew_tag: tags.get(id)?.tag ?? null,
+          // Crew #7 (Ashish 2026-12-03): the small emblem beside the tag
+          crew_emblem_id: tags.get(id)?.emblemId ?? null,
           renamed: renamed.get(id) ?? null,
         },
       });
@@ -97,18 +99,25 @@ export class FriendCardService {
     return out;
   }
 
-  private async crewTags(userIds: string[]): Promise<Map<string, string>> {
+  /** Each member's crew tag and equipped emblem id (Crew #7). */
+  private async crewTags(
+    userIds: string[],
+  ): Promise<Map<string, { tag: string; emblemId: number | null }>> {
     const members = await this.crewMembers.findByUserIds(userIds);
     const crewIds = [
       ...new Set(members.map((m) => String(m.crewId)).filter(Boolean)),
     ];
     if (crewIds.length === 0) return new Map();
     const crewCards = await this.crews.findCardsByIds(crewIds);
-    const tagByCrew = new Map(crewCards.map((c) => [c.id, c.tag]));
-    const out = new Map<string, string>();
+    const byCrew = new Map(crewCards.map((c) => [c.id, c]));
+    const out = new Map<string, { tag: string; emblemId: number | null }>();
     for (const m of members) {
-      const tag = tagByCrew.get(String(m.crewId));
-      if (tag) out.set(String(m.userId), tag);
+      const card = byCrew.get(String(m.crewId));
+      if (card?.tag)
+        out.set(String(m.userId), {
+          tag: card.tag,
+          emblemId: card.emblemId ?? null,
+        });
     }
     return out;
   }

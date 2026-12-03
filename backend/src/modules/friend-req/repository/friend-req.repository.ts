@@ -263,6 +263,28 @@ export class FriendReqRepository {
     return res.deletedCount ?? 0;
   }
 
+  /**
+   * Friends #8 (Ashish 2026-12-03): once two Captains are friends, every other
+   * pending / rejected row between them goes (either direction, `keepId` stays).
+   */
+  async deleteOpenBetween(
+    a: string,
+    b: string,
+    keepId: string,
+  ): Promise<number> {
+    const ia = new Types.ObjectId(a);
+    const ib = new Types.ObjectId(b);
+    const res = await this.friendReqModel.deleteMany({
+      _id: { $ne: new Types.ObjectId(keepId) },
+      $or: [
+        { senderId: ia, receiverId: ib },
+        { senderId: ib, receiverId: ia },
+      ],
+      status: { $in: [FriendReqStatus.PENDING, FriendReqStatus.REJECTED] },
+    });
+    return res.deletedCount ?? 0;
+  }
+
   /** Every live row between two players, either direction, any status. */
   async findBetween(
     a: string,
