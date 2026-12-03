@@ -20,6 +20,8 @@ export type LadderRowView = {
   name_frame_id: number;
   title: { id: number; name: string } | null;
   crew_tag: string | null;
+  /** The crew's emblem beside the tag (Ashish 2026-12-03 Crew #7); null without a crew. */
+  crew_emblem_id: number | null;
   /** R7: current rank icon (rank id, Sultan X = 1) and sub-tier. */
   rank_id: number;
   sub_tier: number;

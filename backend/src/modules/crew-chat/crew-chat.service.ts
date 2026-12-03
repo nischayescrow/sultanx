@@ -288,6 +288,8 @@ export class CrewChatService {
             // user report 2026-12-03 (PC-1): the bubble's photo + frame as equipped (the client drew the board's sample)
             photo_id: identityIds(profile).photo_id,
             photo_frame_id: identityIds(profile).photo_frame_id,
+            // the shared avatar slot draws photo + frame (Smit 2026-12-03 #5)
+            equipped_avatarFrame: profile.equipped_avatarFrame,
             role: roleByUser.get(senderId as string) ?? null,
           }
         : null,

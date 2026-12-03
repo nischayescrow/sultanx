@@ -56,6 +56,7 @@ describe('CrewChatService', () => {
     id,
     first_name: name,
     avatar_id: 3,
+    equipped_avatarFrame: 2,
   });
 
   beforeEach(() => {
@@ -122,7 +123,8 @@ describe('CrewChatService', () => {
             first_name: 'Habeeb',
             avatar_id: 3,
             photo_id: 3,
-            photo_frame_id: 901, // no frame on the read: PFR-S01
+            photo_frame_id: 2, // legacy frame on the read (no UI 2 id)
+            equipped_avatarFrame: 2,
             role: CrewRole.OFFICER,
           },
         }),

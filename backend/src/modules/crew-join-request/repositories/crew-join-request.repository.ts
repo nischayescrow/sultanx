@@ -110,19 +110,50 @@ export class CrewJoinRequestRepository {
    */
   async cancelOtherRequests(
     userId: string,
-    exceptId: string,
+    exceptId: string | null,
   ): Promise<MongoEntity<CrewJoinRequest>[]> {
     const filter = {
       userId: new Types.ObjectId(userId),
       kind: CrewJoinKind.REQUEST,
       status: CrewJoinStatus.PENDING,
-      _id: { $ne: new Types.ObjectId(exceptId) },
+      ...(exceptId ? { _id: { $ne: new Types.ObjectId(exceptId) } } : {}),
     };
+    return await this.cancelWhere(filter);
+  }
+
+  /** A crew's pending join requests, then marks them cancelled (switch to Private). */
+  async cancelPendingRequestsOfCrew(
+    crewId: string,
+  ): Promise<MongoEntity<CrewJoinRequest>[]> {
+    return await this.cancelWhere({
+      crewId: new Types.ObjectId(crewId),
+      kind: CrewJoinKind.REQUEST,
+      status: CrewJoinStatus.PENDING,
+    });
+  }
+
+  /** Invites a crew sent since `since` (any status): the per-day invite limit. */
+  async countInvitesSentSince(crewId: string, since: Date): Promise<number> {
+    return await this.requestModel.countDocuments({
+      crewId: new Types.ObjectId(crewId),
+      kind: CrewJoinKind.INVITE,
+      createdAt: { $gte: since },
+    });
+  }
+
+  private async cancelWhere(
+    filter: Record<string, unknown>,
+  ): Promise<MongoEntity<CrewJoinRequest>[]> {
     const docs = await this.requestModel.find(filter).lean();
     if (docs.length === 0) return [];
-    await this.requestModel.updateMany(filter, {
-      $set: { status: CrewJoinStatus.CANCELLED },
-    });
+    // Only the rows read above, so a row added meanwhile is not cancelled unseen.
+    await this.requestModel.updateMany(
+      {
+        _id: { $in: docs.map((doc) => doc._id) },
+        status: CrewJoinStatus.PENDING,
+      },
+      { $set: { status: CrewJoinStatus.CANCELLED } },
+    );
     return docs;
   }
 

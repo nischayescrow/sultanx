@@ -498,6 +498,10 @@ describe('G01 match core (e2e)', () => {
       h.connection
         .collection('crew-season-scores')
         .deleteMany({ userId: { $in: users } }),
+      // BF37: the e2e Captains' Recent Players rows (both sides)
+      h.connection.collection('recent-players').deleteMany({
+        $or: [{ userId: { $in: users } }, { recentPlayerId: { $in: users } }],
+      }),
       ...(crewId
         ? [
             h.connection
@@ -961,6 +965,23 @@ describe('G01 match core (e2e)', () => {
         .collection('wallet_transactions')
         .countDocuments({ userId: botAccount!.userId }),
     ).toBe(0);
+    // BF37 (Game Modes #39: no Add friend / Mini-Card on a bot; Friend System
+    // #19): the settle never makes the bot a Recent Player, on either list
+    expect(
+      await h.connection.collection('recent-players').countDocuments({
+        $or: [
+          { userId: oid(P), recentPlayerId: botUser!._id },
+          { userId: botUser!._id, recentPlayerId: oid(P) },
+        ],
+      }),
+    ).toBe(0);
+    const recent = await request(h.server).get('/friends/recent').set(auth(P));
+    expect(recent.status).toBe(200);
+    expect(
+      recent.body.data.map(
+        (x: { player: { player_id: string } }) => x.player.player_id,
+      ),
+    ).not.toContain(bot.player_id);
     expect(skillSpy).toHaveBeenCalledWith(expect.any(String), 'bot_skill');
     skillSpy.mockRestore();
   }, 300_000);

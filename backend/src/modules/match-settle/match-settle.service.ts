@@ -1263,12 +1263,11 @@ export class MatchSettleService implements OnModuleInit, OnModuleDestroy {
         match.mode === GameModeCode.ELIMINATION)
     ) {
       await this.step(match, p, STEP.RECENT, async () => {
-        const others = [
-          ...match.participants
-            .filter((x) => x.slot !== p.slot)
-            .map((x) => String(x.userId)),
-          ...(match.bots ?? []).map((b) => b.userId),
-        ];
+        // Captains only: a bot is never a Recent Player (BF37, Game Modes #39;
+        // the rule itself is RecentPlayerService.recordEncounter's).
+        const others = match.participants
+          .filter((x) => x.slot !== p.slot)
+          .map((x) => String(x.userId));
         for (const other of new Set(others)) {
           await this.recentPlayers.recordEncounter(
             userId,

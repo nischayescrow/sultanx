@@ -17,6 +17,7 @@ import { RedisService } from '../redis/redis.service';
 import { GameSettingService } from '../game-setting/game-setting.service';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
 import { LocalizationService } from '../localization/localization.service';
+import { BotLookupService } from '../bot/bot-lookup.service';
 
 const MAX_RECENT_PLAYERS = 50;
 
@@ -33,6 +34,7 @@ export class RecentPlayerService {
     @Inject(forwardRef(() => GameSettingService))
     private readonly gameSettingService: GameSettingService,
     private readonly localService: LocalizationService,
+    private readonly bots: BotLookupService,
   ) {}
 
   /** Raw recent-player docs for a user with Redis cache on full reads. */
@@ -219,6 +221,10 @@ export class RecentPlayerService {
    * other at the top of their own list with the mode and time; each list
    * keeps its newest 50. Friends stay on the list (SOC-09f shows 'Friends');
    * neither player is told (R20).
+   * Bots are never encounters (Game Modes #39: no Add friend, no Mini-Card on a
+   * bot; Recent Players' only action is Add Friend, Friend System #19). The one
+   * place this rule lives: every writer (match settle, custom rooms, the legacy
+   * settle) comes through here (BF37).
    */
   async recordEncounter(
     userId: string,
@@ -228,6 +234,7 @@ export class RecentPlayerService {
   ): Promise<void> {
     if (!userId || !otherId || userId === otherId) return;
     try {
+      if ((await this.bots.botUserIds([userId, otherId])).size > 0) return;
       const now = new Date();
       await Promise.all([
         this.recentPlayerRepo.touch(userId, otherId, gameModeId, now, metaData),

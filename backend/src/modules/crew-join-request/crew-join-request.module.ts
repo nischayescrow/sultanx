@@ -18,6 +18,7 @@ import { LocalizationModule } from '../localization/localization.module';
 import { SocketModule } from '../socket/socket.module';
 import { NotifModule } from '../notif/notif.module';
 import { PlayerBlockModule } from '../player-block/player-block.module';
+import { AnalyticsModule } from '../analytics/analytics.module';
 
 @Module({
   imports: [
@@ -36,6 +37,7 @@ import { PlayerBlockModule } from '../player-block/player-block.module';
     forwardRef(() => SocketModule),
     forwardRef(() => NotifModule), // BF25 NT-025
     PlayerBlockModule, // no invites across a block (Chat System #16)
+    forwardRef(() => AnalyticsModule), // EV-025 crew_join from the server
   ],
   providers: [CrewJoinRequestService, CrewJoinRequestRepository],
   exports: [CrewJoinRequestService],

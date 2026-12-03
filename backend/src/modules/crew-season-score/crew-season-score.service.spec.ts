@@ -139,7 +139,7 @@ describe('CrewSeasonScoreService', () => {
   });
 
   describe('leaderboard', () => {
-    it('returns listed crews in order, marks the caller crew, and counts ranked crews', async () => {
+    it('returns listed crews in order, marks the caller crew, and counts ranked crews (score on own row only, PRG-22)', async () => {
       seasonService.findActive.mockResolvedValue({ data: [season] });
       crewMemberService.findCrewIdByUserId.mockResolvedValue(CREW_B);
       scoreRepo.findPage.mockResolvedValue([
@@ -165,7 +165,6 @@ describe('CrewSeasonScoreService', () => {
           name: 'Oasis Riders',
           isMine: false,
           rank: 1,
-          score: 49550,
           tag: 'OASR',
           emblemId: 2,
           memberCount: 27,
@@ -181,6 +180,23 @@ describe('CrewSeasonScoreService', () => {
           memberCount: 18,
         },
       ]);
+    });
+
+    it('other crews carry no score key at all (PRG-22, Crew #1)', async () => {
+      seasonService.findActive.mockResolvedValue({ data: [season] });
+      crewMemberService.findCrewIdByUserId.mockResolvedValue(null);
+      scoreRepo.findPage.mockResolvedValue([
+        { crewId: CREW_A, score: 49550 },
+        { crewId: CREW_B, score: 48210 },
+      ]);
+      scoreRepo.countListed.mockResolvedValue(2);
+      crewService.findCardsByIds.mockResolvedValue([oasis, desert]);
+
+      const result = await service.getLeaderboard(USER_ME, 50, 0);
+
+      for (const row of result.data.rows) {
+        expect(row).not.toHaveProperty('score');
+      }
     });
 
     it('reads the current rank season (BF21: season_calendar)', async () => {
@@ -458,11 +474,11 @@ describe('CrewSeasonScoreService', () => {
       expect(result.rank).toBe(7);
       expect(result.score).toBe(48210);
       expect(result.gapToAbove).toBe(1340);
+      // Another crew's score is never sent (Ashish 2026-12-03 Crew #1).
       expect(result.above).toEqual({
         rank: 6,
         name: 'Oasis Riders',
         tag: 'OASR',
-        score: 49550,
       });
       expect(result.standing).toMatchObject({
         listed: true,

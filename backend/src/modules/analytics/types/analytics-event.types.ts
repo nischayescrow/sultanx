@@ -385,7 +385,34 @@ export interface ExperimentExposureEvent {
   };
 }
 
+/** Crew changes the server sends for EV-025 `social_event` (Ashish 2026-12-03 Crew #6). */
+export const CREW_SOCIAL_ACTIONS = [
+  'crew_create',
+  'crew_join',
+  'crew_leave',
+  'crew_kick',
+  'crew_disband',
+] as const;
+export type CrewSocialAction = (typeof CREW_SOCIAL_ACTIONS)[number];
+
+/**
+ * EV-025 `social_event` (action, target, crew_id), crew actions only: the
+ * server is the source of truth and sends them when the change happens, also
+ * for a Captain who is offline (kicked, or a join accepted while away).
+ * `userId` is the Captain the change happened to (the kicked one for
+ * `crew_kick`).
+ */
+export interface SocialEvent {
+  name: 'social_event';
+  userId: string;
+  params: {
+    action: CrewSocialAction;
+    crew_id: string;
+  };
+}
+
 export type ServerAnalyticsEvent =
+  | SocialEvent
   | IapPurchaseEvent
   | SubscriptionStateEvent
   | VaultClaimEvent

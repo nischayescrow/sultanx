@@ -21,6 +21,7 @@ import { RemoteConfigModule } from '../config/config.module';
 import { CrewChatModule } from '../crew-chat/crew-chat.module';
 import { AccountPurgeModule } from '../account-purge/account-purge.module';
 import { AccountPurgeRegistry } from '../account-purge/account-purge.registry';
+import { AnalyticsModule } from '../analytics/analytics.module';
 
 @Module({
   imports: [
@@ -40,6 +41,7 @@ import { AccountPurgeRegistry } from '../account-purge/account-purge.registry';
     RemoteConfigModule,
     forwardRef(() => CrewChatModule),
     AccountPurgeModule,
+    forwardRef(() => AnalyticsModule), // EV-025 crew events from the server
   ],
   controllers: [CrewController],
   providers: [CrewService, CrewRepository],

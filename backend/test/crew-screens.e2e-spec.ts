@@ -526,9 +526,23 @@ describe('Crew screens (local e2e)', () => {
       .get('/crew/search')
       .query({ q: privateCode.toLowerCase() })
       .set(auth(leader.accessToken));
+    // Crew #7: a Private crew found by its exact Crew ID joins directly.
     expect(
-      byCode.body.data.rows.some((row: { id: string }) => row.id === privateId),
-    ).toBe(true);
+      byCode.body.data.rows.find((row: { id: string }) => row.id === privateId)
+        ?.joinState,
+    ).toBe(3);
+
+    // Crew #6 (Ashish 2026-12-03 round 2 #13): a Public crew found by its
+    // Crew ID keeps 'Request to join'.
+    const publicByCode = await http
+      .get('/crew/search')
+      .query({ q: crewCode })
+      .set(auth(rejector.accessToken));
+    expect(
+      publicByCode.body.data.rows.find(
+        (row: { id: string }) => row.id === crewId,
+      )?.joinState,
+    ).toBe(0);
 
     const privateDelete = await http
       .delete(`/crew/${privateId}`)

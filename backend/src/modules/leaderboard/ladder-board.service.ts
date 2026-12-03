@@ -562,6 +562,7 @@ export class LadderBoardService {
       name_frame_id: card?.nameFrameId ?? -1,
       title: card?.titleId != null ? { id: card.titleId, name: '' } : null,
       crew_tag: card?.crewTag ?? null,
+      crew_emblem_id: card?.crewEmblemId ?? null,
       rank_id: p.rank,
       sub_tier: p.subTier,
       value,
