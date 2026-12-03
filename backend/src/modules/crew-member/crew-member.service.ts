@@ -1,3 +1,4 @@
+import { identityIds } from '@/modules/catalog/starter-identity';
 import { Inject, Injectable, forwardRef } from '@nestjs/common';
 import { CrewMemberRepository } from './repositories/crew-member.repository';
 import { CrewRole } from './schemas/crew-member.schema';
@@ -154,6 +155,7 @@ export class CrewMemberService {
           avatar_id: profile.avatar_id,
           equipped_avatarFrame: profile.equipped_avatarFrame,
           equipped_nameFrame: profile.equipped_nameFrame,
+          ...identityIds(profile), // user report 2026-12-03
           equipped_title: profile.equipped_title,
           rank_text: profile.rank_text,
           rank_id: profile.rank_id,

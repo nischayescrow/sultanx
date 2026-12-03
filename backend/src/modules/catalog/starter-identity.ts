@@ -36,3 +36,38 @@ export function photoOrStarter(v: unknown): number {
 export function frameOrStarter(v: unknown): number {
   return slot(v) ?? STARTER_FRAME_ID;
 }
+
+/** The identity fields of a profile read (UI 2 ids, else the legacy ones). */
+export type IdentitySource = {
+  photo_id?: unknown;
+  photo_frame_id?: unknown;
+  name_frame_id?: unknown;
+  avatar_id?: unknown;
+  equipped_avatarFrame?: unknown;
+  equipped_nameFrame?: unknown;
+};
+
+/** A Captain's photo / photo frame / name frame ids on a list row. */
+export type IdentityIds = {
+  photo_id: number;
+  photo_frame_id: number;
+  name_frame_id: number;
+};
+
+/**
+ * A Captain's photo, photo frame and name frame ids for any list row, as the
+ * friend card sends them (user report 2026-12-03: the crew rows sent only the
+ * legacy `avatar_id` / `equipped_*`, the client drew the board's sample). The
+ * UI 2 ids first, else the legacy ones; photo / frame never empty (PHO-S01 /
+ * PFR-S01); name frame -1 = none.
+ */
+export function identityIds(p: IdentitySource | null | undefined): IdentityIds {
+  const nf = slot(p?.name_frame_id ?? p?.equipped_nameFrame);
+  return {
+    photo_id: photoOrStarter(p?.photo_id ?? p?.avatar_id),
+    photo_frame_id: frameOrStarter(
+      p?.photo_frame_id ?? p?.equipped_avatarFrame,
+    ),
+    name_frame_id: nf ?? -1,
+  };
+}

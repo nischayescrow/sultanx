@@ -95,7 +95,7 @@ describe('ProfileService (M09 read model)', () => {
     );
     crewMembers.findByUserId.mockResolvedValue({ crewId: 'c1' });
     crews.findCardsByIds.mockResolvedValue([
-      { id: 'c1', tag: 'DKNG', name: 'Desert Kings' },
+      { id: 'c1', tag: 'DKNG', name: 'Desert Kings', emblemId: 12 },
     ]);
     rankState.getClientViewForUser.mockResolvedValue({
       player: { rank: 5, subTier: 3 },
@@ -149,7 +149,8 @@ describe('ProfileService (M09 read model)', () => {
       username: 'Habeeb01',
       is_self: true,
       title: { id: 13, name: 'Al-Amir' },
-      crew: { id: 'c1', tag: 'DKNG', name: 'Desert Kings' },
+      // Crew #7: the equipped emblem beside the tag
+      crew: { id: 'c1', tag: 'DKNG', name: 'Desert Kings', emblemId: 12 },
       level: { level: 27, level_target: 37800, current_base_xp: 35100 },
       rank: {
         rank_id: 5,

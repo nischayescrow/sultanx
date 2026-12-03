@@ -1,3 +1,4 @@
+import { identityIds } from '@/modules/catalog/starter-identity';
 import {
   Inject,
   Injectable,
@@ -569,6 +570,7 @@ export class CrewSeasonScoreService
           avatar_id: player.avatar_id,
           equipped_avatarFrame: player.equipped_avatarFrame,
           equipped_nameFrame: player.equipped_nameFrame,
+          ...identityIds(player), // user report 2026-12-03 (SOC-15 top members)
           equipped_title: titleAssetId(player.equipped_title),
           role: role === undefined ? '' : CREW_ROLE_NAME[role],
         },

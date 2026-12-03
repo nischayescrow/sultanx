@@ -85,6 +85,15 @@ const LOCK_WAIT_MS = 3_000;
 const LOCK_RETRY_MS = 25;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+/** Which relation a list shows when two rows exist between the same Captains. */
+const RELATION_RANK: Record<FriendRelation, number> = {
+  none: 0,
+  blocked: 0,
+  pending_out: 1,
+  pending_in: 2,
+  friends: 3,
+};
+
 /** Rows store the status as a plain number. */
 const statusOf = (row: { status: number }): FriendReqStatus => row.status;
 
@@ -351,7 +360,15 @@ export class FriendsService {
         relation: 'friends',
       });
     }
-    if (rows.some((r) => String(r.senderId) === senderId)) {
+    // R9 mutual: their request still waiting makes you friends at once. A request
+    // you rejected is gone (Ashish 2026-12-03 Friends #8): adding them back sends
+    // a new request, and they become friends only once it is accepted.
+    const theirs = rows.find(
+      (r) =>
+        String(r.senderId) === receiverId &&
+        statusOf(r) === FriendReqStatus.PENDING,
+    );
+    if (!theirs && rows.some((r) => String(r.senderId) === senderId)) {
       throw this.error(
         409,
         FriendCode.REQUEST_PENDING,
@@ -362,14 +379,16 @@ export class FriendsService {
 
     await this.assertFriendRoom(senderId, receiverId);
 
-    // R9 mutual: they asked first (a silent reject still counts as asking).
-    const theirs = rows.find((r) => String(r.senderId) === receiverId);
     if (theirs) {
       const accepted = await this.repo.acceptIfStatus(String(theirs._id), [
         FriendReqStatus.PENDING,
-        FriendReqStatus.REJECTED,
       ]);
       if (accepted) {
+        await this.repo.deleteOpenBetween(
+          senderId,
+          receiverId,
+          String(theirs._id),
+        );
         await this.afterAccepted(String(theirs._id), receiverId, senderId);
         return {
           data: {
@@ -507,6 +526,8 @@ export class FriendsService {
         FriendReqStatus.PENDING,
       ]);
       if (!accepted) throw this.requestNotFound();
+      // Friends #8: an older request between them (e.g. one this Captain rejected) is gone now.
+      await this.repo.deleteOpenBetween(userId, senderId, requestId);
     });
     await this.afterAccepted(requestId, senderId, userId);
     return { data: { player_id: await this.playerIdOf(senderId) } };
@@ -678,7 +699,9 @@ export class FriendsService {
       if (statusOf(r) === FriendReqStatus.ACCEPTED) rel = 'friends';
       else if (mine) rel = 'pending_out';
       else if (statusOf(r) === FriendReqStatus.PENDING) rel = 'pending_in';
-      if (rel && out.get(other) !== 'friends') out.set(other, rel);
+      // Friends #8: their new request (Accept) wins over your old one they rejected (Pending)
+      if (rel && RELATION_RANK[rel] > RELATION_RANK[out.get(other) ?? 'none'])
+        out.set(other, rel);
     }
     for (const id of otherIds) {
       if (blockedSet.has(id)) out.set(id, 'blocked');

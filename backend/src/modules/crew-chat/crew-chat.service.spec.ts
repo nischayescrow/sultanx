@@ -121,6 +121,8 @@ describe('CrewChatService', () => {
             id: 'PLR1',
             first_name: 'Habeeb',
             avatar_id: 3,
+            photo_id: 3,
+            photo_frame_id: 901, // no frame on the read: PFR-S01
             role: CrewRole.OFFICER,
           },
         }),

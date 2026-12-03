@@ -55,6 +55,7 @@ describe('FriendsService (M10 Friend System rules)', () => {
     rejectIfPending: jest.fn(),
     deleteIfStatus: jest.fn(),
     deleteExpiredPending: jest.fn(),
+    deleteOpenBetween: jest.fn(),
     findById: jest.fn(),
     listIncoming: jest.fn(),
     listOutgoing: jest.fn(),
@@ -141,6 +142,7 @@ describe('FriendsService (M10 Friend System rules)', () => {
     repo.countIncoming.mockResolvedValue(0);
     repo.createPending.mockResolvedValue({ _id: REQ });
     repo.deleteExpiredPending.mockResolvedValue(0);
+    repo.deleteOpenBetween.mockResolvedValue(0);
     legacy.invalidateFriendReqCaches.mockResolvedValue(undefined);
     legacy.emitRequestReceived.mockResolvedValue(undefined);
     sockets.emitFriendshipAccepted.mockResolvedValue(undefined);
@@ -300,6 +302,46 @@ describe('FriendsService (M10 Friend System rules)', () => {
       expect(res.data.status).toBe('friends');
       expect(repo.createPending).not.toHaveBeenCalled();
       expect(sockets.emitFriendshipAccepted).toHaveBeenCalledWith(THEM, ME);
+      expect(repo.acceptIfStatus).toHaveBeenCalledWith(REQ, [FriendReqStatus.PENDING]);
+      expect(repo.deleteOpenBetween).toHaveBeenCalledWith(ME, THEM, REQ);
+    });
+
+    it('Friends #8: their request you rejected is gone; adding them sends a NEW request, no friendship, no toast', async () => {
+      repo.findBetween.mockResolvedValue([
+        { _id: REQ, senderId: THEM, receiverId: ME, status: FriendReqStatus.REJECTED },
+      ]);
+      repo.createPending.mockResolvedValue({ _id: '507f1f77bcf86cd7994390ab' });
+      const res = await svc.send(ME, THEM_PID);
+      expect(res.data.status).toBe('pending');
+      expect(repo.acceptIfStatus).not.toHaveBeenCalled();
+      expect(repo.createPending).toHaveBeenCalledWith(ME, THEM, expect.any(Date));
+      expect(sockets.emitFriendshipAccepted).not.toHaveBeenCalled();
+      expect(gameSettings.getUserLang).not.toHaveBeenCalled();   // no "accepted your request" toast
+    });
+
+    it('Friends #8: your request they rejected + their new request → your add accepts theirs (R9)', async () => {
+      const THEIRS = '507f1f77bcf86cd7994390ac';
+      repo.findBetween.mockResolvedValue([
+        { _id: REQ, senderId: ME, receiverId: THEM, status: FriendReqStatus.REJECTED },
+        { _id: THEIRS, senderId: THEM, receiverId: ME, status: FriendReqStatus.PENDING },
+      ]);
+      repo.acceptIfStatus.mockResolvedValue({ _id: THEIRS });
+      const res = await svc.send(ME, THEM_PID);
+      expect(res.data).toMatchObject({ status: 'friends', request_id: THEIRS });
+      expect(repo.deleteOpenBetween).toHaveBeenCalledWith(ME, THEM, THEIRS);
+    });
+
+    it('Friends #8: their new request shows Accept even while your rejected one reads Pending', async () => {
+      repo.findRelations.mockResolvedValue([
+        { senderId: ME, receiverId: THEM, status: FriendReqStatus.REJECTED },
+        { senderId: THEM, receiverId: ME, status: FriendReqStatus.PENDING },
+      ]);
+      expect((await svc.search(ME, 'ZainDrift')).data?.relation).toBe('pending_in');
+      repo.findRelations.mockResolvedValue([
+        { senderId: THEM, receiverId: ME, status: FriendReqStatus.PENDING },
+        { senderId: ME, receiverId: THEM, status: FriendReqStatus.REJECTED },
+      ]);
+      expect((await svc.search(ME, 'ZainDrift')).data?.relation).toBe('pending_in');
     });
   });
 
@@ -317,6 +359,7 @@ describe('FriendsService (M10 Friend System rules)', () => {
       repo.acceptIfStatus.mockResolvedValue({ _id: REQ });
       const res = await svc.accept(ME, REQ);
       expect(res.data.player_id).toBe(THEM_PID);
+      expect(repo.deleteOpenBetween).toHaveBeenCalledWith(ME, THEM, REQ);   // Friends #8
       expect(sockets.emitToUser).toHaveBeenCalledWith(THEM, 'friend:request:updated', {
         request_id: REQ,
         state: 'accepted',
@@ -537,6 +580,12 @@ describe('FriendsService (M10 Friend System rules)', () => {
         return i < 0 ? null : rows.splice(i, 1)[0];
       });
       repo.findById.mockImplementation(async (id: string) => rows.find((r) => r._id === id) ?? null);
+      repo.deleteOpenBetween.mockImplementation(async (a: string, b: string, keep: string) => {
+        await tick();
+        const gone = between(a, b).filter((r) => r._id !== keep && r.status !== FriendReqStatus.ACCEPTED);
+        rows = rows.filter((r) => !gone.includes(r));
+        return gone.length;
+      });
       repo.countAcceptedFriends.mockImplementation(async (u: string) => {
         await tick();
         return (

@@ -8,6 +8,10 @@ export type CrewDetailMember = {
   avatar_id: number;
   equipped_avatarFrame: number;
   equipped_nameFrame: number;
+  /** The equipped photo / photo frame / name frame (identityIds; -1 name frame = none). */
+  photo_id: number;
+  photo_frame_id: number;
+  name_frame_id: number;
   equipped_title: Record<number, string>;
   rank_text: string;
   rank_id: PlayerRankNo;
@@ -164,6 +168,9 @@ export type CrewSeasonContributor = {
   avatar_id: number;
   equipped_avatarFrame: number;
   equipped_nameFrame: number;
+  photo_id: number;
+  photo_frame_id: number;
+  name_frame_id: number;
   equipped_title: number;
   role: string;
 };

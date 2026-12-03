@@ -1,3 +1,4 @@
+import { identityIds } from '@/modules/catalog/starter-identity';
 import {
   BadRequestException,
   ConflictException,
@@ -1384,6 +1385,8 @@ export class CrewService {
         avatar_id: profile.avatar_id,
         equipped_avatarFrame: profile.equipped_avatarFrame,
         equipped_nameFrame: profile.equipped_nameFrame,
+        // user report 2026-12-03: the equipped photo / frame / name frame, as the friend cards send them
+        ...identityIds(profile),
         equipped_title: profile.equipped_title,
         rank_text: profile.rank_text,
         rank_id: profile.rank_id,
