@@ -104,13 +104,17 @@ export class CrewJoinRequestRepository {
       .lean();
   }
 
-  /** Other pending requests and invites for this player, then mark them cancelled. */
-  async cancelOtherPending(
+  /**
+   * The player's other pending join requests, then marks them cancelled.
+   * Invites stay pending: they never expire (Crew System R8).
+   */
+  async cancelOtherRequests(
     userId: string,
     exceptId: string,
   ): Promise<MongoEntity<CrewJoinRequest>[]> {
     const filter = {
       userId: new Types.ObjectId(userId),
+      kind: CrewJoinKind.REQUEST,
       status: CrewJoinStatus.PENDING,
       _id: { $ne: new Types.ObjectId(exceptId) },
     };

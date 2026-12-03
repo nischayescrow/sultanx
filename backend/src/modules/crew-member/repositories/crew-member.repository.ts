@@ -63,8 +63,46 @@ export class CrewMemberRepository {
       .lean();
   }
 
+  /**
+   * Sets the role only while the player is still in `crewId` with one of
+   * `from` (one write, so two quick taps cannot both pass the check).
+   */
+  async setRoleIf(
+    userId: string,
+    crewId: string,
+    from: CrewRole[],
+    to: CrewRole,
+  ): Promise<boolean> {
+    const updated = await this.memberModel
+      .findOneAndUpdate(
+        {
+          userId: new Types.ObjectId(userId),
+          crewId: new Types.ObjectId(crewId),
+          role: { $in: from },
+        },
+        { $set: { role: to } },
+        { returnDocument: 'after' },
+      )
+      .lean();
+    return updated !== null;
+  }
+
   async deleteByUserId(userId: string): Promise<void> {
     await this.memberModel.deleteOne({ userId: new Types.ObjectId(userId) });
+  }
+
+  /** Removes the row only while the player is in `crewId` with one of `roles`; true when a row went. */
+  async deleteFromCrew(
+    userId: string,
+    crewId: string,
+    roles: CrewRole[],
+  ): Promise<boolean> {
+    const result = await this.memberModel.deleteOne({
+      userId: new Types.ObjectId(userId),
+      crewId: new Types.ObjectId(crewId),
+      role: { $in: roles },
+    });
+    return result.deletedCount === 1;
   }
 
   async countByRole(crewId: string, role: CrewRole): Promise<number> {

@@ -32,7 +32,7 @@ import {
   UnknownCrewFieldError,
 } from './crew.fields';
 import { RedisService } from '../redis/redis.service';
-import { Crew } from './schemas/crew.schema';
+import { Crew, CrewVisibility } from './schemas/crew.schema';
 import { MongoEntity } from '@/types/common.type';
 import { CrewMemberService } from '../crew-member/crew-member.service';
 import { CrewRole } from '../crew-member/schemas/crew-member.schema';
@@ -76,8 +76,38 @@ export function removedCrewName(crewCode: string): string {
 const RESERVED_CREW_NAME = /^crew cr-\d+$/i;
 
 export function isReservedCrewName(name: string): boolean {
-  return RESERVED_CREW_NAME.test(name.trim().replace(/\s+/g, ' '));
+  return RESERVED_CREW_NAME.test(cleanCrewName(name));
 }
+
+/** Invisible format characters (zero-width, bidi marks, soft hyphen, BOM). */
+const INVISIBLE_CHARS =
+  /[\u00AD\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]/g;
+
+/**
+ * One spelling per look, so "unique" names (Crew System R3) cannot be copied
+ * with full-width letters or hidden characters: NFKC, invisible characters
+ * out, spaces collapsed.
+ */
+export function cleanCrewName(raw: string): string {
+  return (raw ?? '')
+    .normalize('NFKC')
+    .replace(INVISIBLE_CHARS, '')
+    .trim()
+    .replace(/\s+/g, ' ');
+}
+
+/**
+ * R7: a Private crew is invite only, or joined via its Crew ID. Searching the
+ * exact Crew ID marks the crew as found by its ID for this Captain; only
+ * then does a join request to a Private crew go through.
+ */
+export const CREW_CODE_SEEN_TTL_SECONDS = 24 * 60 * 60;
+export function crewCodeSeenKey(userId: string, crewId: string): string {
+  return `crewCodeSeen:${userId}:${crewId}`;
+}
+
+/** Live "your crew changed" (role change, kick, transfer): the client refetches GET /crew/me. */
+export const CREW_CHANGED_EVENT = 'crew:changed';
 
 @Injectable()
 export class CrewService {
@@ -110,16 +140,16 @@ export class CrewService {
   async create(userId: string, dto: CreateCrewDto) {
     const existing = await this.crewMemberService.findCrewIdByUserId(userId);
     if (existing) {
-      throw new ConflictException('You are already in a crew');
+      throw await this.localizedConflict(userId, 'common.AlreadyInCrew');
     }
 
     const rules = await this.activeRules();
-    const name = dto.name.trim().replace(/\s+/g, ' ');
+    const name = cleanCrewName(dto.name);
     const nameLower = name.toLowerCase();
     const tag = dto.tag.toUpperCase();
-    this.assertName(name, rules);
+    await this.assertName(userId, name, rules);
     await this.assertNotReserved(userId, name);
-    this.assertTag(tag, rules);
+    await this.assertTag(userId, tag, rules);
     await this.assertCleanWords(userId, name, tag);
     // Every Crew starts with Rukn; season emblems are earned (R13).
     if (dto.emblemId !== undefined && dto.emblemId !== RUKN_EMBLEM) {
@@ -133,20 +163,26 @@ export class CrewService {
       );
     }
     if (await this.crewRepo.tagTaken(tag)) {
-      throw new ConflictException('Crew tag is already taken');
+      throw await this.localizedConflict(userId, 'common.CrewTagTaken');
     }
 
-    const crewCode = await this.makeCrewCode();
-    const crew = await this.crewRepo.create({
-      name,
-      nameLower,
-      tag,
-      emblemId: RUKN_EMBLEM,
-      visibility: dto.visibility,
-      crewCode,
-      leaderId: userId,
-      memberCount: 1,
-    });
+    const crewCode = await this.makeCrewCode(userId);
+    let crew: Awaited<ReturnType<CrewRepository['create']>>;
+    try {
+      crew = await this.crewRepo.create({
+        name,
+        nameLower,
+        tag,
+        emblemId: RUKN_EMBLEM,
+        visibility: dto.visibility,
+        crewCode,
+        leaderId: userId,
+        memberCount: 1,
+      });
+    } catch (error) {
+      // Two Captains picked the same name or tag at once: the unique index answers.
+      throw await this.duplicateAsConflict(userId, error);
+    }
 
     try {
       await this.crewMemberService.addLeader(String(crew._id), userId);
@@ -186,6 +222,21 @@ export class CrewService {
 
     if (crews.length === 0) {
       return { data: { maxMembers, rows: [] } };
+    }
+
+    // R7: found by its Crew ID, so this Captain may ask to join the Private crew.
+    if (crewCode) {
+      await Promise.all(
+        crews
+          .filter((crew) => crew.visibility === CrewVisibility.PRIVATE)
+          .map((crew) =>
+            this.redisService.set(
+              crewCodeSeenKey(viewerUserId, String(crew._id)),
+              '1',
+              CREW_CODE_SEEN_TTL_SECONDS,
+            ),
+          ),
+      );
     }
 
     const crewIds = crews.map((crew) => String(crew._id));
@@ -278,7 +329,10 @@ export class CrewService {
       dto.emblemId === undefined &&
       dto.visibility === undefined
     ) {
-      throw new BadRequestException('No crew fields to update');
+      throw await this.localizedBadRequest(
+        userId,
+        'common.CrewNoFieldsToUpdate',
+      );
     }
 
     const rules = await this.activeRules();
@@ -296,13 +350,13 @@ export class CrewService {
     > = {};
 
     if (dto.name !== undefined) {
-      const name = dto.name.trim().replace(/\s+/g, ' ');
-      this.assertName(name, rules);
+      const name = cleanCrewName(dto.name);
+      await this.assertName(userId, name, rules);
       await this.assertNotReserved(userId, name);
       await this.assertCleanWords(userId, name);
       const nameLower = name.toLowerCase();
       if (await this.crewNameUnavailable(nameLower, crewId)) {
-        throw new ConflictException('Crew name is already taken');
+        throw await this.localizedConflict(userId, 'common.CrewNameTaken');
       }
       patch.name = name;
       patch.nameLower = nameLower;
@@ -314,10 +368,10 @@ export class CrewService {
 
     if (dto.tag !== undefined) {
       const tag = dto.tag.toUpperCase();
-      this.assertTag(tag, rules);
+      await this.assertTag(userId, tag, rules);
       await this.assertCleanWords(userId, tag);
       if (await this.crewRepo.tagTaken(tag, crewId)) {
-        throw new ConflictException('Crew tag is already taken');
+        throw await this.localizedConflict(userId, 'common.CrewTagTaken');
       }
       patch.tag = tag;
     }
@@ -334,9 +388,14 @@ export class CrewService {
     }
     if (dto.visibility !== undefined) patch.visibility = dto.visibility;
 
-    const updated = await this.crewRepo.updateById(crewId, patch);
+    let updated: Awaited<ReturnType<CrewRepository['updateById']>>;
+    try {
+      updated = await this.crewRepo.updateById(crewId, patch);
+    } catch (error) {
+      throw await this.duplicateAsConflict(userId, error);
+    }
     if (!updated) {
-      throw new NotFoundException('Crew not found');
+      throw await this.localizedNotFound(userId, 'common.CrewNotFound');
     }
 
     await this.deleteCrewCache(crewId);
@@ -438,12 +497,16 @@ export class CrewService {
     };
   }
 
-  /** Removes the Crew and everything it owns (last member left). */
+  /**
+   * Removes the Crew and what it owns (last member left). The chat text is
+   * not deleted here: Chat System R18 keeps text server-side 7–14 days for
+   * report review, so it runs out on its own TTL (30 days, originals 14 days)
+   * like any Crew Chat text. Nobody can read it once the Crew is gone.
+   */
   async disband(crewId: string): Promise<void> {
     await this.crewMemberService.deleteByCrewId(crewId);
     await this.crewJoinRequestService.deleteByCrewId(crewId);
     await this.crewSeasonScoreService.deleteByCrewId(crewId);
-    await this.crewChatService.deleteByCrewId(crewId);
     await this.crewRepo.deleteById(crewId);
     await this.deleteCrewCache(crewId);
   }
@@ -619,11 +682,30 @@ export class CrewService {
     return this.crewMemberService.findCrewIdByUserId(userId);
   }
 
-  async incrementMemberCount(crewId: string) {
-    const updated = await this.crewRepo.incrementMemberCount(crewId);
+  /**
+   * Takes one member slot while the crew is under `maxMembers` (R1), in one
+   * write; false = full (or gone). Give it back with `releaseMemberSlot`
+   * when the member row can't be added.
+   */
+  async reserveMemberSlot(
+    crewId: string,
+    maxMembers: number,
+  ): Promise<boolean> {
+    const updated = await this.crewRepo.incrementMemberCountBelow(
+      crewId,
+      maxMembers,
+    );
+    return updated !== null;
+  }
+
+  async releaseMemberSlot(crewId: string): Promise<void> {
+    await this.crewRepo.decrementMemberCount(crewId);
+  }
+
+  /** After a slot was taken and the member row added: caches and score. */
+  async memberAdded(crewId: string): Promise<void> {
     await this.deleteCrewCache(crewId);
     await this.crewSeasonScoreService.refreshQuietly(crewId);
-    return updated;
   }
 
   async clearDetailCache(crewId: string) {
@@ -683,6 +765,8 @@ export class CrewService {
       );
     }
 
+    // The player(s) whose own crew screen changes; every member gets told too.
+    const affected = [targetUserId];
     if (dto.memberAction === CrewMemberAction.PROMOTE) {
       await this.promoteToOfficer(
         callerUserId,
@@ -699,10 +783,12 @@ export class CrewService {
         targetUserId,
         membership.role,
       );
+      affected.push(callerUserId);
     } else if (dto.memberAction === CrewMemberAction.DEMOTE) {
       await this.demoteToMember(
         callerUserId,
         callerRole,
+        crewId,
         targetUserId,
         membership.role,
       );
@@ -717,6 +803,7 @@ export class CrewService {
     }
 
     await this.deleteCrewCache(crewId);
+    await this.notifyCrewChanged(crewId, affected);
     const lang = await this.gameSettingService.getUserLang(callerUserId);
     return {
       message: this.localService.translateByI18(
@@ -724,6 +811,25 @@ export class CrewService {
         lang,
       ),
     };
+  }
+
+  /**
+   * Role change, transfer or kick: every member still in the crew and the
+   * players it touched (a kicked one is no longer listed) get
+   * `crew:changed`, so their crew screen refetches at once. Best effort.
+   */
+  private async notifyCrewChanged(
+    crewId: string,
+    affectedUserIds: string[],
+  ): Promise<void> {
+    try {
+      const memberIds = await this.crewMemberService.listMemberUserIds(crewId);
+      for (const id of new Set([...memberIds, ...affectedUserIds])) {
+        this.socketService.emitToUser(id, CREW_CHANGED_EVENT, { crewId });
+      }
+    } catch (error) {
+      this.logger.warn(`crew ${crewId} changed event: ${String(error)}`);
+    }
   }
 
   private async promoteToOfficer(
@@ -767,13 +873,40 @@ export class CrewService {
       );
     }
 
-    await this.crewMemberService.setRole(targetUserId, CrewRole.OFFICER);
+    const promoted = await this.crewMemberService.changeRole(
+      targetUserId,
+      crewId,
+      [CrewRole.MEMBER],
+      CrewRole.OFFICER,
+    );
+    if (!promoted) {
+      throw await this.localizedBadRequest(
+        callerUserId,
+        'common.CrewPromoteMemberOnly',
+      );
+    }
+    // Two promotions at once can both pass the count above (R2: up to 3).
+    if (
+      (await this.crewMemberService.countOfficers(crewId)) > rules.maxOfficers
+    ) {
+      await this.crewMemberService.changeRole(
+        targetUserId,
+        crewId,
+        [CrewRole.OFFICER],
+        CrewRole.MEMBER,
+      );
+      throw await this.localizedBadRequest(
+        callerUserId,
+        'common.CrewOfficerLimitReached',
+      );
+    }
     await this.socketService.emitCrewMemberOnline(targetUserId);
   }
 
   private async demoteToMember(
     callerUserId: string,
     callerRole: CrewRole,
+    crewId: string,
     targetUserId: string,
     role: CrewRole,
   ) {
@@ -796,10 +929,26 @@ export class CrewService {
       );
     }
 
-    await this.crewMemberService.setRole(targetUserId, CrewRole.MEMBER);
+    const demoted = await this.crewMemberService.changeRole(
+      targetUserId,
+      crewId,
+      [CrewRole.OFFICER],
+      CrewRole.MEMBER,
+    );
+    if (!demoted) {
+      throw await this.localizedBadRequest(
+        callerUserId,
+        'common.CrewDemoteOfficerOnly',
+      );
+    }
     await this.socketService.emitCrewMemberOnline(targetUserId);
   }
 
+  /**
+   * The Leader steps down first, in one conditional write, so two quick
+   * transfers can't make two Leaders; the new Leader is set next, and the
+   * old one is put back if the target left meanwhile.
+   */
   private async transferLeadership(
     callerUserId: string,
     callerRole: CrewRole,
@@ -820,8 +969,36 @@ export class CrewService {
       );
     }
 
-    await this.crewMemberService.setRole(targetUserId, CrewRole.LEADER);
-    await this.crewMemberService.setRole(callerUserId, CrewRole.MEMBER);
+    const steppedDown = await this.crewMemberService.changeRole(
+      callerUserId,
+      crewId,
+      [CrewRole.LEADER],
+      CrewRole.MEMBER,
+    );
+    if (!steppedDown) {
+      throw await this.localizedBadRequest(
+        callerUserId,
+        'common.CrewLeaderOnly',
+      );
+    }
+    const raised = await this.crewMemberService.changeRole(
+      targetUserId,
+      crewId,
+      [CrewRole.MEMBER, CrewRole.OFFICER],
+      CrewRole.LEADER,
+    );
+    if (!raised) {
+      await this.crewMemberService.changeRole(
+        callerUserId,
+        crewId,
+        [CrewRole.MEMBER],
+        CrewRole.LEADER,
+      );
+      throw await this.localizedBadRequest(
+        callerUserId,
+        'common.CrewMemberNotInCrew',
+      );
+    }
     await this.crewRepo.setLeaderId(crewId, targetUserId);
     await Promise.all([
       this.socketService.emitCrewMemberOnline(targetUserId),
@@ -836,6 +1013,8 @@ export class CrewService {
     targetUserId: string,
     role: CrewRole,
   ) {
+    // Roles the target may still have for the removal to count.
+    let removable = [CrewRole.MEMBER, CrewRole.OFFICER];
     if (targetUserId === callerUserId) {
       if (role === CrewRole.LEADER) {
         const crew = await this.crewRepo.findById(crewId);
@@ -857,17 +1036,61 @@ export class CrewService {
         callerUserId,
         'common.OnlyCrewStaff',
       );
-    } else if (callerRole === CrewRole.OFFICER && role !== CrewRole.MEMBER) {
-      throw await this.localizedBadRequest(
-        callerUserId,
-        'common.CrewOfficerRemovesMembersOnly',
-      );
+    } else if (callerRole === CrewRole.OFFICER) {
+      if (role !== CrewRole.MEMBER) {
+        throw await this.localizedBadRequest(
+          callerUserId,
+          'common.CrewOfficerRemovesMembersOnly',
+        );
+      }
+      removable = [CrewRole.MEMBER];
     }
 
-    await this.crewMemberService.removeMember(targetUserId);
+    // Two kicks (or a kick and a leave) at once: only one removes the row,
+    // so the member count goes down once.
+    const removed = await this.crewMemberService.removeFromCrew(
+      targetUserId,
+      crewId,
+      removable,
+    );
+    if (!removed) {
+      throw await this.localizedBadRequest(
+        callerUserId,
+        'common.CrewMemberNotInCrew',
+      );
+    }
     await this.crewRepo.decrementMemberCount(crewId);
     await this.socketService.emitCrewMemberRemoved(crewId, targetUserId);
     await this.crewSeasonScoreService.refreshQuietly(crewId);
+  }
+
+  private async localizedConflict(userId: string, key: string) {
+    const lang = await this.gameSettingService.getUserLang(userId);
+    return new ConflictException(this.localService.translateByI18(key, lang));
+  }
+
+  private async localizedNotFound(userId: string, key: string) {
+    const lang = await this.gameSettingService.getUserLang(userId);
+    return new NotFoundException(this.localService.translateByI18(key, lang));
+  }
+
+  /** A unique-index race (E11000) on name, tag or Crew ID becomes a 409, not a 500. */
+  private async duplicateAsConflict(userId: string, error: unknown) {
+    const dup = error as {
+      code?: number;
+      keyPattern?: Record<string, unknown>;
+    };
+    if (typeof error !== 'object' || error === null || dup.code !== 11000) {
+      return error;
+    }
+    const keys = Object.keys(dup.keyPattern ?? {});
+    if (keys.includes('tag')) {
+      return this.localizedConflict(userId, 'common.CrewTagTaken');
+    }
+    if (keys.includes('nameLower')) {
+      return this.localizedConflict(userId, 'common.CrewNameTaken');
+    }
+    return this.localizedConflict(userId, 'common.CrewCodeUnavailable');
   }
 
   private async localizedBadRequest(userId: string, key: string) {
@@ -899,7 +1122,10 @@ export class CrewService {
       String(membership.crewId) !== crewId ||
       membership.role !== CrewRole.LEADER
     ) {
-      throw new ForbiddenException('Only the crew leader can do this');
+      const lang = await this.gameSettingService.getUserLang(userId);
+      throw new ForbiddenException(
+        this.localService.translateByI18('common.CrewLeaderOnly', lang),
+      );
     }
 
     return crew;
@@ -929,10 +1155,10 @@ export class CrewService {
    * shows "Taken" under the field; other refusals keep the toast.
    */
   async checkName(userId: string, raw: string) {
-    const name = (raw ?? '').trim().replace(/\s+/g, ' ');
+    const name = cleanCrewName(raw);
     const rules = await this.activeRules();
     try {
-      this.assertName(name, rules);
+      await this.assertName(userId, name, rules);
       await this.assertNotReserved(userId, name);
       await this.assertCleanWords(userId, name);
     } catch (error) {
@@ -960,13 +1186,21 @@ export class CrewService {
     return { data: { available: true, taken: false, message: null } };
   }
 
-  private assertName(name: string, rules: CrewConfigView) {
+  private async assertName(
+    userId: string,
+    name: string,
+    rules: CrewConfigView,
+  ) {
     if (
       name.length < rules.nameMinLength ||
       name.length > rules.nameMaxLength
     ) {
+      const lang = await this.gameSettingService.getUserLang(userId);
       throw new BadRequestException(
-        `Crew name must be ${rules.nameMinLength}-${rules.nameMaxLength} characters`,
+        this.localService.translateByI18('common.CrewNameLength', lang, {
+          min: rules.nameMinLength,
+          max: rules.nameMaxLength,
+        }),
       );
     }
   }
@@ -978,10 +1212,14 @@ export class CrewService {
     }
   }
 
-  private assertTag(tag: string, rules: CrewConfigView) {
+  private async assertTag(userId: string, tag: string, rules: CrewConfigView) {
     if (tag.length < rules.tagMinLength || tag.length > rules.tagMaxLength) {
+      const lang = await this.gameSettingService.getUserLang(userId);
       throw new BadRequestException(
-        `Crew tag must be ${rules.tagMinLength}-${rules.tagMaxLength} letters or numbers`,
+        this.localService.translateByI18('common.CrewTagLength', lang, {
+          min: rules.tagMinLength,
+          max: rules.tagMaxLength,
+        }),
       );
     }
   }
@@ -1022,14 +1260,14 @@ export class CrewService {
     return this.rankSeasons.seasonIdAt();
   }
 
-  private async makeCrewCode(): Promise<string> {
+  private async makeCrewCode(userId: string): Promise<string> {
     for (let attempt = 0; attempt < 8; attempt += 1) {
       const crewCode = `CR-${randomInt(10000, 100000)}`;
       if (!(await this.crewRepo.codeTaken(crewCode))) {
         return crewCode;
       }
     }
-    throw new ConflictException('Could not assign a crew code');
+    throw await this.localizedConflict(userId, 'common.CrewCodeUnavailable');
   }
 
   private async deleteCrewCache(crewId: string) {
@@ -1165,7 +1403,11 @@ export class CrewService {
       tag: cached.tag,
       emblemId: cached.emblemId,
       visibility: cached.visibility,
-      crewCode: cached.crewCode,
+      // R7: a Private crew's Crew ID is its join key; only its members get it.
+      crewCode:
+        myRole !== null || cached.visibility !== CrewVisibility.PRIVATE
+          ? cached.crewCode
+          : null,
       memberCount: cached.memberCount,
       maxMembers: cached.maxMembers,
       officerCount: cached.officerCount,

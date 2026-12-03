@@ -17,6 +17,7 @@ import { RedisModule } from '../redis/redis.module';
 import { LocalizationModule } from '../localization/localization.module';
 import { SocketModule } from '../socket/socket.module';
 import { NotifModule } from '../notif/notif.module';
+import { PlayerBlockModule } from '../player-block/player-block.module';
 
 @Module({
   imports: [
@@ -34,6 +35,7 @@ import { NotifModule } from '../notif/notif.module';
     LocalizationModule,
     forwardRef(() => SocketModule),
     forwardRef(() => NotifModule), // BF25 NT-025
+    PlayerBlockModule, // no invites across a block (Chat System #16)
   ],
   providers: [CrewJoinRequestService, CrewJoinRequestRepository],
   exports: [CrewJoinRequestService],

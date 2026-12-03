@@ -61,8 +61,27 @@ export class CrewMemberService {
     await this.memberRepo.setRole(userId, role);
   }
 
+  /** Role change only while the player is in `crewId` with one of `from`; false = it changed meanwhile. */
+  async changeRole(
+    userId: string,
+    crewId: string,
+    from: CrewRole[],
+    to: CrewRole,
+  ): Promise<boolean> {
+    return await this.memberRepo.setRoleIf(userId, crewId, from, to);
+  }
+
   async removeMember(userId: string): Promise<void> {
     await this.memberRepo.deleteByUserId(userId);
+  }
+
+  /** Kick / leave: false when the player already left or their role changed meanwhile. */
+  async removeFromCrew(
+    userId: string,
+    crewId: string,
+    roles: CrewRole[],
+  ): Promise<boolean> {
+    return await this.memberRepo.deleteFromCrew(userId, crewId, roles);
   }
 
   async countOfficers(crewId: string): Promise<number> {
