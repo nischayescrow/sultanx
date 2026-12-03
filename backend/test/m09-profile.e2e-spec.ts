@@ -27,6 +27,8 @@ import {
 import { RemoteConfigService } from '../src/modules/config/config.service';
 import { ClockService } from '../src/modules/clock/clock.service';
 import { UserService } from '../src/modules/user/user.service';
+import { RewardGrantService } from '../src/modules/reward-grant/reward-grant.service';
+import { RewardGrantKind } from '../src/modules/reward-grant/schemas/reward-grant.schema';
 
 const ONLINE = 0;
 const CREATED = 1;
@@ -224,34 +226,41 @@ describe('M09 Profile read model (e2e)', () => {
     );
   });
 
+  // BF37 (Kanak §121): the count is the RNC-001 stack on the player inventory
+  // (M21, Maulik §38/§40); grants and renames change it through their own
+  // paths, so the case drives those paths instead of writing raw rows.
   it('Rename Cards (owner only): the free card + RNC grants − renames made', async () => {
-    const cards = async () =>
-      (await get(me, `/profile/${me.playerId}`).expect(200)).body.data
-        .rename_cards as number;
+    const cards = async (viewer: GuestSession = me) =>
+      (await get(viewer, `/profile/${me.playerId}`).expect(200)).body.data
+        .rename_cards as number | null;
+    // the starter card every account gets (Authentication #17)
     expect(await cards()).toBe(1);
 
-    await h.connection.collection('reward_grants').insertOne({
-      userId: oid(me),
-      kind: 'level_up',
+    // the Player Level 12 Rename Card (Level Rewards #1), as the level-up
+    // grants its item; a retry of the same grant key adds nothing
+    const l12 = {
+      userId: me.mongoId,
+      kind: RewardGrantKind.LEVEL_UP,
       grantKey: `level_up:${me.mongoId}:12:m09e2e`,
-      status: 'complete',
       rc: null,
-      item: {
-        itemCode: 'RNC-001',
-        status: 'pending_catalog',
-        assetType: null,
-        assetId: null,
-      },
-      meta: {},
-    });
+      item: { itemCode: 'RNC-001', consumable: true },
+      meta: { level: 12 },
+    };
+    await h.app.get(RewardGrantService).grant(l12);
+    expect(await cards()).toBe(2);
+    await h.app.get(RewardGrantService).grant(l12);
     expect(await cards()).toBe(2);
 
-    await h.connection.collection('user_name_history').insertOne({
-      userId: oid(me),
-      name: `m09-old-${me.playerId}`,
-      changedAt: new Date(),
-    });
+    // a rename uses one (STO-27, Authentication #17-18)
+    await request(h.server)
+      .post('/profile/rename')
+      .set(h.authHeader(me.accessToken))
+      .send({ username: `Rn_${me.playerId}` })
+      .expect(200);
     expect(await cards()).toBe(1);
+
+    // owner only: another Captain never sees the count
+    expect(await cards(other)).toBeNull();
   });
 
   it('STO-27 rename: one Rename Card per change, unique, old names reserved (Authentication #17-18)', async () => {
