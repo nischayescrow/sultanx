@@ -1,3 +1,4 @@
+import { identityIds } from '@/modules/catalog/starter-identity';
 import {
   ForbiddenException,
   Inject,
@@ -121,6 +122,7 @@ export class CrewJoinRequestService {
               avatar_id: player.avatar_id,
               equipped_avatarFrame: player.equipped_avatarFrame,
               equipped_nameFrame: player.equipped_nameFrame,
+              ...identityIds(player), // user report 2026-12-03
               rank_text: player.rank_text,
               rank_id: player.rank_id,
               level: player.level,
@@ -226,6 +228,7 @@ export class CrewJoinRequestService {
             last_name: player.last_name,
             equipped_avatarFrame: player.equipped_avatarFrame,
             equipped_nameFrame: player.equipped_nameFrame,
+            ...identityIds(player), // user report 2026-12-03
             equipped_title: player.equipped_title,
             rank_text: player.rank_text,
             rank_id: player.rank_id,
@@ -542,6 +545,7 @@ export class CrewJoinRequestService {
             last_name: player.last_name,
             equipped_avatarFrame: player.equipped_avatarFrame,
             equipped_nameFrame: player.equipped_nameFrame,
+            ...identityIds(player), // user report 2026-12-03
             equipped_title: player.equipped_title,
             rank_text: player.rank_text,
             rank_id: player.rank_id,

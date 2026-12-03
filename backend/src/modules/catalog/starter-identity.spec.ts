@@ -4,6 +4,7 @@ import {
   photoOrStarter,
   STARTER_FRAME_ID,
   STARTER_PHOTO_ID,
+  identityIds,
 } from './starter-identity';
 
 /** BF35 (GDD 2026-12-02 · Starter Loadout, Equip Slots): Photo / Photo Frame are never empty. */
@@ -49,5 +50,36 @@ describe('starter photo / frame (PHO-S01 / PFR-S01)', () => {
       priceRc: null,
     });
     expect(catalogItem('NFR-S01')?.description).toContain('Name_frame_1');
+  });
+});
+
+describe('identityIds (user report 2026-12-03: crew rows drew the board sample)', () => {
+  it('sends the UI 2 ids when the read has them', () => {
+    expect(
+      identityIds({
+        photo_id: 7,
+        photo_frame_id: 4,
+        name_frame_id: 10,
+        avatar_id: 1,
+      }),
+    ).toEqual({ photo_id: 7, photo_frame_id: 4, name_frame_id: 10 });
+  });
+
+  it('falls back to the legacy ids, the starter items for an empty photo / frame, -1 for no name frame', () => {
+    expect(identityIds({ avatar_id: 3, equipped_avatarFrame: 2 })).toEqual({
+      photo_id: 3,
+      photo_frame_id: 2,
+      name_frame_id: -1,
+    });
+    expect(identityIds({ avatar_id: -1, equipped_avatarFrame: null })).toEqual({
+      photo_id: 901,
+      photo_frame_id: 901,
+      name_frame_id: -1,
+    });
+    expect(identityIds(null)).toEqual({
+      photo_id: 901,
+      photo_frame_id: 901,
+      name_frame_id: -1,
+    });
   });
 });

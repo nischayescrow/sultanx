@@ -1,3 +1,4 @@
+import { identityIds } from '@/modules/catalog/starter-identity';
 import {
   BadRequestException,
   Inject,
@@ -284,6 +285,9 @@ export class CrewChatService {
             id: profile.id,
             first_name: profile.first_name,
             avatar_id: profile.avatar_id,
+            // user report 2026-12-03 (PC-1): the bubble's photo + frame as equipped (the client drew the board's sample)
+            photo_id: identityIds(profile).photo_id,
+            photo_frame_id: identityIds(profile).photo_frame_id,
             role: roleByUser.get(senderId as string) ?? null,
           }
         : null,
