@@ -31,6 +31,8 @@ export type CrewChatMessageView = {
     /** The equipped photo / photo frame (PHO-S01 / PFR-S01 when empty). */
     photo_id: number;
     photo_frame_id: number;
+    /** The equipped photo frame (the shared avatar slot: photo + frame). */
+    equipped_avatarFrame?: number | string | null;
     /** Current role; null when the sender is no longer in the Crew. */
     role: CrewRole | null;
   } | null;

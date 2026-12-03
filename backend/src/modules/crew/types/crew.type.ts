@@ -19,10 +19,14 @@ export type CrewDetailMember = {
   role: CrewRole;
   isMe: boolean;
   live_status: UserLiveStatus;
-  /** Season ladder RXP, ranked matches this season, counts toward the score. */
-  season_rxp: number;
-  ranked_matches: number;
-  qualified: boolean;
+  /**
+   * Season ladder RXP, ranked matches this season, counts toward the score.
+   * Members of this crew only: another crew's member list is name, role and
+   * rank badge (SOC-15; Ashish 2026-12-03 Crew #2).
+   */
+  season_rxp?: number;
+  ranked_matches?: number;
+  qualified?: boolean;
 };
 
 export type CrewDetail = {
@@ -31,14 +35,22 @@ export type CrewDetail = {
   tag: string;
   emblemId: number;
   visibility: CrewVisibility;
-  /** Null for a non-member of a Private crew: the Crew ID is its join key (R7). */
+  /**
+   * Null for a non-member: the Crew ID joins directly (R7; Ashish 2026-12-03
+   * Crew #3), so only the crew's members get it to share.
+   */
   crewCode: string | null;
   memberCount: number;
   maxMembers: number;
   officerCount: number;
   maxOfficers: number;
+  /** Crew Leaderboard position; null = not listed ('Not ranked yet'). */
   seasonRank: number | null;
-  score: number;
+  /**
+   * The crew's season score; its own members only. Another crew's page
+   * (SOC-15) shows the board position instead (Crew #11).
+   */
+  score?: number;
   gapToAbove: number;
   above: CrewSeasonAbove | null;
   contributors: CrewSeasonContributor[];
@@ -108,6 +120,11 @@ export enum CrewJoinState {
   REQUEST = 0,
   REQUESTED = 1,
   FULL = 2,
+  /**
+   * A Private crew found by its exact Crew ID: the join goes through at once
+   * (Crew #7). A Public crew found by its ID stays REQUEST (Crew #6).
+   */
+  JOIN = 3,
 }
 
 export type CrewSearchRow = {
@@ -132,7 +149,11 @@ export type CrewLeaderboardRow = {
   name: string;
   isMine: boolean;
   rank: number;
-  score: number;
+  /**
+   * The Captain's own crew only. Other crews are position only: rank, emblem,
+   * name, tag, member count (Crew #11; Ashish 2026-12-03 Crew #1).
+   */
+  score?: number;
   tag: string;
   emblemId: number;
   memberCount: number;
@@ -152,16 +173,17 @@ export type CrewLeaderboard = {
   rows: CrewLeaderboardRow[];
 };
 
+/** The crew one place up: position only, no score (Crew #11). */
 export type CrewSeasonAbove = {
   rank: number;
   name: string;
   tag: string;
-  score: number;
 };
 
 export type CrewSeasonContributor = {
   rank: number;
-  score: number;
+  /** Season RXP; members of this crew only (SOC-15 hides it, Crew #2). */
+  score?: number;
   isMe: boolean;
   id: string;
   first_name: string;

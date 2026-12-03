@@ -11,4 +11,8 @@ export const DEFAULT_CREW_CONFIG = {
   tagMinLength: 3,
   tagMaxLength: 4,
   emblemIds: [1, 2, 3, 4, 5, 6, 7, 8],
+  /** Ashish 2026-12-03 Crew #5: max 5 open join requests per Captain. */
+  maxOpenJoinRequests: 5,
+  /** Ashish 2026-12-03 Crew #5: max 30 invites per crew per day. */
+  maxInvitesPerCrewPerDay: 30,
 };

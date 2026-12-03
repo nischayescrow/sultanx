@@ -25,6 +25,11 @@ const U = '65a1b2c3d4e5f60718293a4b';
 
 /** One sample per server event, as the emitting module sends it. */
 const SAMPLES: Record<ServerAnalyticsEvent['name'], ServerAnalyticsEvent> = {
+  social_event: {
+    name: 'social_event',
+    userId: U,
+    params: { action: 'crew_kick', crew_id: '6b100028898109c4b8d13866' },
+  },
   subscription_state: {
     name: 'subscription_state',
     userId: U,
@@ -239,6 +244,11 @@ const SAMPLES: Record<ServerAnalyticsEvent['name'], ServerAnalyticsEvent> = {
 
 const EXPECTED: Record<ServerAnalyticsEvent['name'], Record<string, unknown>> =
   {
+    // EV-025: action, crew_id (no target on crew actions)
+    social_event: {
+      action: 'crew_kick',
+      crew_id: '6b100028898109c4b8d13866',
+    },
     // GDD examples: sku=royal_vault, state=renew, co_hold=true; sku=falcon_vault, rg=75
     subscription_state: {
       sku: 'royal_vault',

@@ -39,6 +39,8 @@ export type LadderCard = {
   nameFrameId: number;
   titleId: number | null;
   crewTag: string | null;
+  /** The crew's emblem, shown beside the tag (Ashish 2026-12-03 Crew #7). */
+  crewEmblemId: number | null;
   liveStatus: number;
 };
 
@@ -283,7 +285,7 @@ export class LadderSourceRepository {
           .collection('crews')
           .find(
             { _id: { $in: toObjectIds(crewIds) } },
-            { projection: { _id: 1, tag: 1 } },
+            { projection: { _id: 1, tag: 1, emblemId: 1 } },
           )
           .toArray()
       : [];
@@ -291,6 +293,10 @@ export class LadderSourceRepository {
     const invByUser = new Map(inventories.map((i) => [String(i.userId), i]));
     const tagByCrew = new Map(
       crews.map((c) => [String(c._id), String(c.tag ?? '')]),
+    );
+    // Pre-M11 crews have no stored emblem: the default Rukn (CEM-001).
+    const emblemByCrew = new Map(
+      crews.map((c) => [String(c._id), Number(c.emblemId ?? 1)]),
     );
     const crewByUser = new Map(
       members.map((m) => [String(m.userId), String(m.crewId)]),
@@ -312,6 +318,10 @@ export class LadderSourceRepository {
         nameFrameId: Number(inv?.eqpNameFrame ?? -1),
         titleId: inv?.eqpTitle != null ? Number(inv.eqpTitle) : null,
         crewTag: crewId ? (tagByCrew.get(crewId) ?? null) || null : null,
+        crewEmblemId:
+          crewId && tagByCrew.get(crewId)
+            ? (emblemByCrew.get(crewId) ?? null)
+            : null,
         liveStatus: Number(user?.liveStatus ?? 0),
       });
     }
