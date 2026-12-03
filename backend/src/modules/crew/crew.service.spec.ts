@@ -1,6 +1,8 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import {
+  CREW_CHANGED_EVENT,
   CrewService,
+  cleanCrewName,
   isReservedCrewName,
   removedCrewName,
 } from './crew.service';
@@ -38,6 +40,9 @@ describe('CrewService', () => {
     deleteByCrewId: jest.fn(),
     setRole: jest.fn(),
     removeMember: jest.fn(),
+    changeRole: jest.fn().mockResolvedValue(true),
+    removeFromCrew: jest.fn().mockResolvedValue(true),
+    listMemberUserIds: jest.fn().mockResolvedValue([]),
     countOfficers: jest.fn(),
     listRoleSlots: jest.fn().mockResolvedValue([{ userId: 'user-1', role: 0 }]),
   };
@@ -134,6 +139,7 @@ describe('CrewService', () => {
   const socketService = {
     emitCrewMemberOnline: jest.fn(),
     emitCrewMemberRemoved: jest.fn(),
+    emitToUser: jest.fn(),
   };
   const remoteConfig: Record<string, unknown> = {
     crew: {
@@ -177,6 +183,9 @@ describe('CrewService', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     localService.translateByI18.mockReturnValue('Crew created successfully');
+    crewMemberService.changeRole.mockResolvedValue(true);
+    crewMemberService.removeFromCrew.mockResolvedValue(true);
+    crewMemberService.listMemberUserIds.mockResolvedValue([]);
   });
 
   it('rejects create when the player is already in a crew', async () => {
@@ -537,6 +546,8 @@ describe('CrewService', () => {
     );
     expect(crewMemberService.setRole).not.toHaveBeenCalled();
     expect(crewMemberService.removeMember).not.toHaveBeenCalled();
+    expect(crewMemberService.changeRole).not.toHaveBeenCalled();
+    expect(crewMemberService.removeFromCrew).not.toHaveBeenCalled();
   }
 
   it('still updates the crew card and returns only a message', async () => {
@@ -582,8 +593,10 @@ describe('CrewService', () => {
       memberAction: CrewMemberAction.PROMOTE,
     });
 
-    expect(crewMemberService.setRole).toHaveBeenCalledWith(
+    expect(crewMemberService.changeRole).toHaveBeenCalledWith(
       'user-2',
+      'crew-1',
+      [CrewRole.MEMBER],
       CrewRole.OFFICER,
     );
     expect(result).toEqual({ message: 'Crew created successfully' });
@@ -625,8 +638,10 @@ describe('CrewService', () => {
       memberAction: CrewMemberAction.DEMOTE,
     });
 
-    expect(crewMemberService.setRole).toHaveBeenCalledWith(
+    expect(crewMemberService.changeRole).toHaveBeenCalledWith(
       'officer-2',
+      'crew-1',
+      [CrewRole.OFFICER],
       CrewRole.MEMBER,
     );
     expect(socketService.emitCrewMemberOnline).toHaveBeenCalledWith(
@@ -684,15 +699,20 @@ describe('CrewService', () => {
       memberAction: CrewMemberAction.MAKE_LEADER,
     });
 
-    expect(crewMemberService.setRole).toHaveBeenNthCalledWith(
+    // the Leader steps down first, so a double tap can't make two Leaders
+    expect(crewMemberService.changeRole).toHaveBeenNthCalledWith(
       1,
-      'user-2',
-      CrewRole.LEADER,
-    );
-    expect(crewMemberService.setRole).toHaveBeenNthCalledWith(
-      2,
       'user-1',
+      'crew-1',
+      [CrewRole.LEADER],
       CrewRole.MEMBER,
+    );
+    expect(crewMemberService.changeRole).toHaveBeenNthCalledWith(
+      2,
+      'user-2',
+      'crew-1',
+      [CrewRole.MEMBER, CrewRole.OFFICER],
+      CrewRole.LEADER,
     );
     expect(crewRepo.setLeaderId).toHaveBeenCalledWith('crew-1', 'user-2');
     expect(result).not.toHaveProperty('data');
@@ -749,7 +769,13 @@ describe('CrewService', () => {
       memberAction: CrewMemberAction.REMOVE,
     });
 
-    expect(crewMemberService.removeMember).toHaveBeenCalledWith(targetId);
+    expect(crewMemberService.removeFromCrew).toHaveBeenCalledWith(
+      targetId,
+      'crew-1',
+      callerRole === CrewRole.OFFICER
+        ? [CrewRole.MEMBER]
+        : [CrewRole.MEMBER, CrewRole.OFFICER],
+    );
     expect(crewRepo.decrementMemberCount).toHaveBeenCalledWith('crew-1');
     expect(socketService.emitCrewMemberRemoved).toHaveBeenCalledWith(
       'crew-1',
@@ -782,7 +808,11 @@ describe('CrewService', () => {
       memberAction: CrewMemberAction.REMOVE,
     });
 
-    expect(crewMemberService.removeMember).toHaveBeenCalledWith(callerId);
+    expect(crewMemberService.removeFromCrew).toHaveBeenCalledWith(
+      callerId,
+      'crew-1',
+      [CrewRole.MEMBER, CrewRole.OFFICER],
+    );
     expect(crewRepo.decrementMemberCount).toHaveBeenCalledWith('crew-1');
     expect(socketService.emitCrewMemberRemoved).toHaveBeenCalledWith(
       'crew-1',
@@ -900,7 +930,8 @@ describe('CrewService', () => {
       expect(crewSeasonScoreService.deleteByCrewId).toHaveBeenCalledWith(
         'crew-1',
       );
-      expect(crewChatService.deleteByCrewId).toHaveBeenCalledWith('crew-1');
+      // Chat System R18: the text stays for report review until its TTL
+      expect(crewChatService.deleteByCrewId).not.toHaveBeenCalled();
       expect(crewRepo.deleteById).toHaveBeenCalledWith('crew-1');
       expect(result).toEqual({ message: 'common.CrewDisbanded' });
     });
@@ -1343,11 +1374,20 @@ describe('CrewService', () => {
 
       it('a name outside the length rules is not, with the rule as the message', async () => {
         // The rules mock allows 1-20 characters.
+        localService.translateByI18.mockImplementation(
+          (key: string, _lang: unknown, args?: { min: number; max: number }) =>
+            key === 'common.CrewNameLength' && args
+              ? `Crew name must be ${args.min}-${args.max} characters`
+              : key,
+        );
         const res = await service.checkName('user-1', 'A'.repeat(21));
         expect(res.data.available).toBe(false);
         expect(res.data.taken).toBe(false);
-        expect(res.data.message).toMatch(
-          /^Crew name must be \d+-\d+ characters$/,
+        expect(res.data.message).toBe('Crew name must be 1-20 characters');
+        expect(localService.translateByI18).toHaveBeenCalledWith(
+          'common.CrewNameLength',
+          Language.ENGLISH,
+          { min: 1, max: 20 },
         );
         expect(crewRepo.nameTaken).not.toHaveBeenCalled();
       });
@@ -1421,6 +1461,331 @@ describe('CrewService', () => {
         );
         expect(crewRepo.nameTaken).not.toHaveBeenCalled();
       });
+    });
+  });
+
+  describe('Crew full test fixes 2026-12-02', () => {
+    const keys = () =>
+      localService.translateByI18.mockImplementation((key: string) => key);
+
+    it('a promotion that went past 3 Officers at once steps back (R2)', async () => {
+      keys();
+      asRoles({ 'user-1': CrewRole.LEADER, 'user-2': CrewRole.MEMBER });
+      target('user-2');
+      // 2 before (a slot is open); 4 after: another promotion landed meanwhile
+      crewMemberService.countOfficers
+        .mockResolvedValueOnce(2)
+        .mockResolvedValueOnce(4);
+
+      await expect(
+        service.update('user-1', 'crew-1', {
+          playerId: '1000000002',
+          memberAction: CrewMemberAction.PROMOTE,
+        }),
+      ).rejects.toMatchObject({ message: 'common.CrewOfficerLimitReached' });
+      expect(crewMemberService.changeRole).toHaveBeenNthCalledWith(
+        2,
+        'user-2',
+        'crew-1',
+        [CrewRole.OFFICER],
+        CrewRole.MEMBER,
+      );
+      expect(socketService.emitCrewMemberOnline).not.toHaveBeenCalled();
+    });
+
+    it('a promotion of a player whose role changed meanwhile is refused', async () => {
+      keys();
+      asRoles({ 'user-1': CrewRole.LEADER, 'user-2': CrewRole.MEMBER });
+      target('user-2');
+      crewMemberService.countOfficers.mockResolvedValue(0);
+      crewMemberService.changeRole.mockResolvedValueOnce(false);
+
+      await expect(
+        service.update('user-1', 'crew-1', {
+          playerId: '1000000002',
+          memberAction: CrewMemberAction.PROMOTE,
+        }),
+      ).rejects.toMatchObject({ message: 'common.CrewPromoteMemberOnly' });
+    });
+
+    it('a second quick transfer finds no Leader to step down (no two Leaders)', async () => {
+      keys();
+      asRoles({ 'user-1': CrewRole.LEADER, 'user-3': CrewRole.MEMBER });
+      target('user-3');
+      crewMemberService.changeRole.mockResolvedValueOnce(false);
+
+      await expect(
+        service.update('user-1', 'crew-1', {
+          playerId: '1000000003',
+          memberAction: CrewMemberAction.MAKE_LEADER,
+        }),
+      ).rejects.toMatchObject({ message: 'common.CrewLeaderOnly' });
+      expect(crewMemberService.changeRole).toHaveBeenCalledTimes(1);
+      expect(crewRepo.setLeaderId).not.toHaveBeenCalled();
+    });
+
+    it('a transfer to a player who just left puts the Leader back', async () => {
+      keys();
+      asRoles({ 'user-1': CrewRole.LEADER, 'user-2': CrewRole.MEMBER });
+      target('user-2');
+      crewMemberService.changeRole
+        .mockResolvedValueOnce(true)
+        .mockResolvedValueOnce(false);
+
+      await expect(
+        service.update('user-1', 'crew-1', {
+          playerId: '1000000002',
+          memberAction: CrewMemberAction.MAKE_LEADER,
+        }),
+      ).rejects.toMatchObject({ message: 'common.CrewMemberNotInCrew' });
+      expect(crewMemberService.changeRole).toHaveBeenNthCalledWith(
+        3,
+        'user-1',
+        'crew-1',
+        [CrewRole.MEMBER],
+        CrewRole.LEADER,
+      );
+      expect(crewRepo.setLeaderId).not.toHaveBeenCalled();
+    });
+
+    it('a second kick of the same player does not lower the count again', async () => {
+      keys();
+      asRoles({ 'user-1': CrewRole.LEADER, 'user-2': CrewRole.MEMBER });
+      target('user-2');
+      crewMemberService.removeFromCrew.mockResolvedValueOnce(false);
+
+      await expect(
+        service.update('user-1', 'crew-1', {
+          playerId: '1000000002',
+          memberAction: CrewMemberAction.REMOVE,
+        }),
+      ).rejects.toMatchObject({ message: 'common.CrewMemberNotInCrew' });
+      expect(crewRepo.decrementMemberCount).not.toHaveBeenCalled();
+      expect(socketService.emitCrewMemberRemoved).not.toHaveBeenCalled();
+    });
+
+    it('tells every member and the promoted player at once (crew:changed)', async () => {
+      asRoles({ 'user-1': CrewRole.LEADER, 'user-2': CrewRole.MEMBER });
+      target('user-2');
+      crewMemberService.countOfficers.mockResolvedValue(0);
+      crewMemberService.listMemberUserIds.mockResolvedValue([
+        'user-1',
+        'user-2',
+        'user-5',
+      ]);
+
+      await service.update('user-1', 'crew-1', {
+        playerId: '1000000002',
+        memberAction: CrewMemberAction.PROMOTE,
+      });
+
+      const told = socketService.emitToUser.mock.calls
+        .filter((c) => c[1] === CREW_CHANGED_EVENT)
+        .map((c) => c[0] as string);
+      expect(told.sort()).toEqual(['user-1', 'user-2', 'user-5']);
+      expect(socketService.emitToUser).toHaveBeenCalledWith(
+        'user-2',
+        CREW_CHANGED_EVENT,
+        { crewId: 'crew-1' },
+      );
+    });
+
+    it('a kicked player is told too, though no longer a member', async () => {
+      asRoles({ 'user-1': CrewRole.LEADER, 'user-2': CrewRole.MEMBER });
+      target('user-2');
+      crewMemberService.listMemberUserIds.mockResolvedValue(['user-1']);
+
+      await service.update('user-1', 'crew-1', {
+        playerId: '1000000002',
+        memberAction: CrewMemberAction.REMOVE,
+      });
+
+      expect(socketService.emitToUser).toHaveBeenCalledWith(
+        'user-2',
+        CREW_CHANGED_EVENT,
+        { crewId: 'crew-1' },
+      );
+      expect(socketService.emitToUser).toHaveBeenCalledWith(
+        'user-1',
+        CREW_CHANGED_EVENT,
+        { crewId: 'crew-1' },
+      );
+    });
+
+    it('a failed crew:changed send does not undo the action', async () => {
+      asRoles({ 'user-1': CrewRole.LEADER, 'officer-2': CrewRole.OFFICER });
+      target('officer-2');
+      crewMemberService.listMemberUserIds.mockRejectedValueOnce(
+        new Error('redis down'),
+      );
+
+      const result = await service.update('user-1', 'crew-1', {
+        playerId: '1000000002',
+        memberAction: CrewMemberAction.DEMOTE,
+      });
+
+      expect(result).toEqual({ message: 'Crew created successfully' });
+    });
+
+    const cachedCrew = (visibility: CrewVisibility) =>
+      JSON.stringify({
+        id: 'crew-1',
+        name: 'Night Run',
+        tag: 'NITE',
+        emblemId: 1,
+        visibility,
+        crewCode: 'CR-48213',
+        memberCount: 1,
+        maxMembers: 30,
+        officerCount: 0,
+        maxOfficers: 3,
+        members: [{ userId: 'user-1', role: CrewRole.LEADER }],
+      });
+
+    it.each([
+      [
+        'a non-member of a Private crew gets no Crew ID',
+        CrewVisibility.PRIVATE,
+        'user-9',
+        null,
+      ],
+      [
+        'a member of a Private crew gets it',
+        CrewVisibility.PRIVATE,
+        'user-1',
+        'CR-48213',
+      ],
+      [
+        'anyone gets a Public crew ID',
+        CrewVisibility.PUBLIC,
+        'user-9',
+        'CR-48213',
+      ],
+    ])('%s (R7)', async (_label, visibility, viewer, code) => {
+      redisService.get.mockResolvedValueOnce(cachedCrew(visibility));
+
+      const result = await service.findById(viewer, 'crew-1', 'crewCode');
+
+      expect(result.data).toEqual({ crewCode: code });
+    });
+
+    it('an exact Crew ID search lets the Captain ask the Private crew (R7)', async () => {
+      crewRepo.findByCrewCode.mockResolvedValue({
+        _id: 'crew-private',
+        name: 'Night Run',
+        tag: 'NITE',
+        emblemId: 5,
+        leaderId: 'leader-1',
+        memberCount: 4,
+        visibility: CrewVisibility.PRIVATE,
+      });
+
+      await service.search('user-2', 'CR-48213');
+
+      expect(redisService.set).toHaveBeenCalledWith(
+        'crewCodeSeen:user-2:crew-private',
+        '1',
+        24 * 60 * 60,
+      );
+    });
+
+    it('a name or tag search marks nothing', async () => {
+      crewRepo.searchPublic.mockResolvedValue([
+        { ...crewCard, visibility: CrewVisibility.PUBLIC },
+      ]);
+
+      await service.search('user-2', 'desert');
+
+      expect(redisService.set).not.toHaveBeenCalled();
+    });
+
+    it('a name and tag picked at once by two Captains answers 409, not 500', async () => {
+      keys();
+      crewMemberService.findCrewIdByUserId.mockResolvedValue(null);
+      crewRepo.nameTaken.mockResolvedValue(false);
+      crewRepo.tagTaken.mockResolvedValue(false);
+      crewRepo.codeTaken.mockResolvedValue(false);
+      crewRepo.create.mockRejectedValueOnce({
+        code: 11000,
+        keyPattern: { tag: 1 },
+      });
+
+      const err = await service
+        .create('user-1', {
+          name: 'Desert Kings',
+          tag: 'DKNG',
+          visibility: CrewVisibility.PUBLIC,
+        })
+        .catch((e: unknown) => e);
+
+      expect(err).toBeInstanceOf(ConflictException);
+      expect(err).toMatchObject({ message: 'common.CrewTagTaken' });
+    });
+
+    it('other create errors still throw as they are', async () => {
+      crewMemberService.findCrewIdByUserId.mockResolvedValue(null);
+      crewRepo.nameTaken.mockResolvedValue(false);
+      crewRepo.tagTaken.mockResolvedValue(false);
+      crewRepo.codeTaken.mockResolvedValue(false);
+      const boom = new Error('mongo down');
+      crewRepo.create.mockRejectedValueOnce(boom);
+
+      await expect(
+        service.create('user-1', {
+          name: 'Desert Kings',
+          tag: 'DKNG',
+          visibility: CrewVisibility.PUBLIC,
+        }),
+      ).rejects.toBe(boom);
+    });
+
+    it("server refusals are keyed for the Captain's language", async () => {
+      keys();
+      crewMemberService.findCrewIdByUserId.mockResolvedValue('crew-1');
+      await expect(
+        service.create('user-1', {
+          name: 'Desert Kings',
+          tag: 'DKNG',
+          visibility: CrewVisibility.PUBLIC,
+        }),
+      ).rejects.toMatchObject({ message: 'common.AlreadyInCrew' });
+
+      asRoles({ 'user-1': CrewRole.LEADER });
+      await expect(
+        service.update('user-1', 'crew-1', {}),
+      ).rejects.toMatchObject({ message: 'common.CrewNoFieldsToUpdate' });
+
+      crewRepo.tagTaken.mockResolvedValue(true);
+      await expect(
+        service.update('user-1', 'crew-1', { tag: 'ABCD' }),
+      ).rejects.toMatchObject({ message: 'common.CrewTagTaken' });
+
+      asRoles({ 'member-1': CrewRole.MEMBER });
+      await expect(service.remove('member-1', 'crew-1')).rejects.toMatchObject({
+        message: 'common.CrewLeaderOnly',
+      });
+    });
+
+    it('names drop hidden characters and full-width look-alikes (R3 unique)', () => {
+      expect(cleanCrewName('Desert\u200B Kings')).toBe('Desert Kings');
+      expect(cleanCrewName('\uFF24esert  Kings\u200F ')).toBe('Desert Kings');
+      expect(cleanCrewName('\uFEFFNight\u2060Run')).toBe('NightRun');
+      expect(cleanCrewName('\u0627\u0644\u0635\u0642\u0648\u0631')).toBe(
+        '\u0627\u0644\u0635\u0642\u0648\u0631',
+      );
+    });
+
+    it('a look-alike name is checked as the plain name', async () => {
+      crewMemberService.findCrewIdByUserId.mockResolvedValue(null);
+      crewRepo.nameTaken.mockResolvedValue(true);
+
+      const res = await service.checkName('user-1', 'Desert\u200B Kings');
+
+      expect(crewRepo.nameTaken).toHaveBeenCalledWith(
+        'desert kings',
+        undefined,
+      );
+      expect(res.data.taken).toBe(true);
     });
   });
 });

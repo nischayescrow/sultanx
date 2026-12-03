@@ -182,10 +182,20 @@ export class CrewRepository {
       .lean();
   }
 
-  async incrementMemberCount(id: string): Promise<MongoEntity<Crew> | null> {
+  /**
+   * Takes one member slot only while the crew is under `maxMembers` (R1), in
+   * one write: two accepts at 29 / 30 cannot both pass. `maxMembers` 0 = no cap.
+   */
+  async incrementMemberCountBelow(
+    id: string,
+    maxMembers: number,
+  ): Promise<MongoEntity<Crew> | null> {
     return await this.crewModel
-      .findByIdAndUpdate(
-        id,
+      .findOneAndUpdate(
+        {
+          _id: new Types.ObjectId(id),
+          ...(maxMembers > 0 ? { memberCount: { $lt: maxMembers } } : {}),
+        },
         { $inc: { memberCount: 1 } },
         { returnDocument: 'after' },
       )

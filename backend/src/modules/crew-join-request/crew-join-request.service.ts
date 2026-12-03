@@ -14,7 +14,9 @@ import {
 } from './schemas/crew-join-request.schema';
 import { CrewMemberService } from '../crew-member/crew-member.service';
 import { CrewRole } from '../crew-member/schemas/crew-member.schema';
-import { CrewService } from '../crew/crew.service';
+import { CrewService, crewCodeSeenKey } from '../crew/crew.service';
+import { CrewVisibility } from '../crew/schemas/crew.schema';
+import { PlayerBlockService } from '../player-block/player-block.service';
 import { UserService } from '../user/user.service';
 import { GameSettingService } from '../game-setting/game-setting.service';
 import { CrewConfigService } from '../crew-config/crew-config.service';
@@ -61,6 +63,9 @@ export class CrewJoinRequestService {
     @Optional()
     @Inject(forwardRef(() => NotifTriggerService))
     private readonly notif?: NotifTriggerService,
+    // Chat System #16: a block works both ways, crew invites included.
+    @Optional()
+    private readonly blocks?: PlayerBlockService,
   ) {}
 
   /** Crew ids the player has already asked to join and that are still pending. */
@@ -257,6 +262,14 @@ export class CrewJoinRequestService {
 
     const crew = await this.crewService.findRecord(crewId);
     if (!crew) return this.fail(client, 404, 'common.CrewNotFound');
+    // R7: a Private crew is invite only, or joined via its Crew ID (the
+    // Captain searched that exact ID); never by its id from a list.
+    if (
+      crew.visibility === CrewVisibility.PRIVATE &&
+      !(await this.redisService.exists(crewCodeSeenKey(userId, crewId)))
+    ) {
+      return this.fail(client, 403, 'common.CrewIsPrivate');
+    }
     if (await this.isFull(crew.memberCount)) {
       return this.fail(client, 400, 'common.CrewIsFull');
     }
@@ -376,6 +389,9 @@ export class CrewJoinRequestService {
 
     const allowed = await this.canInvite(userId, targetId);
     if (!allowed) return this.fail(client, 400, 'common.CrewInviteNotAllowed');
+    if (await this.blockedEitherWay(userId, targetId)) {
+      return this.fail(client, 403, 'common.CrewInviteBlocked');
+    }
 
     const targetCrew =
       await this.crewMemberService.findCrewIdByUserId(targetId);
@@ -491,18 +507,30 @@ export class CrewJoinRequestService {
 
     const crew = await this.crewService.findRecord(crewId);
     if (!crew) return 'in-crew';
-    if (await this.isFull(crew.memberCount)) return 'full';
+
+    // R1 (30 members): the slot is taken in one write before the member row,
+    // so two accepts at 29 / 30 can't both get in; it is given back if the
+    // row can't be added.
+    const rules = await this.crewConfigService.getActive();
+    const reserved = await this.crewService.reserveMemberSlot(
+      crewId,
+      rules?.maxMembers ?? 0,
+    );
+    if (!reserved) return 'full';
 
     try {
       await this.crewMemberService.addMember(crewId, userId);
     } catch (error) {
+      await this.crewService.releaseMemberSlot(crewId);
       if (this.isDuplicate(error)) return 'in-crew';
       throw error;
     }
 
-    await this.crewService.incrementMemberCount(crewId);
+    await this.crewService.memberAdded(crewId);
     await this.requestRepo.setStatus(requestId, CrewJoinStatus.ACCEPTED);
-    const cancelled = await this.requestRepo.cancelOtherPending(
+    // R8: invites never expire (the player may leave and accept one later);
+    // only their other join requests end.
+    const cancelled = await this.requestRepo.cancelOtherRequests(
       userId,
       requestId,
     );
@@ -705,6 +733,15 @@ export class CrewJoinRequestService {
     const connected = await this.redisService.getConnectedUserIds(staff);
     const online = new Set(connected);
     return staff.filter((id) => online.has(id));
+  }
+
+  private async blockedEitherWay(a: string, b: string): Promise<boolean> {
+    if (!this.blocks) return false;
+    const [aBlockedB, bBlockedA] = await Promise.all([
+      this.blocks.hasBlocked(a, b),
+      this.blocks.hasBlocked(b, a),
+    ]);
+    return aBlockedB || bBlockedA;
   }
 
   private async canInvite(senderId: string, receiverId: string) {

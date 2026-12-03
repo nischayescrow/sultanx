@@ -27,7 +27,8 @@ export type CrewDetail = {
   tag: string;
   emblemId: number;
   visibility: CrewVisibility;
-  crewCode: string;
+  /** Null for a non-member of a Private crew: the Crew ID is its join key (R7). */
+  crewCode: string | null;
   memberCount: number;
   maxMembers: number;
   officerCount: number;

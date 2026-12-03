@@ -120,5 +120,11 @@
   "CrewChatTooLong": "This message is too long",
   "CrewChatTooFast": "Wait 2 seconds between messages",
   "CrewChatNoStickers": "Crew Chat has no stickers. Use your keyboard emoji",
-  "CrewChatRenamed": "Crew renamed to {name}"
+  "CrewChatRenamed": "Crew renamed to {name}",
+  "CrewTagTaken": "This crew tag is already taken",
+  "CrewNameLength": "Crew name must be {min}-{max} characters",
+  "CrewTagLength": "Crew tag must be {min}-{max} letters or numbers",
+  "CrewNoFieldsToUpdate": "Nothing to update",
+  "CrewCodeUnavailable": "Couldn't create the crew. Try again",
+  "CrewInviteBlocked": "You can't invite this player"
 }

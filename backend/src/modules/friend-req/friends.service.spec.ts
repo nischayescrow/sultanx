@@ -54,6 +54,7 @@ describe('FriendsService (M10 Friend System rules)', () => {
     acceptIfStatus: jest.fn(),
     rejectIfPending: jest.fn(),
     deleteIfStatus: jest.fn(),
+    deleteExpiredPending: jest.fn(),
     findById: jest.fn(),
     listIncoming: jest.fn(),
     listOutgoing: jest.fn(),
@@ -86,7 +87,21 @@ describe('FriendsService (M10 Friend System rules)', () => {
     emitUnfriend: jest.fn(),
     emitFriendshipRemoved: jest.fn(),
   };
-  const redis = { getConnectedUserIds: jest.fn() };
+  // QA-FR: an in-memory SET NX lock, so the pair lock really excludes.
+  const locks = new Map<string, string>();
+  const redis = {
+    getConnectedUserIds: jest.fn(),
+    tryLock: jest.fn(async (k: string, t: string) => {
+      if (locks.has(k)) return false;
+      locks.set(k, t);
+      return true;
+    }),
+    unlock: jest.fn(async (k: string, t: string) => {
+      if (locks.get(k) !== t) return false;
+      locks.delete(k);
+      return true;
+    }),
+  };
   const gameModes = { findById: jest.fn() };
   const i18n = { translateByI18: jest.fn((k: string) => k) };
   const gameSettings = { getUserLang: jest.fn() };
@@ -94,6 +109,7 @@ describe('FriendsService (M10 Friend System rules)', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    locks.clear();
     svc = new FriendsService(
       repo as never,
       legacy as never,
@@ -124,6 +140,7 @@ describe('FriendsService (M10 Friend System rules)', () => {
     repo.countOutgoing.mockResolvedValue(0);
     repo.countIncoming.mockResolvedValue(0);
     repo.createPending.mockResolvedValue({ _id: REQ });
+    repo.deleteExpiredPending.mockResolvedValue(0);
     legacy.invalidateFriendReqCaches.mockResolvedValue(undefined);
     legacy.emitRequestReceived.mockResolvedValue(undefined);
     sockets.emitFriendshipAccepted.mockResolvedValue(undefined);
@@ -241,6 +258,33 @@ describe('FriendsService (M10 Friend System rules)', () => {
       const err = await svc.send(ME, THEM_PID).catch((e) => e);
       expect(err.getResponse()).toMatchObject({ code: 'REQUEST_PENDING', relation: 'pending_out' });
     });
+
+    it('QA-FR B3: an expired pending row not yet swept is dropped and the request is sent', async () => {
+      repo.createPending
+        .mockRejectedValueOnce({ code: 11000 })
+        .mockResolvedValueOnce({ _id: REQ });
+      repo.deleteExpiredPending.mockResolvedValue(1);
+      const res = await svc.send(ME, THEM_PID);
+      expect(res.data.status).toBe('pending');
+      expect(repo.deleteExpiredPending).toHaveBeenCalledWith(ME, THEM, NOW);
+      expect(repo.createPending).toHaveBeenCalledTimes(2);
+    });
+
+    it('send, accept and block release the pair lock, also when refused', async () => {
+      await svc.send(ME, THEM_PID);
+      repo.countOutgoing.mockResolvedValue(MAX_PENDING_OUT);
+      await expectCode(svc.send(ME, THEM_PID), 'PENDING_OUT_FULL');
+      await svc.block(ME, THEM_PID);
+      expect(redis.tryLock).toHaveBeenCalledWith(`friends:lock:${ME}`, expect.any(String), 5000);
+      expect(locks.size).toBe(0);
+    });
+
+    it('a lock held elsewhere for over 3 s answers FRIEND_BUSY and writes nothing', async () => {
+      locks.set(`friends:lock:${THEM}`, 'someone-else');
+      await expectCode(svc.send(ME, THEM_PID), 'FRIEND_BUSY');
+      expect(repo.createPending).not.toHaveBeenCalled();
+      expect(locks.get(`friends:lock:${ME}`)).toBeUndefined();
+    }, 10_000);
 
     it('49 outgoing still sends (the 51st is the one refused)', async () => {
       repo.countOutgoing.mockResolvedValue(MAX_PENDING_OUT - 1);
@@ -413,6 +457,137 @@ describe('FriendsService (M10 Friend System rules)', () => {
         relation: 'friends',
       });
       expect(res.data[0]).not.toHaveProperty('met_at');
+    });
+  });
+
+  /**
+   * QA-FR B1 / B2 / B4: two requests at the same moment on a stateful fake
+   * store (every call yields, like a real round trip). Without the pair lock
+   * both sides pass their checks before either writes.
+   */
+  describe('QA-FR races (pair lock)', () => {
+    const A = '507f1f77bcf86cd7994390a1';
+    const B = '507f1f77bcf86cd7994390b2';
+    const C = '507f1f77bcf86cd7994390c3';
+    const PID: Record<string, string> = { [A]: '1000000001', [B]: '1000000002', [C]: '1000000003' };
+    type Row = { _id: string; senderId: string; receiverId: string; status: number };
+    let rows: Row[];
+    let baseFriends: Record<string, number>;
+    let baseOut: Record<string, number>;
+    let blocked: Set<string>;
+    let n = 0;
+    const tick = () => new Promise((r) => setImmediate(r));
+    const between = (a: string, b: string) =>
+      rows.filter(
+        (r) => (r.senderId === a && r.receiverId === b) || (r.senderId === b && r.receiverId === a),
+      );
+
+    beforeEach(() => {
+      rows = [];
+      baseFriends = {};
+      baseOut = {};
+      blocked = new Set();
+      users.findUserByPlayerId.mockImplementation(async (pid: string) => {
+        const id = Object.keys(PID).find((k) => PID[k] === pid);
+        return id ? { _id: id } : null;
+      });
+      users.findStatusByPlayerId.mockImplementation(async (pid: string) => {
+        const id = Object.keys(PID).find((k) => PID[k] === pid);
+        return id ? { id, accStatus: 1 } : null;
+      });
+      blocks.isBlockedBy.mockImplementation(async (me: string, other: string) => {
+        await tick();
+        return blocked.has(`${other}>${me}`);
+      });
+      blocks.hasBlocked.mockImplementation(async (me: string, other: string) => {
+        await tick();
+        return blocked.has(`${me}>${other}`);
+      });
+      blocks.add.mockImplementation(async (me: string, other: string) => {
+        await tick();
+        blocked.add(`${me}>${other}`);
+        return true;
+      });
+      repo.findBetween.mockImplementation(async (a: string, b: string) => {
+        await tick();
+        return between(a, b).map((r) => ({ ...r }));
+      });
+      repo.createPending.mockImplementation(async (s: string, r: string) => {
+        await tick();
+        const row = { _id: `req${++n}`, senderId: s, receiverId: r, status: FriendReqStatus.PENDING };
+        rows.push(row);
+        return row;
+      });
+      repo.acceptIfStatus.mockImplementation(async (id: string, st: number[]) => {
+        await tick();
+        const row = rows.find((r) => r._id === id && st.includes(r.status));
+        if (!row) return null;
+        row.status = FriendReqStatus.ACCEPTED;
+        return row;
+      });
+      repo.rejectIfPending.mockImplementation(async (id: string) => {
+        await tick();
+        const row = rows.find((r) => r._id === id && r.status === FriendReqStatus.PENDING);
+        if (row) row.status = FriendReqStatus.REJECTED;
+        return row ?? null;
+      });
+      repo.deleteIfStatus.mockImplementation(async (id: string, st: number[]) => {
+        await tick();
+        const i = rows.findIndex((r) => r._id === id && st.includes(r.status));
+        return i < 0 ? null : rows.splice(i, 1)[0];
+      });
+      repo.findById.mockImplementation(async (id: string) => rows.find((r) => r._id === id) ?? null);
+      repo.countAcceptedFriends.mockImplementation(async (u: string) => {
+        await tick();
+        return (
+          (baseFriends[u] ?? 0) +
+          rows.filter((r) => r.status === FriendReqStatus.ACCEPTED && (r.senderId === u || r.receiverId === u)).length
+        );
+      });
+      repo.countOutgoing.mockImplementation(async (u: string) => {
+        await tick();
+        return (baseOut[u] ?? 0) + rows.filter((r) => r.senderId === u && r.status !== FriendReqStatus.ACCEPTED).length;
+      });
+      repo.countIncoming.mockImplementation(async (u: string) => {
+        await tick();
+        return rows.filter((r) => r.receiverId === u && r.status === FriendReqStatus.PENDING).length;
+      });
+      users.getPlayerIdByUserId.mockImplementation(async (id: string) => PID[id]);
+    });
+
+    it('B1 (R9): A and B add each other at the same moment → one friendship, no pending row left', async () => {
+      const res = await Promise.all([svc.send(A, PID[B]), svc.send(B, PID[A])]);
+      expect(res.map((r) => r.data.status).sort()).toEqual(['friends', 'pending']);
+      expect(between(A, B)).toHaveLength(1);
+      expect(between(A, B)[0].status).toBe(FriendReqStatus.ACCEPTED);
+    });
+
+    it('B2 (R12): at 199 friends two accepts at once → one friend added, the other FRIEND_CAP', async () => {
+      baseFriends[A] = MAX_FRIENDS - 1;
+      rows.push(
+        { _id: '507f1f77bcf86cd7994390fb', senderId: B, receiverId: A, status: FriendReqStatus.PENDING },
+        { _id: '507f1f77bcf86cd7994390fc', senderId: C, receiverId: A, status: FriendReqStatus.PENDING },
+      );
+      const res = await Promise.allSettled([svc.accept(A, '507f1f77bcf86cd7994390fb'), svc.accept(A, '507f1f77bcf86cd7994390fc')]);
+      expect(res.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+      const refused = res.find((r) => r.status === 'rejected') as PromiseRejectedResult;
+      expect(codeOf(refused.reason)).toBe('FRIEND_CAP');
+      expect(await repo.countAcceptedFriends(A)).toBe(MAX_FRIENDS);
+    });
+
+    it('B2 (R8): at 49 outgoing two sends at once → one sent, the other PENDING_OUT_FULL', async () => {
+      baseOut[A] = MAX_PENDING_OUT - 1;
+      const res = await Promise.allSettled([svc.send(A, PID[B]), svc.send(A, PID[C])]);
+      expect(res.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+      const refused = res.find((r) => r.status === 'rejected') as PromiseRejectedResult;
+      expect(codeOf(refused.reason)).toBe('PENDING_OUT_FULL');
+      expect(rows.filter((r) => r.senderId === A)).toHaveLength(1);
+    });
+
+    it('B4 (R21–R23): a request sent while the receiver blocks the sender never stays pending', async () => {
+      const res = await Promise.allSettled([svc.send(B, PID[A]), svc.block(A, PID[B])]);
+      expect(res[1].status).toBe('fulfilled');
+      expect(between(A, B).filter((r) => r.status === FriendReqStatus.PENDING)).toHaveLength(0);
     });
   });
 });
