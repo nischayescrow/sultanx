@@ -28,8 +28,8 @@ type Pending =
   | { kind: "arm"; expId: string; armed: boolean }
   | null;
 
-const without = (m: Record<string, Edit>, id: string) =>
-  Object.fromEntries(Object.entries(m).filter(([k]) => k !== id));
+/** The GDD default of a stored rule (for "Reset to GDD default"). */
+const gddDefault = (r: AbAutostopRule) => AUTOSTOP_RULES.find((d) => d.metric === r.metric);
 
 /**
  * ADM-34 Auto-stop: the GDD Guardrails and Auto-Stop sheet, stored by the game
@@ -42,7 +42,6 @@ const ExpAutostop = () => {
   const data = useExperimentsData();
   const isAdmin = useSelector((state: RootState) => state.user.data?.role) === StaffRole.ADMIN;
   const [rules, setRules] = useState<AbAutostopRule[] | null>(null);
-  const [editing, setEditing] = useState<Record<string, Edit>>({});
   const [pending, setPending] = useState<Pending>(null);
   const [busy, setBusy] = useState(false);
 
@@ -64,8 +63,12 @@ const ExpAutostop = () => {
     setBusy(true);
     try {
       if (pending.kind === "rule") {
-        await updateAbAutostopRule(pending.rule.rule_id, pending.next.threshold, pending.next.action, reason);
-        setEditing((m) => without(m, pending.rule.rule_id));
+        await updateAbAutostopRule(
+          pending.rule.rule_id,
+          pending.next.threshold.trim(),
+          pending.next.action.trim(),
+          reason,
+        );
         toast.success(`${pending.rule.metric} saved`);
         await loadRules();
       } else {
@@ -81,14 +84,11 @@ const ExpAutostop = () => {
     }
   };
 
-  const field = (r: AbAutostopRule, e: Edit, key: keyof Edit, max: number) => (
-    <TextField
-      size="small"
-      value={e[key]}
-      onChange={(ev) => setEditing((m) => ({ ...m, [r.rule_id]: { ...e, [key]: ev.target.value } }))}
-      slotProps={{ htmlInput: { maxLength: max, "aria-label": `${r.metric} ${key}` } }}
-    />
-  );
+  /** QA-013: edit one rule at a time in the dialog (Threshold, Action and the reason together). */
+  const setNext = (key: keyof Edit, v: string) =>
+    setPending((p) => (p?.kind === "rule" ? { ...p, next: { ...p.next, [key]: v } } : p));
+  const ruleEdit = pending?.kind === "rule" ? pending : null;
+  const ruleDefault = ruleEdit ? gddDefault(ruleEdit.rule) : undefined;
 
   return (
     <ExpPage
@@ -114,49 +114,26 @@ const ExpAutostop = () => {
               </thead>
               <tbody>
                 {(rules ?? []).map((r) => {
-                  const e = editing[r.rule_id];
                   return (
                     <tr key={r.rule_id} className="border-t border-slate-100 align-top">
                       <td className="py-2 pr-4 font-semibold">{r.metric}</td>
-                      <td className="py-2 pr-4">{e ? field(r, e, "threshold", 120) : r.threshold}</td>
+                      <td className="py-2 pr-4">{r.threshold}</td>
                       <td className="py-2 pr-4">{r.frequency}</td>
-                      <td className="py-2 pr-4">{e ? field(r, e, "action", 80) : r.action}</td>
+                      <td className="py-2 pr-4">{r.action}</td>
                       <td className="py-2 pr-4">{r.owner}</td>
                       <td className="py-2 pr-4 text-slate-500">
                         {r.updated_at ? fmtRiyadh(r.updated_at) : "GDD default"}
                       </td>
                       <td className="py-2 text-right whitespace-nowrap">
-                        {e ? (
-                          <>
-                            <Button
-                              size="small"
-                              variant="contained"
-                              disabled={!e.threshold.trim() || !e.action.trim()}
-                              onClick={() =>
-                                setPending({
-                                  kind: "rule",
-                                  rule: r,
-                                  next: { threshold: e.threshold.trim(), action: e.action.trim() },
-                                })
-                              }
-                            >
-                              Save
-                            </Button>
-                            <Button size="small" onClick={() => setEditing((m) => without(m, r.rule_id))}>
-                              Cancel
-                            </Button>
-                          </>
-                        ) : (
-                          <Button
-                            size="small"
-                            disabled={!isAdmin}
-                            onClick={() =>
-                              setEditing((m) => ({ ...m, [r.rule_id]: { threshold: r.threshold, action: r.action } }))
-                            }
-                          >
-                            Edit
-                          </Button>
-                        )}
+                        <Button
+                          size="small"
+                          disabled={!isAdmin}
+                          onClick={() =>
+                            setPending({ kind: "rule", rule: r, next: { threshold: r.threshold, action: r.action } })
+                          }
+                        >
+                          Edit
+                        </Button>
                       </td>
                     </tr>
                   );
@@ -230,9 +207,16 @@ const ExpAutostop = () => {
         reasonRequired
             open={!!pending}
             busy={busy}
+            confirmDisabled={
+              !!ruleEdit &&
+              (!ruleEdit.next.threshold.trim() ||
+                !ruleEdit.next.action.trim() ||
+                (ruleEdit.next.threshold.trim() === ruleEdit.rule.threshold &&
+                  ruleEdit.next.action.trim() === ruleEdit.rule.action))
+            }
             title={
               pending?.kind === "rule"
-                ? `Change ${pending.rule.metric}`
+                ? `Edit auto-stop rule · ${pending.rule.metric}`
                 : pending?.kind === "arm"
                   ? `${pending.armed ? "Arm" : "Switch off"} auto-stop for ${pending.expId}`
                   : ""
@@ -241,11 +225,50 @@ const ExpAutostop = () => {
             onClose={() => setPending(null)}
             onConfirm={(reason) => void confirm(reason)}
           >
-            {pending?.kind === "rule" && (
-              <p className="text-sm">
-                Threshold: {pending.rule.threshold} → {pending.next.threshold}. Action: {pending.rule.action} →{" "}
-                {pending.next.action}.
-              </p>
+            {ruleEdit && (
+              <div className="flex flex-col gap-4">
+                <dl className="grid grid-cols-[6rem_minmax(0,1fr)] gap-y-1 text-sm">
+                  <dt className="text-slate-500">Rule</dt>
+                  <dd>{ruleEdit.rule.rule_id}</dd>
+                  <dt className="text-slate-500">Check</dt>
+                  <dd>{ruleEdit.rule.frequency}</dd>
+                  <dt className="text-slate-500">Owner</dt>
+                  <dd>{ruleEdit.rule.owner}</dd>
+                  <dt className="text-slate-500">Changed</dt>
+                  <dd>{ruleEdit.rule.updated_at ? fmtRiyadh(ruleEdit.rule.updated_at) : "GDD default"}</dd>
+                </dl>
+                <TextField
+                  label="Threshold"
+                  value={ruleEdit.next.threshold}
+                  onChange={(ev) => setNext("threshold", ev.target.value)}
+                  multiline
+                  fullWidth
+                  slotProps={{ htmlInput: { maxLength: 120 } }}
+                />
+                <TextField
+                  label="Action"
+                  value={ruleEdit.next.action}
+                  onChange={(ev) => setNext("action", ev.target.value)}
+                  multiline
+                  fullWidth
+                  slotProps={{ htmlInput: { maxLength: 80 } }}
+                />
+                {ruleDefault &&
+                  (ruleEdit.next.threshold !== ruleDefault.threshold ||
+                    ruleEdit.next.action !== ruleDefault.action) && (
+                    <div>
+                      <Button
+                        size="small"
+                        onClick={() => {
+                          setNext("threshold", ruleDefault.threshold);
+                          setNext("action", ruleDefault.action);
+                        }}
+                      >
+                        Reset to GDD default
+                      </Button>
+                    </div>
+                  )}
+              </div>
             )}
           </ReasonDialog>
         </>

@@ -166,10 +166,10 @@ const PopupsForm = ({ value, onChange, disabled }: ConfigFormProps<PopupsConfig>
     <div className="flex flex-col gap-4">
       <Section title="Rules for every popup">
         <div className="grid gap-3 md:grid-cols-2">
-          <p className="text-sm text-slate-600">
+          <p className="text-sm text-slate-600 md:col-span-2">
             <b>Max per session:</b> {value.max_per_session} (fixed at 1, across all popups).
           </p>
-          <div className="flex flex-col gap-1">
+          <div className="flex flex-col gap-1 md:col-span-2">
             {/* An empty box while retyping changes nothing (it used to send 0 h = no cooldown);
                 leaving it empty shows the stored value again. */}
             <NumberField

@@ -71,7 +71,10 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
   const [narrow, setNarrow] = useState(isNarrow);
   const [openSideBar, setOpenSideBar] = useState(() => !isNarrow());
   const [userMenu, setUserMenu] = useState<null | HTMLElement>(null);
-  const groups = navForRole(userData?.role);
+  // Sidebar only: items flagged `hidden` stay routable and protected (QA-011 / QA-017).
+  const groups = navForRole(userData?.role)
+    .map((group) => ({ ...group, items: group.items.filter((item) => !item.hidden) }))
+    .filter((group) => group.items.length > 0);
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
 
   // Open the group that holds the current page.

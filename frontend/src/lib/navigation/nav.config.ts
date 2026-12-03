@@ -65,6 +65,11 @@ export type NavItem = {
   end?: boolean;
   /** Narrows the page to these roles (ADMIN always) where the game's API does. */
   roles?: number[];
+  /**
+   * Left out of the sidebar only (QA-011 / QA-017). The page, its route, route protection and
+   * `canOpenPath()` stay as they are; remove the flag to show it again.
+   */
+  hidden?: boolean;
 };
 
 export type NavGroup = {
@@ -110,7 +115,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { to: "/battle-passes", label: "Battle Passes", icon: MdOutlineWorkspacePremium, area: "liveops" },
       { to: "/mission-boards", label: "Missions", icon: MdOutlineAssignment, area: "progression" },
       { to: "/gamemodes", label: "Game Modes", icon: IoGameController, area: "liveops" },
-      { to: "/feedback-question", label: "Feedback Questions", icon: MdOutlineQuiz, area: "liveops" },
+      { to: "/feedback-question", label: "Feedback Questions", icon: MdOutlineQuiz, area: "liveops", hidden: true },
     ],
   },
   {
@@ -183,7 +188,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { to: "/ban-appeals", label: "Ban Appeals", icon: MdOutlineGavel, area: "players", roles: [StaffRole.SUPPORT] },
       { to: "/support-tickets", label: "Support Tickets", icon: MdOutlineSupportAgent, area: "players", roles: [StaffRole.SUPPORT] },
       { to: "/custom-room", label: "Custom Rooms", icon: MdOutlineMeetingRoom, area: "players" },
-      { to: "/user-feedback", label: "User Feedbacks", icon: MdFeedback, area: "players" },
+      { to: "/user-feedback", label: "User Feedbacks", icon: MdFeedback, area: "players", hidden: true },
     ],
   },
   {

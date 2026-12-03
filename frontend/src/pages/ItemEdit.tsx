@@ -41,6 +41,7 @@ import {
   type NewItemBody,
   type Rarity,
 } from "../features/item-catalog/item-catalog.type";
+import RingLoader from "../components/common/loader/RingLoader";
 
 type Form = {
   prefix: string;
@@ -113,6 +114,8 @@ const ItemEdit = () => {
   const [busy, setBusy] = useState(false);
   /** Someone else saved this item first (409 CATALOG_STALE). */
   const [stale, setStale] = useState(false);
+  /** QA-007: the item could not be loaded (show Retry, not a blank form). */
+  const [loadFailed, setLoadFailed] = useState(false);
 
   const scope = isNew ? "all" : (detail?.scope ?? "none");
   const textOk = canWrite && scope !== "none";
@@ -121,6 +124,7 @@ const ItemEdit = () => {
   const loadDetail = useCallback(async () => {
     if (!code) return;
     try {
+      setLoadFailed(false);
       const d = (await fetchCatalogItem(code)).data.data;
       setDetail(d);
       setStale(false);
@@ -138,6 +142,7 @@ const ItemEdit = () => {
         releaseLocal: d.release.at ? toRiyadhInput(d.release.at) : "",
       });
     } catch (error) {
+      setLoadFailed(true);
       toast.error(apiError(error));
     }
   }, [code]);
@@ -365,6 +370,30 @@ const ItemEdit = () => {
       )}
       {!canWrite && <Alert severity="info">Your role can view items but not change them.</Alert>}
 
+      {/* QA-007: editing an item shows a loader (or Retry) until it has loaded, never the blank new-item form. */}
+      {!isNew && !detail ? (
+        loadFailed ? (
+          <Alert
+            severity="error"
+            action={
+              <div className="flex gap-2">
+                <Button color="inherit" size="small" onClick={() => void loadDetail()}>
+                  Retry
+                </Button>
+                <Button color="inherit" size="small" component={Link} to="/item-catalog">
+                  Back to catalog
+                </Button>
+              </div>
+            }
+          >
+            {code} could not be loaded from the game.
+          </Alert>
+        ) : (
+          <Paper>
+            <RingLoader label={`Loading ${code}`} />
+          </Paper>
+        )
+      ) : (
       <div className="flex flex-wrap gap-4 items-start">
         <Paper className="p-4 flex-[2] min-w-[420px] flex flex-col gap-3">
           <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Item</p>
@@ -474,6 +503,7 @@ const ItemEdit = () => {
           <p className="text-sm text-slate-500">Name, art and release changes publish at once and are logged. Price changes wait for Bilkesh.</p>
         </Paper>
       </div>
+      )}
 
       {!isNew && !!detail?.changes.length && (
         <Paper className="p-4">

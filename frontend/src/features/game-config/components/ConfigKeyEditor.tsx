@@ -298,12 +298,13 @@ function ConfigKeyEditor<T>({
         className="p-4 rounded-sm flex flex-wrap justify-between gap-3"
         style={{ boxShadow: "1px 1px 1px 2px rgba(0,0,0,0.1)" }}
       >
-        <div>
+        <div className="flex-1 min-w-[16rem]">
           <p className="text-xl font-bold">{title}</p>
           <p className="text-sm text-slate-600">{detail.description}</p>
           {intro && <div className="text-sm mt-2">{intro}</div>}
         </div>
-        <div className="flex flex-col items-end gap-1 text-sm">
+        {/* QA-003: status stays top-right; when it wraps under the text (narrow screens) it lines up left. */}
+        <div className="shrink-0 flex flex-col items-start sm:items-end gap-1 text-sm">
           <Chip
             color="success"
             label={live.version === 0 ? "Live: game default" : `Live: v${live.version}`}

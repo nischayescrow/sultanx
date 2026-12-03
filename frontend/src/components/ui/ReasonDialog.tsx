@@ -21,6 +21,8 @@ type ReasonFormProps = {
    * Otherwise the reason is optional and recommended (Lobby Config #10).
    */
   reasonRequired?: boolean;
+  /** Extra fields in `children` are not valid yet (keeps the confirm button off). */
+  confirmDisabled?: boolean;
   onClose: () => void;
   onConfirm: (reason: string, extras: ReasonExtras) => void;
 };
@@ -33,6 +35,7 @@ const ReasonForm = ({
   askGddRef,
   maxReason = 1000,
   reasonRequired = false,
+  confirmDisabled = false,
   onClose,
   onConfirm,
 }: ReasonFormProps) => {
@@ -89,7 +92,7 @@ const ReasonForm = ({
         </Button>
         <Button
           variant="contained"
-          disabled={!valid || busy}
+          disabled={!valid || busy || confirmDisabled}
           onClick={() =>
             onConfirm(reason.trim(), {
               password: askPassword ? password : undefined,

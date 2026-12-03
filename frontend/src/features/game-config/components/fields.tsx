@@ -37,7 +37,12 @@ export const NumberField = ({
     disabled={disabled}
     placeholder={nullable ? "Not set" : undefined}
     helperText={helper ?? (min !== undefined && max !== undefined ? `${min}–${max}` : " ")}
-    sx={{ width }}
+    // QA-004: `width` sizes the input box only; long help text runs wider (up to 40rem) instead of a narrow column.
+    sx={{
+      maxWidth: "100%",
+      "& .MuiInputBase-root": { width, maxWidth: "100%" },
+      "& .MuiFormHelperText-root": { maxWidth: "40rem" },
+    }}
     slotProps={{ htmlInput: { min, max, step: step ?? 1 }, inputLabel: { shrink: true } }}
     onBlur={onBlur}
     onChange={(event) => {
