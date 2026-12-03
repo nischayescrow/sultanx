@@ -41,13 +41,13 @@ describe('post-match card identity (G06 result cards)', () => {
       });
     });
 
-    it('keeps 0 as a real item and sends -1 for an empty slot (BF10)', () => {
+    it('keeps 0 as a real item; an empty photo / frame is PHO-S01 / PFR-S01 (BF35), an empty name frame -1 (BF10)', () => {
       const id = identityOf(
         row(a, { eqpAvatar: 0, eqpAvatarFrame: null, eqpNameFrame: undefined }),
         names,
       );
       expect(id.photo_id).toBe(0);
-      expect(id.photo_frame_id).toBe(-1);
+      expect(id.photo_frame_id).toBe(901);
       expect(id.name_frame_id).toBe(-1);
     });
 
@@ -70,8 +70,8 @@ describe('post-match card identity (G06 result cards)', () => {
         row(a, { eqpAvatar: 'x', eqpAvatarFrame: -5, eqpTitle: 2.5 }),
         names,
       );
-      expect(id.photo_id).toBe(-1);
-      expect(id.photo_frame_id).toBe(-1);
+      expect(id.photo_id).toBe(901);
+      expect(id.photo_frame_id).toBe(901);
       expect(id.title).toBeNull();
     });
   });
@@ -119,7 +119,7 @@ describe('post-match card identity (G06 result cards)', () => {
       expect(assets.fetchAssets).toHaveBeenCalledTimes(1);
       expect(out.get(a)?.title).toEqual({ id: 15, name: 'Al-Muqatil' });
       expect(out.get(a)?.car?.name).toBe('Falcon GT');
-      expect(out.get(bot)?.photo_id).toBe(-1);
+      expect(out.get(bot)?.photo_id).toBe(901);
       expect(out.has('not-an-id')).toBe(false);
     });
 

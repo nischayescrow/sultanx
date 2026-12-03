@@ -372,10 +372,10 @@ describe('ProfileService (M09 read model)', () => {
     expect(assets.fetchAssets).not.toHaveBeenCalled();
   });
 
-  it('BF10: an empty photo / photo frame / name frame is -1; asset 0 stays a real item (photo 0, PFR-001)', async () => {
+  it('BF10 / BF35: an empty photo / photo frame reads as PHO-S01 / PFR-S01 (901), an empty name frame -1; asset 0 stays a real item (photo 0, PFR-001)', async () => {
     inventory.findByUserIdMongoDoc.mockResolvedValue({ eqpAvatar: null, eqpNameFrame: 10 });
     let { data } = await service.getProfile(SELF, '3170582941');
-    expect([data.photo_id, data.photo_frame_id, data.name_frame_id]).toEqual([-1, -1, 10]);
+    expect([data.photo_id, data.photo_frame_id, data.name_frame_id]).toEqual([901, 901, 10]);
     inventory.findByUserIdMongoDoc.mockResolvedValue({ eqpAvatar: 0, eqpAvatarFrame: 0, eqpNameFrame: 0 });
     ({ data } = await service.getProfile(SELF, '3170582941'));
     expect([data.photo_id, data.photo_frame_id, data.name_frame_id]).toEqual([0, 0, 0]);
@@ -385,11 +385,11 @@ describe('ProfileService (M09 read model)', () => {
     const cfg = config as unknown as { get?: jest.Mock };
     afterEach(() => delete cfg.get);
 
-    it('no photo / frame: ids stay -1 and the read carries the default placeholder art keys', async () => {
+    it('no photo / frame: the starter items PHO-S01 / PFR-S01 (BF35) and the read carries their art keys', async () => {
       inventory.findByUserIdMongoDoc.mockResolvedValue({ eqpNameFrame: 10, eqpTitle: 46 });
       cfg.get = jest.fn().mockRejectedValue(new Error('config down'));
       const { data } = await service.getProfile(SELF, '3170582941');
-      expect([data.photo_id, data.photo_frame_id]).toEqual([-1, -1]);
+      expect([data.photo_id, data.photo_frame_id]).toEqual([901, 901]);
       expect(data.blank_art).toEqual({ photo: 'profile_100', photo_frame: 'frame_01' });
     });
 

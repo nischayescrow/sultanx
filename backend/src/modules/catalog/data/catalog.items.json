@@ -7898,12 +7898,12 @@
    "assetId": 0,
    "name": "Classic Line",
    "rarity": "common",
-   "priceRc": 300,
+   "priceRc": null,
    "priceRg": null,
    "free": false,
    "limited": false,
-   "hidden": false,
-   "neverSold": false,
+   "hidden": true,
+   "neverSold": true,
    "earnedEdition": false,
    "source": "store",
    "carCode": null,
@@ -7911,12 +7911,13 @@
    "modelCode": null,
    "release": null,
    "placeholder": false,
-   "description": "Simple underline.",
+   "description": "Retired (Categories › ID Prefixes): its art Name_frame_1 became NFR-S01 Starter Line's. Never sold; the id is never reused; owners keep it.",
    "legacy": {
     "type": "name_frame",
     "assetId": 0,
     "name": "Classic Line"
-   }
+   },
+   "lifecycle": "archived"
   },
   {
    "code": "NFR-002",
@@ -8507,7 +8508,7 @@
    "modelCode": null,
    "release": null,
    "placeholder": false,
-   "description": "Hidden starter frame, equipped on every new account. Not shown in the store.",
+   "description": "Hidden starter frame, equipped on every new account. Not shown in the store. Art: Name_frame_1 (gold-orange line frame; was NFR-001 Classic Line's art — Classic Line retired 2026-12-02).",
    "legacy": {
     "type": "name_frame",
     "assetId": 10,
@@ -9633,6 +9634,28 @@
    "artFrom": "PFR-015"
   },
   {
+   "code": "PFR-S01",
+   "type": "photo_frame",
+   "assetId": 901,
+   "name": "Default Frame",
+   "rarity": "common",
+   "priceRc": null,
+   "priceRg": null,
+   "free": false,
+   "limited": false,
+   "hidden": true,
+   "neverSold": true,
+   "earnedEdition": false,
+   "source": "starter",
+   "carCode": null,
+   "kitSlot": null,
+   "modelCode": null,
+   "release": null,
+   "placeholder": false,
+   "description": "Hidden starter frame (orange corner brackets), owned and equipped on every account. Not shown in the store; always the first Photo Frames tile in the Garage.",
+   "legacy": null
+  },
+  {
    "code": "PHO-001",
    "type": "photo",
    "assetId": 1001,
@@ -10082,6 +10105,28 @@
    "legacy": null,
    "artTemp": true,
    "artFrom": "PHO-008"
+  },
+  {
+   "code": "PHO-S01",
+   "type": "photo",
+   "assetId": 901,
+   "name": "Default Photo",
+   "rarity": "common",
+   "priceRc": null,
+   "priceRg": null,
+   "free": false,
+   "limited": false,
+   "hidden": true,
+   "neverSold": true,
+   "earnedEdition": false,
+   "source": "starter",
+   "carCode": null,
+   "kitSlot": null,
+   "modelCode": null,
+   "release": null,
+   "placeholder": false,
+   "description": "Hidden starter photo (grey Captain silhouette), owned and equipped on every account. Not shown in the store; always the first Photos tile in the Garage.",
+   "legacy": null
   },
   {
    "code": "RIM-001",

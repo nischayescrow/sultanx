@@ -48,6 +48,10 @@ import type {
   LadderStatId,
   LadderStatScope,
 } from './types/ladder-board.type';
+import {
+  frameOrStarter,
+  photoOrStarter,
+} from '@/modules/catalog/starter-identity';
 
 type Placed = {
   userId: string;
@@ -553,8 +557,8 @@ export class LadderBoardService {
       position,
       name: deleted ? ANONYMISED_CAPTAIN_NAME : card.name,
       deleted,
-      photo_id: card?.photoId ?? -1,
-      photo_frame_id: card?.photoFrameId ?? -1,
+      photo_id: photoOrStarter(card?.photoId),
+      photo_frame_id: frameOrStarter(card?.photoFrameId),
       name_frame_id: card?.nameFrameId ?? -1,
       title: card?.titleId != null ? { id: card.titleId, name: '' } : null,
       crew_tag: card?.crewTag ?? null,

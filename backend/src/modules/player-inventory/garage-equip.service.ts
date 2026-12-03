@@ -34,6 +34,10 @@ import {
 import { STICKER_SLOTS } from './starter-loadout';
 import { isVipOnlyItem } from './vip-items';
 import {
+  frameOrStarter,
+  photoOrStarter,
+} from '@/modules/catalog/starter-identity';
+import {
   isPreBf9Row,
   readSlot,
   slotForClient,
@@ -86,17 +90,19 @@ const IDENTITY: Record<
     type: AssetType.CHARACTER,
     required: true,
   },
+  // BF35 (Equip Slots, GDD 2026-12-02): Photo / Photo Frame are never empty;
+  // the starter items PHO-S01 / PFR-S01 are the way back to the default.
   photo: {
     key: 'equipped_avatar',
     eqp: 'eqpAvatar',
     type: AssetType.PHOTO,
-    required: false,
+    required: true,
   },
   photoFrame: {
     key: 'equipped_avatarFrame',
     eqp: 'eqpAvatarFrame',
     type: AssetType.PHOTO_FRAME,
-    required: false,
+    required: true,
   },
   nameFrame: {
     key: 'equipped_nameFrame',
@@ -724,8 +730,9 @@ export class GarageEquipService {
       },
       identity: {
         character: doc.eqpCharacter ?? null,
-        photo: doc.eqpAvatar ?? null,
-        photoFrame: doc.eqpAvatarFrame ?? null,
+        // BF35: never empty: an unset slot reads as PHO-S01 / PFR-S01
+        photo: photoOrStarter(doc.eqpAvatar),
+        photoFrame: frameOrStarter(doc.eqpAvatarFrame),
         nameFrame: doc.eqpNameFrame ?? null,
         title: doc.eqpTitle ?? null,
       },

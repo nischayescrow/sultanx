@@ -4,7 +4,8 @@ import type { StandingIdentity } from '@/modules/match-settle/match-identity';
 /**
  * Search / versus cards (PLY-04 / 07 / 10): every row carries the Captain's own
  * photo, photo frame, name frame and title (bots: the leased bot account's),
- * not the board's sample. Same ids as the result cards (G06): -1 = none.
+ * not the board's sample. Same ids as the result cards (G06): -1 = no name frame; an empty photo / frame is the
+ * starter item PHO-S01 / PFR-S01 (BF35).
  */
 const HUMAN = '64b000000000000000000001';
 const RIVAL = '64b000000000000000000002';
@@ -108,11 +109,11 @@ describe('queue cards carry each seat identity', () => {
       name_frame_id: 3,
       title: { id: 1, name: 'Starter Captain' },
     });
-    // no inventory read for the rival: the blank identity, never the board sample
+    // no inventory read for the rival: the starter photo / frame (BF35), never the board sample
     expect(rows[1]).toMatchObject({
       you: false,
-      photo_id: -1,
-      photo_frame_id: -1,
+      photo_id: 901,
+      photo_frame_id: 901,
       name_frame_id: -1,
       title: null,
     });
@@ -128,7 +129,7 @@ describe('queue cards carry each seat identity', () => {
     expect(rows[2].car).toBeNull();
   });
 
-  it('a failed identity read leaves every card blank, never failing the queue', async () => {
+  it('a failed identity read leaves every card on the starter photo / frame (BF35), never failing the queue', async () => {
     const { s } = service(async () => {
       throw new Error('mongo down');
     });
@@ -139,17 +140,17 @@ describe('queue cards carry each seat identity', () => {
     expect(rows).toHaveLength(3);
     for (const r of rows)
       expect(r).toMatchObject({
-        photo_id: -1,
-        photo_frame_id: -1,
+        photo_id: 901,
+        photo_frame_id: 901,
         name_frame_id: -1,
         title: null,
       });
   });
 
-  it('cardIdentity: no read = blank photo / frames, no title', () => {
+  it('cardIdentity: no read = the starter photo / frame PHO-S01 / PFR-S01 (BF35), no name frame, no title', () => {
     expect(MatchmakingService.cardIdentity(undefined)).toEqual({
-      photo_id: -1,
-      photo_frame_id: -1,
+      photo_id: 901,
+      photo_frame_id: 901,
       name_frame_id: -1,
       title: null,
     });
