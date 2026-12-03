@@ -20,6 +20,8 @@ describe('CrewJoinRequestService', () => {
     findById: jest.fn(),
     setStatus: jest.fn(),
     cancelOtherRequests: jest.fn().mockResolvedValue([]),
+    cancelPendingRequestsOfCrew: jest.fn().mockResolvedValue([]),
+    countInvitesSentSince: jest.fn().mockResolvedValue(0),
   };
   const crewMemberService = {
     findByUserId: jest.fn(),
@@ -60,7 +62,9 @@ describe('CrewJoinRequestService', () => {
   const redisService = {
     getConnectedUserIds: jest.fn().mockResolvedValue([]),
     exists: jest.fn().mockResolvedValue(false),
+    del: jest.fn(),
   };
+  const analytics = { emit: jest.fn() };
   const blocks = {
     hasBlocked: jest.fn().mockResolvedValue(false),
   };
@@ -86,6 +90,7 @@ describe('CrewJoinRequestService', () => {
     socketService as never,
     undefined,
     blocks as never,
+    analytics as never,
   );
 
   const client = () =>
@@ -100,6 +105,8 @@ describe('CrewJoinRequestService', () => {
     gameSettingService.getUserLang.mockResolvedValue(Language.ENGLISH);
     requestRepo.cancelOtherRequests.mockResolvedValue([]);
     requestRepo.findPendingBetween.mockResolvedValue(null);
+    requestRepo.findPendingForUser.mockResolvedValue([]);
+    requestRepo.countInvitesSentSince.mockResolvedValue(0);
     redisService.exists.mockResolvedValue(false);
     blocks.hasBlocked.mockResolvedValue(false);
     crewService.reserveMemberSlot.mockResolvedValue(true);
@@ -237,32 +244,102 @@ describe('CrewJoinRequestService', () => {
     );
   });
 
-  it('sends a join request to a private crew found by crew code', async () => {
+  it.each([CrewVisibility.PRIVATE, CrewVisibility.PUBLIC])(
+    'a Crew ID joins at once, with no request (Crew #3; visibility %s)',
+    async (visibility) => {
+      crewMemberService.findCrewIdByUserId.mockResolvedValue(null);
+      crewService.findRecord.mockResolvedValue({
+        _id: 'crew-private',
+        name: 'Night Run',
+        visibility,
+        memberCount: 4,
+      });
+      // the Captain searched the exact Crew ID (CrewService.search marks it)
+      redisService.exists.mockResolvedValue(true);
+      const socket = client() as unknown as { emit: jest.Mock };
+
+      const result = await service.sendJoinRequest(
+        socket as never,
+        'crew-private',
+      );
+
+      expect(redisService.exists).toHaveBeenCalledWith(
+        'crewCodeSeen:user-1:crew-private',
+      );
+      expect(result).toEqual({ ok: true, status: 200 });
+      expect(requestRepo.create).not.toHaveBeenCalled();
+      expect(crewService.reserveMemberSlot).toHaveBeenCalledWith(
+        'crew-private',
+        30,
+      );
+      expect(crewMemberService.addMember).toHaveBeenCalledWith(
+        'crew-private',
+        'user-1',
+      );
+      expect(requestRepo.setStatus).not.toHaveBeenCalled();
+      // the Captain's open requests elsewhere end (R4 one crew)
+      expect(requestRepo.cancelOtherRequests).toHaveBeenCalledWith(
+        'user-1',
+        null,
+      );
+      expect(redisService.del).toHaveBeenCalledWith(
+        'crewCodeSeen:user-1:crew-private',
+      );
+      expect(socketService.emitToUser).toHaveBeenCalledWith(
+        'user-1',
+        'crew:join:resolved',
+        {
+          crewId: 'crew-private',
+          requestId: null,
+          status: CrewJoinStatus.ACCEPTED,
+        },
+      );
+      expect(localService.translateByI18).toHaveBeenCalledWith(
+        'common.CrewJoinedByCrewId',
+        Language.ENGLISH,
+        { name: 'Night Run' },
+      );
+      expect(analytics.emit).toHaveBeenCalledWith({
+        name: 'social_event',
+        userId: 'user-1',
+        params: { action: 'crew_join', crew_id: 'crew-private' },
+      });
+    },
+  );
+
+  it('a Crew ID join is refused when the crew is full (R1)', async () => {
     crewMemberService.findCrewIdByUserId.mockResolvedValue(null);
     crewService.findRecord.mockResolvedValue({
-      _id: 'crew-private',
       name: 'Night Run',
       visibility: CrewVisibility.PRIVATE,
-      memberCount: 4,
+      memberCount: 30,
     });
-    requestRepo.create.mockResolvedValue({
-      _id: 'req-private',
-      createdAt: new Date('2026-09-30T00:00:00Z'),
+    redisService.exists.mockResolvedValue(true);
+    crewService.reserveMemberSlot.mockResolvedValue(false);
+    const socket = client() as unknown as { emit: jest.Mock };
+
+    const result = await service.sendJoinRequest(
+      socket as never,
+      'crew-private',
+    );
+
+    expect(result).toEqual({ ok: false, status: 400 });
+    expect(socket.emit).toHaveBeenCalledWith('message', {
+      status: 400,
+      message: 'common.CrewIsFull',
     });
-    // the Captain searched the exact Crew ID (CrewService.search marks it)
+    expect(crewMemberService.addMember).not.toHaveBeenCalled();
+    expect(analytics.emit).not.toHaveBeenCalled();
+  });
+
+  it('a Crew ID join is refused while the Captain is in a crew (R4)', async () => {
+    crewMemberService.findCrewIdByUserId.mockResolvedValue('crew-mine');
     redisService.exists.mockResolvedValue(true);
 
     const result = await service.sendJoinRequest(client(), 'crew-private');
 
-    expect(redisService.exists).toHaveBeenCalledWith(
-      'crewCodeSeen:user-1:crew-private',
-    );
-    expect(result).toEqual({ ok: true, status: 200 });
-    expect(requestRepo.create).toHaveBeenCalledWith({
-      crewId: 'crew-private',
-      userId: 'user-1',
-      kind: CrewJoinKind.REQUEST,
-    });
+    expect(result).toEqual({ ok: false, status: 400 });
+    expect(crewMemberService.addMember).not.toHaveBeenCalled();
   });
 
   it('refuses a request to a private crew not found by its Crew ID (R7)', async () => {
@@ -299,7 +376,174 @@ describe('CrewJoinRequestService', () => {
     const result = await service.sendJoinRequest(client(), 'crew-1');
 
     expect(result).toEqual({ ok: true, status: 200 });
-    expect(redisService.exists).not.toHaveBeenCalled();
+    expect(requestRepo.create).toHaveBeenCalledWith({
+      crewId: 'crew-1',
+      userId: 'user-1',
+      kind: CrewJoinKind.REQUEST,
+    });
+    expect(crewMemberService.addMember).not.toHaveBeenCalled();
+  });
+
+  describe('request and invite limits (Crew #5)', () => {
+    const publicCrew = () => {
+      crewMemberService.findCrewIdByUserId.mockResolvedValue(null);
+      crewService.findRecord.mockResolvedValue({
+        visibility: CrewVisibility.PUBLIC,
+        memberCount: 4,
+      });
+      requestRepo.create.mockResolvedValue({ _id: 'req-9' });
+    };
+    const open = (n: number) =>
+      Array.from({ length: n }, (_, i) => ({ _id: `req-${i}` }));
+
+    it('a 6th open join request is refused (max 5 per Captain)', async () => {
+      publicCrew();
+      requestRepo.findPendingForUser.mockResolvedValue(open(5));
+      const socket = client() as unknown as { emit: jest.Mock };
+
+      const result = await service.sendJoinRequest(socket as never, 'crew-1');
+
+      expect(result).toEqual({ ok: false, status: 400 });
+      expect(requestRepo.findPendingForUser).toHaveBeenCalledWith(
+        'user-1',
+        CrewJoinKind.REQUEST,
+      );
+      expect(localService.translateByI18).toHaveBeenCalledWith(
+        'common.CrewJoinRequestLimit',
+        Language.ENGLISH,
+        { max: 5 },
+      );
+      expect(requestRepo.create).not.toHaveBeenCalled();
+    });
+
+    it('the 5th open join request goes through', async () => {
+      publicCrew();
+      requestRepo.findPendingForUser.mockResolvedValue(open(4));
+
+      const result = await service.sendJoinRequest(client(), 'crew-1');
+
+      expect(result).toEqual({ ok: true, status: 200 });
+      expect(requestRepo.create).toHaveBeenCalled();
+    });
+
+    it('the open-request limit comes from the admin crew config', async () => {
+      publicCrew();
+      crewConfigService.getActive.mockResolvedValue({
+        maxMembers: 30,
+        maxOpenJoinRequests: 2,
+      });
+      requestRepo.findPendingForUser.mockResolvedValue(open(2));
+
+      const result = await service.sendJoinRequest(client(), 'crew-1');
+
+      expect(result).toEqual({ ok: false, status: 400 });
+      expect(requestRepo.create).not.toHaveBeenCalled();
+    });
+
+    it('a second request to the same crew says already requested (1 per crew)', async () => {
+      publicCrew();
+      requestRepo.findPendingBetween.mockResolvedValue({ _id: 'req-1' });
+      requestRepo.findPendingForUser.mockResolvedValue(open(5));
+      const socket = client() as unknown as { emit: jest.Mock };
+
+      await service.sendJoinRequest(socket as never, 'crew-1');
+
+      expect(socket.emit).toHaveBeenCalledWith('message', {
+        status: 400,
+        message: 'common.CrewJoinAlreadyRequested',
+      });
+    });
+
+    const inviteSetup = () => {
+      crewMemberService.findByUserId.mockResolvedValue({
+        crewId: 'crew-1',
+        role: CrewRole.OFFICER,
+      });
+      userService.findUserByPlayerId.mockResolvedValue({ _id: 'user-9' });
+      friendReqService.getAllFriendIds.mockResolvedValue(['user-9']);
+      crewMemberService.findCrewIdByUserId.mockResolvedValue(null);
+      crewService.findRecord.mockResolvedValue({
+        name: 'Oasis Riders',
+        memberCount: 12,
+      });
+      requestRepo.create.mockResolvedValue({ _id: 'invite-9' });
+    };
+
+    it('the 31st invite of the Riyadh day is refused (max 30 per crew)', async () => {
+      inviteSetup();
+      requestRepo.countInvitesSentSince.mockResolvedValue(30);
+      jest
+        .useFakeTimers({ doNotFake: ['nextTick', 'setImmediate'] })
+        .setSystemTime(new Date('2026-12-03T22:30:00Z'));
+      try {
+        const result = await service.sendInvite(client(), '1000000009');
+
+        expect(result).toEqual({ ok: false, status: 400 });
+        // 22:30Z is 01:30 on 4 Dec in Riyadh: that day began 3 Dec 21:00Z
+        expect(requestRepo.countInvitesSentSince).toHaveBeenCalledWith(
+          'crew-1',
+          new Date('2026-12-03T21:00:00.000Z'),
+        );
+        expect(localService.translateByI18).toHaveBeenCalledWith(
+          'common.CrewInviteDailyLimit',
+          Language.ENGLISH,
+          { max: 30 },
+        );
+        expect(requestRepo.create).not.toHaveBeenCalled();
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
+    it('the 30th invite of the day goes through', async () => {
+      inviteSetup();
+      requestRepo.countInvitesSentSince.mockResolvedValue(29);
+
+      const result = await service.sendInvite(client(), '1000000009');
+
+      expect(result).toEqual({ ok: true, status: 200 });
+      expect(requestRepo.create).toHaveBeenCalled();
+    });
+
+    it('a second invite to the same Captain says already sent (1 open per crew)', async () => {
+      inviteSetup();
+      requestRepo.findPendingBetween.mockResolvedValue({ _id: 'invite-1' });
+      const socket = client() as unknown as { emit: jest.Mock };
+
+      await service.sendInvite(socket as never, '1000000009');
+
+      expect(socket.emit).toHaveBeenCalledWith('message', {
+        status: 400,
+        message: 'common.CrewInviteAlreadySent',
+      });
+      expect(requestRepo.create).not.toHaveBeenCalled();
+    });
+  });
+
+  it('a switch to Private cancels pending requests; staff are told, the requester is not (Crew #4)', async () => {
+    requestRepo.cancelPendingRequestsOfCrew.mockResolvedValue([
+      { _id: 'req-1', crewId: 'crew-1', userId: 'user-7' },
+      { _id: 'req-2', crewId: 'crew-1', userId: 'user-8' },
+    ]);
+    crewMemberService.listStaffUserIds.mockResolvedValue(['leader-1']);
+    redisService.getConnectedUserIds.mockResolvedValue(['leader-1']);
+
+    const count = await service.cancelRequestsForPrivate('crew-1');
+
+    expect(count).toBe(2);
+    expect(requestRepo.cancelPendingRequestsOfCrew).toHaveBeenCalledWith(
+      'crew-1',
+    );
+    const targets = socketService.emitToUser.mock.calls.map(
+      (call: unknown[]) => call[0],
+    );
+    expect(targets).not.toContain('user-7');
+    expect(targets).not.toContain('user-8');
+    expect(socketService.emitToUser).toHaveBeenCalledWith(
+      'leader-1',
+      'crew:join:removed',
+      { crewId: 'crew-1', requestId: 'req-1' },
+    );
   });
 
   it('rejects a duplicate join request', async () => {
@@ -373,6 +617,12 @@ describe('CrewJoinRequestService', () => {
       'crew:join:resolved',
       expect.objectContaining({ status: CrewJoinStatus.ACCEPTED }),
     );
+    // EV-025 from the server, for the Captain who joined (maybe offline)
+    expect(analytics.emit).toHaveBeenCalledWith({
+      name: 'social_event',
+      userId: 'user-2',
+      params: { action: 'crew_join', crew_id: 'crew-1' },
+    });
   });
 
   describe('accept: member cap and slot (R1)', () => {
@@ -429,9 +679,11 @@ describe('CrewJoinRequestService', () => {
       const filter = model.find.mock.calls[0][0] as Record<string, unknown>;
       expect(filter.kind).toBe(CrewJoinKind.REQUEST);
       expect(filter.status).toBe(CrewJoinStatus.PENDING);
-      expect(model.updateMany).toHaveBeenCalledWith(filter, {
-        $set: { status: CrewJoinStatus.CANCELLED },
-      });
+      // only the request rows read above are cancelled; invites stay
+      expect(model.updateMany).toHaveBeenCalledWith(
+        { _id: { $in: ['req-2'] }, status: CrewJoinStatus.PENDING },
+        { $set: { status: CrewJoinStatus.CANCELLED } },
+      );
     });
   });
 

@@ -284,6 +284,8 @@ export class CrewChatService {
             id: profile.id,
             first_name: profile.first_name,
             avatar_id: profile.avatar_id,
+            // the shared avatar slot draws photo + frame (Smit 2026-12-03 #5)
+            equipped_avatarFrame: profile.equipped_avatarFrame,
             role: roleByUser.get(senderId as string) ?? null,
           }
         : null,

@@ -1,5 +1,8 @@
 import { AssetType } from '@/modules/assetData/schemas/assetData.schema';
-import type { ServerAnalyticsEvent } from '../types/analytics-event.types';
+import {
+  CREW_SOCIAL_ACTIONS,
+  type ServerAnalyticsEvent,
+} from '../types/analytics-event.types';
 
 /**
  * M25: server event → GA4 Measurement Protocol event (Analytics GDD Events
@@ -300,6 +303,10 @@ export const GA4_EVENT_SPECS: Readonly<
   },
   // EV-022
   level_up: { params: { level: 'int', lxp_total: 'int' } },
+  // EV-025 (server side: the crew actions; the client keeps profile_view, sticker_send)
+  social_event: {
+    params: { action: CREW_SOCIAL_ACTIONS, target: 'str', crew_id: 'str' },
+  },
   // EV-002 (server-settled values; the client adds the device-only params)
   match_end: {
     params: {

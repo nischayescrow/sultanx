@@ -77,6 +77,55 @@ describe('CrewConfigService', () => {
     });
   });
 
+  describe('join request and invite limits (Ashish 2026-12-03 Crew #5)', () => {
+    const olderDoc = {
+      _id: 'cfg-1',
+      status: CrewConfigStatus.ACTIVE,
+      maxMembers: 30,
+      memberSeasonRankXpCap: 0,
+      maxOfficers: 3,
+      nameMinLength: 1,
+      nameMaxLength: 20,
+      tagMinLength: 3,
+      tagMaxLength: 4,
+      emblemIds: [1],
+    };
+
+    it('an older config document without limits gets 5 requests and 30 invites', async () => {
+      configRepo.findActive.mockResolvedValue(olderDoc);
+
+      const result = await service.getActive();
+
+      expect(result?.maxOpenJoinRequests).toBe(5);
+      expect(result?.maxInvitesPerCrewPerDay).toBe(30);
+    });
+
+    it('a view cached before the limits existed gets the same defaults', async () => {
+      redisService.get.mockResolvedValue(
+        JSON.stringify({ id: 'cfg-1', maxMembers: 30 }),
+      );
+
+      const result = await service.getActive();
+
+      expect(configRepo.findActive).not.toHaveBeenCalled();
+      expect(result?.maxOpenJoinRequests).toBe(5);
+      expect(result?.maxInvitesPerCrewPerDay).toBe(30);
+    });
+
+    it('keeps the limits the admin set', async () => {
+      configRepo.findActive.mockResolvedValue({
+        ...olderDoc,
+        maxOpenJoinRequests: 3,
+        maxInvitesPerCrewPerDay: 10,
+      });
+
+      const result = await service.getActive();
+
+      expect(result?.maxOpenJoinRequests).toBe(3);
+      expect(result?.maxInvitesPerCrewPerDay).toBe(10);
+    });
+  });
+
   it('returns null when no active config exists', async () => {
     configRepo.findActive.mockResolvedValue(null);
 

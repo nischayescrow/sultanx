@@ -50,7 +50,9 @@ describe('CrewService', () => {
     deleteByCrewId: jest.fn(),
     deleteByUserId: jest.fn(),
     pendingRequestCrewIds: jest.fn().mockResolvedValue(new Set()),
+    cancelRequestsForPrivate: jest.fn().mockResolvedValue(0),
   };
+  const analytics = { emit: jest.fn() };
   const crewSeasonScoreService = {
     ensure: jest.fn(),
     deleteByCrewId: jest.fn(),
@@ -178,6 +180,7 @@ describe('CrewService', () => {
     socketService as never,
     config as never,
     crewChatService as never,
+    analytics as never,
   );
 
   beforeEach(() => {
@@ -1324,7 +1327,13 @@ describe('CrewService', () => {
         members: [{ userId: 'user-1', role: CrewRole.LEADER }],
         nameRemoved: removed,
       };
-      const summary = { rank: null, score: 0, gapToAbove: null, above: null };
+      const summary = {
+        rank: null,
+        score: 0,
+        gapToAbove: null,
+        above: null,
+        contributors: [],
+      };
       const view = (viewer: string) =>
         (
           service as unknown as {
@@ -1656,9 +1665,15 @@ describe('CrewService', () => {
         'CR-48213',
       ],
       [
-        'anyone gets a Public crew ID',
+        'a non-member of a Public crew gets no Crew ID either (Crew #3: it joins directly)',
         CrewVisibility.PUBLIC,
         'user-9',
+        null,
+      ],
+      [
+        'a member of a Public crew gets it to share',
+        CrewVisibility.PUBLIC,
+        'user-1',
         'CR-48213',
       ],
     ])('%s (R7)', async (_label, visibility, viewer, code) => {
@@ -1786,6 +1801,306 @@ describe('CrewService', () => {
         undefined,
       );
       expect(res.data.taken).toBe(true);
+    });
+  });
+  describe('Ashish 2026-12-03 Crew answers', () => {
+    const keys = () =>
+      localService.translateByI18.mockImplementation((key: string) => key);
+    const social = (userId: string, action: string, crewId = 'crew-1') => ({
+      name: 'social_event',
+      userId,
+      params: { action, crew_id: crewId },
+    });
+
+    describe('EV-025 crew events from the server (#6)', () => {
+      it('crew_create for the Captain who created it', async () => {
+        crewMemberService.findCrewIdByUserId.mockResolvedValue(null);
+        crewRepo.nameTaken.mockResolvedValue(false);
+        crewRepo.tagTaken.mockResolvedValue(false);
+        crewRepo.codeTaken.mockResolvedValue(false);
+        crewRepo.create.mockResolvedValue({ ...crewCard, memberCount: 1 });
+        seasonService.findActive.mockResolvedValue({ data: [{ seasonId: 1 }] });
+
+        await service.create('user-1', {
+          name: 'Desert Kings',
+          tag: 'DKNG',
+          visibility: CrewVisibility.PUBLIC,
+        });
+
+        expect(analytics.emit).toHaveBeenCalledWith(
+          social('user-1', 'crew_create'),
+        );
+      });
+
+      it('no crew_create when the create fails', async () => {
+        keys();
+        crewMemberService.findCrewIdByUserId.mockResolvedValue('crew-9');
+
+        await expect(
+          service.create('user-1', {
+            name: 'Desert Kings',
+            tag: 'DKNG',
+            visibility: CrewVisibility.PUBLIC,
+          }),
+        ).rejects.toBeDefined();
+        expect(analytics.emit).not.toHaveBeenCalled();
+      });
+
+      it('crew_leave for a Captain who leaves', async () => {
+        asRoles({ 'user-1': CrewRole.LEADER, 'user-2': CrewRole.MEMBER });
+        target('user-2');
+
+        await service.update('user-2', 'crew-1', {
+          playerId: '1000000002',
+          memberAction: CrewMemberAction.REMOVE,
+        });
+
+        expect(analytics.emit).toHaveBeenCalledWith(
+          social('user-2', 'crew_leave'),
+        );
+      });
+
+      it('crew_kick for the kicked Captain (maybe offline), not the kicker', async () => {
+        asRoles({ 'user-1': CrewRole.LEADER, 'user-2': CrewRole.MEMBER });
+        target('user-2');
+
+        await service.update('user-1', 'crew-1', {
+          playerId: '1000000002',
+          memberAction: CrewMemberAction.REMOVE,
+        });
+
+        expect(analytics.emit).toHaveBeenCalledTimes(1);
+        expect(analytics.emit).toHaveBeenCalledWith(
+          social('user-2', 'crew_kick'),
+        );
+      });
+
+      it('crew_disband when the Leader disbands (SOC-14d)', async () => {
+        asRoles({ 'user-1': CrewRole.LEADER });
+        crewRepo.findById.mockResolvedValue({ ...crewCard, memberCount: 1 });
+
+        await service.remove('user-1', 'crew-1');
+
+        expect(analytics.emit).toHaveBeenCalledWith(
+          social('user-1', 'crew_disband'),
+        );
+      });
+
+      it('crew_disband when the last member, the Leader, leaves', async () => {
+        asRoles({ 'user-1': CrewRole.LEADER });
+        crewRepo.findById.mockResolvedValue({ ...crewCard, memberCount: 1 });
+        target('user-1');
+
+        await service.update('user-1', 'crew-1', {
+          playerId: '1000000001',
+          memberAction: CrewMemberAction.REMOVE,
+        });
+
+        expect(analytics.emit).toHaveBeenCalledTimes(1);
+        expect(analytics.emit).toHaveBeenCalledWith(
+          social('user-1', 'crew_disband'),
+        );
+      });
+
+      it('no event when a kick is refused', async () => {
+        keys();
+        asRoles({ 'user-1': CrewRole.LEADER, 'user-2': CrewRole.MEMBER });
+        target('user-2');
+        crewMemberService.removeFromCrew.mockResolvedValueOnce(false);
+
+        await expect(
+          service.update('user-1', 'crew-1', {
+            playerId: '1000000002',
+            memberAction: CrewMemberAction.REMOVE,
+          }),
+        ).rejects.toBeDefined();
+        expect(analytics.emit).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('switch to Private cancels pending requests (#4)', () => {
+      it.each([
+        [
+          'Public to Private cancels them',
+          CrewVisibility.PUBLIC,
+          CrewVisibility.PRIVATE,
+          1,
+        ],
+        [
+          'Private to Private changes nothing',
+          CrewVisibility.PRIVATE,
+          CrewVisibility.PRIVATE,
+          0,
+        ],
+        [
+          'Private to Public changes nothing',
+          CrewVisibility.PRIVATE,
+          CrewVisibility.PUBLIC,
+          0,
+        ],
+      ])('%s', async (_label, from, to, calls) => {
+        asRoles({ 'user-1': CrewRole.LEADER });
+        crewRepo.findById.mockResolvedValue({ ...crewCard, visibility: from });
+        crewRepo.updateById.mockResolvedValue({ ...crewCard, visibility: to });
+
+        await service.update('user-1', 'crew-1', { visibility: to });
+
+        expect(
+          crewJoinRequestService.cancelRequestsForPrivate,
+        ).toHaveBeenCalledTimes(calls);
+        if (calls) {
+          expect(
+            crewJoinRequestService.cancelRequestsForPrivate,
+          ).toHaveBeenCalledWith('crew-1');
+        }
+      });
+    });
+
+    describe('Crew ID search joins directly (#3)', () => {
+      const byCode = (memberCount: number) => {
+        crewRepo.findByCrewCode.mockResolvedValue({
+          _id: 'crew-private',
+          name: 'Night Run',
+          tag: 'NITE',
+          emblemId: 5,
+          leaderId: 'leader-1',
+          memberCount,
+          visibility: CrewVisibility.PRIVATE,
+        });
+        crewSeasonScoreService.getSeasonRanks.mockResolvedValue(new Map());
+      };
+
+      it('a crew found by its exact Crew ID says Join', async () => {
+        byCode(4);
+        crewJoinRequestService.pendingRequestCrewIds.mockResolvedValueOnce(
+          new Set(['crew-private']),
+        );
+
+        const result = await service.search('user-2', 'CR-48213');
+
+        expect(result.data.rows[0].joinState).toBe(CrewJoinState.JOIN);
+      });
+
+      it('a full crew found by its Crew ID still says full', async () => {
+        byCode(30);
+
+        const result = await service.search('user-2', 'CR-48213');
+
+        expect(result.data.rows[0].joinState).toBe(CrewJoinState.FULL);
+      });
+
+      it('a name search keeps Request to join', async () => {
+        crewRepo.searchPublic.mockResolvedValue([crewCard]);
+        crewSeasonScoreService.getSeasonRanks.mockResolvedValue(new Map());
+
+        const result = await service.search('user-2', 'desert');
+
+        expect(result.data.rows[0].joinState).toBe(CrewJoinState.REQUEST);
+      });
+    });
+
+    describe("another crew's page (SOC-15, #1 and #2)", () => {
+      const profile = {
+        id: '1000000001',
+        first_name: 'Habeeb',
+        avatar_id: 3,
+        equipped_avatarFrame: 1,
+        equipped_nameFrame: 1,
+        equipped_title: {},
+        rank_text: 'SAQR',
+        rank_id: 4,
+        level: 27,
+        live_status: 1,
+      };
+      const cached = {
+        id: 'crew-1',
+        name: 'Desert Kings',
+        tag: 'DKNG',
+        emblemId: 1,
+        visibility: CrewVisibility.PUBLIC,
+        crewCode: 'CR-48213',
+        memberCount: 1,
+        maxMembers: 30,
+        officerCount: 0,
+        maxOfficers: 3,
+        members: [{ userId: 'user-1', role: CrewRole.LEADER }],
+      };
+      const summary = {
+        rank: 4,
+        score: 1104,
+        gapToAbove: 96,
+        above: { rank: 3, name: 'Falcons', tag: 'FLCN' },
+        contributors: [
+          {
+            rank: 1,
+            score: 1500,
+            isMe: false,
+            id: '1000000001',
+            role: 'leader',
+          },
+        ],
+        standing: {},
+        memberSeason: new Map([
+          ['user-1', { rxp: 1500, matches: 12, qualified: true }],
+        ]),
+      };
+      const view = (viewer: string) =>
+        (
+          service as unknown as {
+            toViewerDetail: (
+              c: unknown,
+              v: string,
+              p: Map<string, unknown>,
+              s: unknown,
+            ) => Record<string, unknown> & {
+              members: Record<string, unknown>[];
+              contributors: Record<string, unknown>[];
+            };
+          }
+        ).toViewerDetail(
+          cached,
+          viewer,
+          new Map([['user-1', profile]]),
+          summary,
+        );
+
+      it('another crew: members are name, role and rank badge (no RXP)', () => {
+        const member = view('user-9').members[0];
+
+        expect(member).toMatchObject({
+          first_name: 'Habeeb',
+          role: CrewRole.LEADER,
+          rank_id: 4,
+        });
+        expect(member).not.toHaveProperty('season_rxp');
+        expect(member).not.toHaveProperty('ranked_matches');
+        expect(member).not.toHaveProperty('qualified');
+      });
+
+      it('another crew: top members without RXP, no crew above, no gap', () => {
+        const page = view('user-9');
+
+        expect(page.contributors).toEqual([
+          { rank: 1, isMe: false, id: '1000000001', role: 'leader' },
+        ]);
+        expect(page.above).toBeNull();
+        expect(page.gapToAbove).toBe(0);
+        expect(page.crewCode).toBeNull();
+      });
+
+      it('my own crew keeps RXP, the crew above and the gap', () => {
+        const page = view('user-1');
+
+        expect(page.members[0]).toMatchObject({
+          season_rxp: 1500,
+          ranked_matches: 12,
+          qualified: true,
+        });
+        expect(page.contributors[0]).toMatchObject({ score: 1500 });
+        expect(page.above).toEqual({ rank: 3, name: 'Falcons', tag: 'FLCN' });
+        expect(page.gapToAbove).toBe(96);
+        expect(page.crewCode).toBe('CR-48213');
+      });
     });
   });
 });

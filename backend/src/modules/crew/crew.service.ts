@@ -7,6 +7,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
   forwardRef,
 } from '@nestjs/common';
 import { randomInt } from 'crypto';
@@ -24,8 +25,11 @@ import {
   CrewJoinState,
   CrewNameRemoved,
   CrewSearchResult,
+  CrewSeasonContributor,
   CrewSeasonSummary,
 } from './types/crew.type';
+import { trackCrewSocial } from './crew-analytics';
+import { ServerAnalyticsService } from '../analytics/server-analytics.service';
 import {
   parseCrewFieldQuery,
   pickCrewFields,
@@ -135,6 +139,10 @@ export class CrewService {
     private readonly config: RemoteConfigService,
     @Inject(forwardRef(() => CrewChatService))
     private readonly crewChatService: CrewChatService,
+    // EV-025 crew events from the server (Ashish 2026-12-03 Crew #6).
+    @Optional()
+    @Inject(forwardRef(() => ServerAnalyticsService))
+    private readonly analytics?: ServerAnalyticsService,
   ) {}
 
   async create(userId: string, dto: CreateCrewDto) {
@@ -195,6 +203,7 @@ export class CrewService {
       await this.crewRepo.deleteById(String(crew._id));
       throw error;
     }
+    trackCrewSocial(this.analytics, userId, 'crew_create', String(crew._id));
 
     const lang = await this.gameSettingService.getUserLang(userId);
     return {
@@ -267,6 +276,7 @@ export class CrewService {
               doc.memberCount,
               maxMembers,
               requestedCrewIds.has(id),
+              crewCode !== null,
             ),
           };
         }),
@@ -400,6 +410,15 @@ export class CrewService {
 
     await this.deleteCrewCache(crewId);
 
+    // Ashish 2026-12-03 Crew #4: a crew switched to Private takes no join
+    // requests; its pending ones are cancelled with no notice to the requester.
+    if (
+      patch.visibility === CrewVisibility.PRIVATE &&
+      crew.visibility !== CrewVisibility.PRIVATE
+    ) {
+      await this.crewJoinRequestService.cancelRequestsForPrivate(crewId);
+    }
+
     // Crew System #19: members see "Crew renamed to {name}" in Crew Chat; no
     // push. Best effort: the rename stands if the line can't be written.
     if (patch.name !== undefined && patch.name !== crew.name) {
@@ -490,6 +509,7 @@ export class CrewService {
       );
     }
     await this.disband(crewId);
+    trackCrewSocial(this.analytics, userId, 'crew_disband', crewId);
 
     const lang = await this.gameSettingService.getUserLang(userId);
     return {
@@ -1021,6 +1041,7 @@ export class CrewService {
         // The last member leaving disbands the Crew (R17).
         if (crew && crew.memberCount <= 1) {
           await this.disband(crewId);
+          trackCrewSocial(this.analytics, callerUserId, 'crew_disband', crewId);
           return;
         }
         throw await this.localizedBadRequest(
@@ -1062,6 +1083,12 @@ export class CrewService {
     await this.crewRepo.decrementMemberCount(crewId);
     await this.socketService.emitCrewMemberRemoved(crewId, targetUserId);
     await this.crewSeasonScoreService.refreshQuietly(crewId);
+    trackCrewSocial(
+      this.analytics,
+      targetUserId,
+      targetUserId === callerUserId ? 'crew_leave' : 'crew_kick',
+      crewId,
+    );
   }
 
   private async localizedConflict(userId: string, key: string) {
@@ -1370,6 +1397,9 @@ export class CrewService {
   ): CrewDetail {
     let myRole: CrewRole | null = null;
     const members: CrewDetailMember[] = [];
+    // Another crew's page (SOC-15) shows its members' name, role and rank
+    // badge only: no season RXP (Ashish 2026-12-03 Crew #2).
+    const insider = cached.members.some((slot) => slot.userId === viewerUserId);
 
     for (const slot of cached.members) {
       const isMe = slot.userId === viewerUserId;
@@ -1378,6 +1408,7 @@ export class CrewService {
       const profile = profiles.get(slot.userId);
       if (!profile) continue;
 
+      const season = summary.memberSeason.get(slot.userId);
       members.push({
         id: profile.id,
         first_name: profile.first_name,
@@ -1391,9 +1422,13 @@ export class CrewService {
         role: slot.role,
         isMe,
         live_status: profile.live_status,
-        season_rxp: summary.memberSeason.get(slot.userId)?.rxp ?? 0,
-        ranked_matches: summary.memberSeason.get(slot.userId)?.matches ?? 0,
-        qualified: summary.memberSeason.get(slot.userId)?.qualified ?? false,
+        ...(insider
+          ? {
+              season_rxp: season?.rxp ?? 0,
+              ranked_matches: season?.matches ?? 0,
+              qualified: season?.qualified ?? false,
+            }
+          : {}),
       });
     }
 
@@ -1403,20 +1438,21 @@ export class CrewService {
       tag: cached.tag,
       emblemId: cached.emblemId,
       visibility: cached.visibility,
-      // R7: a Private crew's Crew ID is its join key; only its members get it.
-      crewCode:
-        myRole !== null || cached.visibility !== CrewVisibility.PRIVATE
-          ? cached.crewCode
-          : null,
+      // R7 + Crew #3: the Crew ID joins directly, so only members get it to share.
+      crewCode: insider ? cached.crewCode : null,
       memberCount: cached.memberCount,
       maxMembers: cached.maxMembers,
       officerCount: cached.officerCount,
       maxOfficers: cached.maxOfficers,
       seasonRank: summary.rank,
       score: summary.score,
-      gapToAbove: summary.gapToAbove,
-      above: summary.above,
-      contributors: summary.contributors,
+      // The crew one place up is another crew: its gap and name are the
+      // members' own progress line, not for another crew's page.
+      gapToAbove: insider ? summary.gapToAbove : 0,
+      above: insider ? summary.above : null,
+      contributors: insider
+        ? summary.contributors
+        : summary.contributors.map(withoutRxp),
       standing: summary.standing,
       crewExp: cached.crewExp ?? 0,
       myRole,
@@ -1441,10 +1477,13 @@ export class CrewService {
     memberCount: number,
     maxMembers: number,
     requested: boolean,
+    byCrewId = false,
   ): CrewJoinState {
     if (maxMembers > 0 && memberCount >= maxMembers) {
       return CrewJoinState.FULL;
     }
+    // Crew #3: found by its exact Crew ID, the join goes through at once.
+    if (byCrewId) return CrewJoinState.JOIN;
     if (requested) return CrewJoinState.REQUESTED;
     return CrewJoinState.REQUEST;
   }
@@ -1463,6 +1502,13 @@ export class CrewService {
       createdAt: doc.createdAt,
     };
   }
+}
+
+/** A top-members row for another crew's page: no season RXP (Crew #2). */
+function withoutRxp(row: CrewSeasonContributor): CrewSeasonContributor {
+  const copy = { ...row };
+  delete copy.score;
+  return copy;
 }
 
 /** Art ID of a season Tier from the `crew` config; null until set. */

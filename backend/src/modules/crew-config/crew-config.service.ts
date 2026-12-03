@@ -46,7 +46,8 @@ export class CrewConfigService implements OnModuleInit {
   async getActive(): Promise<CrewConfigView | null> {
     const cached = await this.redisService.get(ACTIVE_CACHE_KEY);
     if (cached) {
-      return JSON.parse(cached) as CrewConfigView;
+      // A view cached before the request / invite limits existed has no limits.
+      return withLimitDefaults(JSON.parse(cached) as CrewConfigView);
     }
 
     const doc = await this.configRepo.findActive();
@@ -71,8 +72,24 @@ export class CrewConfigService implements OnModuleInit {
       tagMinLength: row.tagMinLength,
       tagMaxLength: row.tagMaxLength,
       emblemIds: row.emblemIds,
+      maxOpenJoinRequests:
+        row.maxOpenJoinRequests ?? DEFAULT_CREW_CONFIG.maxOpenJoinRequests,
+      maxInvitesPerCrewPerDay:
+        row.maxInvitesPerCrewPerDay ??
+        DEFAULT_CREW_CONFIG.maxInvitesPerCrewPerDay,
       createdAt: row.createdAt,
       updatedAt: row.updatedAt,
     };
   }
+}
+
+function withLimitDefaults(view: CrewConfigView): CrewConfigView {
+  return {
+    ...view,
+    maxOpenJoinRequests:
+      view.maxOpenJoinRequests ?? DEFAULT_CREW_CONFIG.maxOpenJoinRequests,
+    maxInvitesPerCrewPerDay:
+      view.maxInvitesPerCrewPerDay ??
+      DEFAULT_CREW_CONFIG.maxInvitesPerCrewPerDay,
+  };
 }

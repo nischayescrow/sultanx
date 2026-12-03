@@ -31,3 +31,58 @@ describe('LadderSourceRepository.hiddenUserIds', () => {
     });
   });
 });
+
+describe('LadderSourceRepository.cards (Ashish 2026-12-03 Crew #7)', () => {
+  const [inCrew, oldCrew, noCrew] = Array.from(
+    { length: 3 },
+    () => new Types.ObjectId(),
+  );
+  const crewA = new Types.ObjectId();
+  const crewB = new Types.ObjectId();
+  const byCollection: Record<string, unknown[]> = {
+    users: [inCrew, oldCrew, noCrew].map((_id) => ({
+      _id,
+      playerId: 1,
+      firstName: 'Captain',
+    })),
+    'player-inventory': [],
+    'crew-members': [
+      { userId: inCrew, crewId: crewA },
+      { userId: oldCrew, crewId: crewB },
+    ],
+    // crewB is a pre-M11 crew with no stored emblem
+    crews: [
+      { _id: crewA, tag: 'DKNG', emblemId: 12 },
+      { _id: crewB, tag: 'OASR' },
+    ],
+  };
+  const rankModel = {
+    db: {
+      collection: jest.fn((name: string) => ({
+        find: () => ({ toArray: async () => byCollection[name] }),
+      })),
+    },
+  };
+  const repo = new LadderSourceRepository(
+    rankModel as never,
+    {} as never,
+    {} as never,
+  );
+
+  it('sends the crew emblem with the tag; Rukn for an old crew; none without a crew', async () => {
+    const cards = await repo.cards([inCrew, oldCrew, noCrew].map(String));
+
+    expect(cards.get(String(inCrew))).toMatchObject({
+      crewTag: 'DKNG',
+      crewEmblemId: 12,
+    });
+    expect(cards.get(String(oldCrew))).toMatchObject({
+      crewTag: 'OASR',
+      crewEmblemId: 1,
+    });
+    expect(cards.get(String(noCrew))).toMatchObject({
+      crewTag: null,
+      crewEmblemId: null,
+    });
+  });
+});

@@ -50,6 +50,20 @@ export class CrewConfig {
   @Prop({ type: [Number], required: true })
   emblemIds: number[];
 
+  /**
+   * Open join requests one Captain may have at once (Ashish 2026-12-03 Crew
+   * #5: 5). One per crew is fixed by the unique pending index.
+   */
+  @Prop({ type: Number, min: 1 })
+  maxOpenJoinRequests?: number;
+
+  /**
+   * Invites one crew may send per Riyadh day (Ashish 2026-12-03 Crew #5: 30).
+   * One open invite per Captain per crew is fixed by the unique pending index.
+   */
+  @Prop({ type: Number, min: 1 })
+  maxInvitesPerCrewPerDay?: number;
+
   createdAt?: Date;
   updatedAt?: Date;
 }

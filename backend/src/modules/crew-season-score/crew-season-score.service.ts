@@ -23,6 +23,7 @@ import { RedisService } from '../redis/redis.service';
 import { CrewRole } from '../crew-member/schemas/crew-member.schema';
 import {
   CrewLeaderboard,
+  CrewLeaderboardRow,
   CrewLeaderboardSeason,
   CrewMemberSeasonView,
   CrewSeasonAbove,
@@ -305,16 +306,19 @@ export class CrewSeasonScoreService
     );
     const cardById = new Map(cards.map((card) => [card.id, card]));
 
-    const rows = scores.flatMap((score, index) => {
+    const rows = scores.flatMap((score, index): CrewLeaderboardRow[] => {
       const crew = cardById.get(String(score.crewId));
       if (!crew) return [];
+      const isMine = crew.id === myCrewId;
       return [
         {
           id: crew.id,
           name: crew.name,
-          isMine: crew.id === myCrewId,
+          isMine,
           rank: page * limit + index + 1,
-          score: score.score,
+          // Crew #11 "position only" (Ashish 2026-12-03 Crew #1): only the
+          // Captain's own crew carries its score.
+          ...(isMine ? { score: score.score } : {}),
           tag: crew.tag,
           emblemId: crew.emblemId,
           memberCount: crew.memberCount,
@@ -517,11 +521,11 @@ export class CrewSeasonScoreService
     const crew = cards[0];
     if (!crew) return null;
 
+    // Position only (Crew #11): the crew above shows no score.
     return {
       rank: rank - 1,
       name: crew.name,
       tag: crew.tag,
-      score: aboveScore,
     };
   }
 

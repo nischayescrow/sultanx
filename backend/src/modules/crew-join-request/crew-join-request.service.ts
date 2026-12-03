@@ -20,6 +20,10 @@ import { PlayerBlockService } from '../player-block/player-block.service';
 import { UserService } from '../user/user.service';
 import { GameSettingService } from '../game-setting/game-setting.service';
 import { CrewConfigService } from '../crew-config/crew-config.service';
+import { DEFAULT_CREW_CONFIG } from '../crew-config/defaults/default-crew-config';
+import { riyadhStartOfDay } from '../clock/clock.util';
+import { ServerAnalyticsService } from '../analytics/server-analytics.service';
+import { trackCrewSocial } from '../crew/crew-analytics';
 import { FriendReqService } from '../friend-req/friend-req.service';
 import { RecentPlayerService } from '../recent-player/recent-player.service';
 import { RedisService } from '../redis/redis.service';
@@ -66,6 +70,10 @@ export class CrewJoinRequestService {
     // Chat System #16: a block works both ways, crew invites included.
     @Optional()
     private readonly blocks?: PlayerBlockService,
+    // EV-025 crew_join, sent by the server (Ashish 2026-12-03 Crew #6).
+    @Optional()
+    @Inject(forwardRef(() => ServerAnalyticsService))
+    private readonly analytics?: ServerAnalyticsService,
   ) {}
 
   /** Crew ids the player has already asked to join and that are still pending. */
@@ -206,6 +214,7 @@ export class CrewJoinRequestService {
       memberships.map((row) => String(row.crewId)),
     );
     const tagByCrew = new Map(cards.map((card) => [card.id, card.tag]));
+    const emblemByCrew = new Map(cards.map((card) => [card.id, card.emblemId]));
     const crewByUser = new Map(
       memberships.map((row) => [String(row.userId), String(row.crewId)]),
     );
@@ -238,6 +247,10 @@ export class CrewJoinRequestService {
             avatar_id: player.avatar_id,
             live_status: player.live_status,
             crewTag: theirCrew ? (tagByCrew.get(theirCrew) ?? '') : '',
+            // The emblem beside the tag (Ashish 2026-12-03 Crew #7).
+            crewEmblemId: theirCrew
+              ? (emblemByCrew.get(theirCrew) ?? null)
+              : null,
             inviteState: inThisCrew
               ? CrewInviteTargetState.IN_CREW
               : invited.has(targetId)
@@ -262,12 +275,14 @@ export class CrewJoinRequestService {
 
     const crew = await this.crewService.findRecord(crewId);
     if (!crew) return this.fail(client, 404, 'common.CrewNotFound');
-    // R7: a Private crew is invite only, or joined via its Crew ID (the
-    // Captain searched that exact ID); never by its id from a list.
-    if (
-      crew.visibility === CrewVisibility.PRIVATE &&
-      !(await this.redisService.exists(crewCodeSeenKey(userId, crewId)))
-    ) {
+    // Ashish 2026-12-03 Crew #3 (R7): a Crew ID joins directly, with no
+    // request; sharing the ID is the Leader's consent. The Captain searched
+    // that exact ID (the directory's "Join with Crew ID").
+    if (await this.redisService.exists(crewCodeSeenKey(userId, crewId))) {
+      return this.joinByCrewId(client, userId, crewId, crew.name);
+    }
+    // A Private crew takes no join requests (SOC-15b): invite or Crew ID only.
+    if (crew.visibility === CrewVisibility.PRIVATE) {
       return this.fail(client, 403, 'common.CrewIsPrivate');
     }
     if (await this.isFull(crew.memberCount)) {
@@ -281,6 +296,19 @@ export class CrewJoinRequestService {
     );
     if (duplicate) {
       return this.fail(client, 400, 'common.CrewJoinAlreadyRequested');
+    }
+
+    // Crew #5: at most `maxOpenJoinRequests` (5) open requests per Captain.
+    const [rules, open] = await Promise.all([
+      this.crewConfigService.getActive(),
+      this.requestRepo.findPendingForUser(userId, CrewJoinKind.REQUEST),
+    ]);
+    const maxOpen =
+      rules?.maxOpenJoinRequests ?? DEFAULT_CREW_CONFIG.maxOpenJoinRequests;
+    if (open.length >= maxOpen) {
+      return this.fail(client, 400, 'common.CrewJoinRequestLimit', {
+        max: maxOpen,
+      });
     }
 
     let created: { _id: unknown; createdAt?: Date };
@@ -413,6 +441,22 @@ export class CrewJoinRequestService {
     if (duplicate)
       return this.fail(client, 400, 'common.CrewInviteAlreadySent');
 
+    // Crew #5: at most `maxInvitesPerCrewPerDay` (30) invites per crew per
+    // Riyadh day, whoever sent them and whatever became of them.
+    const rules = await this.crewConfigService.getActive();
+    const maxPerDay =
+      rules?.maxInvitesPerCrewPerDay ??
+      DEFAULT_CREW_CONFIG.maxInvitesPerCrewPerDay;
+    const sentToday = await this.requestRepo.countInvitesSentSince(
+      crewId,
+      riyadhStartOfDay(new Date()),
+    );
+    if (sentToday >= maxPerDay) {
+      return this.fail(client, 400, 'common.CrewInviteDailyLimit', {
+        max: maxPerDay,
+      });
+    }
+
     let created: { _id: unknown; createdAt?: Date };
     try {
       created = await this.requestRepo.create({
@@ -489,6 +533,21 @@ export class CrewJoinRequestService {
     return { ok: true, status: 200 };
   }
 
+  /**
+   * Ashish 2026-12-03 Crew #4: a crew switched to Private takes no join
+   * requests, so its pending ones are cancelled. The requester gets no notice
+   * (the request simply disappears); online staff see it leave their list.
+   */
+  async cancelRequestsForPrivate(crewId: string): Promise<number> {
+    const rows = await this.requestRepo.cancelPendingRequestsOfCrew(crewId);
+    await Promise.all(
+      rows.map((row) =>
+        this.notifyStaffRequestRemoved(crewId, String(row._id)),
+      ),
+    );
+    return rows.length;
+  }
+
   async deleteByCrewId(crewId: string): Promise<void> {
     await this.requestRepo.deleteByCrewId(crewId);
   }
@@ -497,10 +556,39 @@ export class CrewJoinRequestService {
     await this.requestRepo.deleteByUserId(userId);
   }
 
+  /**
+   * Crew #3: the Captain searched this crew's exact Crew ID, so the join goes
+   * through at once (no request). Blocked only when the crew is full (R1) or
+   * the Captain is in a crew (R4). The client gets `crew:join:resolved`
+   * accepted, as for an accepted request.
+   */
+  private async joinByCrewId(
+    client: Socket,
+    userId: string,
+    crewId: string,
+    crewName: string,
+  ): Promise<CrewSocketResult> {
+    const joined = await this.acceptIntoCrew(crewId, userId, null);
+    if (joined === 'full') return this.fail(client, 400, 'common.CrewIsFull');
+    if (joined === 'in-crew') {
+      return this.fail(client, 400, 'common.AlreadyInCrew');
+    }
+    await this.redisService.del(crewCodeSeenKey(userId, crewId));
+    this.socketService.emitToUser(userId, 'crew:join:resolved', {
+      crewId,
+      requestId: null,
+      status: CrewJoinStatus.ACCEPTED,
+    });
+    await this.toast(client, 200, 'common.CrewJoinedByCrewId', {
+      name: crewName,
+    });
+    return { ok: true, status: 200 };
+  }
+
   private async acceptIntoCrew(
     crewId: string,
     userId: string,
-    requestId: string,
+    requestId: string | null,
   ): Promise<'ok' | 'full' | 'in-crew'> {
     const existing = await this.crewMemberService.findCrewIdByUserId(userId);
     if (existing) return 'in-crew';
@@ -527,7 +615,9 @@ export class CrewJoinRequestService {
     }
 
     await this.crewService.memberAdded(crewId);
-    await this.requestRepo.setStatus(requestId, CrewJoinStatus.ACCEPTED);
+    if (requestId) {
+      await this.requestRepo.setStatus(requestId, CrewJoinStatus.ACCEPTED);
+    }
     // R8: invites never expire (the player may leave and accept one later);
     // only their other join requests end.
     const cancelled = await this.requestRepo.cancelOtherRequests(
@@ -536,6 +626,7 @@ export class CrewJoinRequestService {
     );
     await this.notifyCancelled(cancelled);
     await this.socketService.emitCrewMemberJoined(userId);
+    trackCrewSocial(this.analytics, userId, 'crew_join', crewId);
     return 'ok';
   }
 
@@ -795,19 +886,27 @@ export class CrewJoinRequestService {
     client: Socket,
     status: number,
     key: string,
+    args?: Record<string, string | number>,
   ): Promise<CrewSocketResult> {
-    await this.toast(client, status, key);
+    await this.toast(client, status, key, args);
     return { ok: false, status };
   }
 
-  private async toast(client: Socket, status: number, key: string) {
+  private async toast(
+    client: Socket,
+    status: number,
+    key: string,
+    args?: Record<string, string | number>,
+  ) {
     const userId = this.userId(client) ?? undefined;
     const lang = userId
       ? await this.gameSettingService.getUserLang(userId)
       : Language.ENGLISH;
     client.emit('message', {
       status,
-      message: this.localService.translateByI18(key, lang),
+      message: args
+        ? this.localService.translateByI18(key, lang, args)
+        : this.localService.translateByI18(key, lang),
     });
   }
 

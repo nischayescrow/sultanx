@@ -56,6 +56,7 @@ describe('CrewChatService', () => {
     id,
     first_name: name,
     avatar_id: 3,
+    equipped_avatarFrame: 2,
   });
 
   beforeEach(() => {
@@ -121,6 +122,7 @@ describe('CrewChatService', () => {
             id: 'PLR1',
             first_name: 'Habeeb',
             avatar_id: 3,
+            equipped_avatarFrame: 2,
             role: CrewRole.OFFICER,
           },
         }),
