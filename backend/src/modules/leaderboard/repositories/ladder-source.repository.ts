@@ -18,6 +18,10 @@ import {
   UserRole,
 } from '@/modules/user/schemas/user.schema';
 import type { CrewRankPosition } from '@/modules/crew-season-score/crew-score';
+import {
+  frameOrStarter,
+  photoOrStarter,
+} from '@/modules/catalog/starter-identity';
 
 export type LadderPosition = CrewRankPosition & {
   userId: string;
@@ -308,8 +312,9 @@ export class LadderSourceRepository {
         name: user ? String(user.firstName ?? '') : '',
         deleted: !user,
         // BF10: an empty slot is -1 (0 is a real item)
-        photoId: Number(inv?.eqpAvatar ?? -1),
-        photoFrameId: Number(inv?.eqpAvatarFrame ?? -1),
+        // BF35: photo / frame never empty (PHO-S01 / PFR-S01)
+        photoId: photoOrStarter(inv?.eqpAvatar),
+        photoFrameId: frameOrStarter(inv?.eqpAvatarFrame),
         nameFrameId: Number(inv?.eqpNameFrame ?? -1),
         titleId: inv?.eqpTitle != null ? Number(inv.eqpTitle) : null,
         crewTag: crewId ? (tagByCrew.get(crewId) ?? null) || null : null,

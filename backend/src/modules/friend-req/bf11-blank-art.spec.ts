@@ -4,7 +4,8 @@ import { RemoteConfigService } from '../config/config.service';
 /**
  * BF11 (Garage System › Starter Loadout, GDD 2026-11-24): an empty Photo / Photo Frame shows the admin's default blank
  * image. Friend cards (Friends rows, requests, search, Recent, blocked list, room players / Spectate) carry its art keys
- * next to the -1 ids; the ids never change (BF10) and the placeholder is never an item.
+ * next to the ids. BF35 (GDD 2026-12-02): the default art is the starter items PHO-S01 / PFR-S01 (901), owned and
+ * equipped by every account; an empty read sends them (never -1).
  */
 describe('BF11 friend card blank art', () => {
   const profile = (extra: Record<string, unknown>) => ({
@@ -48,13 +49,13 @@ describe('BF11 friend card blank art', () => {
     return svc;
   };
 
-  it('no photo / frame: -1 ids + the default placeholder art keys', async () => {
+  it('no photo / frame: the starter items PHO-S01 / PFR-S01 (BF35) + their art keys (the admin defaults)', async () => {
     const svc = build(
       profile({ photo_id: -1, photo_frame_id: -1, name_frame_id: 10 }),
     );
     const card = (await svc.cards('viewer', ['u1'])).get('u1')!.card;
     expect([card.photo_id, card.photo_frame_id, card.name_frame_id]).toEqual([
-      -1, -1, 10,
+      901, 901, 10,
     ]);
     expect(card.blank_art).toEqual({
       photo: 'profile_100',

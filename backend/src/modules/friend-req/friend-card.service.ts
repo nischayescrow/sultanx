@@ -10,6 +10,10 @@ import { CrewMemberService } from '../crew-member/crew-member.service';
 import { CrewService } from '../crew/crew.service';
 import { FriendCard } from './types/friends.types';
 import { UserWithEqpInvDocType } from '../user/types/user.type';
+import {
+  frameOrStarter,
+  photoOrStarter,
+} from '@/modules/catalog/starter-identity';
 
 /** Batch mini-profiles for the Friends suite lists (M10). */
 @Injectable()
@@ -75,8 +79,11 @@ export class FriendCardService {
           player_id: p.id,
           username: p.first_name,
           // BF10: -1 = none (0 is a real item); a profile without the UI 2 ids falls back to the legacy ones
-          photo_id: p.photo_id ?? p.avatar_id ?? -1,
-          photo_frame_id: p.photo_frame_id ?? p.equipped_avatarFrame ?? -1,
+          // BF35: photo / frame never empty (PHO-S01 / PFR-S01)
+          photo_id: photoOrStarter(p.photo_id ?? p.avatar_id),
+          photo_frame_id: frameOrStarter(
+            p.photo_frame_id ?? p.equipped_avatarFrame,
+          ),
           name_frame_id: p.name_frame_id ?? p.equipped_nameFrame ?? -1,
           // BF11: what a -1 photo / photo frame shows (not an item)
           blank_art: { ...blankArt },

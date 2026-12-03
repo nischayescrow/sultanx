@@ -339,6 +339,33 @@ describe('GarageEquipService (M16)', () => {
     });
   });
 
+  describe('BF35: Photo / Photo Frame are never empty (Equip Slots, GDD 2026-12-02)', () => {
+    it.each(['photo', 'photoFrame'] as const)(
+      '%s can not be emptied: the starter item is the way back',
+      async (slot) => {
+        const { svc, inventory } = make();
+        await expect(
+          svc.equip(USER, { slot, assetId: null }),
+        ).rejects.toMatchObject({
+          response: { code: 'GARAGE_SLOT_REQUIRED' },
+        });
+        expect(inventory.saveIdentity).not.toHaveBeenCalled();
+      },
+    );
+
+    it('equipping PHO-S01 / PFR-S01 (901) goes through the owned check like any item', async () => {
+      const { svc, inventory } = make();
+      await svc.equip(USER, { slot: 'photo', assetId: 901 });
+      await svc.equip(USER, { slot: 'photoFrame', assetId: 901 });
+      expect(inventory.updateByUserId).toHaveBeenCalledWith(USER, {
+        equipped_avatar: 901,
+      });
+      expect(inventory.updateByUserId).toHaveBeenCalledWith(USER, {
+        equipped_avatarFrame: 901,
+      });
+    });
+  });
+
   describe('BF9: per-car asset id 0 is a real item, empty = null (sent as -1)', () => {
     const trail0 = { ownDriftTails: [{ assetId: 0 }, { assetId: 4 }] };
 

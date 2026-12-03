@@ -87,6 +87,10 @@ import { isSelectableMode, resolveSelectedMode } from '../config/selected-mode';
 import { availabilityOf, MODE_UNAVAILABLE } from '../config/mode-gate.service';
 import { pickText } from '../config/keys/localized-text';
 import { GameModeCode } from '../gamemode/types/game-mode-code';
+import {
+  frameOrStarter,
+  photoOrStarter,
+} from '@/modules/catalog/starter-identity';
 
 /** Recently renamed ↺ / "<old> is now <new>" window (Profile #19, Friend #36). */
 export const RECENT_RENAME_MS = 7 * 24 * 60 * 60 * 1000;
@@ -788,9 +792,9 @@ export class UserService {
         picture: user.picture,
         avatar_id: inventory?.eqpAvatar ?? 0,
         live_status: user.liveStatus,
-        // BF10: UI 2 ids (friend cards), -1 = none
-        photo_id: inventory?.eqpAvatar ?? -1,
-        photo_frame_id: inventory?.eqpAvatarFrame ?? -1,
+        // BF10: UI 2 ids (friend cards), -1 = none; BF35: photo / frame never empty (PHO-S01 / PFR-S01)
+        photo_id: photoOrStarter(inventory?.eqpAvatar),
+        photo_frame_id: frameOrStarter(inventory?.eqpAvatarFrame),
         name_frame_id: inventory?.eqpNameFrame ?? -1,
       });
     }

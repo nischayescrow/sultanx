@@ -32,11 +32,12 @@ const row = (assetType: AssetType, assetId: number, itemCode: string) =>
 
 describe('starter loadout (M06, Garage Starter Loadout)', () => {
   it('lists the catalog starter items (M15); Starter Stickers STK-S01…S12, S01–S05 equipped (MF13)', () => {
-    expect(STARTER_ITEM_CODES).toEqual(['CAR-001', 'CHR-001', 'NFR-S01', 'TTL-S01']);
+    // BF35: + PHO-S01 Default Photo, PFR-S01 Default Frame (catalog order)
+    expect(STARTER_ITEM_CODES).toEqual(['CAR-001', 'CHR-001', 'NFR-S01', 'PFR-S01', 'PHO-S01', 'TTL-S01']);
     expect(STARTER_STICKER_CODES).toHaveLength(12);
     expect(STARTER_STICKER_CODES[0]).toBe('STK-S01');
     expect(STARTER_STICKER_CODES[11]).toBe('STK-S12');
-    expect(STARTER_LOADOUT_CODES).toEqual(['CAR-001', 'CHR-001', 'NFR-S01', 'TTL-S01']);
+    expect(STARTER_LOADOUT_CODES).toEqual(['CAR-001', 'CHR-001', 'NFR-S01', 'PFR-S01', 'PHO-S01', 'TTL-S01']);
     expect(STICKER_SLOTS).toBe(5);
     expect(starterStickerFields()).toEqual({
       stickerCodes: STARTER_STICKER_CODES,
@@ -68,6 +69,25 @@ describe('starter loadout (M06, Garage Starter Loadout)', () => {
       { assetId: 46, isNew: false, source: 'starter' },
     ]);
     expect(payload.eqpTitle).toBe(46);
+  });
+
+  it('BF35: owns and equips the starter photo PHO-S01 and frame PFR-S01 (Starter Loadout: never empty)', () => {
+    const payload = {} as UpdatePlayerInventoryDto;
+    const applied = applyStarterLoadout(payload, [
+      row(AssetType.PHOTO, 901, 'PHO-S01'),
+      row(AssetType.PHOTO_FRAME, 901, 'PFR-S01'),
+    ]);
+    expect(applied).toEqual(['PHO-S01', 'PFR-S01']);
+    expect(payload.ownAvatars).toEqual([
+      { assetId: 901, isNew: false, source: 'starter' },
+    ]);
+    expect(payload.eqpAvatar).toBe(901);
+    expect(payload.ownAvatarFrames).toEqual([
+      { assetId: 901, isNew: false, source: 'starter' },
+    ]);
+    expect(payload.eqpAvatarFrame).toBe(901);
+    expect(starterOwnedKeys().has('photo:901')).toBe(true);
+    expect(starterOwnedKeys().has('photo_frame:901')).toBe(true);
   });
 
   it('owns the starter car with its model, drives it when none is set, and adds the default plate 4235 (M15)', () => {
@@ -170,8 +190,12 @@ describe('starter loadout (M06, Garage Starter Loadout)', () => {
       }
     });
 
-    it('the cleanup migration keeps exactly what a new account owns', () => {
-      expect([...bf9.KEEP].sort()).toEqual([...starterOwnedKeys()].sort());
+    it('the cleanup migration keeps exactly what a new account owned then; BF35 added PHO-S01 / PFR-S01 later', () => {
+      // BF9 ran before GDD 2026-12-02; the BF35 migration grants the two new starter items
+      const bf35 = ['photo:901', 'photo_frame:901'];
+      const now = [...starterOwnedKeys()];
+      expect(now).toEqual(expect.arrayContaining(bf35));
+      expect([...bf9.KEEP].sort()).toEqual(now.filter((k) => !bf35.includes(k)).sort());
     });
   });
 });

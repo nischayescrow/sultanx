@@ -8,7 +8,8 @@
  *   passes unchanged, a sticker is refused (Chat System #3, #14), an old
  *   sticker row is still read back;
  * - M12 carry-in: account deletion clears join requests and membership;
- *   a Leader alone is disbanded; the last member leaving disbands.
+ *   a Leader alone is disbanded; the last member leaving disbands (the chat
+ *   text stays for report review, Chat System R18).
  * Guests are `pc2_m11-*`; their crews, chat rows and users are removed after.
  *
  * Run: npm run test:e2e -- --runInBand --testPathPatterns=m11-crew --testPathIgnorePatterns=prod-live-api
@@ -566,6 +567,9 @@ describe('M11 Crew + Crew Chat (e2e)', () => {
         .collection('crew-chat-messages')
         .countDocuments({ crewId: oid(crewId) }),
     ]);
-    expect([crewLeft, membersLeft, chatLeft]).toEqual([0, 0, 0]);
+    expect([crewLeft, membersLeft]).toEqual([0, 0]);
+    // Chat System R18: disband keeps the chat text for report review; it runs
+    // out on its own TTL (afterAll removes these rows).
+    expect(chatLeft).toBeGreaterThan(0);
   }, 120000);
 });

@@ -6,14 +6,21 @@ import {
   EquippedRow,
   MatchIdentityRepository,
 } from './repositories/match-identity.repository';
+import {
+  frameOrStarter,
+  photoOrStarter,
+  STARTER_FRAME_ID,
+  STARTER_PHOTO_ID,
+} from '../catalog/starter-identity';
 
 /**
  * A Captain's identity on the post-match result cards (PST-01/02/03/11,
  * G06): the photo, photo frame, name frame and Player Title they had equipped
  * when the match settled, and the car selected in the Garage (Rank Rewards
  * TTL-013 "Every surface: lobby, pre-race, leaderboard, post-match"). The same
- * ids the profile / friend / ladder reads send: an empty slot is -1 (BF10; 0 is
- * a real item), no title / no car is null. Names come from the item master
+ * ids the profile / friend / ladder reads send: an empty name frame is -1
+ * (BF10; 0 is a real item), an empty photo / frame reads as the starter items
+ * PHO-S01 / PFR-S01 (BF35), no title / no car is null. Names come from the item master
  * (English, Phase 1).
  */
 export interface StandingIdentity {
@@ -26,8 +33,9 @@ export interface StandingIdentity {
 
 /** What a seat shows when nothing could be read (deleted account, read error). */
 export const NO_IDENTITY: StandingIdentity = {
-  photo_id: -1,
-  photo_frame_id: -1,
+  // BF35: photo / frame are never empty: the starter items PHO-S01 / PFR-S01
+  photo_id: STARTER_PHOTO_ID,
+  photo_frame_id: STARTER_FRAME_ID,
   name_frame_id: -1,
   title: null,
   car: null,
@@ -53,8 +61,8 @@ export function identityOf(
   const titleId = optId(inv.eqpTitle);
   const carId = optId(inv.eqpCar);
   return {
-    photo_id: slotId(inv.eqpAvatar),
-    photo_frame_id: slotId(inv.eqpAvatarFrame),
+    photo_id: photoOrStarter(inv.eqpAvatar),
+    photo_frame_id: frameOrStarter(inv.eqpAvatarFrame),
     name_frame_id: slotId(inv.eqpNameFrame),
     title:
       titleId != null
