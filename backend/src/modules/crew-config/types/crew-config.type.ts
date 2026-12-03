@@ -11,6 +11,8 @@ export type CrewConfigView = {
   tagMinLength: number;
   tagMaxLength: number;
   emblemIds: number[];
+  maxOpenJoinRequests: number;
+  maxInvitesPerCrewPerDay: number;
   createdAt?: Date;
   updatedAt?: Date;
 };

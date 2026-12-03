@@ -48,6 +48,20 @@ export class CreateCrewConfigDto {
   @IsInt({ each: true })
   @Min(1, { each: true })
   emblemIds: number[];
+
+  /** Crew #5: open join requests per Captain (default 5). */
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  maxOpenJoinRequests?: number;
+
+  /** Crew #5: invites per crew per Riyadh day (default 30). */
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  maxInvitesPerCrewPerDay?: number;
 }
 
 export class UpdateCrewConfigDto {
@@ -103,4 +117,18 @@ export class UpdateCrewConfigDto {
   @IsInt({ each: true })
   @Min(1, { each: true })
   emblemIds?: number[];
+
+  /** Crew #5: open join requests per Captain (default 5). */
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  maxOpenJoinRequests?: number;
+
+  /** Crew #5: invites per crew per Riyadh day (default 30). */
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  maxInvitesPerCrewPerDay?: number;
 }

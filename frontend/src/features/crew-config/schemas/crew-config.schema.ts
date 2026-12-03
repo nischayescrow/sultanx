@@ -54,6 +54,16 @@ export const CrewConfigFormSchema = z
       1,
       "Tag max length must be greater than 0",
     ),
+    maxOpenJoinRequests: wholeNumber(
+      "Open join requests per Captain",
+      1,
+      "Open join requests per Captain must be at least 1",
+    ),
+    maxInvitesPerCrewPerDay: wholeNumber(
+      "Invites per crew per day",
+      1,
+      "Invites per crew per day must be at least 1",
+    ),
     emblemIds: z
       .string()
       .refine(
