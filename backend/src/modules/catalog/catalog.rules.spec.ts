@@ -148,12 +148,14 @@ describe('M15 catalog (item master)', () => {
     ]);
   });
 
-  it('starter loadout codes: NFR-S01, TTL-S01, CHR-001, CAR-001 and the 12 stickers', () => {
+  it('starter loadout codes: NFR-S01, TTL-S01, PHO-S01, PFR-S01 (BF35), CHR-001, CAR-001 and the 12 stickers', () => {
     expect([...STARTER_CATALOG_CODES].sort()).toEqual(
       [
         'CAR-001',
         'CHR-001',
         'NFR-S01',
+        'PFR-S01',
+        'PHO-S01',
         'TTL-S01',
         ...Array.from(
           { length: 12 },

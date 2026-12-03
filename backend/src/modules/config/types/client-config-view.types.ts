@@ -120,4 +120,6 @@ export interface ClientConfigView {
   popups: { max_per_session: number; items: ClientPopupView[] };
   /** Store switches the client needs before any store call (M17; M24 hides LIV-05 while bundles are off). */
   store: { bundles_enabled: boolean };
+  /** PLY-11 Scene Loading: min on screen, 'Still loading…', load failed (seconds; BF35). */
+  scene_loading: ConfigPayload<'scene_loading'>;
 }

@@ -38,13 +38,13 @@ describe('BF10 friend card identity ids', () => {
     return svc;
   };
 
-  it('no photo / frame → -1; the starter name frame stays 10', async () => {
+  it('no photo / frame → the starter items PHO-S01 / PFR-S01 (BF35, never empty); the starter name frame stays 10', async () => {
     const svc = build(
       profile({ photo_id: -1, photo_frame_id: -1, name_frame_id: 10 }),
     );
     const card = (await svc.cards('viewer', ['u1'])).get('u1')!.card;
     expect([card.photo_id, card.photo_frame_id, card.name_frame_id]).toEqual([
-      -1, -1, 10,
+      901, 901, 10,
     ]);
   });
 

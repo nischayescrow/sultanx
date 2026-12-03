@@ -94,6 +94,10 @@ import { PLATE_TIERS_DEFAULTS, plateTiersSchema } from './plate-tiers.schema';
 import { PLATES_DEFAULTS, platesSchema } from './plates.schema';
 import { BOT_SKILL_DEFAULTS, botSkillSchema } from './bot-skill.schema';
 import { MATCHMAKING_DEFAULTS, matchmakingSchema } from './matchmaking.schema';
+import {
+  SCENE_LOADING_DEFAULTS,
+  sceneLoadingSchema,
+} from './scene-loading.schema';
 import { STORE_DEFAULTS, StoreConfig, storeSchema } from './store.schema';
 import { IAP_DEFAULTS, iapPriceChange, iapSchema } from './iap.schema';
 import {
@@ -476,6 +480,15 @@ export const CONFIG_REGISTRY = {
     reasonRequired: true,
     description:
       "Auto Room queue timings: poll 2 s, silent search 15 s, forming grace 60 s, match start window 5 min, 'Search stopped' 15 s after the countdown (Lobby Config #29; BF8)",
+  }),
+  scene_loading: defineKey({
+    schema: sceneLoadingSchema,
+    defaults: SCENE_LOADING_DEFAULTS,
+    // Server config values (Game Modes Structure #51), not an admin design value.
+    editors: [],
+    reasonRequired: true,
+    description:
+      "PLY-11 Scene Loading timings: on screen at least 1.5 s, 'Still loading…' after 20 s, a match / mode load fails after 45 s (disconnect before the start, no penalty; the back-to-Lobby load keeps waiting) (Game Modes Structure #47-49, #51; BF35)",
   }),
   store: defineKey({
     schema: storeSchema,

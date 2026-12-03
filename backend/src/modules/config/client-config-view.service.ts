@@ -49,6 +49,7 @@ export class ClientConfigViewService {
       economy,
       popups,
       store,
+      sceneLoading,
       client,
       maintenanceState,
     ] = await Promise.all([
@@ -63,6 +64,7 @@ export class ClientConfigViewService {
       this.config.getActive('economy'),
       this.config.getActive('popups'),
       this.config.getActive('store'),
+      this.config.getActive('scene_loading'),
       build === undefined
         ? Promise.resolve(null)
         : this.appStatus.buildStatus(build, lang, now),
@@ -86,6 +88,7 @@ export class ClientConfigViewService {
         economy: economy.version,
         popups: popups.version,
         store: store.version,
+        scene_loading: sceneLoading.version,
       },
       client,
       maintenance: this.appStatus.maintenanceView(maintenanceState, lang),
@@ -133,6 +136,8 @@ export class ClientConfigViewService {
       },
       // Bundles are paused for launch (Discount Engine #5): M24 hides LIV-05 while off.
       store: { bundles_enabled: store.payload.bundles_enabled === true },
+      // BF35 PLY-11 Scene Loading timings (Game Modes Structure #47-49, #51)
+      scene_loading: sceneLoading.payload,
     };
     return { data, etag: etagFor(data) };
   }

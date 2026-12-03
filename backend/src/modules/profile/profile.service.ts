@@ -43,6 +43,10 @@ import {
 } from './types/profile.types';
 import { PlayerBlockService } from '../player-block/player-block.service';
 import { RenameCardStack } from '../rename-card/rename-card-stack.service';
+import {
+  frameOrStarter,
+  photoOrStarter,
+} from '@/modules/catalog/starter-identity';
 
 /** SOC-04: unknown, malformed, suspended or deleted ids all read 'Profile unavailable'. */
 export const PROFILE_UNAVAILABLE = 'PROFILE_UNAVAILABLE';
@@ -210,9 +214,9 @@ export class ProfileService {
         username: user.firstName,
         is_self: isSelf,
         character_id: inv?.eqpCharacter ?? null,
-        // BF10: an empty slot is -1 (0 is a real item: photo 0, PFR-001 Bronze Plate), as BF9 did for car slots
-        photo_id: inv?.eqpAvatar ?? -1,
-        photo_frame_id: inv?.eqpAvatarFrame ?? -1,
+        // BF35: photo / frame are never empty: an empty read is PHO-S01 / PFR-S01 (0 is a real item: photo 0, PFR-001)
+        photo_id: photoOrStarter(inv?.eqpAvatar),
+        photo_frame_id: frameOrStarter(inv?.eqpAvatarFrame),
         name_frame_id: inv?.eqpNameFrame ?? -1,
         blank_art: blankArtView(starter),
         title:

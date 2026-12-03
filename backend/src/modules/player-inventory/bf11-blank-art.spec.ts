@@ -54,10 +54,10 @@ function make(doc: Record<string, unknown>, starter?: jest.Mock) {
 }
 
 describe('BF11 Garage loadout blank art', () => {
-  it('no photo / frame: the slots stay null and the loadout carries the default placeholder keys', async () => {
+  it('no photo / frame: the slots read as PHO-S01 / PFR-S01 (BF35, never empty) and the loadout carries their art keys', async () => {
     const { data } = await make({}).loadout(USER);
-    expect(data.identity.photo).toBeNull();
-    expect(data.identity.photoFrame).toBeNull();
+    expect(data.identity.photo).toBe(id('PHO-S01'));
+    expect(data.identity.photoFrame).toBe(id('PFR-S01'));
     expect(data.blankArt).toEqual({
       photo: 'profile_100',
       photoFrame: 'frame_01',
