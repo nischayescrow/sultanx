@@ -571,7 +571,9 @@ export class ProfileService {
     const member = await this.crewMembers.findByUserId(userId);
     if (!member?.crewId) return null;
     const [card] = await this.crews.findCardsByIds([String(member.crewId)]);
-    return card ? { id: card.id, tag: card.tag, name: card.name } : null;
+    return card
+      ? { id: card.id, tag: card.tag, name: card.name, emblemId: card.emblemId }
+      : null;
   }
 
   private async gameModeId(mode: ProfileHistoryMode): Promise<string> {

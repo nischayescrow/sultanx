@@ -314,6 +314,35 @@ describe('M10 Friends / Recent / Block / Report (e2e)', () => {
     expect(cList.map((f: { player_id: string }) => f.player_id)).toContain(D.playerId);
   });
 
+  it('Friends #8: a rejected request is gone; adding back sends a new request, friends only on accept', async () => {
+    const sent = await post(B, '/friends/requests', { player_id: C.playerId });
+    const reqId = sent.body.data.request_id as string;
+    expect((await post(C, `/friends/requests/${reqId}/reject`)).status).toBe(200);
+
+    const back = await post(C, '/friends/requests', { player_id: B.playerId });
+    expect(back.status).toBe(200);
+    expect(back.body.data.status).toBe('pending');
+    const bIn = (await get(B, '/friends/requests')).body.data.incoming;
+    expect(bIn.map((r: { player: { player_id: string } }) => r.player.player_id)).toContain(C.playerId);
+    expect((await get(B, `/friends/search?q=${C.playerId}`)).body.data.relation).toBe('pending_in');
+    expect((await get(C, '/friends')).body.data.friends.map((f: { player_id: string }) => f.player_id))
+      .not.toContain(B.playerId);
+
+    const acc = await post(B, `/friends/requests/${back.body.data.request_id}/accept`);
+    expect(acc.status).toBe(200);
+    expect((await get(B, `/friends/search?q=${C.playerId}`)).body.data.relation).toBe('friends');
+    const open = await db.collection('friend-req').countDocuments({
+      $or: [
+        { senderId: oid(B), receiverId: oid(C) },
+        { senderId: oid(C), receiverId: oid(B) },
+      ],
+      status: { $ne: 1 },
+    });
+    expect(open).toBe(0);   // B's rejected request went with the friendship
+
+    expect((await del(B, `/friends/${C.playerId}`)).status).toBe(200);   // back to no relation
+  });
+
   it('the 51st pending request is refused, both ways', async () => {
     await fakePending(50, 'out', D);
     const out = await post(D, '/friends/requests', { player_id: A.playerId });

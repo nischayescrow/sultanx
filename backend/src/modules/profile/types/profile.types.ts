@@ -34,7 +34,8 @@ export type ProfileView = {
    */
   blank_art: BlankArtView;
   title: { id: number; name: string } | null;
-  crew: { id: string; tag: string; name: string } | null;
+  /** `emblemId`: the crew's equipped emblem, drawn beside the tag (Crew #7, Ashish 2026-12-03). */
+  crew: { id: string; tag: string; name: string; emblemId: number } | null;
   level: {
     level: number;
     level_target: number;

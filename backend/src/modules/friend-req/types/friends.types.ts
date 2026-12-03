@@ -21,6 +21,8 @@ export type FriendCard = {
   level: number;
   rank: { rank_id: number; name: string; sub_tier: number };
   crew_tag: string | null;
+  /** Crew #7 (Ashish 2026-12-03): the crew's equipped emblem id, drawn beside the tag; null without a crew. */
+  crew_emblem_id?: number | null;
   /**
    * Friend #36 / Profile #19 (M21): the name left in the last 7 days, for the
    * "<old> is now <new>" line and the ↺; null otherwise (no push).
