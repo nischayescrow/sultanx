@@ -13,6 +13,7 @@ import {
 import { CrewConfigRepository } from './repositories/crew-config.repository';
 import { CrewConfig, CrewConfigStatus } from './schemas/crew-config.schema';
 import { CrewConfigView } from './types/crew-config.type';
+import { DEFAULT_CREW_CONFIG } from './defaults/default-crew-config';
 
 const ACTIVE_CACHE_KEY = 'crewConfig:active';
 
@@ -95,7 +96,9 @@ export class CrewConfigService implements OnModuleInit {
       dto.nameMaxLength === undefined &&
       dto.tagMinLength === undefined &&
       dto.tagMaxLength === undefined &&
-      dto.emblemIds === undefined
+      dto.emblemIds === undefined &&
+      dto.maxOpenJoinRequests === undefined &&
+      dto.maxInvitesPerCrewPerDay === undefined
     ) {
       throw new BadRequestException('No crew config fields to update');
     }
@@ -111,6 +114,10 @@ export class CrewConfigService implements OnModuleInit {
       tagMinLength: dto.tagMinLength ?? current.tagMinLength,
       tagMaxLength: dto.tagMaxLength ?? current.tagMaxLength,
       emblemIds: dto.emblemIds ?? current.emblemIds,
+      maxOpenJoinRequests:
+        dto.maxOpenJoinRequests ?? current.maxOpenJoinRequests,
+      maxInvitesPerCrewPerDay:
+        dto.maxInvitesPerCrewPerDay ?? current.maxInvitesPerCrewPerDay,
     });
 
     await this.configRepo.updateById(id, payload);
@@ -136,9 +143,11 @@ export class CrewConfigService implements OnModuleInit {
     return doc;
   }
 
-  private normalize(
-    dto: CreateCrewConfigDto,
-  ): CreateCrewConfigDto & { memberSeasonRankXpCap: number } {
+  private normalize(dto: CreateCrewConfigDto): CreateCrewConfigDto & {
+    memberSeasonRankXpCap: number;
+    maxOpenJoinRequests: number;
+    maxInvitesPerCrewPerDay: number;
+  } {
     if (dto.nameMinLength > dto.nameMaxLength) {
       throw new BadRequestException(
         'Name min length cannot be greater than name max length',
@@ -159,6 +168,11 @@ export class CrewConfigService implements OnModuleInit {
     return {
       ...dto,
       memberSeasonRankXpCap: dto.memberSeasonRankXpCap ?? 0,
+      maxOpenJoinRequests:
+        dto.maxOpenJoinRequests ?? DEFAULT_CREW_CONFIG.maxOpenJoinRequests,
+      maxInvitesPerCrewPerDay:
+        dto.maxInvitesPerCrewPerDay ??
+        DEFAULT_CREW_CONFIG.maxInvitesPerCrewPerDay,
       emblemIds,
     };
   }
@@ -175,6 +189,11 @@ export class CrewConfigService implements OnModuleInit {
       tagMinLength: doc.tagMinLength,
       tagMaxLength: doc.tagMaxLength,
       emblemIds: doc.emblemIds,
+      maxOpenJoinRequests:
+        doc.maxOpenJoinRequests ?? DEFAULT_CREW_CONFIG.maxOpenJoinRequests,
+      maxInvitesPerCrewPerDay:
+        doc.maxInvitesPerCrewPerDay ??
+        DEFAULT_CREW_CONFIG.maxInvitesPerCrewPerDay,
       createdAt: doc.createdAt,
       updatedAt: doc.updatedAt,
     };

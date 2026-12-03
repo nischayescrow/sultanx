@@ -54,6 +54,17 @@ export const CrewConfigFormSchema = z
       1,
       "Tag max length must be greater than 0",
     ),
+    // Crew #5: GDD 5 / 30; ceilings match the admin API (CREW_LIMIT_MAX, 10× the GDD value).
+    maxOpenJoinRequests: wholeNumber(
+      "Open join requests per Captain",
+      1,
+      "Open join requests per Captain must be at least 1",
+    ).max(50, "Open join requests per Captain can be at most 50"),
+    maxInvitesPerCrewPerDay: wholeNumber(
+      "Invites per crew per day",
+      1,
+      "Invites per crew per day must be at least 1",
+    ).max(300, "Invites per crew per day can be at most 300"),
     emblemIds: z
       .string()
       .refine(

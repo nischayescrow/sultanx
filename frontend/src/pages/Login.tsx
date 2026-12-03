@@ -186,7 +186,7 @@ const Login = () => {
                       htmlInput: { autoComplete: "current-password" },
                       input: {
                         endAdornment: (
-                          <InputAdornment position="start">
+                          <InputAdornment position="end">
                             <button
                               type="button"
                               aria-label={loginPassEye ? "Hide password" : "Show password"}

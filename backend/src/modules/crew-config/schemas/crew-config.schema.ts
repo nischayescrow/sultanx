@@ -50,6 +50,14 @@ export class CrewConfig {
   @Prop({ type: [Number], required: true })
   emblemIds: number[];
 
+  /** Open join requests one Captain may have at once (Crew #5: 5). */
+  @Prop({ type: Number, min: 1 })
+  maxOpenJoinRequests?: number;
+
+  /** Invites one crew may send per Riyadh day (Crew #5: 30). */
+  @Prop({ type: Number, min: 1 })
+  maxInvitesPerCrewPerDay?: number;
+
   createdAt?: Date;
   updatedAt?: Date;
 }

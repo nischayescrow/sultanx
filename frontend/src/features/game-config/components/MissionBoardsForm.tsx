@@ -7,6 +7,7 @@ import { fetchGameConfigKey } from "../services/game-config.service";
 import type { EconomyConfig, MissionBoardsConfig, MissionDef } from "../game-config.type";
 import type { ConfigFormProps } from "./ConfigKeyEditor";
 import { NumberField } from "./fields";
+import PassPicker from "../../battle-pass/components/PassPicker";
 
 import { LAST_TIER_BPXP, PASS_RC } from "../missionBoardChecks";
 
@@ -90,15 +91,25 @@ const MissionBoardsForm = ({ value, onChange, disabled }: ConfigFormProps<Missio
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap gap-3 items-center">
-        <ButtonGroup size="small">
-          {value.passes.map((p, i) => (
-            <Button key={p.pass_id} variant={i === passIdx ? "contained" : "outlined"}
-              color={short.some((s) => s.id === p.pass_id) ? "error" : "primary"}
-              onClick={() => { setPassIdx(i); setWeek(1); }}>
-              {p.name} · {p.month}
-            </Button>
-          ))}
-        </ButtonGroup>
+        {/* QA-010: same pass picker as the Battle Pass editor; a pass short on BPXP keeps its red warning. */}
+        <PassPicker
+          options={value.passes.map((p) => {
+            const low = short.find((s) => s.id === p.pass_id);
+            return {
+              id: p.pass_id,
+              name: p.name,
+              month: p.month,
+              warn: low
+                ? `Short on BPXP: ${low.bpxp.toLocaleString()} of ${LAST_TIER_BPXP.toLocaleString()}`
+                : undefined,
+            };
+          })}
+          value={pass.pass_id}
+          onChange={(id) => {
+            setPassIdx(Math.max(0, value.passes.findIndex((p) => p.pass_id === id)));
+            setWeek(1);
+          }}
+        />
       </div>
       <div className="flex flex-wrap gap-3">
         <Paper className="p-3 min-w-56">

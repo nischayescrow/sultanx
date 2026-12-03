@@ -1,8 +1,7 @@
-import { useMemo, useState, type ReactNode } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Link, useBlocker, useNavigate, useSearchParams } from "react-router-dom";
 import Alert from "@mui/material/Alert";
 import Button from "@mui/material/Button";
-import ButtonGroup from "@mui/material/ButtonGroup";
 import Chip from "@mui/material/Chip";
 import MenuItem from "@mui/material/MenuItem";
 import Paper from "@mui/material/Paper";
@@ -55,6 +54,7 @@ import {
 } from "../features/battle-pass/battle-pass.type";
 import { BATTLE_PASSES_KEY, useBattlePassData } from "../features/battle-pass/useBattlePassData";
 import RingLoader from "../components/common/loader/RingLoader";
+import PassPicker, { type PassOption, type PassOptionTone } from "../features/battle-pass/components/PassPicker";
 
 type Data = ReturnType<typeof useBattlePassData>;
 
@@ -63,6 +63,71 @@ const TONE_COLOR = { ok: "#5ed096", warn: "#f0be5a", info: "#78dcec" } as const;
 const MAX_LISTED_CHANGES = 12;
 /** DriftGame `battle-passes.schema.ts`: 5 chapters of 6 tiers (BF30). */
 const MAX_CHAPTERS = BP_CHAPTERS;
+
+const STATUS_TONE: Record<string, PassOptionTone> = { live: "success", scheduled: "info", grace: "warning" };
+
+/** QA-012: readable names for the non-tier fields in Review change (raw paths were `chapters[0].name.ar`). */
+const FIELD_LABEL: Record<string, string> = {
+  id: "Pass ID",
+  month: "Month",
+  theme: "Theme",
+  mission_board: "Mission board",
+  test_rewards: "Test pass",
+  "name.en": "Name (English)",
+  "name.ar": "Name (Arabic)",
+  "prices.premium_rg": "Premium unlock (RG)",
+  "prices.catch_up.one_rg": "Catch-up · 1 tier (RG)",
+  "prices.catch_up.five_rg": "Catch-up · 5 tiers (RG)",
+  "prices.catch_up.per_tier_rg": "Complete remaining · per tier (RG)",
+  "prices.catch_up.cap_rg": "Complete remaining · cap (RG)",
+  "prices.premium_plus.rg": "Premium Plus (RG)",
+  "prices.premium_plus.tiers": "Premium Plus tiers",
+};
+const CHAPTER_FIELD: Record<string, string> = {
+  "name.en": "name (English)",
+  "name.ar": "name (Arabic)",
+  from: "starts at tier",
+  to: "ends at tier",
+};
+const fieldLabel = (path: string) => {
+  if (FIELD_LABEL[path]) return FIELD_LABEL[path];
+  const ch = /^chapters\[(\d+)\]\.(.+)$/.exec(path);
+  if (ch) return `Chapter ${Number(ch[1]) + 1} ${CHAPTER_FIELD[ch[2]] ?? ch[2].replace(/[._]/g, " ")}`;
+  return path.replace(/\[(\d+)\]/g, (_, i) => ` ${Number(i) + 1}`).replace(/[._]/g, " ");
+};
+/** A row that says nothing (field absent before, empty now). */
+const emptyChange = (c: { before: string; after: string }) =>
+  c.before === "(none)" && ["null", '""', "[]", "{}"].includes(c.after);
+
+/** QA-012: one line per repeated tier problem ("the Premium item is required on 30 tiers", T1–T30 inside). */
+const tierRanges = (tiers: number[]) => {
+  const out: string[] = [];
+  const t = [...tiers].sort((a, b) => a - b);
+  for (let i = 0; i < t.length; ) {
+    let j = i;
+    while (j + 1 < t.length && t[j + 1] === t[j] + 1) j++;
+    out.push(i === j ? `T${t[i]}` : `T${t[i]}–T${t[j]}`);
+    i = j + 1;
+  }
+  return out.join(", ");
+};
+const groupProblems = (problems: string[]) => {
+  const byText = new Map<string, number[]>();
+  const rest: string[] = [];
+  for (const text of problems) {
+    const m = /^Tier (\d+): (.+)$/.exec(text);
+    if (!m) rest.push(text);
+    else byText.set(m[2], [...(byText.get(m[2]) ?? []), Number(m[1])]);
+  }
+  const grouped = [...byText].map(([text, tiers]) => ({
+    text:
+      tiers.length === 1
+        ? `Tier ${tiers[0]}: ${text}`
+        : `${text[0].toUpperCase()}${text.slice(1).replace(/\.$/, "")} on ${tiers.length} tiers`,
+    detail: tiers.length > 1 ? tierRanges(tiers) : undefined,
+  }));
+  return [...grouped, ...rest.map((text) => ({ text, detail: undefined as string | undefined }))];
+};
 
 const Kv = ({ label, children }: { label: string; children: ReactNode }) => (
   <div className="flex justify-between gap-4 text-sm py-0.5">
@@ -163,11 +228,48 @@ const PassEditor = ({ data, initial, isNew }: { data: Data; initial: BpPass; isN
   const checks = useMemo(() => passChecks(pass, nextCfg, catalog), [pass, nextCfg, catalog]);
   const changed = JSON.stringify(pass) !== JSON.stringify(initial);
   const changes = useMemo(() => tierChanges(livePass, pass), [livePass, pass]);
+
+  // Unsaved edits: the pass picker, ‹ Prev / Next ›, the sidebar and browser Back all ask first;
+  // a reload or tab close gets the browser's own prompt. A saved draft opens a fresh editor, so it skips the ask.
+  const saved = useRef(false);
+  const blocker = useBlocker(
+    ({ currentLocation, nextLocation }) =>
+      changed &&
+      !saved.current &&
+      (currentLocation.pathname !== nextLocation.pathname || currentLocation.search !== nextLocation.search),
+  );
+  useEffect(() => {
+    if (blocker.state !== "blocked") return;
+    if (window.confirm(`Leave ${pass.id || "this pass"} without saving? Your changes are lost.`)) blocker.proceed();
+    else blocker.reset();
+  }, [blocker, pass.id]);
+  useEffect(() => {
+    if (!changed) return;
+    const ask = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", ask);
+    return () => window.removeEventListener("beforeunload", ask);
+  }, [changed]);
   const otherChanges = useMemo(
     () => diffPayloads({ ...livePass, tiers: undefined }, { ...pass, tiers: undefined }),
     [livePass, pass],
   );
   const blockers = useMemo(() => sendBlockers(pass, checks), [pass, checks]);
+  const groupedProblems = useMemo(() => groupProblems(problems), [problems]);
+  const shownChanges = useMemo(() => otherChanges.filter((c) => !emptyChange(c)), [otherChanges]);
+  const passOptions = useMemo<PassOption[]>(
+    () =>
+      cfg.passes.map((p) => {
+        const st = passStatus(p, liveIds, cfg.grace_days, serverNow());
+        return {
+          id: p.id,
+          name: p.name.en || p.id,
+          month: p.month,
+          group: seasonOf(p.month, seasons)?.label,
+          status: { label: st.label, tone: STATUS_TONE[st.status] ?? "default" },
+        };
+      }),
+    [cfg, liveIds, seasons, serverNow],
+  );
   /** Slot → the other slots holding the same item, for the red "Also at" note. */
   const dupAt = useMemo(() => {
     const out = new Map<string, string[]>();
@@ -201,6 +303,7 @@ const PassEditor = ({ data, initial, isNew }: { data: Data; initial: BpPass; isN
     try {
       const res = await createGameConfigDraft(BATTLE_PASSES_KEY, nextCfg, reason.trim());
       const { version, approvalRequired } = res.data.data;
+      saved.current = true;
       toast.success(
         send && approvalRequired
           ? `Draft v${version} sent: Bilkesh / LEAD must approve it (${approvalRequired})`
@@ -224,9 +327,10 @@ const PassEditor = ({ data, initial, isNew }: { data: Data; initial: BpPass; isN
 
   return (
     <div className="flex-1 flex flex-col p-6 gap-4">
+      {/* QA-008: the title and Save / Send stay on screen while the one-column page scrolls. */}
       <div
-        className="p-4 rounded-sm flex flex-wrap justify-between gap-3"
-        style={{ boxShadow: "1px 1px 1px 2px rgba(0,0,0,0.1)" }}
+        className="p-4 rounded-sm flex flex-wrap justify-between gap-3 sticky top-0 z-10"
+        style={{ boxShadow: "1px 1px 1px 2px rgba(0,0,0,0.1)", background: "var(--bg-night)" }}
       >
         <div>
           <Link to="/battle-passes" className="text-sm text-slate-500 hover:underline">
@@ -340,22 +444,17 @@ const PassEditor = ({ data, initial, isNew }: { data: Data; initial: BpPass; isN
         </Alert>
       )}
 
-      <div className="flex flex-wrap gap-4 items-start">
-        <div className="flex-1 min-w-[640px] flex flex-col gap-4">
-          <ButtonGroup size="small" aria-label="Pass">
-            {[...cfg.passes]
-              .sort((a, b) => a.month.localeCompare(b.month))
-              .map((p) => (
-                <Button
-                  key={p.id}
-                  variant={p.id === pass.id ? "contained" : "outlined"}
-                  onClick={() => navigate(`/battle-passes/edit?id=${encodeURIComponent(p.id)}`)}
-                >
-                  {p.id} {p.name.en}
-                </Button>
-              ))}
-            {isNew && <Button variant="contained">New pass</Button>}
-          </ButtonGroup>
+      <PassPicker
+        options={passOptions}
+        value={isNew ? null : pass.id}
+        onChange={(id) => navigate(`/battle-passes/edit?id=${encodeURIComponent(id)}`)}
+        allHref="/battle-passes"
+        extra={isNew ? <Chip size="small" color="primary" label="New pass" /> : undefined}
+      />
+
+      {/* QA-008 / QA-012: one column, Basics → Tiers → Prices → Checks → Review change. */}
+      <div className="flex flex-col gap-4 min-w-0">
+        <div className="flex flex-col gap-4 min-w-0">
 
           <Paper className="p-4 flex flex-col gap-4">
             <div className="flex items-center justify-between">
@@ -478,14 +577,23 @@ const PassEditor = ({ data, initial, isNew }: { data: Data; initial: BpPass; isN
                 Free {freeCount} · blank {BP_TIERS - freeCount} · Premium {premiumCount}
               </span>
             </div>
-            <ButtonGroup size="small" aria-label="Chapter" sx={{ flexWrap: "wrap" }}>
+            {/* QA-008: chapters in one row; it scrolls sideways if it does not fit. */}
+            <div className="flex flex-nowrap gap-2 overflow-x-auto pb-1" role="tablist" aria-label="Chapter">
               {tabs.map((tab, i) => (
-                <Button key={tab.from} variant={i === chapter ? "contained" : "outlined"} onClick={() => setChapter(i)}>
+                <Button
+                  key={tab.from}
+                  size="small"
+                  role="tab"
+                  aria-selected={i === chapter}
+                  variant={i === chapter ? "contained" : "outlined"}
+                  onClick={() => setChapter(i)}
+                  style={{ flexShrink: 0, whiteSpace: "nowrap" }}
+                >
                   {tab.from}–{tab.to}
                   {tab.name ? ` · ${tab.name}` : ""}
                 </Button>
               ))}
-            </ButtonGroup>
+            </div>
             {chapterDef ? (
               <div className="flex flex-wrap items-start gap-3">
                 <TextField
@@ -594,7 +702,7 @@ const PassEditor = ({ data, initial, isNew }: { data: Data; initial: BpPass; isN
           </Paper>
         </div>
 
-        <div className="w-full lg:w-[420px] flex flex-col gap-4">
+        <div className="flex flex-col gap-4 min-w-0">
           <Paper className="p-4 flex flex-col gap-2">
             <p className="font-semibold">Prices · RG</p>
             <div className="flex flex-wrap gap-3">
@@ -711,12 +819,22 @@ const PassEditor = ({ data, initial, isNew }: { data: Data; initial: BpPass; isN
           </Paper>
 
           <Paper className="p-4 flex flex-col gap-2">
-            <p className="font-semibold">Checks</p>
+            <p className="font-semibold">
+              Checks
+              {problems.length > 0 && <span style={{ color: "#ff7868" }}> · {problems.length} to fix</span>}
+            </p>
             <ul className="flex flex-col gap-1.5">
-              {problems.map((text) => (
-                <li key={text} className="text-sm flex gap-2">
+              {groupedProblems.map((p) => (
+                <li key={p.text} className="text-sm flex gap-2">
                   <b style={{ color: "#ff7868" }}>×</b>
-                  <span>{text}</span>
+                  {p.detail ? (
+                    <details>
+                      <summary className="cursor-pointer">{p.text}</summary>
+                      <span className="text-slate-500">{p.detail}</span>
+                    </details>
+                  ) : (
+                    <span>{p.text}</span>
+                  )}
                 </li>
               ))}
               {checks.map((check) => (
@@ -732,10 +850,13 @@ const PassEditor = ({ data, initial, isNew }: { data: Data; initial: BpPass; isN
 
           <Paper className="p-4 flex flex-col gap-2" sx={{ border: "1px solid", borderColor: "primary.light" }}>
             <p className="font-semibold">Review change</p>
-            {changes.length === 0 && otherChanges.length === 0 ? (
-              <p className="text-sm text-slate-500">
-                {livePass ? "No differences from the live version." : "A new pass: nothing live to compare with."}
+            {!livePass ? (
+              <p className="text-sm text-slate-600">
+                New pass · {pass.chapters.filter((c) => c.name.en.trim()).length} of {BP_CHAPTERS} chapters named ·{" "}
+                {premiumCount} of {BP_TIERS} premium items set · {freeCount} free items. Nothing live to compare with.
               </p>
+            ) : changes.length === 0 && shownChanges.length === 0 ? (
+              <p className="text-sm text-slate-500">No differences from the live version.</p>
             ) : (
               <ul className="flex flex-col gap-1 text-sm max-h-72 overflow-y-auto">
                 {changes.slice(0, MAX_LISTED_CHANGES).map((c) => (
@@ -751,9 +872,9 @@ const PassEditor = ({ data, initial, isNew }: { data: Data; initial: BpPass; isN
                 {changes.length > MAX_LISTED_CHANGES && (
                   <li className="text-slate-500">and {changes.length - MAX_LISTED_CHANGES} more tier items</li>
                 )}
-                {otherChanges.map((c) => (
+                {shownChanges.map((c) => (
                   <li key={c.path} className="flex justify-between gap-3">
-                    <span className="text-slate-600 break-all">{c.path}</span>
+                    <span className="text-slate-600" title={c.path}>{fieldLabel(c.path)}</span>
                     <span className="font-mono text-xs break-all">
                       <s className="text-red-700">{c.before}</s> → <b className="text-green-700">{c.after}</b>
                     </span>
@@ -763,6 +884,7 @@ const PassEditor = ({ data, initial, isNew }: { data: Data; initial: BpPass; isN
             )}
             <TextField
               label="Reason (optional, recommended)"
+              sx={{ mt: 1.5 }}
               size="small"
               multiline
               minRows={3}

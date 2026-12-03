@@ -184,6 +184,8 @@
 .sx-auth{background:radial-gradient(68.75rem 38.75rem at 30% 20%,rgba(240,190,90,.10),transparent 62%),linear-gradient(180deg,var(--bg-night),var(--bg-void))}
 .sx-auth-car{position:absolute;left:1%;bottom:8%;width:min(50vw,1000px);max-width:none;opacity:.9;filter:drop-shadow(0 30px 40px rgba(0,0,0,.6));pointer-events:none}
 @media (max-width:1100px){.sx-auth-car{opacity:.25;width:100vw;left:-10%}}
+/* QA-001: browser autofill keeps the dark field colour (it painted only the text part blue). */
+input:-webkit-autofill,input:-webkit-autofill:hover,input:-webkit-autofill:focus{-webkit-box-shadow:0 0 0 100px var(--surface-lo) inset;-webkit-text-fill-color:var(--text);caret-color:var(--text);transition:background-color 9999s ease-out 0s}
 /* Sign-in card: compact (Kanak, UX2). */
 .sx-auth-pnl{padding:1.75rem 2rem}.sx-auth-pnl .sx-h1{font-size:1.75rem}
 @media (max-width:640px){.sx-auth-pnl{padding:1.25rem}}
@@ -199,7 +201,8 @@
 /* Plain tables (no padding classes): keep columns apart so headers never run together. */
 .sx-main :is(th,td):not(.MuiTableCell-root):not([class*="px-"]):not([class*="pr-"]):not([class~="p-0"]):not([class*="p-1"]):not([class*="p-2"]):not([class*="p-3"]):not([class*="p-4"]):not(:last-child){padding-inline-end:.75rem}
 /* A table wider than its panel scrolls inside the panel instead of running under the next column. */
-.sx-main :has(> table){overflow-x:auto;max-width:100%}
+/* QA-014: the scroll box clips floating field labels; 12px of room inside, cancelled outside. */
+.sx-main :has(> table){overflow-x:auto;max-width:100%;padding-top:.75rem;margin-top:-.75rem}
 
 /* ===== UI polish (decision 2026-11-02, every canvas + Admin; canvas 8 adm.css) ===== */
 /* Scrollbars: slim gold thumb on a dark track, no arrow buttons. Hidden scrollbars (.hideScrollBar) stay hidden. */

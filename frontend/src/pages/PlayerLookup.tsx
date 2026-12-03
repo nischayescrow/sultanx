@@ -60,6 +60,8 @@ import {
 import { fetchFlags } from "../features/anti-cheat/anti-cheat.type";
 import InboxNoticeDialog from "../features/support/components/InboxNoticeDialog";
 import TestAccountCard from "../features/test-accounts/TestAccountCard";
+import RingLoader from "../components/common/loader/RingLoader";
+import CircularProgress from "@mui/material/CircularProgress";
 
 /** ADM-17b Block copy (Customer Support #17; reply #16). Unblock copy: RECORD_COPY.unblock (NEW-11). */
 const BLOCK_COPY = {
@@ -221,6 +223,10 @@ const PlayerLookup = () => {
   const [summaries, setSummaries] = useState<Record<string, PlayerSummaryRow>>({});
   const [lookup, setLookup] = useState<Lookup | null>(null);
   const [loading, setLoading] = useState(false);
+  /** QA-016: the query the shown results are for ("No players found" needs it). */
+  const [searched, setSearched] = useState("");
+  /** QA-016: the game's summary columns are still loading (not "—" yet). */
+  const [summaryLoading, setSummaryLoading] = useState(false);
   const sectionParam = params.get("section");
   const [tab, setTab] = useState<TabId>(tabFromSection(sectionParam));
   const [history, setHistory] = useState<Section<CaptainHistoryRow[]> & { next: string | null; busy: boolean; for: string }>(
@@ -282,27 +288,45 @@ const PlayerLookup = () => {
     }
   }, [canModerate, loadRecord]);
 
+  /** Only the newest search may set results, summaries or the loaders (two quick searches can finish out of order). */
+  const searchSeq = useRef(0);
   const runSearch = useCallback(async (value: string): Promise<UserDoc[]> => {
     if (!value.trim()) return [];
+    const seq = ++searchSeq.current;
+    const latest = () => seq === searchSeq.current;
     setLoading(true);
+    // QA-016: old results go while the new search runs.
+    setResults([]);
+    setSearched("");
+    setSummaries({});
+    setSummaryLoading(false);
     try {
       const res = await searchUsers(encodeURIComponent(value.trim()), 10, 0);
+      if (!latest()) return [];
       const rows: UserDoc[] = res.data.data ?? [];
       setResults(rows);
-      setSummaries({});
+      setSearched(value.trim());
       // ADM-17a columns (sign-in, created, last seen, app) come from the game: Support and Admin only.
       const ids = rows.map((u) => u.playerId).filter((id) => PLAYER_ID.test(id ?? ""));
       if (canModerate && ids.length) {
+        setSummaryLoading(true);
         fetchPlayerSummary(ids)
-          .then((s) => setSummaries(Object.fromEntries(s.data.data.map((row) => [row.player_id, row]))))
-          .catch(() => setSummaries({}));
+          .then((s) => {
+            if (latest()) setSummaries(Object.fromEntries(s.data.data.map((row) => [row.player_id, row])));
+          })
+          .catch(() => {
+            if (latest()) setSummaries({});
+          })
+          .finally(() => {
+            if (latest()) setSummaryLoading(false);
+          });
       }
       return rows;
     } catch (error) {
-      toast.error(apiError(error));
+      if (latest()) toast.error(apiError(error));
       return [];
     } finally {
-      setLoading(false);
+      if (latest()) setLoading(false);
     }
   }, [canModerate]);
 
@@ -458,8 +482,24 @@ const PlayerLookup = () => {
         <TextField size="small" label={C.searchLabel} value={text}
           onChange={(e) => setText(e.target.value)} sx={{ minWidth: 320 }}
           onKeyDown={(e) => { if (e.key === "Enter") search(); }} />
-        <Button variant="contained" disabled={loading} onClick={search}>{C.search}</Button>
+        <Button
+          variant="contained"
+          disabled={loading}
+          onClick={search}
+          startIcon={loading ? <CircularProgress size={16} color="inherit" /> : undefined}
+        >
+          {loading ? "Searching…" : C.search}
+        </Button>
       </div>
+
+      {loading && !lookup && (
+        <Paper>
+          <RingLoader label="Searching players" />
+        </Paper>
+      )}
+      {!loading && !lookup && searched && results.length === 0 && (
+        <Paper className="p-4 text-sm text-slate-500">No players found for "{searched}".</Paper>
+      )}
 
       {results.length > 0 && !lookup && (
         <Paper className="p-2 overflow-x-auto">
@@ -485,10 +525,18 @@ const PlayerLookup = () => {
                     <td className="p-2">
                       {s?.username ?? ([user.firstName, user.lastName].filter(Boolean).join(" ") || C.noName)}
                     </td>
-                    <td className="p-2">{s ? signInText(s.sign_in) : "—"}</td>
-                    <td className="p-2">{dateOnly(s?.created_at ?? (user.createdAt ? String(user.createdAt) : null))}</td>
-                    <td className="p-2">{dateOnly(s?.last_seen_at)}</td>
-                    <td className="p-2">{s?.app_version ?? "—"}</td>
+                    {!s && summaryLoading ? (
+                      <td className="p-2" colSpan={4}>
+                        <RingLoader size="inline" label="Loading player details" />
+                      </td>
+                    ) : (
+                      <>
+                        <td className="p-2">{s ? signInText(s.sign_in) : "—"}</td>
+                        <td className="p-2">{dateOnly(s?.created_at ?? (user.createdAt ? String(user.createdAt) : null))}</td>
+                        <td className="p-2">{dateOnly(s?.last_seen_at)}</td>
+                        <td className="p-2">{s?.app_version ?? "—"}</td>
+                      </>
+                    )}
                     <td className="p-2">{statusText(s?.account_status, user.accStatus)}</td>
                     <td className="p-2 text-right">
                       <button type="button" className="text-blue-700 hover:underline" onClick={() => void open(user.id)}>

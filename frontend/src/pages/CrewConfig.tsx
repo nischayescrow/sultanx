@@ -45,6 +45,8 @@ const defaultFormValues: CrewConfigFormType = {
   nameMaxLength: 20,
   tagMinLength: 3,
   tagMaxLength: 4,
+  maxOpenJoinRequests: 5,
+  maxInvitesPerCrewPerDay: 30,
   emblemIds: "1, 2, 3, 4, 5, 6, 7, 8",
 };
 
@@ -56,6 +58,8 @@ const toPayload = (data: CrewConfigFormType) => ({
   nameMaxLength: data.nameMaxLength,
   tagMinLength: data.tagMinLength,
   tagMaxLength: data.tagMaxLength,
+  maxOpenJoinRequests: data.maxOpenJoinRequests,
+  maxInvitesPerCrewPerDay: data.maxInvitesPerCrewPerDay,
   emblemIds: parseEmblemIds(data.emblemIds) ?? [],
 });
 
@@ -180,6 +184,20 @@ const CrewConfigFields = ({
       error={errors.tagMaxLength?.message}
       disabled={disabled}
     />
+    <NumberField
+      name="maxOpenJoinRequests"
+      label="Open join requests per Captain"
+      control={control}
+      error={errors.maxOpenJoinRequests?.message}
+      disabled={disabled}
+    />
+    <NumberField
+      name="maxInvitesPerCrewPerDay"
+      label="Invites per crew per day"
+      control={control}
+      error={errors.maxInvitesPerCrewPerDay?.message}
+      disabled={disabled}
+    />
 
     <div className="mb-3">
       <Controller
@@ -284,6 +302,25 @@ const CrewConfig = () => {
       headerName: "Max officers",
       type: "number",
       width: 130,
+      headerAlign: "center",
+      align: "center",
+    },
+    {
+      // Crew #5 limits (older configs read as the 5 / 30 defaults from the API).
+      field: "maxOpenJoinRequests",
+      headerName: "Open requests",
+      description: "Open join requests per Captain",
+      type: "number",
+      width: 160,
+      headerAlign: "center",
+      align: "center",
+    },
+    {
+      field: "maxInvitesPerCrewPerDay",
+      headerName: "Invites / day",
+      description: "Invites per crew per Riyadh day",
+      type: "number",
+      width: 150,
       headerAlign: "center",
       align: "center",
     },
@@ -419,6 +456,11 @@ const CrewConfig = () => {
       editSetValue("nameMaxLength", doc.nameMaxLength);
       editSetValue("tagMinLength", doc.tagMinLength);
       editSetValue("tagMaxLength", doc.tagMaxLength);
+      editSetValue("maxOpenJoinRequests", doc.maxOpenJoinRequests ?? 5);
+      editSetValue(
+        "maxInvitesPerCrewPerDay",
+        doc.maxInvitesPerCrewPerDay ?? 30,
+      );
       editSetValue("emblemIds", (doc.emblemIds ?? []).join(", "));
     } catch (error: any) {
       if (error?.status !== 401 && error?.response?.status !== 401) {

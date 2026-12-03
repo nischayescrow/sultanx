@@ -149,9 +149,11 @@ const LevelRewardsForm = ({ value, onChange, disabled }: ConfigFormProps<LevelRe
             LXP N → N+1 = 100 × N · Level 50 = 122,500 LXP
           </span>
         </div>
-        <div className="flex flex-wrap gap-2" role="group" aria-label="Set">
+        {/* QA-015: the five sets stay in one row; it scrolls sideways if it does not fit. */}
+        <div className="flex flex-nowrap gap-2 overflow-x-auto pb-1" role="group" aria-label="Set">
           {SETS.map((name, i) => (
             <Button key={name} size="small" variant={i === set ? "contained" : "outlined"}
+              style={{ flexShrink: 0, whiteSpace: "nowrap" }}
               aria-pressed={i === set} onClick={() => setSet(i)}>
               Set {i + 1} · L{i * 10 + 1}–{i * 10 + 10} · {name}
             </Button>

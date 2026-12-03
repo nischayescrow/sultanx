@@ -36,6 +36,7 @@ import {
   type CatalogRow,
   type CatalogTab,
 } from "../features/item-catalog/item-catalog.type";
+import RingLoader from "../components/common/loader/RingLoader";
 
 /** Price column: Rename Card packs, "Free · starter", "Not for sale" like the board. */
 const priceText = (r: CatalogRow) => {
@@ -119,6 +120,8 @@ const ItemCatalog = () => {
   /** Only the newest request may fill the table (fast tab clicks / typing). */
   const lastRequest = useRef(0);
   const [failed, setFailed] = useState(false);
+  /** QA-005: a request is running (first load, tab, search, lifecycle or page change). */
+  const [loading, setLoading] = useState(true);
   const [defaults, setDefaults] = useState<CatalogDefaults | null>(null);
   const [photo, setPhoto] = useState("");
   const [frame, setFrame] = useState("");
@@ -127,6 +130,7 @@ const ItemCatalog = () => {
 
   const load = useCallback(async () => {
     const id = ++lastRequest.current;
+    setLoading(true);
     try {
       const res = await fetchCatalog({ tab, q: q.trim(), lifecycle: lifecycle || undefined, page });
       if (id !== lastRequest.current) return;
@@ -136,6 +140,8 @@ const ItemCatalog = () => {
       if (id !== lastRequest.current) return;
       setFailed(true);
       if (httpStatus(error) !== 401) toast.error(apiError(error));
+    } finally {
+      if (id === lastRequest.current) setLoading(false);
     }
   }, [tab, q, lifecycle, page]);
 
@@ -225,7 +231,18 @@ const ItemCatalog = () => {
       {!canEdit && (
         <Alert severity="info">Your role can view the catalog but not change it.</Alert>
       )}
-      {failed && <Alert severity="warning">The catalog could not be loaded from the game.</Alert>}
+      {failed && !loading && (
+        <Alert
+          severity="warning"
+          action={
+            <Button color="inherit" size="small" onClick={() => void load()}>
+              Retry
+            </Button>
+          }
+        >
+          The catalog could not be loaded from the game.
+        </Alert>
+      )}
 
       <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Category">
         {CATALOG_TABS.map((t) => (
@@ -252,7 +269,9 @@ const ItemCatalog = () => {
           label="Lifecycle"
           value={lifecycle}
           onChange={(e) => filterBy(setLifecycle)(e.target.value)}
-          className="min-w-[150px]"
+          // QA-006: MUI sizing (the min-w class did not apply); "Any" shows and the label stays up.
+          sx={{ minWidth: 160 }}
+          slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}
         >
           <MenuItem value="">Any</MenuItem>
           <MenuItem value="draft">Draft</MenuItem>
@@ -263,6 +282,9 @@ const ItemCatalog = () => {
       </div>
 
       <Paper className="overflow-x-auto">
+        {loading ? (
+          <RingLoader label="Loading items" />
+        ) : (
         <table className="w-full text-sm">
           <thead className="bg-slate-50 text-left">
             <tr>
@@ -312,9 +334,17 @@ const ItemCatalog = () => {
                 </td>
               </tr>
             ))}
+            {list && list.data.length === 0 && !failed && (
+              <tr className="border-t">
+                <td colSpan={7} className="p-4 text-center text-slate-500">
+                  No items match{q.trim() || lifecycle || tab !== "All" ? " these filters" : ""}.
+                </td>
+              </tr>
+            )}
           </tbody>
         </table>
-        {list && (
+        )}
+        {list && !loading && (
           <div className="p-2 flex flex-wrap items-center justify-between gap-2">
             <p className="text-xs text-slate-500">
               {list.total === 0
