@@ -173,7 +173,7 @@ const NotifTestSend = () => {
         </div>
         <div className="flex-[1_1_400px] min-w-0 flex flex-col gap-4">
           <Panel label="Payload">
-            <pre className="whitespace-pre-wrap rounded-sm border border-slate-200 bg-slate-50 p-3 text-xs">
+            <pre className="whitespace-pre-wrap [overflow-wrap:anywhere] max-w-full overflow-x-auto rounded-sm border border-slate-200 bg-slate-50 p-3 text-xs">
               {result ? JSON.stringify(result.payload, null, 2) : "[RAW PAYLOAD]"}
             </pre>
             <p className="text-sm text-slate-500">Request: template_id, variables, device_ids. Returns the delivery result.</p>
