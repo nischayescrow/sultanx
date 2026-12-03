@@ -275,16 +275,18 @@ export class CrewJoinRequestService {
 
     const crew = await this.crewService.findRecord(crewId);
     if (!crew) return this.fail(client, 404, 'common.CrewNotFound');
-    // Ashish 2026-12-03 Crew #3 (R7): a Crew ID joins directly, with no
-    // request; sharing the ID is the Leader's consent. The Captain searched
-    // that exact ID (the directory's "Join with Crew ID").
-    if (await this.redisService.exists(crewCodeSeenKey(userId, crewId))) {
-      return this.joinByCrewId(client, userId, crewId, crew.name);
-    }
-    // A Private crew takes no join requests (SOC-15b): invite or Crew ID only.
     if (crew.visibility === CrewVisibility.PRIVATE) {
+      // Crew #7 (R7): a Private crew's Crew ID joins directly, with no
+      // request; sharing the ID is the Leader's consent. The Captain searched
+      // that exact ID (the directory's "Join with Crew ID").
+      if (await this.redisService.exists(crewCodeSeenKey(userId, crewId))) {
+        return this.joinByCrewId(client, userId, crewId, crew.name);
+      }
+      // A Private crew takes no join requests (SOC-15b): invite or Crew ID only.
       return this.fail(client, 403, 'common.CrewIsPrivate');
     }
+    // Crew #6 (Ashish 2026-12-03 round 2 #13): a Public crew always uses the
+    // request flow, also when it was found by its exact Crew ID.
     if (await this.isFull(crew.memberCount)) {
       return this.fail(client, 400, 'common.CrewIsFull');
     }
@@ -557,8 +559,8 @@ export class CrewJoinRequestService {
   }
 
   /**
-   * Crew #3: the Captain searched this crew's exact Crew ID, so the join goes
-   * through at once (no request). Blocked only when the crew is full (R1) or
+   * Crew #7: the Captain searched this Private crew's exact Crew ID, so the
+   * join goes through at once (no request). Blocked only when the crew is full (R1) or
    * the Captain is in a crew (R4). The client gets `crew:join:resolved`
    * accepted, as for an accepted request.
    */

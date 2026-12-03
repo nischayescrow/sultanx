@@ -272,11 +272,13 @@ export class CrewService {
             memberCount: doc.memberCount,
             visibility: doc.visibility,
             seasonRank: seasonRanks.get(id) ?? null,
+            // Ashish 2026-12-03 round 2 #13: only a Private crew found by its
+            // exact Crew ID joins directly; a Public one keeps the request flow.
             joinState: this.joinState(
               doc.memberCount,
               maxMembers,
               requestedCrewIds.has(id),
-              crewCode !== null,
+              crewCode !== null && doc.visibility === CrewVisibility.PRIVATE,
             ),
           };
         }),
@@ -1444,8 +1446,10 @@ export class CrewService {
       maxMembers: cached.maxMembers,
       officerCount: cached.officerCount,
       maxOfficers: cached.maxOfficers,
+      // Crew #11 (Ashish 2026-12-03 round 2 #12): another crew's page shows its
+      // board position (seasonRank, null = 'Not ranked yet'), never its score.
       seasonRank: summary.rank,
-      score: summary.score,
+      ...(insider ? { score: summary.score } : {}),
       // The crew one place up is another crew: its gap and name are the
       // members' own progress line, not for another crew's page.
       gapToAbove: insider ? summary.gapToAbove : 0,
@@ -1477,13 +1481,14 @@ export class CrewService {
     memberCount: number,
     maxMembers: number,
     requested: boolean,
-    byCrewId = false,
+    privateByCrewId = false,
   ): CrewJoinState {
     if (maxMembers > 0 && memberCount >= maxMembers) {
       return CrewJoinState.FULL;
     }
-    // Crew #3: found by its exact Crew ID, the join goes through at once.
-    if (byCrewId) return CrewJoinState.JOIN;
+    // Crew #7: a Private crew found by its exact Crew ID joins at once. A
+    // Public crew always uses requests (Crew #6), also when found by its ID.
+    if (privateByCrewId) return CrewJoinState.JOIN;
     if (requested) return CrewJoinState.REQUESTED;
     return CrewJoinState.REQUEST;
   }

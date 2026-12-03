@@ -40,8 +40,13 @@ export type CrewDetail = {
   maxMembers: number;
   officerCount: number;
   maxOfficers: number;
+  /** Crew Leaderboard position; null = not listed ('Not ranked yet'). */
   seasonRank: number | null;
-  score: number;
+  /**
+   * The crew's season score; its own members only. Another crew's page
+   * (SOC-15) shows the board position instead (Crew #11).
+   */
+  score?: number;
   gapToAbove: number;
   above: CrewSeasonAbove | null;
   contributors: CrewSeasonContributor[];
@@ -111,7 +116,10 @@ export enum CrewJoinState {
   REQUEST = 0,
   REQUESTED = 1,
   FULL = 2,
-  /** Found by its exact Crew ID: the join goes through at once (Crew #3). */
+  /**
+   * A Private crew found by its exact Crew ID: the join goes through at once
+   * (Crew #7). A Public crew found by its ID stays REQUEST (Crew #6).
+   */
   JOIN = 3,
 }
 

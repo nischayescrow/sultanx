@@ -1956,8 +1956,11 @@ describe('CrewService', () => {
       });
     });
 
-    describe('Crew ID search joins directly (#3)', () => {
-      const byCode = (memberCount: number) => {
+    describe('Crew ID search joins a Private crew directly (#7)', () => {
+      const byCode = (
+        memberCount: number,
+        visibility = CrewVisibility.PRIVATE,
+      ) => {
         crewRepo.findByCrewCode.mockResolvedValue({
           _id: 'crew-private',
           name: 'Night Run',
@@ -1965,12 +1968,31 @@ describe('CrewService', () => {
           emblemId: 5,
           leaderId: 'leader-1',
           memberCount,
-          visibility: CrewVisibility.PRIVATE,
+          visibility,
         });
         crewSeasonScoreService.getSeasonRanks.mockResolvedValue(new Map());
       };
 
-      it('a crew found by its exact Crew ID says Join', async () => {
+      it('a Public crew found by its exact Crew ID keeps Request to join (#6, round 2 #13)', async () => {
+        byCode(4, CrewVisibility.PUBLIC);
+
+        const result = await service.search('user-2', 'CR-48213');
+
+        expect(result.data.rows[0].joinState).toBe(CrewJoinState.REQUEST);
+      });
+
+      it('a Public crew found by its Crew ID with a pending request says Requested', async () => {
+        byCode(4, CrewVisibility.PUBLIC);
+        crewJoinRequestService.pendingRequestCrewIds.mockResolvedValueOnce(
+          new Set(['crew-private']),
+        );
+
+        const result = await service.search('user-2', 'CR-48213');
+
+        expect(result.data.rows[0].joinState).toBe(CrewJoinState.REQUESTED);
+      });
+
+      it('a Private crew found by its exact Crew ID says Join', async () => {
         byCode(4);
         crewJoinRequestService.pendingRequestCrewIds.mockResolvedValueOnce(
           new Set(['crew-private']),
@@ -2077,6 +2099,13 @@ describe('CrewService', () => {
         expect(member).not.toHaveProperty('qualified');
       });
 
+      it('another crew: board position only, no score (#11, round 2 #12)', () => {
+        const page = view('user-9');
+
+        expect(page.seasonRank).toBe(4);
+        expect(page).not.toHaveProperty('score');
+      });
+
       it('another crew: top members without RXP, no crew above, no gap', () => {
         const page = view('user-9');
 
@@ -2097,6 +2126,8 @@ describe('CrewService', () => {
           qualified: true,
         });
         expect(page.contributors[0]).toMatchObject({ score: 1500 });
+        expect(page.score).toBe(1104);
+        expect(page.seasonRank).toBe(4);
         expect(page.above).toEqual({ rank: 3, name: 'Falcons', tag: 'FLCN' });
         expect(page.gapToAbove).toBe(96);
         expect(page.crewCode).toBe('CR-48213');

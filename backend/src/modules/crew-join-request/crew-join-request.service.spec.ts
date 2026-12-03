@@ -244,8 +244,8 @@ describe('CrewJoinRequestService', () => {
     );
   });
 
-  it.each([CrewVisibility.PRIVATE, CrewVisibility.PUBLIC])(
-    'a Crew ID joins at once, with no request (Crew #3; visibility %s)',
+  it.each([CrewVisibility.PRIVATE])(
+    "a Private crew's Crew ID joins at once, with no request (Crew #7; visibility %s)",
     async (visibility) => {
       crewMemberService.findCrewIdByUserId.mockResolvedValue(null);
       crewService.findRecord.mockResolvedValue({
@@ -306,6 +306,35 @@ describe('CrewJoinRequestService', () => {
       });
     },
   );
+
+  it('a Public crew found by its Crew ID still sends a request (Crew #6, round 2 #13)', async () => {
+    crewMemberService.findCrewIdByUserId.mockResolvedValue(null);
+    crewService.findRecord.mockResolvedValue({
+      _id: 'crew-1',
+      name: 'Oasis Riders',
+      visibility: CrewVisibility.PUBLIC,
+      memberCount: 10,
+    });
+    // a Crew ID search marked it (e.g. while the crew was Private)
+    redisService.exists.mockResolvedValue(true);
+    requestRepo.create.mockResolvedValue({ _id: 'req-7' });
+
+    const result = await service.sendJoinRequest(client(), 'crew-1');
+
+    expect(result).toEqual({ ok: true, status: 200 });
+    expect(requestRepo.create).toHaveBeenCalledWith({
+      crewId: 'crew-1',
+      userId: 'user-1',
+      kind: CrewJoinKind.REQUEST,
+    });
+    expect(crewService.reserveMemberSlot).not.toHaveBeenCalled();
+    expect(crewMemberService.addMember).not.toHaveBeenCalled();
+    expect(socketService.emitToUser).not.toHaveBeenCalledWith(
+      'user-1',
+      'crew:join:resolved',
+      expect.anything(),
+    );
+  });
 
   it('a Crew ID join is refused when the crew is full (R1)', async () => {
     crewMemberService.findCrewIdByUserId.mockResolvedValue(null);
