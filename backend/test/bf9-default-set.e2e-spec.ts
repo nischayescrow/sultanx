@@ -2,7 +2,8 @@
  * BF9 §39 default set = starter list only (Garage › Starter Loadout "Default
  * set rule"; Ashish 2026-11-23, Maulik §44) against the development Mongo and
  * Redis:
- * - a new Captain owns CHR-001, CAR-001 (+ model), NFR-S01, TTL-S01, the
+ * - a new Captain owns CHR-001, CAR-001 (+ model), NFR-S01, TTL-S01,
+ *   PHO-S01 / PFR-S01 (photo / frame 901, BF35), the
  *   default plate and the CAR-001 Common kit (K1 rims 5011, K2 underglow
  *   5012, source `kit`), and none of the paid asset-0 accessories (rim 0,
  *   UGL-001, exhaust 0, engine 0, horn 0);
@@ -26,6 +27,10 @@ import {
   type E2eHarness,
   type GuestSession,
 } from './utils/e2e-harness';
+import {
+  STARTER_FRAME_ID,
+  STARTER_PHOTO_ID,
+} from '../src/modules/catalog/starter-identity';
 
 type Slots = {
   rims: number;
@@ -105,9 +110,10 @@ describe('BF9 §39 default set (e2e)', () => {
     expect(ids('ownRims')).toEqual([K1]);
     expect(ids('ownUnderglows')).toEqual([K2]);
     for (const f of PAID_ZERO) expect(ids(f)).not.toContain(0);
+    // BF35: the starter photo PHO-S01 / frame PFR-S01 (901) are owned too
+    expect(ids('ownAvatars')).toEqual([STARTER_PHOTO_ID]);
+    expect(ids('ownAvatarFrames')).toEqual([STARTER_FRAME_ID]);
     for (const f of [
-      'ownAvatars',
-      'ownAvatarFrames',
       'ownPlayerEmotes',
       'ownCompanions',
       'ownDecals',

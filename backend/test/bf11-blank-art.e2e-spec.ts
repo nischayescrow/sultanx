@@ -2,13 +2,14 @@
  * BF11 · Empty photo / photo frame placeholder (Garage System › Starter
  * Loadout + Equip Slots, GDD 2026-11-24) against the development Mongo and
  * Redis:
- * - a new guest owns no photo / photo frame: GET /profile/:id sends -1 for
- *   both plus `blank_art` (the default grey photo + plain frame art keys);
- *   GET /inventory/user/loadout keeps the slots null and sends `blankArt`;
- *   another guest's friend card (GET /friends/search) carries `blank_art`;
- * - the starter name frame / title are real equipped items (NFR-S01 /
- *   TTL-S01), owned and listed in GET /inventory/user/items; the placeholder
- *   is never an owned row;
+ * - BF35 (GDD 2026-12-02): a new guest owns and equips PHO-S01 / PFR-S01
+ *   (photo / photo frame 901), never empty: GET /profile/:id sends 901 for
+ *   both plus `blank_art` (the art keys 901 is drawn with);
+ *   GET /inventory/user/loadout sends 901 and `blankArt`; another guest's
+ *   friend card (GET /friends/search) carries `blank_art` next to 901;
+ * - the starter name frame / title / photo / frame are real equipped items
+ *   (NFR-S01 / TTL-S01 / PHO-S01 / PFR-S01), owned and listed in
+ *   GET /inventory/user/items; the art keys are never an item;
  * - a config change is what the reads send (the `starter` key is stubbed on
  *   the config read, as in the M21 / daily-reward e2e, so the dev config is
  *   not changed);
@@ -33,6 +34,10 @@ import {
 } from '../src/modules/config/keys/starter.schema';
 import { UserRole } from '../src/modules/user/schemas/user.schema';
 import { catalogItem } from '../src/modules/catalog/catalog.data';
+import {
+  STARTER_FRAME_ID,
+  STARTER_PHOTO_ID,
+} from '../src/modules/catalog/starter-identity';
 
 const NFR_S01 = catalogItem('NFR-S01')!.assetId!;
 const TTL_S01 = catalogItem('TTL-S01')!.assetId!;
@@ -76,11 +81,14 @@ describe('BF11 blank photo / frame placeholder (e2e)', () => {
     starter = STARTER_DEFAULTS;
   });
 
-  it('a guest with no photo / frame: profile -1 ids + the default placeholder', async () => {
+  it('a new guest: profile sends the starter photo / frame 901 + the blank_art keys (BF35)', async () => {
     const res = await get(captain, `/profile/${captain.playerId}`);
     expect(res.status).toBe(200);
     const d = res.body.data;
-    expect([d.photo_id, d.photo_frame_id]).toEqual([-1, -1]);
+    expect([d.photo_id, d.photo_frame_id]).toEqual([
+      STARTER_PHOTO_ID,
+      STARTER_FRAME_ID,
+    ]);
     expect(d.name_frame_id).toBe(NFR_S01);
     expect(d.title?.id).toBe(TTL_S01);
     expect(d.blank_art).toEqual({
@@ -93,12 +101,12 @@ describe('BF11 blank photo / frame placeholder (e2e)', () => {
     expect(theirs.body.data.blank_art).toEqual(d.blank_art);
   });
 
-  it('the Garage loadout keeps the slots null and sends blankArt', async () => {
+  it('the Garage loadout sends the starter photo / frame (never null, BF35) and blankArt', async () => {
     const res = await get(captain, '/inventory/user/loadout');
     expect(res.status).toBe(200);
     const d = res.body.data;
-    expect(d.identity.photo).toBeNull();
-    expect(d.identity.photoFrame).toBeNull();
+    expect(d.identity.photo).toBe(STARTER_PHOTO_ID);
+    expect(d.identity.photoFrame).toBe(STARTER_FRAME_ID);
     expect(d.identity.nameFrame).toBe(NFR_S01);
     expect(d.identity.title).toBe(TTL_S01);
     expect(d.blankArt).toEqual({
@@ -107,19 +115,22 @@ describe('BF11 blank photo / frame placeholder (e2e)', () => {
     });
   });
 
-  it('a friend card (search) carries blank_art next to the -1 ids', async () => {
+  it('a friend card (search) carries blank_art next to the 901 ids (BF35)', async () => {
     const res = await get(other, `/friends/search?q=${captain.playerId}`);
     expect(res.status).toBe(200);
     const card = res.body.data.player;
     expect(card.player_id).toBe(captain.playerId);
-    expect([card.photo_id, card.photo_frame_id]).toEqual([-1, -1]);
+    expect([card.photo_id, card.photo_frame_id]).toEqual([
+      STARTER_PHOTO_ID,
+      STARTER_FRAME_ID,
+    ]);
     expect(card.blank_art).toEqual({
       photo: 'profile_100',
       photo_frame: 'frame_01',
     });
   });
 
-  it('the starter name frame / title are owned items; the placeholder is never an owned row', async () => {
+  it('the starter name frame / title / photo / frame are owned items; the art keys are never an item (BF35)', async () => {
     const res = await get(captain, '/inventory/user/items');
     expect(res.status).toBe(200);
     const items = res.body.data.items as {
@@ -142,11 +153,18 @@ describe('BF11 blank photo / frame placeholder (e2e)', () => {
         }),
       ]),
     );
+    // BF35: exactly the starter photo / frame, owned and equipped
     expect(
-      items.filter(
-        (i) => i.assetType === 'photo' || i.assetType === 'photo_frame',
-      ),
-    ).toEqual([]);
+      items
+        .filter((i) => i.assetType === 'photo' || i.assetType === 'photo_frame')
+        .map((i) => [i.itemCode, i.assetType, i.assetId, i.equipped])
+        .sort(),
+    ).toEqual(
+      [
+        ['PFR-S01', 'photo_frame', STARTER_FRAME_ID, true],
+        ['PHO-S01', 'photo', STARTER_PHOTO_ID, true],
+      ].sort(),
+    );
     const text = JSON.stringify(items);
     expect(text).not.toContain('profile_100');
     expect(text).not.toContain('frame_01');
@@ -172,7 +190,7 @@ describe('BF11 blank photo / frame placeholder (e2e)', () => {
       photo_frame: 'frame_01_v2',
     });
     // the ids never change with the art
-    expect(profile.body.data.photo_id).toBe(-1);
+    expect(profile.body.data.photo_id).toBe(STARTER_PHOTO_ID);
   });
 
   describe('config API (validate only, nothing written)', () => {
