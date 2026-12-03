@@ -245,6 +245,24 @@ export class FriendReqRepository {
     });
   }
 
+  /**
+   * QA-FR B3: removes this sender's expired pending row to this receiver (the
+   * TTL sweep runs about once a minute). Returns how many rows went.
+   */
+  async deleteExpiredPending(
+    senderId: string,
+    receiverId: string,
+    now: Date,
+  ): Promise<number> {
+    const res = await this.friendReqModel.deleteMany({
+      senderId: new Types.ObjectId(senderId),
+      receiverId: new Types.ObjectId(receiverId),
+      status: FriendReqStatus.PENDING,
+      expiresAt: { $lte: now },
+    });
+    return res.deletedCount ?? 0;
+  }
+
   /** Every live row between two players, either direction, any status. */
   async findBetween(
     a: string,
