@@ -55,7 +55,7 @@ Open rooms only (an open slot and not started; Drift Club rooms stay listed whil
   "players": [ { "player_id": "string", "username": "string", "photo_id": "number", "photo_frame_id": "number",
                  "name_frame_id": "number", "level": "number",
                  "rank": { "rank_id": "number", "name": "string", "sub_tier": "number" }, "crew_tag": "string|null",
-                 "host": "boolean", "me": "boolean", "joined_at": "string" } ],
+                 "crew_emblem_id": "number|null", "host": "boolean", "me": "boolean", "joined_at": "string" } ],
   "start_needs": "number", "can_start": "boolean", "starts_at": "number|null",
   "fusion_session": "string|null", "match_id": "string|null",
   "password": "string|null",
@@ -66,6 +66,7 @@ Open rooms only (an open slot and not started; Drift Club rooms stay listed whil
 ```
 
 - `state`: `waiting` (lobby) → `starting` (5 s countdown, ROOM-06d; `starts_at` = its end) → `live` (match running; Drift Club: the room) → back to `waiting` when a timed match ends (the room stays for the next match). `closed` rooms answer 404.
+- `players[].crew_emblem_id` (BF38, Crew #10): the crew's equipped emblem id, drawn **before** `crew_tag` on ROOM-06 seats (and the Drift Club room); `null` for a crewless Captain (no emblem). Same value as the friend card (FR-810); an older server sends no field: show the tag only.
 - `players`: join order; the Host role passes to the longest-joined player when the Host leaves (toast 'X left. You are now the host.' when `is_host` turns true).
 - `password`, `invites`: Host only (`null` / `[]` for guests). The ROOM-06 password chip after a host pass reads `password`.
 - `invites[].state`: `invited` (timer to `expires_at`, 2 min) · `accepted` · `declined` · `expired` (→ 'Invite again').
@@ -126,3 +127,4 @@ Joining a room adds every Captain already in it to both Recent Players lists (Fr
 - [ ] ROOM-05: `custom-room:invite:received` card; Accept / Decline routes; `custom-room:invite:ended` / timer → 05b.
 - [ ] Mini-Card / SOC-09: 'Invite to room' = `/invites` into your own room; 'Join room' only for friends in `GET /custom-rooms/friends` → `/friends/join`.
 - [ ] HUD-19 (G04): create a Custom Room of that mode, then `/invites`.
+- [ ] BF38: ROOM-06 seat rows, the Remove-player card and the Drift Club room seats draw the crew emblem (`crew_emblem_id`) before the crew tag; none when `null` or missing.
