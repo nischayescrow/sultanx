@@ -1,0 +1,996 @@
+[
+  {
+    "_id": {
+      "$oid": "6a72e22f5b57683c7832e0b6"
+    },
+    "assetName": {
+      "en": "Spark Trail",
+      "ar": "سبارك تريل"
+    },
+    "assetType": "exhaust_fx",
+    "assetId": 0,
+    "description": {
+      "en": "Small sparks off the exhaust tip on hard acceleration.",
+      "ar": "شرر صغير من طرف العادم عند التسارع القوي."
+    },
+    "rarity": "common",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-05T10:01:19.488Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-14T10:04:03.294Z"
+    }
+  },
+  {
+    "assetName": {
+      "en": "Ember Burst",
+      "ar": "إمبر بيرست"
+    },
+    "assetType": "exhaust_fx",
+    "assetId": 1,
+    "description": {
+      "en": "Short burst of embers on every aggressive throttle input.",
+      "ar": "انفجار قصير من الجمر مع كل ضغط قوي على دواسة الوقود."
+    },
+    "rarity": "common",
+    "isActive": true
+  },
+  {
+    "assetName": {
+      "en": "Flame Lick",
+      "ar": "فليم ليك"
+    },
+    "assetType": "exhaust_fx",
+    "assetId": 2,
+    "description": {
+      "en": "Visible flame lick during high-RPM sustained drift.",
+      "ar": "لمسة لهب ظاهرة أثناء الانجراف المستمر بسرعة دوران عالية."
+    },
+    "rarity": "rare",
+    "isActive": true
+  },
+  {
+    "assetName": {
+      "en": "Arc Lightning",
+      "ar": "آرك لايتنينغ"
+    },
+    "assetType": "exhaust_fx",
+    "assetId": 3,
+    "description": {
+      "en": "Electricity crackles from the exhaust tip on throttle lift.",
+      "ar": "كهرباء تتطاير من طرف العادم عند رفع القدم عن دواسة الوقود."
+    },
+    "rarity": "epic",
+    "isActive": true
+  },
+  {
+    "assetName": {
+      "en": "Royal Sparkle",
+      "ar": "رويال سباركل"
+    },
+    "assetType": "exhaust_fx",
+    "assetId": 4,
+    "description": {
+      "en": "Gold and silver sparkle trail — continuous and unmistakable.",
+      "ar": "مسار بريق ذهبي وفضي — مستمر وواضح بلا لبس."
+    },
+    "rarity": "legendary",
+    "isActive": true
+  },
+  {
+    "assetName": {
+      "en": "Inferno Trail",
+      "ar": "إنفيرنو تريل"
+    },
+    "assetType": "exhaust_fx",
+    "assetId": 5,
+    "description": {
+      "en": "Sustained flame trail. Most dramatic exhaust effect in the game.",
+      "ar": "مسار لهب مستمر. أكثر تأثير عادم درامية في اللعبة."
+    },
+    "rarity": "royal",
+    "isActive": true
+  },
+  {
+    "_id": {
+      "$oid": "6a72e22f5b57683c7832e0b7"
+    },
+    "assetName": {
+      "en": "White Glow",
+      "ar": "وايت جلو"
+    },
+    "assetType": "neon_underglow",
+    "assetId": 0,
+    "description": {
+      "en": "Clean white underglow. Subtle, universal, always sharp.",
+      "ar": "إضاءة سفلية بيضاء نظيفة. بسيطة وعامة ودائماً حادة."
+    },
+    "rarity": "common",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-05T10:01:19.488Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-14T10:04:03.294Z"
+    }
+  },
+  {
+    "assetName": {
+      "en": "Desert Amber",
+      "ar": "ديزرت آمبر"
+    },
+    "assetType": "neon_underglow",
+    "assetId": 1,
+    "description": {
+      "en": "Warm amber — sand and fire combined beneath the car.",
+      "ar": "كهرماني دافئ — رمل ونار تحت السيارة."
+    },
+    "rarity": "rare",
+    "isActive": true
+  },
+  {
+    "assetName": {
+      "en": "Midnight Black",
+      "ar": "ميدنايت بلاك"
+    },
+    "assetType": "neon_underglow",
+    "assetId": 2,
+    "description": {
+      "en": "Deep charcoal underglow — nearly invisible at night.",
+      "ar": "إضاءة سفلية فحميّة عميقة — شبه غير مرئية ليلاً."
+    },
+    "rarity": "rare",
+    "isActive": true
+  },
+  {
+    "assetName": {
+      "en": "Ocean Pulse",
+      "ar": "أوشن بولس"
+    },
+    "assetType": "neon_underglow",
+    "assetId": 3,
+    "description": {
+      "en": "Cool blue with a slow animated pulse.",
+      "ar": "أزرق بارد مع نبض متحرك بطيء."
+    },
+    "rarity": "epic",
+    "isActive": true
+  },
+  {
+    "assetName": {
+      "en": "Royal Purple",
+      "ar": "رويال بيربل"
+    },
+    "assetType": "neon_underglow",
+    "assetId": 4,
+    "description": {
+      "en": "Rich purple — the signature of the elite driver.",
+      "ar": "بنفسجي غني — علامة السائق النخبة."
+    },
+    "rarity": "legendary",
+    "isActive": true
+  },
+  {
+    "assetName": {
+      "en": "Crimson Blaze",
+      "ar": "كريمزون بليز"
+    },
+    "assetType": "neon_underglow",
+    "assetId": 5,
+    "description": {
+      "en": "Deep crimson with animated breathing effect. Royal exclusive.",
+      "ar": "قرمزي عميق مع تأثير تنفس متحرك. حصري للملكي."
+    },
+    "rarity": "royal",
+    "isActive": true
+  },
+  {
+    "_id": {
+      "$oid": "6a71e421d64ecd9e45697059"
+    },
+    "assetName": {
+      "en": "123456",
+      "ar": "123456"
+    },
+    "assetType": "number_plate_number",
+    "assetId": 0,
+    "description": {
+      "en": "Custom vehicle number plate 123456 for MENA roads.",
+      "ar": "لوحة أرقام مخصصة للمركبة 123456 لطرق الشرق الأوسط."
+    },
+    "rarity": "common",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:01:19.488Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T10:04:03.294Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e421d64ecd9e4569705a"
+    },
+    "assetName": {
+      "en": "784521",
+      "ar": "784521"
+    },
+    "assetType": "number_plate_number",
+    "assetId": 1,
+    "description": {
+      "en": "Custom vehicle number plate 784521 for MENA roads.",
+      "ar": "لوحة أرقام مخصصة للمركبة 784521 لطرق الشرق الأوسط."
+    },
+    "rarity": "rare",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:01:19.488Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T10:04:03.294Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e421d64ecd9e4569705b"
+    },
+    "assetName": {
+      "en": "903184",
+      "ar": "903184"
+    },
+    "assetType": "number_plate_number",
+    "assetId": 2,
+    "description": {
+      "en": "Custom vehicle number plate 903184 for MENA roads.",
+      "ar": "لوحة أرقام مخصصة للمركبة 903184 لطرق الشرق الأوسط."
+    },
+    "rarity": "rare",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:01:19.488Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T10:04:03.294Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e421d64ecd9e4569705c"
+    },
+    "assetName": {
+      "en": "456792",
+      "ar": "456792"
+    },
+    "assetType": "number_plate_number",
+    "assetId": 3,
+    "description": {
+      "en": "Custom vehicle number plate 456792 for MENA roads.",
+      "ar": "لوحة أرقام مخصصة للمركبة 456792 لطرق الشرق الأوسط."
+    },
+    "rarity": "legendary",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:01:19.488Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T10:04:03.294Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e421d64ecd9e4569705d"
+    },
+    "assetName": {
+      "en": "618037",
+      "ar": "618037"
+    },
+    "assetType": "number_plate_number",
+    "assetId": 4,
+    "description": {
+      "en": "Custom vehicle number plate 618037 for MENA roads.",
+      "ar": "لوحة أرقام مخصصة للمركبة 618037 لطرق الشرق الأوسط."
+    },
+    "rarity": "epic",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:01:19.488Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T10:04:03.294Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e421d64ecd9e4569703b"
+    },
+    "assetName": {
+      "en": "Geometric Lines",
+      "ar": "جيومترك لاينز"
+    },
+    "assetType": "decal",
+    "assetId": 0,
+    "description": {
+      "en": "Clean parallel lines in a modern geometric pattern.",
+      "ar": "خطوط متوازية نظيفة بنمط هندسي عصري."
+    },
+    "rarity": "common",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:01:19.488Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T10:04:03.294Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e421d64ecd9e4569703c"
+    },
+    "assetName": {
+      "en": "Desert Rose",
+      "ar": "ديزرت روز"
+    },
+    "assetType": "decal",
+    "assetId": 1,
+    "description": {
+      "en": "Subtle rose motif inspired by MENA desert flora.",
+      "ar": "زخرفة وردة خفيفة مستوحاة من نباتات صحراء الشرق الأوسط وشمال أفريقيا."
+    },
+    "rarity": "common",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:01:19.488Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T10:04:03.294Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e421d64ecd9e4569703d"
+    },
+    "assetName": {
+      "en": "Sand Waves",
+      "ar": "ساند ويفز"
+    },
+    "assetType": "decal",
+    "assetId": 2,
+    "description": {
+      "en": "Flowing wave lines inspired by sand dunes at sunset.",
+      "ar": "خطوط موجية مستوحاة من كثبان الرمال عند الغروب."
+    },
+    "rarity": "common",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:01:19.488Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T10:04:03.294Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e421d64ecd9e4569703e"
+    },
+    "assetName": {
+      "en": "Falcon Wing",
+      "ar": "فالكون وينغ"
+    },
+    "assetType": "decal",
+    "assetId": 3,
+    "description": {
+      "en": "Outstretched falcon wings across the hood and doors.",
+      "ar": "أجنحة صقر ممدودة عبر الغطاء والأبواب."
+    },
+    "rarity": "rare",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:01:19.488Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T10:04:03.294Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e421d64ecd9e4569703f"
+    },
+    "assetName": {
+      "en": "Star Grid",
+      "ar": "ستار جريد"
+    },
+    "assetType": "decal",
+    "assetId": 4,
+    "description": {
+      "en": "Dense star grid pattern rooted in Islamic geometric art.",
+      "ar": "نمط شبكة نجوم كثيف مستوحى من الفن الهندسي الإسلامي."
+    },
+    "rarity": "rare",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:01:19.488Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T10:04:03.294Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e421d64ecd9e45697040"
+    },
+    "assetName": {
+      "en": "Geometric Islamic",
+      "ar": "جيومترك إسلاميك"
+    },
+    "assetType": "decal",
+    "assetId": 5,
+    "description": {
+      "en": "Full-body Islamic geometric pattern — gold on black.",
+      "ar": "نمط هندسي إسلامي يغطي الجسم — ذهب على أسود."
+    },
+    "rarity": "epic",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:01:19.488Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T10:04:03.294Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e421d64ecd9e45697041"
+    },
+    "assetName": {
+      "en": "Serpent Trail",
+      "ar": "سيربنت تريل"
+    },
+    "assetType": "decal",
+    "assetId": 6,
+    "description": {
+      "en": "Sinuous serpentine design flowing from nose to tail.",
+      "ar": "تصميم ثعباني متموج يمتد من المقدمة إلى المؤخرة."
+    },
+    "rarity": "epic",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:01:19.488Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T10:04:03.294Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e421d64ecd9e45697042"
+    },
+    "assetName": {
+      "en": "Royal Crest",
+      "ar": "رويال كرست"
+    },
+    "assetType": "decal",
+    "assetId": 7,
+    "description": {
+      "en": "Sultan X royal crest embossed on the driver door.",
+      "ar": "شعار Sultan X الملكي منقوش على باب السائق."
+    },
+    "rarity": "legendary",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:01:19.488Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T10:04:03.294Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e421d64ecd9e45697043"
+    },
+    "assetName": {
+      "en": "Phoenix Rising",
+      "ar": "فينيكس رايزنغ"
+    },
+    "assetType": "decal",
+    "assetId": 8,
+    "description": {
+      "en": "Phoenix emerging from the hood — legendary prestige.",
+      "ar": "طائر الفينيق ينبثق من الغطاء — هيبة أسطورية."
+    },
+    "rarity": "legendary",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:01:19.488Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T10:04:03.294Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e421d64ecd9e45697044"
+    },
+    "assetName": {
+      "en": "Sultan's Seal",
+      "ar": "سيل السلطان"
+    },
+    "assetType": "decal",
+    "assetId": 9,
+    "description": {
+      "en": "The official seal of the Sultan. Worn only by the elite.",
+      "ar": "الختم الرسمي للسلطان. يرتديه النخبة فقط."
+    },
+    "rarity": "royal",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:01:19.488Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T10:04:03.294Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a72e22f5b57683c7832e0ba"
+    },
+    "assetName": {
+      "en": "Sand Scratch",
+      "ar": "ساند سكراتش"
+    },
+    "assetType": "drift_trail",
+    "assetId": 0,
+    "description": {
+      "en": "Realistic sand-colored tarmac marks from rear tires.",
+      "ar": "علامات إسفلت بلون رملي واقعية من الإطارات الخلفية."
+    },
+    "rarity": "common",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-05T10:01:19.488Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-14T10:04:03.294Z"
+    }
+  },
+  {
+    "assetName": {
+      "en": "Rubber Burn",
+      "ar": "رابر بيرن"
+    },
+    "assetType": "drift_trail",
+    "assetId": 1,
+    "description": {
+      "en": "Classic dark rubber skid mark. Authentic and clean.",
+      "ar": "أثر انزلاق مطاطي داكن كلاسيكي. أصيل ونظيف."
+    },
+    "rarity": "common",
+    "isActive": true
+  },
+  {
+    "assetName": {
+      "en": "Asphalt Grey",
+      "ar": "أسفلت غراي"
+    },
+    "assetType": "drift_trail",
+    "assetId": 2,
+    "description": {
+      "en": "Realistic dark grey rubber smoke mark.",
+      "ar": "أثر دخان مطاطي رمادي داكن واقعي."
+    },
+    "rarity": "common",
+    "isActive": true
+  },
+  {
+    "assetName": {
+      "en": "Chalk Line",
+      "ar": "تشوك لاين"
+    },
+    "assetType": "drift_trail",
+    "assetId": 3,
+    "description": {
+      "en": "Bright white trail — high visibility on any surface.",
+      "ar": "مسار أبيض ساطع — ظهور عالٍ على أي سطح."
+    },
+    "rarity": "rare",
+    "isActive": true
+  },
+  {
+    "assetName": {
+      "en": "Ember Trace",
+      "ar": "إمبر تريس"
+    },
+    "assetType": "drift_trail",
+    "assetId": 4,
+    "description": {
+      "en": "Warm orange trace that fades with a glow on every corner.",
+      "ar": "أثر برتقالي دافئ يتلاشى بتوهج في كل منعطف."
+    },
+    "rarity": "epic",
+    "isActive": true
+  },
+  {
+    "assetName": {
+      "en": "Gold Skid",
+      "ar": "جولد سكيد"
+    },
+    "assetType": "drift_trail",
+    "assetId": 5,
+    "description": {
+      "en": "Shimmering gold trail that lingers on the tarmac. Legendary.",
+      "ar": "مسار ذهبي لامع يبقى على الإسفلت. أسطوري."
+    },
+    "rarity": "legendary",
+    "isActive": true
+  },
+  {
+    "assetName": {
+      "en": "Sultan's Mark",
+      "ar": "علامة السلطان"
+    },
+    "assetType": "drift_trail",
+    "assetId": 6,
+    "description": {
+      "en": "Royal crimson trail with the Sultan crest at every drift entry.",
+      "ar": "مسار قرمزي ملكي مع شعار السلطان عند كل بداية انجراف."
+    },
+    "rarity": "royal",
+    "isActive": true
+  },
+  {
+    "_id": {
+      "$oid": "6a72e22f5b57683c7832e0bb"
+    },
+    "assetName": {
+      "en": "Deep V8 Rumble",
+      "ar": "ديب في8 رامبل"
+    },
+    "assetType": "engine_sound",
+    "assetId": 0,
+    "description": {
+      "en": "Deep V8 muscle note with a signature idle crack.",
+      "ar": "صوت محرك V8 عميق مع فرقعة تمييزية عند التوقف."
+    },
+    "rarity": "rare",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-05T10:01:19.488Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-14T10:04:03.294Z"
+    }
+  },
+  {
+    "assetName": {
+      "en": "Screaming Turbo",
+      "ar": "سكريمنغ توربو"
+    },
+    "assetType": "engine_sound",
+    "assetId": 1,
+    "description": {
+      "en": "High-pitched turbo whine that screams on boost.",
+      "ar": "صفير توربو حاد يصرخ عند زيادة الدفع."
+    },
+    "rarity": "rare",
+    "isActive": true
+  },
+  {
+    "assetName": {
+      "en": "Sultan's Roar",
+      "ar": "زئير السلطان"
+    },
+    "assetType": "engine_sound",
+    "assetId": 2,
+    "description": {
+      "en": "Custom legendary engine note — deep, authoritative, unmistakable.",
+      "ar": "صوت محرك أسطوري مخصص — عميق ومهيب ولا يُخطأ."
+    },
+    "rarity": "legendary",
+    "isActive": true
+  },
+  {
+    "_id": {
+      "$oid": "6a72e22f5b57683c7832e0bc"
+    },
+    "assetName": {
+      "en": "Classic Horn",
+      "ar": "كلاسيك هورن"
+    },
+    "assetType": "horn_sound",
+    "assetId": 0,
+    "description": {
+      "en": "Clean double-tap classic horn. Timeless.",
+      "ar": "بوق كلاسيكي بنقرتين نظيفتين. خالد."
+    },
+    "rarity": "common",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-05T10:01:19.488Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-14T10:04:03.294Z"
+    }
+  },
+  {
+    "assetName": {
+      "en": "Desert Wind",
+      "ar": "ديزرت ويند"
+    },
+    "assetType": "horn_sound",
+    "assetId": 1,
+    "description": {
+      "en": "A deep whoosh horn inspired by desert winds.",
+      "ar": "بوق عميق مستوحى من رياح الصحراء."
+    },
+    "rarity": "common",
+    "isActive": true
+  },
+  {
+    "assetName": {
+      "en": "Royal Fanfare",
+      "ar": "رويال فانفير"
+    },
+    "assetType": "horn_sound",
+    "assetId": 2,
+    "description": {
+      "en": "Short royal fanfare trumpet burst. Makes an entrance.",
+      "ar": "نفخة بوق ملكية قصيرة. تُحدث حضوراً."
+    },
+    "rarity": "epic",
+    "isActive": true
+  },
+  {
+    "assetName": {
+      "en": "Sultan's Call",
+      "ar": "نداء السلطان"
+    },
+    "assetType": "horn_sound",
+    "assetId": 3,
+    "description": {
+      "en": "An iconic unmistakable horn — only Sultan's drivers use it.",
+      "ar": "بوق أيقوني لا يُخطأ — يستخدمه سائقو السلطان فقط."
+    },
+    "rarity": "legendary",
+    "isActive": true
+  },
+  {
+    "_id": {
+      "$oid": "6a477278e65b114b9877bda4"
+    },
+    "assetName": {
+      "en": "Desert Spoke",
+      "ar": "ديزرت سبوك"
+    },
+    "assetType": "rim",
+    "assetId": 1,
+    "description": {
+      "en": "Simple 5-spoke steel-finish design. Entry-level, universal look. Fits any owned car.",
+      "ar": "تصميم بسيط بخمس أذرع بطلاء فولاذي. مظهر عام للمبتدئين. يناسب أي سيارة مملوكة."
+    },
+    "rarity": "common",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-30T08:29:00.971Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-30T08:34:59.342Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6a477278e65b114b9877bda5"
+    },
+    "assetName": {
+      "en": "Matte Grey",
+      "ar": "مات غراي"
+    },
+    "assetType": "rim",
+    "assetId": 2,
+    "description": {
+      "en": "Flat matte grey multi-spoke wheel. Understated, everyday choice. Fits any owned car.",
+      "ar": "عجلة متعددة الأذرع رمادية مطفية. اختيار يومي بسيط. تناسب أي سيارة مملوكة."
+    },
+    "rarity": "common",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-30T08:29:00.971Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-30T08:34:59.342Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6a477278e65b114b9877bda6"
+    },
+    "assetName": {
+      "en": "Falcon Split",
+      "ar": "فالكون سبليت"
+    },
+    "assetType": "rim",
+    "assetId": 3,
+    "description": {
+      "en": "Split-spoke design with a falcon-motif centre cap. Fits any owned car.",
+      "ar": "تصميم أذرع منقسمة مع غطاء مركزي بشعار صقر. تناسب أي سيارة مملوكة."
+    },
+    "rarity": "rare",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-30T08:29:00.971Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-30T08:34:59.342Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6a477278e65b114b9877bda7"
+    },
+    "assetName": {
+      "en": "Desert Chrome",
+      "ar": "ديزرت كروم"
+    },
+    "assetType": "rim",
+    "assetId": 4,
+    "description": {
+      "en": "Deep-dish chrome finish. High shine, high visibility in replays. Fits any owned car.",
+      "ar": "طلاء كروم عميق. لمعان عالٍ وظهور قوي في الإعادة. تناسب أي سيارة مملوكة."
+    },
+    "rarity": "rare",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-30T08:29:00.971Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-30T08:34:59.342Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6a477278e65b114b9877bda8"
+    },
+    "assetName": {
+      "en": "Royal Mesh",
+      "ar": "رويال ميش"
+    },
+    "assetType": "rim",
+    "assetId": 5,
+    "description": {
+      "en": "Fine mesh multi-spoke pattern in gunmetal — the 'serious collector' wheel. Fits any owned car.",
+      "ar": "نمط شبكة دقيقة متعدد الأذرع بلون معدني داكن — عجلة الجامع الجاد. تناسب أي سيارة مملوكة."
+    },
+    "rarity": "epic",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-30T08:29:00.971Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-30T08:34:59.342Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6a477278e65b114b9877bda9"
+    },
+    "assetName": {
+      "en": "Sultan Gold",
+      "ar": "سلطان جولد"
+    },
+    "assetType": "rim",
+    "assetId": 6,
+    "description": {
+      "en": "Full gold-finish forged wheel. A GCC car-culture signature look. Fits any owned car.",
+      "ar": "عجلة مطروقة بطلاء ذهبي كامل. مظهر مميز لثقافة سيارات الخليج. تناسب أي سيارة مملوكة."
+    },
+    "rarity": "legendary",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-30T08:29:00.971Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-30T08:34:59.342Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6a477278e65b114b9877bdaa"
+    },
+    "assetName": {
+      "en": "The Crown Spin",
+      "ar": "ذا كراون سبين"
+    },
+    "assetType": "rim",
+    "assetId": 7,
+    "description": {
+      "en": "Rotating-cap illusion wheel with Royal crest centre. Limited. Fits any owned car.",
+      "ar": "عجلة بوهم غطاء دوار وشعار ملكي في المركز. محدودة. تناسب أي سيارة مملوكة."
+    },
+    "rarity": "royal",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-30T08:29:00.971Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-30T08:34:59.342Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6a477278e65b114b9877bdab"
+    },
+    "assetName": {
+      "en": "Sandstorm Alloy",
+      "ar": "ساندستورم ألوي"
+    },
+    "assetType": "rim",
+    "assetId": 8,
+    "description": {
+      "en": "Lightweight alloy spokes with a sandstorm bronze finish. Fits any owned car.",
+      "ar": "أذرع سبيكة خفيفة بطلاء برونزي مستوحى من العاصفة الرملية. تناسب أي سيارة مملوكة."
+    },
+    "rarity": "rare",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-30T08:29:00.971Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-30T08:34:59.342Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6a477278e65b114b9877bdac"
+    },
+    "assetName": {
+      "en": "Obsidian Ring",
+      "ar": "أوبسيديان رينغ"
+    },
+    "assetType": "rim",
+    "assetId": 9,
+    "description": {
+      "en": "Gloss black multi-spoke rim with a razor lip. Fits any owned car.",
+      "ar": "جنط أسود لامع متعدد الأذرع بحافة حادة. تناسب أي سيارة مملوكة."
+    },
+    "rarity": "epic",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-30T08:29:00.971Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-30T08:34:59.342Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6a477278e65b114b9877bdad"
+    },
+    "assetName": {
+      "en": "Mirage Forge",
+      "ar": "ميراج فورج"
+    },
+    "assetType": "rim",
+    "assetId": 10,
+    "description": {
+      "en": "Forged dual-tone rim with a desert mirage shimmer. Fits any owned car.",
+      "ar": "جنط مطروق بلونين مع لمعان سراب صحراوي. تناسب أي سيارة مملوكة."
+    },
+    "rarity": "legendary",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-30T08:29:00.971Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-30T08:34:59.342Z"
+    },
+    "__v": 0
+  }
+]

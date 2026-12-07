@@ -1,0 +1,62 @@
+[
+  {
+    "_id": {
+      "$oid": "6a73311d359fb16159d5026a"
+    },
+    "code": "HIGHEST_DRIFT_SCORE_IN_60_SEC",
+    "name": {
+      "en": "HIGHEST DRIFT SCORE IN  SECONDS",
+      "ar": "أعلى درجة انجراف في  من الثواني"
+    },
+    "description": {
+      "en": "Players can do  drift in 60 seconds and one who earned highest drift score win the challenge.",
+      "ar": "يمكن للاعبين القيام بالدريفت في 60 ثانية، والفائز الذي يحصل على أعلى درجة في الدريفت يفوز في التحدي."
+    },
+    "gameMode": {
+      "$oid": "69aecc56411bd36e86411b8c"
+    },
+    "status": "active",
+    "metric": "highestDriftScore",
+    "firstXp": 30,
+    "secondXp": 20,
+    "thirdXp": 10,
+    "metaData": {},
+    "createdAt": {
+      "$date": "2026-08-05T12:48:29.211Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-25T09:39:49.057Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6a7331cd359fb16159d50272"
+    },
+    "code": "LONGEST_DRIFT_IN_60_SEC",
+    "name": {
+      "en": "LONGEST DRIFT IN 60 SECONDS",
+      "ar": "أطول انحراف في 60 ثانية"
+    },
+    "description": {
+      "en": "Player play for 60 seconds and one who do longest drift in 60 seconds win the challenge.",
+      "ar": "يلعب اللاعب لمدة 60 ثانية، ويفوز بالتحدي اللاعب الذي يحقق أطول انجراف في 60 ثانية."
+    },
+    "gameMode": {
+      "$oid": "69aecc56411bd36e86411b8c"
+    },
+    "status": "active",
+    "metric": "longestDriftTime",
+    "firstXp": 30,
+    "secondXp": 20,
+    "thirdXp": 10,
+    "metaData": {},
+    "createdAt": {
+      "$date": "2026-08-05T12:51:25.278Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-25T09:39:21.834Z"
+    },
+    "__v": 0
+  }
+]

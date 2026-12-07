@@ -1,0 +1,172 @@
+import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import { HydratedDocument, SchemaTypes, Types } from 'mongoose';
+
+@Schema({
+  _id: false,
+  timestamps: false,
+  // `isNew` is reserved on Mongoose Document; we intentionally store a
+  // "newly acquired" flag under the same key for the garage client contract.
+  suppressReservedKeysWarning: true,
+})
+export class PlayerAsset {
+  @Prop({ type: Number, required: true })
+  assetId: number;
+
+  @Prop({ type: Boolean, required: false, default: false })
+  isNew: boolean;
+
+  /** Set for seasonal-lease plates; omit/null for permanent ownership. */
+  @Prop({ type: Date, required: false, default: null })
+  expiresAt?: Date | null;
+
+  /** Season that granted this leased plate (audit / reclaim). */
+  @Prop({ type: Number, required: false, default: null })
+  seasonId?: number | null;
+}
+
+/** Emote slots store owned assetIds (or null when empty). */
+@Schema({ _id: false, timestamps: false })
+export class EquippedPlayerEmotes {
+  @Prop({ type: Number, required: false, default: null })
+  '1': number | null;
+
+  @Prop({ type: Number, required: false, default: null })
+  '2': number | null;
+
+  @Prop({ type: Number, required: false, default: null })
+  '3': number | null;
+
+  @Prop({ type: Number, required: false, default: null })
+  '4': number | null;
+
+  @Prop({ type: Number, required: false, default: null })
+  '5': number | null;
+}
+
+export const EMPTY_EMOTE_SLOTS = {
+  1: null,
+  2: null,
+  3: null,
+  4: null,
+  5: null,
+};
+
+@Schema({
+  collection: 'player-inventory',
+  timestamps: true,
+})
+export class PlayerInventory {
+  @Prop({
+    type: SchemaTypes.ObjectId,
+    ref: 'User',
+    required: true,
+  })
+  userId: Types.ObjectId;
+
+  //Player identity
+  @Prop({ type: Number, required: false, default: null, nullable: true })
+  eqpCharacter: number | null;
+
+  @Prop({ type: [PlayerAsset], required: false, default: [] })
+  ownCharacters: PlayerAsset[];
+
+  @Prop({ type: Number, required: false, default: null, nullable: true })
+  eqpAvatar: number | null;
+
+  @Prop({ type: [PlayerAsset], required: false, default: [] })
+  ownAvatars: PlayerAsset[];
+
+  @Prop({ type: Number, required: false, default: null, nullable: true })
+  eqpAvatarFrame: number | null;
+
+  @Prop({ type: [PlayerAsset], required: false, default: [] })
+  ownAvatarFrames: PlayerAsset[];
+
+  @Prop({ type: Number, required: false, default: null, nullable: true })
+  eqpNameFrame: number | null;
+
+  @Prop({ type: [PlayerAsset], required: false, default: [] })
+  ownNameFrames: PlayerAsset[];
+
+  //Achievement title
+  @Prop({ type: Number, required: false, default: null, nullable: true })
+  eqpTitle: number | null;
+
+  @Prop({ type: [PlayerAsset], required: false, default: [] })
+  ownTitles: PlayerAsset[];
+
+  @Prop({
+    type: EquippedPlayerEmotes,
+    required: false,
+    default: () => ({ ...EMPTY_EMOTE_SLOTS }),
+  })
+  eqpPlayerEmotes: EquippedPlayerEmotes;
+
+  @Prop({ type: [PlayerAsset], required: false, default: [] })
+  ownPlayerEmotes: PlayerAsset[];
+
+  @Prop({ type: Number, required: false, default: null, nullable: true })
+  eqpVictorySpray: number | null;
+
+  @Prop({ type: [PlayerAsset], required: false, default: [] })
+  ownVictorySprays: PlayerAsset[];
+
+  @Prop({ type: Number, required: false, default: null, nullable: true })
+  eqpCompanion: number | null;
+
+  @Prop({ type: [PlayerAsset], required: false, default: [] })
+  ownCompanions: PlayerAsset[];
+
+  //Car
+  @Prop({ type: Number, required: false, default: null, nullable: true })
+  eqpCar: number | null;
+
+  @Prop({ type: [PlayerAsset], required: false, default: [] })
+  ownCars: PlayerAsset[];
+
+  //Car accessories: owned here, equipped per car in car-config.
+  // eqpGlobalSkin mirrors the active car's eqpCarSkins for garage GET/PATCH.
+  @Prop({ type: Number, required: false, default: null, nullable: true })
+  eqpGlobalSkin: number | null;
+
+  @Prop({ type: [PlayerAsset], required: false, default: [] })
+  ownCarSkins: PlayerAsset[];
+
+  @Prop({ type: [PlayerAsset], required: false, default: [] })
+  ownRims: PlayerAsset[];
+
+  @Prop({ type: [PlayerAsset], required: false, default: [] })
+  ownDecals: PlayerAsset[];
+
+  @Prop({ type: [PlayerAsset], required: false, default: [] })
+  ownExhaustFx: PlayerAsset[];
+
+  @Prop({ type: [PlayerAsset], required: false, default: [] })
+  ownUnderglows: PlayerAsset[];
+
+  @Prop({ type: [PlayerAsset], required: false, default: [] })
+  ownPlateNumbers: PlayerAsset[];
+
+  @Prop({ type: [PlayerAsset], required: false, default: [] })
+  ownDriftTails: PlayerAsset[];
+
+  @Prop({ type: [PlayerAsset], required: false, default: [] })
+  ownEngineSounds: PlayerAsset[];
+
+  @Prop({ type: [PlayerAsset], required: false, default: [] })
+  ownHornSounds: PlayerAsset[];
+
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export type PlayerInventoryDocument = HydratedDocument<PlayerInventory>;
+
+export const PlayerInventorySchema =
+  SchemaFactory.createForClass(PlayerInventory);
+
+/** One inventory document per user. */
+PlayerInventorySchema.index(
+  { userId: 1 },
+  { unique: true, name: 'userId_1_unique' },
+);

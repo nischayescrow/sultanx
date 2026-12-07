@@ -1,0 +1,11 @@
+.myContainer {
+  padding: 0 clamp(16px, 6vw, 80px);
+}
+
+.hideScrollBar {
+  -ms-overflow-style: none; /* Internet Explorer 10+ */
+  scrollbar-width: none; /* Firefox, Safari 18.2+, Chromium 121+ */
+}
+.hideScrollBar::-webkit-scrollbar {
+  display: none; /* Older Safari and Chromium */
+}

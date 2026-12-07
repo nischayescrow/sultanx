@@ -1,0 +1,56 @@
+---
+description: Backend-only module migration conventions for DriftGameAdmin
+globs: backend/src/modules/**,backend/migrations/**
+alwaysApply: false
+---
+
+# Backend Module Migration
+
+When migrating an admin backend module to match the DriftGame user backend:
+
+## Scope
+
+- Migrate **backend only** unless the user explicitly asks for frontend changes.
+- Do not edit `frontend/` files as part of a backend module migration.
+
+## Tests
+
+- Do **not** create or expand `*.spec.ts`, `*.test.ts`, or other test files during migration.
+- Do not add Jest config changes just to support new migration tests.
+- Leave existing boilerplate spec files as-is; testing will be done in a later phase.
+
+## Migrations
+
+- Do **not** create MongoDB migration scripts in `backend/migrations/` for any module migration unless the user explicitly asks for one.
+- Schema/code migration (schemas, DTOs, repositories, services) is the default; data migration scripts are opt-in only.
+
+## Module conventions
+
+- Follow user-backend folder layout: `module > dto, repositories, schemas, types, service, controller, module`.
+- Mongo fields and API responses use **camelCase**.
+- `findById`: return the full localized Mongo document.
+- `findAll` / `search`: return English-only list rows.
+- Repositories should expose at least: `findById`, `findAll`, `search`, `create`, `update`, `deleteById`.
+- Treat DriftGame user backend as schema and behavior source of truth; admin adds CRUD and validation.
+
+## Cross-module access
+
+- Do **not** inject another module's Mongoose model (`@InjectModel(Other.name)`) into this module.
+- Access other modules only through their exported **service** (import that module, inject its service).
+- A module may inject/register only its **own** schema/model.
+- If a needed capability is missing on the other service, add a focused method there and call it — do not reach into that module's model/repository from outside.
+
+```typescript
+// ❌ BAD — injecting User model in delete-acc-req
+@InjectModel(User.name) private readonly userModel: Model<User>
+
+// ✅ GOOD — use UserService
+constructor(private readonly userService: UserService) {}
+await this.userService.findById(userId);
+```
+
+## Redis cache invalidation
+
+- On every admin **create / update / delete** that mutates data the user backend reads, invalidate the **exact Redis key(s)** the user backend uses for that entity — not only admin-only cache keys.
+- When migrating a module, grep the DriftGame user-backend service for `redisService.get/set/del` and mirror those keys in admin `invalidateCaches` helpers.
+- Example (client-config): user backend caches `masterClientConfig:{version}`; admin must `del` that key on any mutation affecting `findByVersion` responses.

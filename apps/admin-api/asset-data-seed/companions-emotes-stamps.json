@@ -1,0 +1,275 @@
+[
+  {
+    "_id": {
+      "$oid": "6a72e22f5b57683c7832e0b8"
+    },
+    "assetName": {
+      "en": "Desert Fox Pup",
+      "ar": "ديزرت فوكس باب"
+    },
+    "assetType": "companion",
+    "assetId": 0,
+    "description": {
+      "en": "A small desert fox pup on the dashboard.",
+      "ar": "صغير ثعلب صحراوي على لوحة القيادة."
+    },
+    "rarity": "common",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-05T10:01:19.488Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-14T10:04:03.294Z"
+    }
+  },
+  {
+    "assetName": {
+      "en": "Arabian Falcon",
+      "ar": "صقر عربي"
+    },
+    "assetType": "companion",
+    "assetId": 1,
+    "description": {
+      "en": "Majestic Arabian falcon perched in the cabin.",
+      "ar": "صقر عربي مهيب جاثم داخل المقصورة."
+    },
+    "rarity": "rare",
+    "isActive": true
+  },
+  {
+    "assetName": {
+      "en": "Sand Cat",
+      "ar": "ساند كات"
+    },
+    "assetType": "companion",
+    "assetId": 2,
+    "description": {
+      "en": "The rare sand cat — cool, composed, perfectly at home.",
+      "ar": "قط الرمال النادر — هادئ ومتزن وفي بيته تماماً."
+    },
+    "rarity": "rare",
+    "isActive": true
+  },
+  {
+    "assetName": {
+      "en": "Golden Eagle",
+      "ar": "جولدن إيغل"
+    },
+    "assetType": "companion",
+    "assetId": 3,
+    "description": {
+      "en": "Golden eagle soaring visibly beside your car on track.",
+      "ar": "نسر ذهبي يحلق بوضوح بجانب سيارتك على الحلبة."
+    },
+    "rarity": "legendary",
+    "isActive": true
+  },
+  {
+    "assetName": {
+      "en": "Royal Camel",
+      "ar": "رويال كاميل"
+    },
+    "assetType": "companion",
+    "assetId": 4,
+    "description": {
+      "en": "The Sultan's royal camel. Season-limited.",
+      "ar": "جمل السلطان الملكي. محدود للموسم."
+    },
+    "rarity": "royal",
+    "isActive": true
+  },
+  {
+    "_id": {
+      "$oid": "6a71e421d64ecd9e45697054"
+    },
+    "assetName": {
+      "en": "Head Nod",
+      "ar": "هيد نود"
+    },
+    "assetType": "emote",
+    "assetId": 0,
+    "description": {
+      "en": "A classic respectful nod from your driver.",
+      "ar": "إيماءة احترام كلاسيكية من سائقك."
+    },
+    "rarity": "common",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:01:19.488Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T10:04:03.294Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e421d64ecd9e45697055"
+    },
+    "assetName": {
+      "en": "Victory Wave",
+      "ar": "فكتوري ويف"
+    },
+    "assetType": "emote",
+    "assetId": 1,
+    "description": {
+      "en": "A triumphant wave out the window after a clean drift.",
+      "ar": "تلويحة انتصار من النافذة بعد انجراف نظيف."
+    },
+    "rarity": "common",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:01:19.488Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T10:04:03.294Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e421d64ecd9e45697056"
+    },
+    "assetName": {
+      "en": "Desert Dance",
+      "ar": "ديزرت دانس"
+    },
+    "assetType": "emote",
+    "assetId": 2,
+    "description": {
+      "en": "A celebration rooted in MENA culture. Unique and expressive.",
+      "ar": "احتفال متجذر في ثقافة الشرق الأوسط وشمال أفريقيا. فريد ومعبّر."
+    },
+    "rarity": "rare",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:01:19.488Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T10:04:03.294Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e421d64ecd9e45697057"
+    },
+    "assetName": {
+      "en": "Royal Salute",
+      "ar": "رويال سالوت"
+    },
+    "assetType": "emote",
+    "assetId": 3,
+    "description": {
+      "en": "A formal Royal Salute — reserved for true moments of dominance.",
+      "ar": "تحية ملكية رسمية — مخصصة للحظات السيطرة الحقيقية."
+    },
+    "rarity": "epic",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:01:19.488Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T10:04:03.294Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e421d64ecd9e45697058"
+    },
+    "assetName": {
+      "en": "Sultan Bow",
+      "ar": "سلطان باو"
+    },
+    "assetType": "emote",
+    "assetId": 4,
+    "description": {
+      "en": "The Sultan Bow. Reserved for all-time greats.",
+      "ar": "انحناءة السلطان. مخصصة للعظماء على مر الزمن."
+    },
+    "rarity": "legendary",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:01:19.488Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T10:04:03.294Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a72e22f5b57683c7832e0b9"
+    },
+    "assetName": {
+      "en": "Desert Star",
+      "ar": "ديزرت ستار"
+    },
+    "assetType": "post_match_stamp",
+    "assetId": 0,
+    "description": {
+      "en": "Classic 5-point star stamp on your post-match screen.",
+      "ar": "ختم نجمة كلاسيكية بخمس نقاط على شاشة ما بعد المباراة."
+    },
+    "rarity": "common",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-05T10:01:19.488Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-14T10:04:03.294Z"
+    }
+  },
+  {
+    "assetName": {
+      "en": "Crown Stamp",
+      "ar": "كراون ستامب"
+    },
+    "assetType": "post_match_stamp",
+    "assetId": 1,
+    "description": {
+      "en": "Crown motif stamp — shows dominance on the results card.",
+      "ar": "ختم بزخرفة تاج — يُظهر السيطرة على بطاقة النتائج."
+    },
+    "rarity": "rare",
+    "isActive": true
+  },
+  {
+    "assetName": {
+      "en": "Falcon Stamp",
+      "ar": "فالكون ستامب"
+    },
+    "assetType": "post_match_stamp",
+    "assetId": 2,
+    "description": {
+      "en": "Outstretched falcon in flight — bold statement on any result.",
+      "ar": "صقر ممتد الجناحين في الطيران — بيان جريء على أي نتيجة."
+    },
+    "rarity": "epic",
+    "isActive": true
+  },
+  {
+    "assetName": {
+      "en": "Royal Seal Stamp",
+      "ar": "رويال سيل ستامب"
+    },
+    "assetType": "post_match_stamp",
+    "assetId": 3,
+    "description": {
+      "en": "The royal seal on your post-match result. Legendary prestige.",
+      "ar": "الختم الملكي على نتيجة ما بعد المباراة. هيبة أسطورية."
+    },
+    "rarity": "legendary",
+    "isActive": true
+  },
+  {
+    "assetName": {
+      "en": "Sultan's Stamp",
+      "ar": "ختم السلطان"
+    },
+    "assetType": "post_match_stamp",
+    "assetId": 4,
+    "description": {
+      "en": "The Sultan's personal stamp. Reserved for Royal-tier holders.",
+      "ar": "الختم الشخصي للسلطان. مخصص لحاملي الطبقة الملكية."
+    },
+    "rarity": "royal",
+    "isActive": true
+  }
+]
