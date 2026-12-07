@@ -1,0 +1,39 @@
+# Dependencies and build output (any app)
+node_modules/
+dist/
+build/
+coverage/
+.nyc_output/
+.astro/
+.wrangler/
+
+# Nx
+.nx/cache
+.nx/workspace-data
+
+# Secrets: never commit (see CLAUDE.md)
+.env
+.env.*
+!.env.example
+.dev.vars
+ecosystem.config.js
+firebase-service-account.json
+
+# Logs and runtime
+logs/
+*.log
+pids
+*.pid
+*.pid.lock
+report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json
+.temp/
+.tmp/
+
+# OS and editors
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+*.sublime-workspace
