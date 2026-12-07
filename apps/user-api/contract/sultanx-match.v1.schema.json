@@ -1,0 +1,478 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://sultanx.game/contract/match.v1.schema.json",
+  "title": "Sultan X match ticket + telemetry contract v1",
+  "$defs": {
+    "ObjectId": { "type": "string", "pattern": "^[a-f0-9]{24}$" },
+    "Ulid": { "type": "string", "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$" },
+    "EpochMs": { "type": "integer", "minimum": 0 },
+    "Mode": { "enum": ["drift_duel", "elimination", "drift_club", "training"] },
+    "RoomKind": { "enum": ["auto", "custom", "solo"] },
+    "Slot": { "type": "integer", "minimum": 0, "maximum": 7 },
+    "Tick": { "type": "integer", "minimum": 0 },
+    "RankName": { "enum": ["salik", "saqr", "fursan", "ameer", "malik", "sultan_x"] },
+    "RankRef": {
+      "type": "object", "additionalProperties": false, "required": ["rank", "sub_tier"],
+      "properties": {
+        "rank": { "$ref": "#/$defs/RankName" },
+        "sub_tier": { "type": ["integer", "null"], "minimum": 1, "maximum": 3 }
+      }
+    },
+
+    "TicketRequest": {
+      "type": "object", "additionalProperties": false,
+      "required": ["request_id", "mode", "room_kind", "play_session_id", "client_build"],
+      "properties": {
+        "request_id": { "type": "string", "format": "uuid", "description": "Idempotency key: same id returns the same ticket" },
+        "mode": { "$ref": "#/$defs/Mode" },
+        "room_kind": { "$ref": "#/$defs/RoomKind" },
+        "fusion_session": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "room_code": { "type": "string", "pattern": "^[1-9][0-9]{3}$", "description": "4-digit Room ID, custom rooms only (H-#28)" },
+        "play_session_id": { "$ref": "#/$defs/Ulid" },
+        "car_instance_id": { "type": "string", "pattern": "^CAR-[0-9]{3}$", "description": "Physics bounds only; scoring ignores the car" },
+        "client_build": { "type": "integer", "minimum": 1 }
+      },
+      "allOf": [
+        { "if": { "properties": { "mode": { "const": "training" } } }, "then": { "properties": { "room_kind": { "const": "solo" } } } },
+        { "if": { "properties": { "room_kind": { "const": "solo" } } }, "then": { "properties": { "mode": { "const": "training" } } }, "else": { "required": ["fusion_session"] } },
+        { "if": { "properties": { "room_kind": { "const": "custom" } } }, "then": { "required": ["room_code"] } }
+      ]
+    },
+
+    "TicketResponse": {
+      "type": "object", "additionalProperties": false, "required": ["ticket", "telemetry_key", "claims"],
+      "properties": {
+        "ticket": { "type": "string", "description": "Compact JWS (HS256) of claims; send as X-Match-Ticket" },
+        "telemetry_key": { "type": "string", "contentEncoding": "base64", "description": "32-byte HMAC key for batch sig" },
+        "claims": { "$ref": "#/$defs/TicketClaims" }
+      }
+    },
+    "TicketClaims": {
+      "type": "object", "additionalProperties": false,
+      "required": ["v", "ticket_id", "match_id", "user_id", "slot", "mode", "room_kind", "ranked", "progression",
+                   "play_session_id", "issued_at", "expires_at", "server_time", "bot_fill_at", "tick_hz",
+                   "batch_max_ticks", "observe_hz", "duration_s", "windows", "config"],
+      "properties": {
+        "v": { "const": 1 },
+        "ticket_id": { "$ref": "#/$defs/Ulid" },
+        "match_id": { "$ref": "#/$defs/ObjectId" },
+        "user_id": { "$ref": "#/$defs/ObjectId" },
+        "slot": { "$ref": "#/$defs/Slot" },
+        "mode": { "$ref": "#/$defs/Mode" },
+        "room_kind": { "$ref": "#/$defs/RoomKind" },
+        "ranked": { "type": "boolean", "description": "RXP applies (auto + drift_duel|elimination)" },
+        "progression": { "type": "boolean", "description": "Any EXP/RC/LXP/mission/achievement credit; false in custom rooms" },
+        "play_session_id": { "$ref": "#/$defs/Ulid" },
+        "issued_at": { "$ref": "#/$defs/EpochMs" },
+        "expires_at": { "$ref": "#/$defs/EpochMs" },
+        "server_time": { "$ref": "#/$defs/EpochMs" },
+        "bot_fill_at": { "oneOf": [{ "$ref": "#/$defs/EpochMs" }, { "type": "null" }], "description": "Earliest time ai_fill is accepted (Lobby Config wait, H-D2)" },
+        "tick_hz": { "const": 20 },
+        "batch_max_ticks": { "type": "integer", "minimum": 20, "maximum": 100 },
+        "observe_hz": { "type": "integer", "minimum": 0, "maximum": 5 },
+        "duration_s": { "type": ["integer", "null"], "description": "120 Duel, 300 Elimination, null Club/Training" },
+        "windows": {
+          "type": "array", "maxItems": 4,
+          "items": {
+            "type": "object", "additionalProperties": false, "required": ["window", "start_tick", "end_tick"],
+            "properties": {
+              "window": { "type": "integer", "minimum": 1, "maximum": 4 },
+              "start_tick": { "$ref": "#/$defs/Tick" },
+              "end_tick": { "$ref": "#/$defs/Tick", "description": "Exclusive" }
+            }
+          }
+        },
+        "config": {
+          "type": "object", "additionalProperties": false,
+          "required": ["snapshot_id", "scoring_v", "rewards_v", "rank_v", "physics_v"],
+          "properties": {
+            "snapshot_id": { "type": "string" },
+            "scoring_v": { "type": "integer" },
+            "rewards_v": { "type": "integer" },
+            "rank_v": { "type": "integer" },
+            "physics_v": { "type": "integer" }
+          }
+        }
+      }
+    },
+
+    "StartRequest": {
+      "type": "object", "additionalProperties": false, "required": ["ai_fill"],
+      "properties": { "ai_fill": { "type": "integer", "minimum": 0, "maximum": 4, "description": "AI cars spawned to fill empty slots; auto rooms only, after bot_fill_at" } }
+    },
+    "StartResponse": {
+      "type": "object", "additionalProperties": false, "required": ["match_id", "status", "started_at", "ends_at", "roster"],
+      "properties": {
+        "match_id": { "$ref": "#/$defs/ObjectId" },
+        "status": { "enum": ["live", "cancelled"] },
+        "started_at": { "$ref": "#/$defs/EpochMs" },
+        "ends_at": { "oneOf": [{ "$ref": "#/$defs/EpochMs" }, { "type": "null" }] },
+        "roster": { "type": "array", "maxItems": 8, "items": { "$ref": "#/$defs/RosterEntry" } }
+      }
+    },
+    "RosterEntry": {
+      "type": "object", "additionalProperties": false, "required": ["slot", "player_id", "display_name", "rank"],
+      "properties": {
+        "slot": { "$ref": "#/$defs/Slot" },
+        "player_id": { "type": "string", "description": "Public Player ID tag" },
+        "display_name": { "type": "string" },
+        "rank": { "$ref": "#/$defs/RankRef" },
+        "ai": {
+          "type": "object", "additionalProperties": false, "required": ["seed", "profile"],
+          "description": "Only on slots the master simulates locally. Never shown in UI (bots are unlabelled, H-D2)",
+          "properties": { "seed": { "type": "integer" }, "profile": { "type": "string" } }
+        }
+      }
+    },
+
+    "TelemetryBatch": {
+      "type": "object", "additionalProperties": false,
+      "required": ["v", "match_id", "ticket_id", "slot", "seq", "tick_start", "tick_count", "prev_hash", "samples", "sig"],
+      "properties": {
+        "v": { "const": 1 },
+        "match_id": { "$ref": "#/$defs/ObjectId" },
+        "ticket_id": { "$ref": "#/$defs/Ulid" },
+        "slot": { "$ref": "#/$defs/Slot" },
+        "seq": { "type": "integer", "minimum": 0 },
+        "tick_start": { "$ref": "#/$defs/Tick" },
+        "tick_count": { "type": "integer", "minimum": 1, "maximum": 100 },
+        "prev_hash": { "oneOf": [{ "type": "string", "pattern": "^[a-f0-9]{64}$" }, { "type": "null" }] },
+        "samples": { "$ref": "#/$defs/Samples" },
+        "events": { "type": "array", "maxItems": 200, "items": { "$ref": "#/$defs/Event" } },
+        "observed": { "type": "array", "maxItems": 400, "items": { "$ref": "#/$defs/Observation" } },
+        "hud": {
+          "type": "object", "additionalProperties": false, "required": ["points_total"],
+          "description": "Client display values at the last tick; divergence check only",
+          "properties": {
+            "points_total": { "type": "integer", "minimum": 0 },
+            "window_points": { "type": "integer", "minimum": 0 }
+          }
+        },
+        "sig": { "type": "string", "contentEncoding": "base64" }
+      }
+    },
+    "Samples": {
+      "type": "object", "additionalProperties": false,
+      "description": "Struct of arrays; every array length MUST equal tick_count (server rejects otherwise)",
+      "required": ["px", "py", "pz", "vx", "vy", "vz", "yaw", "spd", "slip", "fl", "thr", "brk", "str", "hb"],
+      "properties": {
+        "px": { "$ref": "#/$defs/IntArr", "description": "position cm" },
+        "py": { "$ref": "#/$defs/IntArr" },
+        "pz": { "$ref": "#/$defs/IntArr" },
+        "vx": { "$ref": "#/$defs/IntArr", "description": "rigidbody velocity cm/s" },
+        "vy": { "$ref": "#/$defs/IntArr" },
+        "vz": { "$ref": "#/$defs/IntArr" },
+        "yaw": { "$ref": "#/$defs/YawArr", "description": "heading centi-degrees 0..35999" },
+        "spd": { "$ref": "#/$defs/SpdArr", "description": "client dkmh (divergence only)" },
+        "slip": { "$ref": "#/$defs/SlipArr", "description": "client slip ddeg (divergence only)" },
+        "fl": { "$ref": "#/$defs/FlagArr", "description": "1 FULL_GRIP, 2 HIT_STATIC, 4 HIT_CAR, 8 AIRBORNE, 16 OFF_TRACK, 32 INACTIVE, 64 RESPAWN; HIT_* set on every tick a contact ≥ min impulse is active (enter or stay)" },
+        "thr": { "$ref": "#/$defs/PctArr" },
+        "brk": { "$ref": "#/$defs/PctArr" },
+        "str": { "$ref": "#/$defs/SteerArr" },
+        "hb": { "$ref": "#/$defs/BitArr" }
+      }
+    },
+    "IntArr": { "type": "array", "maxItems": 100, "items": { "type": "integer" } },
+    "YawArr": { "type": "array", "maxItems": 100, "items": { "type": "integer", "minimum": 0, "maximum": 35999 } },
+    "SpdArr": { "type": "array", "maxItems": 100, "items": { "type": "integer", "minimum": 0, "maximum": 6000 } },
+    "SlipArr": { "type": "array", "maxItems": 100, "items": { "type": "integer", "minimum": 0, "maximum": 1800 } },
+    "FlagArr": { "type": "array", "maxItems": 100, "items": { "type": "integer", "minimum": 0, "maximum": 127 } },
+    "PctArr": { "type": "array", "maxItems": 100, "items": { "type": "integer", "minimum": 0, "maximum": 100 } },
+    "SteerArr": { "type": "array", "maxItems": 100, "items": { "type": "integer", "minimum": -100, "maximum": 100 } },
+    "BitArr": { "type": "array", "maxItems": 100, "items": { "type": "integer", "minimum": 0, "maximum": 1 } },
+    "Event": {
+      "type": "object", "additionalProperties": false, "required": ["tick", "type"],
+      "properties": {
+        "tick": { "$ref": "#/$defs/Tick" },
+        "type": { "enum": ["collision", "respawn", "car_change", "pause", "resume"] },
+        "other_slot": { "$ref": "#/$defs/Slot" },
+        "impulse": { "type": "integer", "minimum": 0, "description": "N·s × 100" },
+        "car_instance_id": { "type": "string", "pattern": "^CAR-[0-9]{3}$" }
+      }
+    },
+    "Observation": {
+      "type": "object", "additionalProperties": false, "required": ["tick", "slot", "px", "pz", "yaw"],
+      "description": "This client's view of another slot at observe_hz (cross-check, H-D1)",
+      "properties": {
+        "tick": { "$ref": "#/$defs/Tick" },
+        "slot": { "$ref": "#/$defs/Slot" },
+        "px": { "type": "integer" },
+        "pz": { "type": "integer" },
+        "yaw": { "type": "integer", "minimum": 0, "maximum": 35999 }
+      }
+    },
+    "TelemetryAck": {
+      "type": "object", "additionalProperties": false, "required": ["accepted", "duplicate", "next_seq", "server_time"],
+      "properties": {
+        "accepted": { "type": "boolean" },
+        "duplicate": { "type": "boolean" },
+        "next_seq": { "type": "integer" },
+        "server_time": { "$ref": "#/$defs/EpochMs" }
+      }
+    },
+
+    "CutRequest": {
+      "type": "object", "additionalProperties": false, "required": ["client_eliminated_slots"],
+      "properties": { "client_eliminated_slots": { "type": "array", "maxItems": 5, "items": { "$ref": "#/$defs/Slot" } } }
+    },
+    "CutResponse": {
+      "type": "object", "additionalProperties": false,
+      "required": ["window", "end_tick", "decided_by", "eliminated_slots", "positions", "draw", "match_over", "scores"],
+      "properties": {
+        "window": { "type": "integer", "minimum": 1, "maximum": 4 },
+        "end_tick": { "$ref": "#/$defs/Tick" },
+        "decided_by": { "enum": ["server", "fallback_client"] },
+        "eliminated_slots": { "type": "array", "items": { "$ref": "#/$defs/Slot" } },
+        "positions": {
+          "type": "array",
+          "items": {
+            "type": "object", "additionalProperties": false, "required": ["slot", "position"],
+            "properties": { "slot": { "$ref": "#/$defs/Slot" }, "position": { "type": "integer", "minimum": 1, "maximum": 5 } }
+          }
+        },
+        "draw": { "type": "boolean" },
+        "match_over": { "type": "boolean" },
+        "scores": {
+          "type": "array",
+          "items": {
+            "type": "object", "additionalProperties": false, "required": ["slot", "window_points"],
+            "properties": { "slot": { "$ref": "#/$defs/Slot" }, "window_points": { "type": "integer", "minimum": 0 } }
+          }
+        }
+      }
+    },
+
+    "FinishRequest": {
+      "type": "object", "additionalProperties": false, "required": ["exit", "last_seq", "client_summary"],
+      "properties": {
+        "exit": { "enum": ["finished", "quit"], "description": "disconnected / eliminated are decided by the server" },
+        "last_seq": { "type": "integer", "minimum": -1 },
+        "client_summary": {
+          "type": "object", "additionalProperties": false,
+          "required": ["drift_points", "longest_drift_ms", "peak_drift_speed_dkmh", "best_single_drift"],
+          "description": "Display values; divergence check only",
+          "properties": {
+            "drift_points": { "type": "integer", "minimum": 0 },
+            "longest_drift_ms": { "type": "integer", "minimum": 0 },
+            "peak_drift_speed_dkmh": { "type": "integer", "minimum": 0 },
+            "best_single_drift": { "type": "integer", "minimum": 0 },
+            "position": { "type": ["integer", "null"], "minimum": 1, "maximum": 5 }
+          }
+        }
+      }
+    },
+
+    "MatchStats": {
+      "type": "object", "additionalProperties": false,
+      "required": ["drift_points", "longest_drift_ms", "peak_drift_speed_dkmh", "best_single_drift", "drift_count", "drift_ms", "active_ms"],
+      "properties": {
+        "drift_points": { "type": "integer" },
+        "longest_drift_ms": { "type": "integer" },
+        "peak_drift_speed_dkmh": { "type": "integer" },
+        "best_single_drift": { "type": "integer" },
+        "drift_count": { "type": "integer" },
+        "drift_ms": { "type": "integer" },
+        "active_ms": { "type": "integer" }
+      }
+    },
+    "ExpLine": {
+      "type": "object", "additionalProperties": false, "required": ["id", "input", "exp"],
+      "properties": {
+        "id": { "enum": ["DP-01", "DP-02", "DP-03", "MO-01", "MO-02", "EB-01", "SV-01", "TR-07"] },
+        "input": { "type": ["number", "string", "boolean", "null"] },
+        "exp": { "type": "integer" }
+      }
+    },
+    "RankState": {
+      "type": "object", "additionalProperties": false, "required": ["rank", "sub_tier", "rank_xp"],
+      "properties": {
+        "rank": { "$ref": "#/$defs/RankName" },
+        "sub_tier": { "type": ["integer", "null"] },
+        "rank_xp": { "type": "integer" },
+        "need": { "type": ["integer", "null"], "description": "RXP of the current sub-tier (rank config). G06" }
+      }
+    },
+    "RxpBlock": {
+      "type": "object", "additionalProperties": false, "required": ["lines", "total", "before", "after", "promoted"],
+      "properties": {
+        "lines": {
+          "type": "array",
+          "items": {
+            "type": "object", "additionalProperties": false, "required": ["id", "rxp"],
+            "properties": {
+              "id": { "enum": ["BASE", "RANK_DIFF", "DP", "SINGLE_DRIFT", "SPEED", "STREAK", "FINAL3", "OUTLAST_HIGHER", "OUTLAST_SAME", "QUIT", "DISCONNECT", "FLOOR"] },
+              "rxp": { "type": "integer" },
+              "note": { "type": "string" }
+            }
+          }
+        },
+        "total": { "type": "integer" },
+        "before": { "$ref": "#/$defs/RankState" },
+        "after": { "$ref": "#/$defs/RankState" },
+        "promoted": { "enum": [null, "sub_tier", "full_rank"] }
+      }
+    },
+    "MatchResult": {
+      "type": "object", "additionalProperties": false,
+      "required": ["match_id", "mode", "status", "notice", "outcome", "position", "exit", "stats", "exp", "rc", "lxp", "rxp", "standings"],
+      "properties": {
+        "match_id": { "$ref": "#/$defs/ObjectId" },
+        "mode": { "$ref": "#/$defs/Mode" },
+        "status": { "enum": ["pending", "settled", "held", "voided", "cancelled"] },
+        "notice": { "enum": [null, "validation_issue", "under_review"], "description": "Never the exact trigger (AC-R12)" },
+        "outcome": { "enum": [null, "win", "loss", "draw"] },
+        "position": { "type": ["integer", "null"], "minimum": 1, "maximum": 5 },
+        "exit": { "enum": ["finished", "quit", "disconnected", "eliminated"] },
+        "stats": { "$ref": "#/$defs/MatchStats" },
+        "exp": {
+          "type": "object", "additionalProperties": false, "required": ["lines", "base", "position_multiplier_pct", "final"],
+          "properties": {
+            "lines": { "type": "array", "items": { "$ref": "#/$defs/ExpLine" } },
+            "base": { "type": "integer" },
+            "position_multiplier_pct": { "type": "integer" },
+            "final": { "type": "integer" }
+          }
+        },
+        "rc": {
+          "type": "object", "additionalProperties": false, "required": ["base", "prosperity_index", "granted"],
+          "properties": {
+            "base": { "type": "integer", "description": "from_exp + base_pay, before the Prosperity Index" },
+            "from_exp": { "type": "integer", "description": "floor(final EXP / 5)" },
+            "base_pay": { "type": "integer", "description": "Base pay per completed Drift Duel / Elimination match; 0 on a quit or disconnect" },
+            "prosperity_index": { "type": "number" },
+            "granted": { "type": "integer" },
+            "cap": { "type": ["integer", "null"] },
+            "today": { "type": ["integer", "null"] }
+          }
+        },
+        "lxp": {
+          "type": "object", "additionalProperties": false, "required": ["base", "multiplier", "granted"],
+          "properties": {
+            "base": { "type": "integer" },
+            "multiplier": { "type": "number" },
+            "granted": { "type": "integer" },
+            "cap": { "type": ["integer", "null"] },
+            "today": { "type": ["integer", "null"] }
+          }
+        },
+        "rxp": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/RxpBlock" }] },
+        "standings": {
+          "type": "array",
+          "items": {
+            "type": "object", "additionalProperties": false, "required": ["slot", "player_id", "display_name", "drift_points", "position"],
+            "properties": {
+              "slot": { "$ref": "#/$defs/Slot" },
+              "player_id": { "type": "string" },
+              "display_name": { "type": "string" },
+              "drift_points": { "type": "integer" },
+              "position": { "type": ["integer", "null"] },
+              "rank": { "type": "string", "description": "Rank at the match start (bots: the Captain's rank). G06" },
+              "bot": { "type": "boolean" },
+              "level": { "type": ["integer", "null"], "description": "Captain Level before this match's LXP. G06" }
+            }
+          }
+        },
+        "progress": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/MatchProgress" }], "description": "G06 post-match steps: what this match changed" }
+      }
+    },
+    "LevelSnap": {
+      "type": "object", "additionalProperties": false, "required": ["level", "xp", "need", "total_xp", "is_max"],
+      "properties": {
+        "level": { "type": "integer", "minimum": 1, "maximum": 50 },
+        "xp": { "type": "integer", "description": "LXP inside the current level" },
+        "need": { "type": "integer", "description": "LXP the current level needs (100 x level; 0 at the cap)" },
+        "total_xp": { "type": "integer" },
+        "is_max": { "type": "boolean" }
+      }
+    },
+    "MatchProgress": {
+      "type": "object", "additionalProperties": false, "required": ["level", "achievements", "missions", "rank_reward", "bpxp"],
+      "properties": {
+        "level": {
+          "oneOf": [{ "type": "null" }, {
+            "type": "object", "additionalProperties": false, "required": ["before", "after", "ups"],
+            "properties": {
+              "before": { "$ref": "#/$defs/LevelSnap" },
+              "after": { "$ref": "#/$defs/LevelSnap" },
+              "ups": { "type": "array", "items": {
+                "type": "object", "additionalProperties": false, "required": ["level", "rc", "item_code", "category", "rarity"],
+                "properties": { "level": { "type": "integer" }, "rc": { "type": ["integer", "null"] }, "item_code": { "type": ["string", "null"] },
+                  "category": { "type": ["string", "null"] }, "rarity": { "type": ["string", "null"] } } } }
+            }
+          }]
+        },
+        "achievements": { "type": "array", "items": {
+          "type": "object", "additionalProperties": false,
+          "required": ["id", "task_key", "before", "after", "thresholds", "titles", "tier_before", "tier_after", "grants"],
+          "properties": {
+            "id": { "type": "string" }, "task_key": { "type": "string" }, "before": { "type": "integer" }, "after": { "type": "integer" },
+            "thresholds": { "type": "array", "items": { "type": "integer" } }, "titles": { "type": "array", "items": { "type": "string" } },
+            "tier_before": { "type": "integer" }, "tier_after": { "type": "integer" },
+            "grants": { "type": "array", "items": {
+              "type": "object", "additionalProperties": false, "required": ["tier", "tier_name", "title_id", "rc"],
+              "properties": { "tier": { "type": "integer" }, "tier_name": { "type": "string" }, "title_id": { "type": "string" }, "rc": { "type": ["integer", "null"] } } } }
+          } } },
+        "missions": { "type": "array", "items": {
+          "type": "object", "additionalProperties": false,
+          "required": ["mission_id", "task", "text", "before", "after", "target", "completed", "reward"],
+          "properties": {
+            "mission_id": { "type": "integer" }, "task": { "type": "string" }, "text": { "type": "string" },
+            "before": { "type": "integer" }, "after": { "type": "integer" }, "target": { "type": "integer" }, "completed": { "type": "boolean" },
+            "reward": { "oneOf": [{ "type": "null" }, { "type": "object", "additionalProperties": false, "required": ["name", "quantity", "asset_type"],
+              "properties": { "name": { "type": "string" }, "quantity": { "type": "number" }, "asset_type": { "type": "string" } } }] }
+          } } },
+        "rank_reward": { "oneOf": [{ "type": "null" }, { "type": "object", "additionalProperties": false, "required": ["rank", "rc", "item_code"],
+          "properties": { "rank": { "type": "string" }, "rc": { "type": ["integer", "null"] }, "item_code": { "type": ["string", "null"] } } }] },
+        "bpxp": { "type": ["integer", "null"], "description": "Battle Pass XP: null until the pass is live (M23)" }
+      }
+    },
+
+    "IntBand": {
+      "type": "object", "additionalProperties": false, "required": ["lo", "hi", "value"],
+      "description": "Inclusive integer range; hi null = open-ended",
+      "properties": { "lo": { "type": "integer" }, "hi": { "type": ["integer", "null"] }, "value": { "type": "integer" } }
+    },
+    "ScoringConstants": {
+      "type": "object", "additionalProperties": false,
+      "required": ["v", "tick_hz", "speed_points", "angle_mult_x2", "break_below_slip_ddeg", "break_below_speed_dkmh", "break_above_slip_ddeg", "break_flags"],
+      "properties": {
+        "v": { "type": "integer" },
+        "tick_hz": { "const": 20 },
+        "speed_points": { "type": "array", "items": { "$ref": "#/$defs/IntBand" } },
+        "angle_mult_x2": { "type": "array", "items": { "$ref": "#/$defs/IntBand" } },
+        "break_below_slip_ddeg": { "type": "integer" },
+        "break_below_speed_dkmh": { "type": "integer" },
+        "break_above_slip_ddeg": { "type": ["integer", "null"], "description": "G-04; null = no upper break (GDD as written)" },
+        "break_flags": { "type": "integer", "description": "Bitmask of Samples.fl bits that break a drift" }
+      }
+    },
+    "GoldenVector": {
+      "type": "object", "additionalProperties": false, "required": ["name", "constants_v", "test_key", "batches", "expected"],
+      "properties": {
+        "name": { "type": "string" },
+        "constants_v": { "type": "integer" },
+        "test_key": { "type": "string", "contentEncoding": "base64" },
+        "batches": { "type": "array", "items": { "$ref": "#/$defs/TelemetryBatch" } },
+        "expected": {
+          "type": "object", "additionalProperties": false, "required": ["stats", "drifts"],
+          "properties": {
+            "stats": { "$ref": "#/$defs/MatchStats" },
+            "drifts": {
+              "type": "array",
+              "items": {
+                "type": "object", "additionalProperties": false, "required": ["start_tick", "end_tick", "points_q", "peak_dkmh", "break"],
+                "properties": {
+                  "start_tick": { "type": "integer" },
+                  "end_tick": { "type": "integer", "description": "Exclusive" },
+                  "points_q": { "type": "integer" },
+                  "peak_dkmh": { "type": "integer" },
+                  "break": { "enum": ["angle", "speed", "grip", "collision", "inactive", "end"] }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

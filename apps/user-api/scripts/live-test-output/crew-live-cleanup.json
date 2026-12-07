@@ -1,0 +1,14 @@
+{
+  "publicId": "6abf75216baf2ca28688ee64",
+  "privateId": "6abf75416baf2ca28688eea3",
+  "deleted": {
+    "public": {
+      "status": 200,
+      "body": "{\"message\":\"Crew deleted successfully\"}"
+    },
+    "private": {
+      "status": 200,
+      "body": "{\"message\":\"Crew deleted successfully\"}"
+    }
+  }
+}

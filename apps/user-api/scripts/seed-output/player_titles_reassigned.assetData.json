@@ -1,0 +1,994 @@
+[
+  {
+    "_id": {
+      "$oid": "6a75b3268146561c1680a533"
+    },
+    "assetName": {
+      "en": "Sand Racer",
+      "ar": "ساند ريسر"
+    },
+    "assetType": "player_title",
+    "assetId": 0,
+    "description": {
+      "en": "Clean starter title for new drivers.",
+      "ar": "لقب ابتدائي نظيف للسائقين الجدد."
+    },
+    "rarity": "common",
+    "isActive": true
+  },
+  {
+    "_id": {
+      "$oid": "6a75b3268146561c1680a534"
+    },
+    "assetName": {
+      "en": "Dune Rider",
+      "ar": "ديون رايدر"
+    },
+    "assetType": "player_title",
+    "assetId": 1,
+    "description": {
+      "en": "For those who own the open desert.",
+      "ar": "لمن يملكون الصحراء المفتوحة."
+    },
+    "rarity": "common",
+    "isActive": true
+  },
+  {
+    "_id": {
+      "$oid": "6a75b3268146561c1680a535"
+    },
+    "assetName": {
+      "en": "Night Owl",
+      "ar": "نايت أول"
+    },
+    "assetType": "player_title",
+    "assetId": 2,
+    "description": {
+      "en": "Best driven after sunset.",
+      "ar": "الأفضل للقيادة بعد الغروب."
+    },
+    "rarity": "common",
+    "isActive": true
+  },
+  {
+    "_id": {
+      "$oid": "6a75b3268146561c1680a536"
+    },
+    "assetName": {
+      "en": "Desert Fox",
+      "ar": "ديزرت فوكس"
+    },
+    "assetType": "player_title",
+    "assetId": 3,
+    "description": {
+      "en": "Cunning and fast. A title that earns respect.",
+      "ar": "ماكر وسريع. لقب يكسب الاحترام."
+    },
+    "rarity": "rare",
+    "isActive": true
+  },
+  {
+    "_id": {
+      "$oid": "6a75b3268146561c1680a537"
+    },
+    "assetName": {
+      "en": "Drift King",
+      "ar": "دريفت كينغ"
+    },
+    "assetType": "player_title",
+    "assetId": 4,
+    "description": {
+      "en": "You've earned your place at the top of the drift board.",
+      "ar": "لقد ربحت مكانك في قمة لوحة الانجراف."
+    },
+    "rarity": "rare",
+    "isActive": true
+  },
+  {
+    "_id": {
+      "$oid": "6a75b3268146561c1680a538"
+    },
+    "assetName": {
+      "en": "Apex Hunter",
+      "ar": "أبيكس هنتر"
+    },
+    "assetType": "player_title",
+    "assetId": 5,
+    "description": {
+      "en": "Always finding the perfect apex.",
+      "ar": "دائماً يجد القمة المثالية للمنعطف."
+    },
+    "rarity": "rare",
+    "isActive": true
+  },
+  {
+    "_id": {
+      "$oid": "6a75b3268146561c1680a539"
+    },
+    "assetName": {
+      "en": "Phantom Driver",
+      "ar": "فانتوم درايفر"
+    },
+    "assetType": "player_title",
+    "assetId": 6,
+    "description": {
+      "en": "Ghost the competition. You were never really there.",
+      "ar": "تختفِ عن المنافسين. كأنك لم تكن هناك حقاً."
+    },
+    "rarity": "epic",
+    "isActive": true
+  },
+  {
+    "_id": {
+      "$oid": "6a75b3268146561c1680a53a"
+    },
+    "assetName": {
+      "en": "Kingdom Ace",
+      "ar": "كينغدوم إيس"
+    },
+    "assetType": "player_title",
+    "assetId": 7,
+    "description": {
+      "en": "The ace every lobby fears.",
+      "ar": "الآس الذي يخشاه كل لوبي."
+    },
+    "rarity": "epic",
+    "isActive": true
+  },
+  {
+    "_id": {
+      "$oid": "6a75b3268146561c1680a53b"
+    },
+    "assetName": {
+      "en": "Desert Legend",
+      "ar": "ديزرت ليجند"
+    },
+    "assetType": "player_title",
+    "assetId": 8,
+    "description": {
+      "en": "Legendary. Your name echoes across every track.",
+      "ar": "أسطوري. اسمك يتردد عبر كل حلبة."
+    },
+    "rarity": "legendary",
+    "isActive": true
+  },
+  {
+    "_id": {
+      "$oid": "6a75b3268146561c1680a53c"
+    },
+    "assetName": {
+      "en": "Royal Drifter",
+      "ar": "رويال دريفتر"
+    },
+    "assetType": "player_title",
+    "assetId": 9,
+    "description": {
+      "en": "Drift with authority. Drift with royalty.",
+      "ar": "انجرف بسلطة. انجرف بملوكية."
+    },
+    "rarity": "legendary",
+    "isActive": true
+  },
+  {
+    "_id": {
+      "$oid": "6a75b3268146561c1680a53d"
+    },
+    "assetName": {
+      "en": "Sultan's Chosen",
+      "ar": "مختار السلطان"
+    },
+    "assetType": "player_title",
+    "assetId": 10,
+    "description": {
+      "en": "The highest cosmetic title in the game.",
+      "ar": "أعلى لقب تجميلي في اللعبة."
+    },
+    "rarity": "royal",
+    "isActive": true
+  },
+  {
+    "_id": {
+      "$oid": "6a059d48be4e40eb08e2153c"
+    },
+    "assetName": {
+      "en": "Al-Mutaharish",
+      "ar": "المتحرش"
+    },
+    "assetType": "player_title",
+    "assetId": 11,
+    "description": {
+      "en": "",
+      "ar": ""
+    },
+    "rarity": "common",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-14T10:00:40.574Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-14T10:03:42.536Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a059d63be4e40eb08e21540"
+    },
+    "assetName": {
+      "en": "Al-Muqatil",
+      "ar": "المقاتل"
+    },
+    "assetType": "player_title",
+    "assetId": 12,
+    "description": {
+      "en": "",
+      "ar": ""
+    },
+    "rarity": "rare",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-14T10:01:07.123Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-14T10:03:53.938Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a059d6fbe4e40eb08e21544"
+    },
+    "assetName": {
+      "en": "Al-Amir",
+      "ar": "الأمير"
+    },
+    "assetType": "player_title",
+    "assetId": 13,
+    "description": {
+      "en": "",
+      "ar": ""
+    },
+    "rarity": "epic",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-14T10:01:19.488Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-14T10:04:03.294Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a059d7abe4e40eb08e21548"
+    },
+    "assetName": {
+      "en": "Al-Hakim",
+      "ar": "الحكيم"
+    },
+    "assetType": "player_title",
+    "assetId": 14,
+    "description": {
+      "en": "",
+      "ar": ""
+    },
+    "rarity": "legendary",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-14T10:01:30.319Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-14T10:04:12.335Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a059d85be4e40eb08e2154c"
+    },
+    "assetName": {
+      "en": "Malik Al-Maydan",
+      "ar": "مالك الميدان"
+    },
+    "assetType": "player_title",
+    "assetId": 15,
+    "description": {
+      "en": "",
+      "ar": ""
+    },
+    "rarity": "common",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-14T10:01:41.737Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-14T10:04:22.223Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a05a1a0c05eff1a096a7c00"
+    },
+    "assetName": {
+      "en": "Al-Mutawajid",
+      "ar": "المتواجد"
+    },
+    "assetType": "player_title",
+    "assetId": 16,
+    "description": {
+      "en": "",
+      "ar": ""
+    },
+    "rarity": "common",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-14T10:19:12.343Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-14T10:19:12.343Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a05a1aec05eff1a096a7c04"
+    },
+    "assetName": {
+      "en": "Al-Mutawahij",
+      "ar": "المتوهج"
+    },
+    "assetType": "player_title",
+    "assetId": 17,
+    "description": {
+      "en": "",
+      "ar": ""
+    },
+    "rarity": "rare",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-14T10:19:26.396Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-14T10:19:26.396Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a05a1b9c05eff1a096a7c08"
+    },
+    "assetName": {
+      "en": "Al-Mustaishar",
+      "ar": "المستشار"
+    },
+    "assetType": "player_title",
+    "assetId": 18,
+    "description": {
+      "en": "",
+      "ar": ""
+    },
+    "rarity": "epic",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-14T10:19:37.912Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-14T10:19:37.912Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a05a1c7c05eff1a096a7c0c"
+    },
+    "assetName": {
+      "en": "Al-Naar",
+      "ar": "النار"
+    },
+    "assetType": "player_title",
+    "assetId": 19,
+    "description": {
+      "en": "",
+      "ar": ""
+    },
+    "rarity": "legendary",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-14T10:19:51.134Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-14T10:19:51.134Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a05a1d6c05eff1a096a7c10"
+    },
+    "assetName": {
+      "en": "Ibn Al-Layl",
+      "ar": "ابن الليل"
+    },
+    "assetType": "player_title",
+    "assetId": 20,
+    "description": {
+      "en": "",
+      "ar": ""
+    },
+    "rarity": "common",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-14T10:20:06.135Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-14T10:20:06.135Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a05a414c05eff1a096a7c5b"
+    },
+    "assetName": {
+      "en": "Al-Najiy",
+      "ar": "الناجي"
+    },
+    "assetType": "player_title",
+    "assetId": 21,
+    "description": {
+      "en": "",
+      "ar": ""
+    },
+    "rarity": "common",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-14T10:29:40.361Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-14T10:29:40.361Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a05a42ac05eff1a096a7c61"
+    },
+    "assetName": {
+      "en": "Al-Baqi",
+      "ar": "الباقي"
+    },
+    "assetType": "player_title",
+    "assetId": 22,
+    "description": {
+      "en": "",
+      "ar": ""
+    },
+    "rarity": "rare",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-14T10:30:02.606Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-14T10:30:02.606Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a05a437c05eff1a096a7c65"
+    },
+    "assetName": {
+      "en": "Sahib Al-Ard",
+      "ar": "صاحب الأرض"
+    },
+    "assetType": "player_title",
+    "assetId": 23,
+    "description": {
+      "en": "",
+      "ar": ""
+    },
+    "rarity": "epic",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-14T10:30:15.989Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-14T10:30:15.989Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a05a445c05eff1a096a7c69"
+    },
+    "assetName": {
+      "en": "Qahir Al-Maydan",
+      "ar": "قاهر الميدان"
+    },
+    "assetType": "player_title",
+    "assetId": 24,
+    "description": {
+      "en": "",
+      "ar": ""
+    },
+    "rarity": "legendary",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-14T10:30:29.221Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-14T10:30:29.221Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a05a451c05eff1a096a7c6d"
+    },
+    "assetName": {
+      "en": "Akhir Al-Abtal",
+      "ar": "أخير الأبطال"
+    },
+    "assetType": "player_title",
+    "assetId": 25,
+    "description": {
+      "en": "",
+      "ar": ""
+    },
+    "rarity": "common",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-14T10:30:41.102Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-14T10:30:41.102Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a772a9ce3a6de08734568c8"
+    },
+    "assetName": {
+      "en": "Al-Haris",
+      "ar": "الحارس"
+    },
+    "assetType": "player_title",
+    "assetId": 26,
+    "description": {
+      "en": "",
+      "ar": ""
+    },
+    "rarity": "common",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-08T10:00:40.574Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-08T10:03:42.536Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a772a9ce3a6de08734568c9"
+    },
+    "assetName": {
+      "en": "Al-Thabat",
+      "ar": "الثبات"
+    },
+    "assetType": "player_title",
+    "assetId": 27,
+    "description": {
+      "en": "",
+      "ar": ""
+    },
+    "rarity": "common",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-08T10:00:40.574Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-08T10:03:42.536Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a772a9ce3a6de08734568ca"
+    },
+    "assetName": {
+      "en": "Al-Khatir",
+      "ar": "الخاطر"
+    },
+    "assetType": "player_title",
+    "assetId": 28,
+    "description": {
+      "en": "",
+      "ar": ""
+    },
+    "rarity": "common",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-08T10:00:40.574Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-08T10:03:42.536Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a772a9ce3a6de08734568cb"
+    },
+    "assetName": {
+      "en": "Al-Samt",
+      "ar": "الصمت"
+    },
+    "assetType": "player_title",
+    "assetId": 29,
+    "description": {
+      "en": "",
+      "ar": ""
+    },
+    "rarity": "common",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-08T10:00:40.574Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-08T10:03:42.536Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a772a9ce3a6de08734568cc"
+    },
+    "assetName": {
+      "en": "Al-Ghaib",
+      "ar": "الغيب"
+    },
+    "assetType": "player_title",
+    "assetId": 30,
+    "description": {
+      "en": "",
+      "ar": ""
+    },
+    "rarity": "common",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-08T10:00:40.574Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-08T10:03:42.536Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a05a9392c073f940fdbe0d5"
+    },
+    "assetName": {
+      "en": "Al-Rasid",
+      "ar": "الراصد"
+    },
+    "assetType": "player_title",
+    "assetId": 31,
+    "description": {
+      "en": "",
+      "ar": ""
+    },
+    "rarity": "common",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-14T10:51:37.812Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-14T10:51:37.812Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a05a94a2c073f940fdbe0d9"
+    },
+    "assetName": {
+      "en": "Al-Musawwir",
+      "ar": "المصوِّر"
+    },
+    "assetType": "player_title",
+    "assetId": 32,
+    "description": {
+      "en": "",
+      "ar": ""
+    },
+    "rarity": "rare",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-14T10:51:54.686Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-14T10:51:54.686Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a05a9582c073f940fdbe0dd"
+    },
+    "assetName": {
+      "en": "Ain Al-Sahra",
+      "ar": "عين الصحراء"
+    },
+    "assetType": "player_title",
+    "assetId": 33,
+    "description": {
+      "en": "",
+      "ar": ""
+    },
+    "rarity": "epic",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-14T10:52:08.195Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-14T10:52:08.195Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a05a9632c073f940fdbe0e1"
+    },
+    "assetName": {
+      "en": "Ain Al-Hakim",
+      "ar": "عين الحكيم"
+    },
+    "assetType": "player_title",
+    "assetId": 34,
+    "description": {
+      "en": "",
+      "ar": ""
+    },
+    "rarity": "legendary",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-14T10:52:19.671Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-14T10:52:19.671Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a05a96d2c073f940fdbe0e5"
+    },
+    "assetName": {
+      "en": "Ain Al-Abad",
+      "ar": "عين العباد"
+    },
+    "assetType": "player_title",
+    "assetId": 35,
+    "description": {
+      "en": "",
+      "ar": ""
+    },
+    "rarity": "common",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-14T10:52:29.965Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-14T10:52:29.965Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a772a9ce3a6de08734568cd"
+    },
+    "assetName": {
+      "en": "Al-Muhaddi",
+      "ar": "المُحدِّي"
+    },
+    "assetType": "player_title",
+    "assetId": 36,
+    "description": {
+      "en": "",
+      "ar": ""
+    },
+    "rarity": "common",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-08T10:00:40.574Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-08T10:03:42.536Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a772a9ce3a6de08734568ce"
+    },
+    "assetName": {
+      "en": "Al-Fakhr",
+      "ar": "الفخر"
+    },
+    "assetType": "player_title",
+    "assetId": 37,
+    "description": {
+      "en": "",
+      "ar": ""
+    },
+    "rarity": "common",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-08T10:00:40.574Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-08T10:03:42.536Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a772a9ce3a6de08734568cf"
+    },
+    "assetName": {
+      "en": "Al-Tahaddi",
+      "ar": "التحدي"
+    },
+    "assetType": "player_title",
+    "assetId": 38,
+    "description": {
+      "en": "",
+      "ar": ""
+    },
+    "rarity": "common",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-08T10:00:40.574Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-08T10:03:42.536Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a772a9ce3a6de08734568d0"
+    },
+    "assetName": {
+      "en": "Al-Quwwa",
+      "ar": "القوة"
+    },
+    "assetType": "player_title",
+    "assetId": 39,
+    "description": {
+      "en": "",
+      "ar": ""
+    },
+    "rarity": "common",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-08T10:00:40.574Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-08T10:03:42.536Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a772a9ce3a6de08734568d1"
+    },
+    "assetName": {
+      "en": "Al-Sayyid",
+      "ar": "السيد"
+    },
+    "assetType": "player_title",
+    "assetId": 40,
+    "description": {
+      "en": "",
+      "ar": ""
+    },
+    "rarity": "common",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-08T10:00:40.574Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-08T10:03:42.536Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a772a9ce3a6de08734568d2"
+    },
+    "assetName": {
+      "en": "Al-Faras",
+      "ar": "الفرس"
+    },
+    "assetType": "player_title",
+    "assetId": 41,
+    "description": {
+      "en": "",
+      "ar": ""
+    },
+    "rarity": "common",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-08T10:00:40.574Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-08T10:03:42.536Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a772a9ce3a6de08734568d3"
+    },
+    "assetName": {
+      "en": "Al-Raml",
+      "ar": "الرمل"
+    },
+    "assetType": "player_title",
+    "assetId": 42,
+    "description": {
+      "en": "",
+      "ar": ""
+    },
+    "rarity": "common",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-08T10:00:40.574Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-08T10:03:42.536Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a772a9ce3a6de08734568d4"
+    },
+    "assetName": {
+      "en": "Al-Masira",
+      "ar": "المسيرة"
+    },
+    "assetType": "player_title",
+    "assetId": 43,
+    "description": {
+      "en": "",
+      "ar": ""
+    },
+    "rarity": "common",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-08T10:00:40.574Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-08T10:03:42.536Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a772a9ce3a6de08734568d5"
+    },
+    "assetName": {
+      "en": "Al-Sahra",
+      "ar": "الصحراء"
+    },
+    "assetType": "player_title",
+    "assetId": 44,
+    "description": {
+      "en": "",
+      "ar": ""
+    },
+    "rarity": "common",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-08T10:00:40.574Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-08T10:03:42.536Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a772a9ce3a6de08734568d6"
+    },
+    "assetName": {
+      "en": "Faris Al-Sahra",
+      "ar": "فارس الصحراء"
+    },
+    "assetType": "player_title",
+    "assetId": 45,
+    "description": {
+      "en": "",
+      "ar": ""
+    },
+    "rarity": "common",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-08T10:00:40.574Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-08T10:03:42.536Z"
+    }
+  }
+]

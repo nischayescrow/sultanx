@@ -1,0 +1,148 @@
+{
+  "base": "http://64.227.171.181:5000",
+  "stamp": "muv274y1",
+  "passed": 28,
+  "failed": 0,
+  "results": [
+    {
+      "name": "sockets",
+      "pass": true,
+      "detail": "4 guests connected"
+    },
+    {
+      "name": "GET /crew/emblems no token",
+      "pass": true,
+      "detail": "status 401"
+    },
+    {
+      "name": "GET /crew/emblems",
+      "pass": true,
+      "detail": "status 200"
+    },
+    {
+      "name": "POST /crew",
+      "pass": true,
+      "detail": "status 201 id 6ac370a5391eaad96b1f21e7 code CR-18068"
+    },
+    {
+      "name": "duplicate name",
+      "pass": true,
+      "detail": "status 400"
+    },
+    {
+      "name": "GET /crew/:id",
+      "pass": true,
+      "detail": "status 200 members 1"
+    },
+    {
+      "name": "GET /crew/leaderboard",
+      "pass": true,
+      "detail": "status 200 seasonId 1 isMine true"
+    },
+    {
+      "name": "GET /crew/search public",
+      "pass": true,
+      "detail": "status 200 rows 1"
+    },
+    {
+      "name": "crew:join:request",
+      "pass": true,
+      "detail": "ack {\"ok\":true,\"status\":200} requestId 6ac370aa391eaad96b1f21e9"
+    },
+    {
+      "name": "GET /crew/join-requests leader",
+      "pass": true,
+      "detail": "status 200 playerId 1142057514"
+    },
+    {
+      "name": "GET /crew/join-requests non-staff",
+      "pass": true,
+      "detail": "status 403"
+    },
+    {
+      "name": "crew:join:respond accept",
+      "pass": true,
+      "detail": "ack {\"ok\":true,\"status\":200} members 2"
+    },
+    {
+      "name": "member cannot list requests",
+      "pass": true,
+      "detail": "status 403"
+    },
+    {
+      "name": "crew:join:respond reject",
+      "pass": true,
+      "detail": "join {\"ok\":true,\"status\":200} reject {\"ok\":true,\"status\":200}"
+    },
+    {
+      "name": "friend then invite target",
+      "pass": true,
+      "detail": "send {\"ok\":true,\"status\":200} accept {\"ok\":true}"
+    },
+    {
+      "name": "GET /crew/invite-targets friends",
+      "pass": true,
+      "detail": "status 200 state 0"
+    },
+    {
+      "name": "GET /crew/invite-targets recent",
+      "pass": true,
+      "detail": "status 200 count 0"
+    },
+    {
+      "name": "GET /crew/invites/received empty",
+      "pass": true,
+      "detail": "status 200"
+    },
+    {
+      "name": "crew:invite:send and received list",
+      "pass": true,
+      "detail": "ack {\"ok\":true,\"status\":200} id 6ac370b7391eaad96b1f21ed"
+    },
+    {
+      "name": "crew:invite:respond accept",
+      "pass": true,
+      "detail": "ack {\"ok\":true,\"status\":200} state 2 tag 74Y1"
+    },
+    {
+      "name": "PATCH rename",
+      "pass": true,
+      "detail": "status 200"
+    },
+    {
+      "name": "PATCH promote officer",
+      "pass": true,
+      "detail": "patch 200 list 200"
+    },
+    {
+      "name": "crew:members:get",
+      "pass": true,
+      "detail": "ack {\"ok\":true} crew 6ac370a5391eaad96b1f21e7"
+    },
+    {
+      "name": "DELETE officer forbidden",
+      "pass": true,
+      "detail": "status 403"
+    },
+    {
+      "name": "private search by code",
+      "pass": true,
+      "detail": "create 201 code CR-58860"
+    },
+    {
+      "name": "DELETE leader clears crew",
+      "pass": true,
+      "detail": "status 200 {\"message\":\"Crew deleted successfully\"}"
+    },
+    {
+      "name": "GET deleted crew",
+      "pass": true,
+      "detail": "status 404"
+    },
+    {
+      "name": "DELETE private crew",
+      "pass": true,
+      "detail": "status 200"
+    }
+  ]
+}

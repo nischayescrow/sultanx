@@ -1,0 +1,36 @@
+{
+  "runId": "settleload-1790240268034",
+  "base": "http://localhost:5000",
+  "mode": "concurrent_settle",
+  "usersRequested": 500,
+  "ready": 375,
+  "concurrency": 500,
+  "waveWallClockMs": 267,
+  "settle": {
+    "count": 375,
+    "ok": 0,
+    "fail": 375,
+    "okRate": 0,
+    "avg": 191,
+    "min": 183,
+    "p50": 186,
+    "p95": 214,
+    "p99": 217,
+    "max": 219,
+    "statuses": {
+      "0": 375
+    }
+  },
+  "errors": [
+    "fetch failed",
+    "fetch failed",
+    "fetch failed",
+    "fetch failed",
+    "fetch failed",
+    "fetch failed",
+    "fetch failed",
+    "fetch failed"
+  ],
+  "freeMbEnd": 2010,
+  "cleanupDeleted": 0
+}

@@ -1,0 +1,118 @@
+{
+  "receipt": {
+    "rg_pack": {
+      "title": "تمت إضافة حزمة الذهب الملكي",
+      "body": "تم التحقق من عملية الشراء وأُضيف الذهب الملكي إلى رصيدك."
+    },
+    "battle_pass_premium": {
+      "title": "تم فتح باتل باس بريميوم",
+      "body": "مسار بريميوم مفتوح الآن. كل مكافآت بريميوم التي وصلت إليها أصبحت في مجموعتك."
+    },
+    "member_car": {
+      "title": "وصلت سيارة العضوية الخاصة بك",
+      "body": "{car_name} مع طقمها الكامل المكوّن من {kit_count} عنصرًا في المرآب الخاص بك."
+    }
+  },
+  "subscription_renewal": {
+    "vault": {
+      "title": "تم تجديد {sku_name}",
+      "body": "تم تجديد {sku_name}. المنحة الفورية في رصيدك ومطالباتك اليومية جاهزة."
+    },
+    "vip": {
+      "title": "تم تجديد {sku_name}",
+      "body": "تم تجديد {sku_name}. المنحة الفورية في رصيدك ومطالباتك اليومية جاهزة."
+    }
+  },
+  "subscription_lapse": {
+    "default": {
+      "title": "انتهى {sku_name}",
+      "body": "انتهت عضويتك. ما ربحته يبقى معك."
+    }
+  },
+  "auction_result": {
+    "won": {
+      "title": "لقد فزت باللوحة {plate_no}",
+      "body": "اللوحة الآن في المرآب الخاص بك."
+    }
+  },
+  "auction_refund": {
+    "default": {
+      "title": "تم استرداد المزايدة · {plate_no}",
+      "body": "تم تجاوز مزايدتك. عاد الذهب الملكي إلى رصيدك."
+    }
+  },
+  "treasury_statement": {
+    "default": {
+      "title": "كشف الخزينة · الموسم {season_no}",
+      "body": "{text}"
+    }
+  },
+  "support_reply": {
+    "default": {
+      "title": "رد الدعم · التذكرة رقم {ticket_no}",
+      "body": "{text}"
+    }
+  },
+  "season_results": {
+    "default": {
+      "title": "نتائج الموسم {season_no}",
+      "body": "المكافآت التي ربحتها تبقى معك."
+    }
+  },
+  "data_export_ready": {
+    "default": {
+      "title": "نسخة بياناتك جاهزة",
+      "body": "نسخة بيانات حسابك التي طلبتها جاهزة للتنزيل."
+    }
+  },
+  "admin_notice": {
+    "default": {
+      "title": "رسالة من فريق Sultan X",
+      "body": "{text}"
+    },
+    "titled": {
+      "title": "{title}",
+      "body": "{text}"
+    }
+  },
+  "season_ending": {
+    "default": {
+      "title": "ينتهي الموسم خلال {days_left} أيام",
+      "body": "يُعاد ضبط الرتب جزئيًا عند نهاية الموسم. تقدّم لأعلى رتبة ممكنة قبل ذلك."
+    }
+  },
+  "rental_expiring": {
+    "default": {
+      "title": "احتفظ بتعديلاتك",
+      "body": "ينتهي استئجار {car_name} خلال {hours_left} ساعة. اشترِها الآن وتبقى كل تعديلاتك."
+    }
+  },
+  "member_car": {
+    "default": {
+      "title": "وصلت سيارة العضوية الخاصة بك",
+      "body": "{car_name} مع طقمها الكامل المكوّن من {kit_count} عنصرًا في المرآب الخاص بك."
+    }
+  },
+  "earned_edition": {
+    "default": {
+      "title": "{ee_name}: تُكتسب ولا تُشترى",
+      "body": "إصدار مُكتسب جديد. {price_rc} RC. لا يوجد طريق مختصر."
+    }
+  },
+  "tournament": {
+    "registration": {
+      "title": "{cup_name}: التسجيل مفتوح",
+      "body": "الدخول مجاني. سجّل قبل {reg_close}. تبقى كل جولة في الشجرة مفتوحة 48 ساعة."
+    },
+    "round_open": {
+      "title": "{round_name} مفتوحة",
+      "body": "العب مباراتك ضد {rival_name} في أي وقت قبل {round_close}."
+    }
+  },
+  "bp_grace": {
+    "default": {
+      "title": "أسبوع السماح مفتوح",
+      "body": "يبقى باتل باس الموسم {season_no} متاحًا للشراء لمدة 7 أيام. الأسعار نفسها ولا BPXP جديد - للّحاق فقط، كما وعدنا."
+    }
+  }
+}
