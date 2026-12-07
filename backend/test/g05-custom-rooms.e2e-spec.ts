@@ -66,6 +66,8 @@ describe('G05 custom rooms (e2e)', () => {
   const blockedBy = new Set<string>(); // `${viewer}>${target}`
   const pushes: { userId: string; event: string; payload: any }[] = [];
   const encounters: [string, string][] = [];
+  /** BF38: a Captain's crew (tag + equipped emblem id), as the friend card reads it from the crew record. */
+  const crewOf = new Map<string, { tag: string; emblem: number }>();
   let seq = 0;
   /** `RedisService` counters that expire on the test clock. */
   const keys = new Map<string, { n: number; until: number }>();
@@ -96,7 +98,8 @@ describe('G05 custom rooms (e2e)', () => {
     name_frame_id: 0,
     level: 5,
     rank: { rank_id: 6, name: 'Salik', sub_tier: 3 },
-    crew_tag: null,
+    crew_tag: crewOf.get(id)?.tag ?? null,
+    crew_emblem_id: crewOf.get(id)?.emblem ?? null,
   });
 
   beforeAll(async () => {
@@ -786,6 +789,23 @@ describe('G05 custom rooms (e2e)', () => {
     expect(tabIds).toEqual(expect.arrayContaining([club.id, clubLobby]));
     expect(tabIds).not.toContain(ending);
     expect((await req('GET', user(), '/custom-rooms?mode=royal_chase')).status).toBe(400);
+  });
+
+  it('BF38: Custom Room and Drift Club seats carry crew_emblem_id beside crew_tag; a crewless Captain has neither (Crew #10)', async () => {
+    for (const mode of ['drift_duel', 'drift_club']) {
+      const [crewed, crewless] = [user(), user()];
+      crewOf.set(crewed, { tag: 'DKNG', emblem: 12 });
+      const id = await room(crewed, mode);
+      expect((await join(crewless, id)).status).toBe(200);
+      for (const viewer of [crewed, crewless]) {
+        const v = (await read(viewer, id)).body.data;
+        const seat = (u: string) => v.players.find((p: any) => p.player_id === pid.get(u));
+        expect(seat(crewed)).toMatchObject({ crew_tag: 'DKNG', crew_emblem_id: 12, host: true });
+        expect(seat(crewless)).toMatchObject({ crew_tag: null, crew_emblem_id: null, host: false });
+      }
+      expect((await leave(crewless, id)).body.data.left).toBe(true);
+      expect((await leave(crewed, id)).body.data.left).toBe(true);
+    }
   });
 
   it('countAttempt on the local Redis: parallel callers each get their own count; the limit-th starts the cooldown', async () => {
