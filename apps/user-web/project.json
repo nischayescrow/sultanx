@@ -1,0 +1,7 @@
+{
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "name": "user-web",
+  "projectType": "application",
+  "sourceRoot": "apps/user-web/src",
+  "tags": ["type:web"]
+}

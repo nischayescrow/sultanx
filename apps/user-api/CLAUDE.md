@@ -1,18 +1,18 @@
-# DriftGame — Sultan X user backend
+# User API (`apps/user-api`) — Sultan X user backend
 
-The API and Socket.IO server that the Unity game client talks to for **Sultan X: Royal Drift**. All code is in `backend/`.
-The admin panel lives in a separate repo (**DriftGameAdmin**) and uses the **same MongoDB database and Redis**.
+The API and Socket.IO server that the Unity game client talks to for **Sultan X: Royal Drift**. All code is in `apps/user-api/` (was `driftgame` › `backend/`). Monorepo-wide rules and the git workflow are in the root `CLAUDE.md`.
+The admin panel (`apps/admin-api` + `apps/admin-web`) uses the **same MongoDB database and Redis**.
 
 ## Stack
 
-- NestJS 11 on **Fastify**, TypeScript, path alias `@/` → `backend/src/`
+- NestJS 11 on **Fastify**, TypeScript, path alias `@/` → `apps/user-api/src/`
 - MongoDB via Mongoose 9; migrations with `migrate-mongo`
 - Redis (ioredis): response cache, sessions, presence, rate-limit storage, Socket.IO adapter
 - Socket.IO for realtime (presence, friends, room invites, crews, plate auctions)
 - BullMQ queues and `@nestjs/schedule` cron jobs
 - nestjs-i18n (English + Arabic), Zod for env validation, class-validator for DTOs, Jest for tests
 
-## Commands (run inside `backend/`)
+## Commands (run inside `apps/user-api/`)
 
 | Task                                                                  | Command                                                                                                               |
 | --------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
@@ -25,7 +25,7 @@ The admin panel lives in a separate repo (**DriftGameAdmin**) and uses the **sam
 | Rank simulation                                                       | `npm run test:rank-sim`                                                                                               |
 | Migrations                                                            | `npm run migrate:status` · `migrate:create <name>` · `migrate:up` · `migrate:down`                                    |
 
-Scripts in `backend/scripts/` (load tests, smoke tests, seeds, benchmarks) run with `node --env-file=.env scripts/<file>.mjs`.
+Scripts in `apps/user-api/scripts/` (load tests, smoke tests, seeds, benchmarks) run with `node --env-file=.env scripts/<file>.mjs`.
 
 ## Layout
 
@@ -56,53 +56,18 @@ Scripts in `backend/scripts/` (load tests, smoke tests, seeds, benchmarks) run w
 - **Cross-module access:** go through the other module's exported service, never its model. Circular imports use `forwardRef(() => XModule)`.
 - **Auth:** every route needs a Bearer access token unless it's marked `@Public()`. `AuthGuard` checks the JWT and an active Redis session, then sets `req.user` (the user id) and the request language. Admin-only routes use `AdminGuard` / `@AdminOnly`.
 - **Responses:** services return `{ data }` or `{ data, total }`. Lists are localized to the user's language (en/ar) via `GameSettingService`. Keep the existing field names of the module you're editing; the Unity client already parses them.
-- **Redis cache keys** (e.g. `store:{id}`, `store:list:{assetType}:{lang}`) are also deleted by DriftGameAdmin after admin edits. **If you add or rename a cache key, update the admin repo's invalidation too.**
+- **Redis cache keys** (e.g. `store:{id}`, `store:list:{assetType}:{lang}`) are also deleted by the admin API (`apps/admin-api`) after admin edits. **If you add or rename a cache key, update the admin API's invalidation in the same change.**
 - **Currency (RC/RG):** change balances through `WalletService.applyCredit` / `applyDebit`, which write the wallet transaction ledger and support `idempotencyKey`. Don't adjust balances directly.
 - **Schema changes that affect existing data** need a migration in `migrations/` with an idempotent `up` and a matching `down` (see `20261022104921-lobbyPopupStateIndexes.js`).
-- **API changes that affect Unity** (added, removed or renamed request/response keys, socket payloads) get a note in `docs/` in the style of `docs/m05-lobby-popups-client-changes.md`, ending with a Unity checklist.
+- **API changes that affect Unity** (added, removed or renamed request/response keys, socket payloads) get a note in `docs/user-api/` (repo root) in the style of `docs/user-api/m05-lobby-popups-client-changes.md`, ending with a Unity checklist.
 
-## Git workflow (team)
+## Git workflow
 
-These rules are for Unity developers; Nischay works on `main` directly.
-
-Several developers share this repo. **Nischay** (backend) owns `main`: only he merges into it, tests it and deploys it. **Unity developers** each work on their own feature branches and never touch `main` directly. The rules below apply to any work on a branch other than `main`.
-
-**Branches:**
-
-- One branch per feature, created from the latest `main`, named `<dev-name>/<feature>` (for example `maulik/inbox-screen`).
-- Only push to branches you created. Never push to another developer's branch.
-- Existing branches (such as `gdd-build`) follow the same rules until they are merged; new features go on a new branch.
-- After Nischay merges a branch into `main`, start the next feature on a **new** branch from `main` instead of reusing the old one.
-
-**Starting a new feature:**
-
-1. Check `git status`. If there are uncommitted changes, commit them first.
-2. Run `git checkout main`, then `git pull origin main`, then `git checkout -b <dev-name>/<feature>`.
-
-**Continuing work on an existing branch:**
-
-1. Check `git status`. If there are uncommitted changes, commit them first.
-2. Run `git checkout <branch>`, then `git pull origin <branch>`, then `git pull origin main`.
-3. If `git pull origin main` reports conflicts, resolve them keeping **both** sides' changes (main's fixes and the branch's features), then `git add .` and `git commit`. If unsure how to resolve a conflict, stop and ask the user.
-4. Run `npm run build` inside `backend/` to confirm it still compiles.
-
-**Before pushing:**
-
-1. Commit your changes.
-2. Run `git pull origin main` and resolve any conflicts as above.
-3. Run `npm run build` and `npm test` inside `backend/`.
-4. Run `git push -u origin <branch>`.
-5. Tell the user the branch is ready so Nischay can review and merge it (a GitHub Pull Request into `main` is preferred).
-
-**Never:**
-
-- Push or commit to `main`. Only Nischay merges into `main`.
-- Use `git push --force` or `git reset --hard` on a shared branch.
-- Change these files only with care, since several developers edit them: `backend/src/config/env/env.validation.ts`, `backend/src/main.ts`, `backend/test/utils/e2e-harness.ts`. Take extra care with conflicts in them, and tell the user when you change them.
+See the root `CLAUDE.md` (feature branches from `develop`, Pull Request into `develop`). Files to change with extra care: `src/config/env/env.validation.ts`, `src/main.ts`, `test/utils/e2e-harness.ts`.
 
 ## Rules
 
-- **Local MongoDB and Redis only.** This rule covers this repo and DriftGameAdmin (backend and frontend). All development, tests, seeds and migrations use the local MongoDB (`127.0.0.1:27017`) and local Redis (`127.0.0.1:6379`, WSL). Use any other database or Redis (cloud dev, staging, prod) only when the user asks for it in the current request. Before anything connects, confirm that `.env` points at localhost, and stop if it doesn't. Never print the connection strings.
+- **Local MongoDB and Redis only.** This rule covers every app in this monorepo. All development, tests, seeds and migrations use the local MongoDB (`127.0.0.1:27017`) and local Redis (`127.0.0.1:6379`, WSL). Use any other database or Redis (cloud dev, staging, prod) only when the user asks for it in the current request. Before anything connects, confirm that `.env` points at localhost, and stop if it doesn't. Never print the connection strings.
 - **Test locally by default.** All API, e2e, smoke and timing tests target `http://localhost:5000`. Never hit live, staging or prod hosts unless explicitly asked in the current request.
 - **Clean up after tests.** Stop any Node or Nest server you started and leave nothing on port 5000 (Windows: `netstat -ano | findstr ":5000"`, then `taskkill /PID <pid> /F`). Don't kill the user's own dev server.
 - **API response format for Unity.** When asked for an API response structure, give (1) a schema JSON using type tokens (`string`, `number`, `boolean`, `null`, nested objects/arrays) and (2) an example JSON with identical field names. Don't invent wrapper fields, and keep prose to a minimum.

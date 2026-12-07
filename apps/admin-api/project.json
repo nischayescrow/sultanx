@@ -1,0 +1,7 @@
+{
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "name": "admin-api",
+  "projectType": "application",
+  "sourceRoot": "apps/admin-api/src",
+  "tags": ["type:api"]
+}

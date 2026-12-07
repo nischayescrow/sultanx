@@ -1,0 +1,20 @@
+{
+  "name": "sultanx",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Sultan X: Royal Drift monorepo (user API, admin API, admin web, website). Nx package-based: each app keeps its own package.json and lockfile.",
+  "scripts": {
+    "install:all": "npm ci && npm --prefix apps/user-api ci && npm --prefix apps/admin-api ci && npm --prefix apps/admin-web ci && npm --prefix apps/user-web ci",
+    "build": "nx run-many -t build",
+    "test": "nx run-many -t test",
+    "lint": "nx run-many -t lint:ci",
+    "affected": "nx affected -t lint:ci build test",
+    "graph": "nx graph"
+  },
+  "engines": {
+    "node": "24.x"
+  },
+  "devDependencies": {
+    "nx": "^24.1.1"
+  }
+}

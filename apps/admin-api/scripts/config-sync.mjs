@@ -6,7 +6,7 @@
 //   npm run config:check-sync   fails if any copy differs from DriftGame
 //   npm run config:sync         copies the files again
 //
-// DriftGame is read from ../../DriftGame/backend/src (override with
+// DriftGame is read from the monorepo's apps/user-api/src (override with
 // DRIFTGAME_SRC). Only import paths are rewritten; nothing else changes.
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url';
 const here = dirname(fileURLToPath(import.meta.url));
 const adminSrc = resolve(here, '..', 'src');
 const driftSrc = resolve(
-  process.env.DRIFTGAME_SRC ?? join(here, '..', '..', '..', 'DriftGame', 'backend', 'src'),
+  process.env.DRIFTGAME_SRC ?? join(here, '..', '..', 'user-api', 'src'),
 );
 const outDir = join(adminSrc, 'modules', 'game-config', 'driftgame');
 

@@ -1,33 +1,33 @@
-# DriftGameAdmin — Sultan X admin panel
+# Admin panel (`apps/admin-api` + `apps/admin-web`) — Sultan X
 
-The internal admin panel for **Sultan X: Royal Drift**. One repo, two apps:
+The internal admin panel for **Sultan X: Royal Drift**. Two apps in this monorepo (was the `driftgame_admin` repo). This file covers both; monorepo-wide rules and the git workflow are in the root `CLAUDE.md`.
 
-- `backend/`: NestJS admin API (port 5001)
-- `frontend/`: React single-page app (port 3001)
+- `apps/admin-api/`: NestJS admin API (port 5001)
+- `apps/admin-web/`: React single-page app (port 3001)
 
-It reads and writes the **same MongoDB database and Redis** as the user backend (**DriftGame** repo). DriftGame is the **source of truth** for schemas and behaviour; this repo adds admin CRUD, validation and tooling on top.
+It reads and writes the **same MongoDB database and Redis** as the user API (`apps/user-api`, called DriftGame below). DriftGame is the **source of truth** for schemas and behaviour; the admin adds admin CRUD, validation and tooling on top.
 
 ## Stack
 
-- **Backend:** NestJS 11 on Express, Mongoose 9, ioredis, nestjs-i18n, class-validator, migrate-mongo, Jest. Also `cloudinary` and `@translated/lara`. Path alias `@/` → `backend/src/`.
+- **Backend:** NestJS 11 on Express, Mongoose 9, ioredis, nestjs-i18n, class-validator, migrate-mongo, Jest. Also `cloudinary` and `@translated/lara`. Path alias `@/` → `apps/admin-api/src/`.
 - **Frontend:** React 19, Vite 7, TypeScript, MUI 7 (+ DataGrid, date pickers), Tailwind 4, Redux Toolkit, react-hook-form + zod, axios, react-router 7, react-hot-toast.
 
 ## Commands
 
 | Where | Task | Command |
 |---|---|---|
-| `backend/` | Dev server | `npm run start:dev` |
-| `backend/` | Build / lint / format | `npm run build` · `npm run lint` · `npm run format` |
-| `backend/` | Unit / E2E tests | `npm test` · `npm run test:e2e` |
-| `backend/` | Migrations | `npm run migrate:status` · `migrate:create <name>` · `migrate:up` · `migrate:down` |
-| `frontend/` | Dev server (`VITE_PORT`, default 3001) | `npm run dev` |
-| `frontend/` | Build / lint / preview | `npm run build` · `npm run lint` · `npm run preview` |
+| `apps/admin-api/` | Dev server | `npm run start:dev` |
+| `apps/admin-api/` | Build / lint / format | `npm run build` · `npm run lint` · `npm run format` |
+| `apps/admin-api/` | Unit / E2E tests | `npm test` · `npm run test:e2e` |
+| `apps/admin-api/` | Migrations | `npm run migrate:status` · `migrate:create <name>` · `migrate:up` · `migrate:down` |
+| `apps/admin-web/` | Dev server (`VITE_PORT`, default 3001) | `npm run dev` |
+| `apps/admin-web/` | Build / lint / preview | `npm run build` · `npm run lint` · `npm run preview` |
 
 - **Frontend env:** `VITE_BACKEND_URL` (admin API base URL).
 - **Backend env:** `ALLOWED_ORIGINS` (comma-separated CORS list), Mongo, Redis and token settings.
 - **Migrations** are tracked in the `changelog` collection. DriftGame tracks its own in `migration_changelog`, so don't mix the two.
 
-## Backend
+## Backend (`apps/admin-api/`)
 
 - `src/main.ts`: CORS from `ALLOWED_ORIGINS`, cookie-parser, global `ValidationPipe` (`whitelist` + `forbidNonWhitelisted`, so any unknown field returns **400**)
 - `src/app.module.ts`: applies `AuthMiddleware` to every route except `/`, `health-check`, `admin/auth/signup/*`, `admin/auth/login/*` and `admin/auth/refresh`
@@ -57,7 +57,7 @@ It reads and writes the **same MongoDB database and Redis** as the user backend 
   - Don't add new `*.spec.ts` files unless asked.
   - Don't write Mongo migration scripts unless asked.
 
-## Frontend
+## Frontend (`apps/admin-web/`)
 
 - `src/router/AppRouter.tsx` holds all routes. **Every protected page must also be listed** in `src/lib/constants/ProtectedRoutes.ts`.
 - `src/pages/<Page>.tsx`: one page per admin screen
@@ -74,11 +74,11 @@ It reads and writes the **same MongoDB database and Redis** as the user backend 
 
 ## Seed data
 
-`asset-data-seed/` holds JSON seeds for `assetData` and `gameData`. **Never change existing document `_id` or `assetId` values**; the backend and the Unity client depend on them. Put modified seeds in new files and don't overwrite the originals.
+`apps/admin-api/asset-data-seed/` holds JSON seeds for `assetData` and `gameData`. **Never change existing document `_id` or `assetId` values**; the backend and the Unity client depend on them. Put modified seeds in new files and don't overwrite the originals.
 
 ## Rules
 
-- **Local MongoDB and Redis only.** This rule covers this repo (backend and frontend) and DriftGame. All development, tests, seeds and migrations use the local MongoDB (`127.0.0.1:27017`) and local Redis (`127.0.0.1:6379`, WSL). Use any other database or Redis (cloud dev, staging, prod) only when the user asks for it in the current request. Before anything connects, confirm that `.env` points at localhost, and stop if it doesn't. Never print the connection strings.
+- **Local MongoDB and Redis only.** This rule covers every app in this monorepo. All development, tests, seeds and migrations use the local MongoDB (`127.0.0.1:27017`) and local Redis (`127.0.0.1:6379`, WSL). Use any other database or Redis (cloud dev, staging, prod) only when the user asks for it in the current request. Before anything connects, confirm that `.env` points at localhost, and stop if it doesn't. Never print the connection strings.
 - **Data is live.** Admin edits, seeds and migrations change what players see once they run against the production database. Don't run migrations, seeds or bulk writes unless explicitly asked.
 - **Secrets.** Never read, print or commit `.env` or `ecosystem.config.js` (gitignored; they hold production credentials).
 - **Test locally.** Never test against live hosts unless explicitly asked, and stop any server you start for testing.
