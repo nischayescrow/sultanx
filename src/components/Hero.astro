@@ -1,6 +1,6 @@
 ---
 import { Image, Picture } from "astro:assets";
-import heroBg from "../assets/hero/newHeroBg.png";
+import heroBg from "../assets/hero/desert-ramadan-drift.jpg";
 import logo from "../assets/brand/logo.png";
 import Icon from "./Icon.astro";
 import { getCopy, type Lang } from "../i18n";
@@ -14,14 +14,14 @@ const t = getCopy(lang);
 
 <section class="hero" aria-labelledby="hero-title">
   <div class="hero__art" aria-hidden="true">
-    {/* Hero key art: the drift car on the night canyon road. Swap newHeroBg.png to change it. */}
+    {/* Hero key art: Ramadan-livery car drifting through the desert dunes. Swap desert-ramadan-drift.jpg to change it. */}
     <div class="hero__photo">
       <Picture
         src={heroBg}
         alt=""
         formats={["avif", "webp"]}
         fallbackFormat="jpg"
-        widths={[640, 960, 1280, 1600, 2048]}
+        widths={[640, 960, 1377]}
         sizes="100vw"
         quality={90}
         loading="eager"
@@ -120,7 +120,7 @@ const t = getCopy(lang);
   .hero__photo :global(img) {
     object-fit: cover;
     /* Phone: frame the car */
-    object-position: 76% 60%;
+    object-position: 52% 70%;
     filter: contrast(1.06) saturate(1.08);
   }
   @keyframes hero-push {
@@ -318,14 +318,16 @@ const t = getCopy(lang);
       height: auto;
     }
     .hero__photo :global(img) {
-      object-position: 55% 62%;
+      object-position: 55% 60%;
     }
-    /* Arabic reads from the right: mirror the scene so the car sits opposite the copy */
+    /* No mirroring in Arabic (the livery has Arabic calligraphy): shift the frame instead so the car sits away from the copy. */
+    /* Nudge the car away from the copy: crop in from the reading side */
+    .hero__photo :global(img) {
+      transform: scale(1.15);
+      transform-origin: 0% 70%;
+    }
     :global(:root[dir="rtl"]) .hero__photo :global(img) {
-      transform: scaleX(-1);
-    }
-    :global(:root[dir="rtl"]) .hero__photo {
-      transform-origin: 34% 62%;
+      transform-origin: 100% 70%;
     }
     .hero__art::after {
       background:
