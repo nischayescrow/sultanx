@@ -1,0 +1,353 @@
+/* Sultan X web tokens. Values come from the game's canonical Design System
+   (docs/research/visual-system.md §8). The game is dark-only, so the site is too. */
+:root {
+  color-scheme: dark;
+
+  /* Grounds */
+  --sx-bg-void: #07090b;
+  --sx-bg-night: #101216;
+  --sx-bg-warm: #16130e;
+  --sx-bg-warm-deep: #0e0c09;
+
+  /* Surfaces */
+  --sx-surface-hi: #2e2e32;
+  --sx-surface-lo: #161619;
+  --sx-glass-top: rgba(32, 32, 34, 0.94);
+  --sx-glass-bottom: rgba(24, 24, 26, 0.94);
+  --sx-line-soft: rgba(255, 255, 255, 0.12);
+
+  /* Gold */
+  --sx-accent: #f0be5a;
+  --sx-accent-hi: #fcd85c;
+  --sx-accent-mid: #deaa46;
+  --sx-accent-deep: #d0961c; /* never text */
+  --sx-on-accent: #1a1204;
+  --sx-line: rgba(240, 190, 90, 0.32);
+  --sx-line-strong: rgba(240, 190, 90, 0.8);
+  --sx-accent-wash: rgba(240, 190, 90, 0.14);
+  --sx-accent-glow: rgba(252, 216, 92, 0.35);
+  --sx-cream: #ffe2a2;
+
+  /* Text */
+  --sx-text: #ffffff;
+  --sx-text-muted: #c8d0d8;
+  --sx-text-dim: #a8b0b8;
+
+  /* Status */
+  --sx-ok: #5ed096;
+  --sx-bad: #ff7868;
+
+  /* Ranks */
+  --sx-rank-salik: #b8c0c8;
+  --sx-rank-saqr: #c98b52;
+  --sx-rank-fursan: #4f8fe8;
+  --sx-rank-ameer: #9d6be8;
+  --sx-rank-malik: #e0605a;
+  --sx-rank-sultan-x: #f2c24e;
+
+  /* Gradients */
+  --sx-grad-glass: linear-gradient(180deg, var(--sx-glass-top), var(--sx-glass-bottom));
+  --sx-grad-cta: linear-gradient(180deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0) 46%),
+    linear-gradient(180deg, var(--sx-accent-hi), var(--sx-accent-deep));
+  --sx-grad-gold-text: linear-gradient(180deg, #fff7d6 0%, #fcd85c 48%, #c98a1a 100%);
+  --sx-grad-rule: linear-gradient(90deg, transparent, var(--sx-accent-mid) 50%, transparent);
+  --sx-key-light: radial-gradient(ellipse 40% 62% at 50% -4%, rgba(255, 232, 190, 0.18), transparent 72%);
+
+  /* Type */
+  --sx-font: "Rajdhani", "Cairo", system-ui, sans-serif;
+  --sx-font-ar: "Cairo", "Rajdhani", system-ui, sans-serif;
+  --sx-fs-hero: clamp(40px, 8vw, 96px);
+  --sx-fs-h2: clamp(32px, 5.4vw, 68px);
+  --sx-fs-h3: clamp(20px, 2.4vw, 26px);
+  --sx-fs-body: clamp(17px, 1.3vw, 19px);
+  --sx-fs-small: 15px;
+  --sx-fs-label: 13px;
+  --sx-track-h: 0.06em;
+  --sx-track-label: 0.18em;
+
+  /* Space and shape */
+  --sx-gutter: clamp(16px, 4vw, 40px);
+  --sx-section-y: clamp(72px, 11vw, 140px);
+  --sx-max: 1240px;
+  --sx-radius-sm: 4px;
+  --sx-radius-md: 6px;
+  --sx-radius-lg: 8px;
+  --sx-radius-pill: 28px;
+
+  /* Shadow */
+  --sx-shadow-panel: 0 12px 40px rgba(0, 0, 0, 0.5);
+  --sx-shadow-cta: 0 6px 18px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.5),
+    inset 0 -3px 0 rgba(0, 0, 0, 0.18);
+  --sx-shadow-glow: 0 0 40px rgba(252, 216, 92, 0.28);
+
+  /* Motion */
+  --sx-dur-tap: 100ms;
+  --sx-dur-quick: 180ms;
+  --sx-dur-base: 260ms;
+  --sx-dur-screen: 360ms;
+  --sx-dur-hero: 700ms;
+  --sx-ease-enter: cubic-bezier(0.2, 0, 0, 1);
+  --sx-ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --sx-ease-wipe: cubic-bezier(0.65, 0, 0.35, 1);
+
+  --sx-header-h: 64px;
+}
+
+/* ---------- Reset ---------- */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+* {
+  margin: 0;
+}
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  scroll-behavior: smooth;
+  scroll-padding-top: calc(var(--sx-header-h) + 8px);
+}
+body {
+  min-height: 100vh;
+  background: var(--sx-bg-void);
+  color: var(--sx-text);
+  font-family: var(--sx-font);
+  font-size: var(--sx-fs-body);
+  font-weight: 500;
+  line-height: 1.55;
+  overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+:root[dir="rtl"] body {
+  font-family: var(--sx-font-ar);
+  line-height: 1.75;
+}
+img,
+picture,
+svg,
+video {
+  display: block;
+  max-width: 100%;
+}
+img {
+  height: auto;
+}
+input,
+button,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+button {
+  cursor: pointer;
+}
+a {
+  color: inherit;
+  text-decoration: none;
+}
+:focus-visible {
+  outline: 2px solid var(--sx-accent-hi);
+  outline-offset: 3px;
+  border-radius: 2px;
+}
+::selection {
+  background: var(--sx-accent);
+  color: var(--sx-on-accent);
+}
+
+/* Arabic letters must stay joined: no tracking, no uppercase. */
+:root[dir="rtl"] * {
+  letter-spacing: 0 !important;
+}
+
+/* ---------- Layout helpers ---------- */
+.sx-container {
+  width: 100%;
+  max-width: var(--sx-max);
+  margin-inline: auto;
+  padding-inline: var(--sx-gutter);
+}
+.sx-section {
+  position: relative;
+  padding-block: var(--sx-section-y);
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+.sx-skip {
+  position: absolute;
+  inset-inline-start: 16px;
+  top: -60px;
+  z-index: 100;
+  padding: 10px 16px;
+  background: var(--sx-accent);
+  color: var(--sx-on-accent);
+  font-weight: 700;
+  border-radius: var(--sx-radius-md);
+}
+.sx-skip:focus {
+  top: 12px;
+}
+
+/* ---------- Type ---------- */
+.sx-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--sx-accent);
+  font-size: var(--sx-fs-label);
+  font-weight: 700;
+  letter-spacing: var(--sx-track-label);
+  text-transform: uppercase;
+}
+:root[dir="rtl"] .sx-kicker {
+  font-size: 15px;
+}
+.sx-kicker::before,
+.sx-kicker::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  background: currentColor;
+  transform: rotate(45deg);
+  flex: none;
+}
+.sx-h2 {
+  font-size: var(--sx-fs-h2);
+  font-weight: 700;
+  line-height: 1.05;
+  letter-spacing: var(--sx-track-h);
+  text-transform: uppercase;
+  text-wrap: balance;
+}
+:root[dir="rtl"] .sx-h2 {
+  line-height: 1.35;
+  font-weight: 800;
+}
+.sx-h3 {
+  font-size: var(--sx-fs-h3);
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+:root[dir="rtl"] .sx-h3 {
+  line-height: 1.45;
+}
+.sx-lead {
+  color: var(--sx-text-muted);
+  max-width: 62ch;
+  text-wrap: pretty;
+}
+.sx-gold-text {
+  background: var(--sx-grad-gold-text);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* ---------- Buttons ---------- */
+.sx-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 0 28px;
+  border: 0;
+  border-radius: var(--sx-radius-md);
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  transition: transform var(--sx-dur-tap) var(--sx-ease-enter),
+    box-shadow var(--sx-dur-base) var(--sx-ease-enter), background-color var(--sx-dur-base);
+}
+.sx-btn:active {
+  transform: scale(0.96);
+}
+.sx-btn--primary {
+  background: var(--sx-grad-cta);
+  color: var(--sx-on-accent);
+  box-shadow: var(--sx-shadow-cta);
+}
+.sx-btn--primary:hover {
+  box-shadow: var(--sx-shadow-cta), var(--sx-shadow-glow);
+}
+.sx-btn--ghost {
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--sx-text);
+  box-shadow: inset 0 0 0 1px var(--sx-line);
+}
+.sx-btn--ghost:hover {
+  box-shadow: inset 0 0 0 1px var(--sx-line-strong);
+}
+.sx-btn--sm {
+  min-height: 40px;
+  padding: 0 18px;
+  font-size: 15px;
+}
+:root[dir="rtl"] .sx-btn {
+  font-size: 17px;
+}
+
+/* ---------- Panels ---------- */
+.sx-glass {
+  background: var(--sx-grad-glass);
+  border: 1px solid var(--sx-line-soft);
+  border-radius: var(--sx-radius-lg);
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+.sx-tag {
+  display: inline-flex;
+  align-items: center;
+  min-height: 26px;
+  padding: 0 10px;
+  border-radius: var(--sx-radius-sm);
+  background: var(--sx-accent-wash);
+  color: var(--sx-accent);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.sx-rule {
+  height: 1px;
+  border: 0;
+  background: var(--sx-grad-rule);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+@media (min-width: 1080px) {
+  :root {
+    --sx-header-h: 76px;
+  }
+}
+
+/* Directional icons flip in RTL; logos, art and emblems never do. */
+:root[dir="rtl"] .sx-flip {
+  transform: scaleX(-1);
+}

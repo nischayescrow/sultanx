@@ -1,0 +1,202 @@
+/* Motion and premium-frame styles, from the game's motion tokens (visual-system §6):
+   enter decelerates, exits are shorter, transform + opacity only, glows capped at 30–40%,
+   reduced motion = no movement. */
+
+/* ---------- Scroll reveal ---------- */
+.js [data-reveal] {
+  opacity: 0;
+  transform: translateY(18px);
+  transition:
+    opacity 620ms var(--sx-ease-enter),
+    transform 620ms var(--sx-ease-enter);
+  transition-delay: calc(var(--i, 0) * 70ms);
+}
+.js [data-reveal].is-in {
+  opacity: 1;
+  transform: none;
+}
+
+/* ---------- Premium frame: gold top hairline + four L-shaped corner brackets ---------- */
+.sx-frame {
+  position: relative;
+}
+.sx-frame::before,
+.sx-frame::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+}
+.sx-frame::before {
+  /* A real rounded gold border, masked so only the four corners show.
+     The brackets follow the panel's corner radius instead of sitting square on it. */
+  --s: 30px;
+  inset: -1px;
+  border: 2px solid var(--sx-accent);
+  border-radius: inherit;
+  -webkit-mask:
+    linear-gradient(#000 0 0) top left / var(--s) var(--s) no-repeat,
+    linear-gradient(#000 0 0) top right / var(--s) var(--s) no-repeat,
+    linear-gradient(#000 0 0) bottom left / var(--s) var(--s) no-repeat,
+    linear-gradient(#000 0 0) bottom right / var(--s) var(--s) no-repeat;
+  mask:
+    linear-gradient(#000 0 0) top left / var(--s) var(--s) no-repeat,
+    linear-gradient(#000 0 0) top right / var(--s) var(--s) no-repeat,
+    linear-gradient(#000 0 0) bottom left / var(--s) var(--s) no-repeat,
+    linear-gradient(#000 0 0) bottom right / var(--s) var(--s) no-repeat;
+  opacity: 0.85;
+}
+.sx-frame::after {
+  top: -1px;
+  left: 18%;
+  right: 18%;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--sx-accent-hi), transparent);
+  box-shadow: 0 0 14px rgba(252, 216, 92, 0.35);
+}
+
+/* ---------- Royal Mashrabiya Doors ----------
+   Plays once per visit (and after a language switch): two lattice doors part from a
+   gold seal. Timings follow the game's Doors film: settle, hold, open with expo-out. */
+.sx-doors {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  pointer-events: none;
+  visibility: hidden;
+  /* Clip the doors once they slide out, or they widen the page on phones. */
+  overflow: hidden;
+  contain: strict;
+}
+.sx-door {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 50.5%;
+  background:
+    radial-gradient(ellipse 120% 70% at var(--edge) 50%, rgba(240, 190, 90, 0.2), transparent 60%),
+    linear-gradient(180deg, rgba(14, 12, 9, 0.55), rgba(14, 12, 9, 0.85)),
+    url("/motifs/mashrabiya-pattern.svg") center / 150px repeat,
+    #120d06;
+  box-shadow: inset 0 0 120px rgba(0, 0, 0, 0.75);
+}
+.sx-door--l {
+  --edge: 100%;
+  left: 0;
+  border-right: 3px solid var(--sx-accent);
+  box-shadow:
+    inset 0 0 120px rgba(0, 0, 0, 0.75),
+    6px 0 24px rgba(252, 216, 92, 0.3);
+}
+.sx-door--r {
+  --edge: 0%;
+  right: 0;
+  border-left: 3px solid var(--sx-accent);
+  box-shadow:
+    inset 0 0 120px rgba(0, 0, 0, 0.75),
+    -6px 0 24px rgba(252, 216, 92, 0.3);
+}
+.sx-seal {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: clamp(84px, 14vw, 128px);
+  translate: -50% -50%;
+  filter: drop-shadow(0 0 22px rgba(252, 216, 92, 0.35));
+}
+.sx-seal img {
+  width: 100%;
+  height: auto;
+}
+
+/* Opening (first visit, or arriving from a language switch) */
+.sx-intro .sx-doors {
+  visibility: visible;
+  animation: sx-doors-done 0s linear 1.25s forwards;
+}
+.sx-intro .sx-door--l {
+  animation: sx-door-open-l 760ms cubic-bezier(0.16, 1, 0.3, 1) 380ms both;
+}
+.sx-intro .sx-door--r {
+  animation: sx-door-open-r 760ms cubic-bezier(0.16, 1, 0.3, 1) 380ms both;
+}
+.sx-intro .sx-seal {
+  animation: sx-seal-out 320ms var(--sx-ease-exit) 260ms both;
+}
+
+/* Closing (language switch, just before leaving the page) */
+.sx-doors-closing .sx-doors {
+  visibility: visible;
+  animation: none;
+}
+.sx-doors-closing .sx-door--l {
+  animation: sx-door-close-l 280ms cubic-bezier(0.55, 0, 1, 0.45) both;
+}
+.sx-doors-closing .sx-door--r {
+  animation: sx-door-close-r 280ms cubic-bezier(0.55, 0, 1, 0.45) both;
+}
+.sx-doors-closing .sx-seal {
+  animation: sx-seal-in 260ms cubic-bezier(0.34, 1.4, 0.64, 1) 200ms both;
+}
+
+@keyframes sx-door-open-l {
+  from { transform: translateX(0); }
+  to { transform: translateX(-102%); }
+}
+@keyframes sx-door-open-r {
+  from { transform: translateX(0); }
+  to { transform: translateX(102%); }
+}
+@keyframes sx-door-close-l {
+  from { transform: translateX(-102%); }
+  to { transform: translateX(0); }
+}
+@keyframes sx-door-close-r {
+  from { transform: translateX(102%); }
+  to { transform: translateX(0); }
+}
+@keyframes sx-seal-out {
+  from { opacity: 1; transform: scale(1) rotate(0deg); }
+  to { opacity: 0; transform: scale(0.6) rotate(45deg); }
+}
+@keyframes sx-seal-in {
+  from { opacity: 0; transform: scale(0.4) rotate(-45deg); }
+  to { opacity: 1; transform: scale(1) rotate(0deg); }
+}
+@keyframes sx-doors-done {
+  to { visibility: hidden; }
+}
+
+/* Shared entrance keyframes */
+@keyframes sx-rise {
+  from { opacity: 0; transform: translateY(22px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes sx-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes sx-brand-in {
+  from { opacity: 0; transform: scale(1.1); filter: blur(12px); }
+  to { opacity: 1; transform: none; filter: blur(0); }
+}
+@keyframes sx-settle {
+  from { transform: scale(1.08); }
+  to { transform: scale(1); }
+}
+@keyframes sx-sweep {
+  from { transform: translateX(-120%) skewX(-18deg); }
+  to { transform: translateX(220%) skewX(-18deg); }
+}
+@keyframes sx-draw {
+  to { stroke-dashoffset: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .js [data-reveal] {
+    opacity: 1;
+    transform: none;
+  }
+  .sx-doors {
+    display: none;
+  }
+}

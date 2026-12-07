@@ -1,0 +1,117 @@
+---
+import "@fontsource/rajdhani/latin-500.css";
+import "@fontsource/rajdhani/latin-600.css";
+import "@fontsource/rajdhani/latin-700.css";
+import "@fontsource/cairo/arabic-500.css";
+import "@fontsource/cairo/arabic-600.css";
+import "@fontsource/cairo/arabic-700.css";
+import "@fontsource/cairo/arabic-800.css";
+import "../styles/global.css";
+import "../styles/motion.css";
+import { getCopy, pathFor, type Lang } from "../i18n";
+
+interface Props {
+  lang: Lang;
+  /** Page path without language prefix: "" for home, "privacy", "terms". */
+  page?: string;
+  title?: string;
+  description?: string;
+  noindex?: boolean;
+  /** Only the Arabic home page redirects returning English visitors. */
+  langRedirect?: boolean;
+}
+
+const { lang, page = "", title, description, noindex = false, langRedirect = false } = Astro.props;
+const t = getCopy(lang);
+const site = Astro.site ?? new URL("https://sultanx-website.pages.dev");
+const pageTitle = title ? `${title} | Sultan X: Royal Drift` : t.meta.title;
+const pageDesc = description ?? t.meta.description;
+const canonical = new URL(pathFor(lang, page), site).href;
+const altAr = new URL(pathFor("ar", page), site).href;
+const altEn = new URL(pathFor("en", page), site).href;
+---
+
+<!doctype html>
+<html lang={lang} dir={t.dir}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>{pageTitle}</title>
+    <meta name="description" content={pageDesc} />
+    <link rel="canonical" href={canonical} />
+    <link rel="alternate" hreflang="ar" href={altAr} />
+    <link rel="alternate" hreflang="en" href={altEn} />
+    <link rel="alternate" hreflang="x-default" href={altAr} />
+    {noindex && <meta name="robots" content="noindex" />}
+    <meta name="theme-color" content="#07090b" />
+    <meta name="color-scheme" content="dark" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Sultan X: Royal Drift" />
+    <meta property="og:title" content={pageTitle} />
+    <meta property="og:description" content={pageDesc} />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:locale" content={lang === "ar" ? "ar_AE" : "en_US"} />
+    <meta property="og:locale:alternate" content={lang === "ar" ? "en_US" : "ar_AE"} />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <script is:inline>
+      // Runs before first paint: enables reveal styles, and decides whether the
+      // Mashrabiya Doors play (first visit in this tab, or right after a language switch).
+      (function () {
+        var d = document.documentElement;
+        d.classList.add("js");
+        try {
+          var calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+          var forced = sessionStorage.getItem("sx-doors") === "1";
+          var seen = sessionStorage.getItem("sx-intro-seen") === "1";
+          if (!calm && (forced || !seen)) d.classList.add("sx-intro");
+          sessionStorage.setItem("sx-intro-seen", "1");
+          sessionStorage.removeItem("sx-doors");
+        } catch (e) {}
+      })();
+    </script>
+    {
+      langRedirect && (
+        <script is:inline>
+          (function () {
+            try {
+              var saved = localStorage.getItem("sx-lang");
+              var ref = document.referrer;
+              var fromSite = ref && new URL(ref).origin === location.origin;
+              if (saved === "en" && !fromSite) location.replace("/en/" + location.search + location.hash);
+            } catch (e) {}
+          })();
+        </script>
+      )
+    }
+    <slot name="head" />
+  </head>
+  <body>
+    <div class="sx-doors" aria-hidden="true">
+      <div class="sx-door sx-door--l"></div>
+      <div class="sx-door sx-door--r"></div>
+      <div class="sx-seal"><img src="/motifs/door-seal.svg" alt="" width="96" height="96" /></div>
+    </div>
+    <a class="sx-skip" href="#main">{t.a11y.skip}</a>
+    <slot />
+    <script>
+      // Reveal sections as they scroll in. Without IntersectionObserver, show everything.
+      const items = document.querySelectorAll<HTMLElement>("[data-reveal]");
+      if (!("IntersectionObserver" in window)) {
+        items.forEach((el) => el.classList.add("is-in"));
+      } else {
+        const io = new IntersectionObserver(
+          (entries) => {
+            entries.forEach((e) => {
+              if (e.isIntersecting) {
+                e.target.classList.add("is-in");
+                io.unobserve(e.target);
+              }
+            });
+          },
+          { rootMargin: "0px 0px -8% 0px", threshold: 0.12 },
+        );
+        items.forEach((el) => io.observe(el));
+      }
+    </script>
+  </body>
+</html>

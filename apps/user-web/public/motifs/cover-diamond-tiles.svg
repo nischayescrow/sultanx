@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="288" viewBox="0 0 480 288">
+<!-- Source: Sultan X Design System, components/Cover/preview.html (classes swapped for the Royal hex values). -->
+<rect fill="#f0be5a" rx="6" x="48" y="24" width="144" height="240"/>
+<rect fill="#d0961c" rx="6" x="204" y="24" width="96" height="144"/>
+<rect fill="#2e2e32" rx="6" x="312" y="24" width="168" height="96"/>
+<rect fill="#fcd85c" rx="6" x="204" y="180" width="96" height="84"/>
+<rect fill="#d0961c" rx="6" x="312" y="132" width="168" height="132"/>
+<g fill="#deaa46"><path d="M384 156l24 24-24 24-24-24z"/><path d="M432 156l24 24-24 24-24-24z"/><path d="M384 204l24 24-24 24-24-24z"/></g>
+</svg>

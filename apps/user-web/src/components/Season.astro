@@ -1,0 +1,157 @@
+---
+import { Picture } from "astro:assets";
+import seasonArt from "../assets/hero/key-art-alt.jpg";
+import SectionHead from "./SectionHead.astro";
+import { getCopy, type Lang } from "../i18n";
+
+interface Props {
+  lang: Lang;
+}
+const { lang } = Astro.props;
+const t = getCopy(lang);
+const [s1, ramadan] = t.season.cards;
+---
+
+<section class="season sx-section" id="season" aria-labelledby="season-title">
+  <div class="sx-container">
+    <SectionHead id="season-title" kicker={t.season.kicker} title={t.season.title} lead={t.season.body} />
+
+    <div class="teasers">
+      <article class="teaser teaser--s1" data-reveal>
+        <div class="teaser__art" aria-hidden="true">
+          <Picture
+            src={seasonArt}
+            alt=""
+            formats={["avif", "webp"]}
+            fallbackFormat="webp"
+            widths={[480, 800, 1200]}
+            sizes="(min-width: 900px) 600px, 92vw"
+            loading="lazy"
+          />
+        </div>
+        <div class="teaser__body">
+          <span class="sx-tag">{s1.tag}</span>
+          <h3 class="sx-h3">{s1.title}</h3>
+          <p>{s1.body}</p>
+        </div>
+      </article>
+
+      <article class="teaser teaser--ramadan" data-reveal style="--i:1">
+        <div class="teaser__art teaser__art--night" aria-hidden="true">
+          <svg class="night" viewBox="0 0 600 440" preserveAspectRatio="xMidYMid slice" focusable="false">
+            <defs>
+              <radialGradient id="sx-moonglow" cx="72%" cy="22%" r="45%">
+                <stop offset="0" stop-color="#ffe2a2" stop-opacity=".32" />
+                <stop offset="1" stop-color="#ffe2a2" stop-opacity="0" />
+              </radialGradient>
+              <linearGradient id="sx-sky" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stop-color="#0b0d14" />
+                <stop offset=".65" stop-color="#1a140c" />
+                <stop offset="1" stop-color="#2a1c0b" />
+              </linearGradient>
+            </defs>
+            <rect width="600" height="440" fill="url(#sx-sky)" />
+            <rect width="600" height="440" fill="url(#sx-moonglow)" />
+            <g fill="#ffe2a2">
+              <circle cx="60" cy="50" r="1.6" /><circle cx="140" cy="110" r="1.2" /><circle cx="230" cy="40" r="1.4" />
+              <circle cx="300" cy="96" r="1" /><circle cx="520" cy="160" r="1.3" /><circle cx="560" cy="60" r="1.1" />
+              <circle cx="380" cy="30" r="1.5" /><circle cx="90" cy="170" r="1" /><circle cx="470" cy="210" r="1" />
+            </g>
+            <path d="M452 66 a 54 54 0 1 0 54 80 a 44 44 0 1 1 -54 -80z" fill="#ffe2a2" />
+            <g fill="none" stroke="#f0be5a" stroke-width="2" stroke-linejoin="round">
+              <path d="M120 0 V 74" /><path d="M104 74 h32 l6 12 v40 l-6 12 h-32 l-6 -12 v-40z" /><path d="M110 90 v32 M120 90 v32 M130 90 v32" opacity=".6" /><path d="M114 150 h12 l-6 12z" />
+              <path d="M200 0 V 120" /><path d="M188 120 h24 l5 9 v30 l-5 9 h-24 l-5 -9 v-30z" /><path d="M197 132 v24 M203 132 v24" opacity=".6" />
+              <path d="M262 0 V 52" /><path d="M253 52 h18 l4 7 v22 l-4 7 h-18 l-4 -7 v-22z" />
+            </g>
+            <g fill="#f0be5a" opacity=".55"><circle cx="120" cy="106" r="10" /><circle cx="200" cy="144" r="8" /><circle cx="262" cy="70" r="6" /></g>
+            <path d="M0 360 C 120 320 220 330 320 352 S 520 330 600 310 V 440 H 0z" fill="#0e0b07" />
+            <path d="M0 392 C 140 372 260 380 380 396 S 540 380 600 372 V 440 H 0z" fill="#070605" />
+          </svg>
+        </div>
+        <div class="teaser__body">
+          <span class="sx-tag">{ramadan.tag}</span>
+          <h3 class="sx-h3">{ramadan.title}</h3>
+          <p>{ramadan.body}</p>
+        </div>
+      </article>
+    </div>
+  </div>
+</section>
+
+<style>
+  .season {
+    overflow-x: clip;
+    background: linear-gradient(180deg, var(--sx-bg-void), var(--sx-bg-night));
+  }
+  .teasers {
+    display: grid;
+    gap: 16px;
+  }
+  .teaser {
+    position: relative;
+    display: grid;
+    align-content: end;
+    min-height: 360px;
+    border-radius: var(--sx-radius-lg);
+    overflow: hidden;
+    isolation: isolate;
+    box-shadow: inset 0 0 0 1px var(--sx-line-soft);
+  }
+  .teaser__art,
+  .teaser__art :global(picture),
+  .teaser__art :global(img) {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    z-index: -1;
+  }
+  .teaser__art :global(img) {
+    object-fit: cover;
+  }
+  .teaser::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: linear-gradient(0deg, rgba(14, 12, 9, 0.95) 0%, rgba(14, 12, 9, 0.6) 45%, rgba(14, 12, 9, 0) 80%);
+  }
+  .night {
+    width: 100%;
+    height: 100%;
+  }
+  .teaser {
+    transition:
+      box-shadow var(--sx-dur-base),
+      opacity 620ms var(--sx-ease-enter) calc(var(--i, 0) * 90ms),
+      transform 620ms var(--sx-ease-enter) calc(var(--i, 0) * 90ms);
+  }
+  .teaser:hover {
+    box-shadow: inset 0 0 0 1px var(--sx-line);
+  }
+  .teaser__art :global(img) {
+    transition: transform 1.2s var(--sx-ease-enter);
+  }
+  .teaser:hover .teaser__art :global(img) {
+    transform: scale(1.04);
+  }
+  .teaser__body {
+    display: grid;
+    gap: 10px;
+    justify-items: start;
+    padding: 28px 24px;
+  }
+  .teaser__body p {
+    color: var(--sx-text-muted);
+    max-width: 44ch;
+  }
+
+  @media (min-width: 900px) {
+    .teasers {
+      grid-template-columns: 1.25fr 1fr;
+    }
+    .teaser {
+      min-height: 440px;
+    }
+  }
+</style>

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="480" viewBox="0 0 480 480">
+<!-- Source: Royal Mashrabiya Doors film (shared.js, DOORS.lattice), as an SVG <pattern> over a warm radial ground (#5a3d12 -> #120d06). -->
+<defs><pattern id="sx-lat" width="120" height="120" patternUnits="userSpaceOnUse"><path d="M0 60H20M100 60H120M60 0V20M60 100V120M0 0L32 32M120 0L88 32M0 120L32 88M120 120L88 88" stroke="#F0BE5A" stroke-width="6" stroke-linecap="round"/><polygon points="100.0,60.0 79.4,68.0 88.3,88.3 68.0,79.4 60.0,100.0 52.0,79.4 31.7,88.3 40.6,68.0 20.0,60.0 40.6,52.0 31.7,31.7 52.0,40.6 60.0,20.0 68.0,40.6 88.3,31.7 79.4,52.0" fill="#2a1e0b" stroke="#F0BE5A" stroke-width="6" stroke-linejoin="round"/><circle cx="60" cy="60" r="7" fill="#FCD85C"/></pattern>
+<radialGradient id="sx-glow" cx="50%" cy="45%" r="75%"><stop offset="0" stop-color="#5a3d12"/><stop offset="1" stop-color="#120d06"/></radialGradient></defs>
+<rect width="480" height="480" fill="url(#sx-glow)"/>
+<rect width="480" height="480" fill="url(#sx-lat)" opacity=".95"/>
+</svg>

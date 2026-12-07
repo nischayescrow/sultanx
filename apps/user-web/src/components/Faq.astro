@@ -1,0 +1,73 @@
+---
+import SectionHead from "./SectionHead.astro";
+import Icon from "./Icon.astro";
+import { getCopy, type Lang } from "../i18n";
+
+interface Props {
+  lang: Lang;
+}
+const { lang } = Astro.props;
+const t = getCopy(lang);
+---
+
+<section class="faq sx-section" id="faq" aria-labelledby="faq-title">
+  <div class="sx-container faq__inner">
+    <SectionHead id="faq-title" kicker={t.faq.kicker} title={t.faq.title} />
+    <div class="faq__list">
+      {t.faq.items.map((item) => (
+        <details class="qa">
+          <summary>
+            <span>{item.q}</span>
+            <Icon name="down" size={20} class="qa__icon" />
+          </summary>
+          <p>{item.a}</p>
+        </details>
+      ))}
+    </div>
+  </div>
+</section>
+
+<style>
+  .faq {
+    background: var(--sx-bg-night);
+  }
+  .faq__inner {
+    max-width: 920px;
+  }
+  .faq__list {
+    border-top: 1px solid var(--sx-line-soft);
+  }
+  .qa {
+    border-bottom: 1px solid var(--sx-line-soft);
+  }
+  .qa summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 22px 0;
+    font-size: clamp(18px, 2vw, 21px);
+    font-weight: 700;
+    cursor: pointer;
+    list-style: none;
+  }
+  .qa summary::-webkit-details-marker {
+    display: none;
+  }
+  .qa summary:hover {
+    color: var(--sx-accent-hi);
+  }
+  .qa summary :global(.qa__icon) {
+    flex: none;
+    color: var(--sx-accent);
+    transition: transform var(--sx-dur-base) var(--sx-ease-enter);
+  }
+  .qa[open] summary :global(.qa__icon) {
+    transform: rotate(180deg);
+  }
+  .qa p {
+    padding-bottom: 22px;
+    color: var(--sx-text-muted);
+    max-width: 68ch;
+  }
+</style>

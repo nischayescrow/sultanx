@@ -1,0 +1,319 @@
+---
+import { Image } from "astro:assets";
+import logo from "../assets/brand/logo.png";
+import Icon from "./Icon.astro";
+import { getCopy, otherLang, pathFor, type Lang } from "../i18n";
+
+interface Props {
+  lang: Lang;
+  page?: string;
+}
+const { lang, page = "" } = Astro.props;
+const t = getCopy(lang);
+const other = otherLang(lang);
+const home = pathFor(lang);
+const onHome = page === "";
+const anchor = (id: string) => (onHome ? `#${id}` : `${home}#${id}`);
+
+const links = [
+  { id: "game", label: t.nav.game },
+  { id: "modes", label: t.nav.modes },
+  { id: "garage", label: t.nav.garage },
+  { id: "ranks", label: t.nav.ranks },
+  { id: "partners", label: t.nav.partners },
+  { id: "faq", label: t.nav.faq },
+];
+---
+
+<header class="hdr" data-hdr>
+  <div class="hdr__bar sx-container">
+    <a class="hdr__logo" href={home} aria-label={t.a11y.home}>
+      <Image src={logo} alt="" width={150} densities={[1, 2]} loading="eager" fetchpriority="high" />
+    </a>
+
+    <nav class="hdr__nav" aria-label={t.a11y.menu} id="sx-nav">
+      <ul>
+        {links.map((l) => (
+          <li>
+            <a href={anchor(l.id)} data-nav-link>{l.label}</a>
+          </li>
+        ))}
+      </ul>
+      <a class="sx-btn sx-btn--primary hdr__navcta" href={anchor("community")} data-nav-link>
+        {t.nav.follow}
+      </a>
+    </nav>
+
+    <div class="hdr__actions">
+      <a
+        class="hdr__lang"
+        href={pathFor(other, page)}
+        hreflang={other}
+        lang={other}
+        title={t.nav.switchTitle}
+        data-lang-switch={other}
+      >
+        <Icon name="globe" size={18} />
+        <span>{t.nav.switchLabel}</span>
+      </a>
+      <a class="sx-btn sx-btn--primary sx-btn--sm hdr__cta" href={anchor("community")}>{t.nav.follow}</a>
+      <button
+        class="hdr__burger"
+        type="button"
+        aria-controls="sx-nav"
+        aria-expanded="false"
+        data-menu-toggle
+        data-label-open={t.a11y.menu}
+        data-label-close={t.a11y.close}
+      >
+        <span class="sr-only" data-menu-label>{t.a11y.menu}</span>
+        <Icon name="menu" class="hdr__icon-open" />
+        <Icon name="close" class="hdr__icon-close" />
+      </button>
+    </div>
+  </div>
+</header>
+
+<script>
+  const hdr = document.querySelector<HTMLElement>("[data-hdr]");
+  const toggle = document.querySelector<HTMLButtonElement>("[data-menu-toggle]");
+  const label = document.querySelector<HTMLElement>("[data-menu-label]");
+
+  if (hdr) {
+    const onScroll = () => hdr.classList.toggle("is-scrolled", window.scrollY > 12);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+  }
+
+  const setOpen = (open: boolean) => {
+    if (!hdr || !toggle) return;
+    hdr.classList.toggle("is-open", open);
+    toggle.setAttribute("aria-expanded", String(open));
+    if (label) label.textContent = (open ? toggle.dataset.labelClose : toggle.dataset.labelOpen) ?? "";
+    document.documentElement.classList.toggle("sx-lock", open);
+  };
+  toggle?.addEventListener("click", () => setOpen(!hdr?.classList.contains("is-open")));
+  document.querySelectorAll("[data-nav-link]").forEach((a) => a.addEventListener("click", () => setOpen(false)));
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && hdr?.classList.contains("is-open")) {
+      setOpen(false);
+      toggle?.focus();
+    }
+  });
+
+  // Coming back with the Back button restores this page from cache: reopen the doors.
+  window.addEventListener("pageshow", (e) => {
+    if (e.persisted) document.documentElement.classList.remove("sx-doors-closing");
+  });
+
+  // Remember the language choice (brief §3) and keep the reader on the same section.
+  document.querySelectorAll<HTMLAnchorElement>("[data-lang-switch]").forEach((a) => {
+    a.addEventListener("click", (e) => {
+      const target = a.dataset.langSwitch ?? "";
+      try {
+        localStorage.setItem("sx-lang", target);
+      } catch {}
+      window.dispatchEvent(new CustomEvent("sx:lang-switch", { detail: { to: target } }));
+      const dest = a.href.split("#")[0] + location.hash;
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+      e.preventDefault();
+      // Signature move: the Mashrabiya Doors close, and open again on the new page.
+      if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        location.href = dest;
+        return;
+      }
+      try {
+        sessionStorage.setItem("sx-doors", "1");
+      } catch {}
+      document.documentElement.classList.remove("sx-intro");
+      document.documentElement.classList.add("sx-doors-closing");
+      window.setTimeout(() => (location.href = dest), 480);
+    });
+  });
+</script>
+
+<style>
+  .hdr {
+    position: fixed;
+    inset: 0 0 auto;
+    z-index: 50;
+    height: var(--sx-header-h);
+    transition: background-color var(--sx-dur-base) var(--sx-ease-enter),
+      box-shadow var(--sx-dur-base) var(--sx-ease-enter);
+  }
+  .hdr.is-scrolled,
+  .hdr.is-open {
+    background: rgba(7, 9, 11, 0.82);
+    backdrop-filter: blur(14px) saturate(1.2);
+    -webkit-backdrop-filter: blur(14px) saturate(1.2);
+    box-shadow: 0 1px 0 var(--sx-line-soft);
+  }
+  .hdr__bar {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    height: 100%;
+  }
+  .hdr__logo {
+    flex: none;
+    display: block;
+    /* The logo never mirrors in RTL (GDD UI rules). */
+  }
+  .hdr__logo img {
+    width: 118px;
+    height: auto;
+  }
+
+  /* Mobile nav: full-height sheet under the bar */
+  .hdr__nav {
+    /* Absolute, not fixed: the header's backdrop-filter makes it the containing block. */
+    position: absolute;
+    top: 100%;
+    inset-inline: 0;
+    height: calc(100dvh - var(--sx-header-h));
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+    padding: 24px var(--sx-gutter) 40px;
+    background: var(--sx-bg-void);
+    overflow-y: auto;
+    opacity: 0;
+    visibility: hidden;
+    transform: translateY(-8px);
+    transition: opacity var(--sx-dur-base) var(--sx-ease-enter),
+      transform var(--sx-dur-base) var(--sx-ease-enter), visibility 0s linear var(--sx-dur-base);
+  }
+  .hdr.is-open .hdr__nav {
+    opacity: 1;
+    visibility: visible;
+    transform: none;
+    transition-delay: 0s;
+  }
+  .hdr__nav ul {
+    list-style: none;
+    padding: 0;
+    display: grid;
+  }
+  .hdr__nav li a {
+    display: block;
+    padding: 14px 0;
+    border-bottom: 1px solid var(--sx-line-soft);
+    font-size: 22px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+  .hdr__nav li a:hover {
+    color: var(--sx-accent);
+  }
+  .hdr__navcta {
+    align-self: stretch;
+  }
+
+  .hdr__actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-inline-start: auto;
+  }
+  .hdr__lang {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 40px;
+    padding: 0 12px;
+    border-radius: var(--sx-radius-pill);
+    color: var(--sx-text-muted);
+    font-size: 15px;
+    font-weight: 700;
+    box-shadow: inset 0 0 0 1px var(--sx-line-soft);
+    transition: color var(--sx-dur-quick), box-shadow var(--sx-dur-quick);
+  }
+  .hdr__lang:hover {
+    color: var(--sx-text);
+    box-shadow: inset 0 0 0 1px var(--sx-line);
+  }
+  .hdr__lang[lang="ar"] {
+    font-family: var(--sx-font-ar);
+  }
+  .hdr__lang[lang="en"] {
+    font-family: var(--sx-font);
+    letter-spacing: 0.04em;
+  }
+  .hdr__cta {
+    display: none;
+  }
+  .hdr__burger {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border: 0;
+    border-radius: var(--sx-radius-md);
+    background: transparent;
+  }
+  .hdr__burger :global(.hdr__icon-close),
+  .hdr.is-open .hdr__burger :global(.hdr__icon-open) {
+    display: none;
+  }
+  .hdr.is-open .hdr__burger :global(.hdr__icon-close) {
+    display: block;
+  }
+
+  @media (min-width: 560px) {
+    .hdr__cta {
+      display: inline-flex;
+    }
+  }
+
+  @media (min-width: 1080px) {
+    .hdr {
+      --sx-header-h: 76px;
+    }
+    .hdr__logo img {
+      width: 150px;
+    }
+    .hdr__nav {
+      position: static;
+      height: auto;
+      flex-direction: row;
+      align-items: center;
+      padding: 0;
+      margin-inline: auto;
+      background: none;
+      opacity: 1;
+      visibility: visible;
+      transform: none;
+      overflow: visible;
+    }
+    .hdr__nav ul {
+      display: flex;
+      gap: clamp(14px, 1.8vw, 28px);
+    }
+    .hdr__nav li a {
+      padding: 8px 0;
+      border: 0;
+      font-size: 15px;
+      letter-spacing: 0.12em;
+      color: var(--sx-text-muted);
+      transition: color var(--sx-dur-quick);
+    }
+    .hdr__nav li a:hover {
+      color: var(--sx-text);
+    }
+    :global(:root[dir="rtl"]) .hdr__nav li a {
+      font-size: 16px;
+    }
+    .hdr__navcta,
+    .hdr__burger {
+      display: none;
+    }
+    .hdr__actions {
+      margin-inline-start: 0;
+    }
+  }
+
+  :global(html.sx-lock) {
+    overflow: hidden;
+  }
+</style>

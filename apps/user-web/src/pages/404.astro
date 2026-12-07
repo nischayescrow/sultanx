@@ -1,0 +1,37 @@
+---
+import Base from "../layouts/Base.astro";
+import { getCopy } from "../i18n";
+const ar = getCopy("ar").notFound;
+const en = getCopy("en").notFound;
+---
+
+<Base lang="ar" title="404" noindex>
+  <main id="main" class="nf sx-container">
+    <p class="sx-kicker">404</p>
+    <h1 class="sx-h2">{ar.title}</h1>
+    <p class="sx-lead">{ar.body}</p>
+    <a class="sx-btn sx-btn--primary" href="/">{ar.cta}</a>
+    <div class="nf__en" lang="en" dir="ltr">
+      <p class="sx-h3">{en.title}</p>
+      <a class="sx-btn sx-btn--ghost sx-btn--sm" href="/en/">{en.cta}</a>
+    </div>
+  </main>
+</Base>
+
+<style>
+  .nf {
+    display: grid;
+    justify-items: center;
+    align-content: center;
+    gap: 18px;
+    min-height: 100vh;
+    text-align: center;
+  }
+  .nf__en {
+    display: grid;
+    justify-items: center;
+    gap: 12px;
+    margin-top: 32px;
+    font-family: var(--sx-font);
+  }
+</style>
