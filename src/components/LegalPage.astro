@@ -2,6 +2,7 @@
 import Base from "../layouts/Base.astro";
 import Header from "./Header.astro";
 import Footer from "./Footer.astro";
+import { LEGAL, CONTACT_EMAIL } from "../data/legal";
 import { getCopy, pathFor, type Lang } from "../i18n";
 
 interface Props {
@@ -11,14 +12,43 @@ interface Props {
 const { lang, kind } = Astro.props;
 const t = getCopy(lang);
 const title = kind === "privacy" ? t.legal.privacyTitle : t.legal.termsTitle;
+const L = LEGAL[lang];
+const doc = L[kind];
+const fill = (s: string) => s.replaceAll("{company}", t.footer.studio).replaceAll("{email}", CONTACT_EMAIL);
+// Text is our own (src/data/legal.ts); escape it anyway, then link the email address.
+const esc = (v: string) => v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const linkEmail = (v: string) =>
+  esc(v).replaceAll(CONTACT_EMAIL, `<a href="mailto:${CONTACT_EMAIL}" dir="ltr">${CONTACT_EMAIL}</a>`);
+const dateLabel = new Intl.DateTimeFormat(lang === "ar" ? "ar-AE-u-nu-latn" : "en-GB", { dateStyle: "long" }).format(
+  new Date(doc.updated),
+);
 ---
 
-<Base lang={lang} page={kind} title={title} noindex>
+<Base lang={lang} page={kind} title={title}>
   <Header lang={lang} page={kind} />
   <main id="main" class="legal sx-container">
     <p class="sx-kicker" lang="en">Sultan X: Royal Drift</p>
     <h1 class="sx-h2">{title}</h1>
-    <p class="sx-lead">{t.legal.pending}</p>
+    <p class="legal__date">{L.updatedLabel}: <time datetime={doc.updated}>{dateLabel}</time></p>
+    <p class="sx-lead">{fill(doc.intro)}</p>
+
+    <div class="legal__body">
+      {doc.sections.map((s, i) => (
+        <section class="legal__sec">
+          <h2 class="legal__h">
+            <span class="legal__n" aria-hidden="true">{String(i + 1).padStart(2, "0")}</span>
+            {s.h}
+          </h2>
+          {s.p?.map((para) => <p set:html={linkEmail(fill(para))} />)}
+          {s.list && (
+            <ul>
+              {s.list.map((li) => <li>{fill(li)}</li>)}
+            </ul>
+          )}
+        </section>
+      ))}
+    </div>
+
     <a class="sx-btn sx-btn--ghost" href={pathFor(lang)}>{t.legal.back}</a>
   </main>
   <Footer lang={lang} />
@@ -29,8 +59,60 @@ const title = kind === "privacy" ? t.legal.privacyTitle : t.legal.termsTitle;
     display: grid;
     justify-items: start;
     gap: 20px;
-    min-height: 70vh;
-    padding-top: calc(var(--sx-header-h) + 80px);
+    max-width: 900px;
+    padding-top: calc(var(--sx-header-h) + 64px);
     padding-bottom: 80px;
+  }
+  .legal__date {
+    color: var(--sx-text-dim);
+    font-size: var(--sx-fs-small);
+  }
+  .legal__body {
+    display: grid;
+    gap: 28px;
+    margin: 12px 0 20px;
+    width: 100%;
+  }
+  .legal__sec {
+    display: grid;
+    gap: 10px;
+    padding-top: 20px;
+    border-top: 1px solid var(--sx-line-soft);
+  }
+  .legal__h {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+    font-size: clamp(20px, 2.2vw, 24px);
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+  :global(:root[dir="rtl"]) .legal__h {
+    line-height: 1.5;
+  }
+  .legal__n {
+    font-family: var(--sx-font);
+    font-size: 14px;
+    letter-spacing: 0.12em;
+    color: var(--sx-accent);
+  }
+  .legal__sec p,
+  .legal__sec li {
+    color: var(--sx-text-muted);
+    max-width: 75ch;
+  }
+  .legal__sec ul {
+    display: grid;
+    gap: 8px;
+    padding-inline-start: 22px;
+  }
+  .legal__sec li::marker {
+    color: var(--sx-accent);
+  }
+  .legal__sec :global(a) {
+    color: var(--sx-accent);
+    text-decoration: underline;
+    text-underline-offset: 3px;
   }
 </style>

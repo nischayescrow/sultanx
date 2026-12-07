@@ -129,14 +129,12 @@ export const en = {
   ranks: {
     kicker: "The ladder",
     title: "Climb from Seeker to Sultan",
-    body: "A fresh climb every season. Your peak rank earns a badge you keep forever.",
-    list: [
-      { id: "salik", name: "Salik", meaning: "The Seeker", line: "Everyone starts here" },
-      { id: "saqr", name: "Saqr", meaning: "The Falcon", line: "First wings" },
-      { id: "fursan", name: "Fursan", meaning: "The Knights", line: "Ride with the best" },
-      { id: "ameer", name: "Ameer", meaning: "The Prince", line: "Royal company" },
-      { id: "malik", name: "Malik", meaning: "The King", line: "Rule the road" },
-      { id: "sultan-x", name: "Sultan X", meaning: "The Sultan", line: "The top of the Gulf" },
+    body: "Win ranked drifts, climb step by step, and take the crown.",
+    startLabel: "Start",
+    facts: [
+      { icon: "crown", title: "6 ranks", body: "One ladder, from your first step to the crown." },
+      { icon: "calendar", title: "Every season", body: "A fresh climb starts each season." },
+      { icon: "medal", title: "Yours forever", body: "Your peak rank earns a badge you keep." },
     ],
     goalsTitle: "Always a next goal",
     goals: [
@@ -185,6 +183,10 @@ export const en = {
       { id: "brand", title: "Brands", body: "Partner with a game built for Gulf car culture." },
       { id: "creator", title: "Creators", body: "Clips, streams and community events with Captains across the region." },
     ],
+    deckTitle: "Get Pitch Deck",
+    deckBody: "Leave your email and we will send you the Sultan X pitch deck.",
+    deckSubmit: "Send me the deck",
+    deckSuccess: "Thank you. We will email you the pitch deck soon.",
     formTitle: "Get in touch",
     name: "Name",
     company: "Company",

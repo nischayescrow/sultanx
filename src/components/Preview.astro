@@ -19,7 +19,8 @@ interface Props {
 }
 const { lang } = Astro.props;
 const t = getCopy(lang).preview;
-const trailer = PREVIEW.trailer;
+// The "Watch trailer" button is hidden while PREVIEW.showTrailerButton is false.
+const trailer = PREVIEW.showTrailerButton ? PREVIEW.trailer : null;
 const isVideo = PREVIEW.media === "video";
 // Still shown in the pop-up until the trailer's first frame is ready
 const trailerStill = trailer ? (await getImage({ src: trailerPoster, width: 1920, format: "webp", quality: 85 })).src : "";
@@ -97,14 +98,7 @@ const trailerStill = trailer ? (await getImage({ src: trailerPoster, width: 1920
               </svg>
               {t.trailer}
             </button>
-          ) : (
-            <span class="pv__btn pv__btn--light is-soon" aria-disabled="true">
-              <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
-                <path d="M8 5.5v13l11-6.5z" fill="currentColor" />
-              </svg>
-              {t.trailerSoon}
-            </span>
-          )
+          ) : null
         }
         <a class="pv__btn pv__btn--ghost" href="#game">{t.more}</a>
         <p class="pv__platforms">

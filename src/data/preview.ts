@@ -15,6 +15,8 @@
 // Cloudflare Pages rejects files over 25 MiB, so every video here must stay under that.
 // Encoding settings used: docs/video.md
 export const PREVIEW = {
+  // false hides the "Watch trailer" button and its pop-up (the loop still plays).
+  showTrailerButton: false,
   media: "video" as "stage" | "video",
   loop: { src: "/video/trailer-loop-1080.mp4", small: "/video/trailer-loop-720.mp4" },
   trailer: { src: "/video/trailer-1080.mp4", small: "/video/trailer-720.mp4" } as {
