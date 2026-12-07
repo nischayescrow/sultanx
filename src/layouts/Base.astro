@@ -60,6 +60,14 @@ const altEn = new URL(pathFor("en", page), site).href;
         var d = document.documentElement;
         d.classList.add("js");
         try {
+          var m = /[?&]lang=(ar|en)/.exec(location.search);
+          if (m) {
+            localStorage.setItem("sx-lang", m[1]);
+            var q = location.search.replace(/([?&])lang=(ar|en)&?/, "$1").replace(/[?&]$/, "");
+            history.replaceState(null, "", location.pathname + q + location.hash);
+          }
+        } catch (e) {}
+        try {
           var calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
           var forced = sessionStorage.getItem("sx-doors") === "1";
           var seen = sessionStorage.getItem("sx-intro-seen") === "1";
@@ -74,6 +82,8 @@ const altEn = new URL(pathFor("en", page), site).href;
         <script is:inline>
           (function () {
             try {
+              // An explicit choice from the language switch (?lang=) always wins: no redirect.
+              if (/[?&]lang=/.test(location.search)) return;
               var saved = localStorage.getItem("sx-lang");
               var ref = document.referrer;
               var fromSite = ref && new URL(ref).origin === location.origin;

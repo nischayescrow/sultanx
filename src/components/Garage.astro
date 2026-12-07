@@ -3,6 +3,11 @@ import { Picture } from "astro:assets";
 import type { ImageMetadata } from "astro";
 import SectionHead from "./SectionHead.astro";
 import Icon from "./Icon.astro";
+import SceneImg from "./SceneImg.astro";
+import rims from "../assets/scenes/rims.jpg";
+import lineup from "../assets/scenes/garage-lineup.jpg";
+import views from "../assets/scenes/fursan-views.jpg";
+import drift from "../assets/scenes/fursan-riyadh-drift.jpg";
 import carNames from "../data/cars.json";
 import { getCopy, type Lang } from "../i18n";
 
@@ -11,6 +16,13 @@ interface Props {
 }
 const { lang } = Astro.props;
 const t = getCopy(lang);
+// Image per feature: kits (rims), weekly drop (line-up), plates (rear plate), test drive.
+const FEAT_IMG = [
+  { src: rims, pos: "0% 0%", zoom: 2 },
+  { src: lineup, pos: "50% 55%" },
+  { src: views, pos: "100% 0%", zoom: 2 },
+  { src: drift, pos: "40% 60%" },
+];
 
 // Every image in src/assets/cars/ is shown, ordered by file name.
 // Swap or add renders by replacing files there. No code change needed.
@@ -104,6 +116,7 @@ const cars = Object.entries(files)
     <ul class="feats">
       {t.garage.features.map((f, i) => (
         <li class="feat" data-reveal style={`--i:${i}`}>
+          <div class="feat__img" aria-hidden="true"><SceneImg {...FEAT_IMG[i]} sizes="(min-width: 1080px) 300px, (min-width: 720px) 45vw, 92vw" /></div>
           <span class="feat__icon"><Icon name={f.icon} size={26} /></span>
           <h3 class="sx-h3">{f.title}</h3>
           <p>{f.body}</p>
@@ -543,8 +556,20 @@ const cars = Object.entries(files)
     display: grid;
     gap: 10px;
     align-content: start;
-    padding-top: 20px;
-    border-top: 1px solid var(--sx-line);
+  }
+  .feat__img {
+    position: relative;
+    aspect-ratio: 16 / 10;
+    margin-bottom: 6px;
+    border-radius: var(--sx-radius-lg);
+    overflow: hidden;
+    box-shadow: inset 0 0 0 1px var(--sx-line-soft);
+  }
+  .feat__img :global(img) {
+    transition: transform 900ms var(--sx-ease-enter);
+  }
+  .feat:hover .feat__img :global(img) {
+    transform: scale(calc(var(--zoom) * 1.05));
   }
   .feat p {
     color: var(--sx-text-muted);

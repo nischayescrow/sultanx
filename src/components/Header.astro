@@ -47,7 +47,7 @@ const links = [
     <div class="hdr__actions">
       <a
         class="hdr__lang"
-        href={pathFor(other, page)}
+        href={`${pathFor(other, page)}?lang=${other}`}
         hreflang={other}
         lang={other}
         title={t.nav.switchTitle}

@@ -3,6 +3,8 @@
 // three short facts and the "always a next goal" row.
 import SectionHead from "./SectionHead.astro";
 import Icon from "./Icon.astro";
+import SceneImg from "./SceneImg.astro";
+import drift from "../assets/scenes/fursan-riyadh-drift.jpg";
 import { getCopy, type Lang } from "../i18n";
 
 interface Props {
@@ -14,6 +16,7 @@ const STEPS = 6;
 ---
 
 <section class="ranks sx-section" id="ranks" aria-labelledby="ranks-title">
+  <div class="ranks__bg" aria-hidden="true"><SceneImg src={drift} pos="50% 40%" sizes="100vw" /></div>
   <div class="sx-container">
     <SectionHead id="ranks-title" kicker={t.ranks.kicker} title={t.ranks.title} lead={t.ranks.body} align="center" />
 
@@ -60,9 +63,25 @@ const STEPS = 6;
 
 <style>
   .ranks {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
     background:
       radial-gradient(ellipse 70% 50% at 50% 30%, rgba(240, 190, 90, 0.1), transparent 70%),
       linear-gradient(180deg, var(--sx-bg-void), var(--sx-bg-warm-deep) 50%, var(--sx-bg-void));
+  }
+
+  .ranks__bg {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    opacity: 0.35;
+  }
+  .ranks__bg::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(180deg, var(--sx-bg-void) 0%, rgba(7, 9, 11, 0.55) 30%, rgba(7, 9, 11, 0.7) 70%, var(--sx-bg-void) 100%);
   }
 
   /* ---- The climb: six steps rising toward the crown ---- */
