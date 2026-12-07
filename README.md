@@ -36,9 +36,9 @@ cd apps/user-web  && npm run dev         # :4321 (Astro default)
 
 ## Branches
 
-- `develop`: default branch, deploys to the **dev** environment.
-- Tag `vX.Y.Z` on `develop` moves `release/staging`, which deploys to **staging**.
-- Feature work: `<dev-name>/<feature>` from `develop`, Pull Request back into `develop`.
+- `dev`: default branch, deploys to the **dev** environment.
+- Tag `vX.Y.Z` on `dev` moves `release/staging`, which deploys to **staging**.
+- Feature work: `<dev-name>/<feature>` from `dev`, Pull Request back into `dev`.
 
 See `CLAUDE.md` for the full team workflow and rules.
 

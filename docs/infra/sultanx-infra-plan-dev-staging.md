@@ -5,7 +5,7 @@
 
 This is the Sultan X version of the **Game Backend Infra Playbook** (DHSA 2.0), for two environments: **dev** and **staging**. Prod comes later and reuses the same steps.
 
-The plan moves the three repos into one monorepo `sultanx` and runs each environment on **DigitalOcean App Platform**. Each environment gets its own **MongoDB Atlas** project, **Redis Cloud** database, secrets and third-party keys. Dev deploys automatically from `develop`. Staging deploys only from a release tag.
+The plan moves the three repos into one monorepo `sultanx` and runs each environment on **DigitalOcean App Platform**. Each environment gets its own **MongoDB Atlas** project, **Redis Cloud** database, secrets and third-party keys. Dev deploys automatically from `dev`. Staging deploys only from a release tag.
 
 Prices and limits were checked on 2026-12-07 against the DigitalOcean, MongoDB and Redis pricing pages (sources at the end).
 
@@ -21,7 +21,7 @@ Prices and limits were checked on 2026-12-07 against the DigitalOcean, MongoDB a
 | Website (Astro 7 static, AR + EN) | `sultanx-website` | Same droplet, Nginx + basic auth | `https://sultanxgame.com` | Build on PC, upload `dist\` | Not in CI; `astro.config.mjs` still says Cloudflare Pages |
 | Database | none | MongoDB Atlas, one cluster; dev DB `driftgame` (a `driftgame_prod` DB also exists) | none | none | No staging DB |
 | Redis | none | Redis Cloud free (30 MB, ~30 connections) | none | none | Already hits the connection cap under load; no staging Redis |
-| Branches | `driftgame`: `main`, `gdd-build`, `Update-Back-as-per-GDD`; admin: `main`, `GDD-Admin`, `Update-Admin-as-per-GDD`, `docs/admin-qa-handoff-2026-12-02`; website: `main` | none | none | none | No `develop` branch, no release tags, no CI (removed 2026-10-19) |
+| Branches | `driftgame`: `main`, `gdd-build`, `Update-Back-as-per-GDD`; admin: `main`, `GDD-Admin`, `Update-Admin-as-per-GDD`, `docs/admin-qa-handoff-2026-12-02`; website: `main` | none | none | none | No `dev` branch, no release tags, no CI (removed 2026-10-19) |
 
 Already in line with the playbook:
 
@@ -58,7 +58,7 @@ Already in line with the playbook:
 | --- | --- | --- |
 | Who uses it | Nischay, Unity devs, daily | QA tests; Ashish signs off content |
 | Data | Test data, can be wiped | Test data set up like prod (seeds + config migrations) |
-| Deploys from | `develop` branch, automatically | A release tag `vX.Y.Z` (via the `release/staging` pointer branch) |
+| Deploys from | `dev` branch, automatically | A release tag `vX.Y.Z` (via the `release/staging` pointer branch) |
 | Purpose | Build features; may break | Final check of a release candidate |
 | User API | `https://api-dev.sultanxgame.com` | `https://api-staging.sultanxgame.com` |
 | Admin API | `https://admin-api-dev.sultanxgame.com` | `https://admin-api-staging.sultanxgame.com` |
@@ -75,7 +75,7 @@ Already in line with the playbook:
 
 ```mermaid
 flowchart LR
-  GH["GitHub: sultanx monorepo"] -- "push to develop" --> DEV
+  GH["GitHub: sultanx monorepo"] -- "push to dev" --> DEV
   GH -- "tag vX.Y.Z → release/staging" --> STG
   subgraph DEV["DigitalOcean App Platform · dev (BLR)"]
     D1["user-api (service)"]
@@ -152,8 +152,8 @@ Phase 2 needs npm workspaces at the root plus one-time alignment of shared depen
 ```mermaid
 flowchart LR
   A["Feature branch<br/>name/feature"] --> B["Pull request<br/>green CI + Nischay review"]
-  B --> C["develop<br/>auto-deploy → dev"]
-  C --> D["Release tag vX.Y.Z<br/>cut from develop"]
+  B --> C["dev<br/>auto-deploy → dev"]
+  C --> D["Release tag vX.Y.Z<br/>cut from dev"]
   D --> E["release/staging moves to the tag<br/>auto-deploy → staging"]
   E --> F["QA + Ashish sign-off"]
   F -. "fails: fix via a new PR" .-> B
@@ -162,16 +162,16 @@ flowchart LR
 
 | Item | Setup |
 | --- | --- |
-| Default branch | `develop` (dev environment). `main` is kept but frozen until prod exists. |
-| Feature branches | `<dev-name>/<feature>` from `develop`, PR back into `develop` (same naming as today's `CLAUDE.md`) |
-| Branch protection on `develop` and `release/staging` | No direct pushes; PR + green CI + 1 review (Nischay). `release/staging` is written only by the release workflow. |
+| Default branch | `dev` (dev environment). `main` is kept but frozen until prod exists. |
+| Feature branches | `<dev-name>/<feature>` from `dev`, PR back into `dev` (same naming as today's `CLAUDE.md`) |
+| Branch protection on `dev` and `release/staging` | No direct pushes; PR + green CI + 1 review (Nischay). `release/staging` is written only by the release workflow. |
 | `ci.yml` (every PR) | `npx nx affected -t lint build test` on a GitHub-hosted Node runner. Unit tests only; e2e tests stay local (they need Mongo + Redis, and no Docker). |
-| Dev deploy | Each dev app has `deploy_on_push` on `develop` with its own `source_dir`. If App Platform rebuilds every app on any push (the docs don't say), that only costs build time on dev. |
+| Dev deploy | Each dev app has `deploy_on_push` on `dev` with its own `source_dir`. If App Platform rebuilds every app on any push (the docs don't say), that only costs build time on dev. |
 | `release-staging.yml` (on tag `v*`) | Moves `release/staging` to the tag commit. Staging apps have `deploy_on_push` on `release/staging`, so the staging deploy is exactly the tagged code. |
 | `migrate.yml` (manual) | Inputs: environment (dev/staging) and app (user-api/admin-api). Runs `migrate:status` then `migrate:up` with that environment's `MONGODB_URI` from GitHub Environment secrets. Never automatic: migrations run only when Nischay starts them, staging first. |
-| Hotfix | PR into `develop` → new tag → staging. Never edit a server by hand. |
+| Hotfix | PR into `dev` → new tag → staging. Never edit a server by hand. |
 
-`CLAUDE.md` changes: Unity developers branch from `develop` instead of `main`, and "Nischay works on `main` directly" becomes "Nischay merges into `develop` and cuts release tags".
+`CLAUDE.md` changes: Unity developers branch from `dev` instead of `main`, and "Nischay works on `main` directly" becomes "Nischay merges into `dev` and cuts release tags".
 
 ---
 
@@ -208,12 +208,12 @@ No dates, just order. Staging stays at the smallest sizes.
 | 0 | **Decisions D1–D6** (section 9) | Nischay, Ashish | All answered |
 | 1 | **Spike:** create one dev App Platform app for the user API straight from the current `driftgame` repo (`source_dir: backend`, dev Atlas + Redis). Test REST, Socket.IO (websocket transport), crons, the BullMQ queue and `/health/ready`. | Nischay | Unity dev build plays a full session against the `*.ondigitalocean.app` URL. If sockets fail, stop and revisit the hosting choice before the monorepo work. |
 | 2 | **Code freeze + consolidate:** merge or close `gdd-build`, `Update-Back-as-per-GDD`, `GDD-Admin`, `Update-Admin-as-per-GDD`, `docs/admin-qa-handoff-2026-12-02`. Tag `pre-monorepo` in all three repos. Tell the Unity team. | Nischay | No open branches; tags pushed |
-| 3 | **Build the monorepo** (section 3.2), Nx package-based, root + per-app `CLAUDE.md`, `develop` branch, `ci.yml`, branch protection | Nischay | `nx run-many -t build test` green locally and in CI |
-| 4 | **Code changes C1–C3, C5–C7, C10** as PRs into `develop` | Nischay (+ module devs) | CI green, merged |
+| 3 | **Build the monorepo** (section 3.2), Nx package-based, root + per-app `CLAUDE.md`, `dev` branch, `ci.yml`, branch protection | Nischay | `nx run-many -t build test` green locally and in CI |
+| 4 | **Code changes C1–C3, C5–C7, C10** as PRs into `dev` | Nischay (+ module devs) | CI green, merged |
 | 5 | **Dev environment:** 4 App Platform apps from `.do/dev/*.yaml`, env vars entered as encrypted secrets, health checks (`/health/ready`, `/health-check`), domains in GoDaddy as CNAMEs to each app's `ondigitalocean.app` alias. Lower the `api-dev` TTL to 600 s a day before, then switch it from the droplet to App Platform. | Nischay | Section 8 smoke test passes on dev; Unity dev build uses the new URLs |
 | 6 | **Staging accounts:** Atlas project `sultanx-staging` (M0), Redis Cloud staging DB, Firebase project `sultanx-staging`, Photon staging app ID, Spaces bucket, **new** JWT/match-ticket secrets (never copied from dev) | Account owner | All keys stored in DO + GitHub Environment `staging` |
 | 7 | **Staging environment:** 4 apps from `.do/staging/*.yaml` on `release/staging`, `release-staging.yml`, `migrate.yml`. Seed: run user-api + admin-api migrations (config rows), then asset/game-data seeds. | Nischay | Staging boots with seeded config |
-| 8 | **First staging release:** tag `v0.1.0` from `develop` → staging deploy → smoke test → Ashish signs off content | Nischay, Ashish | Signed off |
+| 8 | **First staging release:** tag `v0.1.0` from `dev` → staging deploy → smoke test → Ashish signs off content | Nischay, Ashish | Signed off |
 | 9 | **C4 (Spaces image store)** and **phase 2 shared libs**, one PR at a time | Nischay, module devs | Push images upload on dev + staging |
 | 10 | **Retire old hosting:** Render admin apps deleted, the droplet's PM2 dev API stopped (droplet keeps only the apex website; decision D4), old repos archived | Nischay | Nothing serves from Render; PM2 list empty |
 | 11 | **Release dry run:** a full tag → staging promotion plus a rollback to the previous deployment in App Platform | Nischay | Rollback tested |
@@ -314,7 +314,7 @@ Accounts to create or confirm: DigitalOcean team (existing), MongoDB Atlas proje
 - [ ] D1–D6 decided
 - [ ] Spike: user API on App Platform, sockets + crons proven with a Unity build
 - [ ] Open branches merged; `pre-monorepo` tags in all three repos
-- [ ] `sultanx` monorepo with history, Nx, `develop` default, CI green, branch protection
+- [ ] `sultanx` monorepo with history, Nx, `dev` default, CI green, branch protection
 - [ ] C1–C3, C5–C7, C10 merged
 - [ ] Dev: 4 apps, domains, encrypted env vars, smoke test passed, Unity on new URLs
 - [ ] Staging: own Atlas, Redis, Firebase, Photon, Spaces, fresh secrets
