@@ -33,4 +33,6 @@ export type DeleteAccReqPayload = Pick<
   'status' | 'requestedAt' | 'deleteAt' | 'deletedAt' | 'cancelledAt'
 > & {
   userId: Types.ObjectId;
+  /** Set by the admin "Delete account" action (see the schema). */
+  boardUnhide?: boolean | null;
 };

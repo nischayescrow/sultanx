@@ -14,7 +14,10 @@ import {
 import type { Request } from 'express';
 import { UserService } from './user.service';
 import { CreateUserDto, UpdateUserDto } from './dto/create-user.dto';
-import { RequirePermission } from '@/common/access/access.decorators';
+import {
+  AdminOnly,
+  RequirePermission,
+} from '@/common/access/access.decorators';
 
 @RequirePermission('players')
 @Controller('admin/user')
@@ -72,6 +75,17 @@ export class UserController {
       req.staffRole,
       req.headers.authorization,
     );
+  }
+
+  /**
+   * ADM-17b "Delete account" (ADMIN only, temporary): sign-out + block now,
+   * then DriftGame's deletion job purges every collection (`deleteUserAllData`).
+   */
+  @Post('delete-account/:id')
+  @AdminOnly()
+  @HttpCode(HttpStatus.OK)
+  deletePlayerAccount(@Req() req: Request, @Param('id') id: string) {
+    return this.userService.deletePlayerAccount(id, req.user);
   }
 
   @Delete('delete/:id')
