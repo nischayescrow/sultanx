@@ -66,6 +66,15 @@ export class DeleteAccReq {
 
   @Prop({ type: Date, default: null })
   lastAttemptAt?: Date | null;
+
+  /**
+   * Mirrors DriftGame: show the board rows again as "Deleted Captain" once the
+   * account row is gone (Legal Rule 3). The game decides it on the first
+   * attempt unless the row already carries it; an admin delete sets it before
+   * it blocks the account, so a normal player is not treated as banned.
+   */
+  @Prop({ type: Boolean, default: null })
+  boardUnhide?: boolean | null;
 }
 
 export type DeleteAccReqDocument = HydratedDocument<DeleteAccReq>;

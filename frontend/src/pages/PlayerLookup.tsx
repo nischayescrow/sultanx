@@ -11,7 +11,11 @@ import TextField from "@mui/material/TextField";
 import toast from "react-hot-toast";
 import type { RootState } from "../store/store";
 import { canAccess, StaffRole } from "../lib/access/permissions";
-import { editUser, searchUsers } from "../features/user/services/user.service";
+import { deletePlayerAccount, editUser, searchUsers } from "../features/user/services/user.service";
+import Dialog from "@mui/material/Dialog";
+import DialogActions from "@mui/material/DialogActions";
+import DialogContent from "@mui/material/DialogContent";
+import DialogTitle from "@mui/material/DialogTitle";
 import {
   CAPTAIN_REASONS,
   REASON_LABELS,
@@ -233,6 +237,9 @@ const PlayerLookup = () => {
     { data: null, error: null, next: null, busy: false, for: "" },
   );
   const [noticeOpen, setNoticeOpen] = useState(false);
+  /** Temporary ADMIN "Delete account" dialog. */
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [blockDialog, setBlockDialog] = useState<"block" | "unblock" | null>(null);
   const [blockBusy, setBlockBusy] = useState(false);
   const currentAdminId = useSelector((state: RootState) => state.user.data?.id);
@@ -453,6 +460,24 @@ const PlayerLookup = () => {
   const canBlock = canWrite && isCaptain;
   const canUnblock = canUnblockRole && isCaptain;
   const canGrantRename = canWrite && canModerate && !!p && p.role == null;
+  // Temporary: ADMIN only, players only (staff go through Staff and roles).
+  const canDeleteAccount = role === StaffRole.ADMIN && isCaptain;
+
+  const confirmDeleteAccount = async () => {
+    if (!p) return;
+    setDeleting(true);
+    try {
+      const res = await deletePlayerAccount(p.id);
+      toast.success(res.data?.message ?? "Account deletion started.");
+      setDeleteOpen(false);
+      setResults((rows) => rows.filter((u) => u.id !== p.id));
+      setLookup(null);
+    } catch (error) {
+      toast.error(apiError(error));
+    } finally {
+      setDeleting(false);
+    }
+  };
 
   const activeSuspension = suspensions.data?.find((s) => s.status === "active") ?? null;
   const summaryOf = (u: UserDoc) => summaries[u.playerId];
@@ -591,9 +616,40 @@ const PlayerLookup = () => {
                       onClick={() => setBlockDialog("unblock")}>{C.unblock.confirm}</Button>
                   </span>
                 )}
+              {canDeleteAccount && (
+                <Button variant="contained" color="error" onClick={() => setDeleteOpen(true)}>
+                  Delete account
+                </Button>
+              )}
               <Button onClick={() => setLookup(null)}>{C.back}</Button>
             </div>
           </div>
+
+          {/* Temporary ADMIN action: sign-out + block now, then the game's deletion job purges everything. */}
+          <Dialog open={deleteOpen} onClose={() => !deleting && setDeleteOpen(false)} maxWidth="xs" fullWidth>
+            <DialogTitle>Delete {username}'s account?</DialogTitle>
+            <DialogContent>
+              <Alert severity="error" className="mb-3">
+                All of this player's data will be deleted and cannot be recovered.
+              </Alert>
+              <p className="text-sm">
+                Player ID {p.playerId} is signed out and blocked straight away. The game then deletes the account
+                and all its data within about a minute.
+              </p>
+            </DialogContent>
+            <DialogActions>
+              <Button onClick={() => setDeleteOpen(false)} disabled={deleting}>Cancel</Button>
+              <Button
+                variant="contained"
+                color="error"
+                disabled={deleting}
+                onClick={() => void confirmDeleteAccount()}
+                startIcon={deleting ? <CircularProgress size={16} color="inherit" /> : undefined}
+              >
+                {deleting ? "Deleting…" : "Delete permanently"}
+              </Button>
+            </DialogActions>
+          </Dialog>
 
           <Tabs value={tab} onChange={(_, v: TabId) => setTab(v)} variant="scrollable">
             {TABS.map((t) => <Tab key={t} value={t} label={C.tabs[t]} />)}

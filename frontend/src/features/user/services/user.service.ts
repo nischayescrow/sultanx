@@ -14,6 +14,15 @@ export const searchUsers = async (
 };
 
 /**
+ * Temporary ADMIN "Delete account": signs the player out and blocks them now, then DriftGame's
+ * deletion job deletes all their data (`deleteUserAllData`) within about a minute.
+ */
+export const deletePlayerAccount = (userId: string) =>
+  api.post<{ message: string; requestId: string }>(
+    `/admin/user/delete-account/${encodeURIComponent(userId)}`,
+  );
+
+/**
  * `reason` goes in the `X-Audit-Reason` header, not the body: UpdateUserDto takes no reason field
  * (the BFF refuses unknown keys), and the audit log (ADM-39) reads the header.
  */

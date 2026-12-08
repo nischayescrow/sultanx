@@ -89,6 +89,25 @@ export class DeleteAccReqRepository {
     return query.lean();
   }
 
+  /** The newest open request (PENDING or DELETING), as DriftGame's `findOpenByUserId`. */
+  async findOpenByUserId(
+    userId: string,
+  ): Promise<MongoEntity<DeleteAccReq> | null> {
+    if (!isValidObjectId(userId)) {
+      throw new BadRequestException('Invalid user id!');
+    }
+
+    return this.deleteAccReqModel
+      .findOne({
+        userId,
+        status: {
+          $in: [DeleteAccReqStatus.PENDING, DeleteAccReqStatus.DELETING],
+        },
+      })
+      .sort({ requestedAt: -1, _id: -1 })
+      .lean();
+  }
+
   async findAll(
     limit = 10,
     page = 0,

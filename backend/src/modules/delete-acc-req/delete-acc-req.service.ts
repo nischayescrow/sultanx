@@ -170,6 +170,43 @@ export class DeleteAccReqService {
     return { message: 'Account deletion request deleted successfully' };
   }
 
+  /**
+   * Admin "Delete account": a request due now, which DriftGame's deletion job
+   * (`UserTaskService`, every 60 s) picks up: sign-out + socket disconnect,
+   * block, then `deleteUserAllData`. A pending request is moved to now; one the
+   * game is already deleting is left as it is.
+   */
+  async queueImmediatePurge(
+    userId: string,
+    boardUnhide: boolean,
+  ): Promise<{ id: string; alreadyDeleting: boolean }> {
+    const now = new Date();
+    const open = await this.deleteAccReqRepo.findOpenByUserId(userId);
+
+    if (open?.status === DeleteAccReqStatus.DELETING) {
+      return { id: String(open._id), alreadyDeleting: true };
+    }
+
+    if (open) {
+      // Keep a value an earlier admin delete already fixed: by now the player is
+      // blocked, so recomputing would wrongly turn `true` into `false`.
+      await this.deleteAccReqRepo.update(String(open._id), {
+        deleteAt: now,
+        boardUnhide: open.boardUnhide ?? boardUnhide,
+      });
+      return { id: String(open._id), alreadyDeleting: false };
+    }
+
+    const created = await this.deleteAccReqRepo.create({
+      userId: new Types.ObjectId(userId),
+      status: DeleteAccReqStatus.PENDING,
+      requestedAt: now,
+      deleteAt: now,
+      boardUnhide,
+    });
+    return { id: String(created._id), alreadyDeleting: false };
+  }
+
   async deleteByUserId(userId: string): Promise<{ status: boolean }> {
     await this.deleteAccReqRepo.deleteByUserId(userId.trim());
     return { status: true };
