@@ -4,14 +4,13 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { randomInt } from 'crypto';
 import { MongoEntity } from '@/types/common.type';
 import { CrewConfigService } from '../crew-config/crew-config.service';
 import { CrewConfigView } from '../crew-config/types/crew-config.type';
-import { CrewJoinRequestService } from '../crew-join-request/crew-join-request.service';
 import { CrewMemberService } from '../crew-member/crew-member.service';
 import { CrewRole } from '../crew-member/schemas/crew-member.schema';
 import { CrewSeasonScoreService } from '../crew-season-score/crew-season-score.service';
+import { GameApiService } from '../game-api/game-api.service';
 import { RedisService } from '../redis/redis.service';
 import { SeasonService } from '../season/season.service';
 import { UserService } from '../user/user.service';
@@ -25,17 +24,25 @@ import {
   CrewMemberDoc,
 } from './types/crew.type';
 
+/**
+ * DriftGame's admin crew routes. Creating a crew, deleting one and removing a
+ * member change crew membership, so the game's crew service makes them and
+ * sends EV-025 `social_event` with source `admin` (Ashish FINAL 2026-12-08:
+ * the server sends every membership change; no GA4 sender here).
+ */
+const GAME_CREW = '/crew/admin';
+
 @Injectable()
 export class CrewService {
   constructor(
     private readonly crewRepo: CrewRepository,
     private readonly crewConfigService: CrewConfigService,
     private readonly crewMemberService: CrewMemberService,
-    private readonly crewJoinRequestService: CrewJoinRequestService,
     private readonly crewSeasonScoreService: CrewSeasonScoreService,
     private readonly seasonService: SeasonService,
     private readonly userService: UserService,
     private readonly redisService: RedisService,
+    private readonly game: GameApiService,
   ) {}
 
   async findAll(limit = 10, page = 0): Promise<CrewFindAllRes> {
@@ -89,58 +96,29 @@ export class CrewService {
     return { id: String(crew._id), name: crew.name };
   }
 
-  async create(dto: CreateCrewDto) {
-    const leader = await this.userService.findByPlayerId(dto.leaderPlayerId);
-    const leaderId = String(leader._id);
-    const existing = await this.crewMemberService.findCrewIdByUserId(leaderId);
-    if (existing) {
-      throw new ConflictException('That player is already in a crew');
-    }
-
-    const rules = await this.activeRules();
-    const name = dto.name.trim().replace(/\s+/g, ' ');
-    const nameLower = name.toLowerCase();
-    const tag = dto.tag.toUpperCase();
-    this.assertName(name, rules);
-    this.assertTag(tag, rules);
-
-    if (await this.crewRepo.nameTaken(nameLower)) {
-      throw new BadRequestException('Crew name is already taken');
-    }
-    if (await this.crewRepo.tagTaken(tag)) {
-      throw new ConflictException('Crew tag is already taken');
-    }
-
-    const crew = await this.crewRepo.create({
-      name,
-      nameLower,
-      tag,
-      emblemId: dto.emblemId,
-      visibility: dto.visibility,
-      crewCode: await this.makeCrewCode(),
-      leaderId,
-      memberCount: 1,
-    });
-
-    try {
-      await this.crewMemberService.addLeader(String(crew._id), leaderId);
-      const seasonId = await this.seasonService.findActiveSeasonId();
-      if (seasonId !== null) {
-        await this.crewSeasonScoreService.ensure(String(crew._id), seasonId);
-      }
-    } catch (error) {
-      await this.crewMemberService.deleteByCrewId(String(crew._id));
-      await this.crewRepo.deleteById(String(crew._id));
-      throw error;
-    }
-
-    return {
-      message: 'Crew created successfully',
-      id: String(crew._id),
-    };
+  /** Create with a leader: the game checks and saves it (EV-025 crew_create). */
+  async create(dto: CreateCrewDto, authorization: string | undefined) {
+    const res = await this.game.post<{ message?: string; id: string }>(
+      GAME_CREW,
+      authorization,
+      dto,
+    );
+    return { message: 'Crew created successfully', id: res.id };
   }
 
-  async update(id: string, dto: UpdateCrewDto) {
+  async update(
+    id: string,
+    dto: UpdateCrewDto,
+    authorization: string | undefined,
+  ) {
+    if (dto.playerId && dto.memberAction === CrewMemberAction.REMOVE) {
+      // The game removes the member (EV-025 crew_kick) and clears its caches.
+      await this.game.delete(
+        `${GAME_CREW}/${encodeURIComponent(id)}/members/${encodeURIComponent(dto.playerId)}`,
+        authorization,
+      );
+      return { message: 'Crew member updated successfully' };
+    }
     const crew = await this.requireCrew(id);
     if (dto.playerId && dto.memberAction !== undefined) {
       await this.applyMemberAction(crew, dto.playerId, dto.memberAction);
@@ -195,16 +173,16 @@ export class CrewService {
     return { message: 'Crew updated successfully' };
   }
 
-  async deleteById(id: string) {
-    await this.requireCrew(id);
-    await this.crewJoinRequestService.deleteByCrewId(id);
-    await this.crewSeasonScoreService.deleteByCrewId(id);
-    await this.crewMemberService.deleteByCrewId(id);
-    await this.crewRepo.deleteById(id);
-    await this.deleteCrewCache(id);
+  /** The game deletes the crew and what it owns (EV-025 crew_disband per member). */
+  async deleteById(id: string, authorization: string | undefined) {
+    await this.game.delete(
+      `${GAME_CREW}/${encodeURIComponent(id)}`,
+      authorization,
+    );
     return { message: 'Crew deleted successfully' };
   }
 
+  /** Promote / make leader (no membership change); REMOVE goes to the game in `update`. */
   private async applyMemberAction(
     crew: MongoEntity<Crew>,
     playerId: string,
@@ -240,17 +218,7 @@ export class CrewService {
       await this.crewMemberService.setRole(targetId, CrewRole.LEADER);
       await this.crewMemberService.setRole(previousLeaderId, CrewRole.MEMBER);
       await this.crewRepo.setLeaderId(crewId, targetId);
-      return;
     }
-
-    if (membership.role === CrewRole.LEADER) {
-      throw new BadRequestException(
-        'Transfer leadership before removing the leader',
-      );
-    }
-    await this.crewMemberService.removeMember(targetId);
-    await this.crewJoinRequestService.deleteByUserId(targetId);
-    await this.crewRepo.decrementMemberCount(crewId);
   }
 
   private async listMembers(crewId: string): Promise<CrewMemberDoc[]> {
@@ -331,16 +299,6 @@ export class CrewService {
         `Crew tag must be ${rules.tagMinLength}-${rules.tagMaxLength} letters or numbers`,
       );
     }
-  }
-
-  private async makeCrewCode(): Promise<string> {
-    for (let attempt = 0; attempt < 8; attempt += 1) {
-      const crewCode = `CR-${randomInt(10000, 100000)}`;
-      if (!(await this.crewRepo.codeTaken(crewCode))) {
-        return crewCode;
-      }
-    }
-    throw new ConflictException('Could not assign a crew code');
   }
 
   /** Same keys DriftGame uses: the stable card/roles key plus en/ar views. */

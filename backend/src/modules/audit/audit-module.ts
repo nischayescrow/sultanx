@@ -128,6 +128,8 @@ const ROUTE_MODULE: ReadonlyArray<[string, AuditModule]> = [
     '(support/admin|reports/admin|anti-cheat/admin|admin/qa|wallet/admin|inventory|recent-player)(/|$)',
     'players',
   ],
+  // EV-025: the admin panel's crew create / delete / remove member.
+  ['crew/admin(/|$)', 'social'],
   // Admin BFF routes.
   ['admin/game-config/(maintenance|version-policy)(/|$)', 'liveops'],
   ['admin/game-config/store-rest(/|$)', 'design'],
