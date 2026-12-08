@@ -190,6 +190,29 @@ export class Ga4Transport implements OnModuleInit, OnModuleDestroy {
     return n;
   }
 
+  /**
+   * EV-025 (Ashish FINAL 2026-12-08): the crew events the account deletion
+   * sent (source `account_deletion`) go to GA4 now, before `dropUser` drops
+   * the rest of this Captain's queue and the instance ID is deleted. One try:
+   * what GA4 does not take now goes with the rest. Never throws.
+   */
+  async sendDeletionEvents(userId: string): Promise<number> {
+    if (!this.enabled || this.purged.has(userId)) return 0;
+    // A send already running finishes first (its events are out of the queue).
+    if (this.flushing) await this.flushing;
+    const mine = this.queue.filter(
+      (q) => q.record.userId === userId && isDeletionEvent(q.record),
+    );
+    if (mine.length === 0) return 0;
+    this.queue = this.queue.filter((q) => !mine.includes(q));
+    try {
+      await this.sendUser(userId, mine);
+    } catch (err) {
+      this.logger.warn(`GA4 deletion events not sent: ${safeError(err)}`);
+    }
+    return mine.length;
+  }
+
   /** Sends what is queued now (one run at a time). */
   flush(): Promise<void> {
     if (!this.flushing) {
@@ -373,6 +396,11 @@ export function eventUserProperties(
     props.crew_member = { value: member ? 'true' : 'false' };
   }
   return props;
+}
+
+/** EV-025 crew event the account deletion run sent (kept past the purge). */
+function isDeletionEvent(r: ServerAnalyticsEvent): boolean {
+  return r.name === 'social_event' && r.params.source === 'account_deletion';
 }
 
 /** Error text without the request URL (it carries the API secret). */

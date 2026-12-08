@@ -8,6 +8,7 @@ import {
 import { CrewRepository } from './repositories/crew.repository';
 import { CrewService } from './crew.service';
 import { CrewController } from './crew.controller';
+import { CrewAdminController } from './crew-admin.controller';
 import { CrewMemberModule } from '../crew-member/crew-member.module';
 import { CrewJoinRequestModule } from '../crew-join-request/crew-join-request.module';
 import { CrewSeasonScoreModule } from '../crew-season-score/crew-season-score.module';
@@ -43,7 +44,8 @@ import { AnalyticsModule } from '../analytics/analytics.module';
     AccountPurgeModule,
     forwardRef(() => AnalyticsModule), // EV-025 crew events from the server
   ],
-  controllers: [CrewController],
+  // EV-025: the admin panel's crew changes (create, delete, remove member).
+  controllers: [CrewAdminController, CrewController],
   providers: [CrewService, CrewRepository],
   exports: [CrewService],
 })

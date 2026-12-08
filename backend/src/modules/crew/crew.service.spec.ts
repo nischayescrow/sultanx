@@ -118,6 +118,7 @@ describe('CrewService', () => {
     findFirstNamesByIds: jest.fn().mockResolvedValue(new Map()),
     findFullNamesByIds: jest.fn().mockResolvedValue(new Map()),
     findUserByPlayerId: jest.fn(),
+    findPlayerByPlayerId: jest.fn(),
     getProfilesByMongoUserId: jest.fn().mockResolvedValue(
       new Map([
         [
@@ -1065,6 +1066,13 @@ describe('CrewService', () => {
     });
 
     describe('account deletion purge', () => {
+      // EV-025 (Ashish FINAL 2026-12-08): sent when the deletion runs.
+      const deletion = (userId: string, action: string) => ({
+        name: 'social_event',
+        userId,
+        params: { action, crew_id: 'crew-1', source: 'account_deletion' },
+      });
+
       it('clears requests and chat for a player with no crew', async () => {
         crewMemberService.findByUserId.mockResolvedValue(null);
 
@@ -1075,6 +1083,7 @@ describe('CrewService', () => {
         );
         expect(crewChatService.purgeUser).toHaveBeenCalledWith('user-9');
         expect(crewMemberService.removeMember).not.toHaveBeenCalled();
+        expect(analytics.emit).not.toHaveBeenCalled();
       });
 
       it('removes a member and refreshes the crew score', async () => {
@@ -1095,6 +1104,10 @@ describe('CrewService', () => {
         expect(crewSeasonScoreService.refreshQuietly).toHaveBeenCalledWith(
           'crew-1',
         );
+        expect(analytics.emit).toHaveBeenCalledTimes(1);
+        expect(analytics.emit).toHaveBeenCalledWith(
+          deletion('member-1', 'crew_leave'),
+        );
       });
 
       it('disbands the crew of a Leader who is alone', async () => {
@@ -1111,6 +1124,10 @@ describe('CrewService', () => {
 
         expect(crewRepo.deleteById).toHaveBeenCalledWith('crew-1');
         expect(crewMemberService.removeMember).not.toHaveBeenCalled();
+        expect(analytics.emit).toHaveBeenCalledTimes(1);
+        expect(analytics.emit).toHaveBeenCalledWith(
+          deletion('user-1', 'crew_disband'),
+        );
       });
 
       it('hands a Leader crew to the first other slot before removing', async () => {
@@ -1137,6 +1154,11 @@ describe('CrewService', () => {
         );
         expect(crewMemberService.removeMember).toHaveBeenCalledWith('user-1');
         expect(crewRepo.deleteById).not.toHaveBeenCalled();
+        // The crew goes on: the deleted Leader leaves it.
+        expect(analytics.emit).toHaveBeenCalledTimes(1);
+        expect(analytics.emit).toHaveBeenCalledWith(
+          deletion('user-1', 'crew_leave'),
+        );
       });
     });
   });
@@ -1806,10 +1828,15 @@ describe('CrewService', () => {
   describe('Ashish 2026-12-03 Crew answers', () => {
     const keys = () =>
       localService.translateByI18.mockImplementation((key: string) => key);
-    const social = (userId: string, action: string, crewId = 'crew-1') => ({
+    const social = (
+      userId: string,
+      action: string,
+      crewId = 'crew-1',
+      source = 'player',
+    ) => ({
       name: 'social_event',
       userId,
-      params: { action, crew_id: crewId },
+      params: { action, crew_id: crewId, source },
     });
 
     describe('EV-025 crew events from the server (#6)', () => {
@@ -1914,6 +1941,163 @@ describe('CrewService', () => {
             memberAction: CrewMemberAction.REMOVE,
           }),
         ).rejects.toBeDefined();
+        expect(analytics.emit).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('EV-025 admin panel crew changes (Ashish FINAL 2026-12-08)', () => {
+      const adminDto = {
+        name: 'Desert  Kings ',
+        tag: 'dkng',
+        emblemId: 3,
+        visibility: CrewVisibility.PRIVATE,
+        leaderPlayerId: '1000000007',
+      };
+      const player = (id: string | null) =>
+        userService.findPlayerByPlayerId.mockResolvedValueOnce(
+          id ? { _id: id } : null,
+        );
+
+      it('create with a leader: crew_create for the leader, source admin', async () => {
+        player('user-7');
+        crewMemberService.findCrewIdByUserId.mockResolvedValue(null);
+        crewRepo.nameTaken.mockResolvedValue(false);
+        crewRepo.tagTaken.mockResolvedValue(false);
+        crewRepo.codeTaken.mockResolvedValue(false);
+        crewRepo.create.mockResolvedValue({ ...crewCard, _id: 'crew-7' });
+        seasonService.findActive.mockResolvedValue({ data: [{ seasonId: 1 }] });
+
+        const res = await service.adminCreate(adminDto);
+
+        expect(userService.findPlayerByPlayerId).toHaveBeenCalledWith(
+          '1000000007',
+          { _id: 1 },
+        );
+        expect(crewRepo.create).toHaveBeenCalledWith(
+          expect.objectContaining({
+            name: 'Desert Kings',
+            nameLower: 'desert kings',
+            tag: 'DKNG',
+            emblemId: 3,
+            visibility: CrewVisibility.PRIVATE,
+            leaderId: 'user-7',
+            memberCount: 1,
+          }),
+        );
+        expect(crewMemberService.addLeader).toHaveBeenCalledWith(
+          'crew-7',
+          'user-7',
+        );
+        expect(res).toEqual({
+          message: 'Crew created successfully',
+          id: 'crew-7',
+        });
+        expect(analytics.emit).toHaveBeenCalledTimes(1);
+        expect(analytics.emit).toHaveBeenCalledWith(
+          social('user-7', 'crew_create', 'crew-7', 'admin'),
+        );
+      });
+
+      it('create: a leader already in a crew is refused, no event', async () => {
+        player('user-7');
+        crewMemberService.findCrewIdByUserId.mockResolvedValue('crew-9');
+
+        await expect(service.adminCreate(adminDto)).rejects.toThrow(
+          'That player is already in a crew',
+        );
+        expect(crewRepo.create).not.toHaveBeenCalled();
+        expect(analytics.emit).not.toHaveBeenCalled();
+      });
+
+      it('create: an unknown leader Player ID is a 404', async () => {
+        player(null);
+
+        await expect(service.adminCreate(adminDto)).rejects.toThrow(
+          'User not found.',
+        );
+        expect(analytics.emit).not.toHaveBeenCalled();
+      });
+
+      it('delete: crew_disband for every member, source admin', async () => {
+        crewRepo.findById.mockResolvedValue(crewCard);
+        crewMemberService.listMemberUserIds.mockResolvedValueOnce([
+          'user-1',
+          'user-2',
+          'user-3',
+        ]);
+
+        const res = await service.adminDelete('crew-1');
+
+        expect(crewMemberService.deleteByCrewId).toHaveBeenCalledWith('crew-1');
+        expect(crewJoinRequestService.deleteByCrewId).toHaveBeenCalledWith(
+          'crew-1',
+        );
+        expect(crewSeasonScoreService.deleteByCrewId).toHaveBeenCalledWith(
+          'crew-1',
+        );
+        expect(crewRepo.deleteById).toHaveBeenCalledWith('crew-1');
+        expect(res).toEqual({ message: 'Crew deleted successfully' });
+        expect(analytics.emit.mock.calls.map((c) => c[0])).toEqual([
+          social('user-1', 'crew_disband', 'crew-1', 'admin'),
+          social('user-2', 'crew_disband', 'crew-1', 'admin'),
+          social('user-3', 'crew_disband', 'crew-1', 'admin'),
+        ]);
+      });
+
+      it('delete: a missing crew is a 404, no event', async () => {
+        crewRepo.findById.mockResolvedValue(null);
+
+        await expect(service.adminDelete('crew-1')).rejects.toThrow(
+          'Crew not found',
+        );
+        expect(crewRepo.deleteById).not.toHaveBeenCalled();
+        expect(analytics.emit).not.toHaveBeenCalled();
+      });
+
+      it('remove member: crew_kick for that Captain, source admin', async () => {
+        asRoles({ 'user-1': CrewRole.LEADER, 'user-2': CrewRole.OFFICER });
+        player('user-2');
+
+        const res = await service.adminRemoveMember('crew-1', '1000000002');
+
+        expect(crewMemberService.removeFromCrew).toHaveBeenCalledWith(
+          'user-2',
+          'crew-1',
+          [CrewRole.MEMBER, CrewRole.OFFICER],
+        );
+        expect(crewJoinRequestService.deleteByUserId).toHaveBeenCalledWith(
+          'user-2',
+        );
+        expect(crewRepo.decrementMemberCount).toHaveBeenCalledWith('crew-1');
+        expect(socketService.emitCrewMemberRemoved).toHaveBeenCalledWith(
+          'crew-1',
+          'user-2',
+        );
+        expect(res).toEqual({ message: 'Crew member updated successfully' });
+        expect(analytics.emit).toHaveBeenCalledTimes(1);
+        expect(analytics.emit).toHaveBeenCalledWith(
+          social('user-2', 'crew_kick', 'crew-1', 'admin'),
+        );
+      });
+
+      it('remove member: the Leader is refused, no event', async () => {
+        asRoles({ 'user-1': CrewRole.LEADER, 'user-2': CrewRole.MEMBER });
+        player('user-1');
+
+        await expect(
+          service.adminRemoveMember('crew-1', '1000000001'),
+        ).rejects.toThrow('Transfer leadership before removing the leader');
+        expect(crewMemberService.removeFromCrew).not.toHaveBeenCalled();
+        expect(analytics.emit).not.toHaveBeenCalled();
+      });
+
+      it('remove member: a Captain of another crew is refused, no event', async () => {
+        asRoles({ 'user-1': CrewRole.LEADER });
+        player('user-5');
+
+        await expect(
+          service.adminRemoveMember('crew-1', '1000000005'),
+        ).rejects.toThrow('Player is not in this crew');
         expect(analytics.emit).not.toHaveBeenCalled();
       });
     });
