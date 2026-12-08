@@ -379,6 +379,38 @@ describe('GA4 Measurement Protocol transport (M25)', () => {
     });
   });
 
+  it('EV-025 social_event sets crew_member (true on create / join, false on leave / kick / disband; last wins)', async () => {
+    const social = (
+      action: 'crew_create' | 'crew_join' | 'crew_kick' | 'crew_leave' | 'crew_disband',
+    ): ServerAnalyticsEvent => ({
+      name: 'social_event',
+      userId: 'u1',
+      params: { action, crew_id: 'c1' },
+    });
+    const { t, analytics, calls } = setup();
+    analytics.emit(social('crew_join'));
+    analytics.emit(social('crew_kick')); // kicked while offline: still sent
+    await t.flush();
+    expect(calls[0].body.user_properties).toEqual({
+      ua_source: { value: 'creator_x' },
+      is_test_account: { value: 'false' },
+      crew_member: { value: 'false' },
+    });
+    analytics.emit(social('crew_create'));
+    await t.flush();
+    expect(calls[1].body.user_properties?.crew_member).toEqual({ value: 'true' });
+    for (const a of ['crew_leave', 'crew_disband'] as const) {
+      analytics.emit(social('crew_join'));
+      analytics.emit(social(a));
+    }
+    analytics.emit(level('u1'));
+    await t.flush();
+    expect(calls[2].body.user_properties?.crew_member).toEqual({ value: 'false' });
+    analytics.emit(level('u1'));
+    await t.flush();
+    expect(calls[3].body.user_properties?.crew_member).toBeUndefined();
+  });
+
   it('account purge drops queued and later events (Nischay Q4)', async () => {
     const { t, analytics, calls } = setup();
     analytics.emit(level('u1', 1));

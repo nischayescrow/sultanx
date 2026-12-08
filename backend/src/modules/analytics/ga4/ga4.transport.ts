@@ -306,7 +306,10 @@ export class Ga4Transport implements OnModuleInit, OnModuleDestroy {
       app_instance_id: who.appInstanceId,
       // Internal account id only (Analytics Rules #23: no credentials, no PII).
       user_id: userId,
-      user_properties: userProperties(who),
+      user_properties: {
+        ...userProperties(who),
+        ...eventUserProperties(chunk.map((q) => q.record)),
+      },
       events,
     });
   }
@@ -350,6 +353,26 @@ export class Ga4Transport implements OnModuleInit, OnModuleDestroy {
     this.lastSummary = line;
     this.logger.log(`[analytics] ga4 stats ${line}`);
   }
+}
+
+/**
+ * User properties that events in the batch set (Analytics › User Properties):
+ * `crew_member` with EV-025 `social_event`: true after crew_create /
+ * crew_join, false after crew_leave / crew_kick / crew_disband (the last one
+ * in the batch wins). The server sends these also when the Captain is offline,
+ * so a kick while away updates it without waiting for the client.
+ */
+export function eventUserProperties(
+  records: readonly ServerAnalyticsEvent[],
+): Record<string, { value: string }> {
+  const props: Record<string, { value: string }> = {};
+  for (const r of records) {
+    if (r.name !== 'social_event') continue;
+    const member =
+      r.params.action === 'crew_create' || r.params.action === 'crew_join';
+    props.crew_member = { value: member ? 'true' : 'false' };
+  }
+  return props;
 }
 
 /** Error text without the request URL (it carries the API secret). */
