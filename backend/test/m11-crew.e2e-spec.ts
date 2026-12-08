@@ -10,6 +10,10 @@
  * - M12 carry-in: account deletion clears join requests and membership;
  *   a Leader alone is disbanded; the last member leaving disbands (the chat
  *   text stays for report review, Chat System R18).
+ * - EV-025 (Ashish FINAL 2026-12-08): crew events carry `source`; the admin
+ *   panel's create / remove member / delete go through `crew/admin` (Support
+ *   staff) with source `admin`; account deletion sends crew_leave /
+ *   crew_disband with source `account_deletion`.
  * Guests are `pc2_m11-*`; their crews, chat rows and users are removed after.
  *
  * Run: npm run test:e2e -- --runInBand --testPathPatterns=m11-crew --testPathIgnorePatterns=prod-live-api
@@ -29,6 +33,8 @@ import { allowEmptyJsonBody } from '../src/common/fastify/allow-empty-json-body'
 import { RedisIoAdapter } from '../src/modules/socket/redis-io.adapter';
 import { RedisService } from '../src/modules/redis/redis.service';
 import { UserService } from '../src/modules/user/user.service';
+import { UserRole } from '../src/modules/user/schemas/user.schema';
+import { ServerAnalyticsService } from '../src/modules/analytics/server-analytics.service';
 import { E2eMongoCleanup } from './utils/mongo-cleanup';
 import { mongoIdFromAccessToken } from './utils/e2e-harness';
 
@@ -114,6 +120,9 @@ describe('M11 Crew + Crew Chat (e2e)', () => {
 
   let crewId = '';
   const suffix = String(Date.now()).slice(-5);
+  // EV-025 crew events as the server emits them (userId + params).
+  const events: Record<string, unknown>[] = [];
+  const eventsFor = (crew: string) => events.filter((e) => e.crew_id === crew);
 
   const http = () => request(app.getHttpServer());
   const auth = (s: Session) => ({ Authorization: `Bearer ${s.token}` });
@@ -194,6 +203,14 @@ describe('M11 Crew + Crew Chat (e2e)', () => {
     baseUrl = `http://127.0.0.1:${typeof addr === 'object' && addr ? addr.port : 0}`;
     db = app.get<Connection>(getConnectionToken());
     redis = app.get(RedisService);
+    app.get(ServerAnalyticsService).registerSink((r) => {
+      if (r.name === 'social_event') {
+        events.push({
+          userId: r.userId,
+          ...(r.params as Record<string, unknown>),
+        });
+      }
+    });
 
     L = await login('pc2_m11-leader');
     J = await login('pc2_m11-joiner');
@@ -534,7 +551,23 @@ describe('M11 Crew + Crew Chat (e2e)', () => {
         .countDocuments({ userId: oid(D1.mongoId) }),
     ).toBe(0);
 
+    // No crew, no crew event (only a pending request was cleared).
+    expect(events.filter((e) => e.userId === D1.mongoId)).toEqual([]);
+
     expect((await users.deleteUserAllData(I.mongoId)).done).toBe(true);
+    // EV-025: the deleted member leaves, sent when the deletion runs.
+    expect(
+      eventsFor(crewId)
+        .filter((e) => e.userId === I.mongoId)
+        .slice(-1),
+    ).toEqual([
+      {
+        userId: I.mongoId,
+        action: 'crew_leave',
+        crew_id: crewId,
+        source: 'account_deletion',
+      },
+    ]);
     const one = await get(J, `/crew/${crewId}`);
     expect(one.body.data.memberCount).toBe(1);
     // OI-019 / Legal Rule 3: the deleted player's chat text is purged.
@@ -554,6 +587,20 @@ describe('M11 Crew + Crew Chat (e2e)', () => {
     expect(
       await db.collection('crews').countDocuments({ _id: oid(soloId) }),
     ).toBe(0);
+    expect(eventsFor(soloId)).toEqual([
+      {
+        userId: D2.mongoId,
+        action: 'crew_create',
+        crew_id: soloId,
+        source: 'player',
+      },
+      {
+        userId: D2.mongoId,
+        action: 'crew_disband',
+        crew_id: soloId,
+        source: 'account_deletion',
+      },
+    ]);
 
     const lastOut = await patch(J, `/crew/${crewId}`, {
       playerId: J.playerId,
@@ -571,5 +618,110 @@ describe('M11 Crew + Crew Chat (e2e)', () => {
     // Chat System R18: disband keeps the chat text for report review; it runs
     // out on its own TTL (afterAll removes these rows).
     expect(chatLeft).toBeGreaterThan(0);
+  }, 120000);
+
+  it('admin panel crew changes go through the crew service: EV-025 source admin (Ashish FINAL 2026-12-08)', async () => {
+    const S = await login('pc2_m11-staff');
+    const A = await login('pc2_m11-adm-leader');
+    const B = await login('pc2_m11-adm-member');
+    const C = await login('pc2_m11-adm-member2');
+    const staffId = oid(S.mongoId);
+    await db
+      .collection('users')
+      .updateOne({ _id: staffId }, { $set: { role: UserRole.SUPPORT } });
+    const form = {
+      name: `M11 Adm ${suffix}`,
+      tag: `A${suffix.slice(-3)}`,
+      emblemId: 1,
+      visibility: 0,
+      leaderPlayerId: A.playerId,
+    };
+    const ev = (s: Session, action: string, crew: string) => ({
+      userId: s.mongoId,
+      action,
+      crew_id: crew,
+      source: 'admin',
+    });
+    try {
+      // A Captain is not staff.
+      expect((await post(A, '/crew/admin', form)).status).toBe(403);
+
+      const made = await post(S, '/crew/admin', form);
+      expect(made.status).toBe(201);
+      const admCrew = String(made.body.id);
+      crewIds.add(admCrew);
+      expect(made.body.message).toBe('Crew created successfully');
+      expect(eventsFor(admCrew)).toEqual([ev(A, 'crew_create', admCrew)]);
+      const mine = await get(A, '/crew/me');
+      expect(mine.body.data).toEqual(
+        expect.objectContaining({ id: admCrew, myRole: LEADER }),
+      );
+
+      // B and C join the usual way (request, the Leader accepts).
+      const aSock = await connect(A);
+      for (const m of [B, C]) {
+        const sock = await connect(m);
+        const requestedP = waitFor<{ requestId?: string }>(
+          aSock,
+          'crew:join:requested',
+        );
+        expect(
+          await emitAck(sock, 'crew:join:request', { crewId: admCrew }),
+        ).toEqual({ ok: true, status: 200 });
+        const requested = await requestedP;
+        expect(
+          await emitAck(aSock, 'crew:join:respond', {
+            requestId: requested.requestId,
+            accept: true,
+          }),
+        ).toEqual({ ok: true, status: 200 });
+      }
+
+      // Never the Leader; a member is removed and gets crew_kick.
+      const leader = await del(
+        S,
+        `/crew/admin/${admCrew}/members/${A.playerId}`,
+      );
+      expect(leader.status).toBe(400);
+      const removed = await del(
+        S,
+        `/crew/admin/${admCrew}/members/${B.playerId}`,
+      );
+      expect(removed.status).toBe(200);
+      expect((await get(A, `/crew/${admCrew}`)).body.data.memberCount).toBe(2);
+      expect(eventsFor(admCrew).filter((e) => e.source === 'admin')).toEqual([
+        ev(A, 'crew_create', admCrew),
+        ev(B, 'crew_kick', admCrew),
+      ]);
+
+      // Delete: crew_disband for each Captain still in it.
+      const gone = await del(S, `/crew/admin/${admCrew}`);
+      expect(gone.status).toBe(200);
+      const [crewLeft, membersLeft] = await Promise.all([
+        db.collection('crews').countDocuments({ _id: oid(admCrew) }),
+        db.collection('crew-members').countDocuments({ crewId: oid(admCrew) }),
+      ]);
+      expect([crewLeft, membersLeft]).toEqual([0, 0]);
+      const disbands = eventsFor(admCrew).filter(
+        (e) => e.action === 'crew_disband',
+      );
+      expect(disbands.map((e) => String(e.userId)).sort()).toEqual(
+        [A.mongoId, C.mongoId].sort(),
+      );
+      expect(disbands.every((e) => e.source === 'admin')).toBe(true);
+
+      // One audit row per staff call, under Social.
+      const rows = await db
+        .collection('admin_audit_log')
+        .find({ actorId: staffId })
+        .toArray();
+      expect(rows).toHaveLength(4);
+      expect(rows.every((r) => r.module === 'social')).toBe(true);
+    } finally {
+      await db
+        .collection('admin_audit_log')
+        .deleteMany({ actorId: staffId })
+        .catch(() => undefined);
+    }
   }, 120000);
 });
