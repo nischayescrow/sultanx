@@ -29,6 +29,9 @@ import {
   type CrewConfigFormType,
 } from "../features/crew-config/schemas/crew-config.schema";
 import type { CrewConfigDoc } from "../features/crew-config/types/crew-config.type";
+import { useSelector } from "react-redux";
+import type { RootState } from "../store/store";
+import { canAccess } from "../lib/access/permissions";
 import {
   addCrewConfig,
   deleteCrewConfig,
@@ -228,6 +231,9 @@ const CrewConfigFields = ({
 );
 
 const CrewConfig = () => {
+  const role = useSelector((state: RootState) => state.user.data?.role);
+  // ADMIN, DESIGN, LIVE_OPS (user 2026-12-08); the backend refuses everyone else.
+  const canWrite = canAccess(role, "crewConfig", "write");
   const debounceTimerRef = useRef<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [adding, setAdding] = useState(false);
@@ -423,6 +429,7 @@ const CrewConfig = () => {
   };
 
   const handleAddConfig = async (data: CrewConfigFormType) => {
+    if (!canWrite) return;
     setAdding(true);
     try {
       const res = await addCrewConfig(toPayload(data));
@@ -484,7 +491,7 @@ const CrewConfig = () => {
   };
 
   const handleSaveConfig = async (data: CrewConfigFormType) => {
-    if (!editDialog.id) return;
+    if (!editDialog.id || !canWrite) return;
     setAdding(true);
     try {
       const res = await editCrewConfig(editDialog.id, toPayload(data));
@@ -505,7 +512,7 @@ const CrewConfig = () => {
   };
 
   const handleDeleteConfig = async () => {
-    if (!editDialog.id) return;
+    if (!editDialog.id || !canWrite) return;
     setAdding(true);
     try {
       const res = await deleteCrewConfig(editDialog.id);
@@ -576,14 +583,20 @@ const CrewConfig = () => {
             </button>
           </div>
 
-          <button
-            type="button"
-            className="bg-primary text-center cursor-pointer h-10 px-3 rounded-sm text-white flex items-center gap-1 shrink-0"
-            onClick={() => setAddDialog(true)}
-          >
-            <FiPlus />
-            <span>Add Config</span>
-          </button>
+          {canWrite ? (
+            <button
+              type="button"
+              className="bg-primary text-center cursor-pointer h-10 px-3 rounded-sm text-white flex items-center gap-1 shrink-0"
+              onClick={() => setAddDialog(true)}
+            >
+              <FiPlus />
+              <span>Add Config</span>
+            </button>
+          ) : (
+            <p className="text-sm text-slate-500">
+              Your role can view Crew Config but not change it.
+            </p>
+          )}
         </div>
 
         <div className="relative flex flex-1 border border-slate-200 rounded-sm">
@@ -603,7 +616,11 @@ const CrewConfig = () => {
               <DataGrid
                 rows={configs}
                 rowCount={totalConfigs}
-                columns={columns}
+                columns={
+                  canWrite
+                    ? columns
+                    : columns.filter((column) => column.field !== "actions")
+                }
                 paginationMode="server"
                 paginationModel={paginationModel}
                 onPaginationModelChange={setPaginationModel}
@@ -647,7 +664,7 @@ const CrewConfig = () => {
               fullWidth
               type="submit"
               variant="contained"
-              disabled={adding}
+              disabled={adding || !canWrite}
             >
               <div className="flex items-center gap-2">
                 {adding && (
@@ -701,7 +718,7 @@ const CrewConfig = () => {
                 fullWidth
                 type="submit"
                 variant="contained"
-                disabled={adding}
+                disabled={adding || !canWrite}
               >
                 <div className="flex items-center gap-2">
                   {adding && (
@@ -750,7 +767,7 @@ const CrewConfig = () => {
               fullWidth
               type="button"
               variant="contained"
-              disabled={adding}
+              disabled={adding || !canWrite}
               onClick={handleDeleteConfig}
             >
               <div className="flex items-center gap-2">

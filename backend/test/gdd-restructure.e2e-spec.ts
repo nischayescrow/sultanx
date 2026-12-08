@@ -157,6 +157,46 @@ describe('GDD restructure: access, audit, game config (e2e)', () => {
         .expect(403);
     });
 
+    it('refuses Crew Config to Support; Design and Live-Ops pass the guard (TC-736 / TC-743)', async () => {
+      const server = app.getHttpServer();
+      const missing = new Types.ObjectId().toHexString();
+      await request(server)
+        .get('/admin/crew-config/search?limit=1&page=0')
+        .set(as('support'))
+        .expect(403);
+      await request(server)
+        .post('/admin/crew-config/create')
+        .set(as('support'))
+        .send({})
+        .expect(403);
+      await request(server)
+        .patch(`/admin/crew-config/update/${missing}`)
+        .set(as('support'))
+        .send({ maxMembers: 30 })
+        .expect(403);
+      await request(server)
+        .delete(`/admin/crew-config/delete/${missing}`)
+        .set(as('support'))
+        .expect(403);
+      // Support keeps the Crews page (social).
+      await request(server)
+        .get('/admin/crew/search?limit=1&page=0')
+        .set(as('support'))
+        .expect(200);
+      await request(server)
+        .get('/admin/crew-config/search?limit=1&page=0')
+        .set(as('liveOps'))
+        .expect(200);
+      // Past the guard: an unknown id is 404, not 403. Nothing is written.
+      for (const who of ['design', 'liveOps'] as const) {
+        await request(server)
+          .patch(`/admin/crew-config/update/${missing}`)
+          .set(as(who))
+          .send({ maxMembers: 30 })
+          .expect(404);
+      }
+    });
+
     it('returns the role and its grants from verify/me', async () => {
       const res = await request(app.getHttpServer())
         .get('/admin/auth/verify/me')

@@ -1,8 +1,9 @@
 /**
  * ADM-39 audit `module` = the admin menu area of the page the change was made
  * on (Maulik §103 #2): the `AdminArea`s in `frontend/src/lib/access/
- * permissions.ts` less dashboard / staff / testAccounts (staff rows go under
- * `audit`, test accounts under `players`).
+ * permissions.ts` less dashboard / staff / testAccounts / crewConfig (staff
+ * rows go under `audit`, test accounts under `players`, Crew Config under
+ * `social`, the menu group its page sits in).
  *
  * ONE table: `config:<key>` (DriftGame) and `admin/game-config:<key>` (admin)
  * targets map by key, other targets by prefix, else the route. Rows store it

@@ -49,6 +49,8 @@ export type AdminArea =
   | "store"
   | "players"
   | "social"
+  /** Crew Config: ADMIN, DESIGN, LIVE_OPS edit (user 2026-12-08); never SUPPORT. */
+  | "crewConfig"
   | "notifications"
   | "audit"
   | "staff"
@@ -68,6 +70,7 @@ const MATRIX: Record<number, Grants> = {
     store: "write",
     players: "read",
     social: "read",
+    crewConfig: "write",
     notifications: "write",
     audit: "read",
   },
@@ -80,6 +83,7 @@ const MATRIX: Record<number, Grants> = {
     store: "write",
     players: "read",
     social: "read",
+    crewConfig: "write",
     // Read-only notification boards the game opens to DESIGN (see push-access.ts).
     notifications: "read",
     audit: "read",
@@ -95,6 +99,7 @@ const MATRIX: Record<number, Grants> = {
     notifications: "write",
     audit: "read",
   },
+  // SUPPORT: Crews only, never Crew Config (QA TC-736 / TC-743, 2026-12-08).
   [StaffRole.SUPPORT]: { dashboard: "read", players: "write", social: "write" },
   // QA (M26d, ADM-47): Player Lookup + the ADM-17b gift form only (nav.config).
   [StaffRole.QA]: { players: "read", testAccounts: "write" },
