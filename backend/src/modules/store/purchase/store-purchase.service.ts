@@ -48,8 +48,24 @@ import { StoreContextService } from '../front/store-context.service';
 import { asSold } from '../front/earned-editions';
 import { priceVersion } from '../front/price-version';
 import { StoreGrantService } from './store-grant.service';
+import { UserAuthProviderService } from '../../user-auth-provider/user-auth-provider.service';
+import { AuthType } from '../../user-auth-provider/schemas/user-auth-provider.schema';
 
 export type Currency = 'RC' | 'RG';
+
+/**
+ * TC-827 · Authentication #5: a guest who has not signed up (no active
+ * Google / Apple provider) may not spend Royal Gold; RC spends stay open.
+ * 403 with the code the client already turns into the Sign up prompt (APP-11)
+ * for Battle Pass, RG packs and plate auctions.
+ */
+export const GUEST_MUST_LINK = 'guest_must_link';
+export function guestMustLinkError(): ForbiddenException {
+  return new ForbiddenException({
+    code: GUEST_MUST_LINK,
+    message: 'Sign up to spend Royal Gold',
+  });
+}
 
 /** One spend through the pipeline (store item, Battle Pass, Event Set …). */
 /**
@@ -173,6 +189,7 @@ export class StorePurchaseService {
     private readonly store: StoreContextService,
     private readonly redis: RedisService,
     private readonly analytics: ServerAnalyticsService,
+    private readonly providers: UserAuthProviderService,
   ) {}
 
   // ---------------------------------------------------------------- core
@@ -214,6 +231,13 @@ export class StorePurchaseService {
 
     const prior = await this.repo.findOrder(draft.userId, draft.key);
     if (prior) return this.replay(prior, draft);
+
+    // TC-827: guests sign up before any RG spend (Authentication #5); every
+    // RG sink goes through here (store items, plates, rename cards, rentals,
+    // Event Sets, Battle Pass). Nothing is written.
+    if (draft.currency === 'RG' && !(await this.accountLinked(draft.userId))) {
+      throw guestMustLinkError();
+    }
 
     // M18b: while the RG balance is below zero (a refunded pack), every RG
     // spend is refused before anything is written; RC spends go on. The
@@ -644,6 +668,11 @@ export class StorePurchaseService {
       });
     }
 
+    // TC-827: Sign up comes before "not enough RG" (STO-13) for a guest.
+    if (body.currency === 'RG' && !(await this.accountLinked(userId))) {
+      throw guestMustLinkError();
+    }
+
     const { data: bal } = await this.wallet.getBalances(userId);
     const balance = body.currency === 'RC' ? bal.totalRc : bal.totalRg;
     if (balance < price) {
@@ -759,5 +788,13 @@ export class StorePurchaseService {
       })),
       balances: { rc: bal.totalRc, rg: bal.totalRg },
     };
+  }
+
+  /** Authentication / M02 `accountLinked`: any active provider other than Guest. */
+  private async accountLinked(userId: string): Promise<boolean> {
+    const docs = await this.providers.findActiveByUserId(userId, {
+      authType: 1,
+    });
+    return docs.some((p) => p.authType !== AuthType.GUEST);
   }
 }

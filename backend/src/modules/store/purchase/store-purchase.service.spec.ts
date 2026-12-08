@@ -16,7 +16,7 @@ import * as tx from '@/common/mongo/transaction.util';
 
 const USER = new Types.ObjectId().toHexString();
 
-function setup(opts: { bundles?: boolean } = {}) {
+function setup(opts: { bundles?: boolean; guest?: boolean } = {}) {
   const orders = new Map<string, Record<string, unknown>>();
   const repo = {
     findOrder: jest.fn((userId: string, key: string) =>
@@ -61,6 +61,14 @@ function setup(opts: { bundles?: boolean } = {}) {
   const store = {
     bundlesEnabled: jest.fn(() => Promise.resolve(opts.bundles ?? false)),
   };
+  // authType 3 = Guest only; 0 = Google (signed up).
+  const providers = {
+    findActiveByUserId: jest.fn(() =>
+      Promise.resolve(
+        opts.guest ? [{ authType: 3 }] : [{ authType: 3 }, { authType: 0 }],
+      ),
+    ),
+  };
   const svc = new StorePurchaseService(
     {} as never,
     repo as never,
@@ -69,8 +77,9 @@ function setup(opts: { bundles?: boolean } = {}) {
     store as never,
     {} as never,
     analytics as never,
+    providers as never,
   );
-  return { svc, repo, wallet, analytics, orders, store };
+  return { svc, repo, wallet, analytics, orders, store, providers };
 }
 
 const draft = (o: Partial<SpendDraft> = {}): SpendDraft => ({
@@ -84,6 +93,65 @@ const draft = (o: Partial<SpendDraft> = {}): SpendDraft => ({
   price: 750,
   deal: null,
   ...o,
+});
+
+describe('TC-827 · guests sign up before any RG spend (Authentication #5)', () => {
+  beforeEach(() => {
+    (tx.isMongoTransactionsEnabled as jest.Mock).mockReturnValue(true);
+  });
+
+  it('a guest who has not signed up: RG spend → 403 guest_must_link, nothing written', async () => {
+    const { svc, repo, wallet, analytics } = setup({ guest: true });
+    const apply = jest.fn(() => Promise.resolve([]));
+    const err = await svc
+      .spend(draft({ sku: 'plate:B-48276', kind: 'plate', price: 5 }), apply)
+      .then(
+        () => null,
+        (e: { getStatus(): number; getResponse(): unknown }) => e,
+      );
+    expect(err?.getStatus()).toBe(403);
+    expect(err?.getResponse()).toMatchObject({ code: 'guest_must_link' });
+    expect(repo.insertOrder).not.toHaveBeenCalled();
+    expect(wallet.debitInSession).not.toHaveBeenCalled();
+    expect(wallet.applyDebit).not.toHaveBeenCalled();
+    expect(apply).not.toHaveBeenCalled();
+    expect(analytics.emit).not.toHaveBeenCalled();
+  });
+
+  it('a guest may still spend RC without signing up', async () => {
+    const { svc, wallet } = setup({ guest: true });
+    const r = await svc.spend(draft({ currency: 'RC', price: 400 }), () =>
+      Promise.resolve([]),
+    );
+    expect(r.created).toBe(true);
+    expect(wallet.debitInSession).toHaveBeenCalledWith(
+      expect.objectContaining({ currency: 'RC', amount: 400 }),
+      expect.anything(),
+    );
+  });
+
+  it('a signed-up Captain (Google / Apple linked) spends RG', async () => {
+    const { svc, wallet, providers } = setup();
+    const r = await svc.spend(draft(), () => Promise.resolve([]));
+    expect(r.created).toBe(true);
+    expect(providers.findActiveByUserId).toHaveBeenCalledWith(USER, {
+      authType: 1,
+    });
+    expect(wallet.debitInSession).toHaveBeenCalledTimes(1);
+  });
+
+  it('a replay of an order paid before sign-out still returns it (nothing charged)', async () => {
+    const { svc, repo, wallet } = setup();
+    await svc.spend(draft(), () => Promise.resolve([]));
+    const guestAgain = setup({ guest: true });
+    guestAgain.repo.findOrder = repo.findOrder;
+    const again = await guestAgain.svc.spend(draft(), () =>
+      Promise.resolve([]),
+    );
+    expect(again.created).toBe(false);
+    expect(wallet.debitInSession).toHaveBeenCalledTimes(1);
+    expect(guestAgain.wallet.debitInSession).not.toHaveBeenCalled();
+  });
 });
 
 describe('M17 purchase pipeline (P6.7)', () => {

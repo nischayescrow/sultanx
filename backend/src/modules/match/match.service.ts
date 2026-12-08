@@ -348,14 +348,28 @@ export class MatchService implements OnModuleInit {
     }
 
     await this.modeGate.assertCanStart(body.mode, body.room_kind, lang);
-    if (!(await this.playSessions.touch(userId, body.play_session_id))) {
+    // QA Wave 1 (409 on Duels ~50 min after app start): the Captain's own
+    // session that went idle no longer refuses the ticket (the client then fell
+    // back to the legacy settle: LXP paid, no RC). The ticket counts in the
+    // open session or a new one; `claims.play_session_id` carries the id.
+    const session = await this.playSessions.forTicket(
+      userId,
+      body.play_session_id,
+    );
+    if (!session) {
       throw new ConflictException(
         err(
           409,
           MATCH_ERRORS.PLAY_SESSION_INVALID,
-          'Play session is closed or not yours; open one with POST /play-sessions',
+          'Play session is unknown or not yours; open one with POST /play-sessions',
         ),
       );
+    }
+    if (session.renewed) {
+      this.logger.warn(
+        `ticket ${body.request_id}: play session ${body.play_session_id} idle or replaced → ${session.id}`,
+      );
+      body = { ...body, play_session_id: session.id };
     }
     if (body.room_kind === 'custom') {
       await this.customRooms?.assertTicket(userId, body);
@@ -1057,6 +1071,15 @@ export class MatchService implements OnModuleInit {
 
   // ── Finish ────────────────────────────────────────────────────────────
 
+  /** Best effort: a failed touch never fails the finish. */
+  private async touchPlaySession(claims: TicketClaims): Promise<void> {
+    try {
+      await this.playSessions.touch(claims.user_id, claims.play_session_id);
+    } catch (e) {
+      this.logger.warn(`finish: play session touch failed: ${String(e)}`);
+    }
+  }
+
   /**
    * `POST /matches/:id/finish` → 202. Leaving before the end is a quit
    * (RA-R3); leaving an open lobby frees the slot. When every player has
@@ -1066,6 +1089,9 @@ export class MatchService implements OnModuleInit {
     claims: TicketClaims,
     body: FinishMatchDto,
   ): Promise<FinishResponse> {
+    // Playing a match is activity (Handoff #3): idle time counts from the
+    // finish, not the ticket, so a long Training does not idle the session.
+    await this.touchPlaySession(claims);
     for (let attempt = 0; attempt < CAS_ATTEMPTS; attempt++) {
       const match = await this.requireMatch(claims.match_id);
       const me = this.requireParticipant(match, claims);

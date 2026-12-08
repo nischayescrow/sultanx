@@ -46,6 +46,7 @@ import { StoreRentalService } from '../src/modules/store/rental/store-rental.ser
 import { STORE_ITEMS } from '../src/modules/store/front/store-items';
 import { FIELD_BY_TYPE } from '../src/modules/player-inventory/inventory.fields';
 import { AssetType } from '../src/modules/assetData/schemas/assetData.schema';
+import { signUp } from './utils/sign-up';
 
 const DAY = 86_400_000;
 /** Saturday after DROP-15 (29 Apr): 5 Epic, 4 Legendary and the Limited Royal released. */
@@ -197,6 +198,7 @@ describe('G07 test drive + rental (e2e)', () => {
     const s = await h.auth(label);
     guests.push(s);
     await unown(s);
+    await signUp(h.connection, s); // TC-827: RG rentals need a sign-up
     return s;
   };
   /** Ends a rental now (as the sweep would after its term). */

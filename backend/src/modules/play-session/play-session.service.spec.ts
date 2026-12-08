@@ -176,6 +176,66 @@ describe('PlaySessionService', () => {
     await expect(service.currentId(USER)).resolves.toBeNull();
   });
 
+  describe('forTicket (QA Wave 1: 409 PLAY_SESSION_INVALID on Duels)', () => {
+    it('an active session is touched and kept', async () => {
+      const { service, now } = setup();
+      const view = await service.open(USER, PlaySessionOpenReason.COLD_START);
+      now.value = at(29 * MIN);
+      await expect(
+        service.forTicket(USER, view.play_session_id),
+      ).resolves.toEqual({ id: view.play_session_id, renewed: false });
+      // the ticket was activity: 29 min later the same session still counts
+      now.value = at(58 * MIN);
+      await expect(
+        service.forTicket(USER, view.play_session_id),
+      ).resolves.toEqual({ id: view.play_session_id, renewed: false });
+    });
+
+    it('the Captain’s own idle session: the ticket opens a new one (no 409); the old closes as idle', async () => {
+      const { service, repo, now } = setup();
+      const view = await service.open(USER, PlaySessionOpenReason.COLD_START);
+      // one long Training ticket, then the Store and a test drive: 50 min, no ticket
+      now.value = at(50 * MIN);
+      const r = await service.forTicket(USER, view.play_session_id);
+      expect(r?.renewed).toBe(true);
+      expect(r?.id).not.toBe(view.play_session_id);
+      expect(repo.rows[0]).toMatchObject({
+        open: false,
+        closeReason: PlaySessionCloseReason.IDLE,
+        closedAt: at(30 * MIN),
+      });
+      expect(repo.rows.filter((x) => x.open)).toHaveLength(1);
+      // the next ticket with the stale id joins the same new session (one streak)
+      now.value = at(53 * MIN);
+      await expect(
+        service.forTicket(USER, view.play_session_id),
+      ).resolves.toEqual({ id: r!.id, renewed: true });
+      expect(repo.rows.filter((x) => x.open)).toHaveLength(1);
+    });
+
+    it('a replaced session (newer cold start): the ticket counts in the open one', async () => {
+      const { service, now } = setup();
+      const old = await service.open(USER, PlaySessionOpenReason.COLD_START);
+      now.value = at(2 * MIN);
+      const fresh = await service.open(USER, PlaySessionOpenReason.COLD_START);
+      now.value = at(3 * MIN);
+      await expect(
+        service.forTicket(USER, old.play_session_id),
+      ).resolves.toEqual({ id: fresh.play_session_id, renewed: true });
+    });
+
+    it('an unknown id or another player’s session → null (409)', async () => {
+      const { service, repo } = setup();
+      const view = await service.open(USER, PlaySessionOpenReason.COLD_START);
+      const other = new Types.ObjectId().toString();
+      await expect(
+        service.forTicket(other, view.play_session_id),
+      ).resolves.toBeNull();
+      await expect(service.forTicket(USER, ulid(T0))).resolves.toBeNull();
+      expect(repo.rows).toHaveLength(1);
+    });
+  });
+
   it('parallel cold starts leave one open session that both callers get', async () => {
     const { service, repo } = setup();
     const [a, b] = await Promise.all([

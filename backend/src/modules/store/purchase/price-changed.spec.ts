@@ -100,6 +100,9 @@ function setup() {
     store as never,
     redis as never,
     { emit: jest.fn() } as never,
+    {
+      findActiveByUserId: jest.fn(() => Promise.resolve([{ authType: 0 }])),
+    } as never,
   );
   const setDeal = (pct: number | null) => {
     deal = pct

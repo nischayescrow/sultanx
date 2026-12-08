@@ -45,6 +45,7 @@ import { RedropNoticeService } from '../src/modules/store/front/redrop-notice.se
 import { NotifTriggerService } from '../src/modules/notif/notif-trigger.service';
 import { FIELD_BY_TYPE } from '../src/modules/player-inventory/inventory.fields';
 import { AssetType } from '../src/modules/assetData/schemas/assetData.schema';
+import { signUp } from './utils/sign-up';
 
 const DAY = 86_400_000;
 /** Saturday after DROP-15 (29 Apr): 5 Epic released, the Limited Royal in its drop week. */
@@ -167,6 +168,7 @@ describe('BF18 rental + store follow-ups (e2e)', () => {
     const s = await h.auth(label);
     guests.push(s);
     await unown(s);
+    await signUp(h.connection, s); // TC-827: RG rentals need a sign-up
     return s;
   };
   const inbox = async (s: GuestSession) => {

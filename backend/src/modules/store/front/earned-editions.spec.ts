@@ -262,6 +262,9 @@ describe('M21 Earned Edition price on the purchase pipeline (STO-11 quote)', () 
       { context: jest.fn(() => Promise.resolve(ctx)) } as never,
       redis as never,
       { emit: jest.fn() } as never,
+      {
+        findActiveByUserId: jest.fn(() => Promise.resolve([{ authType: 0 }])),
+      } as never,
     );
     return { svc, redis };
   };

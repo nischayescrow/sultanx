@@ -57,6 +57,7 @@ import {
 } from '../score-config/score-calculator.service';
 import { RankMatchSettleService } from '../player-rank-state/rank-match-settle.service';
 import { reachedFinal3FromPosition } from '../player-rank-state/rank-match-evidence';
+import { legacySettleGone, legacySettleRetired } from './legacy-settle';
 import { effectiveBoardRankXpDelta } from '../player-rank-state/rank-progression.engine';
 import { computeModeStats } from '../profile/profile-stats';
 import { Language } from '../game-setting/schemas/game-setting.schema';
@@ -432,6 +433,8 @@ export class MatchPlayerDataService {
    * Wallet, persisted match row, and leaderboard use scoreboard totals.
    */
   async savePlayerMatchData(userId: string, dto: SavePlayerMatchDataDto) {
+    // Nothing is read or written once the server settle owns every match.
+    if (legacySettleRetired()) throw legacySettleGone();
     try {
       this.logger.debug({ dto }, 'savePlayerMatchData');
 

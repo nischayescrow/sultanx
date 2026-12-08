@@ -167,7 +167,16 @@ export async function createMatchE2eApp(
         provide: ModeGateService,
         useValue: { assertCanStart: async () => undefined },
       },
-      { provide: PlaySessionService, useValue: { touch: async () => true } },
+      {
+        provide: PlaySessionService,
+        useValue: {
+          touch: async () => true,
+          forTicket: async (_userId: string, id: string) => ({
+            id,
+            renewed: false,
+          }),
+        },
+      },
       { provide: MatchRosterService, useValue: roster },
       { provide: BotService, useValue: bots },
       {
