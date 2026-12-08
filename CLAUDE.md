@@ -27,7 +27,7 @@ Each app has its own `CLAUDE.md` with its stack, conventions and commands. **Rea
 | Build all apps | `npm run build` (= `npx nx run-many -t build`) |
 | Unit tests, all apps that have them | `npm test` |
 | Lint (no auto-fix), apps that have `lint:ci` | `npm run lint` |
-| Only what changed vs `dev` | `npm run affected` |
+| Only what changed vs `main` | `npm run affected` |
 | One app's script | `npx nx run user-api:start:dev`, or `cd apps/user-api` and `npm run start:dev` |
 
 E2E tests stay local (they need Mongo + Redis): run them inside the app, for example `cd apps/user-api && npm run test:e2e`.
@@ -41,37 +41,37 @@ E2E tests stay local (they need Mongo + Redis): run them inside the app, for exa
 
 ## Git workflow (team)
 
-**Nischay** owns `dev` (deploys to the dev environment) and cuts release tags `vX.Y.Z` (they deploy to staging). `main` is frozen until prod exists. Everyone else works on feature branches and opens a Pull Request into `dev`.
+**Nischay** owns `main`: only he merges into it. Every push to `main` builds and deploys the **dev** environment through GitHub Actions; Nischay deploys **staging** by hand from the Actions tab (Run workflow). Everyone else works on feature branches and opens a Pull Request into `main`. CI runs on every Pull Request; see `docs/infra/droplet-setup.md`.
 
 **Branches:**
 
-- One branch per feature, created from the latest `dev`, named `<dev-name>/<feature>` (for example `maulik/inbox-screen`).
+- One branch per feature, created from the latest `main`, named `<dev-name>/<feature>` (for example `maulik/inbox-screen`).
 - Only push to branches you created. Never push to another developer's branch.
-- After your branch is merged, start the next feature on a **new** branch from `dev`.
+- After your branch is merged, start the next feature on a **new** branch from `main`.
 
 **Starting a new feature:**
 
 1. Check `git status`. If there are uncommitted changes, commit them first.
-2. Run `git checkout dev`, then `git pull origin dev`, then `git checkout -b <dev-name>/<feature>`.
+2. Run `git checkout main`, then `git pull origin main`, then `git checkout -b <dev-name>/<feature>`.
 
 **Continuing work on an existing branch:**
 
 1. Check `git status`. If there are uncommitted changes, commit them first.
-2. Run `git checkout <branch>`, then `git pull origin <branch>`, then `git pull origin dev`.
-3. If `git pull origin dev` reports conflicts, resolve them keeping **both** sides' changes, then `git add .` and `git commit`. If unsure how to resolve a conflict, stop and ask the user.
+2. Run `git checkout <branch>`, then `git pull origin <branch>`, then `git pull origin main`.
+3. If `git pull origin main` reports conflicts, resolve them keeping **both** sides' changes, then `git add .` and `git commit`. If unsure how to resolve a conflict, stop and ask the user.
 4. Run `npx nx affected -t build` to confirm it still compiles.
 
 **Before pushing:**
 
 1. Commit your changes.
-2. Run `git pull origin dev` and resolve any conflicts as above.
+2. Run `git pull origin main` and resolve any conflicts as above.
 3. Run `npx nx affected -t build test`.
 4. Run `git push -u origin <branch>`.
-5. Open a Pull Request into `dev` and tell the user it's ready for Nischay's review.
+5. Open a Pull Request into `main` and tell the user it's ready for Nischay's review.
 
 **Never:**
 
-- Push or commit to `dev`, `release/staging` or `main` directly.
+- Push or commit to `main` directly.
 - Use `git push --force` or `git reset --hard` on a shared branch.
 - Change these files only with care, since several developers edit them: `apps/user-api/src/config/env/env.validation.ts`, `apps/user-api/src/main.ts`, `apps/user-api/test/utils/e2e-harness.ts`, root `package.json`, `nx.json`. Tell the user when you change them.
 

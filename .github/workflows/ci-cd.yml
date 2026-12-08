@@ -1,0 +1,143 @@
+# CI/CD for the sultanx monorepo.
+#   Pull Request into main  -> build + lint + tests only
+#   Push to main            -> build, then deploy to dev (droplet)
+#   Run workflow (manual)   -> build, deploy to dev, and to staging if the box is ticked
+# Server side: infra/droplet/deploy.sh. Setup guide: docs/infra/droplet-setup.md
+name: CI/CD
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      deploy_staging:
+        description: Also deploy this build to staging
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  BUNDLE: sultanx-${{ github.sha }}.tgz
+
+jobs:
+  build:
+    name: Build and test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            apps/*/package-lock.json
+
+      - name: Install dependencies
+        run: npm run install:all
+
+      # admin-api tests are left out until its 49 pre-existing failures are fixed.
+      - name: Lint and unit-test user-api
+        run: |
+          npm --prefix apps/user-api run lint:ci
+          npm --prefix apps/user-api test -- --ci
+
+      - name: Build APIs
+        run: |
+          npm --prefix apps/user-api run build
+          npm --prefix apps/admin-api run build
+
+      - name: Package APIs with production dependencies
+        run: |
+          for app in user-api admin-api; do
+            out=bundle/$app
+            mkdir -p $out
+            cp -r apps/$app/dist apps/$app/migrations apps/$app/migrate-mongo-config.js \
+                  apps/$app/package.json apps/$app/package-lock.json $out/
+            (cd $out && npm ci --omit=dev --no-audit --no-fund)
+          done
+
+      # Vite and Astro bake these URLs in at build time, so each environment gets its own build.
+      - name: Build admin-web and user-web for dev and staging
+        run: |
+          build_web() {   # $1 = env, $2 = admin API URL, $3 = website URL
+            VITE_BACKEND_URL="$2" VITE_DEFAULT_ADMIN_EMAIL="" VITE_DEFAULT_ADMIN_PASSWORD="" \
+              npm --prefix apps/admin-web run build
+            mkdir -p bundle/admin-web-$1 && cp -r apps/admin-web/dist/. bundle/admin-web-$1/
+            SITE_URL="$3" npm --prefix apps/user-web run build
+            mkdir -p bundle/user-web-$1 && cp -r apps/user-web/dist/. bundle/user-web-$1/
+          }
+          build_web dev     https://admin-api-dev.sultanxgame.com     https://dev.sultanxgame.com
+          build_web staging https://admin-api-staging.sultanxgame.com https://sultanxgame.com
+
+      - name: Pack bundle
+        if: github.event_name != 'pull_request'
+        run: tar -czf "$BUNDLE" -C bundle .
+
+      - uses: actions/upload-artifact@v4
+        if: github.event_name != 'pull_request'
+        with:
+          name: bundle
+          path: ${{ env.BUNDLE }}
+          retention-days: 7
+
+  deploy-dev:
+    name: Deploy to dev
+    needs: build
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    environment:
+      name: dev
+      url: https://admin-dev.sultanxgame.com
+    concurrency:
+      group: droplet # one deploy at a time on the droplet
+      cancel-in-progress: false
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: bundle
+      - name: Upload and activate
+        env:
+          SSH_KEY: ${{ secrets.DROPLET_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DROPLET_KNOWN_HOSTS }}
+          HOST: ${{ secrets.DROPLET_HOST }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_ed25519 && chmod 600 ~/.ssh/id_ed25519
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          rsync -az --partial "$BUNDLE" "deploy@$HOST:/var/www/sultanx/incoming/"
+          ssh "deploy@$HOST" "/var/www/sultanx/deploy.sh dev ${{ github.sha }}"
+
+  deploy-staging:
+    name: Deploy to staging
+    needs: deploy-dev
+    # Manual only: required-reviewer approval isn't available for private repos on the free plan.
+    if: github.event_name == 'workflow_dispatch' && inputs.deploy_staging
+    runs-on: ubuntu-24.04
+    environment:
+      name: staging
+      url: https://admin-staging.sultanxgame.com
+    concurrency:
+      group: droplet
+      cancel-in-progress: false
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: bundle
+      - name: Upload and activate
+        env:
+          SSH_KEY: ${{ secrets.DROPLET_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DROPLET_KNOWN_HOSTS }}
+          HOST: ${{ secrets.DROPLET_HOST }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_ed25519 && chmod 600 ~/.ssh/id_ed25519
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          rsync -az --partial "$BUNDLE" "deploy@$HOST:/var/www/sultanx/incoming/"
+          ssh "deploy@$HOST" "/var/www/sultanx/deploy.sh staging ${{ github.sha }}"

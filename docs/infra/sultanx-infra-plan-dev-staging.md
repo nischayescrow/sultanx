@@ -1,6 +1,6 @@
 # Sultan X infra plan: monorepo + dev and staging on DigitalOcean
 
-> **Status: plan only, awaiting manager approval. Nothing here has been executed.**
+> **Status (2026-12-08): superseded for now.** Dev and staging run on one DigitalOcean droplet with GitHub Actions deploying from `main`: see `docs/infra/droplet-setup.md`. The branch model below (`dev` + release tags) and App Platform are not in use.
 > Shareable version for review: [Sultan X Server Setup Plan – Dev and Staging](https://claude.ai/artifact/XTSWkGTGtihTtZnAh1aC8H). D1 (App Platform) is decided; D2–D6 are open.
 
 This is the Sultan X version of the **Game Backend Infra Playbook** (DHSA 2.0), for two environments: **dev** and **staging**. Prod comes later and reuses the same steps.

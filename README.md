@@ -36,9 +36,9 @@ cd apps/user-web  && npm run dev         # :4321 (Astro default)
 
 ## Branches
 
-- `dev`: default branch, deploys to the **dev** environment.
-- Tag `vX.Y.Z` on `dev` moves `release/staging`, which deploys to **staging**.
-- Feature work: `<dev-name>/<feature>` from `dev`, Pull Request back into `dev`.
+- `main`: default branch. Every push deploys the **dev** environment; **staging** is deployed by hand (Actions → CI/CD → Run workflow).
+- Feature work: `<dev-name>/<feature>` from `main`, Pull Request back into `main`. CI builds and tests every Pull Request.
+- Server setup and deploys: `docs/infra/droplet-setup.md`.
 
 See `CLAUDE.md` for the full team workflow and rules.
 

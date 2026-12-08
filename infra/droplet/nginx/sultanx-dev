@@ -1,0 +1,61 @@
+# Install as /etc/nginx/sites-available/sultanx-dev and link it into sites-enabled.
+# HTTP only: Certbot (--nginx) adds the HTTPS settings and the HTTP -> HTTPS redirect.
+
+# Game API (dev)
+server {
+    listen 80;
+    server_name api-dev.sultanxgame.com;
+    client_max_body_size 10m;
+    location / {
+        proxy_pass http://127.0.0.1:5001;
+        include snippets/sultanx-proxy.conf;
+    }
+}
+
+# Admin API (dev)
+server {
+    listen 80;
+    server_name admin-api-dev.sultanxgame.com;
+    client_max_body_size 20m;
+    location / {
+        proxy_pass http://127.0.0.1:5002;
+        include snippets/sultanx-proxy.conf;
+    }
+}
+
+# Admin panel (dev) - React single-page app
+server {
+    listen 80;
+    server_name admin-dev.sultanxgame.com;
+    root /var/www/sultanx/dev/admin-web/current;
+    index index.html;
+    location /assets/ {
+        try_files $uri =404;
+        expires 1y;
+        add_header Cache-Control "public, immutable";
+        add_header X-Robots-Tag "noindex, nofollow" always;
+    }
+    location / {
+        try_files $uri $uri/ /index.html;
+        add_header Cache-Control "no-cache";
+        add_header X-Robots-Tag "noindex, nofollow" always;
+    }
+}
+
+# Website (dev) - Astro static site
+server {
+    listen 80;
+    server_name dev.sultanxgame.com;
+    root /var/www/sultanx/dev/user-web/current;
+    index index.html;
+    error_page 404 /404.html;
+    location /_astro/ {
+        expires 1y;
+        add_header Cache-Control "public, immutable";
+        add_header X-Robots-Tag "noindex, nofollow" always;
+    }
+    location / {
+        try_files $uri $uri/ $uri.html =404;
+        add_header X-Robots-Tag "noindex, nofollow" always;
+    }
+}

@@ -63,7 +63,7 @@ Scripts in `apps/user-api/scripts/` (load tests, smoke tests, seeds, benchmarks)
 
 ## Git workflow
 
-See the root `CLAUDE.md` (feature branches from `dev`, Pull Request into `dev`). Files to change with extra care: `src/config/env/env.validation.ts`, `src/main.ts`, `test/utils/e2e-harness.ts`.
+See the root `CLAUDE.md` (feature branches from `main`, Pull Request into `main`). Files to change with extra care: `src/config/env/env.validation.ts`, `src/main.ts`, `test/utils/e2e-harness.ts`.
 
 ## Rules
 

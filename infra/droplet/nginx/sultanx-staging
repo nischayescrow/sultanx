@@ -1,0 +1,60 @@
+# Install as /etc/nginx/sites-available/sultanx-staging and link it into sites-enabled.
+# HTTP only: Certbot (--nginx) adds the HTTPS settings and the HTTP -> HTTPS redirect.
+
+# Game API (staging)
+server {
+    listen 80;
+    server_name api-staging.sultanxgame.com;
+    client_max_body_size 10m;
+    location / {
+        proxy_pass http://127.0.0.1:5003;
+        include snippets/sultanx-proxy.conf;
+    }
+}
+
+# Admin API (staging)
+server {
+    listen 80;
+    server_name admin-api-staging.sultanxgame.com;
+    client_max_body_size 20m;
+    location / {
+        proxy_pass http://127.0.0.1:5004;
+        include snippets/sultanx-proxy.conf;
+    }
+}
+
+# Admin panel (staging) - React single-page app
+server {
+    listen 80;
+    server_name admin-staging.sultanxgame.com;
+    root /var/www/sultanx/staging/admin-web/current;
+    index index.html;
+    location /assets/ {
+        try_files $uri =404;
+        expires 1y;
+        add_header Cache-Control "public, immutable";
+        add_header X-Robots-Tag "noindex, nofollow" always;
+    }
+    location / {
+        try_files $uri $uri/ /index.html;
+        add_header Cache-Control "no-cache";
+        add_header X-Robots-Tag "noindex, nofollow" always;
+    }
+}
+
+# Public website (staging build) - sultanxgame.com + www, indexed by search engines.
+# Move these two names to the production server once it exists.
+server {
+    listen 80;
+    server_name sultanxgame.com www.sultanxgame.com;
+    root /var/www/sultanx/staging/user-web/current;
+    index index.html;
+    error_page 404 /404.html;
+    location /_astro/ {
+        expires 1y;
+        add_header Cache-Control "public, immutable";
+    }
+    location / {
+        try_files $uri $uri/ $uri.html =404;
+    }
+}
