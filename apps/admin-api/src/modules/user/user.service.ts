@@ -456,6 +456,66 @@ export class UserService {
     return { message: 'User deleted successfully' };
   }
 
+  /**
+   * ADM-17b "Delete account" (ADMIN only, temporary). Runs DriftGame's own
+   * account-deletion flow instead of the admin hard delete above:
+   *  1. sign-out now: the shared Redis session goes, so the next API call or
+   *     token refresh fails;
+   *  2. block now (accStatus BLOCKED, offline), so the player can't sign in
+   *     again and cancel the request;
+   *  3. a deletion request due now: DriftGame's job (every 60 s) disconnects
+   *     the socket and runs `deleteUserAllData` (every module's purge hook,
+   *     Legal Rule 3 keeps the leaderboard / match / ledger rows anonymised).
+   * Players only: staff accounts go through Staff and roles.
+   */
+  async deletePlayerAccount(id: string, currentAdminId?: string) {
+    const userId = id.trim();
+    if (!isObjectIdOrHexString(userId)) {
+      throw new BadRequestException('Invalid user id!');
+    }
+    this.assertNotSelf(userId, currentAdminId);
+
+    const user = (await this.userRepo.findById(userId)) as
+      | (MongoEntity<User> & { isTestAccount?: boolean })
+      | null;
+    if (!user) {
+      throwNotFoundException('User not found!', userId);
+    }
+    if (isStaffRole(user.role)) {
+      throw new BadRequestException(
+        'This is a staff account. Remove staff in Staff and roles.',
+      );
+    }
+
+    // Decided before the block below, the way DriftGame's
+    // `boardUnhideAtPurgeStart` does: a banned (already blocked) Captain's or
+    // a QA test account's board rows stay hidden.
+    const boardUnhide =
+      user.isTestAccount !== true && user.accStatus === UserAccStatus.ACTIVE;
+
+    // 1. Sign-out (same `driftgame:sessions:<id>` key the game uses).
+    await this.redisService.del(`sessions:${userId}`);
+    // 2. Block.
+    await this.userRepo.update(userId, {
+      accStatus: UserAccStatus.BLOCKED,
+      liveStatus: UserLiveStatus.OFFLINE,
+    });
+    await this.invalidateCaches(userId);
+    // 3. Hand over to the game's deletion job.
+    const request = await this.deleteAccReqService.queueImmediatePurge(
+      userId,
+      boardUnhide,
+    );
+
+    const who = user.playerId ? `Player ${user.playerId}` : 'The player';
+    return {
+      message: request.alreadyDeleting
+        ? `${who} is signed out and blocked. The game is already deleting this account.`
+        : `${who} is signed out and blocked. The game deletes all their data within about a minute.`,
+      requestId: request.id,
+    };
+  }
+
   async findExistingIds(ids: string[]): Promise<string[]> {
     return this.userRepo.findExistingIds(ids);
   }

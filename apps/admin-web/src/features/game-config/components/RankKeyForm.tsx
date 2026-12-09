@@ -1,4 +1,3 @@
-import MenuItem from "@mui/material/MenuItem";
 import TextField from "@mui/material/TextField";
 import ToggleButton from "@mui/material/ToggleButton";
 import ToggleButtonGroup from "@mui/material/ToggleButtonGroup";
@@ -84,12 +83,16 @@ export const rankChecks = (value: RankKeyConfig): ConfigCheck[] => {
   ];
 };
 
+const SUB_TIER_LABEL: Record<number, string> = { 1: "I", 2: "II", 3: "III" };
+
 /**
  * Rank season rules (Rank_Algorithm › Season Reset): where each peak rank
  * starts the next season, and what the RankXP win streak counts across.
- * Admin edits the start rank, sub-tier and carry %; the RXP in the start
- * sub-tier is read-only: MROUND(live sub-tier size × carry %, 5); only
- * `carry_pct` is stored (BF34b NEW-10, Ashish 2026-11-30 #6, Maulik §103 #1).
+ * The start rank and sub-tier are fixed by the GDD (RA Formulas #21) and
+ * shown read-only; admin edits only the carry % (#22, ADM-43, QA TC-866;
+ * the admin API refuses a moved start). The RXP in the start sub-tier is
+ * read-only: MROUND(live sub-tier size × carry %, 5); only `carry_pct` is
+ * stored (BF34b NEW-10, Ashish 2026-11-30 #6, Maulik §103 #1).
  */
 const RankKeyForm = ({
   value,
@@ -97,15 +100,11 @@ const RankKeyForm = ({
   disabled,
   ladder,
 }: ConfigFormProps<RankKeyConfig> & { ladder: RankLadderTier[] | null }) => {
-  const setTarget = (peak: RankName, patch: Partial<RankKeyConfig["soft_reset"][RankName]>) => {
-    const current = value.soft_reset[peak];
-    const next = { ...current, ...patch };
-    if (patch.rank) {
-      // A new start rank keeps the carry %; the game works out the RXP on its sub-tier size.
-      next.sub_tier = SINGLE_TIER.has(patch.rank) ? null : (next.sub_tier ?? 1);
-    }
-    onChange({ ...value, soft_reset: { ...value.soft_reset, [peak]: next } });
-  };
+  const setCarry = (peak: RankName, carry_pct: number) =>
+    onChange({
+      ...value,
+      soft_reset: { ...value.soft_reset, [peak]: { ...value.soft_reset[peak], carry_pct } },
+    });
 
   return (
     <div className="flex flex-col gap-4">
@@ -147,31 +146,20 @@ const RankKeyForm = ({
         <tbody>
           {[...RANK_NAMES].reverse().map((peak) => {
             const target = value.soft_reset[peak];
-            const allowed = RANK_NAMES.slice(0, RANK_NAMES.indexOf(peak) + 1);
             const size = subTierSize(ladder, target.rank);
             const rxp = softResetXp(target.carry_pct, target.rank, size);
             return (
               <tr key={peak} className="border-t border-slate-100">
                 <td className="py-2 font-semibold">{LABEL[peak]}</td>
-                <td className="py-2">
-                  <TextField select size="small" value={target.rank} disabled={disabled} sx={{ width: 150 }}
-                    onChange={(event) => setTarget(peak, { rank: event.target.value as RankName })}>
-                    {allowed.map((rank) => (
-                      <MenuItem key={rank} value={rank}>{LABEL[rank]}</MenuItem>
-                    ))}
-                  </TextField>
+                {/* RA Formulas #21: fixed start position, read-only (TC-866). */}
+                <td className="py-2" aria-label={`Starts new season at for ${LABEL[peak]}`}>
+                  {LABEL[target.rank]}
                 </td>
-                <td className="py-2">
-                  {SINGLE_TIER.has(target.rank) ? (
+                <td className="py-2" aria-label={`Sub-tier for ${LABEL[peak]}`}>
+                  {SINGLE_TIER.has(target.rank) || target.sub_tier == null ? (
                     <span className="text-slate-500">—</span>
                   ) : (
-                    <TextField select size="small" value={target.sub_tier ?? 1} disabled={disabled}
-                      sx={{ width: 90 }}
-                      onChange={(event) => setTarget(peak, { sub_tier: Number(event.target.value) })}>
-                      <MenuItem value={1}>I</MenuItem>
-                      <MenuItem value={2}>II</MenuItem>
-                      <MenuItem value={3}>III</MenuItem>
-                    </TextField>
+                    SUB_TIER_LABEL[target.sub_tier] ?? target.sub_tier
                   )}
                 </td>
                 <td className="py-2">
@@ -179,7 +167,7 @@ const RankKeyForm = ({
                     value={target.carry_pct}
                     disabled={disabled || target.rank === "salik"} helper=" " width={100}
                     onChange={(next) =>
-                      setTarget(peak, { carry_pct: Math.min(100, Math.max(0, Math.round(next ?? 0))) })
+                      setCarry(peak, Math.min(100, Math.max(0, Math.round(next ?? 0))))
                     } />
                 </td>
                 <td className="py-2">

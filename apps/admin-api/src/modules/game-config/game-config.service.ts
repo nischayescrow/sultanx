@@ -16,6 +16,7 @@ import type {
   LeaderboardSettings,
   LiveCounts,
 } from './types/game-config.types';
+import { assertRankStartFixed } from './rank-soft-reset';
 
 const HISTORY_LIMIT = 50;
 /** ADM-12 check query fields forwarded to the game. */
@@ -107,6 +108,7 @@ export class GameConfigService {
 
   /** Schema and rule check only; the game writes nothing. */
   async validate(key: string, payload: unknown, call: StaffCall) {
+    assertRankStartFixed(key, payload);
     return this.game.post<{ data: unknown }>(
       `/config/admin/${encodeURIComponent(key)}/validate`,
       call.authorization,
@@ -116,6 +118,8 @@ export class GameConfigService {
 
   /** Stores a new draft version (not live until activated). */
   async createDraft(key: string, payload: unknown, call: StaffCall) {
+    // TC-866: admin edits only the rank carry %, never the start position.
+    assertRankStartFixed(key, payload);
     const res = await this.game.post<{ data: ConfigVersionView }>(
       `/config/admin/${encodeURIComponent(key)}/drafts`,
       call.authorization,
@@ -152,6 +156,8 @@ export class GameConfigService {
     if (current.data.status === 'active') {
       return { message: `${key} v${version} is already live` };
     }
+    // An older draft or a rollback target must keep the GDD start positions too.
+    assertRankStartFixed(key, current.data.payload);
     if (current.data.status === 'retired') {
       await this.game.post(`${path}/rollback`, call.authorization, {
         version,
