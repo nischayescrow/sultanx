@@ -40,16 +40,23 @@ function doPost(e) {
     // Honeypot: real people never see or fill the "website" field. Pretend it worked.
     if (clean_(p.website, 200)) return json_({ ok: true });
 
+    // "Get Pitch Deck" form: email only. Label it so the team can filter these rows.
+    const deck = p.request === "pitch_deck";
+
     const row = {
       name: clean_(p.name, LIMITS.name),
       company: clean_(p.company, LIMITS.company),
       email: clean_(p.email, LIMITS.email).toLowerCase(),
-      type: TYPES[clean_(p.type, 40)] || "",
+      type: deck ? "Pitch deck request" : TYPES[clean_(p.type, 40)] || "",
       message: clean_(p.message, LIMITS.message),
       lang: p.lang === "ar" ? "ar" : "en",
       page: clean_(p.page, LIMITS.page),
     };
 
+    if (deck) {
+      row.name = row.name || "Pitch deck request";
+      row.message = row.message || "Pitch deck request";
+    }
     if (!row.name || !row.type || !row.message || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(row.email)) {
       return json_({ ok: false, error: "invalid" });
     }

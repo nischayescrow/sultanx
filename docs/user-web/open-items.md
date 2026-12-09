@@ -34,3 +34,9 @@ Last updated: 2026-11-26 (step 2). Placeholders stay in the site until each item
 ## For the native Arabic reviewer
 
 See `docs/arabic-review.md`.
+
+## Added 2026-12-07
+
+- **Privacy Policy and Terms of Use** (`src/data/legal.ts`) are recommended starting text. Legal counsel must review them before launch (SX-079), and a native speaker must check the Arabic. Company name comes from `footer.studio` (FZC-LLC; the Press Kit says FZE LLC), contact email from the Press Kit.
+- **Get Pitch Deck form** saves to the same Google Sheet as Get in touch. It works with the deployed Apps Script as is (row type "Investment", name and message "Pitch deck request"). After redeploying `docs/google-sheets/contact-form.gs`, rows are labelled "Pitch deck request". Someone has to send the deck by hand.
+- **Watch trailer button** is hidden: set `showTrailerButton: true` in `src/data/preview.ts` to bring it back.

@@ -33,6 +33,7 @@ const t = getCopy(lang).partners;
       </ul>
     </div>
 
+    <div class="partners__forms">
     <form class="cf sx-glass sx-frame" data-contact action={CONTACT_ENDPOINT} method="post" novalidate>
       <h3 class="sx-h3">{t.formTitle}</h3>
       <input type="hidden" name="lang" value={lang} />
@@ -83,6 +84,42 @@ const t = getCopy(lang).partners;
       <button class="sx-btn sx-btn--primary" type="submit" data-label={t.submit} data-sending={t.sending}>{t.submit}</button>
       <p class="cf__status" role="status" aria-live="polite" data-status data-ok={t.success} data-error={t.error}></p>
     </form>
+    {/* Pitch deck request: email only. The hidden fields let the current Apps Script
+        accept it as-is (it needs name, type and message); the Sheet row reads
+        "Pitch deck request". */}
+    <form class="cf cf--deck sx-glass sx-frame" data-contact action={CONTACT_ENDPOINT} method="post" novalidate>
+      <h3 class="sx-h3">{t.deckTitle}</h3>
+      <p class="cf__lead">{t.deckBody}</p>
+      <input type="hidden" name="lang" value={lang} />
+      <input type="hidden" name="request" value="pitch_deck" />
+      <input type="hidden" name="name" value="Pitch deck request" />
+      <input type="hidden" name="type" value="investment" />
+      <input type="hidden" name="message" value="Pitch deck request" />
+      <div class="cf__hp" aria-hidden="true">
+        <label for={`deck-website-${lang}`}>Website</label>
+        <input id={`deck-website-${lang}`} name="website" type="text" tabindex="-1" autocomplete="off" />
+      </div>
+      <div class="cf__deckrow">
+        <div class="cf__field">
+          <label for={`deck-email-${lang}`}>{t.email}</label>
+          <input
+            id={`deck-email-${lang}`}
+            name="email"
+            type="email"
+            inputmode="email"
+            autocomplete="email"
+            dir="ltr"
+            required
+            maxlength="254"
+            data-msg-required={getCopy(lang).form.required}
+            data-msg-invalid={getCopy(lang).form.invalidEmail}
+          />
+        </div>
+        <button class="sx-btn sx-btn--primary" type="submit" data-label={t.deckSubmit} data-sending={t.sending}>{t.deckSubmit}</button>
+      </div>
+      <p class="cf__status" role="status" aria-live="polite" data-status data-ok={t.deckSuccess} data-error={t.error}></p>
+    </form>
+    </div>
   </div>
 </section>
 
@@ -102,6 +139,25 @@ const t = getCopy(lang).partners;
     display: grid;
     gap: 40px;
     align-items: start;
+  }
+  .partners__forms {
+    display: grid;
+    gap: 24px;
+  }
+  .cf__lead {
+    margin-top: -6px;
+    color: var(--sx-text-muted);
+    font-size: var(--sx-fs-small);
+  }
+  .cf__deckrow {
+    display: grid;
+    gap: 14px;
+    align-items: end;
+  }
+  @media (min-width: 600px) {
+    .cf__deckrow {
+      grid-template-columns: 1fr auto;
+    }
   }
   .partners__copy {
     display: grid;

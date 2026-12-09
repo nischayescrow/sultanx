@@ -1,5 +1,7 @@
 ---
 import Icon from "./Icon.astro";
+import SceneImg from "./SceneImg.astro";
+import meet from "../assets/scenes/club-night-meet.jpg";
 import { SOCIALS } from "../data/socials";
 import { getCopy, type Lang } from "../i18n";
 
@@ -12,6 +14,7 @@ const socials = SOCIALS.filter((s) => s.url);
 ---
 
 <section class="community sx-section" id="community" aria-labelledby="community-title">
+  <div class="community__bg" aria-hidden="true"><SceneImg src={meet} pos="50% 45%" sizes="100vw" /></div>
   <div class="sx-container community__inner">
     <p class="sx-kicker">{t.community.kicker}</p>
     <h2 class="sx-h2" id="community-title">{t.community.title}</h2>
@@ -32,10 +35,24 @@ const socials = SOCIALS.filter((s) => s.url);
 
 <style>
   .community {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
     background:
       radial-gradient(ellipse 50% 60% at 50% 100%, rgba(240, 190, 90, 0.12), transparent 70%),
       var(--sx-bg-void);
     text-align: center;
+  }
+  .community__bg {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+  }
+  .community__bg::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(180deg, var(--sx-bg-void) 0%, rgba(7, 9, 11, 0.72) 25%, rgba(7, 9, 11, 0.8) 75%, var(--sx-bg-void) 100%);
   }
   .community__inner {
     display: grid;

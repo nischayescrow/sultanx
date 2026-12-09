@@ -28,6 +28,7 @@ This list covers the term choices the GDD does not settle, so the reviewer can c
 | Garage | المرآب | From the backend's in-game copy |
 | Season / Season 1 | الموسم / الموسم الأول | From the old in-game strings |
 | Crew | الطاقم (plural طواقم) | From the backend's in-game copy |
+| Battle Pass | باتل باس | The GDD says the Arabic name is undecided (UIX-316): تذكرة المعركة or باتل باس. Used in the progression row (added 2026-12-07). |
 | Pre-register | سجّل مسبقًا | No Arabic in the GDD |
 | Coming soon | قريبًا | |
 | Number plate / Crown plates | لوحة أرقام / لوحات التاج | |

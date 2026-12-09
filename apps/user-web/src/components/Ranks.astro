@@ -1,14 +1,10 @@
 ---
-import { Image } from "astro:assets";
-import type { ImageMetadata } from "astro";
+// Progression, kept high level: a rising six-step ladder (no rank names or badges),
+// three short facts and the "always a next goal" row.
 import SectionHead from "./SectionHead.astro";
 import Icon from "./Icon.astro";
-import salik from "../assets/ranks/salik.png";
-import saqr from "../assets/ranks/saqr.png";
-import fursan from "../assets/ranks/fursan.png";
-import ameer from "../assets/ranks/ameer.png";
-import malik from "../assets/ranks/malik.png";
-import sultanX from "../assets/ranks/sultan-x.png";
+import SceneImg from "./SceneImg.astro";
+import drift from "../assets/scenes/fursan-riyadh-drift.jpg";
 import { getCopy, type Lang } from "../i18n";
 
 interface Props {
@@ -16,186 +12,249 @@ interface Props {
 }
 const { lang } = Astro.props;
 const t = getCopy(lang);
-const arNames = getCopy("ar").ranks.list;
-
-const BADGES: Record<string, ImageMetadata> = {
-  salik,
-  saqr,
-  fursan,
-  ameer,
-  malik,
-  "sultan-x": sultanX,
-};
+const STEPS = 6;
 ---
 
 <section class="ranks sx-section" id="ranks" aria-labelledby="ranks-title">
+  <div class="ranks__bg" aria-hidden="true"><SceneImg src={drift} pos="50% 40%" sizes="100vw" /></div>
   <div class="sx-container">
     <SectionHead id="ranks-title" kicker={t.ranks.kicker} title={t.ranks.title} lead={t.ranks.body} align="center" />
 
-    <ol class="ladder">
-      {t.ranks.list.map((r, i) => (
-        <li class="rank" data-reveal style={`--rank: var(--sx-rank-${r.id}); --i:${i}`}>
-          <div class="rank__badge">
-            <Image src={BADGES[r.id]} alt="" widths={[160, 320]} sizes="(min-width: 1080px) 150px, 120px" loading="lazy" />
-          </div>
-          <span class="rank__step" aria-hidden="true">0{i + 1}</span>
-          <h3 class="rank__name">{r.name}</h3>
-          {lang === "en" && (
-            <p class="rank__ar" lang="ar" dir="rtl">
-              {arNames[i]?.name}
-            </p>
-          )}
-          <p class="rank__meaning">{r.meaning}</p>
-          <p class="rank__line">{r.line}</p>
-        </li>
-      ))}
-    </ol>
+    <div class="climb" data-reveal aria-hidden="true">
+      <ol class="stairs">
+        {Array.from({ length: STEPS }, (_, i) => (
+          <li class:list={["step", { "step--top": i === STEPS - 1 }]} style={`--h:${28 + i * 14.4}%; --i:${i}`}>
+            {i === STEPS - 1 && <span class="step__crown"><Icon name="crown" size={30} /></span>}
+            <span class="step__n">{i + 1}</span>
+          </li>
+        ))}
+      </ol>
+      <div class="climb__base">
+        <span>{t.ranks.startLabel}</span>
+        <span class="climb__arrow"><Icon name="arrow" size={18} class="sx-flip" /></span>
+      </div>
+    </div>
 
-    <ul class="ranks__points">
-      {t.ranks.points.map((p) => (
-        <li>
-          <Icon name="crown" size={22} />
-          <span>{p}</span>
+    <ul class="facts">
+      {t.ranks.facts.map((f, i) => (
+        <li class="fact" data-reveal style={`--i:${i}`}>
+          <span class="fact__icon"><Icon name={f.icon} size={22} /></span>
+          <div>
+            <h3 class="fact__title">{f.title}</h3>
+            <p class="fact__body">{f.body}</p>
+          </div>
         </li>
       ))}
     </ul>
+
+    <h3 class="goals__title">{t.ranks.goalsTitle}</h3>
+    <ul class="goals">
+      {t.ranks.goals.map((g, i) => (
+        <li class="goal" data-reveal style={`--i:${i}`}>
+          <span class="goal__icon"><Icon name={g.icon} size={24} /></span>
+          <span class="goal__title">{g.title}</span>
+          <span class="goal__body">{g.body}</span>
+        </li>
+      ))}
+    </ul>
+    <p class="ranks__note">{t.ranks.note}</p>
   </div>
 </section>
 
 <style>
   .ranks {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
     background:
       radial-gradient(ellipse 70% 50% at 50% 30%, rgba(240, 190, 90, 0.1), transparent 70%),
       linear-gradient(180deg, var(--sx-bg-void), var(--sx-bg-warm-deep) 50%, var(--sx-bg-void));
   }
-  .ladder {
-    position: relative;
-    display: grid;
-    grid-template-columns: repeat(2, 1fr);
-    gap: 28px 16px;
-    padding: 0;
-    list-style: none;
-    counter-reset: rank;
+
+  .ranks__bg {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    opacity: 0.35;
   }
-  .rank {
-    position: relative;
-    display: grid;
-    justify-items: center;
-    align-content: start;
-    gap: 4px;
-    text-align: center;
-  }
-  .rank__badge {
-    position: relative;
-    width: 120px;
-    aspect-ratio: 1;
-    margin-bottom: 8px;
-  }
-  .rank__badge::before {
+  .ranks__bg::after {
     content: "";
     position: absolute;
-    inset: 14%;
-    border-radius: 50%;
-    background: var(--rank);
-    opacity: 0.22;
-    filter: blur(24px);
-    transition: opacity var(--sx-dur-screen) var(--sx-ease-enter);
+    inset: 0;
+    background: linear-gradient(180deg, var(--sx-bg-void) 0%, rgba(7, 9, 11, 0.55) 30%, rgba(7, 9, 11, 0.7) 70%, var(--sx-bg-void) 100%);
   }
-  .rank__badge :global(img) {
+
+  /* ---- The climb: six steps rising toward the crown ---- */
+  .climb {
+    max-width: 880px;
+    margin: 0 auto;
+  }
+  .stairs {
+    display: flex;
+    align-items: flex-end;
+    gap: clamp(6px, 1.4vw, 14px);
+    height: clamp(180px, 30vw, 300px);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .step {
     position: relative;
-    width: 100%;
-    height: 100%;
-    object-fit: contain;
-    transition: transform var(--sx-dur-screen) var(--sx-ease-enter);
+    flex: 1;
+    height: var(--h);
+    display: grid;
+    align-items: start;
+    justify-items: center;
+    padding-top: 12px;
+    border-radius: var(--sx-radius-md) var(--sx-radius-md) 2px 2px;
+    background: linear-gradient(180deg, rgba(240, 190, 90, calc(0.16 + var(--i) * 0.06)), rgba(240, 190, 90, 0.04));
+    box-shadow: inset 0 1px 0 rgba(255, 236, 180, 0.45), inset 0 0 0 1px var(--sx-line);
+    transform-origin: bottom;
+    transition: transform 700ms var(--sx-ease-enter) calc(var(--i) * 90ms);
   }
-  .rank:hover .rank__badge::before {
-    opacity: 0.38;
+  :global(.js) .climb:not(.is-in) .step {
+    transform: scaleY(0.15);
   }
-  .rank:hover .rank__badge :global(img) {
-    transform: translateY(-6px) scale(1.04);
-  }
-  .rank__step {
+  .step__n {
     font-family: var(--sx-font);
-    font-size: 13px;
+    font-size: clamp(16px, 2vw, 22px);
     font-weight: 700;
-    letter-spacing: 0.18em;
+    color: var(--sx-cream);
+    opacity: 0.85;
+  }
+  .step--top {
+    background: var(--sx-grad-cta);
+    box-shadow: var(--sx-shadow-cta), var(--sx-shadow-glow);
+  }
+  .step--top .step__n {
+    color: var(--sx-on-accent);
+    opacity: 1;
+  }
+  .step__crown {
+    position: absolute;
+    bottom: calc(100% + 10px);
+    color: var(--sx-accent-hi);
+    filter: drop-shadow(0 0 12px rgba(252, 216, 92, 0.45));
+  }
+  .climb__base {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 12px;
+    padding-top: 10px;
+    border-top: 1px solid var(--sx-line);
     color: var(--sx-text-dim);
-  }
-  .rank__name {
-    font-size: 26px;
-    font-weight: 700;
-    line-height: 1.1;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    color: var(--rank);
-  }
-  :global(:root[dir="rtl"]) .rank__name {
-    font-size: 30px;
-    font-weight: 800;
-    line-height: 1.5;
-  }
-  .rank__ar {
-    font-family: var(--sx-font-ar);
-    font-size: 18px;
-    font-weight: 700;
-    color: var(--sx-text-dim);
-    line-height: 1.4;
-  }
-  .rank__meaning {
     font-size: 14px;
     font-weight: 700;
     letter-spacing: 0.14em;
     text-transform: uppercase;
-    color: var(--sx-text);
   }
-  .rank__line {
-    max-width: 22ch;
-    font-size: var(--sx-fs-small);
-    line-height: 1.45;
-    color: var(--sx-text-dim);
-  }
-
-  .ranks__points {
-    display: grid;
-    gap: 14px;
-    max-width: 880px;
-    margin: clamp(48px, 7vw, 80px) auto 0;
-    padding: 0;
-    list-style: none;
-  }
-  .ranks__points li {
-    display: flex;
-    align-items: flex-start;
-    gap: 12px;
-    color: var(--sx-text-muted);
-  }
-  .ranks__points :global(svg) {
-    flex: none;
-    margin-top: 3px;
+  .climb__arrow {
     color: var(--sx-accent);
   }
 
+  /* ---- Facts ---- */
+  .facts {
+    display: grid;
+    gap: 14px;
+    max-width: 1000px;
+    margin: clamp(40px, 6vw, 64px) auto 0;
+    padding: 0;
+    list-style: none;
+  }
+  .fact {
+    display: flex;
+    align-items: flex-start;
+    gap: 14px;
+  }
+  .fact__icon {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 44px;
+    height: 44px;
+    border-radius: var(--sx-radius-md);
+    background: var(--sx-accent-wash);
+    color: var(--sx-accent);
+  }
+  .fact__title {
+    font-size: 19px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+  .fact__body {
+    color: var(--sx-text-muted);
+    font-size: var(--sx-fs-small);
+  }
+
+  /* ---- Always a next goal ---- */
+  .goals__title {
+    margin: clamp(48px, 7vw, 80px) 0 16px;
+    text-align: center;
+    color: var(--sx-accent);
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+  }
+  :global(:root[dir="rtl"]) .goals__title {
+    font-size: 16px;
+  }
+  .goals {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 12px;
+    max-width: 1000px;
+    margin: 0 auto;
+    padding: 0;
+    list-style: none;
+  }
+  .goal {
+    display: grid;
+    justify-items: center;
+    gap: 6px;
+    padding: 20px 14px;
+    border-radius: var(--sx-radius-lg);
+    background: var(--sx-grad-glass);
+    border: 1px solid var(--sx-line-soft);
+    text-align: center;
+  }
+  .goal__icon {
+    display: grid;
+    place-items: center;
+    width: 48px;
+    height: 48px;
+    margin-bottom: 4px;
+    border-radius: 50%;
+    color: var(--sx-accent);
+    background: var(--sx-accent-wash);
+    box-shadow: inset 0 0 0 1px var(--sx-line);
+  }
+  .goal__title {
+    font-size: 18px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+  .goal__body {
+    color: var(--sx-text-muted);
+    font-size: var(--sx-fs-small);
+    line-height: 1.4;
+  }
+  .ranks__note {
+    margin-top: 20px;
+    text-align: center;
+    color: var(--sx-text-dim);
+    font-size: var(--sx-fs-small);
+  }
+
   @media (min-width: 720px) {
-    .ladder {
+    .facts {
       grid-template-columns: repeat(3, 1fr);
     }
-  }
-  @media (min-width: 1080px) {
-    .ladder {
-      grid-template-columns: repeat(6, 1fr);
-      gap: 16px;
-    }
-    .ladder::before {
-      /* The ladder line runs behind the badges */
-      content: "";
-      position: absolute;
-      inset-inline: 8%;
-      top: 75px;
-      height: 1px;
-      background: var(--sx-grad-rule);
-    }
-    .rank__badge {
-      width: 150px;
+    .goals {
+      grid-template-columns: repeat(4, 1fr);
     }
   }
 </style>
