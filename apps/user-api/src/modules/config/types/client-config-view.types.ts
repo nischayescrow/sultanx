@@ -122,4 +122,11 @@ export interface ClientConfigView {
   store: { bundles_enabled: boolean };
   /** PLY-11 Scene Loading: min on screen, 'Still loading…', load failed (seconds; BF35). */
   scene_loading: ConfigPayload<'scene_loading'>;
+  /**
+   * LOB-01 background key live now (Lobby Config #33–35; BF42): the live
+   * schedule's background, else the manual one (default
+   * `lobby_bg_desert_plaza`). The client shows it at the next Lobby visit,
+   * never mid-match; a key its build does not have shows the default.
+   */
+  lobby_bg_key: string;
 }

@@ -18,6 +18,7 @@ import {
   type PopupPlatform,
 } from './keys/popups.schema';
 import type { ClientPopupView } from './types/client-config-view.types';
+import { liveLobbyBackground } from './keys/lobby-background.schema';
 
 /** Handoff #28: the client fetches config at boot, every 5 minutes and on resume. */
 export const CLIENT_CONFIG_FETCH_INTERVAL_S = 300;
@@ -50,6 +51,7 @@ export class ClientConfigViewService {
       popups,
       store,
       sceneLoading,
+      lobbyBackground,
       client,
       maintenanceState,
     ] = await Promise.all([
@@ -65,6 +67,7 @@ export class ClientConfigViewService {
       this.config.getActive('popups'),
       this.config.getActive('store'),
       this.config.getActive('scene_loading'),
+      this.config.getActive('lobby_background'),
       build === undefined
         ? Promise.resolve(null)
         : this.appStatus.buildStatus(build, lang, now),
@@ -89,6 +92,7 @@ export class ClientConfigViewService {
         popups: popups.version,
         store: store.version,
         scene_loading: sceneLoading.version,
+        lobby_background: lobbyBackground.version,
       },
       client,
       maintenance: this.appStatus.maintenanceView(maintenanceState, lang),
@@ -138,6 +142,10 @@ export class ClientConfigViewService {
       store: { bundles_enabled: store.payload.bundles_enabled === true },
       // BF35 PLY-11 Scene Loading timings (Game Modes Structure #47-49, #51)
       scene_loading: sceneLoading.payload,
+      // BF42 LOB-01 background (Lobby Config #33–35): only the key resolved on
+      // the server clock (the client never sees schedules); it swaps it at the
+      // next Lobby visit, a key its build lacks → Desert Plaza.
+      lobby_bg_key: liveLobbyBackground(lobbyBackground.payload, now).key,
     };
     return { data, etag: etagFor(data) };
   }
