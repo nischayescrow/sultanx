@@ -375,6 +375,69 @@ describe('GET /config/client', () => {
     ).not.toContain('POP-005');
   });
 
+  it('serves only the Lobby background key: a live schedule overrides the manual one, which returns after it (BF42, Lobby Config #33–35)', async () => {
+    const get = () => app.inject({ method: 'GET', url: '/config/client' });
+    const view = async () =>
+      (await get()).json<{ data: ClientConfigView }>().data;
+
+    const before = await view();
+    expect(before.lobby_bg_key).toBe('lobby_bg_desert_plaza');
+    expect(before.versions.lobby_background).toBeGreaterThanOrEqual(1);
+    // the client never sees the schedules (final spec 2026-12-09)
+    expect(JSON.stringify(before)).not.toContain('schedules');
+    const etagBefore = (await get()).headers.etag;
+
+    const now = Date.now();
+    const end = new Date(now + 2_000).toISOString();
+    const draft = await config.createDraft('lobby_background', {
+      manual_key: 'lobby_bg_desert_road',
+      schedules: [
+        {
+          id: 'live',
+          key: 'lobby_bg_night_falcon',
+          start_at: new Date(now - 60_000).toISOString(),
+          end_at: end,
+        },
+      ],
+    });
+    await config.activate('lobby_background', draft.version);
+    const during = await view();
+    expect(during.lobby_bg_key).toBe('lobby_bg_night_falcon');
+    expect(during.versions.lobby_background).toBe(draft.version);
+    expect((await get()).headers.etag).not.toBe(etagBefore);
+
+    // Overlapping schedules never reach the active config.
+    await expect(
+      config.createDraft('lobby_background', {
+        manual_key: 'lobby_bg_desert_plaza',
+        schedules: [
+          {
+            id: 'a',
+            key: 'lobby_bg_desert_crown',
+            start_at: '2099-01-01T00:00:00.000Z',
+            end_at: '2099-02-01T00:00:00.000Z',
+          },
+          {
+            id: 'b',
+            key: 'lobby_bg_night_falcon',
+            start_at: '2099-01-31T00:00:00.000Z',
+            end_at: '2099-03-01T00:00:00.000Z',
+          },
+        ],
+      }),
+    ).rejects.toThrow();
+
+    jest.useFakeTimers({
+      now: Date.parse(end),
+      doNotFake: ['nextTick', 'setImmediate'],
+    });
+    try {
+      expect((await view()).lobby_bg_key).toBe('lobby_bg_desert_road');
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it('rejects an unknown platform', async () => {
     const res = await app.inject({
       method: 'GET',
