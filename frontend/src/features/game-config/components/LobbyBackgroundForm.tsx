@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Alert from "@mui/material/Alert";
 import Button from "@mui/material/Button";
 import Chip from "@mui/material/Chip";
@@ -16,6 +16,7 @@ import {
   LOBBY_BG_ART,
   LOBBY_BG_RULES,
   backgroundName,
+  lobbyBackgroundChecks,
   newSchedule,
   overlappingSchedules,
   scheduleStatus,
@@ -66,8 +67,15 @@ type Props = ConfigFormProps<LobbyBackgroundConfig> & {
  * start, no overlap) and applies it at the next Lobby visit; one admin can
  * act alone, every change is logged.
  */
-const LobbyBackgroundForm = ({ value, onChange, disabled, backgrounds, now }: Props) => {
+const LobbyBackgroundForm = ({ value, onChange, disabled, backgrounds, now, onBlocked }: Props) => {
   const list = backgrounds ?? [];
+  // Save is blocked while a board check fails (key not in the build, end not
+  // after the start, overlapping windows); the game checks again on save.
+  const blocked = lobbyBackgroundChecks(backgrounds)(value).some((check) => check.ok === false);
+  useEffect(() => {
+    onBlocked?.(blocked);
+  }, [blocked, onBlocked]);
+  useEffect(() => () => onBlocked?.(false), [onBlocked]);
   const [selected, setSelected] = useState<number | null>(value.schedules.length ? 0 : null);
   const order = value.schedules
     .map((s, index) => ({ s, index }))
