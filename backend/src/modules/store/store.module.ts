@@ -40,6 +40,7 @@ import { WishlistNoticeService } from './front/wishlist-notice.service';
 import { DropPushTimingService } from './front/drop-push-timing.service';
 import { RedropNoticeService } from './front/redrop-notice.service';
 import { ClockModule } from '../clock/clock.module';
+import { UserAuthProviderModule } from '../user-auth-provider/user-auth-provider.module';
 
 /**
  * Store: the legacy `/store/list` (kept) and M17 · Store front and RC/RG
@@ -70,6 +71,8 @@ import { ClockModule } from '../clock/clock.module';
     ClockModule,
     // G07: NT-015 rental notice (Inbox + push)
     forwardRef(() => NotifModule),
+    // TC-827: guests sign up before any RG spend (Authentication #5).
+    UserAuthProviderModule,
   ],
   controllers: [StoreController, StoreFrontController],
   providers: [

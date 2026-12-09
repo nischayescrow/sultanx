@@ -45,6 +45,33 @@ export class CreateCrewDto {
   visibility: CrewVisibility;
 }
 
+/** POST /crew/admin: the admin panel's Create crew (staff pick the leader and emblem). */
+export class AdminCreateCrewDto {
+  @IsString()
+  @MinLength(1)
+  @MaxLength(CREW_NAME_SAFETY_MAX)
+  name: string;
+
+  @IsString()
+  @Matches(/^[A-Za-z0-9]+$/, {
+    message: 'Crew tag must be letters or numbers',
+  })
+  tag: string;
+
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  emblemId: number;
+
+  @Type(() => Number)
+  @IsEnum(CrewVisibility)
+  visibility: CrewVisibility;
+
+  /** 10-digit player id of the crew leader. */
+  @Matches(/^\d{10}$/, { message: 'Leader player id must be 10 digits' })
+  leaderPlayerId: string;
+}
+
 export class UpdateCrewDto {
   @IsOptional()
   @IsString()

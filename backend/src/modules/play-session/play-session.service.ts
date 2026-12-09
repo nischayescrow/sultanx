@@ -49,11 +49,11 @@ export class PlaySessionService {
 
     // A parallel call opened a session first: both callers share it.
     const winner = await this.repo.findOpen(userId);
-    
+
     if (!winner) {
       throw new Error(`Play session for ${userId} could not be opened`);
     }
-    
+
     return this.view(winner, false, at);
   }
 
@@ -70,6 +70,33 @@ export class PlaySessionService {
     }
     await this.closeExpiredOrReplaced(session, at);
     return false;
+  }
+
+  /**
+   * The session a new match ticket counts in (QA Wave 1, 409
+   * `PLAY_SESSION_INVALID`). The player's own open, active session is touched
+   * and kept. When the player's own session has gone idle (30 min with no
+   * ticket, e.g. one long Training then the Store) or was replaced, the
+   * ticket is activity after the idle time, so it counts in the player's
+   * open session, or a new one (Handoff #3: a resume after ≥ 30 min idle
+   * opens a new session; the win streak starts again). Returns null only
+   * when the id is unknown or another player's.
+   */
+  async forTicket(
+    userId: string,
+    sessionId: string,
+  ): Promise<{ id: string; renewed: boolean } | null> {
+    const at = this.clock.now();
+    const session = await this.repo.findById(sessionId);
+    if (!session || String(session.userId) !== userId) return null;
+    if (session.open) {
+      if (await this.repo.touchIfActive(sessionId, this.activeSince(at), at)) {
+        return { id: sessionId, renewed: false };
+      }
+      await this.closeExpiredOrReplaced(session, at);
+    }
+    const next = await this.open(userId, PlaySessionOpenReason.RESUME);
+    return { id: next.play_session_id, renewed: true };
   }
 
   /** The player's open, non-idle session id, or null. */

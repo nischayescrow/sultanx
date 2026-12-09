@@ -421,7 +421,11 @@ describe('UserService', () => {
         renameCredits: { deleteByUserId: ok() },
         analyticsIdentity: { deleteByUserId: ok() },
         profileViews: { deleteByUserId: ok() },
-        ga4Transport: { dropUser: jest.fn().mockReturnValue(0) },
+        ga4Transport: {
+          // EV-025: the deletion's crew events go out first.
+          sendDeletionEvents: jest.fn().mockResolvedValue(0),
+          dropUser: jest.fn().mockReturnValue(0),
+        },
         wishNotices: { deleteByUserId: ok() },
         userAuthProviderService: { deleteByUserId: ok() },
         userRepo: {

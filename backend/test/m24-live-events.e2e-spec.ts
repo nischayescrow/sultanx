@@ -64,6 +64,7 @@ import {
   WalletCurrency,
   WalletSource,
 } from '../src/modules/wallet/types/wallet.type';
+import { signUp } from './utils/sign-up';
 
 // A new guest's legacy starter loadout owns rims 0-10, decals 0-4 and exhausts 0-5:
 // the set uses priced decals above that range so the full-set price shows.
@@ -411,6 +412,7 @@ describe('M24 Live Events (e2e)', () => {
   it('LIV-05 §34: Bundles paused (store.bundles_enabled off) → no Event Set card, no sale', async () => {
     clock = dayAt(2);
     const buyer = await h.auth('pc2_m24-paused');
+    await signUp(h.connection, buyer); // TC-827: the pipeline gate reads the provider
     await fundRg(buyer, 2000);
     const linked = linkedAs(true);
     bundles = false;
@@ -451,6 +453,7 @@ describe('M24 Live Events (e2e)', () => {
   it('LIV-05 §34: partly owned shows disabled and is not sold', async () => {
     clock = dayAt(2);
     const buyer = await h.auth('pc2_m24-partial');
+    await signUp(h.connection, buyer); // TC-827: the pipeline gate reads the provider
     const owned = jest
       .spyOn(
         events as unknown as { ownedCodes: () => Promise<Set<string>> },
@@ -481,6 +484,7 @@ describe('M24 Live Events (e2e)', () => {
   it('LIV-05 §34: M17 pipeline (switch on): one RG debit + items + order; same key replays; one buy per event', async () => {
     clock = dayAt(2);
     const buyer = await h.auth('pc2_m24-buyer');
+    await signUp(h.connection, buyer); // TC-827: the pipeline gate reads the provider
     await fundRg(buyer, 2000);
     const linked = linkedAs(true);
     try {
@@ -553,6 +557,7 @@ describe('M24 Live Events (e2e)', () => {
   it('LIV-05 §34: short of RG → M17 refuses, nothing charged or granted', async () => {
     clock = dayAt(2);
     const poor = await h.auth('pc2_m24-poor');
+    await signUp(h.connection, poor);
     await fundRg(poor, 100);
     const linked = linkedAs(true);
     try {

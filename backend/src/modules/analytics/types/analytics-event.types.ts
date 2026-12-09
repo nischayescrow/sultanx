@@ -396,11 +396,23 @@ export const CREW_SOCIAL_ACTIONS = [
 export type CrewSocialAction = (typeof CREW_SOCIAL_ACTIONS)[number];
 
 /**
- * EV-025 `social_event` (action, target, crew_id), crew actions only: the
- * server is the source of truth and sends them when the change happens, also
- * for a Captain who is offline (kicked, or a join accepted while away).
- * `userId` is the Captain the change happened to (the kicked one for
- * `crew_kick`).
+ * EV-025 crew event `source` (Ashish FINAL 2026-12-08): the Captain's own
+ * action, a staff change in the admin panel, or the account deletion run.
+ * Crew adoption (AC-19) counts `player` only.
+ */
+export const CREW_EVENT_SOURCES = [
+  'player',
+  'admin',
+  'account_deletion',
+] as const;
+export type CrewEventSource = (typeof CREW_EVENT_SOURCES)[number];
+
+/**
+ * EV-025 `social_event` (action, target, crew_id, source), crew actions only:
+ * the server is the source of truth and sends them when the change happens,
+ * also for a Captain who is offline (kicked, or a join accepted while away),
+ * for admin-panel changes and when an account deletion runs. `userId` is the
+ * Captain the change happened to (the kicked one for `crew_kick`).
  */
 export interface SocialEvent {
   name: 'social_event';
@@ -408,6 +420,7 @@ export interface SocialEvent {
   params: {
     action: CrewSocialAction;
     crew_id: string;
+    source: CrewEventSource;
   };
 }
 

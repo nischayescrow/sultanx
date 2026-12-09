@@ -66,12 +66,13 @@ function service(match: MatchRow, now: { value: Date }) {
   const tickets = { telemetryKey: (id: string) => `key-${id}` };
   const clock = { now: () => now.value };
   const none = {} as never;
+  const playSessions = { touch: jest.fn(() => Promise.resolve(true)) };
   const svc = new MatchService(
     repo as never,
     tickets as never,
     none,
     none,
-    none,
+    playSessions as never,
     none,
     none,
     clock as never,
