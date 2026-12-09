@@ -354,6 +354,31 @@ export type PopupsConfig = {
   items: PopupItem[];
 };
 
+/** A scheduled Lobby background: [start_at, end_at) on the server clock (Lobby Config #34). */
+export type LobbyBackgroundSchedule = { id: string; key: string; start_at: string; end_at: string };
+
+/** `lobby_background` key (ADM-51, Lobby Config #33–35; BF42). */
+export type LobbyBackgroundConfig = {
+  /** Shown when no schedule is live. */
+  manual_key: string;
+  /** Schedules cannot overlap; a live one overrides the manual background. */
+  schedules: LobbyBackgroundSchedule[];
+};
+
+/** A background that ships in the game build (key + name; no upload). */
+export type LobbyBackgroundDef = { key: string; name: string };
+
+/** Game `GET /config/admin/lobby-backgrounds`: the build list and what shows now. */
+export type LobbyBackgroundsView = {
+  backgrounds: LobbyBackgroundDef[];
+  default_key: string;
+  version: number;
+  live: { key: string; source: "schedule" | "manual"; schedule_id: string | null; ends_at: string | null };
+  next: LobbyBackgroundSchedule | null;
+  /** Server time used for `live` / `next` (ISO). */
+  now: string;
+};
+
 /** One mission of a pass board (ADM-48, `mission_boards` key). */
 export type MissionDef = {
   id: string;

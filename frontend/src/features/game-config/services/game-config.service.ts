@@ -1,5 +1,5 @@
 import api from "../../../lib/api";
-import type { ConfigKeyDetail, DailyWeekRow } from "../game-config.type";
+import type { ConfigKeyDetail, DailyWeekRow, LobbyBackgroundsView } from "../game-config.type";
 import type { AbExposures } from "../../experiments/experiments.type";
 import type { DealCheckQuery, StoreDealCheck, StoreDealsOverview } from "../../deals/deals.type";
 import type { StoreRetro } from "../../retro/retro.type";
@@ -101,6 +101,10 @@ export const fetchAbExposures = () =>
   api.get<{ data: AbExposures }>(`/admin/game-config/ab-exposures`);
 
 /** ADM-12 Deals: live deals, catalog share and the next sale (game `store/admin/deals`). */
+/** ADM-51: backgrounds in the build, what the Lobby shows now and the next schedule (game `/config/admin/lobby-backgrounds`). */
+export const fetchLobbyBackgrounds = () =>
+  api.get<{ data: LobbyBackgroundsView }>(`/admin/game-config/lobby-backgrounds`);
+
 export const fetchStoreDeals = () =>
   api.get<{ data: StoreDealsOverview }>(`/admin/game-config/store-deals`);
 

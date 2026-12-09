@@ -14,6 +14,7 @@ import {
   MdOutlineAssessment,
   MdOutlineAdminPanelSettings,
   MdOutlineAssignment,
+  MdOutlineWallpaper,
   MdOutlineGppMaybe,
   MdOutlineGavel,
   MdOutlineSupportAgent,
@@ -102,6 +103,7 @@ export const NAV_GROUPS: NavGroup[] = [
       // ADM-04 (BF34b NEW-2): game read roles LIVE_OPS, DESIGN, LEAD; activate LEAD.
       { to: "/ranked-activation", label: "Ranked activation", icon: MdOutlineVerified, area: "liveops", roles: [StaffRole.LIVE_OPS, StaffRole.DESIGN, StaffRole.LEAD] },
       { to: "/lobby-popups", label: "Lobby popups", icon: MdOutlineCampaign, area: "liveops" },
+      { to: "/lobby-background", label: "Lobby background", icon: MdOutlineWallpaper, area: "liveops" },
       { to: "/maintenance-version", label: "Maintenance & Version", icon: MdOutlineBuild, area: "liveops" },
       { to: "/prosperity", label: "Prosperity Index", icon: MdOutlineTrendingUp, area: "liveops" },
       // Admin canvas "Live ops" nav order (ADM-10a … ADM-48); Official Cups (ADM-16) is post-launch.
