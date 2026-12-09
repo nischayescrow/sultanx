@@ -1,34 +1,41 @@
-# CI/CD for the sultanx monorepo.
-#   Pull Request into main  -> build + lint + tests only
-#   Push to main            -> build, then deploy to dev (droplet)
-#   Run workflow (manual)   -> build, deploy to dev, and to staging if the box is ticked
-# Server side: infra/droplet/deploy.sh. Setup guide: docs/infra/droplet-setup.md
+# CI/CD for the sultanx monorepo. The branch picks the environment:
+#   Pull Request into dev or staging -> build + lint + tests only (no deploy)
+#   Push to dev                      -> build, deploy to dev only
+#   Push to staging                  -> build, deploy to staging only
+#   Run workflow (manual)            -> same as a push, for the branch picked in the dropdown
+# main has no trigger: nothing runs and nothing deploys on main until production gets its own workflow.
+# Server side: infra/droplet/deploy.sh (touches only the given environment's folders and PM2 apps).
+# Setup guide: docs/infra/droplet-setup.md
 name: CI/CD
 
 on:
   pull_request:
-    branches: [main]
+    branches: [dev, staging]
   push:
-    branches: [main]
+    branches: [dev, staging]
   workflow_dispatch:
-    inputs:
-      deploy_staging:
-        description: Also deploy this build to staging
-        type: boolean
-        default: false
 
 permissions:
   contents: read
 
 env:
   BUNDLE: sultanx-${{ github.sha }}.tgz
+  # PRs target their base branch; pushes and manual runs target their own branch
+  TARGET_ENV: ${{ github.event_name == 'pull_request' && github.base_ref || github.ref_name }}
 
 jobs:
   build:
-    name: Build and test
+    name: Build and test (${{ github.event_name == 'pull_request' && github.base_ref || github.ref_name }})
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
+      - name: Check target environment
+        run: |
+          case "$TARGET_ENV" in
+            dev|staging) echo "Target environment: $TARGET_ENV" ;;
+            *) echo "::error::Branch '$TARGET_ENV' has no environment. Run this workflow on dev or staging."; exit 1 ;;
+          esac
+
       - uses: actions/checkout@v4
 
       - uses: actions/setup-node@v4
@@ -72,18 +79,19 @@ jobs:
             (cd $out && npm ci --omit=dev --no-audit --no-fund)
           done
 
-      # Vite and Astro bake these URLs in at build time, so each environment gets its own build.
-      - name: Build admin-web and user-web for dev and staging
+      # Vite and Astro bake these URLs in at build time, so the web apps are built
+      # once, for the target environment only.
+      - name: Build admin-web and user-web for ${{ env.TARGET_ENV }}
         run: |
-          build_web() {   # $1 = env, $2 = admin API URL, $3 = website URL
-            VITE_BACKEND_URL="$2" VITE_DEFAULT_ADMIN_EMAIL="" VITE_DEFAULT_ADMIN_PASSWORD="" \
-              npm --prefix apps/admin-web run build
-            mkdir -p bundle/admin-web-$1 && cp -r apps/admin-web/dist/. bundle/admin-web-$1/
-            SITE_URL="$3" npm --prefix apps/user-web run build
-            mkdir -p bundle/user-web-$1 && cp -r apps/user-web/dist/. bundle/user-web-$1/
-          }
-          build_web dev     https://admin-api-dev.sultanxgame.com     https://dev.sultanxgame.com
-          build_web staging https://admin-api-staging.sultanxgame.com https://sultanxgame.com
+          case "$TARGET_ENV" in
+            dev)     ADMIN_API=https://admin-api-dev.sultanxgame.com     SITE=https://dev.sultanxgame.com ;;
+            staging) ADMIN_API=https://admin-api-staging.sultanxgame.com SITE=https://sultanxgame.com ;;
+          esac
+          VITE_BACKEND_URL="$ADMIN_API" VITE_DEFAULT_ADMIN_EMAIL="" VITE_DEFAULT_ADMIN_PASSWORD="" \
+            npm --prefix apps/admin-web run build
+          mkdir -p "bundle/admin-web-$TARGET_ENV" && cp -r apps/admin-web/dist/. "bundle/admin-web-$TARGET_ENV/"
+          SITE_URL="$SITE" npm --prefix apps/user-web run build
+          mkdir -p "bundle/user-web-$TARGET_ENV" && cp -r apps/user-web/dist/. "bundle/user-web-$TARGET_ENV/"
 
       - name: Pack bundle
         if: github.event_name != 'pull_request'
@@ -99,13 +107,13 @@ jobs:
   deploy-dev:
     name: Deploy to dev
     needs: build
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' && github.ref_name == 'dev'
     runs-on: ubuntu-24.04
     environment:
       name: dev
       url: https://admin-dev.sultanxgame.com
     concurrency:
-      group: droplet # one deploy at a time on the droplet
+      group: droplet # one deploy at a time on the droplet (dev and staging share it)
       cancel-in-progress: false
     steps:
       - uses: actions/download-artifact@v4
@@ -125,9 +133,8 @@ jobs:
 
   deploy-staging:
     name: Deploy to staging
-    needs: deploy-dev
-    # Manual only: required-reviewer approval isn't available for private repos on the free plan.
-    if: github.event_name == 'workflow_dispatch' && inputs.deploy_staging
+    needs: build
+    if: github.event_name != 'pull_request' && github.ref_name == 'staging'
     runs-on: ubuntu-24.04
     environment:
       name: staging

@@ -45,7 +45,7 @@ The two Redis instances must be separate: user-api uses the fixed key prefix `dr
   staging/  (same)
 ```
 
-**Deploy flow:** PR into `main` → build, lint, test. Push to `main` → build once, pack one bundle (both APIs with production `node_modules`, admin-web and user-web built for dev and for staging), deploy to dev. Staging: **Actions → CI/CD → Run workflow**, tick "Also deploy this build to staging". `deploy.sh` switches `current`, restarts the two APIs, checks `/health` and `/health-check`, and switches back if they fail. Migrations are never run by CI.
+**Deploy flow:** the branch picks the environment. PR into `dev` or `staging` → build, lint, test (no deploy). Push to `dev` → build once, pack one bundle (both APIs with production `node_modules`, admin-web and user-web built for dev only), deploy to dev only. Push to `staging` → the same for staging only. **Actions → CI/CD → Run workflow** on `dev` or `staging` does the same as a push. Nothing runs on `main` until production gets its own workflow. `deploy.sh` switches `current`, restarts the two APIs, checks `/health` and `/health-check`, and switches back if they fail. Migrations are never run by CI.
 
 ## 2. Before you start
 
@@ -176,18 +176,18 @@ Repository secrets (Settings → Secrets and variables → Actions):
 | `DROPLET_HOST` | Reserved IP |
 | `DROPLET_KNOWN_HOSTS` | the line from `ssh-keyscan -t ed25519 <IP>` that starts with the IP |
 
-No app secrets go into GitHub. Staging uses the manual Run workflow checkbox because required-reviewer approval isn't available for private repos on the free plan. On GitHub Team/Pro: give the `staging` environment a required reviewer and remove the `if:` line of `deploy-staging`.
+No app secrets go into GitHub. Anyone who can push to `staging` deploys staging. On GitHub Team/Pro: protect the `staging` branch (PR required) or give the `staging` environment a required reviewer.
 
 Not in CI yet: admin-api unit tests (49 pre-existing failures) and lint for admin-api, admin-web and user-web. Add each after a clean run.
 
-Optional, needs a public repo or GitHub Pro/Team: a ruleset on `main` requiring a PR and the **Build and test** check.
+Optional, needs a public repo or GitHub Pro/Team: a ruleset on `dev` and `staging` requiring a PR and the **Build and test** check.
 
 ## 7. First deploy and checks (step 12)
 
-1. Push `main` (with `.github/workflows/ci-cd.yml`). Build takes ~6–10 min, then Deploy to dev starts the dev APIs.
+1. Push `dev` (with `.github/workflows/ci-cd.yml`). Build takes ~6–10 min, then Deploy to dev starts the dev APIs.
 2. On failure, read the red step; for app errors, `sudo -iu deploy pm2 logs user-api-dev --lines 100`.
 3. Run dev migrations (section 8). New, empty databases also need the game config data (copy it or run seed scripts).
-4. Run workflow with staging ticked, then run staging migrations.
+4. Merge `dev` into `staging` and push it, then run staging migrations.
 
 ```bash
 sudo -iu deploy pm2 ls                                                                   # 4 apps online
