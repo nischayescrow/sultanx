@@ -379,6 +379,38 @@ describe('GA4 Measurement Protocol transport (M25)', () => {
     });
   });
 
+  it('EV-025 social_event sets crew_member (true on create / join, false on leave / kick / disband; last wins)', async () => {
+    const social = (
+      action: 'crew_create' | 'crew_join' | 'crew_kick' | 'crew_leave' | 'crew_disband',
+    ): ServerAnalyticsEvent => ({
+      name: 'social_event',
+      userId: 'u1',
+      params: { action, crew_id: 'c1', source: 'player' },
+    });
+    const { t, analytics, calls } = setup();
+    analytics.emit(social('crew_join'));
+    analytics.emit(social('crew_kick')); // kicked while offline: still sent
+    await t.flush();
+    expect(calls[0].body.user_properties).toEqual({
+      ua_source: { value: 'creator_x' },
+      is_test_account: { value: 'false' },
+      crew_member: { value: 'false' },
+    });
+    analytics.emit(social('crew_create'));
+    await t.flush();
+    expect(calls[1].body.user_properties?.crew_member).toEqual({ value: 'true' });
+    for (const a of ['crew_leave', 'crew_disband'] as const) {
+      analytics.emit(social('crew_join'));
+      analytics.emit(social(a));
+    }
+    analytics.emit(level('u1'));
+    await t.flush();
+    expect(calls[2].body.user_properties?.crew_member).toEqual({ value: 'false' });
+    analytics.emit(level('u1'));
+    await t.flush();
+    expect(calls[3].body.user_properties?.crew_member).toBeUndefined();
+  });
+
   it('account purge drops queued and later events (Nischay Q4)', async () => {
     const { t, analytics, calls } = setup();
     analytics.emit(level('u1', 1));
@@ -388,5 +420,39 @@ describe('GA4 Measurement Protocol transport (M25)', () => {
     await t.flush();
     expect(calls).toEqual([]);
     expect(t.stats()).toMatchObject({ queued: 0, droppedPurged: 3, sent: 0 });
+  });
+
+  it('EV-025 account deletion: its crew events go out before the purge drops the rest (Ashish FINAL 2026-12-08)', async () => {
+    const crew = (
+      action: 'crew_leave' | 'crew_kick',
+      source: 'admin' | 'account_deletion',
+    ): ServerAnalyticsEvent => ({
+      name: 'social_event',
+      userId: 'u1',
+      params: { action, crew_id: 'c1', source },
+    });
+    const { t, analytics, calls } = setup();
+    analytics.emit(level('u1', 1));
+    analytics.emit(crew('crew_kick', 'admin'));
+    analytics.emit(crew('crew_leave', 'account_deletion'));
+    expect(await t.sendDeletionEvents('u1')).toBe(1);
+    expect(calls).toHaveLength(1);
+    expect(calls[0].body.events).toEqual([
+      expect.objectContaining({
+        name: 'social_event',
+        params: expect.objectContaining({
+          action: 'crew_leave',
+          crew_id: 'c1',
+          source: 'account_deletion',
+        }),
+      }),
+    ]);
+    expect(calls[0].body.user_properties?.crew_member).toEqual({ value: 'false' });
+    // The rest of the queue still goes with the purge (Nischay Q4).
+    expect(t.dropUser('u1')).toBe(2);
+    await t.flush();
+    expect(calls).toHaveLength(1);
+    expect(t.stats()).toMatchObject({ queued: 0, sent: 1, droppedPurged: 2 });
+    expect(await t.sendDeletionEvents('u1')).toBe(0);
   });
 });

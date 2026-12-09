@@ -75,10 +75,13 @@ export class AnalyticsModule implements OnModuleInit {
   /**
    * Account deletion: the GA4 instance IDs, install attribution and
    * experiment exposures (one row), and the Captain's queued GA4 events
-   * (Nischay Q4).
+   * (Nischay Q4). The crew step runs earlier: its EV-025 crew_leave /
+   * crew_disband (source `account_deletion`, Ashish FINAL 2026-12-08) are
+   * sent first, while the instance ID still exists.
    */
   onModuleInit(): void {
-    this.purge.register('analytics', ({ userId }) => {
+    this.purge.register('analytics', async ({ userId }) => {
+      await this.ga4.sendDeletionEvents(userId);
       this.ga4.dropUser(userId);
       return this.identity.deleteByUserId(userId);
     });

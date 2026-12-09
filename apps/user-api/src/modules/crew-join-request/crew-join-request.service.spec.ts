@@ -309,7 +309,11 @@ describe('CrewJoinRequestService', () => {
       expect(analytics.emit).toHaveBeenCalledWith({
         name: 'social_event',
         userId: 'user-1',
-        params: { action: 'crew_join', crew_id: 'crew-private' },
+        params: {
+          action: 'crew_join',
+          crew_id: 'crew-private',
+          source: 'player',
+        },
       });
     },
   );
@@ -657,7 +661,7 @@ describe('CrewJoinRequestService', () => {
     expect(analytics.emit).toHaveBeenCalledWith({
       name: 'social_event',
       userId: 'user-2',
-      params: { action: 'crew_join', crew_id: 'crew-1' },
+      params: { action: 'crew_join', crew_id: 'crew-1', source: 'player' },
     });
   });
 

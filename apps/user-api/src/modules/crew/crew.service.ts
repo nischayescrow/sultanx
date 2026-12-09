@@ -14,7 +14,12 @@ import {
 import { randomInt } from 'crypto';
 import { Types } from 'mongoose';
 import { CrewRepository } from './repositories/crew.repository';
-import { CreateCrewDto, CrewMemberAction, UpdateCrewDto } from './dto/crew.dto';
+import {
+  AdminCreateCrewDto,
+  CreateCrewDto,
+  CrewMemberAction,
+  UpdateCrewDto,
+} from './dto/crew.dto';
 import {
   CachedCrewDetail,
   CachedCrewMember,
@@ -576,6 +581,10 @@ export class CrewService {
    * messages and membership. A Leader alone disbands the Crew; a Leader with
    * members hands the Crew to the longest-serving Officer, else the
    * longest-serving Member (pending Ashish: GDD has no rule for this case).
+   * EV-025 (Ashish FINAL 2026-12-08): `crew_disband` or `crew_leave` with
+   * source `account_deletion`, sent when this step runs (after the 30-day
+   * grace); the analytics purge step later sends it before it drops the
+   * Captain's queued events.
    */
   async purgeMember(userId: string): Promise<void> {
     await this.crewJoinRequestService.deleteByUserId(userId);
@@ -591,6 +600,13 @@ export class CrewService {
       ).find((slot) => slot.userId !== userId);
       if (!successor) {
         await this.disband(crewId);
+        trackCrewSocial(
+          this.analytics,
+          userId,
+          'crew_disband',
+          crewId,
+          'account_deletion',
+        );
         return;
       }
       await this.crewMemberService.setRole(successor.userId, CrewRole.LEADER);
@@ -605,6 +621,149 @@ export class CrewService {
     await this.deleteCrewCache(crewId);
     await this.socketService.emitCrewMemberRemoved(crewId, userId);
     await this.crewSeasonScoreService.refreshQuietly(crewId);
+    trackCrewSocial(
+      this.analytics,
+      userId,
+      'crew_leave',
+      crewId,
+      'account_deletion',
+    );
+  }
+
+  /**
+   * Admin panel · create a crew with a leader (EV-025, Ashish FINAL
+   * 2026-12-08: admin crew changes go through this service, source `admin`).
+   * The admin panel's checks: the leader is in no crew, name and tag length,
+   * name and tag free. Staff pick the emblem. Messages are for staff (English).
+   */
+  async adminCreate(
+    dto: AdminCreateCrewDto,
+  ): Promise<{ message: string; id: string }> {
+    const leaderId = await this.adminUserId(dto.leaderPlayerId);
+    if (await this.crewMemberService.findCrewIdByUserId(leaderId)) {
+      throw new ConflictException('That player is already in a crew');
+    }
+
+    const rules = await this.activeRules();
+    const name = cleanCrewName(dto.name);
+    const nameLower = name.toLowerCase();
+    const tag = dto.tag.toUpperCase();
+    if (
+      name.length < rules.nameMinLength ||
+      name.length > rules.nameMaxLength
+    ) {
+      throw new BadRequestException(
+        `Crew name must be ${rules.nameMinLength}-${rules.nameMaxLength} characters`,
+      );
+    }
+    if (tag.length < rules.tagMinLength || tag.length > rules.tagMaxLength) {
+      throw new BadRequestException(
+        `Crew tag must be ${rules.tagMinLength}-${rules.tagMaxLength} letters or numbers`,
+      );
+    }
+    if (await this.crewNameUnavailable(nameLower)) {
+      throw new BadRequestException('Crew name is already taken');
+    }
+    if (await this.crewRepo.tagTaken(tag)) {
+      throw new ConflictException('Crew tag is already taken');
+    }
+
+    let crew: Awaited<ReturnType<CrewRepository['create']>>;
+    try {
+      crew = await this.crewRepo.create({
+        name,
+        nameLower,
+        tag,
+        emblemId: dto.emblemId,
+        visibility: dto.visibility,
+        crewCode: await this.makeCrewCode(leaderId),
+        leaderId,
+        memberCount: 1,
+      });
+    } catch (error) {
+      if ((error as { code?: number } | null)?.code === 11000) {
+        throw new ConflictException('Crew name or tag is already taken');
+      }
+      throw error;
+    }
+    const crewId = String(crew._id);
+
+    try {
+      await this.crewMemberService.addLeader(crewId, leaderId);
+      const seasonId = await this.activeSeasonId();
+      if (seasonId !== null) {
+        await this.crewSeasonScoreService.ensure(crewId, seasonId);
+      }
+    } catch (error) {
+      await this.crewMemberService.deleteByCrewId(crewId);
+      await this.crewRepo.deleteById(crewId);
+      throw error;
+    }
+    trackCrewSocial(this.analytics, leaderId, 'crew_create', crewId, 'admin');
+    return { message: 'Crew created successfully', id: crewId };
+  }
+
+  /**
+   * Admin panel · delete a crew: what `disband` removes, then `crew_disband`
+   * (source `admin`) for every Captain who was in it, so each one's
+   * `crew_member` turns false.
+   */
+  async adminDelete(crewId: string): Promise<{ message: string }> {
+    await this.findCrewOrThrow(crewId);
+    const memberIds = await this.crewMemberService.listMemberUserIds(crewId);
+    await this.disband(crewId);
+    for (const userId of memberIds) {
+      trackCrewSocial(this.analytics, userId, 'crew_disband', crewId, 'admin');
+    }
+    return { message: 'Crew deleted successfully' };
+  }
+
+  /**
+   * Admin panel · remove a member (never the Leader: staff transfer
+   * leadership first). Same steps as a kick, plus the admin panel's clean-up
+   * of the Captain's join requests; `crew_kick` with source `admin`.
+   */
+  async adminRemoveMember(
+    crewId: string,
+    playerId: string,
+  ): Promise<{ message: string }> {
+    await this.findCrewOrThrow(crewId);
+    const targetId = await this.adminUserId(playerId);
+    const membership = await this.crewMemberService.findByUserId(targetId);
+    if (!membership || String(membership.crewId) !== crewId) {
+      throw new BadRequestException('Player is not in this crew');
+    }
+    if (membership.role === CrewRole.LEADER) {
+      throw new BadRequestException(
+        'Transfer leadership before removing the leader',
+      );
+    }
+    const removed = await this.crewMemberService.removeFromCrew(
+      targetId,
+      crewId,
+      [CrewRole.MEMBER, CrewRole.OFFICER],
+    );
+    if (!removed) {
+      throw new BadRequestException('Player is not in this crew');
+    }
+    await this.crewJoinRequestService.deleteByUserId(targetId);
+    await this.crewRepo.decrementMemberCount(crewId);
+    await this.deleteCrewCache(crewId);
+    await this.socketService.emitCrewMemberRemoved(crewId, targetId);
+    await this.crewSeasonScoreService.refreshQuietly(crewId);
+    trackCrewSocial(this.analytics, targetId, 'crew_kick', crewId, 'admin');
+    return { message: 'Crew member updated successfully' };
+  }
+
+  /** Internal user id of a Captain's 10-digit Player ID (admin routes). */
+  private async adminUserId(playerId: string): Promise<string> {
+    const user = /^\d{10}$/.test(playerId ?? '')
+      ? await this.userService.findPlayerByPlayerId(playerId, { _id: 1 })
+      : null;
+    if (!user) {
+      throw new NotFoundException('User not found.');
+    }
+    return String(user._id);
   }
 
   /** Top 10 finisher stamp on that season's emblem (R15). */

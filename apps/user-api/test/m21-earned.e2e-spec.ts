@@ -39,6 +39,7 @@ import {
 import { FIELD_BY_TYPE } from '../src/modules/player-inventory/inventory.fields';
 import { AssetType } from '../src/modules/assetData/schemas/assetData.schema';
 import { catalogItem } from '../src/modules/catalog/catalog.data';
+import { signUp } from './utils/sign-up';
 
 const DAY = 86_400_000;
 /** 44 days after the launch drop (TRL-005 is a launch item). */
@@ -140,6 +141,7 @@ describe('M21 Earned Editions (e2e)', () => {
         .toArray();
     }
     buyer = await h.auth('pc2_m21-ee-buyer');
+    await signUp(h.connection, buyer); // TC-827: RG buys need a sign-up
     // Dev sign-ups get the dev default item set: the guest drops TRL-005.
     const field = FIELD_BY_TYPE.get(AssetType.DRIFT_TRAIL)!;
     const pull: Record<string, unknown> = {

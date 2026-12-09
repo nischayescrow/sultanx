@@ -190,6 +190,29 @@ export class Ga4Transport implements OnModuleInit, OnModuleDestroy {
     return n;
   }
 
+  /**
+   * EV-025 (Ashish FINAL 2026-12-08): the crew events the account deletion
+   * sent (source `account_deletion`) go to GA4 now, before `dropUser` drops
+   * the rest of this Captain's queue and the instance ID is deleted. One try:
+   * what GA4 does not take now goes with the rest. Never throws.
+   */
+  async sendDeletionEvents(userId: string): Promise<number> {
+    if (!this.enabled || this.purged.has(userId)) return 0;
+    // A send already running finishes first (its events are out of the queue).
+    if (this.flushing) await this.flushing;
+    const mine = this.queue.filter(
+      (q) => q.record.userId === userId && isDeletionEvent(q.record),
+    );
+    if (mine.length === 0) return 0;
+    this.queue = this.queue.filter((q) => !mine.includes(q));
+    try {
+      await this.sendUser(userId, mine);
+    } catch (err) {
+      this.logger.warn(`GA4 deletion events not sent: ${safeError(err)}`);
+    }
+    return mine.length;
+  }
+
   /** Sends what is queued now (one run at a time). */
   flush(): Promise<void> {
     if (!this.flushing) {
@@ -306,7 +329,10 @@ export class Ga4Transport implements OnModuleInit, OnModuleDestroy {
       app_instance_id: who.appInstanceId,
       // Internal account id only (Analytics Rules #23: no credentials, no PII).
       user_id: userId,
-      user_properties: userProperties(who),
+      user_properties: {
+        ...userProperties(who),
+        ...eventUserProperties(chunk.map((q) => q.record)),
+      },
       events,
     });
   }
@@ -350,6 +376,31 @@ export class Ga4Transport implements OnModuleInit, OnModuleDestroy {
     this.lastSummary = line;
     this.logger.log(`[analytics] ga4 stats ${line}`);
   }
+}
+
+/**
+ * User properties that events in the batch set (Analytics › User Properties):
+ * `crew_member` with EV-025 `social_event`: true after crew_create /
+ * crew_join, false after crew_leave / crew_kick / crew_disband (the last one
+ * in the batch wins). The server sends these also when the Captain is offline,
+ * so a kick while away updates it without waiting for the client.
+ */
+export function eventUserProperties(
+  records: readonly ServerAnalyticsEvent[],
+): Record<string, { value: string }> {
+  const props: Record<string, { value: string }> = {};
+  for (const r of records) {
+    if (r.name !== 'social_event') continue;
+    const member =
+      r.params.action === 'crew_create' || r.params.action === 'crew_join';
+    props.crew_member = { value: member ? 'true' : 'false' };
+  }
+  return props;
+}
+
+/** EV-025 crew event the account deletion run sent (kept past the purge). */
+function isDeletionEvent(r: ServerAnalyticsEvent): boolean {
+  return r.name === 'social_event' && r.params.source === 'account_deletion';
 }
 
 /** Error text without the request URL (it carries the API secret). */

@@ -204,6 +204,8 @@ const ROUTE_MODULE: ReadonlyArray<[RegExp, AuditModule | 'config_key']> = [
     /^(support\/admin|reports\/admin|anti-cheat\/admin|admin\/qa|wallet\/admin|inventory|recent-player)(\/|$)/,
     'players',
   ],
+  // EV-025: the admin panel's crew create / delete / remove member.
+  [/^crew\/admin(\/|$)/, 'social'],
 ];
 
 /** True for a stored `module` value in the current list (older rows had chips). */

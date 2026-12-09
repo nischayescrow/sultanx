@@ -47,6 +47,7 @@ import { STORE_ITEMS } from '../src/modules/store/front/store-items';
 import { FIELD_BY_TYPE } from '../src/modules/player-inventory/inventory.fields';
 import { AssetType } from '../src/modules/assetData/schemas/assetData.schema';
 import { UserRole } from '../src/modules/user/schemas/user.schema';
+import { signUp } from './utils/sign-up';
 
 const DAY = 86_400_000;
 /** Saturday in the Night Falcon drop week (released 18 Feb), 44 days after launch. */
@@ -144,10 +145,12 @@ describe('M17 store + purchase pipeline (e2e)', () => {
     await h.redis.del(`playerInventoryData:user:mongo:${s.mongoId}`);
     await h.redis.delLangKeys(`playerInventoryData:user:${s.mongoId}`);
   };
-  const guest = async (label: string) => {
+  /** TC-827: RG buyers are signed up; `cap` stays a guest (RC, BF28). */
+  const guest = async (label: string, signedUp = true) => {
     const s = await h.auth(label);
     guests.push(s);
     await unown(s);
+    if (signedUp) await signUp(h.connection, s);
     return s;
   };
 
@@ -166,7 +169,7 @@ describe('M17 store + purchase pipeline (e2e)', () => {
             : real(k as never)) as never),
     );
     storeAt(STORE_DAY);
-    cap = await guest('m17-captain');
+    cap = await guest('m17-captain', false);
     rich = await guest('m17-rich');
   }, 180000);
 
@@ -302,15 +305,50 @@ describe('M17 store + purchase pipeline (e2e)', () => {
   });
 
   it('not enough RC / RG → 400 insufficient (STO-13), nothing charged', async () => {
-    const before = await balances(cap);
-    const res = await call(cap, 'post', '/store/purchase', {
+    const before = await balances(rich);
+    expect(before.rg).toBeLessThan(2000);
+    const res = await call(rich, 'post', '/store/purchase', {
       itemCode: 'UGL-005',
       currency: 'RG',
       idempotencyKey: key('short'),
     });
     expect(res.status).toBe(400);
     expect(JSON.stringify(res.body)).toContain('insufficient_rg');
-    expect(await balances(cap)).toEqual(before);
+    expect(await balances(rich)).toEqual(before);
+  });
+
+  it('TC-827: a guest who has not signed up spends RC but not RG (403 guest_must_link, nothing charged); signed up, the same buy goes through', async () => {
+    const g = await guest('m17-tc827', false);
+    // As on the QA phone: RG only from an admin gift (a guest cannot buy RG).
+    await credit(g, 'RG', 2000);
+    const before = await balances(g);
+    const ask = {
+      itemCode: 'UGL-005',
+      currency: 'RG',
+      idempotencyKey: key('tc827'),
+    };
+    const refused = await call(g, 'post', '/store/purchase', ask);
+    expect(refused.status).toBe(403);
+    expect(JSON.stringify(refused.body)).toContain('guest_must_link');
+    expect(await balances(g)).toEqual(before);
+    expect(await orders(g)).toHaveLength(0);
+
+    // A guest with no RG at all is sent to Sign up too, not to STO-13.
+    const empty = await guest('m17-tc827-empty', false);
+    const noRg = await call(empty, 'post', '/store/purchase', {
+      ...ask,
+      idempotencyKey: key('tc827-empty'),
+    });
+    expect(noRg.status).toBe(403);
+    expect(JSON.stringify(noRg.body)).toContain('guest_must_link');
+
+    await signUp(h.connection, g);
+    const paid = await call(g, 'post', '/store/purchase', ask);
+    expect(paid.status).toBe(200);
+    expect(paid.body.data.balances).toEqual({
+      rc: before.rc,
+      rg: before.rg - 2000,
+    });
   });
 
   it('RG car purchase: never touches RC; the car comes with its kit and leaves the catalog', async () => {

@@ -32,6 +32,7 @@ import { STORE_ITEMS } from '../src/modules/store/front/store-items';
 import { FIELD_BY_TYPE } from '../src/modules/player-inventory/inventory.fields';
 import { AssetType } from '../src/modules/assetData/schemas/assetData.schema';
 import { priceVersion } from '../src/modules/store/front/price-version';
+import { signUp } from './utils/sign-up';
 
 const DAY = 86_400_000;
 /** A day with no deal on UGL-005 unless the test turns the sale on (same date as M17's sale test). */
@@ -119,6 +120,7 @@ describe('BF12 STO-11b price changed between the read and the buy (e2e)', () => 
       (SALE_DAY.getTime() - Date.now()) / DAY,
     );
     cap = await h.auth('bf12-captain');
+    await signUp(h.connection, cap); // TC-827: RG buys need a sign-up
     await unown(cap);
     await wallet.applyCredit({
       userId: cap.mongoId,

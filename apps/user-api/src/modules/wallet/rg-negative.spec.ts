@@ -235,6 +235,9 @@ describe('M18b negative RG', () => {
         { bundlesEnabled: jest.fn(() => Promise.resolve(true)) } as never,
         {} as never,
         { emit: jest.fn() } as never,
+        {
+          findActiveByUserId: jest.fn(() => Promise.resolve([{ authType: 0 }])),
+        } as never,
       );
       return { svc, walletMock, repo };
     };

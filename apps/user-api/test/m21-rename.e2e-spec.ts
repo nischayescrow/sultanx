@@ -44,6 +44,7 @@ import {
   WalletCurrency,
   WalletSource,
 } from '../src/modules/wallet/types/wallet.type';
+import { signUp } from './utils/sign-up';
 
 const DEVICE = { device: 'Pixel 8', os: 'Android 15', app_version: '1.0.0' };
 
@@ -129,11 +130,13 @@ describe('M21 Rename Card (e2e)', () => {
     h = await createE2eHarness();
     wallet = h.app.get(WalletService);
     buyer = await h.auth('pc2_m21-buyer');
+    await signUp(h.connection, buyer); // TC-827: RG buys need a sign-up
     reporter = await h.auth('pc2_m21-reporter');
     target = await h.auth('pc2_m21-target');
     other = await h.auth('pc2_m21-other');
     support = await h.auth('pc2_m21-support');
     namer = await h.auth('pc2_m21-namer');
+    await signUp(h.connection, namer); // TC-827: RG buys need a sign-up
     racer = await h.auth('pc2_m21-racer');
     await h.connection
       .collection('users')
