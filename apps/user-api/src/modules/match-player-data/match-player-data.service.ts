@@ -895,6 +895,8 @@ export class MatchPlayerDataService {
     labelCopy: ScoreBoardLabelCopy,
     userLang: Language,
   ): ScoreBoardFlat {
+    // currentBase_XP is server-only; drop it from the client payload
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
     const { currentBase_XP: _currentBaseXp, ...levelForClient } = preMatchLevel;
     return {
       ...scored,
@@ -913,14 +915,12 @@ export class MatchPlayerDataService {
   ): string {
     if (!outcome) return '';
 
-    switch (outcome) {
-      case MatchOutcome.WIN:
+    // MatchOutcome values are the same strings ('WIN' | 'LOSS' | 'DRAW')
+    switch (String(outcome)) {
       case 'WIN':
         return this.localService.translateByI18('common.MATCH_WIN', lang);
-      case MatchOutcome.LOSS:
       case 'LOSS':
         return this.localService.translateByI18('common.MATCH_LOSS', lang);
-      case MatchOutcome.DRAW:
       case 'DRAW':
         return this.localService.translateByI18('common.MATCH_DRAW', lang);
       default:
@@ -1066,7 +1066,10 @@ export class MatchPlayerDataService {
     matchId: string,
     dnfReason: number | undefined,
   ): Promise<void> {
-    if ((dnfReason ?? DoNotFinishReason.NONE) !== DoNotFinishReason.NONE) {
+    if (
+      dnfReason !== undefined &&
+      dnfReason !== Number(DoNotFinishReason.NONE)
+    ) {
       return;
     }
     try {
