@@ -107,12 +107,22 @@ export function mirrorAnchor(anchor: HudAnchor): HudAnchor {
 }
 
 /**
+ * MIRROR keeps the steer pair reading "< >" (HUD Layout rule 6, Ashish
+ * 2026-12-09 FINAL): the pair moves to the other side as one block, each arrow
+ * taking its partner's flipped spot.
+ */
+const STEER_PARTNER: Partial<Record<HudItemId, HudItemId>> = {
+  steerLeft: 'steerRight',
+  steerRight: 'steerLeft',
+};
+
+/**
  * The designed layout, optionally mirrored: every item with a default spot at
  * 100 % size and opacity. Used by the BF44 migration for left-handed Captains.
  */
 export function defaultHudItems(mirror = false): HudLayoutItem[] {
   return HUD_ITEM_IDS.flatMap((id) => {
-    const spot = HUD_DEFAULT_SPOT[id];
+    const spot = HUD_DEFAULT_SPOT[(mirror && STEER_PARTNER[id]) || id];
     if (!spot) return [];
     return [
       {

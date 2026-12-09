@@ -105,6 +105,22 @@ describe('BF44 HUD layout (Settings › HUD Layout sheet)', () => {
       item({ id: 'handbrake', anchor: 'BL', x: 540.5, y: 338.5 }),
     );
     expect(mirrored.find((i) => i.id === 'minimap')?.anchor).toBe('TR');
+    // the steer pair keeps "< >": each arrow takes its partner's flipped spot
+    const left = mirrored.find((i) => i.id === 'steerLeft');
+    const right = mirrored.find((i) => i.id === 'steerRight');
+    const plain = defaultHudItems();
+    expect(left).toEqual({
+      ...plain.find((i) => i.id === 'steerRight'),
+      id: 'steerLeft',
+      anchor: 'BR',
+    });
+    expect(right).toEqual({
+      ...plain.find((i) => i.id === 'steerLeft'),
+      id: 'steerRight',
+      anchor: 'BR',
+    });
+    // from the right edge: the left arrow sits further in, so it is on the left
+    expect(left!.x).toBeGreaterThan(right!.x);
   });
 
   it('lists a duplicate id and a gauge / standings under 100 %', () => {

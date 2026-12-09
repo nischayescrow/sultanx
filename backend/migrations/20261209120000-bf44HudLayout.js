@@ -29,18 +29,25 @@ const hud = require('../src/modules/settings/data/hud-layout.json');
 const COLL = 'gameSetting';
 const MIRROR = { TL: 'TR', TR: 'TL', BL: 'BR', BR: 'BL' };
 
+/** MIRROR keeps "< >": each steer arrow takes its partner's flipped spot (Ashish 2026-12-09 FINAL). */
+const STEER_PARTNER = { steerLeft: 'steerRight', steerRight: 'steerLeft' };
+
 /** The designed layout, every item mirrored left ↔ right (Editor rule 6). */
 function mirroredDefaults() {
+  const spot = (id) => hud.items.find((i) => i.id === id).default;
   return hud.items
     .filter((i) => i.default)
-    .map((i) => ({
-      id: i.id,
-      anchor: MIRROR[i.default.anchor],
-      x: i.default.x,
-      y: i.default.y,
-      scale: 1,
-      opacity: 1,
-    }));
+    .map((i) => {
+      const d = spot(STEER_PARTNER[i.id] || i.id);
+      return {
+        id: i.id,
+        anchor: MIRROR[d.anchor],
+        x: d.x,
+        y: d.y,
+        scale: 1,
+        opacity: 1,
+      };
+    });
 }
 
 /** Read-only plan: what `up` would do. */
