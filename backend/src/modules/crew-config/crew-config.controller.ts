@@ -19,7 +19,12 @@ import {
 } from './dto/crew-config.dto';
 import { RequirePermission } from '@/common/access/access.decorators';
 
-@RequirePermission('social')
+/**
+ * Crew Config is game config, not crew moderation: its own area, so SUPPORT
+ * (which keeps `social` write for Crews) gets 403 here. ADMIN, DESIGN and
+ * LIVE_OPS read and write; GET needs read, POST / PATCH / DELETE need write.
+ */
+@RequirePermission('crewConfig')
 @Controller('admin/crew-config')
 export class CrewConfigController {
   constructor(private readonly crewConfigService: CrewConfigService) {}

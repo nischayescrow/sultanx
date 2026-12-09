@@ -53,6 +53,12 @@ export type ConfigFormProps<T> = {
   liveSwitch?: (apply: (payload: T) => T, reason: string) => Promise<boolean>;
   /** The payload live now (what players have). A live switch reads its state from this, not `value`. */
   live?: T;
+  /**
+   * A form whose own Checks panel must pass before saving (ADM-06b "Checks
+   * before scheduling") reports here whether one fails; while it does, both
+   * Save buttons are off. The game still checks every save.
+   */
+  onBlocked?: (blocked: boolean) => void;
 };
 
 type Pending =
@@ -152,6 +158,8 @@ function ConfigKeyEditor<T>({
   const [pending, setPending] = useState<Pending>(null);
   const [busy, setBusy] = useState(false);
   const [viewing, setViewing] = useState<{ row: ConfigVersionRow; payload: T } | null>(null);
+  // Set by the form (`onBlocked`) while one of its own checks fails.
+  const [formBlocked, setFormBlocked] = useState(false);
 
   const load = async () => {
     try {
@@ -401,7 +409,14 @@ function ConfigKeyEditor<T>({
           />
         ) : (
           <FormErrorBoundary resetKey={working}>
-            {renderForm({ value: working, onChange: setWorking, disabled: !canEdit, liveSwitch, live: live.payload })}
+            {renderForm({
+              value: working,
+              onChange: setWorking,
+              disabled: !canEdit,
+              liveSwitch,
+              live: live.payload,
+              onBlocked: setFormBlocked,
+            })}
           </FormErrorBoundary>
         )}
 
@@ -464,19 +479,22 @@ function ConfigKeyEditor<T>({
             </Button>
             <Button
               variant="outlined"
-              disabled={changes.length === 0 || !!jsonError || busy}
+              disabled={changes.length === 0 || !!jsonError || busy || formBlocked}
               onClick={() => setPending({ kind: "save", activate: false })}
             >
               Save as draft
             </Button>
             <Button
               variant="contained"
-              disabled={changes.length === 0 || !!jsonError || busy}
+              disabled={changes.length === 0 || !!jsonError || busy || formBlocked}
               onClick={() => setPending({ kind: "save", activate: true })}
             >
               Save and make live
             </Button>
           </div>
+        )}
+        {canEdit && formBlocked && changes.length > 0 && (
+          <p className="text-xs text-red-700 text-right">Fix the ✕ checks to save.</p>
         )}
         </Paper>
       </div>

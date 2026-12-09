@@ -15,6 +15,7 @@ import {
   type ProsperityConfig,
   type ProsperitySource,
 } from "../game-config.type";
+import { diffPayloads } from "../config-diff";
 import type { ConfigFormProps } from "./ConfigKeyEditor";
 import { NumberField } from "./fields";
 import { ChecksPanel, type ConfigCheck, type ReviewInfo } from "./ReviewPanels";
@@ -165,7 +166,13 @@ const SOURCE_SHARES: { source: string; name: string; share: string; key: Prosper
  * disclosure), always with a Treasury Statement (English; Arabic from Phase
  * 2). Live Ops edits; every change needs LEAD approval (2026-10-22).
  */
-const ProsperityForm = ({ value, onChange, disabled }: ConfigFormProps<ProsperityConfig>) => {
+const ProsperityForm = ({
+  value,
+  onChange,
+  disabled,
+  live,
+  onBlocked,
+}: ConfigFormProps<ProsperityConfig>) => {
   const [nextSeason, setNextSeason] = useState<string | null | undefined>(undefined);
   const [now] = useState(() => Date.now());
   // BF34b #3: ADM-06a Car Basket Index (warehouse, display only).
@@ -183,6 +190,21 @@ const ProsperityForm = ({ value, onChange, disabled }: ConfigFormProps<Prosperit
       .catch(() => setBasket(null));
   }, []);
   const basketWeek = lastWeek(basket?.weeks);
+
+  // ADM-06b "Checks before scheduling": both Save buttons stay off while a
+  // check on a new or edited pending change fails (QA TC-043 / 044 / 048).
+  // A pending change already saved as it is passes through (the game does
+  // not check it again).
+  const checkList = prosperityCheckList(pending, inForce, nextSeason);
+  const livePending = live?.changes[history.length] ?? null;
+  const blocked =
+    !!pending &&
+    diffPayloads(livePending, pending).length > 0 &&
+    checkList.some((check) => check.ok === false);
+  useEffect(() => {
+    onBlocked?.(blocked);
+  }, [blocked, onBlocked]);
+  useEffect(() => () => onBlocked?.(false), [onBlocked]);
 
   const setPending = (change: ProsperityChange | null) =>
     onChange({ ...value, changes: change ? [...history, change] : history });
@@ -311,8 +333,7 @@ const ProsperityForm = ({ value, onChange, disabled }: ConfigFormProps<Prosperit
                 onChange={(next) => setPending({ ...pending, disclosure: next })} />
             )}
             <p className="text-xs text-slate-500">{PI_COPY.ships}</p>
-            <ChecksPanel title={PI_COPY.checksTitle}
-              checks={prosperityCheckList(pending, inForce, nextSeason)} />
+            <ChecksPanel title={PI_COPY.checksTitle} checks={checkList} />
             <p className="text-sm text-slate-600">Logged: who, old → new, when.</p>
           </>
         )}

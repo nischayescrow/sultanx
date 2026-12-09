@@ -2,6 +2,8 @@ import { ForbiddenException, UnauthorizedException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import type { ExecutionContext } from '@nestjs/common';
 import { UserRole } from '@/modules/user/schemas/user.schema';
+import { CrewConfigController } from '@/modules/crew-config/crew-config.controller';
+import { CrewController } from '@/modules/crew/crew.controller';
 import { ACCESS_KEY, type AccessRule } from './access.decorators';
 import { PermissionGuard } from './permission.guard';
 import { canAccess, grantsFor } from './permissions';
@@ -27,6 +29,23 @@ const ctx = (
 const run = (rule: AccessRule | undefined, method: string, role?: UserRole) => {
   const { context, reflector } = ctx(rule, method, role);
   return new PermissionGuard(reflector).canActivate(context);
+};
+
+/** Runs the guard on a real controller route, with its real decorators. */
+const runRoute = (
+  controller: abstract new (...args: never[]) => unknown,
+  handler: string,
+  method: string,
+  staffRole: UserRole,
+) => {
+  const context = {
+    getType: () => 'http',
+    getHandler: () =>
+      (controller.prototype as Record<string, unknown>)[handler],
+    getClass: () => controller,
+    switchToHttp: () => ({ getRequest: () => ({ method, staffRole }) }),
+  } as unknown as ExecutionContext;
+  return new PermissionGuard(new Reflector()).canActivate(context);
 };
 
 describe('PermissionGuard', () => {
@@ -99,7 +118,7 @@ describe('permission matrix (GDD roles)', () => {
   });
 
   it('gives ADMIN every area', () => {
-    expect(Object.keys(grantsFor(UserRole.ADMIN))).toHaveLength(11);
+    expect(Object.keys(grantsFor(UserRole.ADMIN))).toHaveLength(12);
   });
 
   it('QA (M26d, ADM-47): test-account gifts and player read only', () => {
@@ -118,5 +137,64 @@ describe('permission matrix (GDD roles)', () => {
     for (const role of [UserRole.LIVE_OPS, UserRole.DESIGN, UserRole.SUPPORT, UserRole.LEAD]) {
       expect(canAccess(role, 'testAccounts', 'read')).toBe(false);
     }
+  });
+});
+
+describe('Crew Config access (QA TC-736 / TC-743; writers: user 2026-12-08)', () => {
+  const writes = [
+    ['create', 'POST'],
+    ['update', 'PATCH'],
+    ['delete', 'DELETE'],
+  ] as const;
+  const reads = [
+    ['search', 'GET'],
+    ['findById', 'GET'],
+  ] as const;
+
+  it('puts Crew Config on its own area, not on social', () => {
+    expect(new Reflector().get(ACCESS_KEY, CrewConfigController)).toEqual({
+      kind: 'area',
+      area: 'crewConfig',
+      level: undefined,
+    });
+  });
+
+  it('refuses every Crew Config route to SUPPORT, reads included', () => {
+    for (const [handler, method] of [...writes, ...reads]) {
+      expect(() =>
+        runRoute(CrewConfigController, handler, method, UserRole.SUPPORT),
+      ).toThrow(ForbiddenException);
+    }
+  });
+
+  it('lets ADMIN, DESIGN and LIVE_OPS read and save Crew Config', () => {
+    for (const role of [UserRole.ADMIN, UserRole.DESIGN, UserRole.LIVE_OPS]) {
+      for (const [handler, method] of [...writes, ...reads]) {
+        expect(runRoute(CrewConfigController, handler, method, role)).toBe(
+          true,
+        );
+      }
+    }
+  });
+
+  it('keeps LEAD, MARKETING, VIEWER and QA out of Crew Config', () => {
+    for (const role of [
+      UserRole.LEAD,
+      UserRole.MARKETING,
+      UserRole.VIEWER,
+      UserRole.QA,
+    ]) {
+      expect(canAccess(role, 'crewConfig', 'read')).toBe(false);
+      expect(() =>
+        runRoute(CrewConfigController, 'update', 'PATCH', role),
+      ).toThrow(ForbiddenException);
+    }
+  });
+
+  it('leaves Support on the Crews page (social), which is a separate route', () => {
+    expect(runRoute(CrewController, 'search', 'GET', UserRole.SUPPORT)).toBe(
+      true,
+    );
+    expect(canAccess(UserRole.SUPPORT, 'crewConfig', 'read')).toBe(false);
   });
 });

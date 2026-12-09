@@ -14,6 +14,10 @@ import { UserRole } from '@/modules/user/schemas/user.schema';
  * - store:         store, plate auctions and leases
  * - players:       player accounts, wallets, history, deletion requests
  * - social:        crews
+ * - crewConfig:    Crew Config (crew limits, emblem IDs; Crew System R2, R6,
+ *                  R8): ADMIN, DESIGN and LIVE_OPS edit (user 2026-12-08, the
+ *                  game's `crew` config key editors); no LEAD approval (Lobby
+ *                  Config R11); never SUPPORT (roles 4-7 have no game config)
  * - notifications: push campaigns (DriftGame narrows this per action)
  * - audit:         the shared admin audit log
  * - testAccounts:  ADM-17b gifts to QA test accounts (M26d; the flag itself
@@ -28,6 +32,7 @@ export type AdminArea =
   | 'store'
   | 'players'
   | 'social'
+  | 'crewConfig'
   | 'notifications'
   | 'audit'
   | 'testAccounts';
@@ -46,6 +51,7 @@ const MATRIX: Record<number, Grants> = {
     store: 'write',
     players: 'read',
     social: 'read',
+    crewConfig: 'write',
     notifications: 'write',
     audit: 'read',
   },
@@ -58,6 +64,7 @@ const MATRIX: Record<number, Grants> = {
     store: 'write',
     players: 'read',
     social: 'read',
+    crewConfig: 'write',
     // DriftGame lets DESIGN read the scheduler, monitor, segments, analytics
     // and guardrails (M07 role matrix); the game narrows it per route.
     notifications: 'read',
@@ -74,6 +81,7 @@ const MATRIX: Record<number, Grants> = {
     notifications: 'write',
     audit: 'read',
   },
+  // SUPPORT: Crews only, never Crew Config (QA TC-736 / TC-743, 2026-12-08).
   [UserRole.SUPPORT]: { dashboard: 'read', players: 'write', social: 'write' },
   // QA (M26d, ADM-47): opens a player (ADM-17a/b) and gives RC, RG and items
   // to test accounts only; no game rights, no flag, no dashboard.
@@ -107,6 +115,7 @@ export const grantsFor = (role: UserRole | null | undefined): Grants => {
       'store',
       'players',
       'social',
+      'crewConfig',
       'notifications',
       'audit',
       'testAccounts',

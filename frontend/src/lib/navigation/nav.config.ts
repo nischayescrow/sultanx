@@ -197,7 +197,8 @@ export const NAV_GROUPS: NavGroup[] = [
     icon: HiUserGroup,
     items: [
       { to: "/crews", label: "Crews", icon: HiUserGroup, area: "social" },
-      { to: "/crew-config", label: "Crew Config", icon: MdTune, area: "social" },
+      // Game config, not moderation: ADMIN, DESIGN, LIVE_OPS only (TC-736 / TC-743).
+      { to: "/crew-config", label: "Crew Config", icon: MdTune, area: "crewConfig" },
     ],
   },
   {

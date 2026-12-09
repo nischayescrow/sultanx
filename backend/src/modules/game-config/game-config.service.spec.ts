@@ -2,6 +2,7 @@ import { HttpException } from '@nestjs/common';
 import type { GameApiService } from '@/modules/game-api/game-api.service';
 import type { UserService } from '@/modules/user/user.service';
 import { GameConfigService } from './game-config.service';
+import { assertRankStartFixed, rankStartIssues } from './rank-soft-reset';
 import type { ConfigVersionView } from './types/game-config.types';
 
 const AUTH = 'Bearer staff-token';
@@ -131,6 +132,76 @@ describe('GameConfigService (admin → DriftGame T35)', () => {
       message: 'flags v5 is already live',
     });
     expect(post).not.toHaveBeenCalled();
+  });
+
+  it('TC-866: refuses a moved rank start rank or sub-tier; a carry % change goes to the game (RA #21-22)', async () => {
+    const gdd = {
+      sultan_x: { rank: 'ameer', sub_tier: 3, carry_pct: 75 },
+      malik: { rank: 'fursan', sub_tier: 3, carry_pct: 75 },
+      ameer: { rank: 'saqr', sub_tier: 3, carry_pct: 75 },
+      fursan: { rank: 'saqr', sub_tier: 2, carry_pct: 50 },
+      saqr: { rank: 'saqr', sub_tier: 1, carry_pct: 25 },
+      salik: { rank: 'salik', sub_tier: null, carry_pct: 0 },
+    };
+    const rank = (rows: Record<string, unknown> = {}) => ({
+      streak_scope: 'session',
+      soft_reset: { ...gdd, ...rows },
+    });
+    expect(rankStartIssues(rank())).toEqual([]);
+
+    const { service, post } = setup({
+      7: version({
+        key: 'rank',
+        version: 7,
+        status: 'retired',
+        payload: rank({ malik: { rank: 'ameer', sub_tier: 1, carry_pct: 75 } }),
+      }),
+    });
+
+    // Carry % only (Fursan 50 → 40): forwarded; the game checks the rest.
+    const carry = rank({ fursan: { rank: 'saqr', sub_tier: 2, carry_pct: 40 } });
+    await service.createDraft('rank', carry, call);
+    expect(post).toHaveBeenLastCalledWith('/config/admin/rank/drafts', AUTH, {
+      payload: carry,
+      reason: 'test',
+    });
+    post.mockClear();
+
+    // Start rank moved: 400 with the issue path, the game is never called.
+    await expect(
+      service.createDraft(
+        'rank',
+        rank({ malik: { rank: 'ameer', sub_tier: 3, carry_pct: 75 } }),
+        call,
+      ),
+    ).rejects.toMatchObject({
+      status: 400,
+      response: {
+        code: 'RANK_START_FIXED',
+        issues: [expect.objectContaining({ path: 'soft_reset.malik.rank' })],
+      },
+    });
+    // Sub-tier moved (Fursan → Saqr III), on validate too.
+    await expect(
+      service.validate(
+        'rank',
+        rank({ fursan: { rank: 'saqr', sub_tier: 3, carry_pct: 50 } }),
+        call,
+      ),
+    ).rejects.toMatchObject({
+      status: 400,
+      response: {
+        issues: [expect.objectContaining({ path: 'soft_reset.fursan.sub_tier' })],
+      },
+    });
+    // Rolling back to a version with a moved start is refused as well.
+    await expect(service.activate('rank', 7, call)).rejects.toMatchObject({
+      status: 400,
+    });
+    expect(post).not.toHaveBeenCalled();
+
+    // Other keys are not touched by the rank check.
+    expect(() => assertRankStartFixed('flags', rank({ malik: {} }))).not.toThrow();
   });
 
   it('passes a game refusal through unchanged (e.g. 409 approval required)', async () => {

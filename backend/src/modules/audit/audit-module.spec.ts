@@ -111,6 +111,8 @@ describe('ADM-39 audit module = admin menu area (Maulik §103 #2)', () => {
     [null, '/admin/notif/campaigns', 'notifications'],
     [null, '/v1/admin/killswitch', 'notifications'],
     [null, '/missions/seed', 'progression'],
+    // EV-025: DriftGame's crew routes the admin panel calls.
+    [null, '/crew/admin/:id/members/:playerId', 'social'],
   ])('%s %s → %s', (target, route, module) => {
     expect(auditModuleOf(target, route)).toBe(module);
   });
