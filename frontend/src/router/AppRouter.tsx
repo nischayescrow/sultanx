@@ -22,6 +22,7 @@ import PlateAuction from "../pages/PlateAuction";
 import AuditLog from "../pages/AuditLog";
 import LobbyConfig from "../pages/LobbyConfig";
 import LobbyPopups from "../pages/LobbyPopups";
+import LobbyBackground from "../pages/LobbyBackground";
 import RankedActivation from "../pages/RankedActivation";
 import MaintenanceVersion from "../pages/MaintenanceVersion";
 import Prosperity from "../pages/Prosperity";
@@ -227,6 +228,8 @@ const AppRouter = createBrowserRouter([
       dashboardRoute("/store-drops", <StoreDrops />),
       dashboardRoute("/lobby-config", <LobbyConfig />),
       dashboardRoute("/lobby-popups", <LobbyPopups />),
+      // ADM-51 Lobby background (BF42, Lobby Config #33–35).
+      dashboardRoute("/lobby-background", <LobbyBackground />),
       // ADM-04 Ranked activation (BF34b NEW-2).
       dashboardRoute("/ranked-activation", <RankedActivation />),
       dashboardRoute("/maintenance-version", <MaintenanceVersion />),

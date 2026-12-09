@@ -15,6 +15,7 @@ import type {
   AdminOverview,
   LeaderboardSettings,
   LiveCounts,
+  LobbyBackgroundsView,
 } from './types/game-config.types';
 import { assertRankStartFixed } from './rank-soft-reset';
 
@@ -267,6 +268,18 @@ export class GameConfigService {
   }
 
   /** ADM-12 live deals + KPI tiles (game `/store/admin/deals`). */
+  /**
+   * ADM-51 (BF42): backgrounds in the build, what the Lobby shows now and the
+   * next schedule (game `/config/admin/lobby-backgrounds`). Edits use the
+   * generic `lobby_background` key routes.
+   */
+  async lobbyBackgrounds(call: StaffCall) {
+    return this.game.get<{ data: LobbyBackgroundsView }>(
+      '/config/admin/lobby-backgrounds',
+      call.authorization,
+    );
+  }
+
   async storeDeals(call: StaffCall) {
     return this.game.get<{ data: StoreDealsOverview }>(
       '/store/admin/deals',

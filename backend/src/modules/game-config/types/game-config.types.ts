@@ -109,6 +109,22 @@ export interface StoreDealRow {
   priceRg: number | null;
 }
 
+/** DriftGame `GET /config/admin/lobby-backgrounds` (ADM-51, BF42). */
+export interface LobbyBackgroundsView {
+  /** Backgrounds in the build (key + name), the default first. */
+  backgrounds: { key: string; name: string }[];
+  default_key: string;
+  version: number;
+  live: {
+    key: string;
+    source: 'schedule' | 'manual';
+    schedule_id: string | null;
+    ends_at: string | null;
+  };
+  next: { id: string; key: string; start_at: string; end_at: string } | null;
+  now: string;
+}
+
 /** Game `GET /store/admin/deals`. */
 export interface StoreDealsOverview {
   now: string;

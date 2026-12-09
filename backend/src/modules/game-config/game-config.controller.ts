@@ -164,6 +164,13 @@ export class GameConfigController {
     return this.gameConfig.storeDealCheck(query, callOf(req));
   }
 
+  /** ADM-51: backgrounds in the build, what the Lobby shows now, the next schedule (game `/config/admin/lobby-backgrounds`). */
+  @Get('lobby-backgrounds')
+  @HttpCode(HttpStatus.OK)
+  lobbyBackgrounds(@Req() req: Request) {
+    return this.gameConfig.lobbyBackgrounds(callOf(req));
+  }
+
   @Get(':key')
   @HttpCode(HttpStatus.OK)
   getKey(@Req() req: Request, @Param('key') key: string) {
