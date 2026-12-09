@@ -128,6 +128,10 @@ import {
   ANTI_CHEAT_LAYERS_DEFAULTS,
   antiCheatLayersSchema,
 } from './anti-cheat-layers.schema';
+import {
+  LOBBY_BACKGROUND_DEFAULTS,
+  lobbyBackgroundSchema,
+} from './lobby-background.schema';
 
 export interface ConfigKeyDef<S extends z.ZodType = z.ZodType> {
   schema: S;
@@ -372,6 +376,15 @@ export const CONFIG_REGISTRY = {
     editors: [UserRole.LIVE_OPS],
     description:
       'Whole-game maintenance: scheduled window or emergency (P8.2.5–6)',
+  }),
+  lobby_background: defineKey({
+    schema: lobbyBackgroundSchema,
+    defaults: LOBBY_BACKGROUND_DEFAULTS,
+    // Admin / Live Ops (Lobby Config #8); one admin can act alone, optional
+    // reason, every change logged (#9–11, #35).
+    editors: [UserRole.LIVE_OPS],
+    description:
+      'Lobby (LOB-01) background: manual background + schedules (server clock, no overlap; a live schedule overrides the manual one), picked from the 5 backgrounds in the build, default Desert Plaza (Lobby Config #33–35 + Lobby Backgrounds; ADM-51; BF42)',
   }),
   popups: defineKey({
     schema: popupsSchema,

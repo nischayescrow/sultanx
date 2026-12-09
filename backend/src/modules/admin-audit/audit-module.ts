@@ -115,6 +115,7 @@ export const CONFIG_KEY_MODULE: Readonly<Record<string, AuditModule>> = {
   scene_loading: 'liveops',
   bot_skill: 'liveops',
   popups: 'liveops',
+  lobby_background: 'liveops',
   version_policy: 'liveops',
   maintenance: 'liveops',
   prosperity: 'liveops',
