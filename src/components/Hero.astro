@@ -234,14 +234,14 @@ const t = getCopy(lang);
     position: relative;
     display: inline-flex;
     align-items: baseline;
-    font-size: clamp(46px, 8vw, 112px);
+    font-size: clamp(40px, 6vw, 88px);
     line-height: 1.05;
     letter-spacing: -0.01em;
     animation: wm-impact 320ms ease-out calc(var(--d0) + 1.12s) both;
   }
   .wm__sultan {
     font-weight: 680; /* lighter than the X so the chrome reads clean, not heavy */
-    letter-spacing: 0.015em;
+    letter-spacing: 0.075em; /* wide tracking, like the logo */
     position: relative;
     padding-inline-end: 0.08em;
     background:
@@ -323,7 +323,7 @@ const t = getCopy(lang);
     transform-origin: left center;
   }
   .wm__royal {
-    font-size: clamp(13px, 1.7vw, 22px);
+    font-size: clamp(12px, 1.25vw, 18px);
     font-weight: 700;
     color: #e9edf2;
     letter-spacing: 0.5em;
