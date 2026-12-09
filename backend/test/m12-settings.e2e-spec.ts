@@ -2,6 +2,7 @@
  * M12 Settings and account management (stage B) against the development
  * Mongo and Redis:
  * - SET-04/05/12: GET/PATCH /settings defaults, mapping and validation;
+ * - BF44 SET-06: hudLayout whole-object validation and newest-wins saves;
  * - SET-10a/b: link conflict, already linked, unlink blocked, not linked;
  *   a guest who links never sees APP-11 again;
  * - SET-11b: Delete schedules the account deletion;
@@ -65,13 +66,13 @@ describe('M12 Settings / link codes / data export / purge (e2e)', () => {
 
   const as = (s: GuestSession) => h.authHeader(s.accessToken);
 
-  describe('GET / PATCH /settings (SET-04, SET-05, SET-12)', () => {
+  describe('GET / PATCH /settings (SET-04, SET-05, SET-06, SET-12)', () => {
     let s: GuestSession;
     beforeAll(async () => {
       s = await h.auth('pc2_m12-settings');
     });
 
-    it('new account reads the Settings Defaults (drift button right, sensitivity 5, viewer lists On)', async () => {
+    it('new account reads the Settings Defaults (sensitivity 5, HUD layout Default, viewer lists On)', async () => {
       const res = await request(h.server).get('/settings').set(as(s));
       expect(res.status).toBe(200);
       expect(res.body.data.audio).toEqual({
@@ -82,17 +83,15 @@ describe('M12 Settings / link codes / data export / purge (e2e)', () => {
       });
       expect(res.body.data.controls).toEqual({
         steering: 'tap_buttons',
-        drift_button: 'right',
         sensitivity: 5,
       });
+      expect(res.body.data.hudLayout).toBeNull();
       expect(res.body.data.account).toEqual({ sign_in_methods: ['guest'] });
       const doc = await h.connection
         .collection('gameSetting')
         .findOne({ userId: new Types.ObjectId(s.mongoId) });
-      expect(doc?.controls).toMatchObject({
-        driftButtonSide: 'right',
-        steeringSensitivity: 5,
-      });
+      expect(doc?.controls).toMatchObject({ steeringSensitivity: 5 });
+      expect(doc?.controls).not.toHaveProperty('driftButtonSide');
       // Legal Rule 7: On unless the account_privacy override says otherwise.
       const cfg = await h.app.get(RemoteConfigService).get('account_privacy');
       expect(res.body.data.privacy).toEqual({
@@ -109,7 +108,6 @@ describe('M12 Settings / link codes / data export / purge (e2e)', () => {
           audio: { voice: 40 },
           controls: {
             steering: 'steering_wheel',
-            drift_button: 'left',
             sensitivity: 7,
           },
           privacy: { appear_in_viewer_lists: false },
@@ -119,7 +117,6 @@ describe('M12 Settings / link codes / data export / purge (e2e)', () => {
         audio: { master: 100, voice: 40 },
         controls: {
           steering: 'steering_wheel',
-          drift_button: 'left',
           sensitivity: 7,
         },
         privacy: { appear_in_viewer_lists: false, source: 'captain' },
@@ -130,7 +127,6 @@ describe('M12 Settings / link codes / data export / purge (e2e)', () => {
         .findOne({ userId: new Types.ObjectId(s.mongoId) });
       expect(doc?.controls).toMatchObject({
         gameControlType: 1,
-        driftButtonSide: 'left',
         steeringSensitivity: 7,
       });
       expect(doc?.sound?.voice).toBe(40);
@@ -140,12 +136,129 @@ describe('M12 Settings / link codes / data export / purge (e2e)', () => {
     it.each([
       [{ controls: { sensitivity: 11 } }],
       [{ controls: { sensitivity: 0 } }],
-      [{ controls: { drift_button: 'middle' } }],
+      // BF44: the drift button side is gone (MIRROR in SET-06 replaced it)
+      [{ controls: { drift_button: 'left' } }],
       [{ controls: { steering: 'tilt' } }],
       [{ audio: { master: 101 } }],
       [{ privacy: { appear_in_viewer_lists: 'yes' } }],
       [{ graphics: { quality: 'high' } }],
     ])('rejects %j with 400', async (body) => {
+      const res = await request(h.server)
+        .patch('/settings')
+        .set(as(s))
+        .send(body);
+      expect(res.status).toBe(400);
+    });
+
+    const hud = (updatedAt: string, gasScale: number) => ({
+      hudLayout: {
+        version: 1,
+        updatedAt,
+        items: [
+          {
+            id: 'gas',
+            anchor: 'BR',
+            x: 195,
+            y: 201,
+            scale: gasScale,
+            opacity: 0.8,
+          },
+          {
+            id: 'handbrake',
+            anchor: 'BL',
+            x: 540.5,
+            y: 338.5,
+            scale: 1,
+            opacity: 1,
+          },
+          {
+            id: 'speedGauge',
+            anchor: 'TR',
+            x: 294.5,
+            y: 263.5,
+            scale: 1.15,
+            opacity: 1,
+          },
+        ],
+      },
+    });
+
+    it('BF44: PATCH hudLayout stores the whole layout; GET returns it', async () => {
+      const res = await request(h.server)
+        .patch('/settings')
+        .set(as(s))
+        .send(hud('2026-12-01T10:00:00.000Z', 1.1));
+      expect(res.status).toBe(200);
+      expect(res.body.data.hudLayout).toEqual(
+        hud('2026-12-01T10:00:00.000Z', 1.1).hudLayout,
+      );
+      const get = await request(h.server).get('/settings').set(as(s));
+      expect(get.body.data.hudLayout.items).toHaveLength(3);
+      const doc = await h.connection
+        .collection('gameSetting')
+        .findOne({ userId: new Types.ObjectId(s.mongoId) });
+      expect(doc?.hudLayout?.updatedAt).toEqual(
+        new Date('2026-12-01T10:00:00.000Z'),
+      );
+    });
+
+    it('BF44: an older copy does not replace a newer one (newest wins)', async () => {
+      const res = await request(h.server)
+        .patch('/settings')
+        .set(as(s))
+        .send(hud('2026-11-30T10:00:00.000Z', 1.3));
+      expect(res.status).toBe(200);
+      expect(res.body.data.hudLayout.updatedAt).toBe(
+        '2026-12-01T10:00:00.000Z',
+      );
+      expect(res.body.data.hudLayout.items[0].scale).toBe(1.1);
+    });
+
+    it('BF44: a device clock ahead is capped at the server time', async () => {
+      const before = Date.now();
+      const res = await request(h.server)
+        .patch('/settings')
+        .set(as(s))
+        .send(hud('2099-01-01T00:00:00.000Z', 1.2));
+      expect(res.status).toBe(200);
+      const at = Date.parse(res.body.data.hudLayout.updatedAt);
+      expect(at).toBeGreaterThanOrEqual(before - 1000);
+      expect(at).toBeLessThanOrEqual(Date.now() + 1000);
+      expect(res.body.data.hudLayout.items[0].scale).toBe(1.2);
+    });
+
+    it.each([
+      [
+        'an unknown id',
+        { id: 'nitro', anchor: 'BR', x: 1, y: 1, scale: 1, opacity: 1 },
+      ],
+      [
+        'gauge under 100 %',
+        { id: 'speedGauge', anchor: 'TR', x: 1, y: 1, scale: 0.9, opacity: 1 },
+      ],
+      [
+        'opacity under 40 %',
+        { id: 'gas', anchor: 'BR', x: 1, y: 1, scale: 1, opacity: 0.3 },
+      ],
+      [
+        'x past 1920',
+        { id: 'gas', anchor: 'BR', x: 1921, y: 1, scale: 1, opacity: 1 },
+      ],
+    ])('BF44: one bad item (%s) refuses the whole layout', async (_n, bad) => {
+      const body = hud(new Date().toISOString(), 1);
+      body.hudLayout.items.push(bad as (typeof body.hudLayout.items)[number]);
+      const res = await request(h.server)
+        .patch('/settings')
+        .set(as(s))
+        .send(body);
+      expect(res.status).toBe(400);
+      const get = await request(h.server).get('/settings').set(as(s));
+      expect(get.body.data.hudLayout.items[0].scale).toBe(1.2);
+    });
+
+    it('BF44: a duplicate id refuses the whole layout', async () => {
+      const body = hud(new Date().toISOString(), 1);
+      body.hudLayout.items.push(body.hudLayout.items[0]);
       const res = await request(h.server)
         .patch('/settings')
         .set(as(s))

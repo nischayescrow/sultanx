@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "items": [
+    {
+      "id": "steerLeft",
+      "minScale": 0.85,
+      "default": { "anchor": "BL", "x": 181, "y": 141 }
+    },
+    {
+      "id": "steerRight",
+      "minScale": 0.85,
+      "default": { "anchor": "BL", "x": 370, "y": 141 }
+    },
+    { "id": "steerWheel", "minScale": 0.85, "default": null },
+    {
+      "id": "gas",
+      "minScale": 0.85,
+      "default": { "anchor": "BR", "x": 195, "y": 201 }
+    },
+    {
+      "id": "brake",
+      "minScale": 0.85,
+      "default": { "anchor": "BR", "x": 414.5, "y": 159 }
+    },
+    {
+      "id": "handbrake",
+      "minScale": 0.85,
+      "default": { "anchor": "BR", "x": 540.5, "y": 338.5 }
+    },
+    {
+      "id": "minimap",
+      "minScale": 0.85,
+      "default": { "anchor": "TL", "x": 297, "y": 270 }
+    },
+    {
+      "id": "speedGauge",
+      "minScale": 1,
+      "default": { "anchor": "TR", "x": 294.5, "y": 263.5 }
+    },
+    {
+      "id": "standings",
+      "minScale": 1,
+      "default": { "anchor": "TR", "x": 280, "y": 580.5 }
+    }
+  ]
+}

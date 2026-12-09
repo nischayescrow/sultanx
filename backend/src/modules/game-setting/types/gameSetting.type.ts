@@ -3,6 +3,7 @@ import {
   Controls,
   GamePlay,
   Graphics,
+  HudLayout,
   Privacy,
   Sound,
 } from '../schemas/game-setting.schema';
@@ -15,4 +16,5 @@ export interface GameSettDocType {
   graphics: Graphics;
   sound: Sound;
   privacy?: Privacy;
+  hudLayout?: HudLayout | null;
 }

@@ -1,9 +1,8 @@
+import type { HudLayoutView } from '../hud-layout';
+
 /** SET-05 steering scheme as the client sees it (maps to `gameControlType`). */
 export const STEERING_SCHEMES = ['tap_buttons', 'steering_wheel'] as const;
 export type SteeringScheme = (typeof STEERING_SCHEMES)[number];
-
-export const DRIFT_BUTTON_SIDES = ['left', 'right'] as const;
-export type DriftButton = (typeof DRIFT_BUTTON_SIDES)[number];
 
 /**
  * Where the effective viewer-list flag comes from: the Captain's own choice,
@@ -15,12 +14,11 @@ export type ViewerListSource = 'captain' | 'config_default';
 export const SIGN_IN_METHODS = ['google', 'apple', 'guest'] as const;
 export type SignInMethod = (typeof SIGN_IN_METHODS)[number];
 
-/** `GET /settings` and `PATCH /settings` payload (SET-04, SET-05, SET-12). */
+/** `GET /settings` and `PATCH /settings` payload (SET-04, SET-05, SET-06, SET-12). */
 export type SettingsView = {
   audio: { master: number; music: number; sfx: number; voice: number };
   controls: {
     steering: SteeringScheme;
-    drift_button: DriftButton;
     /** 1-10. */
     sensitivity: number;
   };
@@ -32,6 +30,8 @@ export type SettingsView = {
     /** Active methods only; `guest` drops out once Google or Apple is linked. */
     sign_in_methods: SignInMethod[];
   };
+  /** BF44 SET-06: the saved HUD layout; null = the designed default (SET-05 "Default"). */
+  hudLayout: HudLayoutView | null;
 };
 
 /** Auth provider rows → SET-08 methods: ACTIVE rows only, Google, Apple and Guest (Facebook is retired). */
@@ -59,9 +59,8 @@ export const AUDIO_DEFAULTS = {
 
 /** Settings Defaults (SET-05): new accounts store these; docs from before hold null or nothing. Steering has none (onboarding choice). */
 export const CONTROL_DEFAULTS = {
-  drift_button: 'right',
   sensitivity: 5,
-} as const satisfies { drift_button: DriftButton; sensitivity: number };
+} as const satisfies { sensitivity: number };
 
 /** Profile Rule 17: the Captain's choice wins, else the default. */
 export function effectiveViewerListFlag(

@@ -8,13 +8,13 @@ import { GameSettingService } from '../game-setting/game-setting.service';
 import { UpdateGameSettingDto } from '../game-setting/dto/update-game-setting.dto';
 import {
   DefaultGameSetting,
-  DriftButtonSide,
   GameControlType,
 } from '../game-setting/schemas/game-setting.schema';
 import { GameSettDocType } from '../game-setting/types/gameSetting.type';
 import { RemoteConfigService } from '../config/config.service';
 import { effectiveViewerListDefault } from '../config/keys/account-privacy.schema';
-import { UpdateSettingsDto } from './dto/settings.dto';
+import { HudLayoutDto, UpdateSettingsDto } from './dto/settings.dto';
+import { type HudLayout, toHudLayoutView } from './hud-layout';
 import { UserAuthProviderService } from '../user-auth-provider/user-auth-provider.service';
 import { UserService } from '../user/user.service';
 import {
@@ -27,8 +27,8 @@ import {
 } from './types/settings.types';
 
 /**
- * M12 Settings sync (SET-04 Audio, SET-05 Controls, SET-12 Privacy) on top of
- * the per-user `gameSetting` doc. Graphics, Game FPS and Show FPS are device
+ * M12 Settings sync (SET-04 Audio, SET-05 Controls, SET-06 HUD layout,
+ * SET-12 Privacy) on top of the per-user `gameSetting` doc. Graphics, Game FPS and Show FPS are device
  * settings and stay on the client.
  */
 @Injectable()
@@ -84,7 +84,37 @@ export class SettingsService {
     if (Object.keys(patch).length > 0) {
       await this.gameSettings.updateById(doc.id!, userId, patch);
     }
+    if (dto.hudLayout) {
+      // An older copy than the stored one is dropped; the reply carries the
+      // stored (newer) layout, which the client adopts.
+      await this.gameSettings.setHudLayout(
+        doc.id!,
+        userId,
+        SettingsService.toHudLayout(dto.hudLayout),
+      );
+    }
     return this.get(userId);
+  }
+
+  /**
+   * DTO → stored layout. A device clock ahead of the server would otherwise
+   * win against every later save from a correct phone, so `updatedAt` is
+   * capped at the server's now.
+   */
+  static toHudLayout(dto: HudLayoutDto, now = new Date()): HudLayout {
+    const sent = new Date(dto.updatedAt);
+    return {
+      version: dto.version,
+      updatedAt: sent.getTime() > now.getTime() ? now : sent,
+      items: dto.items.map((i) => ({
+        id: i.id,
+        anchor: i.anchor,
+        x: i.x,
+        y: i.y,
+        scale: i.scale,
+        opacity: i.opacity,
+      })),
+    };
   }
 
   /** Accounts made before M12 (or a failed signup step) may have no doc yet. */
@@ -128,8 +158,6 @@ export class SettingsService {
           controls?.gameControlType === GameControlType.STEERING_WHEEL
             ? 'steering_wheel'
             : 'tap_buttons',
-        drift_button:
-          controls?.driftButtonSide ?? CONTROL_DEFAULTS.drift_button,
         sensitivity:
           controls?.steeringSensitivity ?? CONTROL_DEFAULTS.sensitivity,
       },
@@ -138,6 +166,7 @@ export class SettingsService {
         source: viewer.source,
       },
       account: { sign_in_methods: activeSignInMethods(providers) },
+      hudLayout: toHudLayoutView(doc.hudLayout as Partial<HudLayout> | null),
     };
   }
 
@@ -154,12 +183,6 @@ export class SettingsService {
           c.steering === 'steering_wheel'
             ? GameControlType.STEERING_WHEEL
             : GameControlType.TAP_BUTTONS;
-      }
-      if (c.drift_button !== undefined) {
-        controls.driftButtonSide =
-          c.drift_button === 'left'
-            ? DriftButtonSide.LEFT
-            : DriftButtonSide.RIGHT;
       }
       if (c.sensitivity !== undefined) {
         controls.steeringSensitivity = c.sensitivity;
