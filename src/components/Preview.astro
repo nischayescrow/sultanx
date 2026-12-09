@@ -8,7 +8,7 @@ import poster from "../assets/preview/trailer-loop-poster.jpg";
 import trailerPoster from "../assets/preview/trailer-poster.jpg";
 import plaza from "../assets/hero/lobby-plaza.jpg";
 import featuredCar from "../assets/cars/03-falcon-gt.webp";
-import logo from "../assets/brand/logo.png";
+import logo from "../assets/brand/title.png";
 import Icon from "./Icon.astro";
 import CarStage from "./CarStage.astro";
 import { PREVIEW } from "../data/preview";
@@ -75,7 +75,7 @@ const trailerStill = trailer ? (await getImage({ src: trailerPoster, width: 1920
 
   <div class="pv__bar sx-container" data-reveal>
     <div class="pv__logo">
-      <Image src={logo} alt="" widths={[280, 560]} sizes="(min-width: 900px) 260px, 200px" loading="lazy" />
+      <Image src={logo} alt="" widths={[300, 600]} sizes="(min-width: 900px) 280px, 220px" loading="lazy" />
     </div>
     <div class="pv__info">
       <h2 class="pv__crumbs" id="pv-title">
@@ -333,7 +333,7 @@ const trailerStill = trailer ? (await getImage({ src: trailerPoster, width: 1920
     align-items: end;
   }
   .pv__logo :global(img) {
-    width: 200px;
+    width: 220px;
     height: auto;
     filter: drop-shadow(0 6px 20px rgba(0, 0, 0, 0.6));
   }
@@ -518,7 +518,7 @@ const trailerStill = trailer ? (await getImage({ src: trailerPoster, width: 1920
       gap: 32px;
     }
     .pv__logo :global(img) {
-      width: 260px;
+      width: 280px;
     }
   }
   /* ---------- Stage mode: featured car on the lobby plaza ---------- */
