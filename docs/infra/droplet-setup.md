@@ -45,7 +45,7 @@ The two Redis instances must be separate: user-api uses the fixed key prefix `dr
   staging/  (same)
 ```
 
-**Deploy flow:** the branch picks the environment. PR into `dev` or `staging` → build, lint, test (no deploy). Push to `dev` → build once, pack one bundle (both APIs with production `node_modules`, admin-web and user-web built for dev only), deploy to dev only. Push to `staging` → the same for staging only. **Actions → CI/CD → Run workflow** on `dev` or `staging` does the same as a push. Nothing runs on `main` until production gets its own workflow. `deploy.sh` switches `current`, restarts the two APIs, checks `/health` and `/health-check`, and switches back if they fail. Migrations are never run by CI.
+**Deploy flow:** the branch picks the environment. Opening or updating a PR runs nothing (saves Actions minutes; run tests, lint and build locally). Push to `dev` (including a merged PR) → build once, pack one bundle (both APIs with production `node_modules`, admin-web and user-web built for dev only), deploy to dev only. Push to `staging` → the same for staging only. **Actions → CI/CD → Run workflow** on `dev` or `staging` does the same as a push. Nothing runs on `main` until production gets its own workflow. `deploy.sh` switches `current`, restarts the two APIs, checks `/health` and `/health-check`, and switches back if they fail. Migrations are never run by CI.
 
 ## 2. Before you start
 
