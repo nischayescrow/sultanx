@@ -59,14 +59,21 @@ jobs:
           npm --prefix apps/user-api run build
           npm --prefix apps/admin-api run build
 
+      # Migrations require data files from src/ (e.g. ../src/modules/catalog/data/catalog.items.json)
+      # and each migration ships dry-run / cache-clear helpers in scripts/, so both go in the bundle:
+      # src/**/*.json keeps its path, scripts/*.mjs only (no load-test output folders).
       - name: Package APIs with production dependencies
         run: |
           for app in user-api admin-api; do
-            out=bundle/$app
-            mkdir -p $out
+            out="$PWD/bundle/$app"
+            mkdir -p "$out"
             cp -r apps/$app/dist apps/$app/migrations apps/$app/migrate-mongo-config.js \
-                  apps/$app/package.json apps/$app/package-lock.json $out/
-            (cd $out && npm ci --omit=dev --no-audit --no-fund)
+                  apps/$app/package.json apps/$app/package-lock.json "$out/"
+            (cd apps/$app && find src -name '*.json' -exec cp --parents -t "$out" {} +)
+            if compgen -G "apps/$app/scripts/*.mjs" > /dev/null; then
+              mkdir -p "$out/scripts" && cp apps/$app/scripts/*.mjs "$out/scripts/"
+            fi
+            (cd "$out" && npm ci --omit=dev --no-audit --no-fund)
           done
 
       # Vite and Astro bake these URLs in at build time, so the web apps are built
