@@ -13,6 +13,7 @@ import { UpdateGameSettingDto } from './dto/update-game-setting.dto';
 import {
   DefaultGameSetting,
   GameSetting,
+  HudLayout,
   Language,
 } from './schemas/game-setting.schema';
 import { UserService } from '../user/user.service';
@@ -145,6 +146,7 @@ export class GameSettingService {
               graphics: cached.graphics,
               sound: cached.sound,
               privacy: cached.privacy,
+              hudLayout: cached.hudLayout ?? null,
             },
           };
         }
@@ -173,6 +175,7 @@ export class GameSettingService {
         graphics: findSetting.graphics,
         sound: findSetting.sound,
         privacy: findSetting.privacy,
+        hudLayout: findSetting.hudLayout ?? null,
       };
 
       data = removeUndefined<Partial<GameSettDocType>>(data);
@@ -302,6 +305,27 @@ export class GameSettingService {
       console.log(error);
       throw error;
     }
+  }
+
+  /**
+   * BF44 SET-06: stores the Captain's whole HUD layout unless the stored copy
+   * is newer (Settings › HUD Layout › Editor rule 10: the newest copy wins).
+   * One conditional write, so two phones saving at once keep the newer copy.
+   * Returns whether this copy was stored.
+   */
+  async setHudLayout(
+    id: string,
+    userId: string,
+    layout: HudLayout,
+  ): Promise<boolean> {
+    const updated = await this.gameSettingRepo.setHudLayoutIfNewer(
+      id,
+      userId,
+      layout,
+    );
+    if (!updated) return false;
+    await this.writeThroughSetting(updated);
+    return true;
   }
 
   /** Patches settings owned by `userId` and refreshes language-related caches. */

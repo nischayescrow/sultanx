@@ -38,12 +38,6 @@ export enum GameControlType {
   STEERING_WHEEL = 1,
 }
 
-/** SET-05 drift button side (left- or right-handed). */
-export enum DriftButtonSide {
-  LEFT = 'left',
-  RIGHT = 'right',
-}
-
 export enum GameQuality {
   LOW = 0,
   MEDIUM = 1,
@@ -179,10 +173,6 @@ export class Controls {
   @Prop({ type: DriftTunning })
   driftTunning: DriftTunning;
 
-  /** SET-05 drift button side; Settings Defaults: right-handed. Docs from before this default may hold null. */
-  @Prop({ type: String, enum: DriftButtonSide, default: DriftButtonSide.RIGHT })
-  driftButtonSide: DriftButtonSide | null;
-
   /** SET-05 steering sensitivity 1-10 (input feel only, never scoring); Settings Defaults: 5. */
   @Prop({ type: Number, min: 1, max: 10, default: 5 })
   steeringSensitivity: number | null;
@@ -221,6 +211,52 @@ export class Privacy {
   appearInViewerLists: boolean | null;
 }
 
+/** BF44 SET-06: one HUD item's spot, size and fade (validated by the settings DTO). */
+@Schema({
+  _id: false,
+})
+export class HudLayoutItem {
+  @Prop({ type: String, required: true })
+  id: string;
+
+  /** Nearest corner: TL / TR / BL / BR. */
+  @Prop({ type: String, required: true })
+  anchor: string;
+
+  /** Centre offset from the anchor corner, 1920×1080 reference px. */
+  @Prop({ type: Number, required: true })
+  x: number;
+
+  @Prop({ type: Number, required: true })
+  y: number;
+
+  @Prop({ type: Number, required: true })
+  scale: number;
+
+  @Prop({ type: Number, required: true })
+  opacity: number;
+}
+
+/**
+ * BF44 SET-06 HUD layout (Settings › HUD Layout › Saved data): one layout for
+ * every mode HUD. Missing = the designed default. It replaced the old SET-05
+ * drift button side (migration 20261209120000-bf44HudLayout).
+ */
+@Schema({
+  _id: false,
+})
+export class HudLayout {
+  @Prop({ type: Number, required: true })
+  version: number;
+
+  /** When the Captain saved it on the device; the newest copy wins. */
+  @Prop({ type: Date, required: true })
+  updatedAt: Date;
+
+  @Prop({ type: [HudLayoutItem], default: [] })
+  items: HudLayoutItem[];
+}
+
 @Schema({
   collection: 'gameSetting',
   timestamps: true,
@@ -247,6 +283,9 @@ export class GameSetting extends Document {
 
   @Prop({ type: Privacy })
   privacy?: Privacy;
+
+  @Prop({ type: HudLayout, default: null })
+  hudLayout?: HudLayout | null;
 
   createdAt?: Date;
   updatedAt?: Date;
