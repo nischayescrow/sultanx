@@ -8,6 +8,7 @@ import { Model, Types } from 'mongoose';
 import {
   GameSetting,
   GameSettingDocument,
+  HudLayout,
   Language,
 } from '../schemas/game-setting.schema';
 import { CreateGameSettingDto } from '../dto/create-game-setting.dto';
@@ -183,6 +184,29 @@ export class GameSettingRepository {
       console.log(error);
       throw error;
     }
+  }
+
+  /**
+   * BF44: writes the whole HUD layout only when no layout is stored or the
+   * stored one is not newer. Null = the stored copy is newer (or no doc).
+   */
+  async setHudLayoutIfNewer(
+    id: string,
+    userId: string,
+    layout: HudLayout,
+  ): Promise<GameSettingDocument | null> {
+    return this.gameSettingModel.findOneAndUpdate(
+      {
+        _id: id,
+        userId,
+        $or: [
+          { hudLayout: null },
+          { 'hudLayout.updatedAt': { $lte: layout.updatedAt } },
+        ],
+      },
+      { $set: { hudLayout: layout } },
+      { returnDocument: 'after' },
+    );
   }
 
   /** Deletes a settings document by id. */

@@ -19,7 +19,6 @@ import {
 import { Type } from 'class-transformer';
 import {
   AccelerationPaddle,
-  DriftButtonSide,
   GameControlType,
   Transmission,
 } from '../schemas/game-setting.schema';
@@ -72,10 +71,6 @@ export class UpdateControlSettingDto {
   @ValidateNested()
   @Type(() => UpdateDriftTunningSettingDto)
   driftTunning?: UpdateDriftTunningSettingDto;
-
-  @IsOptional()
-  @IsEnum(DriftButtonSide)
-  driftButtonSide?: DriftButtonSide;
 
   @IsOptional()
   @IsInt()
