@@ -1,6 +1,6 @@
 ---
 import { Image } from "astro:assets";
-import logo from "../assets/brand/logo.png";
+import logo from "../assets/brand/title.png";
 import Icon from "./Icon.astro";
 import { SOCIALS } from "../data/socials";
 import { getCopy, pathFor, type Lang } from "../i18n";
@@ -18,7 +18,7 @@ const socials = SOCIALS.filter((s) => s.url);
   <div class="sx-container ftr__inner">
     <div class="ftr__brand">
       <a href={pathFor(lang)} aria-label={t.a11y.home}>
-        <Image src={logo} alt="" width={180} densities={[1, 2]} loading="lazy" />
+        <Image src={logo} alt="" width={200} densities={[1, 2]} loading="lazy" />
       </a>
       <ul class="ftr__socials">
         {socials.map((s) => (
@@ -61,7 +61,7 @@ const socials = SOCIALS.filter((s) => s.url);
     gap: 20px;
   }
   .ftr__brand img {
-    width: 160px;
+    width: 180px;
     height: auto;
   }
   .ftr__socials {

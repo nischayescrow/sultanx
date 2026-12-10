@@ -1,6 +1,6 @@
 ---
 import { Image } from "astro:assets";
-import logo from "../assets/brand/logo.png";
+import logo from "../assets/brand/title.png";
 import Icon from "./Icon.astro";
 import { getCopy, otherLang, pathFor, type Lang } from "../i18n";
 
@@ -28,7 +28,7 @@ const links = [
 <header class="hdr" data-hdr>
   <div class="hdr__bar sx-container">
     <a class="hdr__logo" href={home} aria-label={t.a11y.home}>
-      <Image src={logo} alt="" width={150} densities={[1, 2]} loading="eager" fetchpriority="high" />
+      <Image src={logo} alt="" height={52} densities={[1, 2]} loading="eager" fetchpriority="high" />
     </a>
 
     <nav class="hdr__nav" aria-label={t.a11y.menu} id="sx-nav">
@@ -160,8 +160,8 @@ const links = [
     /* The logo never mirrors in RTL (GDD UI rules). */
   }
   .hdr__logo img {
-    width: 118px;
-    height: auto;
+    width: auto;
+    height: 44px;
   }
 
   /* Mobile nav: full-height sheet under the bar */
@@ -271,7 +271,7 @@ const links = [
       --sx-header-h: 76px;
     }
     .hdr__logo img {
-      width: 150px;
+      height: 54px;
     }
     .hdr__nav {
       position: static;
