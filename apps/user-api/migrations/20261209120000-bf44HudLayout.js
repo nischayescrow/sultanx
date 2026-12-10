@@ -12,9 +12,7 @@
  *    `bf44.driftButtonSide` so `down` can put it back.
  *
  * The default spots come from src/modules/settings/data/hud-layout.json
- * (canvas 7 HudLayout-Master). The steering wheel has no default yet
- * (Ashish §78), so a mirrored layout leaves it out: it falls back to its
- * default on the client.
+ * (canvas 7 HudLayout-Master), the steering wheel's too (GDD 2026-12-10b).
  *
  * `up` can run twice (a second run changes nothing). Each mirrored write is
  * guarded against a layout saved in between.

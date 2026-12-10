@@ -92,15 +92,24 @@ describe('BF44 HUD layout (Settings › HUD Layout sheet)', () => {
     expect(HUD_DEFAULT_SPOT.gas).toEqual({ anchor: 'BR', x: 195, y: 201 });
     // brake 27 px left of the gas: right edge 1603 → centre 1505.5
     expect(HUD_DEFAULT_SPOT.brake).toEqual({ anchor: 'BR', x: 414.5, y: 159 });
-    // no board yet (Ashish §78)
-    expect(HUD_DEFAULT_SPOT.steerWheel).toBeNull();
+    // steering wheel (GDD 2026-12-10b, HUD-01d): 280 px circle, 100 px from
+    // the left, 60 px from the bottom → centre 240 / 200 from BL
+    expect(HUD_DEFAULT_SPOT.steerWheel).toEqual({
+      anchor: 'BL',
+      x: 240,
+      y: 200,
+    });
   });
 
   it('MIRROR flips left ↔ right only', () => {
     expect(mirrorAnchor('TL')).toBe('TR');
     expect(mirrorAnchor('BR')).toBe('BL');
     const mirrored = defaultHudItems(true);
-    expect(mirrored).toHaveLength(8);
+    expect(mirrored).toHaveLength(9);
+    // the wheel is one item: it just moves to the other side
+    expect(mirrored.find((i) => i.id === 'steerWheel')).toEqual(
+      item({ id: 'steerWheel', anchor: 'BR', x: 240, y: 200 }),
+    );
     expect(mirrored.find((i) => i.id === 'handbrake')).toEqual(
       item({ id: 'handbrake', anchor: 'BL', x: 540.5, y: 338.5 }),
     );

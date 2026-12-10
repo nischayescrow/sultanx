@@ -9,8 +9,9 @@ import hudLayoutJson from './data/hud-layout.json';
  * `data/hud-layout.json` holds the 9 item ids, each item's smallest size and
  * its default spot (canvas 7 HudLayout-Master = canvas 2 HUD-Chrome-Master,
  * 2026-12-09): the item's centre from its nearest corner in 1920×1080
- * reference px. The steering wheel has no board yet (Ashish §78), so it has
- * no server default. The JSON is shared with the BF44 migration.
+ * reference px. The steering wheel (GDD 2026-12-10b, board HUD-01d) is a
+ * 280 px circle 100 px from the left and 60 px from the bottom. The JSON is
+ * shared with the BF44 migration.
  */
 export const HUD_ITEM_IDS = [
   'steerLeft',
@@ -75,7 +76,7 @@ export const HUD_MIN_SCALE: Record<HudItemId, number> = Object.fromEntries(
   ITEMS.map((i) => [i.id, i.minScale]),
 ) as Record<HudItemId, number>;
 
-/** The designed default spot per item; null = no board yet (steerWheel). */
+/** The designed default spot per item (null = an item without a board). */
 export const HUD_DEFAULT_SPOT: Record<
   HudItemId,
   { anchor: HudAnchor; x: number; y: number } | null
