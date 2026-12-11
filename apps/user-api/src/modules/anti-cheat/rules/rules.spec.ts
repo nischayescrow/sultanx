@@ -90,6 +90,53 @@ describe('physics rules (P1 plan §2.5)', () => {
     expect(physicsRules(slotData(0, flagged), TH).findings).toEqual([]);
   });
 
+  it('BF49 TC-557: a car pinned on a wall (speed reported, no movement) is a collision: no points, no finding', () => {
+    // 1 s of drifting, 2 s pinned (150 km/h at 75° reported, position frozen), 1 s free again.
+    const s = drive([{ ticks: 80, kmh: 150, deg: 75 }]);
+    for (let i = 20; i < 60; i++) {
+      s.px[i] = s.px[19];
+      s.pz[i] = s.pz[19];
+    }
+    for (let i = 60; i < 80; i++) {
+      s.px[i] -= s.px[59] - s.px[19];
+      s.pz[i] -= s.pz[59] - s.pz[19];
+    }
+    const data = slotData(0, s);
+    const res = physicsRules(data, TH);
+    expect(res.findings).toEqual([]);
+    expect(res.impliedCollisionTicks).toEqual([]);
+    expect(res.wedgeTicks).toEqual(
+      Array.from({ length: 40 }, (_, k) => 20 + k),
+    );
+    const raw = scoreTimeline(data.timeline, SCORING_CONSTANTS_V1);
+    const fixed = scoreTimeline(
+      { tick_start: 0, samples: { ...s, fl: res.fl } },
+      SCORING_CONSTANTS_V1,
+    );
+    expect(raw.stats.drift_points).toBe(320); // 4 s × 80 pts/s, the pin paid
+    expect(fixed.stats.drift_points).toBe(160); // the 2 s pin pays nothing
+    expect(
+      fixed.drifts.map((d) => [d.start_tick, d.end_tick, d.break]),
+    ).toEqual([
+      [0, 20, 'collision'],
+      [60, 80, 'end'],
+    ]);
+
+    // Driving on (the ground, kerbs) never counts as pinned.
+    const clean = physicsRules(
+      slotData(0, drive([{ ticks: 200, kmh: 45, deg: 30 }])),
+      TH,
+    );
+    expect(clean.wedgeTicks).toEqual([]);
+    // Below 40 km/h the speed break applies already.
+    const slow = drive([{ ticks: 40, kmh: 35, deg: 75 }]);
+    for (let i = 1; i < 40; i++) {
+      slow.px[i] = slow.px[0];
+      slow.pz[i] = slow.pz[0];
+    }
+    expect(physicsRules(slotData(0, slow), TH).wedgeTicks).toEqual([]);
+  });
+
   it('acceleration above 15 m/s² without contact → void', () => {
     // +16 km/h in one tick = 4.44 m/s per 50 ms ≈ 89 m/s².
     const s = drive([

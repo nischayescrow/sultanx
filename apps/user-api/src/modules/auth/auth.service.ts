@@ -116,6 +116,13 @@ export class AuthService {
   private readonly REFRESH_LOCK_TTL_MS = 8_000;
   private readonly REFRESH_LOCK_RETRY_ATTEMPTS = 8;
   private readonly REFRESH_LOCK_RETRY_DELAY_MS = 75;
+  /**
+   * BF49 (QA TC-219), engineering placeholder: a launch killed (or a response
+   * lost) right after a refresh never saved the new pair, so the phone still
+   * holds the previous refresh token. It still rotates for this long after
+   * the rotation it lost; later it is refused (401), as before.
+   */
+  readonly REFRESH_REUSE_GRACE_MS = 5 * 60 * 1000;
 
   /** Fast hash for high-entropy refresh JWTs. */
   private hashRefreshToken(token: string): string {
@@ -446,6 +453,9 @@ export class AuthService {
           session_id: createdSession,
           user_id: user_id,
           hashedToken: refresh_token_hashed,
+          // BF49 (TC-219): a new session has no previous refresh token
+          prevHashedToken: '',
+          rotatedAt: 0,
           status: SessionStatus.ACTIVE,
           createdAt: new Date(Date.now()),
           expiresAt: new Date(Date.now() + this.REFRESH_TOKEN_TTL_MS),
@@ -906,6 +916,9 @@ export class AuthService {
       const lockToken = randomUUID();
 
       let lockAcquired = false;
+      // BF49 (TC-219): a request that waited on the lock raced another one
+      // with the same token, so the grace below is not for it
+      let waited = false;
       for (
         let attempt = 0;
         attempt < this.REFRESH_LOCK_RETRY_ATTEMPTS;
@@ -917,6 +930,7 @@ export class AuthService {
           this.REFRESH_LOCK_TTL_MS,
         );
         if (lockAcquired) break;
+        waited = true;
         await new Promise((resolve) =>
           setTimeout(resolve, this.REFRESH_LOCK_RETRY_DELAY_MS),
         );
@@ -941,10 +955,36 @@ export class AuthService {
           );
         }
 
-        const isMatch = await this.matchesRefreshToken(
+        let isMatch = await this.matchesRefreshToken(
           refresh_token,
           findSession.hashedToken,
         );
+        // BF49 (QA TC-219): the previous token inside the grace window (the
+        // phone never saved the pair of the last rotation). It rotates again;
+        // the previous token and its window stay as they were. Not for a
+        // request that waited on the lock: that is a concurrent duplicate, and
+        // exactly one of those wins (as before).
+        let previous = false;
+        const rotatedAt = Number(findSession.rotatedAt);
+        if (
+          !isMatch &&
+          !waited &&
+          !!findSession.prevHashedToken &&
+          Number.isFinite(rotatedAt) &&
+          rotatedAt > 0 &&
+          Date.now() - rotatedAt <= this.REFRESH_REUSE_GRACE_MS
+        ) {
+          previous = await this.matchesRefreshToken(
+            refresh_token,
+            findSession.prevHashedToken,
+          );
+          isMatch = previous;
+          if (previous) {
+            console.warn(
+              `Refresh with the previous token for user: ${userId} (inside the grace window)`,
+            );
+          }
+        }
 
         if (!isMatch) {
           // Under Redis lock, a waiter often holds the pre-rotation token after
@@ -997,6 +1037,14 @@ export class AuthService {
         await Promise.all([
           this.redisService.hset(`sessions:${userId}`, {
             hashedToken: new_refresh_token_hashed,
+            // BF49 (TC-219): the token just used stays valid for the grace
+            // window (a reuse of the previous one keeps the first window)
+            ...(previous
+              ? {}
+              : {
+                  prevHashedToken: findSession.hashedToken,
+                  rotatedAt: Date.now(),
+                }),
             expiresAt: new Date(Date.now() + this.REFRESH_TOKEN_TTL_MS),
             lang: userLang,
           }),

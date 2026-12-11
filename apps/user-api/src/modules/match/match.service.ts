@@ -33,6 +33,7 @@ import {
   OBSERVE_HZ,
   OPEN_ENDED_MAX_MS,
   REJOIN_WINDOW_MS,
+  RIVAL_SILENT_MS,
   START_WINDOW_MS,
   TICKET_AFTER_END_MS,
 } from './match.constants';
@@ -162,6 +163,22 @@ export function rejoinWindowClosed(
     match.startedAt?.getTime() ?? 0,
   );
   return now.getTime() - lastSeen >= REJOIN_WINDOW_MS;
+}
+
+/**
+ * BF49 (QA TC-830): a Captain with no sign of life for RIVAL_SILENT_MS has
+ * dropped (a force-stop, a lost connection); their 90 s may still be running.
+ */
+export function rivalSilent(
+  match: MatchRow,
+  p: MatchParticipant,
+  now: Date,
+): boolean {
+  const lastSeen = Math.max(
+    p.lastSeenAt.getTime(),
+    match.startedAt?.getTime() ?? 0,
+  );
+  return now.getTime() - lastSeen >= RIVAL_SILENT_MS;
 }
 
 /**
@@ -1048,6 +1065,10 @@ export class MatchService implements OnModuleInit {
     ) {
       throw new GoneException(err(410, MATCH_ERRORS.ENDED, 'Match has ended'));
     }
+    // BF49 (QA TC-618, Drift Club #65): a Captain back within 90 s returns to
+    // the same room only while more than 5 min are left; else 409
+    // CLUB_ROOM_ENDING and the client goes to Drift Club matchmaking.
+    this.refuseIfClubEnding(match, now);
 
     if (rejoinWindowClosed(match, me, now)) {
       await this.repo.setExitIfActive(
@@ -1148,6 +1169,11 @@ export class MatchService implements OnModuleInit {
       // wins, not a quit. Only an early `finished` needs it (a finish at the
       // end is never a quit); Duel only: an eliminated Elimination Captain who
       // spectates sends no telemetry either, and is not a disconnect.
+      // BF49 (QA TC-830): the same for a rival silent RIVAL_SILENT_MS whose
+      // 90 s still run (the early `finished` comes from a client that saw the
+      // rival leave): the Captain who stayed is not a quitter. The match ends
+      // now, inside the rival's 90 s, so BF33 settles both on the result
+      // reached (Rank #4: no disconnect penalty, the match counts).
       const early =
         body.exit === 'finished' &&
         !!match.endsAt &&
@@ -1163,7 +1189,8 @@ export class MatchService implements OnModuleInit {
               (p) =>
                 p.ticketId !== me.ticketId &&
                 p.exit === null &&
-                rejoinWindowClosed(match, p, now),
+                (rejoinWindowClosed(match, p, now) ||
+                  rivalSilent(match, p, now)),
             )
             .map((p) => p.ticketId)
         : [];

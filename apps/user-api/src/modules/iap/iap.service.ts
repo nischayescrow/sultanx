@@ -420,7 +420,9 @@ export class IapService {
           rg_amount: rgText(rgGranted),
           bonus_rg: rgText(this.packBonus(cfg, p)),
           vip_bonus_rg: rgText(p.vipBonusRg),
-          price: await this.priceText(p),
+          // BF49 TC-108: NT-030 "{item} is yours. Receipt {no}: {price}." needs a price: the
+          // store's when it says, else the pack's list price (USD)
+          price: (await this.priceText(p)) ?? this.listPrice(cfg, p),
           store: STORE_NAME[p.platform],
           order_id: p.orderId ?? null,
           // UTC instant; the client shows it in the device's local time.
@@ -471,6 +473,14 @@ export class IapService {
     } catch {
       return 0;
     }
+  }
+
+  /** The pack's list price in USD (the receipt's price when the store gives none); null without one. */
+  private listPrice(cfg: IapConfig, p: IapPurchaseRow): string | null {
+    const usd = p.usd || (this.packOf(cfg, p)?.usd ?? 0);
+    return usd > 0
+      ? formatOrderPrice({ currencyCode: 'USD', amount: usd })
+      : null;
   }
 
   /** `{price}`: what the buyer paid, in local currency as the store shows it; null when the store does not say. */
