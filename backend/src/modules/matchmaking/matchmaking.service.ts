@@ -524,7 +524,6 @@ export class MatchmakingService implements OnModuleInit, OnModuleDestroy {
       queued_at: null,
       server_time: this.clock.now().getTime(),
       fill: null,
-      new_player_pool: null,
       requeued: false,
       match: null,
       removed: null,
@@ -536,8 +535,6 @@ export class MatchmakingService implements OnModuleInit, OnModuleDestroy {
     const entry = await this.repo.findByUser(userId);
     const t = await this.timings();
     if (!entry) return this.idle(t);
-    const lobby = await this.config.get('lobby');
-    const poolSize = lobby.modes[entry.mode].new_player_pool_matches;
     let match: QueueView['match'] = null;
     if (entry.state === 'matched' && entry.matchId) {
       const row = await this.matches.findById(String(entry.matchId));
@@ -569,10 +566,6 @@ export class MatchmakingService implements OnModuleInit, OnModuleDestroy {
       fill:
         state === 'searching'
           ? { in: Math.min(Math.max(1, searching), size - 1), of: size }
-          : null,
-      new_player_pool:
-        entry.pool === 'new'
-          ? { match: Math.min(entry.poolMatches + 1, poolSize), of: poolSize }
           : null,
       requeued: entry.requeued,
       match,

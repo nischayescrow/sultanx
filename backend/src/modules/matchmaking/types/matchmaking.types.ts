@@ -73,8 +73,8 @@ export interface QueueView {
    * capped below the match size (a full group forms at once). Null unless searching.
    */
   fill: { in: number; of: number } | null;
-  /** PLY-04 view 12 'NEW PLAYER POOL · MATCH n OF m'; null outside the pool. */
-  new_player_pool: { match: number; of: number } | null;
+  // No new-player pool field: the pool is server-only and never shown
+  // (Room System Rules #3, Server Backend Rules #3; GDD 2026-12-11).
   /** True after a matched Captain left before the start (searching again). */
   requeued: boolean;
   match: {

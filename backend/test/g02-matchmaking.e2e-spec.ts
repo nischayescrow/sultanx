@@ -298,9 +298,12 @@ describe('G02 matchmaking queue (e2e)', () => {
     at(40 * SEC);
     const rookie = h.newUser();
     const r = (await queue(rookie)).body.data;
-    expect(r.new_player_pool).toEqual({ match: 1, of: 1 });
+    // The pool is server-only (Room System Rules #3, GDD 2026-12-11): the
+    // queue view never names it, so a rookie's view looks like anyone's.
+    expect(r).not.toHaveProperty('new_player_pool');
     const v = (await queue(vet)).body.data;
-    expect(v.new_player_pool).toBeNull();
+    expect(v).not.toHaveProperty('new_player_pool');
+    expect(Object.keys(r).sort()).toEqual(Object.keys(v).sort());
     expect(v.state).toBe('searching');
     expect((await poll(rookie)).body.data.state).toBe('searching');
     // Pool off (0): everyone meets everyone.
