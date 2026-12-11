@@ -361,16 +361,22 @@ export class AchievementProgressService {
             .slice()
             .sort((a, b) => a.tier - b.tier)
             .map((tier) => {
+              // BF49 (QA TC-897): the tier thresholds come from `ach_defs`
+              // (the config the grants use, ADM-46); the legacy catalog only
+              // when no def lists this task
+              const required =
+                defByTask.get(String(taskKey))?.thresholds[tier.tier - 1] ??
+                tier.requiredAmount;
               const isCompleted =
-                unlocked.has(tier.tier) || value >= tier.requiredAmount;
+                unlocked.has(tier.tier) || value >= required;
               const reward = rewardsByRewardId.get(String(tier.rewardId));
 
               // Completed tiers always report full progress. Streak tasks
               // (WIN_IN_ROW) reset `value` on loss while keeping unlockedTiers;
               // using raw value alone would show 0 on already-claimed tiers.
               const progress = isCompleted
-                ? tier.requiredAmount
-                : Math.min(value, tier.requiredAmount);
+                ? required
+                : Math.min(value, required);
 
               return {
                 requiredTask: this.localService.translate(
@@ -381,7 +387,7 @@ export class AchievementProgressService {
                 assetName: reward?.assetName ?? '',
                 assetId: reward?.assetId ?? 0,
                 progress,
-                requireAmount: tier.requiredAmount,
+                requireAmount: required,
                 isCompleted,
                 isNextReward: false,
                 tierName: ACH_TIER_NAMES[tier.tier - 1] ?? '',

@@ -32,6 +32,13 @@ export interface AntiCheatThresholds {
     max_breach_ratio: number;
   };
   car_contact_radius_cm: number;
+  /**
+   * BF49 (QA TC-557, Drift Scoring §8: a collision with an obstacle stops
+   * scoring): a tick reporting at least `min_dkmh` whose horizontal move is
+   * under `max_move_ratio` × v·dt is a car pinned on a wall (implied
+   * HIT_STATIC, no finding).
+   */
+  wedge: { min_dkmh: number; max_move_ratio: number };
   outlier_z: number;
   outlier_history: number;
   /** Engineering: fewer validated matches than this → no z-score. */
@@ -59,6 +66,7 @@ export const ANTI_CHEAT_V1: AntiCheatThresholds = {
     max_breach_ratio: 0.1,
   },
   car_contact_radius_cm: 250,
+  wedge: { min_dkmh: 400, max_move_ratio: 0.25 },
   outlier_z: 4,
   outlier_history: 50,
   outlier_min_history: 10,

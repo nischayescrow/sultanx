@@ -35,6 +35,13 @@ export const TICKET_AFTER_END_MS = 10 * 60_000;
 export const DEADLINE_AFTER_END_MS = 60_000;
 /** Handoff #5: a disconnected player may return within 90 s. */
 export const REJOIN_WINDOW_MS = 90_000;
+/**
+ * BF49 (QA TC-830), engineering placeholder (not a GDD rule): a Duel rival
+ * with no telemetry for this long (two 5 s batches + latency) has dropped,
+ * so the other Captain's early `finished` (its client saw the rival leave)
+ * is not a quit.
+ */
+export const RIVAL_SILENT_MS = 12_000;
 
 /**
  * Engineering placeholders (not GDD rules):

@@ -184,6 +184,29 @@ describe('BF22 rejoin window (MatchService.rejoin)', () => {
     ]);
   });
 
+  it('BF49 TC-618 (Drift Club #65): back in time with more than 5 min left: the same room; 5 min or less: 409 CLUB_ROOM_ENDING', async () => {
+    const club = (leftS: number) =>
+      makeMatch({
+        mode: 'drift_club',
+        durationS: null,
+        endsAt: null,
+        deadlineAt: null,
+        club: { ends_at: new Date(T0.getTime() + (30 + leftS) * SEC) },
+      } as unknown as Partial<MatchRow>);
+    const now = { value: new Date(T0.getTime() + 30 * SEC) };
+    const open = club(5 * 60 + 1);
+    await expect(service(open, now).svc.rejoin(claimsOf(open))).resolves.toMatchObject({
+      status: MatchStatus.LIVE,
+      resume_tick: 30 * 20,
+    });
+    const ending = club(5 * 60);
+    const { svc, repo } = service(ending, now);
+    await expect(svc.rejoin(claimsOf(ending))).rejects.toMatchObject({
+      response: { code: 'CLUB_ROOM_ENDING', statusCode: 409 },
+    });
+    expect(repo.pushRejoin).not.toHaveBeenCalled();
+  });
+
   it('an open match (before the start) answers at tick 0 with no clock yet', async () => {
     const match = makeMatch({
       status: MatchStatus.OPEN,
@@ -271,8 +294,31 @@ describe('BF22 Drift Duel: the opponent wins when the rival is not back in 90 s 
     ]);
   });
 
-  it('B dropped at 20 s, still inside the 90 s at 100 s: an early finish is still a quit and B stays in', async () => {
-    const match = duel(20);
+  it('BF49 TC-830: B dropped at 60 s, still inside the 90 s at 75 s: A finishing early is not a quit; B is disconnected now and the match ends', async () => {
+    const match = duel(60);
+    const { run, cas, now } = finishing(match, 75);
+    await expect(run()).resolves.toMatchObject({ exit: 'finished' });
+    const [, , update, filters] = cas.mock.calls[0] as unknown as [
+      unknown,
+      number,
+      { $set: Record<string, unknown> },
+      Record<string, unknown>[],
+    ];
+    expect(update.$set).toMatchObject({
+      'participants.$[p].exit': ParticipantExit.FINISHED,
+      'participants.$[l].exit': ParticipantExit.DISCONNECTED,
+      'participants.$[l].exitAt': now.value,
+      status: MatchStatus.ENDED,
+      endedAt: now.value,
+    });
+    expect(filters).toEqual([
+      { 'p.ticketId': 'tk-a' },
+      { 'l.ticketId': { $in: ['tk-b'] } },
+    ]);
+  });
+
+  it('B still racing (seen 5 s ago): an early finish is a quit and B stays in', async () => {
+    const match = duel(95);
     const { run, cas } = finishing(match, 100);
     await expect(run()).resolves.toMatchObject({ exit: 'quit' });
     const [, , update, filters] = cas.mock.calls[0] as unknown as [
@@ -286,13 +332,19 @@ describe('BF22 Drift Duel: the opponent wins when the rival is not back in 90 s 
     expect(filters).toEqual([{ 'p.ticketId': 'tk-a' }]);
   });
 
-  it('exactly 90 s after B was last seen counts as not back', async () => {
-    const match = duel(10);
-    const { run } = finishing(match, 100);
-    await expect(run()).resolves.toMatchObject({ exit: 'finished' });
-    const inside = duel(10);
-    const { run: runInside } = finishing(inside, 100 - 0.001);
-    await expect(runInside()).resolves.toMatchObject({ exit: 'quit' });
+  it('exactly RIVAL_SILENT_MS (12 s) of silence counts as dropped; 90 s as not back', async () => {
+    const silent = duel(88);
+    await expect(finishing(silent, 100).run()).resolves.toMatchObject({
+      exit: 'finished',
+    });
+    const live = duel(88);
+    await expect(
+      finishing(live, 100 - 0.001).run(),
+    ).resolves.toMatchObject({ exit: 'quit' });
+    const lapsed = duel(10);
+    await expect(finishing(lapsed, 100).run()).resolves.toMatchObject({
+      exit: 'finished',
+    });
   });
 
   it('a finish at the end (119 s) is never a quit: a silent rival is left to its own finish or the deadline', async () => {
