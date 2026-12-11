@@ -281,13 +281,33 @@ export class MatchSettleService implements OnModuleInit, OnModuleDestroy {
   async settleMatch(matchId: string): Promise<void> {
     const match = await this.claimMatch(matchId);
     if (!match) return;
-    const ctx = await this.context(match);
-    for (const plan of ctx.plan.participants) {
-      const p = match.participants.find((x) => x.ticketId === plan.ticketId)!;
-      if (p.settlement && p.settlement.state !== 'settling') continue;
-      await this.settleParticipant(ctx, p, plan);
+    try {
+      const ctx = await this.context(match);
+      for (const plan of ctx.plan.participants) {
+        const p = match.participants.find((x) => x.ticketId === plan.ticketId)!;
+        if (p.settlement && p.settlement.state !== 'settling') continue;
+        await this.settleParticipant(ctx, p, plan);
+      }
+      await this.finishMatch(match);
+    } catch (err) {
+      // A failed attempt hands the match back (`scoring` → `ended`), so the
+      // job's own retries (2-16 s) settle it. Kept in `scoring`, nothing could
+      // claim it again before SETTLE_STALE_MS and the sweep (2-3 min), long
+      // after the client stopped polling (M28 R2: a staging Training result
+      // stayed `pending`, the Captain went home with none).
+      await this.releaseMatch(match);
+      throw err;
     }
-    await this.finishMatch(match);
+  }
+
+  /** `scoring` → `ended` for this attempt's own claim (its `scoringAt`). */
+  private async releaseMatch(match: MatchRow): Promise<void> {
+    if (!match.scoringAt) return;
+    await this.repo
+      .releaseScoringClaim(match._id, match.scoringAt)
+      .catch((err) =>
+        this.logger.error(`match ${String(match._id)} release: ${String(err)}`),
+      );
   }
 
   /**
@@ -480,6 +500,30 @@ export class MatchSettleService implements OnModuleInit, OnModuleDestroy {
       new Date(now.getTime() - SETTLE_STALE_MS),
     );
     if (!claimed) return;
+    try {
+      await this.settleClaimed(ctx, p, plan, now);
+    } catch (err) {
+      // As settleMatch: the claim goes back at once (steps already done stay
+      // marked, so a retry never pays twice).
+      await this.repo
+        .releaseSettlementClaim(match._id, p.ticketId, now)
+        .catch((e) =>
+          this.logger.error(
+            `match ${String(match._id)} ticket ${p.ticketId} release: ${String(e)}`,
+          ),
+        );
+      throw err;
+    }
+  }
+
+  /** One participant's settlement, under the claim taken at `now`. */
+  private async settleClaimed(
+    ctx: SettleContext,
+    p: MatchParticipant,
+    plan: ParticipantPlan,
+    now: Date,
+  ): Promise<void> {
+    const { match } = ctx;
     const fresh = (await this.repo.findById(String(match._id)))!;
     const me = fresh.participants.find((x) => x.ticketId === p.ticketId)!;
     const done = new Set(me.settlement?.steps ?? []);

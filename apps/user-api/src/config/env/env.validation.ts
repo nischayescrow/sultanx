@@ -184,6 +184,13 @@ const EnvSchema = z.object({
   // tests, refused in production. The BigQuery reader comes with A26.
   WAREHOUSE_SOURCE: z.enum(['none', 'fixture']).optional(),
 
+  // #M28 R2 A27 Vivox server tokens (Unity Dashboard › Vivox). Optional: until
+  // all three are set, POST /vivox/token answers 503 VIVOX_NOT_CONFIGURED.
+  // The key is server-side only: never log it, return it or commit it.
+  VIVOX_ISSUER: z.string().optional(),
+  VIVOX_DOMAIN: z.string().optional(),
+  VIVOX_TOKEN_KEY: z.string().optional(),
+
   // #HTTP API rate limiting (Nest Throttler)
   THROTTLE_SHORT_TTL_MS: z.string().min(1, 'Throttle short ttl is required!'),
   THROTTLE_SHORT_LIMIT: z.string().min(1, 'Throttle short limit is required!'),
