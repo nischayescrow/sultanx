@@ -302,6 +302,47 @@ export class MatchRepository {
     return stale.modifiedCount === 1;
   }
 
+  /**
+   * A failed settle attempt gives back the participant claim it took at
+   * `claimedAt`: dated at the epoch, so the next attempt's stale branch of
+   * `claimSettlement` takes it at once. Steps already done stay marked.
+   */
+  async releaseSettlementClaim(
+    id: Types.ObjectId,
+    ticketId: string,
+    claimedAt: Date,
+  ): Promise<boolean> {
+    const res = await this.model.updateOne(
+      {
+        _id: id,
+        participants: {
+          $elemMatch: {
+            ticketId,
+            'settlement.state': 'settling',
+            'settlement.claimedAt': claimedAt,
+          },
+        },
+      },
+      {
+        $set: { 'participants.$.settlement.claimedAt': new Date(0) },
+        $inc: { rev: 1 },
+      },
+    );
+    return res.modifiedCount === 1;
+  }
+
+  /** A failed settle attempt hands its match back: `scoring` → `ended`. */
+  async releaseScoringClaim(
+    id: Types.ObjectId,
+    scoringAt: Date,
+  ): Promise<boolean> {
+    const res = await this.model.updateOne(
+      { _id: id, status: MatchStatus.SCORING, scoringAt },
+      { $set: { status: MatchStatus.ENDED }, $inc: { rev: 1 } },
+    );
+    return res.modifiedCount === 1;
+  }
+
   /** Marks a fan-out step done; false when it already was (at most once). */
   async claimSettlementStep(
     id: Types.ObjectId,
