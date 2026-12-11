@@ -617,9 +617,11 @@ describe('AchievementProgressService', () => {
       new RegExp(`^achievement-progress:user:${userId}:lang:.+$`);
     let versions: Record<string, number>;
     let withConfig: AchievementProgressService;
+    let defs: unknown[];
 
     beforeEach(async () => {
       versions = { ach_defs: 3, economy: 7 };
+      defs = [];
       const config = {
         getActive: jest.fn((key: string) =>
           Promise.resolve({
@@ -628,7 +630,7 @@ describe('AchievementProgressService', () => {
             payload:
               key === 'economy'
                 ? { ach_tier_rc: 100 }
-                : { achievements: [] },
+                : { achievements: defs },
           }),
         ),
       };
@@ -682,6 +684,53 @@ describe('AchievementProgressService', () => {
       const keys = viewKeys();
       expect(new Set(keys).size).toBe(3);
       keys.forEach((k) => expect(k).toMatch(adminPattern('u1')));
+    });
+
+    it('BF49 TC-897: tier thresholds come from ach_defs, not the legacy catalog', async () => {
+      // GDD Achievements: ACH-002 Win in a row 2 / 3 / 5 / 7 / 10 (catalog: 2 / 5 / 10 / 20 / 50)
+      defs = [
+        {
+          id: 'ACH-002',
+          task_key: AchievementTaskKey.WIN_IN_ROW,
+          mode: 'drift_duel',
+          thresholds: [2, 3, 5, 7, 10],
+          titles: ['TTL-019', 'TTL-020', 'TTL-021', 'TTL-022', 'TTL-023'],
+        },
+      ];
+      mockRepo.findByUserId.mockResolvedValue(
+        progressDoc('u1', {
+          [AchievementTaskKey.WIN_IN_ROW]: {
+            value: 4,
+            unlockedTiers: [1, 2],
+            unlockedAt: {},
+          },
+        } as never),
+      );
+      const { data } = await withConfig.getUserAchmts('u1');
+      const task = findTask(
+        data,
+        ACHIEVEMENT_MODE_IDENTITY.DriftDual,
+        AchievementTaskKey.WIN_IN_ROW,
+      )!;
+      expect(task.achievements.map((a) => a.requireAmount)).toEqual([
+        2, 3, 5, 7, 10,
+      ]);
+      expect(task.achievements.map((a) => a.progress)).toEqual([
+        2, 3, 4, 4, 4,
+      ]);
+      expect(task.achievements.map((a) => a.isCompleted)).toEqual([
+        true, true, false, false, false,
+      ]);
+      expect(task.achievements[2].isNextReward).toBe(true);
+      // a task with no def keeps the catalog's thresholds
+      const duels = findTask(
+        data,
+        ACHIEVEMENT_MODE_IDENTITY.DriftDual,
+        AchievementTaskKey.WIN_DUELS,
+      )!;
+      expect(duels.achievements.map((a) => a.requireAmount)).toEqual([
+        1, 10, 50, 200, 500,
+      ]);
     });
 
     it('is the key a progress change clears', async () => {

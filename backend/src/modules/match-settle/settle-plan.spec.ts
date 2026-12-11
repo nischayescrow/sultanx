@@ -118,6 +118,37 @@ describe('planMatch Drift Duel: penalty only without a rejoin (BF22, Rank #4)', 
     });
     expect(plan.participants.find((p) => p.slot === 1)!.outcome).toBe('win');
   });
+
+  it('BF49 TC-830: the race ended early inside the leaver\'s 90 s (dropped at 60 s, ended at 75 s): both completed, decided on points, nobody quit', () => {
+    const ended = (aPts: number, bPts: number) => {
+      const match = duelMatch(
+        [ParticipantExit.FINISHED, ParticipantExit.DISCONNECTED],
+        60,
+      );
+      (match as unknown as { endedAt: Date }).endedAt = new Date(
+        match.startedAt!.getTime() + 75_000,
+      );
+      return planMatch(match, [slot(0, aPts), slot(1, bPts)], 50);
+    };
+    const stayerAhead = ended(3_000, 2_000);
+    expect(stayerAhead.participants.find((p) => p.slot === 0)).toMatchObject({
+      outcome: 'win',
+      rewardExit: 'completed',
+    });
+    expect(stayerAhead.participants.find((p) => p.slot === 1)).toMatchObject({
+      outcome: 'loss',
+      rewardExit: 'completed',
+      outTick: null,
+    });
+    const leaverAhead = ended(1_000, 2_000);
+    expect(leaverAhead.participants.find((p) => p.slot === 0)).toMatchObject({
+      outcome: 'loss',
+      rewardExit: 'completed',
+    });
+    expect(leaverAhead.participants.find((p) => p.slot === 1)!.outcome).toBe(
+      'win',
+    );
+  });
 });
 
 /**

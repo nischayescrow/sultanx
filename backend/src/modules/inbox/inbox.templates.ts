@@ -19,9 +19,11 @@ export const INBOX_TEMPLATES: Readonly<
   [InboxMessageType.RECEIPT]: {
     // M18b / BF12: the IAP writer sends the Currency System #7 receipt
     // variables (pack_name, rg_amount, bonus_rg, price, store, order_id,
-    // date, balance_rg); the copy text is still the M18 draft (the GDD gives
-    // the variables only), so none is required here.
-    rg_pack: { vars: [] },
+    // date, balance_rg). BF49 TC-108: the copy is NT-030's ("Purchase
+    // delivered · {item_name} is yours. Receipt {receipt_no}: {price}.") with
+    // the pack's own names (pack_name, order_id), so receipts written before
+    // it read the same.
+    rg_pack: { vars: ['pack_name', 'order_id', 'price'] },
     // M19 NT-030 "Purchase delivered" for a subscription's first term
     // (item_name, receipt_no, price; + store, date, rg_amount for the detail).
     subscription: { vars: ['item_name', 'receipt_no', 'price'] },

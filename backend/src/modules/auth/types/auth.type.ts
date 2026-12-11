@@ -46,6 +46,9 @@ export interface SessionHash {
   expiresAt: Date | string;
   lastSeen?: Date;
   lang?: Language | string;
+  /** BF49 (TC-219): the refresh token before the last rotation, and when it rotated (epoch ms). */
+  prevHashedToken?: string;
+  rotatedAt?: number | string;
 }
 
 export interface verifySessionRes {

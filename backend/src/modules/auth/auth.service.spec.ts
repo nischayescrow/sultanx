@@ -327,6 +327,75 @@ describe('refreshToken account status (APP-12)', () => {
     expect(revoke).toHaveBeenCalledWith('u1');
   });
 
+  it('BF49 TC-219: the previous token still rotates inside the 5 min grace (the killed launch never saved the new pair)', async () => {
+    const { service, redisService } = setupRefresh(UserAccStatus.ACTIVE);
+    // a first refresh rotates: the stored token is now one the phone never got
+    await service.refreshToken(REFRESH);
+    const first = (redisService.hset.mock.calls[0] as unknown[])[1] as Record<
+      string,
+      unknown
+    >;
+    expect(first.prevHashedToken).toBe(
+      createHash('sha256').update(REFRESH).digest('hex'),
+    );
+    const hash = (await redisService.hgetall()) as Record<string, string>;
+    Object.assign(hash, {
+      hashedToken: first.hashedToken as string,
+      prevHashedToken: first.prevHashedToken as string,
+      rotatedAt: String(first.rotatedAt),
+    });
+    jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    // the relaunch sends the previous token: new pair, the first window kept
+    await expect(service.refreshToken(REFRESH)).resolves.toEqual({
+      access_token: 'new.access',
+      refresh_token: 'new.refresh',
+    });
+    const second = (redisService.hset.mock.calls[1] as unknown[])[1] as Record<
+      string,
+      unknown
+    >;
+    expect(second.prevHashedToken).toBeUndefined();
+    expect(second.rotatedAt).toBeUndefined();
+  });
+
+  it('BF49 TC-219: after the grace window the previous token is refused (401), the session kept', async () => {
+    const { service, revoke, redisService } = setupRefresh(
+      UserAccStatus.ACTIVE,
+    );
+    const hash = (await redisService.hgetall()) as Record<string, string>;
+    Object.assign(hash, {
+      hashedToken: createHash('sha256').update('newer.jwt').digest('hex'),
+      prevHashedToken: createHash('sha256').update(REFRESH).digest('hex'),
+      rotatedAt: String(Date.now() - service.REFRESH_REUSE_GRACE_MS - 1),
+    });
+    jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    await expect(service.refreshToken(REFRESH)).rejects.toBeInstanceOf(
+      UnauthorizedException,
+    );
+    expect(revoke).not.toHaveBeenCalled();
+    expect(redisService.hset).not.toHaveBeenCalled();
+  });
+
+  it('BF49 TC-219: a request that waited on the lock gets no grace (a concurrent duplicate: one wins, as before)', async () => {
+    const { service, revoke, redisService } = setupRefresh(
+      UserAccStatus.ACTIVE,
+    );
+    const hash = (await redisService.hgetall()) as Record<string, string>;
+    Object.assign(hash, {
+      hashedToken: createHash('sha256').update('newer.jwt').digest('hex'),
+      prevHashedToken: createHash('sha256').update(REFRESH).digest('hex'),
+      rotatedAt: String(Date.now()),
+    });
+    // the other request held the lock and rotated while this one waited
+    redisService.tryLock.mockResolvedValueOnce(false);
+    jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    await expect(service.refreshToken(REFRESH)).rejects.toBeInstanceOf(
+      UnauthorizedException,
+    );
+    expect(revoke).not.toHaveBeenCalled();
+    expect(redisService.hset).not.toHaveBeenCalled();
+  });
+
   it('wrong refresh token never reads the account status', async () => {
     const { service, revoke, userService } = setupRefresh(
       UserAccStatus.BLOCKED,

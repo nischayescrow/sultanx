@@ -10,6 +10,8 @@ export interface PhysicsResult {
   /** Copy of `fl` with implied collisions set (HIT_STATIC). */
   fl: number[];
   impliedCollisionTicks: number[];
+  /** BF49 (TC-557): ticks pinned on a wall (HIT_STATIC set, no finding). */
+  wedgeTicks: number[];
 }
 
 const pct = (x: number) => `${(x * 100).toFixed(1)}%`;
@@ -20,6 +22,8 @@ const pct = (x: number) => `${(x * 100).toFixed(1)}%`;
  * and position vs velocity (teleport / speed hack). Speeds are recomputed
  * from velocity; the client's `spd` is never trusted. Pairs that span a
  * telemetry gap or a respawn are skipped; contacts excuse acceleration.
+ * BF49 (QA TC-557): a car pinned on a wall (speed reported, almost no
+ * movement) is a collision on that tick: the drift breaks, no finding.
  */
 export function physicsRules(
   data: SlotData,
@@ -33,6 +37,7 @@ export function physicsRules(
     (th.max_speed_kmh_by_model[carModel] ?? th.max_speed_kmh_by_model.default) *
     10;
   const implied: number[] = [];
+  const wedged: number[] = [];
   let overSpeedTick = -1;
   let peak = 0;
   let accelTick = -1;
@@ -73,6 +78,20 @@ export function physicsRules(
       th.pos_vel_tolerance.ratio * Math.hypot(ex, ey, ez),
       th.pos_vel_tolerance.min_cm,
     );
+    // BF49 (TC-557): pinned on a wall: the car reports drift speed but its
+    // horizontal position barely moves (scraping along a wall is flagged by
+    // the client's contact watch; this covers the pinned car on any build).
+    // The tick is a collision (it pays nothing), not a position breach.
+    const moved = Math.hypot(s.px[i] - s.px[i - 1], s.pz[i] - s.pz[i - 1]);
+    if (
+      !(fl[i] & HIT) &&
+      dkmh >= th.wedge.min_dkmh &&
+      moved < th.wedge.max_move_ratio * Math.hypot(ex, ez)
+    ) {
+      fl[i] |= SampleFlag.HIT_STATIC;
+      wedged.push(tick);
+      continue;
+    }
     checked++;
     if (err > tol) posBreaches++;
   }
@@ -107,7 +126,7 @@ export function physicsRules(
       detail: `position off velocity on ${pct(ratio)} of ticks`,
     });
   }
-  return { findings, fl, impliedCollisionTicks: implied };
+  return { findings, fl, impliedCollisionTicks: implied, wedgeTicks: wedged };
 }
 
 /**

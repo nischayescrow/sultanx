@@ -1,8 +1,8 @@
 {
   "receipt": {
     "rg_pack": {
-      "title": "Royal Gold pack credited",
-      "body": "Your purchase was validated and the Royal Gold is in your balance."
+      "title": "Purchase delivered",
+      "body": "{pack_name} is yours. Receipt {order_id}: {price}."
     },
     "battle_pass_premium": {
       "title": "Battle Pass Premium unlocked",

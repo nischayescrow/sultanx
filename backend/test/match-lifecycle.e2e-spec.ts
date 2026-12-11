@@ -228,6 +228,12 @@ describe('Match ticket + lifecycle (e2e)', () => {
     const tb = await ticket(b, { fusion_session: fusion });
     expect((await start(a, ta)).body.data.status).toBe('live');
 
+    // BF49 (TC-830): B is still racing (telemetry 5 s ago); a rival silent for
+    // RIVAL_SILENT_MS has dropped instead, and A's early finish is not a quit.
+    await h.matches.updateOne(
+      { _id: ta.claims.match_id, 'participants.ticketId': tb.claims.ticket_id },
+      { $max: { 'participants.$.lastSeenAt': new Date(T0.getTime() + 55 * SEC) } },
+    );
     at(60 * SEC);
     const quit = await finish(a, ta, 'finished');
     expect(quit.status).toBe(202);

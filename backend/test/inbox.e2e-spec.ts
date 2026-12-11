@@ -41,7 +41,13 @@ describe('Inbox (e2e)', () => {
     type: InboxMessageType.RECEIPT,
     sourceRef: ref,
     template: 'rg_pack',
-    vars: { credited_rg: 100, price: '$0.99', receipt_no: ref },
+    vars: {
+      credited_rg: 100,
+      price: '$0.99',
+      receipt_no: ref,
+      pack_name: 'Pouch of Gold',
+      order_id: ref,
+    },
   });
   const support = (ref: string) => ({
     userId,
@@ -101,7 +107,7 @@ describe('Inbox (e2e)', () => {
     expect(refs).toContain('receipt:old-receipt');
     expect(refs.some((r: string) => r.startsWith('support_reply'))).toBe(false);
     expect(res.body.data[0]).toMatchObject({
-      title: 'Royal Gold pack credited',
+      title: 'Purchase delivered',
       retention: 'life',
       expires_at: null,
     });

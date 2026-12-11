@@ -109,7 +109,13 @@ const receipt = (sourceRef = 'gp-order-1') => ({
   type: InboxMessageType.RECEIPT,
   sourceRef,
   template: 'rg_pack',
-  vars: { credited_rg: 100, price: '$0.99', receipt_no: 'R-1' },
+  vars: {
+    credited_rg: 100,
+    price: '$0.99',
+    receipt_no: 'R-1',
+    pack_name: 'Pouch of Gold',
+    order_id: 'GPA.1',
+  },
 });
 const support = (sourceRef = 'ticket-48213-r1') => ({
   userId: USER,
@@ -255,8 +261,9 @@ describe('List, read state and templates (P7.18.4, P7.18.5)', () => {
       type: InboxMessageType.RECEIPT,
       category: 'system',
       nt: 'NT-030',
-      title: 'Royal Gold pack credited',
-      body: 'Your purchase was validated and the Royal Gold is in your balance.',
+      // BF49 TC-108: NT-030 "Purchase delivered · {item} is yours. Receipt {no}: {price}."
+      title: 'Purchase delivered',
+      body: 'Pouch of Gold is yours. Receipt GPA.1: $0.99.',
       vars: { credited_rg: 100, price: '$0.99', receipt_no: 'R-1' },
       deeplink: 'sultanx://inbox',
       read: false,
