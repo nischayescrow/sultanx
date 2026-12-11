@@ -19,6 +19,7 @@ import { GameOpenModule } from './modules/game-open/game-open.module';
 import { GameSettingModule } from './modules/game-setting/game-setting.module';
 import { UserModule } from './modules/user/user.module';
 import { FeedbackModule } from './modules/feedback/feedback.module';
+import { VivoxModule } from './modules/vivox/vivox.module';
 import { GamemodeModule } from './modules/gamemode/gamemode.module';
 import { MatchHistoryModule } from './modules/match-history/match-history.module';
 import { LeaderboardModule } from './modules/leaderboard/leaderboard.module';
@@ -182,6 +183,8 @@ import { SupportModule } from './modules/support/support.module';
     GameOpenModule,
     GameSettingModule,
     FeedbackModule,
+    // M28 R2 A27: POST /vivox/token (server-signed Vivox tokens)
+    VivoxModule,
     FeedbackQuestionModule,
     GamemodeModule,
     MatchHistoryModule,
