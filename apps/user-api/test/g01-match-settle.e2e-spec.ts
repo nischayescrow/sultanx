@@ -41,7 +41,12 @@ import { ClockService } from '../src/modules/clock/clock.service';
 import { RemoteConfigService } from '../src/modules/config/config.service';
 import { RANK_NAMES } from '../src/modules/config/keys/rank.schema';
 import { ScoringService } from '../src/modules/scoring/scoring.service';
-import { MatchSettleService } from '../src/modules/match-settle/match-settle.service';
+import {
+  MatchSettleService,
+  MAX_SETTLE_ATTEMPTS,
+  SETTLE_STALE_MS,
+} from '../src/modules/match-settle/match-settle.service';
+import { MatchRepository } from '../src/modules/match/repositories/match.repository';
 import type { Samples } from '../src/modules/scoring/scoring.types';
 
 const SEC = 1000;
@@ -720,6 +725,113 @@ describe('G01 match core (e2e)', () => {
     expect(again.progress.level.before).toEqual(shown.progress.level.before);
     expect(again.standings).toEqual(shown.standings);
   }, 120_000);
+
+  it('M28 R2: a worker that crashed after the RXP write (step not marked yet) pays no RXP twice and shows the same rank result', async () => {
+    const id = matchIds[0];
+    const shown = await result(A, id);
+    expect(shown.rxp).not.toBeNull();
+    const matches = h.connection.collection('matches');
+    const rankRows = h.connection.collection('player-rank-state');
+    const mine = (m: any) =>
+      m.participants.find((p: any) => String(p.userId) === A.mongoId);
+    const saved = mine(
+      (await matches.findOne({ _id: new Types.ObjectId(id) }))!,
+    ).settlement.rankBefore;
+    // the ladder before the match was saved; the rank row holds the match
+    expect(saved.rankXp).toBe(shown.rxp.before.rank_xp);
+    const row = async () =>
+      (await rankRows.findOne({ userId: oid(A), seasonId: saved.seasonId }))!;
+    const rowBefore = await row();
+    expect(rowBefore.rankedMatchIds).toContain(id);
+
+    // Crash between the rank write and the step mark: back to `scoring`,
+    // participants `settling`, the RANK step and its result not saved.
+    await matches.updateOne({ _id: new Types.ObjectId(id) }, {
+      $set: {
+        status: 'scoring',
+        scoringAt: new Date(0),
+        'participants.$[].settlement.state': 'settling',
+        'participants.$[].settlement.claimedAt': new Date(0),
+      },
+      $pull: { 'participants.$[].settlement.steps': 'rank' },
+      $unset: { 'participants.$[].settlement.result.rxp': '' },
+    } as any);
+    await settle.settleMatch(id);
+
+    const rowAfter = await row();
+    expect([rowAfter.rank, rowAfter.subTier, rowAfter.rankXp]).toEqual([
+      rowBefore.rank,
+      rowBefore.subTier,
+      rowBefore.rankXp,
+    ]);
+    expect(rowAfter.rankedMatchIds).toEqual(rowBefore.rankedMatchIds);
+    // the same block, built from the saved ladder (A has moved on since)
+    expect((await result(A, id)).rxp).toEqual(shown.rxp);
+    const after = (await matches.findOne({ _id: new Types.ObjectId(id) }))!;
+    expect(after.status).toBe('settled');
+    expect(mine(after).settlement.steps).toContain('rank');
+  }, 120_000);
+
+  it('M28 R2: the sweep skips a match waiting for its retry time or at the attempt cap', async () => {
+    const repo = h.app.get(MatchRepository);
+    const matches = h.connection.collection('matches');
+    const now = new Date();
+    const old = new Date('2001-01-01T00:00:00.000Z');
+    const doc = (extra: Record<string, unknown>) => ({
+      _id: new Types.ObjectId(),
+      status: 'ended',
+      endedAt: old,
+      participants: [],
+      rev: 0,
+      ...extra,
+    });
+    const rows = {
+      noCounter: doc({}),
+      due: doc({
+        settleAttempts: 3,
+        settleRetryAt: new Date(now.getTime() - 1_000),
+      }),
+      waiting: doc({
+        settleAttempts: 3,
+        settleRetryAt: new Date(now.getTime() + 3_600_000),
+      }),
+      capped: doc({ settleAttempts: MAX_SETTLE_ATTEMPTS, settleRetryAt: null }),
+      stuck: doc({ status: 'scoring', scoringAt: old, settleAttempts: 2 }),
+      stuckCapped: doc({
+        status: 'scoring',
+        scoringAt: old,
+        settleAttempts: MAX_SETTLE_ATTEMPTS,
+      }),
+    };
+    await matches.insertMany(Object.values(rows));
+    try {
+      const found = new Set(
+        (
+          await repo.findUnsettled(
+            new Date(now.getTime() - SETTLE_STALE_MS),
+            now,
+            MAX_SETTLE_ATTEMPTS,
+            10_000,
+          )
+        ).map((r) => String(r._id)),
+      );
+      const picked = Object.fromEntries(
+        Object.entries(rows).map(([k, r]) => [k, found.has(String(r._id))]),
+      );
+      expect(picked).toEqual({
+        noCounter: true,
+        due: true,
+        waiting: false,
+        capped: false,
+        stuck: true,
+        stuckCapped: false,
+      });
+    } finally {
+      await matches.deleteMany({
+        _id: { $in: Object.values(rows).map((r) => r._id) },
+      });
+    }
+  });
 
   it('quit after the start: DP lines only, no Base pay, −30 RXP; the opponent wins with Base pay', async () => {
     const [C, D] = [await h.auth('g01-c'), await h.auth('g01-d')];

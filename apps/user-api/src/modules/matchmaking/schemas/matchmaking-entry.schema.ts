@@ -34,7 +34,10 @@ export class MatchmakingEntry {
   @Prop({ type: String, enum: QUEUE_POOLS, required: true })
   pool: QueuePool;
 
-  /** Started ranked Auto matches so far (capped at the pool size). */
+  /**
+   * Started ranked Auto matches so far (capped at the pool size).
+   * Server-only: never sent to the client (Room System Rules #3).
+   */
   @Prop({ type: Number, required: true, default: 0 })
   poolMatches: number;
 

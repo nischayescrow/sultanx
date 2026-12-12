@@ -2,6 +2,7 @@ import { GameModeCode } from '@/modules/gamemode/types/game-mode-code';
 import type { MatchRoomKind } from '@/modules/config/mode-gate.service';
 import type { RankName } from '@/modules/config/keys/rank.schema';
 import type { ScoringWindow } from '@/modules/scoring/scoring.types';
+import type { RankLadderSnapshot } from '@/modules/player-rank-state/rank-progression.engine';
 
 export type { MatchRoomKind };
 
@@ -520,5 +521,11 @@ export interface ParticipantSettlement {
    * grant so a settle retry after the grant still shows the level-up.
    */
   levelBefore?: LevelSnapView | null;
+  /**
+   * M28 R2: the rank ladder before this match's RXP (and its season), written
+   * before the rank write so a settle retry after it shows the same rank
+   * result. The rank row's `rankedMatchIds` says whether the write happened.
+   */
+  rankBefore?: (RankLadderSnapshot & { seasonId: number }) | null;
   result: Omit<MatchResultView, 'status' | 'notice' | 'match_id' | 'mode'>;
 }
