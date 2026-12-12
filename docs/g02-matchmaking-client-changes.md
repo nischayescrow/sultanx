@@ -29,7 +29,6 @@ Response = `QueueView` (§3).
     "queued_at": "number|null",
     "server_time": "number",
     "fill": { "in": "number", "of": "number" },
-    "new_player_pool": { "match": "number", "of": "number" },
     "requeued": "boolean",
     "match": {
       "match_id": "string",
@@ -52,7 +51,6 @@ Response = `QueueView` (§3).
     "queued_at": 1793095200000,
     "server_time": 1793095212000,
     "fill": null,
-    "new_player_pool": { "match": 4, "of": 10 },
     "requeued": false,
     "match": {
       "match_id": "671e2c0f49630e1368d9f9b9",
@@ -73,11 +71,11 @@ Response = `QueueView` (§3).
 | `state` | Screen | Notes |
 |---|---|---|
 | `idle` | Mode Select (or PLY-06c if you were searching) | not queued |
-| `searching` | PLY-04a / PLY-07a / PLY-10b–d | IN QUEUE timer = `server_time − queued_at` (never times out); `fill` → 'CAPTAINS n/5' (you + the others searching this mode in your pool, below the match size); `new_player_pool` → 'NEW PLAYER POOL · MATCH n OF m'; `requeued: true` after a matched Captain left before the start |
+| `searching` | PLY-04a / PLY-07a / PLY-10b–d | IN QUEUE timer = `server_time − queued_at` (never times out); `fill` → 'CAPTAINS n/5' (you + the others searching this mode in your pool, below the match size); `requeued: true` after a matched Captain left before the start |
 | `matched` | rival found → PLY-04c / PLY-07c versus → PLY-04d countdown | `players`: humans in queue order, then bots; bots look like Captains (never label them, Room R29) |
 | `removed` | PLY-03 'This mode is temporarily unavailable. You have not been matched.' | `removed.code` = `MODE_UNAVAILABLE` or `MAINTENANCE`; OK → `DELETE` |
 
-`fill`, `new_player_pool`, `match`, `removed` are `null` when not applicable (`fill` is set only while searching).
+`fill`, `match`, `removed` are `null` when not applicable (`fill` is set only while searching).
 
 ## 4. From matched to the start
 
@@ -101,7 +99,7 @@ New field **`opens_at`** (ISO instant or null): the 'Will open by' timer on a **
 ## 7. Matching rules (server)
 
 - MMR = ladder points (Salik 0 … Saqr I 200 … Fursan I 1,700 … Ameer I 3,950 … Malik I 6,950 … Sultan X 12,950+). Captains within `lobby.modes.<mode>.mmr_band` of the longest-waiting Captain; `null` = no band.
-- New-player pool: Captains with fewer than `new_player_pool_matches` (default 10) **started** ranked Auto matches meet only each other.
+- New-player pool: Captains with fewer than `new_player_pool_matches` (default 10) **started** ranked Auto matches meet only each other. Server-only: the queue view never names the pool (no pool text or match count on any screen; Room System Rules #3, GDD 2026-12-11).
 - Bot fill: after `bot_fill_wait_s` (default 30 s) the longest-waiting Captain's group starts with bots in the empty slots (Duel: 1 bot; Elimination: 1–4 bots). Bots are shown at that Captain's rank and level.
 - Mode switched off / maintenance warning while searching → `removed` (PLY-03). A match already formed or running finishes (graceful drain, LC-R5).
 - No talk or chat anywhere in matchmaking (Chat R1–R4): there is no route for it.
