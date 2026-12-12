@@ -10,6 +10,12 @@ import {
 } from '../schemas/player-rank-state.schema';
 import { PlayerRankStatePatch } from '../types/player-rank-state.type';
 
+/**
+ * Match ids kept on a rank row (newest last). A settle retry comes within
+ * about 4 h of the first attempt (MAX_SETTLE_ATTEMPTS), far fewer matches.
+ */
+export const RANKED_MATCH_IDS_KEPT = 50;
+
 @Injectable()
 export class PlayerRankStateRepository {
   constructor(
@@ -143,6 +149,44 @@ export class PlayerRankStateRepository {
       );
     }
     return updated;
+  }
+
+  /**
+   * As updateByUserAndSeason, once per match: the patch and `matchId` go in
+   * one write that skips a row already holding `matchId`. `applied` is false
+   * when an earlier attempt already wrote this match (the row is returned
+   * unchanged).
+   */
+  async updateByUserAndSeasonOnce(
+    userId: string,
+    seasonId: number,
+    patch: PlayerRankStatePatch,
+    matchId: string,
+  ): Promise<{ doc: MongoEntity<PlayerRankState>; applied: boolean }> {
+    const key = { userId: new Types.ObjectId(userId), seasonId };
+    const updated = await this.stateModel
+      .findOneAndUpdate(
+        { ...key, rankedMatchIds: { $ne: matchId } },
+        {
+          $set: patch,
+          $push: {
+            rankedMatchIds: {
+              $each: [matchId],
+              $slice: -RANKED_MATCH_IDS_KEPT,
+            },
+          },
+        },
+        { returnDocument: 'after' },
+      )
+      .lean();
+    if (updated) return { doc: updated, applied: true };
+    const doc = await this.stateModel.findOne(key).lean();
+    if (!doc) {
+      throw new NotFoundException(
+        `Player rank state not found for user ${userId} season ${seasonId}`,
+      );
+    }
+    return { doc, applied: false };
   }
 
   /** Removes every seasonal rank-state row for account deletion. */

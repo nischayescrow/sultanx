@@ -104,6 +104,14 @@ export class PlayerRankState {
     shownAt: Date | null;
   } | null;
 
+  /**
+   * M28 R2: the last RANKED_MATCH_IDS_KEPT matches whose RXP this row holds,
+   * written in the same update as the RXP, so a settle retry never applies a
+   * match twice. Internal: not in the client view. Absent until a match.
+   */
+  @Prop({ type: [String], default: undefined })
+  rankedMatchIds?: string[];
+
   createdAt?: Date;
   updatedAt?: Date;
 }

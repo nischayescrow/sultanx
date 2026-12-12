@@ -331,14 +331,22 @@ export class MatchRepository {
     return res.modifiedCount === 1;
   }
 
-  /** A failed settle attempt hands its match back: `scoring` → `ended`. */
+  /**
+   * A failed settle attempt hands its match back: `scoring` → `ended`. The
+   * recovery sweep leaves it alone until `retryAt` (the job's own retries do
+   * not wait).
+   */
   async releaseScoringClaim(
     id: Types.ObjectId,
     scoringAt: Date,
+    retryAt: Date | null = null,
   ): Promise<boolean> {
     const res = await this.model.updateOne(
       { _id: id, status: MatchStatus.SCORING, scoringAt },
-      { $set: { status: MatchStatus.ENDED }, $inc: { rev: 1 } },
+      {
+        $set: { status: MatchStatus.ENDED, settleRetryAt: retryAt },
+        $inc: { rev: 1 },
+      },
     );
     return res.modifiedCount === 1;
   }
@@ -394,15 +402,28 @@ export class MatchRepository {
       .lean<MatchRow>();
   }
 
-  /** Ended matches waiting for settlement, or stuck in `scoring` since before `staleBefore`. */
-  findUnsettled(staleBefore: Date, limit: number): Promise<MatchRow[]> {
+  /**
+   * Ended matches waiting for settlement (past their `settleRetryAt`), or
+   * stuck in `scoring` since before `staleBefore`; never one with
+   * `maxAttempts` settle attempts already (it waits for a person).
+   */
+  findUnsettled(
+    staleBefore: Date,
+    now: Date,
+    maxAttempts: number,
+    limit: number,
+  ): Promise<MatchRow[]> {
     return this.model
       .find(
         {
           $or: [
-            { status: MatchStatus.ENDED },
+            {
+              status: MatchStatus.ENDED,
+              settleRetryAt: { $not: { $gt: now } },
+            },
             { status: MatchStatus.SCORING, scoringAt: { $lt: staleBefore } },
           ],
+          settleAttempts: { $not: { $gte: maxAttempts } },
         },
         { _id: 1 },
       )

@@ -1,4 +1,4 @@
-import { forwardRef, Inject, Injectable } from '@nestjs/common';
+import { forwardRef, Inject, Injectable, Logger } from '@nestjs/common';
 import { RankConfigService } from '../rank-config/rank-config.service';
 import { RankConfigConstants } from '../rank-config/types/rank-config.types';
 import { PlayerRankStateService } from './player-rank-state.service';
@@ -28,6 +28,17 @@ export type ApplyRankProgressionOptions = ApplyRankXpOptions & {
   config?: RankConfigConstants;
   /** Skip ensureForUser when caller already loaded seasonal state. */
   currentState?: MongoEntity<PlayerRankState>;
+  /**
+   * M28 R2 (settle): apply this match's RXP at most once. The state write
+   * carries `matchId`; when an earlier attempt already wrote it, nothing is
+   * written or granted again (`applied` false). Needs `matchId`.
+   */
+  oncePerMatch?: boolean;
+  /**
+   * The ladder before this match, when an earlier attempt already applied it
+   * (saved by the caller), so the result is the same as the first time.
+   */
+  before?: RankLadderSnapshot;
 };
 
 export type ApplyRankProgressionResult = RankProgressionResult & {
@@ -35,10 +46,14 @@ export type ApplyRankProgressionResult = RankProgressionResult & {
   previous: RankLadderSnapshot;
   persisted: MongoEntity<PlayerRankState>;
   grantedRewardRanks: PlayerRankNo[];
+  /** False when `oncePerMatch` found this match already applied. */
+  applied: boolean;
 };
 
 @Injectable()
 export class RankProgressionService {
+  private readonly logger = new Logger(RankProgressionService.name);
+
   constructor(
     private readonly rankConfigService: RankConfigService,
     private readonly playerRankStateService: PlayerRankStateService,
@@ -103,8 +118,11 @@ export class RankProgressionService {
       seasonId: optionsSeasonId,
       config: sharedConfig,
       currentState,
+      oncePerMatch,
+      before,
       ...xpOptions
     } = options;
+    const once = oncePerMatch === true && !!matchId;
 
     const config = sharedConfig ?? (await this.rankConfigService.getActive());
     const sid =
@@ -115,36 +133,64 @@ export class RankProgressionService {
     const currentDoc =
       currentState ??
       (await this.playerRankStateService.ensureForUser(userId, sid));
-    const previous = this.toSnapshot(currentDoc);
+    const previous = (once ? before : undefined) ?? this.toSnapshot(currentDoc);
     const result = applyRankXpDelta(previous, rankXpDelta, config, xpOptions);
+    const patch = {
+      rank: result.state.rank,
+      subTier: result.state.subTier,
+      rankXp: result.state.rankXp,
+      demotionShieldActive: result.state.demotionShieldActive,
+      duelWinStreak: result.state.duelWinStreak,
+      peakRankThisSeason: result.state.peakRankThisSeason,
+      lastRankedMatchAt: result.state.lastRankedMatchAt,
+      ...(xpOptions.touchLastRankedMatchAt === false
+        ? {}
+        : { lastDecayAt: null }),
+    };
 
-    const persisted = await this.playerRankStateService.updateState(
-      userId,
-      {
-        rank: result.state.rank,
-        subTier: result.state.subTier,
-        rankXp: result.state.rankXp,
-        demotionShieldActive: result.state.demotionShieldActive,
-        duelWinStreak: result.state.duelWinStreak,
-        peakRankThisSeason: result.state.peakRankThisSeason,
-        lastRankedMatchAt: result.state.lastRankedMatchAt,
-        ...(xpOptions.touchLastRankedMatchAt === false
-          ? {}
-          : { lastDecayAt: null }),
-      },
-      sid,
-      currentDoc,
-    );
+    let persisted: MongoEntity<PlayerRankState>;
+    let applied = true;
+    if (once && matchId) {
+      const res = await this.playerRankStateService.updateStateOnce(
+        userId,
+        patch,
+        sid,
+        currentDoc,
+        matchId,
+      );
+      persisted = res.doc;
+      applied = res.applied;
+    } else {
+      persisted = await this.playerRankStateService.updateState(
+        userId,
+        patch,
+        sid,
+        currentDoc,
+      );
+    }
 
-    const grantedRewardRanks = await this.grantAndAudit(
-      userId,
-      sid,
-      previous,
-      result.events,
-      rankXpDelta,
-      xpOptions.now ?? new Date(),
-      matchId,
-    );
+    const audit = () =>
+      this.grantAndAudit(
+        userId,
+        sid,
+        previous,
+        result.events,
+        rankXpDelta,
+        xpOptions.now ?? new Date(),
+        matchId,
+      );
+    // Once mode: the RXP is in, so a failed grant is logged, not thrown (a
+    // settle retry finds the match applied and would not grant again).
+    const grantedRewardRanks = !applied
+      ? []
+      : once
+        ? await audit().catch((err) => {
+            this.logger.error(
+              `rank rewards user=${userId} match=${matchId}: ${String(err)}`,
+            );
+            return [] as PlayerRankNo[];
+          })
+        : await audit();
 
     return {
       ...result,
@@ -152,6 +198,7 @@ export class RankProgressionService {
       previous,
       persisted,
       grantedRewardRanks,
+      applied,
     };
   }
 
