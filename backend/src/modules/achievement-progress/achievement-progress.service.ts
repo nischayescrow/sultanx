@@ -2,6 +2,7 @@ import {
   forwardRef,
   Inject,
   Injectable,
+  Logger,
   NotFoundException,
   Optional,
 } from '@nestjs/common';
@@ -73,6 +74,8 @@ export type ServerMatchCount =
 
 @Injectable()
 export class AchievementProgressService {
+  private readonly logger = new Logger(AchievementProgressService.name);
+
   constructor(
     private readonly achmtProgressRepo: AchmtProgressRepository,
     private readonly achmtService: AchievementService,
@@ -917,7 +920,6 @@ export class AchievementProgressService {
         this.buildMongoUpdate(applied),
       );
     }
-    await this.invalidateUserCache(userId);
     const detail: Partial<
       Record<AchievementTaskKey, { before: number; after: number }>
     > = {};
@@ -928,7 +930,53 @@ export class AchievementProgressService {
         after: this.computeNewValue(beforeValue, u),
       };
     }
+    await this.keepEarnedTiers(userId, prev, detail).catch((err) =>
+      this.logger.warn(
+        `achievement tiers not stored for ${userId}: ${String(err)}`,
+      ),
+    );
+    await this.invalidateUserCache(userId);
     return detail;
+  }
+
+  /**
+   * BF53 · TC-277: a tier reached in a match stays earned (Achievements:
+   * titles are kept for life). The server-settled path only `$set`s the
+   * counter, and ACH-002 Win in a row drops to 0 on a loss, so without the
+   * tier written to `unlockedTiers` the view showed Bronze 0 / 2 again.
+   * Tier thresholds come from `ach_defs`, as the grants use them.
+   */
+  private async keepEarnedTiers(
+    userId: string,
+    prev: { tasks?: Record<string, { unlockedTiers?: number[] }> } | null,
+    detail: Partial<
+      Record<AchievementTaskKey, { before: number; after: number }>
+    >,
+  ) {
+    const { achDefs } = await this.viewConfig();
+    const defs = achDefs?.achievements ?? [];
+    const $addToSet: Record<string, { $each: number[] }> = {};
+    const $set: Record<string, Date> = {};
+    const now = new Date();
+    for (const [key, d] of Object.entries(detail)) {
+      const def = defs.find((x) => String(x.task_key) === key);
+      if (!def || !d) continue;
+      const had = new Set(prev?.tasks?.[key]?.unlockedTiers ?? []);
+      const reached = def.thresholds
+        .map((threshold, i) => ({ tier: i + 1, threshold }))
+        .filter((t) => d.after >= t.threshold && !had.has(t.tier))
+        .map((t) => t.tier);
+      if (!reached.length) continue;
+      $addToSet[`tasks.${key}.unlockedTiers`] = { $each: reached };
+      for (const tier of reached) {
+        $set[`tasks.${key}.unlockedAt.${tier}`] = now;
+      }
+    }
+    if (!Object.keys($addToSet).length) return;
+    await this.achmtProgressRepo.findOneAndUpdateByUserId(userId, {
+      $addToSet,
+      $set,
+    });
   }
 
   async updateAchievement(

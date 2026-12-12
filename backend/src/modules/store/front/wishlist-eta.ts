@@ -58,6 +58,15 @@ export function wishEta(
   };
 }
 
+/**
+ * BF53 TC-476 (Tycoon Economy #9, ECO-05d): only an item with a Royal Coins
+ * price can be added to the Wishlist; a Royal Gold-only item can't. Removing
+ * always works (a row wished before its RC price went stays removable).
+ */
+export function canWish(priceRc: number | null | undefined): boolean {
+  return typeof priceRc === 'number';
+}
+
 const STATE_ORDER: Record<WishState, number> = {
   ready: 0,
   away: 1,

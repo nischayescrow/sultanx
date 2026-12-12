@@ -311,6 +311,8 @@ export class StoreTestDrive {
   @Prop({ type: Number, default: null }) prevCar: number | null;
   /** NT-014 card last shown on the Store pedestal (14-day cap). */
   @Prop({ type: Date, default: null }) cardAt: Date | null;
+  /** BF53 · NT-014 trigger: first time the car was seen on the Store pedestal (the card waits for the next session). */
+  @Prop({ type: Date, default: null }) seenAt: Date | null;
 }
 export type StoreTestDriveDocument = HydratedDocument<StoreTestDrive>;
 export const StoreTestDriveSchema =

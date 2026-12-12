@@ -32,7 +32,7 @@ describe('ProfileService (M09 read model)', () => {
   const stack = { count: jest.fn(), spend: jest.fn(), undo: jest.fn() };
   const blocks = { isBlockedBy: jest.fn() };
   const friends = { relationTo: jest.fn() };
-  const garage = { selectedPlate: jest.fn() };
+  const garage = { selectedPlate: jest.fn(), applyVipLapse: jest.fn() };
 
   let service: ProfileService;
 
@@ -111,6 +111,41 @@ describe('ProfileService (M09 read model)', () => {
     users.recentRenames.mockResolvedValue(new Map());
     clock.now.mockReturnValue(new Date('2026-11-21T12:00:00Z'));
     garage.selectedPlate.mockResolvedValue(null);
+    garage.applyVipLapse.mockImplementation((_u: string, doc: unknown) =>
+      Promise.resolve(doc),
+    );
+  });
+
+  describe('BF53 · TC-387: a lapsed VIP Title reverts before the profile shows it', () => {
+    it('the title shown is the one left after the VIP lapse revert (Garage #8)', async () => {
+      const names: Record<number, string> = { 13: 'VIP', 4: 'Al-Amir' };
+      assets.fetchAssets.mockImplementation(
+        (keys: { assetType: string; assetId: number }[]) =>
+          Promise.resolve(
+            new Map(
+              keys.map((k) => [
+                `${k.assetType}:${k.assetId}`,
+                { assetName: names[k.assetId] },
+              ]),
+            ),
+          ),
+      );
+      garage.applyVipLapse.mockImplementation((_u: string, doc: object) =>
+        Promise.resolve({ ...doc, eqpTitle: 4 }),
+      );
+      const { data } = await service.getProfile(SELF, '4829105736');
+      expect(garage.applyVipLapse).toHaveBeenCalledWith(
+        SELF,
+        expect.objectContaining({ eqpTitle: 13 }),
+      );
+      expect(data.title).toEqual({ id: 4, name: 'Al-Amir' });
+    });
+
+    it('a failed revert check still shows the profile as stored', async () => {
+      garage.applyVipLapse.mockRejectedValue(new Error('down'));
+      const { data } = await service.getProfile(SELF, '4829105736');
+      expect(data.title).toEqual({ id: 13, name: 'Al-Amir' });
+    });
   });
 
   describe('SOC-04 Profile unavailable', () => {

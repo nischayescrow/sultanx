@@ -11,6 +11,11 @@ export interface MissionBoardItem {
   missionId: number;
   /** SR1 … SR6; SR1 count and target are seconds (show mm:ss). */
   taskType: string;
+  /**
+   * BF53 · TC-908: `SINGLE_MATCH` (one match has to reach the target) or
+   * `CUMULATIVE` (added up across matches); the PRG-12c HOW IT COUNTS line.
+   */
+  matchType: string | null;
   /** Progress units: SR1 in seconds, every other task as the catalog. */
   target: number;
   count: number;

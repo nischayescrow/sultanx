@@ -178,21 +178,20 @@ describe('Mission system full simulation (seeded catalog)', () => {
       expect(dailyIds.sort((a, b) => a - b)).toEqual([9, 10]);
     });
 
-    it('season far in the past → clamped day has NO matching seeded dailies (empty board root cause)', () => {
+    it('BF53 · TC-290: a season far in the past runs its pass boards again month by month (no frozen day 56)', () => {
       const start = new Date('2025-01-01T12:00:00.000Z');
       const now = new Date('2026-09-15T12:00:00.000Z');
-      const { currentDay } = computeSeasonMissionWindow(
-        {
-          startDate: start,
-          totalWeeks: 8,
-        },
-        now,
-      );
-      expect(currentDay).toBe(56); // 8*7
-      const daily = SEEDED_CATALOG.filter(
-        (m) => m.type === MissionType.DAILY && m.day === currentDay,
-      );
-      expect(daily).toHaveLength(0);
+      // 20 months on: pass 20 % 2 = BP1, 15 Sep = board day 15 (Mission Machine R17)
+      expect(
+        computeSeasonMissionWindow({ startDate: start, totalWeeks: 8 }, now),
+      ).toEqual({ currentDay: 15, currentWeek: 3 });
+      // October = BP2: days 29–56
+      expect(
+        computeSeasonMissionWindow(
+          { startDate: start, totalWeeks: 8 },
+          new Date('2026-10-15T12:00:00.000Z'),
+        ),
+      ).toEqual({ currentDay: 43, currentWeek: 7 });
     });
   });
 

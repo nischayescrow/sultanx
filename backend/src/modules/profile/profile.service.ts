@@ -157,12 +157,17 @@ export class ProfileService {
       throw this.unavailable();
     }
 
-    const [user, inv, lang] = await Promise.all([
+    const [user, invRead, lang] = await Promise.all([
       this.users.findLeanById(userId),
       this.inventory.findByUserIdMongoDoc(userId).catch(() => null),
       this.gameSettings.getUserLang(viewerId),
     ]);
     if (!user?.playerId) throw this.unavailable();
+    // BF53 · TC-387: a lapsed VIP Title / Name Frame reverts before it shows
+    // (Garage #8), here as in the Garage; the Lobby chip reads this profile.
+    const inv = invRead
+      ? await this.garage.applyVipLapse(userId, invRead).catch(() => invRead)
+      : invRead;
 
     const titleId = inv?.eqpTitle ?? null;
     const [

@@ -31,6 +31,22 @@ describe('help_centre config key', () => {
     expect(withSteps[0].steps).toHaveLength(4);
   });
 
+  it('BF53 TC-906: Purchases lists the four SET-16a board articles in board order', () => {
+    const purchases = HELP_CENTRE_DEFAULTS.topics.find(
+      (t) => t.category === TicketCategory.PURCHASES,
+    );
+    expect(purchases?.articles.map((a) => a.title.en)).toEqual([
+      "My Royal Gold purchase didn't arrive",
+      'Cancel Sultan\u2019s VIP Circle or a Vault',
+      'A rental or plate lease ended',
+      'Refunds from Google Play or the App Store',
+    ]);
+    // no article text is invented: only the Royal Gold article has steps
+    expect(
+      purchases?.articles.filter((a) => a.body !== null).map((a) => a.id),
+    ).toEqual([]);
+  });
+
   it.each([
     [
       'a category twice',

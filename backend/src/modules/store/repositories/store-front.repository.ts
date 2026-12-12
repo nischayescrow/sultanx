@@ -894,6 +894,26 @@ export class StoreFrontRepository {
     );
   }
 
+  /**
+   * BF53 · NT-014: the first pedestal view of each car (kept once; a later
+   * view never moves it).
+   */
+  async markTestDriveSeen(
+    userId: string,
+    carCodes: readonly string[],
+    at: Date,
+  ): Promise<void> {
+    await Promise.all(
+      carCodes.map((carCode) =>
+        this.testDrives.updateOne(
+          { userId: oid(userId), carCode },
+          [{ $set: { seenAt: { $ifNull: ['$seenAt', at] } } }],
+          { upsert: true },
+        ),
+      ),
+    );
+  }
+
   // ----------------------------------------------------------- account purge
 
   async deleteByUserId(userId: string): Promise<number> {

@@ -1,9 +1,11 @@
 import {
   ConflictException,
   ForbiddenException,
+  Inject,
   Injectable,
   Logger,
   NotFoundException,
+  forwardRef,
 } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { AssetType } from '../../assetData/schemas/assetData.schema';
@@ -11,6 +13,8 @@ import { CATALOG_BY_CODE, type CatalogItem } from '../../catalog/catalog.data';
 import { ServerAnalyticsService } from '../../analytics/server-analytics.service';
 import { ClockService } from '../../clock/clock.service';
 import { PlayerInventoryService } from '../../player-inventory/player-inventory.service';
+import { PlaySessionService } from '../../play-session/play-session.service';
+import { UserService } from '../../user/user.service';
 import {
   StoreFrontRepository,
   type StoreTestDriveRow,
@@ -26,6 +30,8 @@ import { TEST_DRIVE_SOURCE, TimedCarService } from './timed-car.service';
 export const TEST_DRIVE_QUIET_S = 120;
 /** NT-014 card cap on the Store pedestal (Notifications NT-014: 14 d). */
 const CARD_CAP_MS = 14 * 86_400_000;
+/** NT-014 eligibility (Notifications › Triggers): Match-10+ players. */
+export const NT014_MIN_MATCHES = 10;
 
 export interface TestDriveState {
   budgetS: number;
@@ -58,7 +64,26 @@ export class StoreTestDriveService {
     private readonly inventory: PlayerInventoryService,
     private readonly clock: ClockService,
     private readonly analytics: ServerAnalyticsService,
+    @Inject(forwardRef(() => UserService))
+    private readonly users: UserService,
+    @Inject(forwardRef(() => PlaySessionService))
+    private readonly sessions: PlaySessionService,
   ) {}
+
+  /** BF53 · NT-014 eligibility facts: completed matches and the open session's start. */
+  private async cardFacts(
+    userId: string,
+  ): Promise<{ completedMatches: number; sessionStartedAt: Date | null }> {
+    const [user, sessionStartedAt] = await Promise.all([
+      this.users.findLeanById(userId, { completedMatches: 1 }),
+      this.sessions.currentStartedAt(userId),
+    ]);
+    const n = Number(user?.completedMatches ?? 0);
+    return {
+      completedMatches: Number.isFinite(n) ? n : 0,
+      sessionStartedAt,
+    };
+  }
 
   private async budgetS(): Promise<number> {
     return (await this.store.rentals()).test_drive_minutes * 60;
@@ -83,15 +108,30 @@ export class StoreTestDriveService {
    * 2026-10-22): the pedestal cars not test-driven yet whose card was not
    * shown in the last 14 days. The 'Engaged' audience (SG-02) is not stored
    * yet (M07), so it is not applied.
+   *
+   * BF53 · QA TC-123 (Notifications NT-014: trigger 'store_view pedestal & no
+   * test_drive', timing 'Next session', eligibility 'Match-10+ players'):
+   * reading the showroom is the pedestal view; a car seen in this session gets
+   * its card in a later session, and only for a Captain with 10+ completed
+   * matches. A brand-new Captain never gets it on the first Store visit.
    */
   async cardCars(userId: string, codes: readonly string[]): Promise<string[]> {
-    const now = this.clock.now().getTime();
-    const rows = new Map(
-      (await this.repo.testDrivesOf(userId)).map((r) => [r.carCode, r]),
-    );
+    const at = this.clock.now();
+    const now = at.getTime();
+    const [list, facts] = await Promise.all([
+      this.repo.testDrivesOf(userId),
+      this.cardFacts(userId),
+    ]);
+    const rows = new Map(list.map((r) => [r.carCode, r]));
+    const unseen = codes.filter((c) => !rows.get(c)?.seenAt);
+    if (unseen.length) await this.repo.markTestDriveSeen(userId, unseen, at);
+    if (facts.completedMatches < NT014_MIN_MATCHES) return [];
+    const sessionStart = (facts.sessionStartedAt ?? at).getTime();
     return codes.filter((c) => {
       const r = rows.get(c);
-      if (!r) return true;
+      if (!r?.seenAt || new Date(r.seenAt).getTime() >= sessionStart) {
+        return false;
+      }
       if ((r.usedS ?? 0) > 0 || (r.drives ?? 0) > 0) return false;
       return !r.cardAt || now - new Date(r.cardAt).getTime() >= CARD_CAP_MS;
     });

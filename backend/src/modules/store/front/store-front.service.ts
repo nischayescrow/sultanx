@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   ForbiddenException,
   forwardRef,
@@ -66,7 +67,7 @@ import {
   type StoreCard,
 } from './store-views';
 import { asSold } from './earned-editions';
-import { soonestFirst, wishEta } from './wishlist-eta';
+import { canWish, soonestFirst, wishEta } from './wishlist-eta';
 
 export type CatalogSort =
   'top' | 'price_desc' | 'price_asc' | 'rarity_desc' | 'rarity_asc';
@@ -1223,6 +1224,12 @@ export class StoreFrontService {
 
   async setWish(userId: string, code: string, on: boolean) {
     const item = this.item(code);
+    // BF53 TC-476: the Wishlist tracks Royal Coins items only (Tycoon #9, ECO-05d)
+    if (on && !canWish(item.priceRc))
+      throw new BadRequestException({
+        code: 'WISHLIST_RC_ONLY',
+        message: `${item.code} costs Royal Gold only; the Wishlist tracks items priced in Royal Coins`,
+      });
     const ctx = await this.playerContext(userId);
     const changed = on
       ? await this.repo.addWish(userId, item.code, ctx.now)

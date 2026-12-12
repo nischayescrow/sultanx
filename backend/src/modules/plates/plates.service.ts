@@ -32,6 +32,7 @@ import {
   defaultSegment,
   isShopClass,
   ladderAt,
+  nextDropWindow,
   rarityOf,
   shopPrice,
   type PlatePrice,
@@ -46,6 +47,27 @@ import {
 import { PlateReminderRepository } from './plate-reminder.repository';
 import type { DropPlate, PlateSource } from './schemas/plate.schema';
 import { PlateReminderTarget } from './schemas/plate-reminder.schema';
+
+/**
+ * BF53 TC-417 (Number Plate Economy #34): the weekly Drop Day slot (config
+ * `plates.drop_day`) stands in as the next drop while live ops has not set
+ * that drop up yet, so the Next strip counts down to it and Remind me stays
+ * available. Its id is the slot's start as an ObjectId with no random part:
+ * the same slot always has the same id.
+ */
+export function slotDropId(startsAt: Date): string {
+  return Types.ObjectId.createFromTime(
+    Math.floor(startsAt.getTime() / 1000),
+  ).toHexString();
+}
+
+/** True for a weekly-slot id (`slotDropId`), never for a stored drop. */
+export function isSlotDropId(id: string): boolean {
+  return /^[0-9a-f]{8}0{16}$/i.test(id);
+}
+
+/** A slot reminder follows a drop that starts within a day of the slot. */
+const SLOT_MATCH_MS = 24 * 3600_000;
 
 export type PlateStatus =
   /** Direct buy, nobody owns it. */
@@ -565,16 +587,23 @@ export class PlatesService {
    */
   async drops(userId: string) {
     const now = this.clock.now();
-    const rows = await this.repo.findCurrentDrops(now);
-    const [owned, reminded, tiers, cfg] = await Promise.all([
-      this.repo.findByOwner(userId),
-      this.reminders.remindedIds(
-        userId,
-        PlateReminderTarget.DROP,
-        rows.filter((d) => now < d.startsAt).map((d) => String(d._id)),
-      ),
-      this.tiersConfig(),
+    const [rows, cfg] = await Promise.all([
+      this.repo.findCurrentDrops(now),
       this.platesConfig(),
+    ]);
+    const upcoming = rows.filter((d) => now < d.startsAt);
+    // BF53 TC-417 (#34): no upcoming drop set up yet → the weekly slot is the next one
+    const slot = upcoming.length ? null : nextDropWindow(now, cfg.drop_day);
+    const slotId = slot ? slotDropId(slot.startsAt) : null;
+    const [owned, reminded, tiers] = await Promise.all([
+      this.repo.findByOwner(userId),
+      this.reminders.remindedIds(userId, PlateReminderTarget.DROP, [
+        ...upcoming.map((d) => String(d._id)),
+        // a Remind me set on the slot before live ops set the drop up
+        ...upcoming.map((d) => slotDropId(d.startsAt)),
+        ...(slotId ? [slotId] : []),
+      ]),
+      this.tiersConfig(),
     ]);
     const mine = new Set(owned.map((r) => r.key));
     return {
@@ -583,7 +612,21 @@ export class PlatesService {
         weekday: cfg.drop_day.weekday,
         hourGst: cfg.drop_day.hour_gst,
       },
-      drops: rows.map((d) => this.dropView(d, now, mine, tiers, reminded)),
+      drops: [
+        ...rows.map((d) => this.dropView(d, now, mine, tiers, reminded)),
+        ...(slot && slotId
+          ? [
+              {
+                id: slotId,
+                startsAt: slot.startsAt,
+                endsAt: slot.endsAt,
+                state: 'upcoming' as const,
+                reminded: reminded.has(slotId),
+                plates: [],
+              },
+            ]
+          : []),
+      ],
     };
   }
 
@@ -600,7 +643,9 @@ export class PlatesService {
       startsAt: d.startsAt,
       endsAt: d.endsAt,
       state: open ? 'open' : now < d.startsAt ? 'upcoming' : 'closed',
-      reminded: reminded.has(String(d._id)),
+      reminded:
+        reminded.has(String(d._id)) ||
+        (now < d.startsAt && reminded.has(slotDropId(d.startsAt))),
       plates: [...d.plates]
         .sort((a, b) => a.featured - b.featured)
         .map((p) => {
@@ -738,7 +783,7 @@ export class PlatesService {
     dropId: string,
   ): Promise<{ reminded: boolean; opensAt: Date }> {
     const drop = await this.repo.findDrop(dropId);
-    if (!drop || drop.cancelled) throw new NotFoundException('DROP_NOT_FOUND');
+    if (!drop || drop.cancelled) return this.setSlotReminder(userId, dropId);
     if (this.clock.now() >= drop.startsAt) {
       throw new BadRequestException({
         code: 'NOT_UPCOMING',
@@ -755,7 +800,38 @@ export class PlatesService {
     return { reminded: true, opensAt: drop.startsAt };
   }
 
-  /** Clears the Captain's Remind me on a drop; idempotent. */
+  /**
+   * BF53 TC-417 (#34): Remind me on the next weekly slot before live ops has
+   * set its drop up (`drops` sends the slot as the upcoming drop). The push
+   * goes when a drop opens on that slot (`sendDueDropReminders`).
+   */
+  private async setSlotReminder(
+    userId: string,
+    dropId: string,
+  ): Promise<{ reminded: boolean; opensAt: Date }> {
+    if (!isSlotDropId(dropId)) throw new NotFoundException('DROP_NOT_FOUND');
+    const now = this.clock.now();
+    const opensAt = new Types.ObjectId(dropId).getTimestamp();
+    if (now >= opensAt) {
+      throw new BadRequestException({
+        code: 'NOT_UPCOMING',
+        message: 'Only an upcoming drop takes a reminder',
+      });
+    }
+    const cfg = await this.platesConfig();
+    if (slotDropId(nextDropWindow(now, cfg.drop_day).startsAt) !== dropId)
+      throw new NotFoundException('DROP_NOT_FOUND');
+    const created = await this.reminders.set(
+      userId,
+      PlateReminderTarget.DROP,
+      dropId,
+      opensAt,
+    );
+    if (created) this.reminderEvent(userId, dropId, 'set');
+    return { reminded: true, opensAt };
+  }
+
+  /** Clears the Captain's Remind me on a drop (and on its weekly slot); idempotent. */
   async clearDropReminder(
     userId: string,
     dropId: string,
@@ -763,9 +839,38 @@ export class PlatesService {
     if (!Types.ObjectId.isValid(dropId)) {
       throw new NotFoundException('DROP_NOT_FOUND');
     }
-    if (await this.reminders.clear(userId, PlateReminderTarget.DROP, dropId))
-      this.reminderEvent(userId, dropId, 'clear');
+    let changed = await this.reminders.clear(
+      userId,
+      PlateReminderTarget.DROP,
+      dropId,
+    );
+    // BF53 TC-417: a Remind me set on the slot before this drop was set up
+    const drop = isSlotDropId(dropId) ? null : await this.repo.findDrop(dropId);
+    if (drop)
+      changed =
+        (await this.reminders.clear(
+          userId,
+          PlateReminderTarget.DROP,
+          slotDropId(drop.startsAt),
+        )) || changed;
+    if (changed) this.reminderEvent(userId, dropId, 'clear');
     return { reminded: false };
+  }
+
+  /**
+   * BF53 TC-417: the drop a weekly-slot reminder stands for: the one open now
+   * that started within a day of the slot, else the next one starting within
+   * a day of it (the reminder then waits for that start).
+   */
+  private async slotDrop(opensAt: Date, now: Date): Promise<DropRow | null> {
+    const near = (d: DropRow) =>
+      Math.abs(d.startsAt.getTime() - opensAt.getTime()) <= SLOT_MATCH_MS;
+    const rows = (await this.repo.findCurrentDrops(now)).filter(near);
+    return (
+      rows.find((d) => d.startsAt <= now) ??
+      rows.find((d) => now < d.startsAt) ??
+      null
+    );
   }
 
   /** EV-031 `reminder_set` (Analytics), only when the state changed. */
@@ -797,7 +902,13 @@ export class PlatesService {
     let sent = 0;
     for (const r of due) {
       const id = String(r.targetId);
-      if (!drops.has(id)) drops.set(id, await this.repo.findDrop(id));
+      if (!drops.has(id))
+        drops.set(
+          id,
+          (await this.repo.findDrop(id)) ??
+            // BF53 TC-417: a weekly-slot reminder follows the drop set up on that slot
+            (isSlotDropId(id) ? await this.slotDrop(r.opensAt, now) : null),
+        );
       const drop = drops.get(id) ?? null;
       if (drop && !drop.cancelled && now < drop.startsAt) {
         await this.reminders.reschedule(r._id, drop.startsAt);
@@ -807,7 +918,7 @@ export class PlatesService {
       if (!drop || drop.cancelled || now >= drop.endsAt) continue;
       await this.notif.plateDropReminder({
         userId: String(r.userId),
-        dropId: id,
+        dropId: String(drop._id),
         plateCount: drop.plates.length,
         endsAt: drop.endsAt,
       });

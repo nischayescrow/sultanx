@@ -1,5 +1,5 @@
 import { Types } from 'mongoose';
-import { PlatesService } from './plates.service';
+import { PlatesService, isSlotDropId, slotDropId } from './plates.service';
 import { PlateReminderTarget } from './schemas/plate-reminder.schema';
 import { PLATES_DEFAULTS } from '../config/keys/plates.schema';
 import { PLATE_TIERS_DEFAULTS } from '../config/keys/plate-tiers.schema';
@@ -497,6 +497,104 @@ describe('PlatesService · Drop Day feed + Remind me (M20 round 2)', () => {
         weekday: 5,
         hourGst: 21,
       });
+    });
+  });
+
+  describe('BF53 · TC-417 the weekly slot before its drop is set up (#34)', () => {
+    // now = Sun 22 Nov 12:00 UTC (16:00 GST): the slot is today 8 PM GST = 16:00 UTC, 72 h
+    const SLOT = new Date('2026-11-22T16:00:00Z');
+    const upcoming = async (u: string) =>
+      (await service.drops(u)).drops.filter((d) => d.state === 'upcoming');
+
+    it('no drop set up: the next drop is the weekly slot, Sunday 8 PM GST, no plates', async () => {
+      const next = await upcoming(A);
+      expect(next).toEqual([
+        {
+          id: slotDropId(SLOT),
+          startsAt: SLOT,
+          endsAt: new Date('2026-11-25T16:00:00Z'),
+          state: 'upcoming',
+          reminded: false,
+          plates: [],
+        },
+      ]);
+      expect(isSlotDropId(next[0].id)).toBe(true);
+      expect(isSlotDropId(new Types.ObjectId().toHexString())).toBe(false);
+    });
+
+    it('a drop set up: only that drop, no slot entry', async () => {
+      const id = addDrop();
+      expect((await upcoming(A)).map((d) => d.id)).toEqual([id]);
+    });
+
+    it('Remind me on the slot: Reminder on (this Captain only), then off', async () => {
+      const id = slotDropId(SLOT);
+      expect(await service.setDropReminder(A, id)).toEqual({
+        reminded: true,
+        opensAt: SLOT,
+      });
+      expect((await upcoming(A))[0].reminded).toBe(true);
+      expect((await upcoming(B))[0].reminded).toBe(false);
+      await service.clearDropReminder(A, id);
+      expect((await upcoming(A))[0].reminded).toBe(false);
+      expect(reminders.rows).toHaveLength(0);
+    });
+
+    it('only the next slot takes a Remind me: a later one 404, a passed one NOT_UPCOMING', async () => {
+      await expect(
+        service.setDropReminder(
+          A,
+          slotDropId(new Date(SLOT.getTime() + 7 * 24 * HOUR)),
+        ),
+      ).rejects.toMatchObject({ status: 404 });
+      await expect(
+        service.setDropReminder(
+          A,
+          slotDropId(new Date(SLOT.getTime() - 7 * 24 * HOUR)),
+        ),
+      ).rejects.toMatchObject({ response: { code: 'NOT_UPCOMING' } });
+      expect(reminders.rows).toHaveLength(0);
+    });
+
+    it('live ops sets the drop up on the slot: Reminder on shows on it, one push when it opens', async () => {
+      await service.setDropReminder(A, slotDropId(SLOT));
+      const id = addDrop({
+        startsAt: SLOT,
+        endsAt: new Date(SLOT.getTime() + 72 * HOUR),
+      });
+      const next = await upcoming(A);
+      expect(next.map((d) => [d.id, d.reminded])).toEqual([[id, true]]);
+      expect(await service.sendDueDropReminders()).toBe(0);
+      now = SLOT;
+      expect(await service.sendDueDropReminders()).toBe(1);
+      expect(await service.sendDueDropReminders()).toBe(0);
+      expect(notif.plateDropReminder).toHaveBeenCalledWith({
+        userId: A,
+        dropId: id,
+        plateCount: 2,
+        endsAt: new Date(SLOT.getTime() + 72 * HOUR),
+      });
+    });
+
+    it('clearing the set-up drop clears a Remind me made on its slot', async () => {
+      await service.setDropReminder(A, slotDropId(SLOT));
+      const id = addDrop({
+        startsAt: SLOT,
+        endsAt: new Date(SLOT.getTime() + 72 * HOUR),
+      });
+      await service.clearDropReminder(A, id);
+      expect((await upcoming(A))[0].reminded).toBe(false);
+      now = SLOT;
+      expect(await service.sendDueDropReminders()).toBe(0);
+      expect(notif.plateDropReminder).not.toHaveBeenCalled();
+    });
+
+    it('no drop opens on the slot: the reminder is claimed without a push', async () => {
+      await service.setDropReminder(A, slotDropId(SLOT));
+      now = SLOT;
+      expect(await service.sendDueDropReminders()).toBe(0);
+      expect(reminders.rows[0].sentAt).not.toBeNull();
+      expect(notif.plateDropReminder).not.toHaveBeenCalled();
     });
   });
 });
