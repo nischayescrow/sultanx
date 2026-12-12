@@ -2,6 +2,7 @@ import {
   forwardRef,
   Inject,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { PlayerRankNo } from '@/modules/user/schemas/user.schema';
@@ -78,6 +79,8 @@ export type PlayerRankStateClientView = {
  */
 @Injectable()
 export class PlayerRankStateService {
+  private readonly logger = new Logger(PlayerRankStateService.name);
+
   constructor(
     private readonly stateRepo: PlayerRankStateRepository,
     private readonly rankSeasons: RankSeasonService,
@@ -324,21 +327,70 @@ export class PlayerRankStateService {
     const sid =
       seasonId ?? knownCurrent?.seasonId ?? (await this.resolveSeasonId());
     const current = knownCurrent ?? (await this.ensureForUser(userId, sid));
-
-    const nextPatch = { ...patch };
-    if (
-      nextPatch.rank !== undefined &&
-      nextPatch.peakRankThisSeason === undefined &&
-      isHigherOrEqualPrestige(nextPatch.rank, current.peakRankThisSeason)
-    ) {
-      nextPatch.peakRankThisSeason = nextPatch.rank;
-    }
+    const nextPatch = this.withPeak(patch, current.peakRankThisSeason);
 
     const updated = await this.stateRepo.updateByUserAndSeason(
       userId,
       sid,
       nextPatch,
     );
+    await this.afterWrite(userId, sid, updated, nextPatch);
+    return updated;
+  }
+
+  /**
+   * M28 R2: updateState once per match (settle). The patch is written with
+   * `matchId` in one update, so a settle retry after the write changes
+   * nothing (`applied` false). Once the write is in, a failure of the cache
+   * or User.rank refresh is logged, not thrown: a retry could not redo it.
+   */
+  async updateStateOnce(
+    userId: string,
+    patch: PlayerRankStatePatch,
+    seasonId: number,
+    current: Pick<PlayerRankState, 'peakRankThisSeason'>,
+    matchId: string,
+  ): Promise<{ doc: MongoEntity<PlayerRankState>; applied: boolean }> {
+    const nextPatch = this.withPeak(patch, current.peakRankThisSeason);
+    const res = await this.stateRepo.updateByUserAndSeasonOnce(
+      userId,
+      seasonId,
+      nextPatch,
+      matchId,
+    );
+    if (res.applied) {
+      await this.afterWrite(userId, seasonId, res.doc, nextPatch).catch((err) =>
+        this.logger.error(
+          `rank state ${userId} season ${seasonId} match ${matchId}: refresh after write: ${String(err)}`,
+        ),
+      );
+    }
+    return res;
+  }
+
+  /** A promotion also raises the season peak (unless the patch sets it). */
+  private withPeak(
+    patch: PlayerRankStatePatch,
+    peak: PlayerRankNo,
+  ): PlayerRankStatePatch {
+    const nextPatch = { ...patch };
+    if (
+      nextPatch.rank !== undefined &&
+      nextPatch.peakRankThisSeason === undefined &&
+      isHigherOrEqualPrestige(nextPatch.rank, peak)
+    ) {
+      nextPatch.peakRankThisSeason = nextPatch.rank;
+    }
+    return nextPatch;
+  }
+
+  /** Cache and User.rank after a rank-state write. */
+  private async afterWrite(
+    userId: string,
+    sid: number,
+    updated: MongoEntity<PlayerRankState>,
+    nextPatch: PlayerRankStatePatch,
+  ): Promise<void> {
     await this.invalidateCache(userId, sid);
     await this.redisService.set(this.cacheKey(userId, sid), updated);
 
@@ -352,8 +404,6 @@ export class PlayerRankStateService {
     } else if (sid < currentId) {
       await this.relandAfterLateMatch(userId, sid);
     }
-
-    return updated;
   }
 
   /**

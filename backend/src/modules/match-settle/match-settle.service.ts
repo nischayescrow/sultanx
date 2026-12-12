@@ -52,6 +52,7 @@ import { resolveMissionModeFromMatch } from '@/modules/mission/types/mission.typ
 import { LiveEventsService } from '@/modules/live-events/live-events.service';
 import { RankProgressionEventType } from '@/modules/player-rank-state/rank-progression.engine';
 import { effectiveBoardRankXpDelta } from '@/modules/player-rank-state/rank-progression.engine';
+import type { RankLadderSnapshot } from '@/modules/player-rank-state/rank-progression.engine';
 import { PlayerRankStateService } from '@/modules/player-rank-state/player-rank-state.service';
 import { RankProgressionService } from '@/modules/player-rank-state/rank-progression.service';
 import { RankConfigService } from '@/modules/rank-config/rank-config.service';
@@ -127,6 +128,26 @@ export const SETTLE_STALE_MS = 2 * 60_000;
 const SWEEP_EVERY_MS = 60_000;
 const SWEEP_BATCH = 50;
 const SWEEP_LOCK = 'lock:match-settle-sweep';
+/**
+ * M28 R2: settle attempts (job retries, sweep retries and stale claims all
+ * count) after which the sweep stops retrying a match and logs it. With the
+ * job's 5 tries and the backoff below that is about 4 h of retries.
+ */
+export const MAX_SETTLE_ATTEMPTS = 10;
+/** Longest wait the sweep keeps between retries of a failing match. */
+export const SETTLE_RETRY_MAX_MS = 60 * 60_000;
+
+/**
+ * How long the sweep waits after the `attempts`-th failed attempt: 1 min,
+ * doubling, at most SETTLE_RETRY_MAX_MS. The job's own retries (2-16 s) do
+ * not wait, so a one-off error still settles at once.
+ */
+export function settleRetryDelayMs(attempts: number): number {
+  return Math.min(
+    SWEEP_EVERY_MS * 2 ** Math.max(0, attempts - 1),
+    SETTLE_RETRY_MAX_MS,
+  );
+}
 const CAS_ATTEMPTS = 8;
 /** Training LXP cap counter (TR-R9; base units per Riyadh day). */
 export const TRAINING_LXP_CAP_KEY = 'training_lxp';
@@ -260,10 +281,14 @@ export class MatchSettleService implements OnModuleInit, OnModuleDestroy {
       return 0;
     }
     try {
-      const staleBefore = new Date(
-        this.clock.now().getTime() - SETTLE_STALE_MS,
+      const now = this.clock.now();
+      const staleBefore = new Date(now.getTime() - SETTLE_STALE_MS);
+      const rows = await this.repo.findUnsettled(
+        staleBefore,
+        now,
+        MAX_SETTLE_ATTEMPTS,
+        SWEEP_BATCH,
       );
-      const rows = await this.repo.findUnsettled(staleBefore, SWEEP_BATCH);
       for (const row of rows) {
         try {
           await this.settleMatch(String(row._id));
@@ -294,17 +319,32 @@ export class MatchSettleService implements OnModuleInit, OnModuleDestroy {
       // job's own retries (2-16 s) settle it. Kept in `scoring`, nothing could
       // claim it again before SETTLE_STALE_MS and the sweep (2-3 min), long
       // after the client stopped polling (M28 R2: a staging Training result
-      // stayed `pending`, the Captain went home with none).
-      await this.releaseMatch(match);
+      // stayed `pending`, the Captain went home with none). The sweep backs
+      // off, and gives up after MAX_SETTLE_ATTEMPTS.
+      await this.releaseMatch(match, err);
       throw err;
     }
   }
 
-  /** `scoring` → `ended` for this attempt's own claim (its `scoringAt`). */
-  private async releaseMatch(match: MatchRow): Promise<void> {
+  /**
+   * `scoring` → `ended` for this attempt's own claim (its `scoringAt`), with
+   * the time the sweep may retry it. At MAX_SETTLE_ATTEMPTS the sweep stops:
+   * fix the cause, then set the match's `settleAttempts` to 0 to retry it.
+   */
+  private async releaseMatch(match: MatchRow, err: unknown): Promise<void> {
     if (!match.scoringAt) return;
+    const attempts = match.settleAttempts ?? 1;
+    if (attempts >= MAX_SETTLE_ATTEMPTS) {
+      this.logger.error(
+        `match ${String(match._id)}: settle failed ${attempts} times, the sweep stops retrying it ` +
+          `(fix the cause, then set settleAttempts to 0). Last error: ${String(err)}`,
+      );
+    }
+    const retryAt = new Date(
+      this.clock.now().getTime() + settleRetryDelayMs(attempts),
+    );
     await this.repo
-      .releaseScoringClaim(match._id, match.scoringAt)
+      .releaseScoringClaim(match._id, match.scoringAt, retryAt)
       .catch((err) =>
         this.logger.error(`match ${String(match._id)} release: ${String(err)}`),
       );
@@ -349,6 +389,7 @@ export class MatchSettleService implements OnModuleInit, OnModuleDestroy {
       if (match.status !== MatchStatus.ENDED && !stale) return null;
       const claimed = await this.repo.casUpdate(match._id, match.rev, {
         $set: { status: MatchStatus.SCORING, scoringAt: now },
+        $inc: { settleAttempts: 1 },
       });
       if (claimed) return claimed;
     }
@@ -603,16 +644,14 @@ export class MatchSettleService implements OnModuleInit, OnModuleDestroy {
       at: endAt ?? now,
     });
 
-    // Rank (ranked + paid only): RXP through the rank engine.
-    if (
-      paid &&
-      match.ranked &&
-      !done.has(STEP.RANK) &&
-      (await this.repo.claimSettlementStep(match._id, p.ticketId, STEP.RANK))
-    ) {
+    // Rank (ranked + paid only): RXP through the rank engine. M28 R2: the
+    // step is marked after the RXP and its result are saved; a retry before
+    // that runs applyRank again, which never writes a match twice.
+    if (paid && match.ranked && !done.has(STEP.RANK)) {
       result.rxp = await this.applyRank(
         ctx,
         p,
+        me,
         plan,
         streakBefore,
         streakAfter,
@@ -620,6 +659,7 @@ export class MatchSettleService implements OnModuleInit, OnModuleDestroy {
       await this.repo.setSettlementFields(match._id, p.ticketId, {
         result: { ...result },
       });
+      await this.repo.claimSettlementStep(match._id, p.ticketId, STEP.RANK);
     } else if (done.has(STEP.RANK)) {
       result.rxp = me.settlement?.result?.rxp ?? null;
     }
@@ -1008,6 +1048,7 @@ export class MatchSettleService implements OnModuleInit, OnModuleDestroy {
   private async applyRank(
     ctx: SettleContext,
     p: MatchParticipant,
+    me: MatchParticipant,
     plan: ParticipantPlan,
     streakBefore: number,
     streakAfter: number,
@@ -1036,7 +1077,29 @@ export class MatchSettleService implements OnModuleInit, OnModuleDestroy {
       );
       return null;
     }
-    const self = state.rank;
+    // M28 R2: an earlier attempt may have written this match's RXP already
+    // (the rank row keeps the match id). Then its saved ladder is the start,
+    // so the result is the same and nothing is written twice. Otherwise the
+    // ladder is saved before the write.
+    const matchId = String(match._id);
+    const already = (state.rankedMatchIds ?? []).includes(matchId);
+    const saved = me.settlement?.rankBefore ?? null;
+    let start: RankLadderSnapshot;
+    if (already && saved && saved.seasonId === state.seasonId) {
+      start = this.rankProgression.toSnapshot(saved);
+    } else {
+      start = this.rankProgression.toSnapshot(state);
+      if (already) {
+        this.logger.warn(
+          `match ${matchId}: RXP of ${userId} already applied, no saved ladder; the result starts from the current one`,
+        );
+      } else {
+        await this.repo.setSettlementFields(match._id, p.ticketId, {
+          rankBefore: { ...start, seasonId: state.seasonId },
+        });
+      }
+    }
+    const self = start.rank;
     const botSlots = new Set((match.bots ?? []).map((b) => b.slot));
     // Peers at their rank when the match started; a bot counts as the
     // Captain's own rank (Rank Algorithm #30).
@@ -1118,6 +1181,8 @@ export class MatchSettleService implements OnModuleInit, OnModuleDestroy {
           ? { duelWinStreakAfterMatch: streakAfter }
           : {}),
         now: this.clock.now(),
+        oncePerMatch: true,
+        before: start,
       },
     );
 
@@ -1127,7 +1192,8 @@ export class MatchSettleService implements OnModuleInit, OnModuleDestroy {
       calculatedDelta: calc.total_rank_xp,
       events: applied.events,
     });
-    if (ctx.gameModeId && effective !== 0) {
+    // Once per match, with the attempt that wrote the RXP.
+    if (ctx.gameModeId && effective !== 0 && applied.applied) {
       await this.leaderboards
         .applyRankXpDelta(userId, ctx.gameModeId, effective)
         .catch((err) => this.logger.error(`applyRankXpDelta: ${String(err)}`));

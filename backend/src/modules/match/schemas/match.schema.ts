@@ -249,6 +249,18 @@ export class Match {
   @Prop({ type: Date, default: null })
   settledAt?: Date | null;
 
+  /**
+   * Settle claims so far (`ended → scoring`, a stale `scoring` too). The
+   * recovery sweep stops at MAX_SETTLE_ATTEMPTS, so a match that fails every
+   * time cannot hold its batch forever (M28 R2).
+   */
+  @Prop({ type: Number, default: 0 })
+  settleAttempts?: number;
+
+  /** After a failed attempt the sweep waits until then (growing backoff). */
+  @Prop({ type: Date, default: null })
+  settleRetryAt?: Date | null;
+
   /** Optimistic concurrency: every write checks and bumps it. */
   @Prop({ type: Number, required: true, default: 0 })
   rev: number;

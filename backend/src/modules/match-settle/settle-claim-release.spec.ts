@@ -45,7 +45,12 @@ describe('settle claims: a failed attempt hands them back', () => {
     svc.context = jest.fn().mockRejectedValue(new Error('boom'));
 
     await expect(svc.settleMatch(String(m._id))).rejects.toThrow('boom');
-    expect(repo.releaseScoringClaim).toHaveBeenCalledWith(m._id, scoringAt);
+    // M28 R2: with the time the sweep may retry it (settle-retry-cap.spec.ts)
+    expect(repo.releaseScoringClaim).toHaveBeenCalledWith(
+      m._id,
+      scoringAt,
+      new Date(claimAt.getTime() + 60_000),
+    );
   });
 
   it('settleMatch: a successful attempt hands nothing back', async () => {
