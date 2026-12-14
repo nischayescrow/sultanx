@@ -32,9 +32,13 @@ import RingLoader from "../components/common/loader/RingLoader";
 
 const ROLES = Object.values(StaffRole);
 
-/** "What each role can do" (Admin canvas ADM-47; Prosperity is Live Ops, Bilkesh (Lead) approves). */
+/**
+ * "What each role can do" (Admin canvas ADM-47; Lobby Config #11, Ashish
+ * 2026-12-14: only Lead approves Prosperity; Admin = everything except LEAD
+ * approvals).
+ */
 const ROLE_INFO: [number, string][] = [
-  [StaffRole.ADMIN, "Everything, incl. staff, season calendar, kill switch and audit export"],
+  [StaffRole.ADMIN, "Everything except LEAD approvals"],
   [
     StaffRole.LIVE_OPS,
     "Modes, popups, maintenance, versions, events, drops, deals, auctions, Battle Passes, campaigns, item catalog (price changes need Bilkesh sign-off); edits Prosperity, Bilkesh (Lead) approves",
@@ -44,7 +48,7 @@ const ROLE_INFO: [number, string][] = [
   [StaffRole.VIEWER, "Read-only"],
   [
     StaffRole.LEAD,
-    "Approves campaigns, deals, rollouts, ranked activation and Prosperity changes; reads the audit log",
+    "Approves campaigns, deals, rollouts and ranked activation; the only role that approves Prosperity changes (Bilkesh); reads the audit log",
   ],
   [StaffRole.SUPPORT, "Reports, appeals, tickets; grants Rename Cards; no RC or RG changes"],
   [StaffRole.QA, "Gives RC, RG and items to test accounts only; cannot set the Test account flag (Admin only)"],
@@ -235,6 +239,10 @@ const Staff = () => {
         <Alert severity="warning" sx={{ mt: 1 }}>
           There must always be at least one active Admin. The last Admin cannot be deactivated
           or moved to another role.
+        </Alert>
+        <Alert severity="info">
+          Only Lead (Bilkesh) approves Prosperity changes. The same login can never draft and
+          approve one change.
         </Alert>
       </Paper>
 

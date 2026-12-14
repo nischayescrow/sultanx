@@ -40,6 +40,9 @@ import {
 import { httpStatus } from "../datetime";
 import RingLoader from "../../../components/common/loader/RingLoader";
 
+/** Keys whose changes only LEAD approves (game registry `approvers`, BF61 A2-I2). */
+const LEAD_ONLY_APPROVAL: ReadonlySet<string> = new Set(["prosperity"]);
+
 export type ConfigFormProps<T> = {
   value: T;
   onChange: (next: T) => void;
@@ -182,7 +185,12 @@ function ConfigKeyEditor<T>({
   const roleKey = STAFF_ROLE_KEYS[role ?? -1];
   const canEdit =
     !!detail && !detail.readOnly && !!roleKey && detail.editors.includes(roleKey);
-  const canApprove = roleKey === "ADMIN" || roleKey === "LEAD";
+  // BF61 A2-I2 (Ashish 2026-12-14, ADM-47): only LEAD approves Prosperity;
+  // ADMIN has everything except LEAD approvals. The game also refuses the
+  // login that drafted a version (CONFIG_SELF_APPROVAL).
+  const canApprove = LEAD_ONLY_APPROVAL.has(configKey)
+    ? roleKey === "LEAD"
+    : roleKey === "ADMIN" || roleKey === "LEAD";
 
   const changes = useMemo(
     () => (detail && working ? diffPayloads(detail.active.payload, working) : []),

@@ -16,12 +16,19 @@ import {
   type ProsperitySource,
 } from "../game-config.type";
 import { diffPayloads } from "../config-diff";
+import {
+  HISTORY_EMPTY,
+  historyRows,
+  indexAt,
+  isRollback,
+  rollbackTarget,
+  stepOk,
+} from "../prosperity-history";
 import type { ConfigFormProps } from "./ConfigKeyEditor";
 import { NumberField } from "./fields";
 import { ChecksPanel, type ConfigCheck, type ReviewInfo } from "./ReviewPanels";
 import ArabicField from "./ArabicField";
 
-const MAX_STEP = 0.05;
 const MIN_INDEX = 0.8;
 const MAX_INDEX = 1.25;
 
@@ -74,14 +81,6 @@ const dayLabel = (iso: string) =>
     timeZone: "Asia/Riyadh",
   });
 
-const indexAt = (changes: ProsperityChange[], at: number) => {
-  let index = 1;
-  for (const change of changes) {
-    if (Date.parse(change.effective_from) <= at) index = change.index;
-  }
-  return index;
-};
-
 const StatementFields = ({
   value,
   disabled,
@@ -111,15 +110,19 @@ const blank = (t: LocalizedText | null | undefined) => !t || !t.en.trim();
 /**
  * "Checks before scheduling" (ADM-06b): the four rules of the board, worked
  * out from the pending change. `nextSeason` is the season boundary the game
- * reports (null when it has none).
+ * reports (null when it has none). `history` = the changes in effect; an
+ * emergency ROLL BACK to the value before the last emergency change passes
+ * the step check (BF61 A2-I1, Ashish 2026-12-14).
  */
 export const prosperityCheckList = (
   pending: ProsperityChange | null,
   inForce: number,
   nextSeason: string | null | undefined,
+  history: ProsperityChange[] = [],
 ): ConfigCheck[] => {
   if (!pending) return [];
   const step = Math.abs(pending.index - inForce) / inForce;
+  const rollback = isRollback(pending, history);
   const atBoundary = !!nextSeason && Date.parse(pending.effective_from) === Date.parse(nextSeason);
   return [
     {
@@ -133,9 +136,11 @@ export const prosperityCheckList = (
       text: "Inside 0.80–1.25",
     },
     {
-      ok: step <= MAX_STEP + 1e-9,
+      ok: stepOk(pending, inForce, history),
       text: "Step within ±5%",
-      detail: `${(step * 100).toFixed(1)}% from ${inForce.toFixed(2)}`,
+      detail: rollback
+        ? `Roll back to ${pending.index.toFixed(2)}, the value before the last emergency change`
+        : `${(step * 100).toFixed(1)}% from ${inForce.toFixed(2)}`,
     },
     {
       ok: pending.emergency ? !blank(pending.disclosure) && pending.category === "exploit" : atBoundary,
@@ -195,7 +200,12 @@ const ProsperityForm = ({
   // check on a new or edited pending change fails (QA TC-043 / 044 / 048).
   // A pending change already saved as it is passes through (the game does
   // not check it again).
-  const checkList = prosperityCheckList(pending, inForce, nextSeason);
+  const checkList = prosperityCheckList(pending, inForce, nextSeason, history);
+  // BF61 A2-I5: History reads the saved (live) changes, scheduled ones too.
+  const saved = live ?? value;
+  const savedRows = historyRows(saved.changes, now);
+  const nothingInEffect = savedRows.every((row) => row.scheduled);
+  const backTo = rollbackTarget(history);
   const livePending = live?.changes[history.length] ?? null;
   const blocked =
     !!pending &&
@@ -285,7 +295,12 @@ const ProsperityForm = ({
           <>
             <div className="flex flex-wrap gap-3 items-start">
               <NumberField label="New index" min={0.8} max={1.25} step={0.01}
-                value={pending.index} disabled={disabled} helper={`Now ${inForce.toFixed(2)}`}
+                value={pending.index} disabled={disabled}
+                helper={
+                  pending.emergency && backTo !== null
+                    ? `Now ${inForce.toFixed(2)} · before the last emergency change ${backTo.toFixed(2)}`
+                    : `Now ${inForce.toFixed(2)}`
+                }
                 onChange={(next) => setPending({ ...pending, index: next ?? inForce })} />
               {/* BF34b #4 (ADM-06b): optional reference to the Market Review. */}
               <TextField size="small" label={PI_COPY.marketReview} value={pending.market_review_ref ?? ""}
@@ -314,7 +329,7 @@ const ProsperityForm = ({
                 </ToggleButtonGroup>
                 <p className="text-xs text-slate-500">
                   {pending.emergency
-                    ? "Takes effect now, with a disclosure."
+                    ? "Takes effect when it goes live, with a disclosure."
                     : `Next season boundary: ${nextSeason ? dayLabel(nextSeason) : "none yet"}.`}
                 </p>
                 <p className="text-xs text-slate-500">{PI_COPY.hotfixRule}</p>
@@ -381,19 +396,21 @@ const ProsperityForm = ({
       <Paper variant="outlined" className="p-3">
         <p className="font-semibold mb-2">History</p>
         <p className="text-xs text-slate-500 mb-2">{PI_COPY.history}</p>
-        {history.length === 0 ? (
-          <p className="text-sm text-slate-500">The index has always been 1.00.</p>
-        ) : (
+        {savedRows.length > 0 && (
           <ul className="text-sm flex flex-col gap-1">
-            {[...history].reverse().map((change) => (
+            {savedRows.map(({ change, scheduled }) => (
               <li key={change.effective_from}>
                 <span className="font-semibold">{change.index.toFixed(2)}</span> from{" "}
                 {formatPushDate(change.effective_from)}
+                {scheduled ? " · scheduled" : ""}
                 {change.emergency ? ` · emergency${change.category ? ` (${change.category})` : ""}` : ""}
                 {change.market_review_ref ? ` · ${PI_COPY.marketReview}: ${change.market_review_ref}` : ""} · {change.statement.en}
               </li>
             ))}
           </ul>
+        )}
+        {nothingInEffect && (
+          <p className="text-sm text-slate-500">{HISTORY_EMPTY}</p>
         )}
       </Paper>
     </div>
