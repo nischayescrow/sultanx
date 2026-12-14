@@ -39,6 +39,8 @@ export const CONFIG_DEDICATED_ROUTE = 'CONFIG_DEDICATED_ROUTE';
 export const CONFIG_REASON_REQUIRED = 'CONFIG_REASON_REQUIRED';
 export const CONFIG_APPROVAL_REQUIRED = 'CONFIG_APPROVAL_REQUIRED';
 export const CONFIG_NOT_APPROVER = 'CONFIG_NOT_APPROVER';
+/** BF61 A2-I2: the login that drafted a version cannot approve it. */
+export const CONFIG_SELF_APPROVAL = 'CONFIG_SELF_APPROVAL';
 export const AB_ROLE_DENIED = 'AB_ROLE_DENIED';
 
 /** Keys whose writers come from `ab_roles` per action, not `editors`. */
@@ -56,7 +58,10 @@ export interface StaffActor extends ConfigActor {
  * - Drafting and activating need the key's registry `editors` (ADMIN always);
  *   `ab` instead needs the `ab_roles` list of each action the change makes
  *   (M26, Maulik §65 M1).
- * - Approving needs LEAD or ADMIN; for `ab`, the `ab_roles.approve` list.
+ * - Approving needs LEAD or ADMIN; for `ab`, the `ab_roles.approve` list;
+ *   for a key with registry `approvers` (Prosperity: LEAD only, BF61 A2-I2)
+ *   only those roles, and never the login that drafted the version (also
+ *   re-checked at go-live).
  * - Changes the registry `approval` rule flags need a LEAD (or ADMIN)
  *   sign-off on that version before they go live (admin decisions 2026-10-22).
  * - `RemoteConfigService` writes the audit rows, publishes `config:changed`
@@ -177,14 +182,27 @@ export class ConfigAdminService {
     return this.version(key, draft.version);
   }
 
-  /** LEAD (or ADMIN) sign-off on a draft or a retired version. */
+  /**
+   * LEAD (or ADMIN) sign-off on a draft or a retired version; Prosperity:
+   * LEAD only, and not the drafter (BF61 A2-I2).
+   */
   async approve(
     raw: string,
     version: number,
     actor: StaffActor,
   ): Promise<ConfigVersionView> {
     const key = keyOf(raw);
-    if (key === AB_KEY) {
+    const approvers = approversOf(key);
+    if (approvers) {
+      if (!approvers.includes(actor.role)) {
+        throw new ForbiddenException({
+          code: CONFIG_NOT_APPROVER,
+          message: `Only ${approvers.map(roleName).join(', ')} can approve config "${key}"`,
+        });
+      }
+      const row = await this.config.entry(key, version);
+      assertNotDrafter(key, row, actor.actorId);
+    } else if (key === AB_KEY) {
       await this.assertAbAction(['approve'], actor);
       await this.assertHighTierSigner(version, actor);
     } else if (actor.role !== UserRole.ADMIN && actor.role !== UserRole.LEAD) {
@@ -249,6 +267,10 @@ export class ConfigAdminService {
           message: `LEAD approval required (${reason})`,
           reason,
         });
+      }
+      // BF61 A2-I2: a sign-off by the login that drafted it does not count.
+      if (reason && approversOf(key)) {
+        assertNotDrafter(key, row, idOf(row.approvedBy));
       }
       await this.config.activate(key, row.version, actor);
       await this.push(key);
@@ -391,6 +413,30 @@ function assertCanWrite(key: ConfigKey, actor: StaffActor): void {
     throw new BadRequestException({
       code: CONFIG_REASON_REQUIRED,
       message: `config "${key}" needs a reason`,
+    });
+  }
+}
+
+/** Registry `approvers` of `key` (ADMIN not implied); null when unset. */
+function approversOf(key: ConfigKey): readonly UserRole[] | null {
+  const def: { approvers?: readonly UserRole[] } = CONFIG_REGISTRY[key];
+  return def.approvers ?? null;
+}
+
+/**
+ * BF61 A2-I2 (Ashish 2026-12-14, Lobby Config #11): the same login can never
+ * draft and approve one change, whatever the role.
+ */
+function assertNotDrafter(
+  key: ConfigKey,
+  row: ConfigEntryRow,
+  approverId: string | null | undefined,
+): void {
+  const drafter = idOf(row.createdBy);
+  if (drafter && approverId && drafter === approverId) {
+    throw new ForbiddenException({
+      code: CONFIG_SELF_APPROVAL,
+      message: `The login that drafted ${key} v${row.version} cannot approve it`,
     });
   }
 }

@@ -537,3 +537,52 @@ describe('BF53 · TC-896 lapse notice date', () => {
     expect(v.body).toContain('ended on 10 Dec 2026.');
   });
 });
+
+/** BF61 A2-I3: NT-031 title "Treasury Statement" (Notifications Copy), no "Season 0". */
+describe('BF61 · NT-031 hotfix title', () => {
+  const treasury = (
+    sourceRef: string,
+    vars: Record<string, unknown>,
+    template?: string,
+  ) => ({
+    userId: USER,
+    type: InboxMessageType.TREASURY_STATEMENT,
+    sourceRef,
+    ...(template ? { template } : {}),
+    vars,
+    text: { en: 'Prosperity Index ×1.00 → ×0.95. Reason: exploit.' },
+  });
+
+  it('the hotfix variant reads "Treasury Statement" with no season', async () => {
+    const { repo, service } = setup();
+    await service.write(
+      treasury('prosperity:a', { emergency: true }, 'hotfix'),
+    );
+    const v = service.view(repo.rows[0] as never, Language.ENGLISH);
+    expect(v.title).toBe('Treasury Statement');
+    expect(v.body).toBe('Prosperity Index ×1.00 → ×0.95. Reason: exploit.');
+  });
+
+  it('rows stored before BF61 with season 0 or an emergency flag show the same title', async () => {
+    const { repo, service } = setup();
+    await service.write(treasury('prosperity:b', { season_no: 0 }));
+    await service.write(
+      treasury('prosperity:c', { season_no: 1, emergency: true }),
+    );
+    for (const row of repo.rows) {
+      expect(service.view(row as never, Language.ENGLISH).title).toBe(
+        'Treasury Statement',
+      );
+    }
+  });
+
+  it('a season-boundary statement keeps its season', async () => {
+    const { repo, service } = setup();
+    await service.write(
+      treasury('prosperity:d', { season_no: 2, emergency: false }),
+    );
+    expect(service.view(repo.rows[0] as never, Language.ENGLISH).title).toBe(
+      'Treasury Statement · Season 2',
+    );
+  });
+});

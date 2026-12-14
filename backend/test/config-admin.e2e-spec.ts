@@ -265,6 +265,109 @@ describe('Config admin API T35 (e2e)', () => {
     });
   });
 
+  /**
+   * BF61 (Ashish 2026-12-14; Lobby Config #11; ADM-47): only LEAD approves
+   * Prosperity, never the login that drafted it (A2-I2); the server stamps an
+   * emergency change's start at save (A2-I4). Drafts only: the shared dev
+   * Prosperity Index is never activated here.
+   */
+  describe('Prosperity sign-off and emergency start (BF61)', () => {
+    const emergencyDraft = async () => {
+      const active = (await config.getActive('prosperity', { fresh: true }))
+        .payload;
+      const now = Date.now();
+      const history = active.changes.filter(
+        (c) => Date.parse(c.effective_from) <= now,
+      );
+      const inForce = history.at(-1)?.index ?? 1;
+      // A 2 % step inside 0.80–1.25 (down, or up when already at 0.80).
+      const step = inForce * 0.98 >= 0.8 ? 0.98 : 1.02;
+      const index = Math.round(inForce * step * 10_000) / 10_000;
+      const opened = new Date(now - 60 * 60 * 1000).toISOString();
+      return {
+        payload: {
+          ...active,
+          changes: [
+            ...history,
+            {
+              index,
+              effective_from: opened,
+              emergency: true,
+              statement: { en: 'e2e BF61 Treasury Statement' },
+              disclosure: { en: 'e2e BF61 disclosure' },
+              category: 'exploit',
+            },
+          ],
+        },
+        at: history.length,
+        opened,
+      };
+    };
+
+    it('ADMIN drafts; ADMIN and LIVE_OPS cannot approve; LEAD can; the start is the save time', async () => {
+      const { payload, at, opened } = await emergencyDraft();
+      const before = Date.now();
+      const draft = await request(h.server)
+        .post('/config/admin/prosperity/drafts')
+        .set(as('ADMIN'))
+        .send({ payload, reason: 'e2e BF61 prosperity' });
+      expect(draft.status).toBe(201);
+      const version = draft.body.data.version as number;
+      created.push({ key: 'prosperity', version });
+
+      const stored = await request(h.server)
+        .get(`/config/admin/prosperity/versions/${version}`)
+        .set(as('ADMIN'));
+      const start = Date.parse(
+        stored.body.data.payload.changes[at].effective_from as string,
+      );
+      expect(start).not.toBe(Date.parse(opened));
+      expect(start).toBeGreaterThanOrEqual(before - 5_000);
+      expect(start).toBeLessThanOrEqual(Date.now() + 5_000);
+
+      for (const name of ['ADMIN', 'LIVE_OPS'] as RoleName[]) {
+        const res = await request(h.server)
+          .post(`/config/admin/prosperity/versions/${version}/approve`)
+          .set(as(name))
+          .send({ reason: 'e2e BF61' });
+        expect(res.status).toBe(403);
+        expect(res.body.code).toBe('CONFIG_NOT_APPROVER');
+      }
+      const ok = await request(h.server)
+        .post(`/config/admin/prosperity/versions/${version}/approve`)
+        .set(as('LEAD'))
+        .send({ reason: 'e2e BF61 LEAD sign-off' });
+      expect(ok.status).toBe(200);
+      expect(ok.body.data.approved_by).toBe(staff.LEAD.mongoId);
+      // Not activated: the shared dev Prosperity Index stays as it is.
+    });
+
+    it('the login that drafted it cannot approve it, even as LEAD', async () => {
+      const { payload } = await emergencyDraft();
+      const draft = await request(h.server)
+        .post('/config/admin/prosperity/drafts')
+        .set(as('LIVE_OPS'))
+        .send({ payload, reason: 'e2e BF61 self-approval' });
+      expect(draft.status).toBe(201);
+      const version = draft.body.data.version as number;
+      created.push({ key: 'prosperity', version });
+
+      const users = h.connection.collection('users');
+      const id = new Types.ObjectId(staff.LIVE_OPS.mongoId);
+      await users.updateOne({ _id: id }, { $set: { role: ROLE.LEAD } });
+      try {
+        const res = await request(h.server)
+          .post(`/config/admin/prosperity/versions/${version}/approve`)
+          .set(as('LIVE_OPS'))
+          .send({ reason: 'e2e BF61' });
+        expect(res.status).toBe(403);
+        expect(res.body.code).toBe('CONFIG_SELF_APPROVAL');
+      } finally {
+        await users.updateOne({ _id: id }, { $set: { role: ROLE.LIVE_OPS } });
+      }
+    });
+  });
+
   describe('staff auth bridge', () => {
     it('accepts a token and session written the way the admin backend writes them', async () => {
       const s = staff.LIVE_OPS;

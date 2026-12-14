@@ -7,6 +7,7 @@ import {
   OnModuleInit,
 } from '@nestjs/common';
 import { createHash } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import type Redis from 'ioredis';
 import { RedisService } from '@/modules/redis/redis.service';
 import { REDIS_CLIENT } from '@/modules/redis/redis.constant';
@@ -28,6 +29,7 @@ import type { PinnedVersion } from './schemas/config-snapshot.schema';
 import {
   ConfigActor,
   ConfigChangedMessage,
+  ConfigPayloadStamp,
   ConfigSnapshotRef,
   ConfigTransitionGuard,
   ConfigVersion,
@@ -78,6 +80,7 @@ export class RemoteConfigService implements OnModuleInit {
   private readonly versions = new Map<string, unknown>();
   private readonly snapshots = new Map<string, PinnedVersion[]>();
   private readonly guards = new Map<ConfigKey, ConfigTransitionGuard[]>();
+  private readonly stamps = new Map<ConfigKey, ConfigPayloadStamp>();
   private readonly listeners = new Set<ChangeListener>();
 
   constructor(
@@ -168,9 +171,15 @@ export class RemoteConfigService implements OnModuleInit {
     key: K,
     payload: unknown,
   ): Promise<ConfigPayload<K>> {
-    const next = this.validate(key, payload);
+    const at = this.clock.now();
     const current = await this.getActive(key, { fresh: true });
-    await this.runGuard(key, next, current.payload);
+    const next = this.stamp(
+      key,
+      this.validate(key, payload),
+      current.payload,
+      at,
+    );
+    await this.runGuard(key, next, current.payload, at);
     return next;
   }
 
@@ -232,9 +241,15 @@ export class RemoteConfigService implements OnModuleInit {
     payload: unknown,
     actor: ConfigActor = {},
   ): Promise<ConfigVersion<K>> {
-    const next = this.validate(key, payload);
+    const at = this.clock.now();
     const current = await this.getActive(key, { fresh: true });
-    await this.runGuard(key, next, current.payload);
+    const next = this.stamp(
+      key,
+      this.validate(key, payload),
+      current.payload,
+      at,
+    );
+    await this.runGuard(key, next, current.payload, at);
 
     const row = await this.entries.insertDraft({
       key,
@@ -272,20 +287,27 @@ export class RemoteConfigService implements OnModuleInit {
     if (!row) {
       throw new NotFoundException(`Config ${key} v${version} not found`);
     }
-    const next = this.validate(key, upgradeStored(key, row.payload));
+    const stored = this.validate(key, upgradeStored(key, row.payload));
     const current = await this.getActive(key, { fresh: true });
     if (current.version === version) {
-      return { key, version, payload: next };
+      return { key, version, payload: stored };
     }
-    await this.runGuard(key, next, current.payload);
+    const at = this.clock.now();
+    // BF61 A2-I4: a stamp (the emergency Prosperity start) is set again at
+    // go-live; the version then goes live with the stamped payload.
+    const next = this.stamp(key, stored, current.payload, at);
+    await this.runGuard(key, next, current.payload, at);
+    const stamped = !isDeepStrictEqual(next, stored);
 
     const { previous } = await this.entries.activate({
       key,
       version,
       activatedBy: actor.actorId,
       reason: actor.reason,
-      at: this.clock.now(),
+      at,
+      ...(stamped ? { payload: next } : {}),
     });
+    if (stamped) this.versions.delete(`${key}@${version}`);
 
     await this.audit.record(
       {
@@ -362,18 +384,41 @@ export class RemoteConfigService implements OnModuleInit {
     this.guards.set(key, list);
   }
 
+  /**
+   * Server-set fields of a key's payload, applied before the guards when a
+   * draft is checked or saved and again when it goes live (BF61 A2-I4: the
+   * start of an emergency Prosperity change is the save / go-live time, not
+   * the time the admin form was opened). One per key.
+   */
+  registerStamp<K extends ConfigKey>(
+    key: K,
+    stamp: ConfigPayloadStamp<K>,
+  ): void {
+    this.stamps.set(key, stamp);
+  }
+
   /** Called on every replica after a key changes; returns an unsubscribe fn. */
   onChange(listener: ChangeListener): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
   }
 
+  private stamp<K extends ConfigKey>(
+    key: K,
+    next: ConfigPayload<K>,
+    current: ConfigPayload<K>,
+    at: Date,
+  ): ConfigPayload<K> {
+    const stamp = this.stamps.get(key) as ConfigPayloadStamp<K> | undefined;
+    return stamp ? stamp(next, current, at) : next;
+  }
+
   private async runGuard<K extends ConfigKey>(
     key: K,
     next: ConfigPayload<K>,
     current: ConfigPayload<K>,
+    at: Date = this.clock.now(),
   ): Promise<void> {
-    const at = this.clock.now();
     for (const guard of this.guards.get(key) ?? []) {
       await guard(next, current, at);
     }

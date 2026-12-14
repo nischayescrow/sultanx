@@ -145,6 +145,13 @@ export interface ConfigKeyDef<S extends z.ZodType = z.ZodType> {
    * prices, High-tier A/B, ranked activation).
    */
   approval?: (next: z.infer<S>, current: z.infer<S>) => string | null;
+  /**
+   * The only roles that may sign off this key's changes; ADMIN is not implied
+   * (BF61 A2-I2, Ashish 2026-12-14, Lobby Config #11, ADM-47: only LEAD
+   * approves Prosperity; ADMIN = everything except LEAD approvals). The login
+   * that drafted a version can never approve it. Unset: LEAD or ADMIN.
+   */
+  approvers?: readonly UserRole[];
   /** Maps a stored payload of an older shape to the current one (reads only). */
   upgradeStored?: (stored: unknown) => unknown;
   /**
@@ -251,9 +258,11 @@ export const CONFIG_REGISTRY = {
   prosperity: defineKey({
     schema: prosperitySchema,
     defaults: PROSPERITY_DEFAULTS,
-    // Live Ops edits, LEAD approves (admin decision 2026-10-22).
+    // Live Ops edits, LEAD approves (admin decision 2026-10-22). BF61 A2-I2
+    // (Ashish 2026-12-14): only LEAD, never the login that drafted it.
     editors: [UserRole.LIVE_OPS],
     approval: () => 'Prosperity Index change',
+    approvers: [UserRole.LEAD],
     upgradeStored: upgradeStoredProsperity,
     description:
       'Prosperity Index (Royal Treasury Rate) and per-source fine-tune',

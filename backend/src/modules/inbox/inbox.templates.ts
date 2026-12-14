@@ -61,6 +61,9 @@ export const INBOX_TEMPLATES: Readonly<
   },
   [InboxMessageType.TREASURY_STATEMENT]: {
     default: { vars: ['season_no'], text: true },
+    // BF61 A2-I3 (Notifications Copy NT-031 title "Treasury Statement"): a
+    // disclosed emergency hotfix has no season in its title ("Season 0").
+    hotfix: { vars: [], text: true },
   },
   [InboxMessageType.SUPPORT_REPLY]: {
     default: { vars: ['ticket_no'], text: true },
@@ -119,6 +122,17 @@ export const INBOX_TEMPLATES: Readonly<
 };
 
 export const DEFAULT_TEMPLATE = 'default';
+
+/** BF61 A2-I3: NT-031 variant for a disclosed emergency hotfix. */
+export const TREASURY_HOTFIX = 'hotfix';
+
+/**
+ * BF61 A2-I3: NT-031 uses the hotfix title (no season) for an emergency
+ * change, or when the change falls before Season 1 (no "Season 0").
+ */
+export function treasuryHotfix(emergency: unknown, seasonNo: unknown): boolean {
+  return emergency === true || (typeof seasonNo === 'number' && seasonNo < 1);
+}
 
 export function inboxTemplate(
   type: InboxMessageType,

@@ -11,8 +11,10 @@ import type { CatalogItem } from '../catalog/catalog.data';
 import { RewardGrantKind } from '../reward-grant/schemas/reward-grant.schema';
 import { UserAccStatus } from '../user/schemas/user.schema';
 import { LedgerAsset, WalletCurrency, WalletSource } from '../wallet/types/wallet.type';
+import { catalogItem } from '../catalog/catalog.data';
 import {
   giftableItem,
+  isKitPart,
   QaTestAccountService,
   qaGrantAllowed,
 } from './qa-test-account.service';
@@ -60,6 +62,18 @@ describe('QA test accounts (BF9 §39, M26d)', () => {
       expect(giftableItem({ ...base, type: AssetType.XP })).toBe(false);
       expect(giftableItem({ ...base, type: null, assetId: null })).toBe(false);
       expect(giftableItem(undefined)).toBe(false);
+    });
+
+    // BF61 item 6: Store Catalog #2 / #9, Car Instance & Kit Model #6.
+    it('refuses car kit parts (CAR-004-K2), keeps the car (CAR-004)', () => {
+      const kit = catalogItem('CAR-004-K2');
+      expect(kit).toBeDefined();
+      expect(isKitPart(kit)).toBe(true);
+      expect(giftableItem(kit)).toBe(false);
+      expect(giftableItem(catalogItem('CAR-004'))).toBe(true);
+      expect(isKitPart(catalogItem('CAR-004'))).toBe(false);
+      // By id too (e.g. an admin-added item without the source).
+      expect(isKitPart({ ...base, code: 'CAR-M01-K1', source: 'store' })).toBe(true);
     });
   });
 
@@ -224,6 +238,26 @@ describe('QA test accounts (BF9 §39, M26d)', () => {
           expect(i.type).not.toBe(AssetType.CURRENCY);
           expect(i.type).not.toBe(AssetType.XP);
         }
+      });
+
+      it('BF61 item 6: the picker list has no kit part and still has CAR-004', () => {
+        const ids = service.giftItems().map((i) => i.id);
+        expect(ids).toContain('CAR-004');
+        expect(ids.filter((id) => /-K\d+$/.test(id))).toEqual([]);
+      });
+
+      it('BF61 item 6: gifting CAR-004-K2 is refused with KIT_PART_NOT_GIFTABLE and writes nothing', async () => {
+        isTest = true;
+        await expect(
+          service.gift(
+            USER_ID,
+            { rc: 100, itemId: 'CAR-004-K2', reason: 'x y z', idempotencyKey: 'abcd1234' },
+            ACTOR,
+          ),
+        ).rejects.toMatchObject({ response: { code: 'KIT_PART_NOT_GIFTABLE' } });
+        expect(wallet.applyCredit).not.toHaveBeenCalled();
+        expect(grants.grant).not.toHaveBeenCalled();
+        expect(audit.record).not.toHaveBeenCalled();
       });
 
       it('gives RC, RG and an item to a test account through the ledger and grants', async () => {
