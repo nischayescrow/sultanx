@@ -1,0 +1,972 @@
+{
+  "root_group": {
+    "groups": [
+      {
+        "name": "J1 boot",
+        "path": "::J1 boot",
+        "id": "6eb79787a592ce846ba0af4834cb9752",
+        "groups": [],
+        "checks": [
+          {
+            "name": "GET /config/client → 200/304",
+            "path": "::J1 boot::GET /config/client → 200/304",
+            "id": "7e283720d85312e44d3ad145306a93b0",
+            "passes": 3,
+            "fails": 0
+          },
+          {
+            "id": "d14599d50942892a116cb5eb7e408c6c",
+            "passes": 3,
+            "fails": 0,
+            "name": "POST /auth/login/guest → 200/201",
+            "path": "::J1 boot::POST /auth/login/guest → 200/201"
+          },
+          {
+            "path": "::J1 boot::POST /play-sessions → 200/201",
+            "id": "0354fa79c70408d034ed5b54aea8d557",
+            "passes": 3,
+            "fails": 0,
+            "name": "POST /play-sessions → 200/201"
+          },
+          {
+            "name": "POST /game-open/create → 200/201",
+            "path": "::J1 boot::POST /game-open/create → 200/201",
+            "id": "6e035fc2898960299b5169d5622bde63",
+            "passes": 3,
+            "fails": 0
+          },
+          {
+            "fails": 0,
+            "name": "GET /user/find → 200",
+            "path": "::J1 boot::GET /user/find → 200",
+            "id": "aa9c956e65ac6d5c5fd7d21e961370ac",
+            "passes": 3
+          },
+          {
+            "name": "GET /game-setting/user → 200",
+            "path": "::J1 boot::GET /game-setting/user → 200",
+            "id": "d3ef410cdbbf8cc00df8d4ac69e43c94",
+            "passes": 3,
+            "fails": 0
+          },
+          {
+            "passes": 3,
+            "fails": 0,
+            "name": "GET /inventory/user → 200",
+            "path": "::J1 boot::GET /inventory/user → 200",
+            "id": "b1682ae1e9595bd749045e6e31310e67"
+          },
+          {
+            "id": "9a98b7b189b63a80f1bc92d54a2a1288",
+            "passes": 3,
+            "fails": 0,
+            "name": "GET /inventory/user/loadout → 200",
+            "path": "::J1 boot::GET /inventory/user/loadout → 200"
+          },
+          {
+            "name": "GET /wallet/balances → 200",
+            "path": "::J1 boot::GET /wallet/balances → 200",
+            "id": "6ed20094c9482d367fb9ee2278be335b",
+            "passes": 3,
+            "fails": 0
+          },
+          {
+            "id": "7d2fee83b0b0df0ca10475bc5b5f130d",
+            "passes": 3,
+            "fails": 0,
+            "name": "GET /lobby/popups → 200",
+            "path": "::J1 boot::GET /lobby/popups → 200"
+          },
+          {
+            "path": "::J1 boot::GET /battle-pass/state → 200",
+            "id": "ffa55838fec7469bb7b70a7801fdf278",
+            "passes": 3,
+            "fails": 0,
+            "name": "GET /battle-pass/state → 200"
+          },
+          {
+            "id": "322388adcdc567574ca7580c6f50c5cc",
+            "passes": 3,
+            "fails": 0,
+            "name": "GET /missions/board → 200",
+            "path": "::J1 boot::GET /missions/board → 200"
+          },
+          {
+            "name": "GET /player-rank-state/user → 200",
+            "path": "::J1 boot::GET /player-rank-state/user → 200",
+            "id": "38693701585d2e2c0d71b6f76e3958e0",
+            "passes": 3,
+            "fails": 0
+          },
+          {
+            "name": "GET /friend-req/friends/status → 200",
+            "path": "::J1 boot::GET /friend-req/friends/status → 200",
+            "id": "ed9f03f1fc4d6ec3d4e3277e855ea6eb",
+            "passes": 3,
+            "fails": 0
+          },
+          {
+            "name": "GET /v1/notif/inbox/unread → 200",
+            "path": "::J1 boot::GET /v1/notif/inbox/unread → 200",
+            "id": "4f4e36faa0f5a37ba332a59124e2c79a",
+            "passes": 3,
+            "fails": 0
+          },
+          {
+            "passes": 3,
+            "fails": 0,
+            "name": "GET /live-events → 200",
+            "path": "::J1 boot::GET /live-events → 200",
+            "id": "920c10fbcb5b20a03b14512dc4bb29cb"
+          },
+          {
+            "path": "::J1 boot::GET /reward/calendar → 200",
+            "id": "0c7ee22370eaa827869f9d69d0358642",
+            "passes": 3,
+            "fails": 0,
+            "name": "GET /reward/calendar → 200"
+          },
+          {
+            "id": "a2960225f3d8ad0a89f38826c509520e",
+            "passes": 3,
+            "fails": 0,
+            "name": "GET /config/experiments → 200",
+            "path": "::J1 boot::GET /config/experiments → 200"
+          }
+        ]
+      },
+      {
+        "path": "::J3 lobby",
+        "id": "049ab3e65ffdbf3f86f048a5ae32ada9",
+        "groups": [],
+        "checks": [
+          {
+            "path": "::J3 lobby::GET /catalog → 200",
+            "id": "a09fde96cacedadef9ffdf8a03e4e1df",
+            "passes": 1,
+            "fails": 0,
+            "name": "GET /catalog → 200"
+          },
+          {
+            "passes": 2,
+            "fails": 0,
+            "name": "GET /store/front → 200",
+            "path": "::J3 lobby::GET /store/front → 200",
+            "id": "1a137adcc9408f08a9e98317851a4907"
+          },
+          {
+            "name": "GET /store/drop → 200",
+            "path": "::J3 lobby::GET /store/drop → 200",
+            "id": "cb7562599f2646feb38b17df2411f900",
+            "passes": 2,
+            "fails": 0
+          },
+          {
+            "name": "GET /store/wishlist → 200",
+            "path": "::J3 lobby::GET /store/wishlist → 200",
+            "id": "09df58f7cb84dec5de4b5cc40133c38a",
+            "passes": 2,
+            "fails": 0
+          },
+          {
+            "fails": 0,
+            "name": "GET /live-events → 200",
+            "path": "::J3 lobby::GET /live-events → 200",
+            "id": "b807c684425d8b15300942b245885fdb",
+            "passes": 2
+          },
+          {
+            "passes": 4,
+            "fails": 0,
+            "name": "GET /friend-req/friends/status → 200/201",
+            "path": "::J3 lobby::GET /friend-req/friends/status → 200/201",
+            "id": "35f4e57b67318685058105b538bda0b5"
+          },
+          {
+            "fails": 0,
+            "name": "GET /profile/history → 200",
+            "path": "::J3 lobby::GET /profile/history → 200",
+            "id": "2fe39ebae65e081037a690bb1c0a35f6",
+            "passes": 4
+          },
+          {
+            "name": "GET /user/find → 200",
+            "path": "::J3 lobby::GET /user/find → 200",
+            "id": "aac35cd7844599ef114d91ccd5a184d9",
+            "passes": 4,
+            "fails": 0
+          },
+          {
+            "path": "::J3 lobby::GET /missions/board → 200",
+            "id": "4910abcd706dbc0bb65912a127036d75",
+            "passes": 2,
+            "fails": 0,
+            "name": "GET /missions/board → 200"
+          },
+          {
+            "name": "GET /v1/notif/inbox → 200",
+            "path": "::J3 lobby::GET /v1/notif/inbox → 200",
+            "id": "5aa37a00bd4dd96ddd4b097cda9133ca",
+            "passes": 1,
+            "fails": 0
+          }
+        ],
+        "name": "J3 lobby"
+      },
+      {
+        "id": "45db4a126b4844dc78031786cc91e8a5",
+        "groups": [],
+        "checks": [
+          {
+            "name": "GET /store/front → 200",
+            "path": "::J7 store drop::GET /store/front → 200",
+            "id": "a2ad9423aacdab6c3db680db6cbf2601",
+            "passes": 1,
+            "fails": 0
+          },
+          {
+            "name": "GET /store/drop → 200",
+            "path": "::J7 store drop::GET /store/drop → 200",
+            "id": "9e2ba6e38600a2cb0ad819de976e0cb1",
+            "passes": 1,
+            "fails": 0
+          }
+        ],
+        "name": "J7 store drop",
+        "path": "::J7 store drop"
+      },
+      {
+        "path": "::J4 economy",
+        "id": "e5df723f0a46ee9683771b3b380b51b5",
+        "groups": [],
+        "checks": [
+          {
+            "name": "POST /reward/claim → 200/201/400/409",
+            "path": "::J4 economy::POST /reward/claim → 200/201/400/409",
+            "id": "bf380c656bf22d8c50cb4c316c44a2fb",
+            "passes": 2,
+            "fails": 0
+          },
+          {
+            "id": "aff6d0340cfab5b8c9f59ad17116420c",
+            "passes": 2,
+            "fails": 0,
+            "name": "GET /missions/board → 200/201",
+            "path": "::J4 economy::GET /missions/board → 200/201"
+          },
+          {
+            "name": "GET /battle-pass/state → 200/201",
+            "path": "::J4 economy::GET /battle-pass/state → 200/201",
+            "id": "984e9ff645c528d7f3352bc4be6753f9",
+            "passes": 2,
+            "fails": 0
+          },
+          {
+            "passes": 2,
+            "fails": 0,
+            "name": "GET /store/front → 200/201",
+            "path": "::J4 economy::GET /store/front → 200/201",
+            "id": "82ca8d2f6ca2fc8e6e1610a4dff27886"
+          }
+        ],
+        "name": "J4 economy"
+      },
+      {
+        "name": "J5 social",
+        "path": "::J5 social",
+        "id": "46ad31ca4bdd4c894a57aa59f9b4ac42",
+        "groups": [],
+        "checks": [
+          {
+            "id": "96ca2011b1b212513124cd7b45c8b58f",
+            "passes": 2,
+            "fails": 0,
+            "name": "GET /friends → 200",
+            "path": "::J5 social::GET /friends → 200"
+          },
+          {
+            "name": "GET /friends/requests → 200",
+            "path": "::J5 social::GET /friends/requests → 200",
+            "id": "95b56e2d6f70e6183bc555025202d56c",
+            "passes": 2,
+            "fails": 0
+          },
+          {
+            "path": "::J5 social::GET /friends/recent → 200",
+            "id": "4092a90187e62ed7c676ec40fd21f9c6",
+            "passes": 2,
+            "fails": 0,
+            "name": "GET /friends/recent → 200"
+          },
+          {
+            "fails": 0,
+            "name": "GET /friends/search → 200/201",
+            "path": "::J5 social::GET /friends/search → 200/201",
+            "id": "a8e7dcbf4c720eb3f072110dbc361619",
+            "passes": 2
+          },
+          {
+            "path": "::J5 social::GET /crew/me → 200/404",
+            "id": "dc06b75a6748e8034c3414ae1ed8b28d",
+            "passes": 2,
+            "fails": 0,
+            "name": "GET /crew/me → 200/404"
+          },
+          {
+            "name": "GET /crew/search → 200",
+            "path": "::J5 social::GET /crew/search → 200",
+            "id": "cb6227694b71efd073590f43ea3c4e95",
+            "passes": 2,
+            "fails": 0
+          },
+          {
+            "name": "GET /crew/leaderboard → 200",
+            "path": "::J5 social::GET /crew/leaderboard → 200",
+            "id": "dd23652dd8a1e9ec7bf721e22009a06b",
+            "passes": 2,
+            "fails": 0
+          }
+        ]
+      },
+      {
+        "name": "J2 match",
+        "path": "::J2 match",
+        "id": "08de1d1d4ea893725caa1a16a633a4d1",
+        "groups": [],
+        "checks": [
+          {
+            "fails": 0,
+            "name": "POST /matchmaking/queue → 200/201",
+            "path": "::J2 match::POST /matchmaking/queue → 200/201",
+            "id": "85004ebbbae7318cbb0173bc651e1412",
+            "passes": 2
+          },
+          {
+            "name": "GET /matchmaking/queue → 200/201",
+            "path": "::J2 match::GET /matchmaking/queue → 200/201",
+            "id": "f7ec228b777534f7fa481c7aa4cda30d",
+            "passes": 2,
+            "fails": 0
+          },
+          {
+            "id": "1fcf6555eb6d2dd8da3943e30bb1ee15",
+            "passes": 2,
+            "fails": 0,
+            "name": "POST /matches/tickets → 200/201",
+            "path": "::J2 match::POST /matches/tickets → 200/201"
+          },
+          {
+            "name": "POST /matches/:id/start → 200/201/422",
+            "path": "::J2 match::POST /matches/:id/start → 200/201/422",
+            "id": "e4b3a2bc7cd77dd9eb77e53461d2c119",
+            "passes": 2,
+            "fails": 0
+          },
+          {
+            "name": "POST /matches/:id/telemetry → 200/201",
+            "path": "::J2 match::POST /matches/:id/telemetry → 200/201",
+            "id": "79690dd52215b4ed3f8597f42a5449e3",
+            "passes": 48,
+            "fails": 0
+          },
+          {
+            "name": "POST /matches/:id/finish → 200/202",
+            "path": "::J2 match::POST /matches/:id/finish → 200/202",
+            "id": "4f0eb784e62c7594024bb46214436a0e",
+            "passes": 2,
+            "fails": 0
+          },
+          {
+            "name": "GET /matches/:id/result → 200/201",
+            "path": "::J2 match::GET /matches/:id/result → 200/201",
+            "id": "a677a162a3173b831673ae425782afa2",
+            "passes": 4,
+            "fails": 0
+          },
+          {
+            "path": "::J2 match::GET /wallet/balances → 200",
+            "id": "098cf41634e155a300d2f53184db146b",
+            "passes": 2,
+            "fails": 0,
+            "name": "GET /wallet/balances → 200"
+          },
+          {
+            "path": "::J2 match::GET /battle-pass/state → 200",
+            "id": "335071944d30d5256f9c68d14d2918fc",
+            "passes": 2,
+            "fails": 0,
+            "name": "GET /battle-pass/state → 200"
+          },
+          {
+            "name": "GET /missions/board → 200",
+            "path": "::J2 match::GET /missions/board → 200",
+            "id": "d6474ecd1359b9f6f5a30f30f918e001",
+            "passes": 2,
+            "fails": 0
+          },
+          {
+            "fails": 0,
+            "name": "GET /player-rank-state/user → 200",
+            "path": "::J2 match::GET /player-rank-state/user → 200",
+            "id": "d013289b11f434f4fa063cd13a6bf518",
+            "passes": 2
+          }
+        ]
+      }
+    ],
+    "checks": [],
+    "name": "",
+    "path": "",
+    "id": "d41d8cd98f00b204e9800998ecf8427e"
+  },
+  "options": {
+    "summaryTimeUnit": "",
+    "noColor": false,
+    "summaryTrendStats": [
+      "avg",
+      "min",
+      "med",
+      "max",
+      "p(90)",
+      "p(95)",
+      "p(99)",
+      "count"
+    ]
+  },
+  "state": {
+    "isStdErrTTY": false,
+    "testRunDurationMs": 138731.3138,
+    "isStdOutTTY": false
+  },
+  "metrics": {
+    "http_req_duration{grp:write}": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "p(90)": 23.304180000000002,
+        "p(95)": 24.23709,
+        "p(99)": 24.983418,
+        "count": 4,
+        "avg": 17.91505,
+        "min": 10.5093,
+        "med": 17.990450000000003,
+        "max": 25.17
+      },
+      "thresholds": {
+        "p(95)<600": {
+          "ok": true
+        },
+        "p(99)<1200": {
+          "ok": true
+        }
+      }
+    },
+    "mm_wait_ms": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "p(90)": 3668.4,
+        "p(95)": 3872.2,
+        "p(99)": 4035.24,
+        "count": 2,
+        "avg": 2038,
+        "min": 0,
+        "med": 2038,
+        "max": 4076
+      }
+    },
+    "http_req_duration{grp:social}": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "p(90)": 36.2589,
+        "p(95)": 39.6946,
+        "p(99)": 39.73436,
+        "count": 21,
+        "avg": 21.07489047619048,
+        "min": 7.5597,
+        "med": 16.67,
+        "max": 39.7443
+      },
+      "thresholds": {
+        "p(95)<400": {
+          "ok": true
+        },
+        "p(99)<800": {
+          "ok": true
+        }
+      }
+    },
+    "http_req_sending": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "p(95)": 0.6385799999999999,
+        "p(99)": 1.0014,
+        "count": 172,
+        "avg": 0.3094767441860464,
+        "min": 0,
+        "med": 0,
+        "max": 35.9827,
+        "p(90)": 0.5622500000000002
+      }
+    },
+    "http_req_duration{grp:config}": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "med": 33.2308,
+        "max": 61.1976,
+        "p(90)": 51.16824,
+        "p(95)": 55.270279999999985,
+        "p(99)": 60.012136,
+        "count": 15,
+        "avg": 31.707753333333336,
+        "min": 8.8426
+      },
+      "thresholds": {
+        "p(99)<300": {
+          "ok": true
+        },
+        "p(95)<150": {
+          "ok": true
+        }
+      }
+    },
+    "http_req_tls_handshaking": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "p(95)": 0,
+        "p(99)": 0,
+        "count": 172,
+        "avg": 0,
+        "min": 0,
+        "med": 0,
+        "max": 0,
+        "p(90)": 0
+      }
+    },
+    "data_received": {
+      "values": {
+        "count": 523444,
+        "rate": 3773.077509772707
+      },
+      "type": "counter",
+      "contains": "data"
+    },
+    "data_sent": {
+      "type": "counter",
+      "contains": "data",
+      "values": {
+        "count": 371643,
+        "rate": 2678.8688856199674
+      }
+    },
+    "biz_reject": {
+      "type": "rate",
+      "contains": "default",
+      "values": {
+        "fails": 4,
+        "rate": 0.3333333333333333,
+        "passes": 2
+      }
+    },
+    "http_req_duration{expected_response:true}": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "min": 5.1966,
+        "med": 22.44435,
+        "max": 108.1525,
+        "p(90)": 52.635180000000005,
+        "p(95)": 64.48930999999997,
+        "p(99)": 88.23773699999994,
+        "count": 172,
+        "avg": 28.223423255813945
+      }
+    },
+    "http_req_failed{grp:config}": {
+      "thresholds": {
+        "rate<0.001": {
+          "ok": true
+        }
+      },
+      "type": "rate",
+      "contains": "default",
+      "values": {
+        "fails": 15,
+        "rate": 0,
+        "passes": 0
+      }
+    },
+    "iteration_duration": {
+      "values": {
+        "med": 137225.488,
+        "max": 138730.2936,
+        "p(90)": 138429.33248,
+        "p(95)": 138579.81304,
+        "p(99)": 138700.197488,
+        "count": 3,
+        "avg": 92274.23943333334,
+        "min": 866.9367
+      },
+      "type": "trend",
+      "contains": "time"
+    },
+    "http_req_failed{grp:match}": {
+      "type": "rate",
+      "contains": "default",
+      "values": {
+        "rate": 0,
+        "passes": 0,
+        "fails": 12
+      },
+      "thresholds": {
+        "rate<0.001": {
+          "ok": true
+        }
+      }
+    },
+    "http_req_duration{grp:match}": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "count": 12,
+        "avg": 28.21559166666667,
+        "min": 9.0144,
+        "med": 19.108,
+        "max": 108.1525,
+        "p(90)": 39.5638,
+        "p(95)": 70.46374999999995,
+        "p(99)": 100.61475000000004
+      },
+      "thresholds": {
+        "p(95)<300": {
+          "ok": true
+        },
+        "p(99)<600": {
+          "ok": true
+        }
+      }
+    },
+    "group_duration": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "avg": 19772.941864285713,
+        "min": 182.4594,
+        "med": 1496.08205,
+        "max": 130695.0015,
+        "p(90)": 90366.35438000014,
+        "p(95)": 128489.501905,
+        "p(99)": 130253.901581,
+        "count": 14
+      }
+    },
+    "http_req_failed{grp:telemetry}": {
+      "type": "rate",
+      "contains": "default",
+      "values": {
+        "rate": 0,
+        "passes": 0,
+        "fails": 48
+      },
+      "thresholds": {
+        "rate<0.001": {
+          "ok": true
+        }
+      }
+    },
+    "match_completed": {
+      "type": "rate",
+      "contains": "default",
+      "values": {
+        "rate": 1,
+        "passes": 2,
+        "fails": 0
+      },
+      "thresholds": {
+        "rate==1": {
+          "ok": true
+        }
+      }
+    },
+    "http_req_waiting": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "p(95)": 62.583205,
+        "p(99)": 73.54843099999988,
+        "count": 172,
+        "avg": 27.59180523255814,
+        "min": 4.8162,
+        "med": 22.11495,
+        "max": 107.6294,
+        "p(90)": 52.21041
+      }
+    },
+    "http_req_failed": {
+      "type": "rate",
+      "contains": "default",
+      "values": {
+        "passes": 0,
+        "fails": 172,
+        "rate": 0
+      },
+      "thresholds": {
+        "rate<0.001": {
+          "ok": true
+        }
+      }
+    },
+    "http_req_connecting": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "min": 0,
+        "med": 0,
+        "max": 3.2433,
+        "p(90)": 0.4558500000000028,
+        "p(95)": 0.7784849999999954,
+        "p(99)": 2.425690999999993,
+        "count": 172,
+        "avg": 0.11858255813953489
+      }
+    },
+    "http_req_blocked": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "p(90)": 0.5065,
+        "p(95)": 1.3284599999999955,
+        "p(99)": 11.5833,
+        "count": 172,
+        "avg": 0.3323686046511628,
+        "min": 0,
+        "med": 0,
+        "max": 11.5833
+      }
+    },
+    "iterations": {
+      "type": "counter",
+      "contains": "default",
+      "values": {
+        "count": 3,
+        "rate": 0.02162453391254484
+      }
+    },
+    "vus": {
+      "type": "gauge",
+      "contains": "default",
+      "values": {
+        "value": 1,
+        "min": 1,
+        "max": 2
+      }
+    },
+    "http_req_failed{grp:state}": {
+      "type": "rate",
+      "contains": "default",
+      "values": {
+        "fails": 69,
+        "rate": 0,
+        "passes": 0
+      },
+      "thresholds": {
+        "rate<0.001": {
+          "ok": true
+        }
+      }
+    },
+    "http_req_duration{grp:auth}": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "avg": 17.885466666666666,
+        "min": 15.8333,
+        "med": 16.9699,
+        "max": 20.8532,
+        "p(90)": 20.07654,
+        "p(95)": 20.46487,
+        "p(99)": 20.775534,
+        "count": 3
+      },
+      "thresholds": {
+        "p(95)<800": {
+          "ok": true
+        },
+        "p(99)<1500": {
+          "ok": true
+        }
+      }
+    },
+    "http_req_duration{grp:state}": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "max": 68.9711,
+        "p(90)": 62.97574,
+        "p(95)": 66.82348,
+        "p(99)": 68.965932,
+        "count": 69,
+        "avg": 32.13488985507246,
+        "min": 5.1966,
+        "med": 22.5929
+      },
+      "thresholds": {
+        "p(99)<500": {
+          "ok": true
+        },
+        "p(95)<250": {
+          "ok": true
+        }
+      }
+    },
+    "http_req_failed{grp:social}": {
+      "type": "rate",
+      "contains": "default",
+      "values": {
+        "fails": 21,
+        "rate": 0,
+        "passes": 0
+      },
+      "thresholds": {
+        "rate<0.001": {
+          "ok": true
+        }
+      }
+    },
+    "vus_max": {
+      "type": "gauge",
+      "contains": "default",
+      "values": {
+        "min": 3,
+        "max": 3,
+        "value": 3
+      }
+    },
+    "http_reqs": {
+      "contains": "default",
+      "values": {
+        "count": 172,
+        "rate": 1.239806610985904
+      },
+      "type": "counter"
+    },
+    "checks": {
+      "contains": "default",
+      "values": {
+        "rate": 1,
+        "passes": 172,
+        "fails": 0
+      },
+      "thresholds": {
+        "rate==1": {
+          "ok": true
+        }
+      },
+      "type": "rate"
+    },
+    "settle_wait_ms": {
+      "contains": "time",
+      "values": {
+        "min": 2030,
+        "med": 2032,
+        "max": 2034,
+        "p(90)": 2033.6,
+        "p(95)": 2033.8,
+        "p(99)": 2033.96,
+        "count": 2,
+        "avg": 2032
+      },
+      "type": "trend"
+    },
+    "http_req_failed{grp:write}": {
+      "values": {
+        "fails": 4,
+        "rate": 0,
+        "passes": 0
+      },
+      "thresholds": {
+        "rate<0.001": {
+          "ok": true
+        }
+      },
+      "type": "rate",
+      "contains": "default"
+    },
+    "telemetry_batches": {
+      "type": "counter",
+      "contains": "default",
+      "values": {
+        "count": 48,
+        "rate": 0.34599254260071743
+      }
+    },
+    "http_req_duration{grp:telemetry}": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "p(99)": 90.29340900000001,
+        "count": 48,
+        "avg": 26.146431250000003,
+        "min": 16.7668,
+        "med": 22.93105,
+        "max": 94.3191,
+        "p(90)": 29.13878,
+        "p(95)": 30.061799999999998
+      },
+      "thresholds": {
+        "p(95)<250": {
+          "ok": true
+        },
+        "p(99)<500": {
+          "ok": true
+        }
+      }
+    },
+    "http_req_failed{grp:auth}": {
+      "thresholds": {
+        "rate<0.001": {
+          "ok": true
+        }
+      },
+      "type": "rate",
+      "contains": "default",
+      "values": {
+        "rate": 0,
+        "passes": 0,
+        "fails": 3
+      }
+    },
+    "http_req_duration": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "max": 108.1525,
+        "p(90)": 52.635180000000005,
+        "p(95)": 64.48930999999997,
+        "p(99)": 88.23773699999994,
+        "count": 172,
+        "avg": 28.223423255813945,
+        "min": 5.1966,
+        "med": 22.44435
+      }
+    },
+    "http_req_receiving": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "max": 1.264,
+        "p(90)": 0.8823500000000001,
+        "p(95)": 0.998845,
+        "p(99)": 1.0541659999999995,
+        "count": 172,
+        "avg": 0.3221412790697673,
+        "min": 0,
+        "med": 0.25755
+      }
+    }
+  }
+}
