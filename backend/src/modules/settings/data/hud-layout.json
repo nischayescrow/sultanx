@@ -46,5 +46,39 @@
       "minScale": 1,
       "default": { "anchor": "TR", "x": 280, "y": 580.5 }
     }
-  ]
+  ],
+  "v2": {
+    "version": 2,
+    "maxItemsPerMode": 9,
+    "items": [
+      {
+        "id": "exitCar",
+        "minScale": 0.85,
+        "default": { "anchor": "BR", "x": 195, "y": 470 }
+      }
+    ],
+    "modes": {
+      "duel": {
+        "ids": ["steerLeft", "steerRight", "steerWheel", "gas", "brake", "handbrake", "minimap", "speedGauge"]
+      },
+      "elimination": {
+        "ids": ["steerLeft", "steerRight", "steerWheel", "gas", "brake", "handbrake", "minimap", "speedGauge", "standings"]
+      },
+      "driftClub": {
+        "ids": ["steerLeft", "steerRight", "steerWheel", "gas", "brake", "handbrake", "minimap", "speedGauge", "standings", "exitCar"],
+        "defaults": {
+          "standings": { "anchor": "TL", "x": 310, "y": 586.5 }
+        }
+      },
+      "training": {
+        "ids": ["steerLeft", "steerRight", "steerWheel", "gas", "brake", "handbrake"]
+      },
+      "royalChase": {
+        "ids": ["steerLeft", "steerRight", "steerWheel", "gas", "brake", "handbrake", "minimap", "speedGauge", "standings"]
+      },
+      "dhc": {
+        "ids": ["steerLeft", "steerRight", "steerWheel", "gas", "brake", "handbrake", "minimap", "speedGauge", "standings"]
+      }
+    }
+  }
 }
