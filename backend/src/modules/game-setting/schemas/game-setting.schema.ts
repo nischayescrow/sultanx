@@ -237,10 +237,54 @@ export class HudLayoutItem {
   opacity: number;
 }
 
+/** BF54 SET-06: one mode's layout (MIRROR on/off + its items as shown). */
+@Schema({
+  _id: false,
+})
+export class HudModeLayout {
+  @Prop({ type: Boolean, default: false })
+  mirror: boolean;
+
+  @Prop({ type: [HudLayoutItem], default: [] })
+  items: HudLayoutItem[];
+}
+
 /**
- * BF44 SET-06 HUD layout (Settings › HUD Layout › Saved data): one layout for
- * every mode HUD. Missing = the designed default. It replaced the old SET-05
- * drift button side (migration 20261209120000-bf44HudLayout).
+ * BF54: the 6 mode keys (Settings › HUD Layout › LAYOUT PER MODE). A mode not
+ * set = its default layout.
+ */
+@Schema({
+  _id: false,
+})
+export class HudLayoutModes {
+  @Prop({ type: HudModeLayout })
+  duel?: HudModeLayout;
+
+  @Prop({ type: HudModeLayout })
+  elimination?: HudModeLayout;
+
+  @Prop({ type: HudModeLayout })
+  driftClub?: HudModeLayout;
+
+  @Prop({ type: HudModeLayout })
+  training?: HudModeLayout;
+
+  @Prop({ type: HudModeLayout })
+  royalChase?: HudModeLayout;
+
+  @Prop({ type: HudModeLayout })
+  dhc?: HudModeLayout;
+}
+
+/**
+ * SET-06 HUD layout (Settings › HUD Layout › Saved data). Missing = the
+ * designed default of every mode.
+ * - Version 2 (BF54, GDD 2026-12-12 (b)): one layout per mode in `modes`.
+ * - Version 1 (BF44): one layout for every mode in `items`; read as version 2
+ *   (copied to every mode) and rewritten by migration
+ *   20261212140000-bf54HudLayoutV2.
+ * It replaced the old SET-05 drift button side (migration
+ * 20261209120000-bf44HudLayout).
  */
 @Schema({
   _id: false,
@@ -253,8 +297,13 @@ export class HudLayout {
   @Prop({ type: Date, required: true })
   updatedAt: Date;
 
-  @Prop({ type: [HudLayoutItem], default: [] })
-  items: HudLayoutItem[];
+  /** Version 1 only. */
+  @Prop({ type: [HudLayoutItem], default: undefined })
+  items?: HudLayoutItem[];
+
+  /** Version 2. */
+  @Prop({ type: HudLayoutModes })
+  modes?: HudLayoutModes;
 }
 
 @Schema({

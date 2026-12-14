@@ -14,7 +14,7 @@ import { GameSettDocType } from '../game-setting/types/gameSetting.type';
 import { RemoteConfigService } from '../config/config.service';
 import { effectiveViewerListDefault } from '../config/keys/account-privacy.schema';
 import { HudLayoutDto, UpdateSettingsDto } from './dto/settings.dto';
-import { type HudLayout, toHudLayoutView } from './hud-layout';
+import { HUD_LAYOUT_V2, type HudLayout, toHudLayoutView } from './hud-layout';
 import { UserAuthProviderService } from '../user-auth-provider/user-auth-provider.service';
 import { UserService } from '../user/user.service';
 import {
@@ -86,34 +86,45 @@ export class SettingsService {
     }
     if (dto.hudLayout) {
       // An older copy than the stored one is dropped; the reply carries the
-      // stored (newer) layout, which the client adopts.
+      // stored (newer) layout, which the client adopts. A version 1 copy (a
+      // BF44 build) keeps the steering choice this request leaves in place.
+      const wheel =
+        dto.controls?.steering !== undefined
+          ? dto.controls.steering === 'steering_wheel'
+          : doc.controls?.gameControlType === GameControlType.STEERING_WHEEL;
       await this.gameSettings.setHudLayout(
         doc.id!,
         userId,
-        SettingsService.toHudLayout(dto.hudLayout),
+        SettingsService.toHudLayout(dto.hudLayout, new Date(), wheel),
       );
     }
     return this.get(userId);
   }
 
   /**
-   * DTO → stored layout. A device clock ahead of the server would otherwise
-   * win against every later save from a correct phone, so `updatedAt` is
-   * capped at the server's now.
+   * DTO → stored layout, always version 2 (BF54, one layout per mode). A
+   * version 1 copy is copied to every mode once (Saved data #5; `wheel` = the
+   * Captain's steering choice). A device clock ahead of the server would
+   * otherwise win against every later save from a correct phone, so
+   * `updatedAt` is capped at the server's now.
    */
-  static toHudLayout(dto: HudLayoutDto, now = new Date()): HudLayout {
+  static toHudLayout(
+    dto: HudLayoutDto,
+    now = new Date(),
+    wheel = false,
+  ): HudLayout {
     const sent = new Date(dto.updatedAt);
+    const updatedAt = sent.getTime() > now.getTime() ? now : sent;
+    const view = toHudLayoutView(
+      dto.version === HUD_LAYOUT_V2
+        ? { version: dto.version, updatedAt, modes: dto.modes ?? {} }
+        : { version: dto.version, updatedAt, items: dto.items ?? [] },
+      wheel,
+    );
     return {
-      version: dto.version,
-      updatedAt: sent.getTime() > now.getTime() ? now : sent,
-      items: dto.items.map((i) => ({
-        id: i.id,
-        anchor: i.anchor,
-        x: i.x,
-        y: i.y,
-        scale: i.scale,
-        opacity: i.opacity,
-      })),
+      version: HUD_LAYOUT_V2,
+      updatedAt,
+      modes: view?.modes ?? {},
     };
   }
 
@@ -166,7 +177,10 @@ export class SettingsService {
         source: viewer.source,
       },
       account: { sign_in_methods: activeSignInMethods(providers) },
-      hudLayout: toHudLayoutView(doc.hudLayout as Partial<HudLayout> | null),
+      hudLayout: toHudLayoutView(
+        doc.hudLayout as Partial<HudLayout> | null,
+        controls?.gameControlType === GameControlType.STEERING_WHEEL,
+      ),
     };
   }
 
