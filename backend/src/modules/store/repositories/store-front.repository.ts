@@ -905,10 +905,12 @@ export class StoreFrontRepository {
   ): Promise<void> {
     await Promise.all(
       carCodes.map((carCode) =>
+        // a pipeline update keeps the first view's time; Mongoose 9 refuses an array update without updatePipeline
+        // (500 on GET /store/front, BF53 Play Mode 2026-12-12)
         this.testDrives.updateOne(
           { userId: oid(userId), carCode },
           [{ $set: { seenAt: { $ifNull: ['$seenAt', at] } } }],
-          { upsert: true },
+          { upsert: true, updatePipeline: true },
         ),
       ),
     );
