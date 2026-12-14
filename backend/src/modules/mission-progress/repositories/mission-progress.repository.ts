@@ -316,6 +316,44 @@ export class MissionProgressRepository {
     return updated;
   }
 
+  /**
+   * Status-only changes of several rows in one round trip (the board's window
+   * sync). Each row keeps updateProgressItemStatus' guard: it changes only
+   * while its status is one of `expectedStatuses`; a row that no longer
+   * matches is skipped. Returns the document after the writes.
+   */
+  async updateProgressItemStatuses(
+    id: string,
+    rows: Array<{
+      missionId: number;
+      status: MissionProgressStatus;
+      expectedStatuses?: MissionProgressStatus[];
+    }>,
+  ): Promise<MissionProgressDocument | null> {
+    if (rows.length) {
+      await this.progressModel.bulkWrite(
+        rows.map((r) => ({
+          updateOne: {
+            filter: r.expectedStatuses?.length
+              ? {
+                  _id: id,
+                  progress: {
+                    $elemMatch: {
+                      missionId: r.missionId,
+                      status: { $in: r.expectedStatuses },
+                    },
+                  },
+                }
+              : { _id: id, 'progress.missionId': r.missionId },
+            update: { $set: { 'progress.$.status': r.status } },
+          },
+        })),
+        { ordered: true },
+      );
+    }
+    return this.progressModel.findById(id);
+  }
+
   /** Removes document(s) and related cache entries. */
   async delete(id: string): Promise<MissionProgressDocument> {
     const deleted = await this.progressModel.findByIdAndDelete(id);
