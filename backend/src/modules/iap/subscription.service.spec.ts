@@ -1241,3 +1241,179 @@ describe('BF16 · EX-013 Falcon Vault price (second Play product)', () => {
     });
   });
 });
+
+describe("BF53 · TC-378 / 379 / 380: the Captain's own reads re-check the store (no RTDN push)", () => {
+  beforeEach(() => delete process.env.MONGO_TRANSACTIONS);
+
+  const instantKeys = (wallet: ReturnType<typeof setup>['wallet']) =>
+    wallet.grant.mock.calls
+      .map((c) => (c[0] as { idempotencyKey: string }).idempotencyKey)
+      .filter((k) => k.startsWith('sub:instant:'));
+
+  it('TC-378: a renewal the store took shows on the next Vaults read: new term, +250 RG once, NT-005 receipt, Renews date', async () => {
+    const { svc, fake, now, wallet, inbox } = setup();
+    const token = 'fake.falcon_vault.b1aaaa';
+    await verify(svc, 'falcon_vault', token); // 1 Dec 10:00 → 8 Dec 10:00
+    now.t = day('2026-12-08', 11);
+    fake.renewSubscription(token); // Play renewed; no push reached the server
+    const vaults = (await svc.vaults(USER)).data.vaults;
+    expect(instantKeys(wallet)).toEqual([
+      'sub:instant:google:FAKE.b1aaaa',
+      'sub:instant:google:FAKE.b1aaaa..1',
+    ]);
+    expect(vaults[0]).toMatchObject({
+      kind: 'falcon',
+      active: true,
+      paymentPending: false,
+      renewsAt: day('2026-12-15', 11).toISOString(), // the fake store renews from the renewal time
+    });
+    expect(inbox.write).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: InboxMessageType.SUBSCRIPTION_RENEWAL,
+        sourceRef: 'sub:FAKE.b1aaaa..1',
+      }),
+    );
+    // the Store page reads it the same way: nothing twice
+    const view = (await svc.view(USER)).data;
+    expect(view.holdings.falcon).toMatchObject({ active: true });
+    expect(instantKeys(wallet)).toHaveLength(2);
+  });
+
+  it('TC-379: a grace period shows as Fix payment (paymentPending), not Ended + Claim', async () => {
+    const { svc, fake, now } = setup();
+    const token = 'fake.falcon_vault.b2aaaa';
+    await verify(svc, 'falcon_vault', token);
+    now.t = day('2026-12-08', 11);
+    fake.failRenewal(token, day('2026-12-11', 10)); // Falcon grace 3 days
+    const v = (await svc.vaults(USER)).data.vaults[0];
+    expect(v).toMatchObject({ active: true, paymentPending: true });
+    expect((await svc.view(USER)).data.holdings.falcon).toMatchObject({
+      state: SubscriptionState.GRACE,
+      active: true,
+    });
+  });
+
+  it('TC-380: the payment fixed in grace pays the renewal on the next read (+250 once, the grace days bank)', async () => {
+    const { svc, fake, now, wallet } = setup();
+    const token = 'fake.falcon_vault.b3aaaa';
+    await verify(svc, 'falcon_vault', token);
+    now.t = day('2026-12-08', 11);
+    fake.failRenewal(token, day('2026-12-11', 10));
+    await svc.vaults(USER); // the grace is seen
+    expect(instantKeys(wallet)).toHaveLength(1);
+    now.t = day('2026-12-09', 12);
+    fake.setSubscription(token, {
+      state: 'active',
+      expiresAt: day('2026-12-15', 10),
+    });
+    const { data } = await svc.view(USER);
+    expect(data.holdings.falcon).toMatchObject({
+      active: true,
+      state: SubscriptionState.ACTIVE,
+      renewsAt: day('2026-12-15', 10).toISOString(),
+    });
+    expect(instantKeys(wallet)).toEqual([
+      'sub:instant:google:FAKE.b3aaaa',
+      'sub:instant:google:FAKE.b3aaaa..1',
+    ]);
+    const v = (await svc.vaults(USER)).data.vaults[0];
+    expect(v).toMatchObject({ paymentPending: false, readyClaims: 8 }); // 6 (term 1) + 8–9 Dec banked in grace
+  });
+
+  it('re-reads a row at most once a minute, and only when it is due (past expiry, grace / hold)', async () => {
+    const { svc, fake, now } = setup();
+    const token = 'fake.falcon_vault.b4aaaa';
+    await verify(svc, 'falcon_vault', token);
+    const reads = jest.spyOn(fake, 'validateSubscription');
+    now.t = day('2026-12-05', 10); // paid and not expired: nothing to re-read
+    await svc.vaults(USER);
+    expect(reads).not.toHaveBeenCalled();
+    now.t = day('2026-12-08', 11);
+    await svc.vaults(USER);
+    await svc.view(USER);
+    expect(reads).toHaveBeenCalledTimes(1); // synced a moment ago
+    now.t = new Date(now.t.getTime() + 61_000);
+    await svc.view(USER);
+    expect(reads).toHaveBeenCalledTimes(2);
+  });
+
+  it("the Lobby's two reads at once share one re-read; a row another request holds is skipped; a store error never fails the read", async () => {
+    const { svc, fake, now } = setup();
+    const token = 'fake.falcon_vault.b5aaaa';
+    await verify(svc, 'falcon_vault', token);
+    now.t = day('2026-12-08', 11);
+    fake.renewSubscription(token);
+    const reads = jest.spyOn(fake, 'validateSubscription');
+    await Promise.all([svc.view(USER), svc.vaults(USER)]);
+    expect(reads).toHaveBeenCalledTimes(1);
+
+    now.t = day('2026-12-15', 11);
+    const redis = (svc as unknown as { redis: { tryLock: jest.Mock } }).redis;
+    redis.tryLock.mockResolvedValueOnce(false);
+    await expect(svc.vaults(USER)).resolves.toBeDefined();
+    expect(reads).toHaveBeenCalledTimes(1);
+
+    now.t = day('2026-12-15', 12);
+    reads.mockRejectedValueOnce(new Error('store down'));
+    const warn = jest
+      .spyOn((svc as unknown as { logger: Logger }).logger, 'warn')
+      .mockImplementation(() => undefined);
+    await expect(svc.view(USER)).resolves.toBeDefined();
+    expect(warn).toHaveBeenCalled();
+  });
+});
+
+describe('BF53 · TC-896: the lapse notice carries the LOB-08e detail', () => {
+  beforeEach(() => delete process.env.MONGO_TRANSACTIONS);
+
+  const lapses = (inbox: ReturnType<typeof setup>['inbox']) =>
+    inbox.write.mock.calls
+      .map((c) => c[0] as { type: string; vars: Record<string, unknown> })
+      .filter((w) => w.type === InboxMessageType.SUBSCRIPTION_LAPSE);
+
+  it('VIP: a player date, the Plan row, Kept forever / Greyed out / Stopped (board text), kind for the CTA', async () => {
+    const { svc, fake, now, inbox, notif } = setup();
+    const vip = 'fake.vip.l1aaaa';
+    await verify(svc, 'vip', vip); // 1 Dec 10:00 → 1 Jan 10:00
+    now.t = day('2027-01-01', 11);
+    fake.setSubscription(vip, { state: 'expired', autoRenewing: false });
+    await svc.view(USER); // the re-read sees the lapse
+    const [l] = lapses(inbox);
+    expect(l.vars).toMatchObject({
+      sku_name: "Sultan's VIP Circle",
+      end_date: '1 Jan 2027',
+      kind: 'vip',
+      kept: 'Member cars and monthly accessories you already received.',
+      greyed:
+        'VIP Name Frame and VIP Title stay in your collection, but you cannot equip them. The slot returns to your previous item.',
+      stopped:
+        'Profile insights, the +10% pack bonus, early plate bidding and priority support.',
+    });
+    expect(String(l.vars.plan)).toMatch(/^Sultan's VIP Circle · .+ per month$/);
+    expect(notif.push).toHaveBeenCalledWith(
+      expect.objectContaining({
+        nt: 'NT-005',
+        variant: 'B',
+        vars: expect.objectContaining({ end_date: '1 Jan 2027' }),
+      }),
+    );
+  });
+
+  it('Vault: no Greyed out box; Stopped = vault claims; kind falcon', async () => {
+    const { svc, fake, now, inbox } = setup();
+    const token = 'fake.falcon_vault.l2aaaa';
+    await verify(svc, 'falcon_vault', token); // → 8 Dec 10:00
+    now.t = day('2026-12-08', 11);
+    fake.setSubscription(token, { state: 'expired', autoRenewing: false });
+    await svc.vaults(USER);
+    const [l] = lapses(inbox);
+    expect(l.vars).toMatchObject({
+      sku_name: 'Falcon Vault',
+      end_date: '8 Dec 2026',
+      kind: 'falcon',
+      greyed: null,
+      stopped: 'Vault claims. No new daily claims start.',
+    });
+    expect(String(l.vars.plan)).toMatch(/^Falcon Vault · .+ per week$/);
+  });
+});

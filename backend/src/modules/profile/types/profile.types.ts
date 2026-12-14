@@ -106,7 +106,7 @@ export type ProfileStatsView = {
 export type ProfileHistoryRow = {
   match_id: string;
   /** Match start, ISO-8601 UTC. */
-  started_at: string;
+  started_at: string | null;
   result: 'win' | 'loss' | 'place' | 'abandoned' | 'session';
   position: number | null;
   players: number | null;

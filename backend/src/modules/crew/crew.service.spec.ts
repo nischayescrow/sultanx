@@ -2318,4 +2318,90 @@ describe('CrewService', () => {
       });
     });
   });
+
+  describe('BF53 TC-903 · SOC-15 Emblems owned / total', () => {
+    const crewDoc = (emblems: { seasonId: number; tier: number }[]) => ({
+      _id: 'crew-1',
+      name: 'Desert Kings',
+      tag: 'DKNG',
+      emblemId: 1,
+      visibility: CrewVisibility.PUBLIC,
+      crewCode: 'CR-48213',
+      leaderId: 'user-1',
+      memberCount: 1,
+      emblems: emblems.map((e) => ({ ...e, earnedAt: new Date() })),
+    });
+    const counts = async (viewer = 'user-2') =>
+      (await service.findById(viewer, 'crew-1', 'emblemsOwned,emblemsTotal'))
+        .data;
+    const seasons = (remoteConfig.crew as { seasons: unknown[] }).seasons;
+
+    beforeEach(() => {
+      redisService.get.mockResolvedValue(null);
+      findActive.mockResolvedValue({ data: [{ seasonId: 3 }] });
+    });
+    afterEach(() => {
+      (remoteConfig.crew as { seasons: unknown[] }).seasons = seasons;
+      findActive.mockReset();
+    });
+
+    it('another crew: Rukn + each earned Tier, of Rukn + 5 Tiers per season so far', async () => {
+      crewRepo.findById.mockResolvedValue(
+        crewDoc([
+          { seasonId: 3, tier: 1 },
+          { seasonId: 3, tier: 2 },
+          { seasonId: 3, tier: 2 }, // a repeated grant counts once
+        ]),
+      );
+      expect(await counts()).toEqual({ emblemsOwned: 3, emblemsTotal: 6 });
+      expect(redisService.set).toHaveBeenCalledWith(
+        'crewData:crew-1',
+        expect.objectContaining({ emblemsOwned: 3 }),
+      );
+    });
+
+    it('a new crew owns Rukn only', async () => {
+      crewRepo.findById.mockResolvedValue(crewDoc([]));
+      expect(await counts()).toEqual({ emblemsOwned: 1, emblemsTotal: 6 });
+    });
+
+    it('a season after the current one is not counted yet', async () => {
+      (remoteConfig.crew as { seasons: unknown[] }).seasons = [
+        ...seasons,
+        {
+          season_id: 4,
+          theme: 'Oasis',
+          tier_emblems: ['CEM-016', 'CEM-017', 'CEM-018', 'CEM-019', 'CEM-020'],
+        },
+      ];
+      crewRepo.findById.mockResolvedValue(crewDoc([{ seasonId: 3, tier: 1 }]));
+      expect(await counts()).toEqual({ emblemsOwned: 2, emblemsTotal: 6 });
+    });
+
+    it('no current season: the total is what the crew owns', async () => {
+      findActive.mockResolvedValue(undefined);
+      crewRepo.findById.mockResolvedValue(crewDoc([{ seasonId: 3, tier: 1 }]));
+      expect(await counts()).toEqual({ emblemsOwned: 2, emblemsTotal: 2 });
+    });
+
+    it('an older cache entry without the count reads Rukn (1)', async () => {
+      redisService.get.mockResolvedValueOnce(
+        JSON.stringify({
+          id: 'crew-1',
+          name: 'Desert Kings',
+          tag: 'DKNG',
+          emblemId: 1,
+          visibility: CrewVisibility.PUBLIC,
+          crewCode: 'CR-48213',
+          memberCount: 1,
+          maxMembers: 30,
+          officerCount: 0,
+          maxOfficers: 3,
+          members: [{ userId: 'user-1', role: 0 }],
+        }),
+      );
+      expect(await counts()).toEqual({ emblemsOwned: 1, emblemsTotal: 6 });
+      expect(crewRepo.findById).not.toHaveBeenCalled();
+    });
+  });
 });

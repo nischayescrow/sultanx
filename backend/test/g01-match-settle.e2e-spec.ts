@@ -660,6 +660,30 @@ describe('G01 match core (e2e)', () => {
       rankXP: a3.rxp.total,
     });
 
+    // BF53 · QA TC-163 / 166: the settled Duels are in SOC-07 Match History,
+    // newest first, with the post-match numbers, and Statistics counts the
+    // same matches.
+    const history = await request(h.server)
+      .get('/profile/history?mode=duel&source=matchmaking')
+      .set(auth(A));
+    expect(history.status).toBe(200);
+    expect(history.body.data.rows).toHaveLength(3);
+    expect(history.body.data.rows[0]).toMatchObject({
+      match_id: m3,
+      result: 'win',
+      position: 1,
+      players: 2,
+      drift_pts: 8_000,
+      rxp: a3.rxp.total,
+      rc: a3.rc.granted,
+      friendly: false,
+    });
+    const stats = await request(h.server)
+      .get(`/profile/${A.playerId}/stats?mode=duel&season=all`)
+      .set(auth(A));
+    expect(stats.status).toBe(200);
+    expect(JSON.stringify(stats.body.data)).toContain('"matches":3');
+
     // Crew EXP R14: the Crew holds A's final EXP of the three Auto Duels.
     const a2 = await result(A, m2);
     expect(await crewExp()).toBe(r1.exp.final + a2.exp.final + a3.exp.final);
@@ -866,6 +890,30 @@ describe('G01 match core (e2e)', () => {
     const c = await result(C, id);
     expect(c).toMatchObject({ outcome: 'win' });
     expect(c.rc.base_pay).toBe(10);
+
+    // BF53 · QA TC-165: the quit is a minimal 'Match Abandoned' row with the
+    // RXP penalty (Stats & History #9), the winner's a normal win row.
+    const quitRows = await request(h.server)
+      .get('/profile/history?mode=duel&source=matchmaking')
+      .set(auth(D));
+    expect(quitRows.status).toBe(200);
+    expect(quitRows.body.data.rows).toEqual([
+      expect.objectContaining({
+        match_id: id,
+        result: 'abandoned',
+        position: null,
+        drift_pts: null,
+        rxp: d.rxp.total,
+        rc: null,
+      }),
+    ]);
+    const winRows = await request(h.server)
+      .get('/profile/history?mode=duel&source=matchmaking')
+      .set(auth(C));
+    expect(winRows.body.data.rows[0]).toMatchObject({
+      match_id: id,
+      result: 'win',
+    });
   }, 300_000);
 
   it('disconnect (no return in 90 s): −20 RXP, DP lines only, the opponent wins', async () => {

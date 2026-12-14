@@ -40,6 +40,7 @@ import { WishlistNoticeService } from './front/wishlist-notice.service';
 import { DropPushTimingService } from './front/drop-push-timing.service';
 import { RedropNoticeService } from './front/redrop-notice.service';
 import { ClockModule } from '../clock/clock.module';
+import { PlaySessionModule } from '../play-session/play-session.module';
 import { UserAuthProviderModule } from '../user-auth-provider/user-auth-provider.module';
 
 /**
@@ -73,6 +74,8 @@ import { UserAuthProviderModule } from '../user-auth-provider/user-auth-provider
     forwardRef(() => NotifModule),
     // TC-827: guests sign up before any RG spend (Authentication #5).
     UserAuthProviderModule,
+    // BF53 TC-123: NT-014 waits for the next play session.
+    forwardRef(() => PlaySessionModule),
   ],
   controllers: [StoreController, StoreFrontController],
   providers: [

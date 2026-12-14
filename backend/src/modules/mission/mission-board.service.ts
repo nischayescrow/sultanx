@@ -1,6 +1,7 @@
 import {
   Inject,
   Injectable,
+  Logger,
   NotFoundException,
   Optional,
   forwardRef,
@@ -27,6 +28,7 @@ import {
   MissionBoardReward,
 } from './types/mission-board.type';
 import {
+  capBoardWindow,
   computeSeasonMissionWindow,
   nextMissionWindowStatus,
   windowStatusGuard,
@@ -72,6 +74,10 @@ const DIFFICULTY_NAME: Record<MissionDifficulty, DifficultyName> = {
 
 @Injectable()
 export class MissionBoardService {
+  private readonly logger = new Logger(MissionBoardService.name);
+  /** Over-slot catalog rows already logged (season:day:week), once each. */
+  private readonly overSlotLogged = new Set<string>();
+
   constructor(
     private readonly missionService: MissionService,
     private readonly progressService: MissionProgressService,
@@ -164,6 +170,7 @@ export class MissionBoardService {
         missionId: mission.missionId,
         type: mission.type,
         taskType: mission.taskType,
+        matchType: mission.matchType ?? null,
         target: mission.target,
         count: item?.count ?? 0,
         missionText: this.localizationService.translate(
@@ -464,7 +471,13 @@ export class MissionBoardService {
   }> {
     const { data: rows } = await this.missionService.findBySeasonId(seasonId);
     // Targets in progress units (SR1 in seconds) for every comparison below.
-    const catalog = rows.map(toProgressUnits);
+    // BF53 · TC-268: no more than 2 daily / 6 weekly on today's board.
+    const { kept: catalog, dropped } = capBoardWindow(
+      rows.map(toProgressUnits),
+      currentDay,
+      currentWeek,
+    );
+    this.logOverSlots(seasonId, currentDay, currentWeek, dropped);
 
     let progressDoc = await this.progressService.findByUserAndSeasonOrNull(
       userId,
@@ -619,6 +632,26 @@ export class MissionBoardService {
     }
 
     return latest;
+  }
+
+  /** Catalog rows past a board's slots: a catalog error for admin to fix. */
+  private logOverSlots(
+    seasonId: number,
+    day: number,
+    week: number,
+    dropped: Pick<Mission, 'missionId' | 'type'>[],
+  ) {
+    if (!dropped.length) return;
+    const key = `${seasonId}:${day}:${week}`;
+    if (this.overSlotLogged.has(key)) return;
+    this.overSlotLogged.add(key);
+    this.logger.warn(
+      `season ${seasonId} day ${day} / week ${week}: missions ${dropped
+        .map((m) => `${m.missionId} (${m.type})`)
+        .join(
+          ', ',
+        )} are past the board's 2 daily / 6 weekly slots and are not shown (Mission Machine KP1)`,
+    );
   }
 
   /** Returns whether is in current window. */

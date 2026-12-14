@@ -17,7 +17,7 @@ import {
 import { getContextLang } from '@/common/request-context/request-context';
 import { CATALOG_BY_CODE } from '../catalog/catalog.data';
 import { ClockService } from '../clock/clock.service';
-import { riyadhDayKey } from '../clock/clock.util';
+import { riyadhDateText, riyadhDayKey } from '../clock/clock.util';
 import { RemoteConfigService } from '../config/config.service';
 import { pickText } from '../config/keys/localized-text';
 import {
@@ -114,6 +114,36 @@ const LOCK_TTL_MS = 30_000;
 class VaultClaimRaced extends Error {}
 const RESYNC_BATCH = 200;
 const RESYNC_STALE_MS = 60 * 60 * 1000;
+/**
+ * BF53 · TC-378 / 379 / 380: a Captain's own reads (Store, Lobby, claim)
+ * re-read a row from the store when its state is due to change (past its
+ * expiry, or in grace / on hold / paused), at most once a minute per row,
+ * so a renewal, a grace period or a fixed payment shows without the RTDN
+ * push. The read waits at most this long for the store; past it the stored
+ * state answers and the re-read finishes in the background.
+ */
+const RECHECK_MIN_MS = 60 * 1000;
+const RECHECK_BUDGET_MS = 4000;
+const RECHECK_STATES: readonly SubscriptionState[] = [
+  SubscriptionState.GRACE,
+  SubscriptionState.ON_HOLD,
+  SubscriptionState.PAUSED,
+];
+
+/** BF53: the store may have moved this row on since the last read (see RECHECK_MIN_MS). */
+export function recheckDue(
+  row: Pick<
+    SubscriptionRow,
+    'platform' | 'state' | 'expiresAt' | 'replacedByToken' | 'lastSyncedAt'
+  >,
+  now: Date,
+): boolean {
+  if (row.replacedByToken || row.platform !== IapPlatform.GOOGLE) return false;
+  const synced = row.lastSyncedAt ? new Date(row.lastSyncedAt).getTime() : 0;
+  if (now.getTime() - synced < RECHECK_MIN_MS) return false;
+  if (RECHECK_STATES.includes(row.state)) return true;
+  return ENTITLED_STATES.includes(row.state) && new Date(row.expiresAt) <= now;
+}
 /** Priority support first response (Customer Support #2; Subscriptions #9). */
 export const VIP_SUPPORT_HOURS = 24;
 /** BF15 · NT-039 VIP variant CTA "View VIP" → Store › VIP (STO-22). */
@@ -196,6 +226,33 @@ const LAPSE_EFFECT: Record<SubscriptionKind, string> = {
 };
 
 /**
+ * BF53 · TC-896: LOB-08e boxes. VIP = the board's text (Inbox-Master
+ * "lapse"); vaults = Subscriptions #15 / #18 (the board draws VIP only).
+ */
+const LAPSE_BOXES: Record<
+  SubscriptionKind,
+  { kept: string; greyed: string | null; stopped: string }
+> = {
+  vip: {
+    kept: 'Member cars and monthly accessories you already received.',
+    greyed:
+      'VIP Name Frame and VIP Title stay in your collection, but you cannot equip them. The slot returns to your previous item.',
+    stopped:
+      'Profile insights, the +10% pack bonus, early plate bidding and priority support.',
+  },
+  falcon: {
+    kept: 'Royal Gold you already received. Banked claims from paid days stay claimable and arrive in one claim.',
+    greyed: null,
+    stopped: 'Vault claims. No new daily claims start.',
+  },
+  royal: {
+    kept: 'Royal Gold you already received. Banked claims from paid days stay claimable and arrive in one claim.',
+    greyed: null,
+    stopped: 'Vault claims. No new daily claims start.',
+  },
+};
+
+/**
  * M19 · Subscriptions: Falcon Vault, Royal Vault, Sultan's VIP Circle
  * (Subscriptions #1–16; Currency #4; Store Design #4; Server & Backend #13).
  *
@@ -218,6 +275,8 @@ const LAPSE_EFFECT: Record<SubscriptionKind, string> = {
 @Injectable()
 export class SubscriptionService implements OnModuleInit, SubscriptionAudience {
   private readonly logger = new Logger(SubscriptionService.name);
+  /** BF53: one store re-check per Captain at a time on this instance (the Lobby asks twice at once). */
+  private readonly rechecks = new Map<string, Promise<void>>();
 
   constructor(
     @InjectConnection() private readonly connection: Connection,
@@ -355,6 +414,16 @@ export class SubscriptionService implements OnModuleInit, SubscriptionAudience {
     return this.repo.hasEntitled(userId, 'vip', this.clock.now());
   }
 
+  /**
+   * BF53 · TC-387: VIP status for the Garage / Profile (VipStatusService):
+   * a row past its expiry is re-read from the store first, so a renewal is
+   * not taken for a lapse and a lapse is applied at once.
+   */
+  async vipActiveNow(userId: string): Promise<boolean> {
+    await this.recheck(userId);
+    return this.vipActive(userId);
+  }
+
   /** Kinds the Captain holds now (paid or in grace). */
   async heldKinds(userId: string): Promise<Set<SubscriptionKind>> {
     const now = this.clock.now();
@@ -375,6 +444,7 @@ export class SubscriptionService implements OnModuleInit, SubscriptionAudience {
     userId: string,
     opts: { country?: unknown; expose?: boolean } = {},
   ): Promise<{ data: SubscriptionsView }> {
+    await this.recheck(userId);
     const now = this.clock.now();
     const [cfg, linked, rows, iapCfg, platesCfg, calendar, country] =
       await Promise.all([
@@ -948,19 +1018,32 @@ export class SubscriptionService implements OnModuleInit, SubscriptionAudience {
     const product = cfg.products.find((p) => p.kind === row.kind);
     const name = product?.name.en ?? row.productId;
     const ref = `sub-lapse:${String(row._id)}:${row.latestOrderId ?? ''}`;
+    // BF53 · TC-896: a date for players ("10 Dec 2026", server clock), not ISO.
     const vars = {
       sku_name: name,
-      end_date: new Date(
-        Math.min(new Date(row.expiresAt).getTime(), now.getTime()),
-      ).toISOString(),
+      end_date: riyadhDateText(
+        new Date(Math.min(new Date(row.expiresAt).getTime(), now.getTime())),
+      ),
       lapse_effect: LAPSE_EFFECT[row.kind],
+    };
+    // BF53 · TC-896: the LOB-08e detail (board Inbox-Master "lapse"): Plan
+    // row, Kept forever / Greyed out / Stopped boxes (Subscriptions #13–15,
+    // #18) and the kind for the CTA (VIP Circle or Vaults).
+    const lastOrder = [...row.terms].reverse().find((t) => !t.revokedAt);
+    const price = lastOrder ? await this.priceText(lastOrder.orderId) : null;
+    const detail = {
+      kind: row.kind,
+      plan: product
+        ? `${name} · ${price ? `${price} per ${product.period}` : product.period === 'week' ? 'weekly' : 'monthly'}`
+        : name,
+      ...LAPSE_BOXES[row.kind],
     };
     await this.inbox
       .write({
         userId,
         type: InboxMessageType.SUBSCRIPTION_LAPSE,
         sourceRef: ref,
-        vars,
+        vars: { ...vars, ...detail },
       })
       .catch((e: unknown) =>
         this.logger.warn(`NT-005 lapse inbox not written: ${String(e)}`),
@@ -1005,6 +1088,57 @@ export class SubscriptionService implements OnModuleInit, SubscriptionAudience {
     await this.withLock(`iap:sublock:google:${tokenHash(purchaseToken)}`, () =>
       this.refresh(row),
     );
+  }
+
+  /**
+   * BF53 · TC-378 / 379 / 380 (Subscriptions #5, #19, #20): the Captain's
+   * own reads re-read the rows the store may have moved on (`recheckDue`):
+   * a renewal (new term, instant RG, NT-005 receipt), a grace period (amber
+   * Fix payment state) or a fixed payment (the renewal paid) shows on the
+   * next Store / Lobby visit, not only after the RTDN push or the hourly
+   * resync. Never throws; a row another request is re-reading is skipped.
+   * Waits at most RECHECK_BUDGET_MS.
+   */
+  async recheck(userId: string): Promise<void> {
+    let run = this.rechecks.get(userId);
+    if (!run) {
+      run = this.recheckNow(userId)
+        .catch((e: unknown) =>
+          this.logger.warn(`subscription re-check failed: ${String(e)}`),
+        )
+        .finally(() => this.rechecks.delete(userId));
+      this.rechecks.set(userId, run);
+    }
+    let timer: NodeJS.Timeout | undefined;
+    await Promise.race([
+      run,
+      new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, RECHECK_BUDGET_MS);
+        timer.unref?.();
+      }),
+    ]);
+    if (timer) clearTimeout(timer);
+  }
+
+  private async recheckNow(userId: string): Promise<void> {
+    const now = this.clock.now();
+    const due = (await this.repo.findByUser(userId)).filter((r) =>
+      recheckDue(r, now),
+    );
+    for (const row of due) {
+      const key = `iap:sublock:google:${tokenHash(row.purchaseToken)}`;
+      const token = randomUUID();
+      if (!(await this.redis.tryLock(key, token, LOCK_TTL_MS))) continue;
+      try {
+        await this.refresh(row);
+      } catch (error) {
+        this.logger.warn(
+          `subscription re-check failed sub=${String(row._id)}: ${String(error)}`,
+        );
+      } finally {
+        await this.redis.unlock(key, token).catch(() => false);
+      }
+    }
   }
 
   /** Hourly: entitled rows past their expiry (renewal or lapse without a push), grace / hold rows. */
@@ -1270,6 +1404,7 @@ export class SubscriptionService implements OnModuleInit, SubscriptionAudience {
 
   /** GET /iap/vaults: each vault the Captain holds or has banked claims in. */
   async vaults(userId: string): Promise<{ data: { vaults: VaultView[] } }> {
+    await this.recheck(userId);
     const now = this.clock.now();
     const [cfg, rows] = await Promise.all([
       this.config.get('subscriptions'),
@@ -1283,6 +1418,8 @@ export class SubscriptionService implements OnModuleInit, SubscriptionAudience {
     userId: string,
     kind?: SubscriptionKind,
   ): Promise<{ data: VaultClaimView }> {
+    // BF53: a renewal the store took since the last read claims with it.
+    await this.recheck(userId);
     return {
       data: await this.withLock(`iap:vault:${userId}`, () =>
         this.claimLocked(userId, kind),

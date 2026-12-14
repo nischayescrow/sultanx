@@ -733,6 +733,142 @@ describe('AchievementProgressService', () => {
       ]);
     });
 
+    describe('BF53 · TC-277: an earned tier stays earned after a loss', () => {
+      const ach002 = {
+        id: 'ACH-002',
+        task_key: AchievementTaskKey.WIN_IN_ROW,
+        mode: 'drift_duel',
+        thresholds: [2, 3, 5, 7, 10],
+        titles: ['TTL-019', 'TTL-020', 'TTL-021', 'TTL-022', 'TTL-023'],
+      };
+      // an in-memory progress doc the repo mock reads and writes
+      let stored: ReturnType<typeof progressDoc>;
+      const tierWrites = () =>
+        mockRepo.findOneAndUpdateByUserId.mock.calls
+          .map(([, u]) => u?.$addToSet)
+          .filter(Boolean);
+      const duel = (won: boolean) =>
+        withConfig.recordServerMatchDetailed('u1', {
+          mode: 'drift_duel',
+          won,
+          draw: false,
+          position: won ? 1 : 2,
+        });
+
+      beforeEach(() => {
+        defs = [ach002];
+        stored = progressDoc('u1', {});
+        mockRepo.findByUserId.mockImplementation(() =>
+          Promise.resolve(structuredClone(stored)),
+        );
+        mockRepo.findOneAndUpdateByUserId.mockImplementation(
+          (_u: string, update: Record<string, Record<string, unknown>>) => {
+            const before = structuredClone(stored);
+            for (const [path, v] of Object.entries(update.$set ?? {})) {
+              const [, key, field, tier] = path.split('.');
+              const t = stored.tasks[key as AchievementTaskKey];
+              if (field === 'value') t.value = v as number;
+              else if (field === 'unlockedAt') {
+                (t.unlockedAt as Record<string, unknown>)[tier] = v;
+              }
+            }
+            for (const [path, v] of Object.entries(update.$inc ?? {})) {
+              const key = path.split('.')[1] as AchievementTaskKey;
+              stored.tasks[key].value += v as number;
+            }
+            for (const [path, v] of Object.entries(update.$addToSet ?? {})) {
+              const t = stored.tasks[path.split('.')[1] as AchievementTaskKey];
+              const each = (v as { $each: number[] }).$each;
+              t.unlockedTiers = [...new Set([...t.unlockedTiers, ...each])];
+            }
+            return Promise.resolve(before);
+          },
+        );
+      });
+
+      afterEach(() => {
+        mockRepo.findByUserId.mockReset();
+        mockRepo.findOneAndUpdateByUserId.mockReset();
+      });
+
+      it('2 wins in a row write Bronze; the loss after keeps Bronze and its title (Bronze 2 / 2 earned)', async () => {
+        await duel(true);
+        expect(tierWrites()).toEqual([]);
+        await duel(true);
+        expect(tierWrites()).toEqual([
+          {
+            [`tasks.${AchievementTaskKey.WIN_IN_ROW}.unlockedTiers`]: {
+              $each: [1],
+            },
+          },
+        ]);
+        await duel(false);
+        expect(stored.tasks[AchievementTaskKey.WIN_IN_ROW].value).toBe(0);
+        expect(
+          stored.tasks[AchievementTaskKey.WIN_IN_ROW].unlockedTiers,
+        ).toEqual([1]);
+
+        mockRepo.findByUserId.mockResolvedValue(stored);
+        const { data } = await withConfig.getUserAchmts('u1');
+        const task = findTask(
+          data,
+          ACHIEVEMENT_MODE_IDENTITY.DriftDual,
+          AchievementTaskKey.WIN_IN_ROW,
+        )!;
+        expect(task.achievements.map((a) => a.isCompleted)).toEqual([
+          true,
+          false,
+          false,
+          false,
+          false,
+        ]);
+        expect(task.achievements[0]).toMatchObject({
+          progress: 2,
+          titleId: 'TTL-019',
+        });
+        expect(task.achievements[1]).toMatchObject({
+          progress: 0,
+          isNextReward: true,
+        });
+      });
+
+      it('a tier already held is not written again; the next one is (3 in a row → Silver)', async () => {
+        stored.tasks[AchievementTaskKey.WIN_IN_ROW] = {
+          value: 2,
+          unlockedTiers: [1],
+          unlockedAt: {},
+        };
+        await duel(true);
+        expect(tierWrites()).toEqual([
+          {
+            [`tasks.${AchievementTaskKey.WIN_IN_ROW}.unlockedTiers`]: {
+              $each: [2],
+            },
+          },
+        ]);
+        expect(
+          stored.tasks[AchievementTaskKey.WIN_IN_ROW].unlockedTiers,
+        ).toEqual([1, 2]);
+      });
+
+      it('a tier write that fails does not fail the settle', async () => {
+        await duel(true);
+        const write =
+          mockRepo.findOneAndUpdateByUserId.getMockImplementation()!;
+        mockRepo.findOneAndUpdateByUserId
+          .mockImplementationOnce(write)
+          .mockRejectedValueOnce(new Error('down'));
+        const d = await duel(true);
+        expect(d[AchievementTaskKey.WIN_IN_ROW]).toEqual({
+          before: 1,
+          after: 2,
+        });
+        expect(
+          stored.tasks[AchievementTaskKey.WIN_IN_ROW].unlockedTiers,
+        ).toEqual([]);
+      });
+    });
+
     it('is the key a progress change clears', async () => {
       await withConfig.getUserAchmts('u1');
       const [key] = viewKeys();

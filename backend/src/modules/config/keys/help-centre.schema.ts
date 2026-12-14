@@ -86,6 +86,7 @@ export const HELP_CENTRE_DEFAULTS: HelpCentreConfig = {
           store_links: true,
         },
         title('cancel_circle_vault', 'Cancel Sultan’s VIP Circle or a Vault'),
+        title('rental_lease_ended', 'A rental or plate lease ended'),
         title('store_refunds', 'Refunds from Google Play or the App Store'),
       ],
     },

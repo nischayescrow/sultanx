@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import { Types } from 'mongoose';
 import { ClockService } from '@/modules/clock/clock.service';
+import { riyadhDateText } from '@/modules/clock/clock.util';
 import { Language } from '@/modules/game-setting/schemas/game-setting.schema';
 import { LocalizationService } from '@/modules/localization/localization.service';
 import { SocketService } from '@/modules/socket/socket.service';
@@ -34,6 +35,8 @@ const VAR_NAME = /^[a-z][a-z0-9_]{0,31}$/;
 const MAX_VARS = 20;
 const MAX_VAR_CHARS = 200;
 const MAX_TEXT_CHARS = 2_000;
+/** BF53: an ISO time stored in a var (`2026-12-10T11:55:42.522Z`). */
+const ISO_TIME = /^\d{4}-\d\d-\d\dT\d\d:\d\d/;
 const SOURCE_REF = /^[A-Za-z0-9:_.#-]{1,128}$/;
 /** Deep link router routes (Architecture): sultanx://{target}. */
 const DEEPLINK = /^sultanx:\/\/[a-z0-9_-]+(\/[A-Za-z0-9_.-]+)*$/;
@@ -215,6 +218,16 @@ export class InboxService {
     const args: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(row.vars ?? {})) {
       args[k] = isText(v) ? textIn(v, lang) : v;
+      // BF53 · TC-896: a `*_date` var stored as an ISO time (lapse notices
+      // written before BF53) reads as a date in the text ("10 Dec 2026").
+      if (
+        /(^|_)date$/.test(k) &&
+        typeof v === 'string' &&
+        ISO_TIME.test(v) &&
+        !Number.isNaN(Date.parse(v))
+      ) {
+        args[k] = riyadhDateText(new Date(v));
+      }
     }
     if (row.text) args.text = textIn(row.text, lang);
     const t = (part: 'title' | 'body') =>

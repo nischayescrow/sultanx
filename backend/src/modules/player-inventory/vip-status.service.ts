@@ -24,7 +24,10 @@ export class VipStatusService {
     const subs = this.subscriptions();
     if (!subs) return false;
     try {
-      return await subs.vipActive(userId);
+      // BF53 · TC-387: a VIP row past its expiry is re-read first (renewal vs lapse).
+      return await (subs.vipActiveNow
+        ? subs.vipActiveNow(userId)
+        : subs.vipActive(userId));
     } catch (error) {
       // Fail closed: a VIP-only perk is not given when the state can't be read.
       this.logger.warn(

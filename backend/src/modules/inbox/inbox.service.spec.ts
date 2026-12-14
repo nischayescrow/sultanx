@@ -499,3 +499,41 @@ describe('NT-039 Purchase refunded (BF12; Notifications 2026-11-25)', () => {
     expect((await service.list(USER, Language.ENGLISH)).data).toHaveLength(2);
   });
 });
+
+describe('BF53 · TC-896 lapse notice date', () => {
+  it('an ISO end_date stored before BF53 reads as a date (server clock); vars keep the stored value', async () => {
+    const { repo, service } = setup();
+    await service.write({
+      userId: USER,
+      type: InboxMessageType.SUBSCRIPTION_LAPSE,
+      sourceRef: 'sub-lapse:old',
+      vars: {
+        sku_name: 'Falcon Vault',
+        end_date: '2026-12-10T22:55:42.522Z',
+        lapse_effect: 'Vault claims have stopped.',
+      },
+    });
+    const v = service.view(repo.rows[0] as never, Language.ENGLISH);
+    // 22:55 UTC = 01:55 on 11 Dec in Asia/Riyadh
+    expect(v.body).toBe(
+      'Falcon Vault ended on 11 Dec 2026. Everything you own stays yours. Vault claims have stopped.',
+    );
+    expect(v.vars.end_date).toBe('2026-12-10T22:55:42.522Z');
+  });
+
+  it('a date already written for players stays as it is', async () => {
+    const { repo, service } = setup();
+    await service.write({
+      userId: USER,
+      type: InboxMessageType.SUBSCRIPTION_LAPSE,
+      sourceRef: 'sub-lapse:new',
+      vars: {
+        sku_name: "Sultan's VIP Circle",
+        end_date: '10 Dec 2026',
+        lapse_effect: 'VIP frame and title are greyed out.',
+      },
+    });
+    const v = service.view(repo.rows[0] as never, Language.ENGLISH);
+    expect(v.body).toContain('ended on 10 Dec 2026.');
+  });
+});

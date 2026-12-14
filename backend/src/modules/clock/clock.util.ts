@@ -21,6 +21,11 @@ export function riyadhDayKey(at: Date): string {
   return inZone(at).format('YYYY-MM-DD');
 }
 
+/** BF53 · TC-896: a date for players on the server clock, "10 Dec 2026" (Western digits, Phase 1 English). */
+export function riyadhDateText(at: Date): string {
+  return inZone(at).format('D MMM YYYY');
+}
+
 /** Calendar month in Asia/Riyadh as `YYYY-MM`. */
 export function riyadhMonthKey(at: Date): string {
   return inZone(at).format('YYYY-MM');
