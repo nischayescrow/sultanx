@@ -2,7 +2,8 @@
  * M12 Settings and account management (stage B) against the development
  * Mongo and Redis:
  * - SET-04/05/12: GET/PATCH /settings defaults, mapping and validation;
- * - BF44 SET-06: hudLayout whole-object validation and newest-wins saves;
+ * - BF44 / BF54 SET-06: hudLayout (v2, one layout per mode) whole-object
+ *   validation, v1 copy to every mode and newest-wins saves;
  * - SET-10a/b: link conflict, already linked, unlink blocked, not linked;
  *   a guest who links never sees APP-11 again;
  * - SET-11b: Delete schedules the account deletion;
@@ -150,40 +151,67 @@ describe('M12 Settings / link codes / data export / purge (e2e)', () => {
       expect(res.status).toBe(400);
     });
 
+    type Item = {
+      id: string;
+      anchor: string;
+      x: number;
+      y: number;
+      scale: number;
+      opacity: number;
+    };
+    /** BF54 v2: one layout per mode (Elimination + Drift Club sent). */
     const hud = (updatedAt: string, gasScale: number) => ({
       hudLayout: {
-        version: 1,
+        version: 2,
         updatedAt,
-        items: [
-          {
-            id: 'gas',
-            anchor: 'BR',
-            x: 195,
-            y: 201,
-            scale: gasScale,
-            opacity: 0.8,
+        modes: {
+          elimination: {
+            mirror: false,
+            items: [
+              {
+                id: 'gas',
+                anchor: 'BR',
+                x: 195,
+                y: 201,
+                scale: gasScale,
+                opacity: 0.8,
+              },
+              {
+                id: 'handbrake',
+                anchor: 'BR',
+                x: 540.5,
+                y: 338.5,
+                scale: 1,
+                opacity: 1,
+              },
+              {
+                id: 'standings',
+                anchor: 'TR',
+                x: 280,
+                y: 580.5,
+                scale: 1.15,
+                opacity: 1,
+              },
+            ] as Item[],
           },
-          {
-            id: 'handbrake',
-            anchor: 'BL',
-            x: 540.5,
-            y: 338.5,
-            scale: 1,
-            opacity: 1,
+          driftClub: {
+            mirror: true,
+            items: [
+              {
+                id: 'exitCar',
+                anchor: 'BL',
+                x: 195,
+                y: 470,
+                scale: 0.85,
+                opacity: 1,
+              },
+            ] as Item[],
           },
-          {
-            id: 'speedGauge',
-            anchor: 'TR',
-            x: 294.5,
-            y: 263.5,
-            scale: 1.15,
-            opacity: 1,
-          },
-        ],
+        },
       },
     });
 
-    it('BF44: PATCH hudLayout stores the whole layout; GET returns it', async () => {
+    it('BF54: PATCH hudLayout v2 stores every mode; GET returns it', async () => {
       const res = await request(h.server)
         .patch('/settings')
         .set(as(s))
@@ -193,10 +221,12 @@ describe('M12 Settings / link codes / data export / purge (e2e)', () => {
         hud('2026-12-01T10:00:00.000Z', 1.1).hudLayout,
       );
       const get = await request(h.server).get('/settings').set(as(s));
-      expect(get.body.data.hudLayout.items).toHaveLength(3);
+      expect(get.body.data.hudLayout.modes.elimination.items).toHaveLength(3);
+      expect(get.body.data.hudLayout.modes.duel).toBeUndefined();
       const doc = await h.connection
         .collection('gameSetting')
         .findOne({ userId: new Types.ObjectId(s.mongoId) });
+      expect(doc?.hudLayout?.version).toBe(2);
       expect(doc?.hudLayout?.updatedAt).toEqual(
         new Date('2026-12-01T10:00:00.000Z'),
       );
@@ -211,7 +241,9 @@ describe('M12 Settings / link codes / data export / purge (e2e)', () => {
       expect(res.body.data.hudLayout.updatedAt).toBe(
         '2026-12-01T10:00:00.000Z',
       );
-      expect(res.body.data.hudLayout.items[0].scale).toBe(1.1);
+      expect(
+        res.body.data.hudLayout.modes.elimination.items[0].scale,
+      ).toBe(1.1);
     });
 
     it('BF44: a device clock ahead is capped at the server time', async () => {
@@ -224,7 +256,9 @@ describe('M12 Settings / link codes / data export / purge (e2e)', () => {
       const at = Date.parse(res.body.data.hudLayout.updatedAt);
       expect(at).toBeGreaterThanOrEqual(before - 1000);
       expect(at).toBeLessThanOrEqual(Date.now() + 1000);
-      expect(res.body.data.hudLayout.items[0].scale).toBe(1.2);
+      expect(
+        res.body.data.hudLayout.modes.elimination.items[0].scale,
+      ).toBe(1.2);
     });
 
     it.each([
@@ -238,32 +272,79 @@ describe('M12 Settings / link codes / data export / purge (e2e)', () => {
       ],
       [
         'opacity under 40 %',
-        { id: 'gas', anchor: 'BR', x: 1, y: 1, scale: 1, opacity: 0.3 },
+        { id: 'brake', anchor: 'BR', x: 1, y: 1, scale: 1, opacity: 0.3 },
       ],
       [
         'x past 1920',
-        { id: 'gas', anchor: 'BR', x: 1921, y: 1, scale: 1, opacity: 1 },
+        { id: 'minimap', anchor: 'TL', x: 1921, y: 1, scale: 1, opacity: 1 },
       ],
-    ])('BF44: one bad item (%s) refuses the whole layout', async (_n, bad) => {
+      [
+        'EXIT CAR outside Drift Club',
+        { id: 'exitCar', anchor: 'BR', x: 195, y: 470, scale: 1, opacity: 1 },
+      ],
+      [
+        'the wheel next to the steer pair',
+        { id: 'steerWheel', anchor: 'BL', x: 240, y: 200, scale: 1, opacity: 1 },
+      ],
+    ])('BF54: one bad item (%s) refuses the whole layout', async (_n, bad) => {
       const body = hud(new Date().toISOString(), 1);
-      body.hudLayout.items.push(bad as (typeof body.hudLayout.items)[number]);
+      if (bad.id === 'steerWheel')
+        body.hudLayout.modes.elimination.items.push(
+          { ...bad, id: 'steerLeft', x: 181, y: 141 },
+          { ...bad, id: 'steerRight', x: 370, y: 141 },
+        );
+      body.hudLayout.modes.elimination.items.push(bad);
       const res = await request(h.server)
         .patch('/settings')
         .set(as(s))
         .send(body);
       expect(res.status).toBe(400);
       const get = await request(h.server).get('/settings').set(as(s));
-      expect(get.body.data.hudLayout.items[0].scale).toBe(1.2);
+      expect(
+        get.body.data.hudLayout.modes.elimination.items[0].scale,
+      ).toBe(1.2);
     });
 
-    it('BF44: a duplicate id refuses the whole layout', async () => {
-      const body = hud(new Date().toISOString(), 1);
-      body.hudLayout.items.push(body.hudLayout.items[0]);
+    it('BF54: an unknown mode key or a duplicate id refuses the whole layout', async () => {
+      const dup = hud(new Date().toISOString(), 1);
+      dup.hudLayout.modes.elimination.items.push(
+        dup.hudLayout.modes.elimination.items[0],
+      );
+      const unknown = {
+        hudLayout: {
+          ...hud(new Date().toISOString(), 1).hudLayout,
+          modes: { royal: { mirror: false, items: [] } },
+        },
+      };
+      for (const body of [dup, unknown]) {
+        const res = await request(h.server)
+          .patch('/settings')
+          .set(as(s))
+          .send(body);
+        expect(res.status).toBe(400);
+      }
+    });
+
+    it('BF54: a version 1 layout (BF44 build) is copied to every mode and read back as version 2', async () => {
       const res = await request(h.server)
         .patch('/settings')
         .set(as(s))
-        .send(body);
-      expect(res.status).toBe(400);
+        .send({
+          hudLayout: {
+            version: 1,
+            updatedAt: new Date().toISOString(),
+            items: [
+              { id: 'minimap', anchor: 'TL', x: 300, y: 280, scale: 1, opacity: 0.6 },
+            ],
+          },
+        });
+      expect(res.status).toBe(200);
+      expect(res.body.data.hudLayout.version).toBe(2);
+      expect(Object.keys(res.body.data.hudLayout.modes)).toHaveLength(6);
+      expect(res.body.data.hudLayout.modes.duel.items).toEqual([
+        { id: 'minimap', anchor: 'TL', x: 300, y: 280, scale: 1, opacity: 0.6 },
+      ]);
+      expect(res.body.data.hudLayout.modes.training.items).toEqual([]);
     });
   });
 
