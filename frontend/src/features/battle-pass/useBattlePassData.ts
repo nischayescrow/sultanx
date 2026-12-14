@@ -17,6 +17,7 @@ import type {
 import { fetchCatalogItems, fetchServerNow } from "./services/battle-pass.service";
 import { clockOffset, serverTime } from "./battle-pass.logic";
 import type { BattlePassesConfig, CatalogItem } from "./battle-pass.type";
+import { canGiveLeadApproval } from "../game-config/approval";
 
 export const BATTLE_PASSES_KEY = "battle_passes";
 
@@ -89,7 +90,8 @@ export function useBattlePassData() {
 
   const roleKey = STAFF_ROLE_KEYS[role ?? -1];
   const canEdit = !!detail && !detail.readOnly && !!roleKey && detail.editors.includes(roleKey);
-  const canApprove = roleKey === "ADMIN" || roleKey === "LEAD";
+  // BF61 (Lobby Config #11): only LEAD gives LEAD approvals.
+  const canApprove = canGiveLeadApproval(roleKey);
   const catalogMap = useMemo(() => new Map(catalog.map((c) => [c.itemCode, c])), [catalog]);
 
   return {

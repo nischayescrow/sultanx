@@ -1,4 +1,8 @@
 import { useState } from "react";
+import { useSelector } from "react-redux";
+import type { RootState } from "../../../store/store";
+import { STAFF_ROLE_KEYS } from "../../../lib/access/permissions";
+import { approveBlockReason } from "../../game-config/approval";
 import Alert from "@mui/material/Alert";
 import Button from "@mui/material/Button";
 import toast from "react-hot-toast";
@@ -36,6 +40,10 @@ const PassDraftBar = ({
   const [pending, setPending] = useState<Pending>(null);
   const [busy, setBusy] = useState(false);
   const needsApproval = !!draft.approvalRequired && !draft.approvedAt;
+  // BF61: LEAD only, never the login that drafted it.
+  const role = useSelector((state: RootState) => state.user.data?.role);
+  const me = useSelector((state: RootState) => state.user.data?.id);
+  const block = approveBlockReason(draft, STAFF_ROLE_KEYS[role ?? -1], me);
 
   const confirm = async (reason: string, extras: ReasonExtras) => {
     if (!pending) return;
@@ -63,13 +71,14 @@ const PassDraftBar = ({
           severity="warning"
           action={
             canApprove ? (
-              <Button color="inherit" size="small" onClick={() => setPending({ kind: "approve", row: draft })}>
+              <Button color="inherit" size="small" disabled={!!block} onClick={() => setPending({ kind: "approve", row: draft })}>
                 Approve v{draft.version}
               </Button>
             ) : undefined
           }
         >
           Draft v{draft.version} is waiting for Bilkesh / LEAD approval before it can go live ({draft.approvalRequired}).
+          {canApprove && block ? ` ${block}` : ""}
         </Alert>
       ) : (
         <Alert

@@ -17,6 +17,7 @@ import { clockOffset, serverTime } from "../battle-pass/battle-pass.logic";
 import type { CatalogItem } from "../battle-pass/battle-pass.type";
 import { seasonWindows } from "./live-events.logic";
 import type { CalendarWindowsConfig, LiveEventsConfig } from "./live-events.type";
+import { canGiveLeadApproval } from "../game-config/approval";
 
 export const LIVE_EVENTS_KEY = "live_events";
 
@@ -104,7 +105,8 @@ export function useLiveEventsData() {
 
   const roleKey = STAFF_ROLE_KEYS[role ?? -1];
   const canEdit = !!detail && !detail.readOnly && !!roleKey && detail.editors.includes(roleKey);
-  const canApprove = roleKey === "ADMIN" || roleKey === "LEAD";
+  // BF61 (Lobby Config #11): only LEAD gives LEAD approvals.
+  const canApprove = canGiveLeadApproval(roleKey);
   const catalogMap = useMemo(() => new Map(catalog.map((c) => [c.itemCode, c])), [catalog]);
   const windows = useMemo(() => seasonWindows(seasons ?? []), [seasons]);
 

@@ -176,12 +176,13 @@ const ModeCard = ({
 /**
  * ADM-04 Ranked activation (BF34b NEW-2, GMS #23–#25): the data bar per
  * post-launch mode and the approval. Read: Live Ops, Design, Lead; activate:
- * Lead (Bilkesh) and Admin. The game refuses until the bar is met, records
+ * Lead (Bilkesh) only (BF61, Lobby Config #11). The game refuses until the bar is met, records
  * the approval (approver, time, reason, metric snapshot) and audits it.
  */
 const RankedActivation = () => {
   const role = useSelector((state: RootState) => state.user.data?.role);
-  const canActivate = role === StaffRole.LEAD || role === StaffRole.ADMIN;
+  // BF61 (Lobby Config #11): ranked activation is a LEAD approval (ADMIN no longer).
+  const canActivate = role === StaffRole.LEAD;
   const [data, setData] = useState<RankedOverview | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<RankedModeView | null>(null);
