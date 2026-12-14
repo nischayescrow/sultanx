@@ -12,10 +12,6 @@ import { AbService } from '@/modules/config/ab.service';
 import { RemoteConfigService } from '@/modules/config/config.service';
 import { InboxService } from '@/modules/inbox/inbox.service';
 import { InboxMessageType } from '@/modules/inbox/types/inbox.types';
-import {
-  TREASURY_HOTFIX,
-  treasuryHotfix,
-} from '@/modules/inbox/inbox.templates';
 import { indexAt } from '@/modules/config/prosperity.service';
 import { PROSPERITY_SOURCES } from '@/modules/config/keys/prosperity.schema';
 import { regularAt } from '@/modules/wallet/regular-captain';
@@ -995,10 +991,6 @@ export class NotifSchedulerService implements OnModuleInit {
           await this.inbox.write({
             userId,
             type: InboxMessageType.TREASURY_STATEMENT,
-            // BF61 A2-I3: a hotfix title carries no season ("Season 0").
-            ...(treasuryHotfix(change.emergency, seasonNo)
-              ? { template: TREASURY_HOTFIX }
-              : {}),
             sourceRef: `prosperity:${change.effective_from}`,
             vars: {
               season_no: seasonNo,

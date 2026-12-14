@@ -2,6 +2,7 @@ import { Types } from 'mongoose';
 import { ClockService } from '@/modules/clock/clock.service';
 import { Language } from '@/modules/game-setting/schemas/game-setting.schema';
 import en from '@/i18n/en/inbox.json';
+import ar from '@/i18n/ar/inbox.json';
 import { InboxService } from './inbox.service';
 import { INBOX_TEMPLATES } from './inbox.templates';
 import type { InboxMessageRow } from './repositories/inbox-message.repository';
@@ -538,51 +539,11 @@ describe('BF53 · TC-896 lapse notice date', () => {
   });
 });
 
-/** BF61 A2-I3: NT-031 title "Treasury Statement" (Notifications Copy), no "Season 0". */
-describe('BF61 · NT-031 hotfix title', () => {
-  const treasury = (
-    sourceRef: string,
-    vars: Record<string, unknown>,
-    template?: string,
-  ) => ({
-    userId: USER,
-    type: InboxMessageType.TREASURY_STATEMENT,
-    sourceRef,
-    ...(template ? { template } : {}),
-    vars,
-    text: { en: 'Prosperity Index ×1.00 → ×0.95. Reason: exploit.' },
-  });
-
-  it('the hotfix variant reads "Treasury Statement" with no season', async () => {
-    const { repo, service } = setup();
-    await service.write(
-      treasury('prosperity:a', { emergency: true }, 'hotfix'),
-    );
-    const v = service.view(repo.rows[0] as never, Language.ENGLISH);
-    expect(v.title).toBe('Treasury Statement');
-    expect(v.body).toBe('Prosperity Index ×1.00 → ×0.95. Reason: exploit.');
-  });
-
-  it('rows stored before BF61 with season 0 or an emergency flag show the same title', async () => {
-    const { repo, service } = setup();
-    await service.write(treasury('prosperity:b', { season_no: 0 }));
-    await service.write(
-      treasury('prosperity:c', { season_no: 1, emergency: true }),
-    );
-    for (const row of repo.rows) {
-      expect(service.view(row as never, Language.ENGLISH).title).toBe(
-        'Treasury Statement',
-      );
-    }
-  });
-
-  it('a season-boundary statement keeps its season', async () => {
-    const { repo, service } = setup();
-    await service.write(
-      treasury('prosperity:d', { season_no: 2, emergency: false }),
-    );
-    expect(service.view(repo.rows[0] as never, Language.ENGLISH).title).toBe(
-      'Treasury Statement · Season 2',
-    );
+describe('BF61 A2-I3 · NT-031 title (Notifications Copy NT-031)', () => {
+  it('is always "Treasury Statement", with no season number (en + ar)', () => {
+    expect(en.treasury_statement.default.title).toBe('Treasury Statement');
+    expect(ar.treasury_statement.default.title).toBe('كشف الخزينة');
+    // The body (the typed statement) may still name the season.
+    expect(en.treasury_statement.default.body).toBe('{text}');
   });
 });

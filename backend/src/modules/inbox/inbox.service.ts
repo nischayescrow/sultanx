@@ -19,14 +19,11 @@ import {
   DEFAULT_TEMPLATE,
   inboxTemplate,
   inboxTemplateKey,
-  TREASURY_HOTFIX,
-  treasuryHotfix,
 } from './inbox.templates';
 import {
   INBOX_RETENTION_DAYS,
   INBOX_TYPES,
   INBOX_UNREAD_EVENT,
-  InboxMessageType,
   InboxRetention,
   type InboxMessageView,
   type InboxText,
@@ -65,23 +62,6 @@ const textOk = (v: InboxText, max: number) =>
 /** The text in `lang`; Arabic falls back to English until it is filled. */
 const textIn = (v: InboxText, lang: Language) =>
   lang === Language.ARABIC && v.ar?.trim() ? v.ar : v.en;
-
-/**
- * Template a row is shown with. BF61 A2-I3: Treasury Statements stored
- * before the hotfix variant (emergency, or season 0) read "Treasury
- * Statement" with no season, like new ones.
- */
-function viewVariant(row: InboxMessageRow): string {
-  const variant = row.template ?? DEFAULT_TEMPLATE;
-  if (
-    row.type === InboxMessageType.TREASURY_STATEMENT &&
-    variant === DEFAULT_TEMPLATE &&
-    treasuryHotfix(row.vars?.emergency, row.vars?.season_no)
-  ) {
-    return TREASURY_HOTFIX;
-  }
-  return variant;
-}
 
 function invalid(message: string): never {
   throw new BadRequestException({ message, code: 'INBOX_INVALID' });
@@ -234,7 +214,7 @@ export class InboxService {
 
   /** Title/body in `lang`; a key missing from ar/inbox.json falls back to English. */
   view(row: InboxMessageRow, lang: Language): InboxMessageView {
-    const variant = viewVariant(row);
+    const variant = row.template ?? DEFAULT_TEMPLATE;
     const args: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(row.vars ?? {})) {
       args[k] = isText(v) ? textIn(v, lang) : v;

@@ -36,8 +36,8 @@ import {
  *
  * - Reads: ADMIN, LIVE_OPS, LEAD, DESIGN (no audit row).
  * - Add / edit items: Live Ops (Lobby Config #31; ADMIN always passes).
- * - Price sign-off (approve / reject): Bilkesh = LEAD (Lobby Config #11), or
- *   ADMIN; never the person who asked (checked in the service). The admin
+ * - Price sign-off (approve / reject): Bilkesh = LEAD only (Lobby Config #11,
+ *   BF61: ADMIN no longer); never the person who asked (checked in the service). The admin
  *   website re-asks the approver's password first.
  * - MARKETING, VIEWER, SUPPORT and players: 403 (M26a).
  * Every write has its audit row (ADM-39).

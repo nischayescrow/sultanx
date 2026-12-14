@@ -254,8 +254,21 @@ export class AbAdminService implements OnModuleInit {
     }
     const by = oid(actor.actorId);
     if (!by) throw new ForbiddenException();
-    if (!(await this.repo.spec(expId))) {
+    const spec = await this.repo.spec(expId);
+    if (!spec) {
       throw new NotFoundException(`${expId} has no spec`);
+    }
+    // BF61 (Lobby Config #11, Ashish 2026-12-14): for every approval the
+    // login that drafted the change (wrote the spec or sent it to review)
+    // can never approve it.
+    const drafters = [spec.updatedBy, spec.submittedBy]
+      .filter((id): id is NonNullable<typeof id> => !!id)
+      .map(String);
+    if (verdict.decision === 'approve' && drafters.includes(String(by))) {
+      throw new ForbiddenException({
+        code: 'AB_SELF_APPROVAL',
+        message: `The login that drafted ${expId} cannot approve it`,
+      });
     }
     await this.repo.addApproval(expId, {
       by,

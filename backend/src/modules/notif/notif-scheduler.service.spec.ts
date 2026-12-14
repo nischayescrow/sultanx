@@ -43,7 +43,7 @@ describe('campaign schedule helpers', () => {
 });
 
 describe('NT-031 Treasury Statement (B7)', () => {
-  function setup(changes: unknown[], now: Date, seasonNo = 2) {
+  function setup(changes: unknown[], now: Date) {
     const inbox = { write: jest.fn().mockResolvedValue({ created: true }) };
     const marks = {
       has: jest.fn().mockResolvedValue(false),
@@ -63,7 +63,7 @@ describe('NT-031 Treasury Statement (B7)', () => {
       get: jest.fn((k: string) => Promise.resolve(values[k])),
       onChange: jest.fn(),
     };
-    const clock = { now: () => now, seasonIndex: () => seasonNo };
+    const clock = { now: () => now, seasonIndex: () => 2 };
     const service = new NotifSchedulerService(
       {} as never,
       {} as never,
@@ -135,30 +135,6 @@ describe('NT-031 Treasury Statement (B7)', () => {
       reg_week_from: 2_352,
       reg_week_to: 2_240,
     });
-  });
-
-  it('BF61 A2-I3: a hotfix uses the "hotfix" title (no season), also before Season 1', async () => {
-    const now = new Date('2026-11-04T10:00:00Z');
-    const { service, inbox } = setup(
-      [change(0.95, '2026-11-04T09:59:00.000Z', true)],
-      now,
-      0,
-    );
-    await service.treasury();
-    expect(inbox.write.mock.calls[0][0]).toMatchObject({
-      template: 'hotfix',
-      vars: { season_no: 0, emergency: true },
-    });
-  });
-
-  it('BF61 A2-I3: a season-boundary statement keeps the default (season) title', async () => {
-    const now = new Date('2027-02-01T10:00:00Z');
-    const { service, inbox } = setup(
-      [change(1.05, '2027-01-31T21:00:00.000Z')],
-      now,
-    );
-    await service.treasury();
-    expect(inbox.write.mock.calls[0][0].template).toBeUndefined();
   });
 
   it('no statement for a future change, old history or an unchanged index', async () => {

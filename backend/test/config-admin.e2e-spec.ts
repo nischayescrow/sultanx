@@ -237,7 +237,7 @@ describe('Config admin API T35 (e2e)', () => {
       expect(early.status).toBe(409);
       expect(early.body.code).toBe('CONFIG_APPROVAL_REQUIRED');
 
-      // Editors cannot approve; LEAD can.
+      // Editors cannot approve, nor ADMIN (BF61, Lobby Config #11); LEAD can.
       expect(
         (
           await request(h.server)
@@ -245,6 +245,11 @@ describe('Config admin API T35 (e2e)', () => {
             .set(as('DESIGN'))
         ).status,
       ).toBe(403);
+      const admin = await request(h.server)
+        .post(`/config/admin/rank/versions/${version}/approve`)
+        .set(as('ADMIN'));
+      expect(admin.status).toBe(403);
+      expect(admin.body.code).toBe('CONFIG_NOT_APPROVER');
       const ok = await request(h.server)
         .post(`/config/admin/rank/versions/${version}/approve`)
         .set(as('LEAD'))

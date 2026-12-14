@@ -2,6 +2,8 @@ import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
+  forwardRef,
+  Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -26,6 +28,7 @@ import type { Types } from 'mongoose';
 import { abChangeActions } from '@/modules/config/ab-governance';
 import type { AbRoleAction } from '@/modules/config/keys/ab-roles.schema';
 import { UserRole } from '@/modules/user/schemas/user.schema';
+import { UserService } from '@/modules/user/user.service';
 import type { HistoryQuery } from './dto/config-admin.schemas';
 import type {
   ConfigKeySummary,
@@ -58,12 +61,14 @@ export interface StaffActor extends ConfigActor {
  * - Drafting and activating need the key's registry `editors` (ADMIN always);
  *   `ab` instead needs the `ab_roles` list of each action the change makes
  *   (M26, Maulik §65 M1).
- * - Approving needs LEAD or ADMIN; for `ab`, the `ab_roles.approve` list;
- *   for a key with registry `approvers` (Prosperity: LEAD only, BF61 A2-I2)
- *   only those roles, and never the login that drafted the version (also
- *   re-checked at go-live).
- * - Changes the registry `approval` rule flags need a LEAD (or ADMIN)
- *   sign-off on that version before they go live (admin decisions 2026-10-22).
+ * - Approving (BF61, Lobby Config #11, Ashish 2026-12-14): only LEAD gives
+ *   LEAD approvals, ADMIN no longer; `ab` keeps its `ab_roles.approve` list
+ *   for Low / Medium, but a High-tier sign-off is LEAD only. For every key
+ *   the login that drafted a version can never approve it.
+ * - Changes the registry `approval` rule flags need that LEAD sign-off before
+ *   they go live; go-live re-reads the approver's role now (an older ADMIN
+ *   approval does not count, Maulik §139 update 1) and refuses a sign-off
+ *   by the drafter.
  * - `RemoteConfigService` writes the audit rows, publishes `config:changed`
  *   and clears the caches, so `/config/client` serves a new ETag at once.
  * - `maintenance` and `version_policy` also push to clients here; their
@@ -75,6 +80,8 @@ export class ConfigAdminService {
     private readonly config: RemoteConfigService,
     private readonly maintenance: MaintenanceService,
     private readonly versionPolicy: VersionPolicyService,
+    @Inject(forwardRef(() => UserService))
+    private readonly users: UserService,
   ) {}
 
   async listKeys(): Promise<ConfigKeySummary[]> {
@@ -183,8 +190,9 @@ export class ConfigAdminService {
   }
 
   /**
-   * LEAD (or ADMIN) sign-off on a draft or a retired version; Prosperity:
-   * LEAD only, and not the drafter (BF61 A2-I2).
+   * LEAD sign-off on a draft or a retired version (BF61: ADMIN no longer; for
+   * `ab`, `ab_roles.approve` with High tier LEAD only); never by the login
+   * that drafted it.
    */
   async approve(
     raw: string,
@@ -192,25 +200,20 @@ export class ConfigAdminService {
     actor: StaffActor,
   ): Promise<ConfigVersionView> {
     const key = keyOf(raw);
-    const approvers = approversOf(key);
-    if (approvers) {
+    if (key === AB_KEY) {
+      await this.assertAbAction(['approve'], actor);
+      await this.assertHighTierSigner(version, actor);
+    } else {
+      const approvers = approversOf(key);
       if (!approvers.includes(actor.role)) {
         throw new ForbiddenException({
           code: CONFIG_NOT_APPROVER,
           message: `Only ${approvers.map(roleName).join(', ')} can approve config "${key}"`,
         });
       }
-      const row = await this.config.entry(key, version);
-      assertNotDrafter(key, row, actor.actorId);
-    } else if (key === AB_KEY) {
-      await this.assertAbAction(['approve'], actor);
-      await this.assertHighTierSigner(version, actor);
-    } else if (actor.role !== UserRole.ADMIN && actor.role !== UserRole.LEAD) {
-      throw new ForbiddenException({
-        code: CONFIG_NOT_APPROVER,
-        message: `${roleName(actor.role)} cannot approve config "${key}"`,
-      });
     }
+    const row = await this.config.entry(key, version);
+    assertNotDrafter(key, row, actor.actorId);
     await this.config.approve(key, version, actor);
     return this.version(key, version);
   }
@@ -268,9 +271,19 @@ export class ConfigAdminService {
           reason,
         });
       }
-      // BF61 A2-I2: a sign-off by the login that drafted it does not count.
-      if (reason && approversOf(key)) {
-        assertNotDrafter(key, row, idOf(row.approvedBy));
+      // BF61 (Maulik §139 update 1): the sign-off counts only when the
+      // approver is LEAD now and did not draft this version.
+      if (reason) {
+        const approver = idOf(row.approvedBy);
+        assertNotDrafter(key, row, approver);
+        const role = approver ? await this.users.getStaffRole(approver) : null;
+        if (role !== UserRole.LEAD) {
+          throw new ConflictException({
+            code: CONFIG_APPROVAL_REQUIRED,
+            message: `LEAD approval required (${reason}); the sign-off on v${row.version} is not by a LEAD, so Bilkesh approves it again`,
+            reason,
+          });
+        }
       }
       await this.config.activate(key, row.version, actor);
       await this.push(key);
@@ -281,14 +294,14 @@ export class ConfigAdminService {
   /**
    * BF34a #15 (GDD A/B Governance "Admin roles": High = DESIGN review, then
    * LEAD approves): an `ab` version that needs sign-off (a High-tier change)
-   * is signed by LEAD or ADMIN only, even though `ab_roles.approve` also
-   * lists DESIGN (the Low / Medium reviewer).
+   * is signed by LEAD only (BF61, Lobby Config #11: ADMIN no longer), even
+   * though `ab_roles.approve` also lists DESIGN (the Low / Medium reviewer).
    */
   private async assertHighTierSigner(
     version: number,
     actor: StaffActor,
   ): Promise<void> {
-    if (actor.role === UserRole.ADMIN || actor.role === UserRole.LEAD) return;
+    if (actor.role === UserRole.LEAD) return;
     const row = await this.config.entry(AB_KEY, version);
     const parsed = CONFIG_REGISTRY[AB_KEY].schema.safeParse(
       upgradeStored(AB_KEY, row.payload),
@@ -417,10 +430,14 @@ function assertCanWrite(key: ConfigKey, actor: StaffActor): void {
   }
 }
 
-/** Registry `approvers` of `key` (ADMIN not implied); null when unset. */
-function approversOf(key: ConfigKey): readonly UserRole[] | null {
+/**
+ * Who gives the sign-off on `key`: registry `approvers`, else LEAD only
+ * (BF61, Lobby Config #11: every approval is a LEAD approval; ADMIN not
+ * implied).
+ */
+function approversOf(key: ConfigKey): readonly UserRole[] {
   const def: { approvers?: readonly UserRole[] } = CONFIG_REGISTRY[key];
-  return def.approvers ?? null;
+  return def.approvers ?? [UserRole.LEAD];
 }
 
 /**

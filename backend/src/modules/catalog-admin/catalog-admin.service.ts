@@ -824,9 +824,12 @@ export class CatalogAdminService {
     return out;
   }
 
-  /** Bilkesh's sign-off (LEAD, or ADMIN), by someone other than the requester. */
+  /**
+   * Bilkesh's sign-off (LEAD only: BF61, Lobby Config #11, ADMIN no longer),
+   * by someone other than the requester.
+   */
   async approve(id: string, actor: CatalogActor, reason?: string) {
-    if (actor.role !== UserRole.ADMIN && actor.role !== UserRole.LEAD) {
+    if (actor.role !== UserRole.LEAD) {
       throw new ForbiddenException({
         code: CATALOG_NOT_APPROVER,
         message:
@@ -903,7 +906,7 @@ export class CatalogAdminService {
   }
 
   async reject(id: string, actor: CatalogActor, reason: string) {
-    if (actor.role !== UserRole.ADMIN && actor.role !== UserRole.LEAD) {
+    if (actor.role !== UserRole.LEAD) {
       throw new ForbiddenException({
         code: CATALOG_NOT_APPROVER,
         message: 'Only Bilkesh (Live Ops manager, LEAD) decides price changes',

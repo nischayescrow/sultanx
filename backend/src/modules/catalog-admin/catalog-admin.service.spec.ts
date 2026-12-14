@@ -323,6 +323,12 @@ describe('M26c CatalogAdminService (ADM-15 / 15b / 15c)', () => {
     await expect(svc.approve(id, LIVE_OPS)).rejects.toBeInstanceOf(
       ForbiddenException,
     );
+    // BF61 (Lobby Config #11): ADMIN no longer signs off prices.
+    const admin = { actorId: '64b0000000000000000000a1', role: UserRole.ADMIN };
+    expect(await code(svc.approve(id, admin))).toBe('CATALOG_NOT_APPROVER');
+    expect(await code(svc.reject(id, admin, 'no'))).toBe(
+      'CATALOG_NOT_APPROVER',
+    );
     const sameLead = { actorId: LIVE_OPS.actorId, role: UserRole.LEAD };
     expect(await code(svc.approve(id, sameLead))).toBe('CATALOG_SAME_PERSON');
 

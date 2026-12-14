@@ -1,4 +1,4 @@
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { ClockService } from '@/modules/clock/clock.service';
 import { RemoteConfigService } from '@/modules/config/config.service';
 import {
@@ -200,6 +200,19 @@ describe('BF34b NEW-2 RankedActivationService', () => {
       alert: null,
       last_approval: null,
     });
+  });
+
+  it('only LEAD activates: ADMIN is refused (BF61, Lobby Config #11)', async () => {
+    const { service, config } = await setup(GOOD);
+    const err = await service
+      .activate('royal_chase', { ...LEAD, role: UserRole.ADMIN })
+      .catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ForbiddenException);
+    expect((err as ForbiddenException).getResponse()).toMatchObject({
+      code: 'RANKED_NOT_APPROVER',
+    });
+    const lobby = await config.getActive('lobby', { fresh: true });
+    expect(lobby.payload.modes.royal_chase.ranked_enabled).toBe(false);
   });
 
   it('activate refuses until the bar is met', async () => {

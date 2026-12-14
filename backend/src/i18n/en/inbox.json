@@ -61,10 +61,6 @@
   },
   "treasury_statement": {
     "default": {
-      "title": "Treasury Statement · Season {season_no}",
-      "body": "{text}"
-    },
-    "hotfix": {
       "title": "Treasury Statement",
       "body": "{text}"
     }

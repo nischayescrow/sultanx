@@ -28,7 +28,25 @@ const as = (role: UserRole, reason = 'test'): StaffActor => ({
   role,
 });
 
+/**
+ * Staff role lookup double for go-live (BF61): the role now of each id; the
+ * test ids end with their role number ('…01' ADMIN, '…06' LEAD).
+ */
+const fakeUsers = (roles = new Map<string, UserRole | null>()) => ({
+  roles,
+  users: {
+    getStaffRole: jest.fn((id: string) =>
+      Promise.resolve(
+        roles.has(id)
+          ? (roles.get(id) ?? null)
+          : (Number(id.slice(-1)) as UserRole),
+      ),
+    ),
+  },
+});
+
 async function setup() {
+  const { roles, users } = fakeUsers();
   const entries = new InMemoryConfigEntries();
   const redis = fakeRedis();
   const audit = { record: jest.fn().mockResolvedValue(undefined) };
@@ -49,8 +67,18 @@ async function setup() {
     config,
     maintenance as never,
     versionPolicy as never,
+    users as never,
   );
-  return { service, config, entries, redis, audit, maintenance, versionPolicy };
+  return {
+    service,
+    config,
+    entries,
+    redis,
+    audit,
+    maintenance,
+    versionPolicy,
+    roles,
+  };
 }
 
 const err = async (p: Promise<unknown>) => {
@@ -357,12 +385,114 @@ describe('ConfigAdminService (T35)', () => {
       expect((await config.get('prosperity')).changes).toEqual([]);
     });
 
-    it('other keys keep LEAD-or-ADMIN sign-off (rank)', async () => {
+    it('every LEAD approval is LEAD only: ADMIN cannot sign off rank either (Lobby Config #11)', async () => {
       const { service } = await setup();
       const next = { ...RANK_DEFAULTS, streak_scope: 'season' as const };
       await service.createDraft('rank', next, as(UserRole.DESIGN));
-      const ok = await service.approve('rank', 2, as(UserRole.ADMIN));
+      const e = await err(service.approve('rank', 2, as(UserRole.ADMIN)));
+      expect(e).toBeInstanceOf(ForbiddenException);
+      expect(e.getResponse().code).toBe(CONFIG_NOT_APPROVER);
+      const ok = await service.approve('rank', 2, as(UserRole.LEAD));
       expect(ok.approved_at).not.toBeNull();
+    });
+
+    it('a version ADMIN approved before the change cannot go live until LEAD approves it (Maulik §139 u1)', async () => {
+      const { service, config } = await setup();
+      const draft = await service.createDraft(
+        'prosperity',
+        change,
+        staff(UserRole.LIVE_OPS, LIVE_OPS_ID),
+      );
+      // The old rule let ADMIN sign off; the row keeps that approval.
+      await config.approve('prosperity', draft.version, { actorId: ADMIN_ID });
+      const e = await err(
+        service.activate(
+          'prosperity',
+          draft.version,
+          staff(UserRole.LIVE_OPS, LIVE_OPS_ID),
+        ),
+      );
+      expect(e).toBeInstanceOf(ConflictException);
+      expect(e.getResponse().code).toBe(CONFIG_APPROVAL_REQUIRED);
+      expect((e.getResponse() as { message?: string }).message).toMatch(
+        /LEAD approval required/,
+      );
+      expect((await config.get('prosperity')).changes).toEqual([]);
+
+      await service.approve(
+        'prosperity',
+        draft.version,
+        staff(UserRole.LEAD, LEAD_ID),
+      );
+      await service.activate(
+        'prosperity',
+        draft.version,
+        staff(UserRole.LIVE_OPS, LIVE_OPS_ID),
+      );
+      expect((await config.get('prosperity')).changes[0].index).toBe(1.05);
+    });
+
+    it('a LEAD sign-off counts only while that login is LEAD (role read at go-live)', async () => {
+      const { service, config, roles } = await setup();
+      const draft = await service.createDraft(
+        'prosperity',
+        change,
+        staff(UserRole.LIVE_OPS, LIVE_OPS_ID),
+      );
+      await service.approve(
+        'prosperity',
+        draft.version,
+        staff(UserRole.LEAD, LEAD_ID),
+      );
+      roles.set(LEAD_ID, UserRole.ADMIN);
+      const e = await err(
+        service.activate(
+          'prosperity',
+          draft.version,
+          staff(UserRole.LIVE_OPS, LIVE_OPS_ID),
+        ),
+      );
+      expect(e.getResponse().code).toBe(CONFIG_APPROVAL_REQUIRED);
+      expect((await config.get('prosperity')).changes).toEqual([]);
+    });
+
+    it('a drafter who is LEAD is refused at approve and at go-live (any key)', async () => {
+      const { service, config, roles } = await setup();
+      const draft = await service.createDraft(
+        'prosperity',
+        change,
+        staff(UserRole.LIVE_OPS, LIVE_OPS_ID),
+      );
+      // The drafting login is LEAD now.
+      roles.set(LIVE_OPS_ID, UserRole.LEAD);
+      const a = await err(
+        service.approve(
+          'prosperity',
+          draft.version,
+          staff(UserRole.LEAD, LIVE_OPS_ID),
+        ),
+      );
+      expect(a.getResponse().code).toBe(CONFIG_SELF_APPROVAL);
+      // A sign-off by the drafter written straight into the row.
+      await config.approve('prosperity', draft.version, {
+        actorId: LIVE_OPS_ID,
+      });
+      const g = await err(
+        service.activate(
+          'prosperity',
+          draft.version,
+          staff(UserRole.ADMIN, ADMIN_ID),
+        ),
+      );
+      expect(g.getResponse().code).toBe(CONFIG_SELF_APPROVAL);
+      expect((await config.get('prosperity')).changes).toEqual([]);
+
+      const next = { ...RANK_DEFAULTS, streak_scope: 'season' as const };
+      const rank = await service.createDraft('rank', next, as(UserRole.DESIGN));
+      const r = await err(
+        service.approve('rank', rank.version, staff(UserRole.LEAD, ACTOR_ID)),
+      );
+      expect(r.getResponse().code).toBe(CONFIG_SELF_APPROVAL);
     });
   });
 });

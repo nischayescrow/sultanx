@@ -285,10 +285,14 @@ function fakeRepo() {
     saveSpec: (
       id: string,
       fields: Record<string, unknown>,
-      _by: unknown,
+      by: unknown,
       clear: boolean,
     ) => {
-      const row = { ...(specs.get(id) ?? blank(id)), ...fields };
+      const row = {
+        ...(specs.get(id) ?? blank(id)),
+        ...fields,
+        updatedBy: by,
+      };
       if (clear) row.approvals = [];
       specs.set(id, row);
       return Promise.resolve(row);
@@ -445,6 +449,13 @@ describe('AbAdminService (M26 §65 M2)', () => {
       variants: [{ id: 'A', name: 'Current banner' }, { id: 'B' }],
     });
     await write(ab(exp({ state: 'review' })));
+
+    // BF61 (Lobby Config #11): the login that wrote the spec can't approve it.
+    const own = await reject(
+      service.review('EX-003', { decision: 'approve', comment: '' }, LEAD),
+    );
+    expect(own.getResponse().code).toBe('AB_SELF_APPROVAL');
+    await service.saveSpec('EX-003', body(), OPS);
 
     // Medium: 2 approvers before → approved.
     await service.review(

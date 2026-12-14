@@ -19,8 +19,10 @@ import {
 } from './config-admin.service';
 
 /** M26 (Maulik §65 M1 + M4): `ab` roles per action and freeze windows. */
+// One login per role (the id ends with the role number), so a sign-off is
+// never by the drafter unless a test means it (BF61 same-login rule).
 const as = (role: UserRole, reason = 'test'): StaffActor => ({
-  actorId: '64b000000000000000000001',
+  actorId: `64b0000000000000000000${String(role).padStart(2, '0')}`,
   reason,
   role,
 });
@@ -60,11 +62,15 @@ async function setup(now = new Date('2026-11-25T09:00:00.000Z')) {
     config,
     { pushActivated: jest.fn() } as never,
     { pushActivated: jest.fn() } as never,
+    {
+      getStaffRole: (id: string) =>
+        Promise.resolve(Number(id.slice(-2)) as UserRole),
+    } as never,
   );
-  /** Puts `payload` live as ADMIN (skips approval with an ADMIN sign-off). */
+  /** Puts `payload` live as ADMIN (LEAD signs it off, BF61). */
   const live = async (payload: AbConfig) => {
     const d = await service.createDraft('ab', payload, as(UserRole.ADMIN));
-    await service.approve('ab', d.version, as(UserRole.ADMIN));
+    await service.approve('ab', d.version, as(UserRole.LEAD));
     return service.activate('ab', d.version, as(UserRole.ADMIN));
   };
   /**
@@ -119,7 +125,7 @@ describe('ConfigAdminService · ab_roles (M26 §65 M1)', () => {
     expect(e.getResponse().message).toMatch(/cannot create experiments/);
   });
 
-  it('High tier: DESIGN reviews but only LEAD (or ADMIN) signs the version off (BF34a #15)', async () => {
+  it('High tier: DESIGN reviews but only LEAD signs the version off (BF34a #15, BF61)', async () => {
     const { service } = await setup();
     const high = await service.createDraft(
       'ab',
@@ -211,7 +217,7 @@ describe('ConfigAdminService · ab_roles (M26 §65 M1)', () => {
     ).toBeInstanceOf(ForbiddenException);
   });
 
-  it('approve: ab uses ab_roles.approve; other keys stay LEAD / ADMIN', async () => {
+  it('approve: ab uses ab_roles.approve; other keys are LEAD only (BF61)', async () => {
     const { service } = await setup();
     const d = await service.createDraft(
       'ab',
@@ -220,6 +226,9 @@ describe('ConfigAdminService · ab_roles (M26 §65 M1)', () => {
     );
     const e = await err(service.approve('ab', d.version, as(UserRole.DESIGN)));
     expect(e.getResponse().code).toBe(AB_ROLE_DENIED);
+    // BF61 (Lobby Config #11): ADMIN no longer signs off High tier.
+    const a = await err(service.approve('ab', d.version, as(UserRole.ADMIN)));
+    expect(a.getResponse().code).toBe(AB_ROLE_DENIED);
     await expect(
       service.approve('ab', d.version, as(UserRole.LEAD)),
     ).resolves.toMatchObject({ approved_at: expect.any(String) });
