@@ -23,6 +23,7 @@ describe('MissionProgressService', () => {
     replaceProgress: jest.fn(),
     upsertProgressItem: jest.fn(),
     updateProgressItemStatus: jest.fn(),
+    updateProgressItemStatuses: jest.fn(),
     delete: jest.fn(),
   };
 
@@ -177,6 +178,76 @@ describe('MissionProgressService', () => {
       });
 
       expect(mockRepo.updateProgressItemStatus).toHaveBeenCalled();
+      expect(mockRedis.set).toHaveBeenCalledWith(
+        'missionProgress:p1',
+        expect.objectContaining({ _id: 'p1' }),
+      );
+    });
+  });
+  describe('window sync batch (Training Exit delay)', () => {
+    const doc = { _id: 'p1', userId: 'u1', seasonId: 1, progress: [] };
+    const rows = [
+      {
+        missionId: 1,
+        status: MissionProgressStatus.EXPIRED,
+        expectedStatuses: [
+          MissionProgressStatus.ACTIVE,
+          MissionProgressStatus.COMPLETED,
+        ],
+      },
+      {
+        missionId: 2,
+        status: MissionProgressStatus.EXPIRED,
+        expectedStatuses: [
+          MissionProgressStatus.ACTIVE,
+          MissionProgressStatus.COMPLETED,
+        ],
+      },
+    ];
+
+    it('updateProgressItemStatuses: one repository write, then one write-through', async () => {
+      mockRepo.updateProgressItemStatuses.mockResolvedValueOnce(doc);
+      mockRepo.findByUserId.mockResolvedValueOnce([doc]);
+
+      await service.updateProgressItemStatuses('p1', rows);
+
+      expect(mockRepo.updateProgressItemStatuses).toHaveBeenCalledTimes(1);
+      expect(mockRepo.updateProgressItemStatuses).toHaveBeenCalledWith(
+        'p1',
+        rows,
+      );
+      expect(mockRepo.updateProgressItemStatus).not.toHaveBeenCalled();
+      expect(mockRedis.delPattern).toHaveBeenCalledTimes(1);
+      expect(mockRedis.set).toHaveBeenCalledWith(
+        'missionProgress:p1',
+        expect.objectContaining({ _id: 'p1' }),
+      );
+    });
+
+    it('writeThrough: false skips the caches until writeThrough(doc)', async () => {
+      mockRepo.updateProgressItemStatuses.mockResolvedValueOnce(doc);
+      mockRepo.upsertProgressItem.mockResolvedValueOnce(doc);
+      mockRepo.findByUserId.mockResolvedValueOnce([doc]);
+
+      await service.upsertProgressItem(
+        'p1',
+        {
+          missionId: 3,
+          type: MissionType.DAILY,
+          count: 0,
+          stateCount: 0,
+          status: MissionProgressStatus.ACTIVE,
+        },
+        { writeThrough: false },
+      );
+      await service.updateProgressItemStatuses('p1', rows, {
+        writeThrough: false,
+      });
+      expect(mockRedis.set).not.toHaveBeenCalled();
+      expect(mockRedis.delPattern).not.toHaveBeenCalled();
+
+      await service.writeThrough(doc);
+      expect(mockRedis.delPattern).toHaveBeenCalledTimes(1);
       expect(mockRedis.set).toHaveBeenCalledWith(
         'missionProgress:p1',
         expect.objectContaining({ _id: 'p1' }),

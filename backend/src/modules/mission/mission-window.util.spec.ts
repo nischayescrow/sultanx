@@ -294,3 +294,144 @@ describe('BF53 · TC-268 / TC-908: a board day holds 2 daily, a week 6 weekly (M
     ]);
   });
 });
+
+describe("Training Exit delay: a new Captain's first window sync", () => {
+  const row = (missionId: number, type: MissionType, n: number) => ({
+    missionId,
+    type,
+    day: type === MissionType.DAILY ? n : null,
+    week: type === MissionType.WEEKLY ? n : null,
+    taskType: MissionTaskType.SR3,
+    target: 1000,
+  });
+  // a season's catalog: 2 daily a day for 40 days + 6 weekly a week for 8
+  // weeks, less daily 20 (day 10 keeps a slot for the row added later)
+  const catalog = [
+    ...Array.from({ length: 80 }, (_, i) =>
+      row(1 + i, MissionType.DAILY, 1 + Math.floor(i / 2)),
+    ).filter((m) => m.missionId !== 20),
+    ...Array.from({ length: 48 }, (_, i) =>
+      row(200 + i, MissionType.WEEKLY, 1 + Math.floor(i / 6)),
+    ),
+    row(999, MissionType.DAILY, 10), // added to the catalog after the seed
+  ];
+  // ensureForUser seeds every row ACTIVE, except the one added later
+  const seeded = catalog
+    .filter((m) => m.missionId !== 999)
+    .map((m) => ({
+      missionId: m.missionId,
+      type: m.type,
+      count: 0,
+      stateCount: 0,
+      status: MissionProgressStatus.ACTIVE,
+    }));
+
+  const make = () => {
+    const saved = {
+      _id: '507f1f77bcf86cd799439011',
+      userId: 'u1',
+      seasonId: 1,
+      progress: seeded,
+      toObject: () => ({ final: true }),
+    };
+    const progressService = {
+      findByUserAndSeasonOrNull: jest.fn().mockResolvedValue({
+        _id: '507f1f77bcf86cd799439011',
+        userId: 'u1',
+        seasonId: 1,
+        progress: seeded,
+      }),
+      upsertProgressItem: jest.fn().mockResolvedValue(saved),
+      updateProgressItemStatuses: jest.fn().mockResolvedValue(saved),
+      updateProgressItemStatus: jest.fn(),
+      writeThrough: jest.fn().mockResolvedValue(undefined),
+    };
+    const board = new MissionBoardService(
+      {
+        findBySeasonId: jest.fn().mockResolvedValue({ data: catalog }),
+      } as never,
+      progressService as never,
+      ...(Array(7).fill(undefined) as [
+        never,
+        never,
+        never,
+        never,
+        never,
+        never,
+        never,
+      ]),
+    );
+    return { board, progressService };
+  };
+
+  it('expires every row outside the window in one write, with one cache write-through', async () => {
+    const { board, progressService } = make();
+    // day 10, week 2: daily 19 and weeklies 206-211 stay ACTIVE
+    const { progress } = await board.syncActiveWindow('u1', 1, 10, 2);
+
+    expect(progressService.updateProgressItemStatus).not.toHaveBeenCalled();
+    expect(progressService.updateProgressItemStatuses).toHaveBeenCalledTimes(1);
+    const [id, rows, opts] =
+      progressService.updateProgressItemStatuses.mock.calls[0];
+    expect(id).toBe('507f1f77bcf86cd799439011');
+    expect(opts).toEqual({ writeThrough: false });
+    expect(rows).toHaveLength(127 - 7);
+    expect(
+      rows.every(
+        (r: { status: MissionProgressStatus; expectedStatuses: string[] }) =>
+          r.status === MissionProgressStatus.EXPIRED &&
+          r.expectedStatuses.join() ===
+            [
+              MissionProgressStatus.ACTIVE,
+              MissionProgressStatus.COMPLETED,
+            ].join(),
+      ),
+    ).toBe(true);
+    const expired = new Set(
+      rows.map((r: { missionId: number }) => r.missionId),
+    );
+    for (const kept of [19, 206, 207, 208, 209, 210, 211]) {
+      expect(expired.has(kept)).toBe(false);
+    }
+
+    // the row added after the seed is inserted, without its own write-through
+    expect(progressService.upsertProgressItem).toHaveBeenCalledTimes(1);
+    expect(progressService.upsertProgressItem.mock.calls[0][1].missionId).toBe(
+      999,
+    );
+    expect(progressService.upsertProgressItem.mock.calls[0][2]).toEqual({
+      writeThrough: false,
+    });
+
+    expect(progressService.writeThrough).toHaveBeenCalledTimes(1);
+    expect(progress).toEqual({ final: true });
+  });
+
+  it('a later sync with nothing to change writes nothing', async () => {
+    const { board, progressService } = make();
+    progressService.findByUserAndSeasonOrNull.mockResolvedValue({
+      _id: '507f1f77bcf86cd799439011',
+      userId: 'u1',
+      seasonId: 1,
+      progress: [
+        ...seeded.map((p) => ({
+          ...p,
+          status: [19, 206, 207, 208, 209, 210, 211].includes(p.missionId)
+            ? MissionProgressStatus.ACTIVE
+            : MissionProgressStatus.EXPIRED,
+        })),
+        {
+          missionId: 999,
+          type: MissionType.DAILY,
+          count: 0,
+          stateCount: 0,
+          status: MissionProgressStatus.ACTIVE,
+        },
+      ],
+    });
+    await board.syncActiveWindow('u1', 1, 10, 2);
+    expect(progressService.updateProgressItemStatuses).not.toHaveBeenCalled();
+    expect(progressService.upsertProgressItem).not.toHaveBeenCalled();
+    expect(progressService.writeThrough).not.toHaveBeenCalled();
+  });
+});
