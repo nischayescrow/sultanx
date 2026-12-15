@@ -62,6 +62,7 @@ export class AuthGuard implements CanActivate {
     }
 
     req.user = tokenDecoded.user_id;
+    req.sessionId = tokenDecoded.session_id;
 
     const store = requestContext.getStore();
 

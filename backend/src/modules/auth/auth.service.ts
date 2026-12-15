@@ -839,13 +839,23 @@ export class AuthService {
     }
   }
 
-  /** Clears session key, marks user offline, and tears down socket presence. */
-  async revokeSession(user_id: string): Promise<void> {
+  /** Marks the user offline and tears down socket presence. */
+  private async goOffline(user_id: string): Promise<void> {
     await Promise.all([
       this.userService.updateById(user_id, {
         liveStatus: UserLiveStatus.OFFLINE,
       }),
       this.socketService.finalizeLogoutPresence(user_id),
+    ]);
+  }
+
+  /**
+   * Ends whatever session the account has (block, suspension, deletion):
+   * clears the session key, marks the user offline and tears down presence.
+   */
+  async revokeSession(user_id: string): Promise<void> {
+    await Promise.all([
+      this.goOffline(user_id),
       this.redisService.del(`sessions:${user_id}`),
     ]);
   }
@@ -871,11 +881,24 @@ export class AuthService {
     });
   }
 
-  /** Public logout wrapper around {@link revokeSession}. */
-  async logout(user_id: string) {
+  /**
+   * Sign-out of one device: ends its own session only. BF62: when a sign-in on
+   * another device took the account over after the guard let this call through,
+   * that session, its presence and its socket stay; this device's socket was
+   * already dropped by the sign-in.
+   */
+  async logout(user_id: string, session_id: string) {
     try {
       const userLang = await this.gameSettingService.getUserLang(user_id);
-      await this.revokeSession(user_id);
+      const ended = await this.redisService.delIfField(
+        `sessions:${user_id}`,
+        'session_id',
+        session_id,
+      );
+      // not revokeSession: its unconditional delete would reopen the gap
+      if (ended) {
+        await this.goOffline(user_id);
+      }
 
       return {
         message: this.localService.translateByI18(
@@ -1098,8 +1121,14 @@ export class AuthService {
         const new_refresh_token_hashed =
           this.hashRefreshToken(new_refresh_token);
 
-        await Promise.all([
-          this.redisService.hset(`sessions:${userId}`, {
+        // BF62: only into the session checked above. A sign-in on another
+        // device (or a sign-out) can land in between; writing this token into
+        // its session would sign that device out at its next refresh.
+        const stored = await this.redisService.hsetIfField(
+          `sessions:${userId}`,
+          'session_id',
+          tokenDecoded.session_id,
+          {
             hashedToken: new_refresh_token_hashed,
             // BF49 (TC-219): the token just used stays valid for the grace
             // window (a reuse of the previous one keeps the first window)
@@ -1111,12 +1140,12 @@ export class AuthService {
                 }),
             expiresAt: new Date(Date.now() + this.REFRESH_TOKEN_TTL_MS),
             lang: userLang,
-          }),
-          this.redisService.pexpire(
-            `sessions:${userId}`,
-            this.REFRESH_TOKEN_TTL_MS,
-          ),
-        ]);
+          },
+          this.REFRESH_TOKEN_TTL_MS,
+        );
+        if (!stored) {
+          throw await this.noActiveSession(tokenDecoded.session_id, userId);
+        }
 
         return {
           access_token: new_access_token,

@@ -36,10 +36,11 @@ describe('AuthGuard session check', () => {
   );
   afterEach(() => jest.restoreAllMocks());
 
-  it('a live session passes and sets req.user', async () => {
+  it('a live session passes and sets req.user and req.sessionId', async () => {
     const { guard, context, req, authService } = setup({ lang: 'en' });
     await expect(guard.canActivate(context)).resolves.toBe(true);
     expect(req.user).toBe('u1');
+    expect(req.sessionId).toBe('phone-1');
     expect(authService.noActiveSession).not.toHaveBeenCalled();
   });
 
