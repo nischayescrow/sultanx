@@ -2,7 +2,7 @@ import type { ConfigVersionRow } from "./game-config.type";
 
 /**
  * Lobby Config #11 (Ashish 2026-12-14, ADM-47): only Lead (Bilkesh) gives LEAD
- * approvals: ranked activation, Prosperity, deals and prices, High-tier A/B
+ * approvals: ranked activation, rank rule changes, Prosperity, deals and prices, High-tier A/B
  * tests, Battle Pass prices and live-pass changes. ADMIN has everything else.
  * For every approval the same login can never draft and approve one change.
  * The game enforces both; the admin only explains why a button is off.
