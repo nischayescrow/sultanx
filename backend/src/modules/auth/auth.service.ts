@@ -78,6 +78,7 @@ import {
   fakeGoogleRefused,
   isFakeGoogleCode,
 } from './fake-google-link';
+import { SESSION_REPLACED } from './session-codes';
 
 /** Error code on a refresh refused because the account is blocked/suspended. */
 export const ACCOUNT_NOT_ACTIVE = 'ACCOUNT_NOT_ACTIVE';
@@ -422,6 +423,64 @@ export class AuthService {
     }
   }
 
+  /** The stored session id while that session is ACTIVE and not expired, else null. */
+  private async activeSessionId(user_id: string): Promise<string | null> {
+    const stored = (await this.redisService.hgetall(
+      `sessions:${user_id}`,
+    )) as unknown as SessionHash | null;
+
+    // A hash without a session_id can exist: the language mirror writes `lang` alone.
+    if (
+      !stored?.session_id ||
+      Number(stored.status) !== SessionStatus.ACTIVE ||
+      !(new Date(stored.expiresAt).getTime() > Date.now())
+    ) {
+      return null;
+    }
+
+    return stored.session_id;
+  }
+
+  /**
+   * Authentication #26: true when `session_id` was ended by a sign-in elsewhere,
+   * i.e. the account has another session that is active now. No stored session
+   * (signed out, revoked, blocked, deleted) or an expired one is not a
+   * replacement. A refresh keeps its session_id, so a stale token of the same
+   * session never counts. A Redis error reads as "not replaced": the caller
+   * still answers the plain 401.
+   */
+  async isSessionReplaced(
+    session_id: string,
+    user_id: string,
+  ): Promise<boolean> {
+    try {
+      const active = await this.activeSessionId(user_id);
+      return active !== null && active !== session_id;
+    } catch (error) {
+      this.logger.warn(`isSessionReplaced userId=${user_id}: ${String(error)}`);
+      return false;
+    }
+  }
+
+  /** The 401 for a token without a live session, with `code` SESSION_REPLACED when another device took over. */
+  async noActiveSession(
+    session_id: string,
+    user_id: string,
+  ): Promise<UnauthorizedException> {
+    const message = 'No active session, please login again!';
+
+    if (!(await this.isSessionReplaced(session_id, user_id))) {
+      return new UnauthorizedException(message);
+    }
+
+    return new UnauthorizedException({
+      statusCode: HttpStatus.UNAUTHORIZED,
+      error: 'Unauthorized',
+      code: SESSION_REPLACED,
+      message,
+    });
+  }
+
   /** Creates JWT pair, persists session in Redis, marks user online, and warms caches. */
   async createSession(user_id: string): Promise<NewSessionResType> {
     const createdSession = randomUUID();
@@ -445,6 +504,9 @@ export class AuthService {
     // Raise OFFLINE to ONLINE before cache warm. Do not clear an in-room status
     // when the client logs in again during a match.
     await this.userService.markOnlineIfOffline(user_id);
+
+    // Authentication #26: the session this sign-in ends, told below once the new one is stored.
+    const replacedSession = await this.activeSessionId(user_id);
 
     //Store session data in redis + warm related caches
     await Promise.all([
@@ -470,6 +532,10 @@ export class AuthService {
       this.userDailyRewardService.getDailyReward(user_id),
       this.playerInventoryService.findByUserId(user_id),
     ]);
+
+    if (replacedSession) {
+      this.socketService.endReplacedSession(replacedSession);
+    }
 
     return {
       session_id: createdSession,
@@ -950,9 +1016,7 @@ export class AuthService {
         );
 
         if (!findSession) {
-          throw new UnauthorizedException(
-            'No active session, please login again!',
-          );
+          throw await this.noActiveSession(tokenDecoded.session_id, userId);
         }
 
         let isMatch = await this.matchesRefreshToken(

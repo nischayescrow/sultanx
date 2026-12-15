@@ -126,15 +126,23 @@ export class SocketGateway
       try {
         const result = await this.socketService.verifyClientAuth(socket);
         if ('errorMessage' in result) {
+          const code = result.code ? { code: result.code } : {};
           socket.emit('message', {
             status: 401,
             message: result.errorMessage,
+            ...code,
           });
-          next(new Error('Unauthorized'));
+          // `data` reaches the client with its connect error (Authentication #26: SESSION_REPLACED)
+          next(
+            Object.assign(new Error('Unauthorized'), {
+              data: { status: 401, ...code },
+            }),
+          );
           return;
         }
 
         socket.data.user = result.userId;
+        (socket.data as { session?: string }).session = result.sessionId;
         next();
       } catch (error) {
         this.logger.warn(`Socket auth middleware failed: ${error}`);
