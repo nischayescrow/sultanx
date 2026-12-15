@@ -60,7 +60,8 @@ const statusLabel = (c: PriceChange) =>
 const PriceChanges = () => {
   const role = useSelector((state: RootState) => state.user.data?.role);
   const me = useSelector((state: RootState) => state.user.data?.id);
-  const canSign = role === StaffRole.ADMIN || role === StaffRole.LEAD;
+  // BF61 (Lobby Config #11): only LEAD (Bilkesh) signs off prices.
+  const canSign = role === StaffRole.LEAD;
   const [filter, setFilter] = useState<string>("waiting,approved");
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);

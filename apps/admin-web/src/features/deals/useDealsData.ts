@@ -22,6 +22,7 @@ import {
   type StoreDealsConfig,
   type StoreDealsOverview,
 } from "./deals.type";
+import { canGiveLeadApproval } from "../game-config/approval";
 
 /**
  * ADM-12 data: the `store` key (live + the newest draft ahead of it), what the
@@ -93,7 +94,8 @@ export function useDealsData() {
     !detail.readOnly &&
     !!roleKey &&
     detail.editors.includes(roleKey);
-  const canApprove = roleKey === "ADMIN" || roleKey === "LEAD";
+  // BF61 (Lobby Config #11): only LEAD gives LEAD approvals.
+  const canApprove = canGiveLeadApproval(roleKey);
   const catalogMap = useMemo(
     () => new Map(catalog.map((c) => [c.itemCode, c])),
     [catalog],

@@ -10,6 +10,8 @@ export type ConfigVersionRow = {
   status: ConfigEntryStatus;
   reason: string | null;
   createdBy: string | null;
+  /** Drafter's staff id (BF61: the same login can't approve its own draft). */
+  createdById?: string | null;
   createdAt: string | null;
   activatedBy: string | null;
   activatedAt: string | null;
