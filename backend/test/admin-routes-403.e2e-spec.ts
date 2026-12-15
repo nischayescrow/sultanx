@@ -12,8 +12,10 @@
  * M10: SUPPORT 7 passes only the ADM-18 report queue (SUPPORT_ROUTES;
  * Customer Support #13 human review) and gets 403 everywhere else.
  * M13: plus the support ticket, appeal and suspension routes.
+ * M11: plus the admin panel's crew changes (EV-025, source `admin`).
  * M26c: LEAD reads the live item catalog (ADM-15) and approves / rejects
  * price changes. BF14: the notif experiment picker is a campaign read (4–6).
+ * BF42: LEAD reads the lobby backgrounds (ADM-51).
  * M26d: QA 8 passes only the ADM-17b test-account reads and the gift route
  * (QA_ROUTES), not even the Overview.
  * BF34b: LEAD reads ranked activation and activates (NEW-2), and proposes
@@ -82,6 +84,8 @@ const LEAD_ROUTES = [
   'POST /config/admin/:key/drafts',
   'POST /config/admin/:key/versions/:version/activate',
   'POST /config/admin/:key/rollback',
+  // BF42 ADM-51: lobby backgrounds, view-only (Lobby Config #33–35).
+  'GET /config/admin/lobby-backgrounds',
   'GET /reward/admin/weeks',
   'GET /reward-grant/admin/achievement-stats',
   // M26 ADM-33 / 35: exposures + SRM (read only).
@@ -126,7 +130,8 @@ const QA_ROUTES = [
 
 /**
  * The only routes SUPPORT may pass: the ADM-18 moderation queue (M10), and
- * M13 ADM-18b Suspend, ADM-17b Moderation, ADM-20 appeals, ADM-21 tickets.
+ * M13 ADM-18b Suspend, ADM-17b Moderation, ADM-20 appeals, ADM-21 tickets,
+ * and the M11 admin crew changes.
  */
 const SUPPORT_ROUTES = [
   'GET /reports/admin',
@@ -149,6 +154,10 @@ const SUPPORT_ROUTES = [
   'POST /support/admin/report-cases/:caseId/remove-username',
   'POST /support/admin/report-cases/:caseId/remove-crew-name',
   'POST /support/admin/players/:playerId/ban',
+  // M11: admin panel crew changes through the crew service (EV-025).
+  'POST /crew/admin',
+  'DELETE /crew/admin/:id',
+  'DELETE /crew/admin/:id/members/:playerId',
 ];
 
 /** M26 ADM-02 Overview: every staff role lands here (counts only). */
