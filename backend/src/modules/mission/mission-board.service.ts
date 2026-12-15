@@ -600,37 +600,61 @@ export class MissionBoardService {
     return changes;
   }
 
-  /** Applies one-row inserts and status updates. Later rows see the saved doc. */
+  /**
+   * Applies the inserts one row at a time and the status changes in one bulk
+   * write (each with its expectedStatuses guard), then refreshes the caches
+   * once. A new Captain's progress is seeded with every season mission
+   * (ensureForUser), so their first sync expires ~100 rows; a cache
+   * write-through per row (each a Redis keyspace scan) held their first
+   * match's settle 30-90 s, and the post-match result with it.
+   */
   private async applyWindowChanges(
     progressId: string,
     changes: WindowProgressChange[],
     snapshot: { progress?: unknown },
   ) {
     let latest: any = snapshot;
+    let saved: Awaited<
+      ReturnType<MissionProgressService['updateProgressItemStatuses']>
+    > = null;
 
     for (const change of changes) {
-      const updated =
-        change.kind === 'insert'
-          ? await this.progressService.upsertProgressItem(
-              progressId,
-              change.item,
-            )
-          : await this.progressService.updateProgressItemStatus(
-              progressId,
-              change.missionId,
-              { status: change.status },
-              {
-                expectedStatuses: change.expectedStatuses,
-                throwIfMissing: false,
-              },
-            );
-
-      if (!updated) continue;
-      latest = updated.toObject
-        ? updated.toObject({ depopulate: true })
-        : updated;
+      if (change.kind !== 'insert') continue;
+      const updated = await this.progressService.upsertProgressItem(
+        progressId,
+        change.item,
+        { writeThrough: false },
+      );
+      if (updated) saved = updated;
     }
 
+    const statuses = changes.flatMap((c) =>
+      c.kind === 'status'
+        ? [
+            {
+              missionId: c.missionId,
+              status: c.status,
+              expectedStatuses: c.expectedStatuses,
+            },
+          ]
+        : [],
+    );
+    if (statuses.length) {
+      const updated = await this.progressService.updateProgressItemStatuses(
+        progressId,
+        statuses,
+        { writeThrough: false },
+      );
+      if (updated) saved = updated;
+    }
+
+    if (saved) {
+      await this.progressService.writeThrough(saved);
+      latest =
+        typeof saved.toObject === 'function'
+          ? saved.toObject({ depopulate: true })
+          : saved;
+    }
     return latest;
   }
 

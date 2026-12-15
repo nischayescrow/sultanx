@@ -359,15 +359,53 @@ export class MissionProgressService {
   }
 
   /** Upsert Progress Item. */
-  async upsertProgressItem(id: string, item: MissionProgressItemDto) {
+  async upsertProgressItem(
+    id: string,
+    item: MissionProgressItemDto,
+    opts?: { writeThrough?: boolean },
+  ) {
     try {
       const updated = await this.progressRepo.upsertProgressItem(id, item);
-      await this.writeThroughProgress(updated);
+      if (opts?.writeThrough !== false)
+        await this.writeThroughProgress(updated);
       return updated;
     } catch (error) {
       console.log(error);
       throw error;
     }
+  }
+
+  /**
+   * Status-only changes of several rows in one write (the board's window
+   * sync), each with its `expectedStatuses` guard. Pass writeThrough: false
+   * to batch with other writes and call writeThrough once after them.
+   */
+  async updateProgressItemStatuses(
+    id: string,
+    rows: Array<{
+      missionId: number;
+      status: MissionProgressStatus;
+      expectedStatuses?: MissionProgressStatus[];
+    }>,
+    opts?: { writeThrough?: boolean },
+  ) {
+    const updated = await this.progressRepo.updateProgressItemStatuses(
+      id,
+      rows,
+    );
+    if (updated && opts?.writeThrough !== false) {
+      await this.writeThroughProgress(updated);
+    }
+    return updated;
+  }
+
+  /**
+   * The cache write-through of one saved document, once after a batch of
+   * writes made with writeThrough: false. Each write-through also clears the
+   * list caches with a keyspace scan, so one per batch, never one per row.
+   */
+  async writeThrough(doc: unknown) {
+    if (doc) await this.writeThroughProgress(doc);
   }
 
   /** Applies a partial update and returns the saved document. */
