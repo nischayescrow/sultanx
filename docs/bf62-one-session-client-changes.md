@@ -14,6 +14,8 @@ Every other dead session (expired, signed out, revoked, blocked, deleted) keeps 
 
 An access token that has itself expired answers a plain 401 first; the refresh that follows carries the code.
 
+A refresh that is still running when the other device signs in gets this answer too; before, it got new tokens that no longer worked, and the new device was signed out at its next refresh.
+
 ## 2. Socket (`/socket`)
 
 New event to the replaced device's open socket, sent at the new sign-in just before the server disconnects it:

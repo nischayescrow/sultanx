@@ -14,6 +14,8 @@ import {
   createE2eHarness,
   type E2eHarness,
 } from './utils/e2e-harness';
+// after the harness: it loads AppModule first, which the auth <-> user import cycle needs
+import { UserService } from '../src/modules/user/user.service';
 
 const PLAIN = 'No active session, please login again!';
 
@@ -112,6 +114,38 @@ describe('One active session per account (e2e)', () => {
     const rotated = await refresh(second.refresh);
     expect(rotated.status).toBe(200);
     expect((await call(rotated.body.access_token as string)).status).toBe(200);
+  }, 60000);
+
+  it('a sign-in that lands while the first device refreshes keeps its own session', async () => {
+    const guest = await h.auth('bf62-race');
+    const users = h.app.get(UserService);
+    const accStatus = users.findAccStatusById.bind(users);
+    let second!: Tokens;
+    // after the refresh checked its session, before it stores the new token
+    const gap = jest
+      .spyOn(users, 'findAccStatusById')
+      .mockImplementationOnce(async (id) => {
+        second = await signIn(guest.authId);
+        return accStatus(id);
+      });
+
+    const refused = await refresh(guest.refreshToken);
+    gap.mockRestore();
+    expect(refused.status).toBe(401);
+    expect(refused.body).toMatchObject({ code: 'SESSION_REPLACED' });
+
+    const key = `sessions:${guest.mongoId}`;
+    expect(await h.redis.hget(key, 'session_id')).toBe(second.sessionId);
+    await h.redis.pexpire(key, 60_000);
+    const rotated = await refresh(second.refresh);
+    expect(rotated.status).toBe(200);
+    expect((await call(rotated.body.access_token as string)).status).toBe(200);
+
+    // an ordinary refresh still writes a readable expiry and renews the TTL
+    const stored = await h.redis.hgetall(key);
+    expect(new Date(stored!.expiresAt).getTime()).toBeGreaterThan(Date.now());
+    expect(Number(stored!.rotatedAt)).toBeGreaterThan(0);
+    expect(await h.redis.pttl(key)).toBeGreaterThan(60_000);
   }, 60000);
 
   it('the first device is told on its open socket and disconnected; the second device socket stays', async () => {

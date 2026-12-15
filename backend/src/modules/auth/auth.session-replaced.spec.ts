@@ -11,13 +11,28 @@ const sha = (token: string) => createHash('sha256').update(token).digest('hex');
 /** One account over an in-memory `sessions:{id}` hash (Redis returns every field as a string). */
 function setup(stored: Record<string, string> = {}) {
   const hash: Record<string, string> = { ...stored };
+  const write = (fields: Record<string, unknown>) => {
+    for (const [k, v] of Object.entries(fields)) {
+      hash[k] = v instanceof Date ? v.toISOString() : String(v);
+    }
+  };
   const redisService = {
     hgetall: jest.fn(async () => ({ ...hash })),
-    hset: jest.fn(async (_key: string, fields: Record<string, unknown>) => {
-      for (const [k, v] of Object.entries(fields)) {
-        hash[k] = v instanceof Date ? v.toISOString() : String(v);
-      }
-    }),
+    hset: jest.fn(async (_key: string, fields: Record<string, unknown>) =>
+      write(fields),
+    ),
+    hsetIfField: jest.fn(
+      async (
+        _key: string,
+        field: string,
+        expected: string,
+        fields: Record<string, unknown>,
+      ) => {
+        if (hash[field] !== expected) return false;
+        write(fields);
+        return true;
+      },
+    ),
     pexpire: jest.fn(async () => undefined),
     del: jest.fn(async () => {
       for (const k of Object.keys(hash)) delete hash[k];
@@ -235,6 +250,44 @@ describe('Authentication #26: one active session per account', () => {
       const body = await bodyOf(service.refreshToken(s.refresh_token));
       expect(body).toMatchObject({ message: 'Invalid refresh token!' });
       expect(body).not.toHaveProperty('code');
+    });
+
+    it('a sign-in on the second device lands while the first one refreshes: the new session stays whole', async () => {
+      const { service, hash, userService } = setup();
+      const first = await service.createSession('u1');
+      let second!: Awaited<ReturnType<AuthService['createSession']>>;
+      // after the session check, before the new token is stored
+      userService.findAccStatusById.mockImplementationOnce(async () => {
+        second = await service.createSession('u1');
+        return UserAccStatus.ACTIVE;
+      });
+
+      await expect(
+        bodyOf(service.refreshToken(first.refresh_token)),
+      ).resolves.toMatchObject({ code: SESSION_REPLACED, message: PLAIN });
+
+      expect(hash).toMatchObject({
+        session_id: second.session_id,
+        hashedToken: sha(second.refresh_token),
+        prevHashedToken: '',
+      });
+      await expect(
+        service.refreshToken(second.refresh_token),
+      ).resolves.toMatchObject({ access_token: expect.any(String) });
+    });
+
+    it('a sign-out lands while the device refreshes: the plain 401, no session comes back', async () => {
+      const { service, hash, userService } = setup();
+      const s = await service.createSession('u1');
+      userService.findAccStatusById.mockImplementationOnce(async () => {
+        await service.revokeSession('u1');
+        return UserAccStatus.ACTIVE;
+      });
+
+      const body = await bodyOf(service.refreshToken(s.refresh_token));
+      expect(body).toMatchObject({ message: PLAIN });
+      expect(body).not.toHaveProperty('code');
+      expect(hash).toEqual({});
     });
 
     it('signed out, then an old refresh token: the plain 401', async () => {

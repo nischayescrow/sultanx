@@ -284,6 +284,44 @@ export class RedisService
     return await this.redis.hset(key, ...arg);
   }
 
+  /**
+   * Hash SET plus TTL in one script, only while `field` still holds `expected`.
+   * False, with nothing written, when the hash is gone or was replaced since
+   * the caller read it. Values are stored the same way as {@link hset}.
+   */
+  async hsetIfField(
+    key: string,
+    field: string,
+    expected: string,
+    values: Record<string, string | number | Date>,
+    ttlMs: number,
+  ): Promise<boolean> {
+    const pairs = Object.entries(values).flatMap(([name, value]) => [
+      name,
+      String(value),
+    ]);
+    if (!key || !field || !expected || !pairs.length || ttlMs <= 0) {
+      return false;
+    }
+
+    const wrote = await this.redis.eval(
+      `if redis.call("hget", KEYS[1], ARGV[1]) ~= ARGV[2] then
+         return 0
+       end
+       redis.call("hset", KEYS[1], unpack(ARGV, 4))
+       redis.call("pexpire", KEYS[1], ARGV[3])
+       return 1`,
+      1,
+      key,
+      field,
+      expected,
+      String(ttlMs),
+      ...pairs,
+    );
+
+    return Number(wrote) === 1;
+  }
+
   /** Removes one or more hash fields. */
   async hdel(key: string, ...arg: any[]) {
     if (!key || !arg.length) return null;
