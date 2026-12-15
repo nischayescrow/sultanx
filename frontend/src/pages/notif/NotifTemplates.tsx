@@ -18,7 +18,7 @@ import {
   PhonePreview,
   Table,
 } from "../../features/notif/components/NotifUi";
-import { attempt, useLoad, useRole } from "../../features/notif/notifHooks";
+import { attempt, useLoad, useRole, useUserId } from "../../features/notif/notifHooks";
 import {
   approveTemplate,
   archiveTemplate,
@@ -69,6 +69,7 @@ const NotifTemplates = () => {
   const role = useRole();
   const canEdit = canPush(role, "writeTemplate");
   const canApprove = canPush(role, "approve");
+  const me = useUserId();
   const catalog = useLoad(fetchCatalog);
   const all = useLoad(() => fetchTemplates());
   const media = useLoad(fetchMediaStatus);
@@ -261,7 +262,8 @@ const NotifTemplates = () => {
                     onClick={() => void run(() => submitTemplate(shown.id), "Submitted for review")}>Submit for review</Button>
                   <TextField size="small" type="password" label="Your password" value={password} autoComplete="current-password"
                     onChange={(e) => setPassword(e.target.value)} sx={{ width: 220 }} />
-                  <Button size="small" variant="contained" disabled={!canApprove || busy || !password || (shown.status !== "draft" && shown.status !== "review")}
+                  <Button size="small" variant="contained" disabled={!canApprove || busy || !password || (shown.status !== "draft" && shown.status !== "review") || (!!me && shown.created_by === me)}
+                    title={!!me && shown.created_by === me ? "You drafted this version; the same login can't approve it." : undefined}
                     onClick={() => void run(() => approveTemplate(shown.id, password), "Approved").then((ok) => ok && setPassword(""))}>Approve</Button>
                   <Button size="small" color="error" disabled={!canEdit || busy}
                     onClick={() => setArchiving(shown)}>Archive</Button>

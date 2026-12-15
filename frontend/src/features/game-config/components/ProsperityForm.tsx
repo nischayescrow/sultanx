@@ -16,12 +16,19 @@ import {
   type ProsperitySource,
 } from "../game-config.type";
 import { diffPayloads } from "../config-diff";
+import {
+  HISTORY_EMPTY,
+  historyRows,
+  indexAt,
+  isRollback,
+  rollbackTarget,
+  stepOk,
+} from "../prosperity-history";
 import type { ConfigFormProps } from "./ConfigKeyEditor";
 import { NumberField } from "./fields";
 import { ChecksPanel, type ConfigCheck, type ReviewInfo } from "./ReviewPanels";
 import ArabicField from "./ArabicField";
 
-const MAX_STEP = 0.05;
 const MIN_INDEX = 0.8;
 const MAX_INDEX = 1.25;
 
@@ -54,15 +61,20 @@ export const PI_COPY = {
   /** Ashish 2026-12-01 row 11 (Tycoon #15). */
   hotfixRule:
     "Category: Exploit only. An emergency hotfix is for an exploit, with a disclosure and the NT-031 Treasury Statement at go-live. Any other change waits for the next window (1 Feb 2027 in Season 1).",
+  /** BF61 ADM-06a "Emergency change live" panel (board, Tycoon #15). */
+  emergencyLive: "Emergency change live",
+  emergencyLiveNote: "Shown only while one is live",
+  rollbackRule:
+    "ROLL BACK restores the exact value in force before this change (may pass ±5%). It is an emergency change: category Exploit, Treasury Statement required, NT-031 at go-live, Lead approval. Any other value goes through Propose change.",
   history:
     "Every change ships a Treasury Statement in patch notes and to every player's Inbox (NT-031), kept for the life of the account. Never silent. Season boundaries only. An exploit-driven emergency may be hotfixed, with disclosure.",
 } as const;
 
-/** Review change lines of ADM-06b: Live Ops edits, LEAD approves (decision 2026-10-22). */
+/** Review change lines of ADM-06b: Live Ops edits, only LEAD approves (Lobby Config #11, BF61). */
 export const PI_REVIEW: ReviewInfo = {
   applies: "At the season boundary (or at once for an emergency hotfix, with disclosure)",
   whoEdits: "Live Ops",
-  approval: "LEAD (Bilkesh) approves before it goes live",
+  approval: "LEAD (Bilkesh) approves before it goes live; never the login that drafted it",
 };
 
 /** "1 Feb 2027" (server clock, Asia/Riyadh). */
@@ -73,14 +85,6 @@ const dayLabel = (iso: string) =>
     year: "numeric",
     timeZone: "Asia/Riyadh",
   });
-
-const indexAt = (changes: ProsperityChange[], at: number) => {
-  let index = 1;
-  for (const change of changes) {
-    if (Date.parse(change.effective_from) <= at) index = change.index;
-  }
-  return index;
-};
 
 const StatementFields = ({
   value,
@@ -111,15 +115,19 @@ const blank = (t: LocalizedText | null | undefined) => !t || !t.en.trim();
 /**
  * "Checks before scheduling" (ADM-06b): the four rules of the board, worked
  * out from the pending change. `nextSeason` is the season boundary the game
- * reports (null when it has none).
+ * reports (null when it has none). `history` = the changes in effect; an
+ * emergency ROLL BACK to the value before the last emergency change passes
+ * the step check (BF61 A2-I1, Ashish 2026-12-14).
  */
 export const prosperityCheckList = (
   pending: ProsperityChange | null,
   inForce: number,
   nextSeason: string | null | undefined,
+  history: ProsperityChange[] = [],
 ): ConfigCheck[] => {
   if (!pending) return [];
   const step = Math.abs(pending.index - inForce) / inForce;
+  const rollback = isRollback(pending, history);
   const atBoundary = !!nextSeason && Date.parse(pending.effective_from) === Date.parse(nextSeason);
   return [
     {
@@ -133,9 +141,11 @@ export const prosperityCheckList = (
       text: "Inside 0.80–1.25",
     },
     {
-      ok: step <= MAX_STEP + 1e-9,
+      ok: stepOk(pending, inForce, history),
       text: "Step within ±5%",
-      detail: `${(step * 100).toFixed(1)}% from ${inForce.toFixed(2)}`,
+      detail: rollback
+        ? `Roll back to ${pending.index.toFixed(2)}, the value before the last emergency change`
+        : `${(step * 100).toFixed(1)}% from ${inForce.toFixed(2)}`,
     },
     {
       ok: pending.emergency ? !blank(pending.disclosure) && pending.category === "exploit" : atBoundary,
@@ -195,7 +205,18 @@ const ProsperityForm = ({
   // check on a new or edited pending change fails (QA TC-043 / 044 / 048).
   // A pending change already saved as it is passes through (the game does
   // not check it again).
-  const checkList = prosperityCheckList(pending, inForce, nextSeason);
+  const checkList = prosperityCheckList(pending, inForce, nextSeason, history);
+  // BF61 A2-I5: History reads the saved (live) changes, scheduled ones too.
+  const saved = live ?? value;
+  const savedRows = historyRows(saved.changes, now);
+  const nothingInEffect = savedRows.every((row) => row.scheduled);
+  const backTo = rollbackTarget(history);
+  // BF61 (Tycoon #15, ADM-06a): "Emergency change live" while the last saved
+  // change in force is an emergency one; ROLL BACK pre-fills the value before
+  // it and category Exploit (statement and disclosure are still typed).
+  const savedInForce = saved.changes.filter((c) => Date.parse(c.effective_from) <= now);
+  const liveEmergency = savedInForce.at(-1)?.emergency ? savedInForce.at(-1)! : null;
+  const rollBackTo = rollbackTarget(savedInForce);
   const livePending = live?.changes[history.length] ?? null;
   const blocked =
     !!pending &&
@@ -208,6 +229,18 @@ const ProsperityForm = ({
 
   const setPending = (change: ProsperityChange | null) =>
     onChange({ ...value, changes: change ? [...history, change] : history });
+
+  const startRollback = () => {
+    if (rollBackTo === null) return;
+    setPending({
+      index: rollBackTo,
+      effective_from: new Date().toISOString(),
+      emergency: true,
+      statement: { en: "", ar: null },
+      disclosure: { en: "", ar: null },
+      category: "exploit",
+    });
+  };
 
   const startPending = () =>
     setPending({
@@ -265,6 +298,28 @@ const ProsperityForm = ({
         </Paper>
       </div>
 
+      {liveEmergency && rollBackTo !== null && (
+        <Paper variant="outlined" className="p-3 flex flex-col gap-2 border-amber-400">
+          <div className="flex justify-between items-center">
+            <p className="font-semibold">{PI_COPY.emergencyLive}</p>
+            <span className="text-xs text-slate-500">{PI_COPY.emergencyLiveNote}</span>
+          </div>
+          <p className="text-sm">
+            Change <span className="font-semibold">{rollBackTo.toFixed(2)}</span> →{" "}
+            <span className="font-semibold">{liveEmergency.index.toFixed(2)}</span> · Exploit · since{" "}
+            {formatPushDate(liveEmergency.effective_from)}
+          </p>
+          <p className="text-xs text-slate-500">{PI_COPY.rollbackRule}</p>
+          {!disabled && (
+            <div>
+              <Button variant="outlined" color="warning" size="small" onClick={startRollback}>
+                Roll back to {rollBackTo.toFixed(2)}
+              </Button>
+            </div>
+          )}
+        </Paper>
+      )}
+
       <Paper variant="outlined" className="p-3 flex flex-col gap-3">
         <div className="flex justify-between items-center">
           <p className="font-semibold">Propose a change</p>
@@ -285,7 +340,12 @@ const ProsperityForm = ({
           <>
             <div className="flex flex-wrap gap-3 items-start">
               <NumberField label="New index" min={0.8} max={1.25} step={0.01}
-                value={pending.index} disabled={disabled} helper={`Now ${inForce.toFixed(2)}`}
+                value={pending.index} disabled={disabled}
+                helper={
+                  pending.emergency && backTo !== null
+                    ? `Now ${inForce.toFixed(2)} · before the last emergency change ${backTo.toFixed(2)}`
+                    : `Now ${inForce.toFixed(2)}`
+                }
                 onChange={(next) => setPending({ ...pending, index: next ?? inForce })} />
               {/* BF34b #4 (ADM-06b): optional reference to the Market Review. */}
               <TextField size="small" label={PI_COPY.marketReview} value={pending.market_review_ref ?? ""}
@@ -314,7 +374,7 @@ const ProsperityForm = ({
                 </ToggleButtonGroup>
                 <p className="text-xs text-slate-500">
                   {pending.emergency
-                    ? "Takes effect now, with a disclosure."
+                    ? "Takes effect when it goes live, with a disclosure."
                     : `Next season boundary: ${nextSeason ? dayLabel(nextSeason) : "none yet"}.`}
                 </p>
                 <p className="text-xs text-slate-500">{PI_COPY.hotfixRule}</p>
@@ -381,19 +441,21 @@ const ProsperityForm = ({
       <Paper variant="outlined" className="p-3">
         <p className="font-semibold mb-2">History</p>
         <p className="text-xs text-slate-500 mb-2">{PI_COPY.history}</p>
-        {history.length === 0 ? (
-          <p className="text-sm text-slate-500">The index has always been 1.00.</p>
-        ) : (
+        {savedRows.length > 0 && (
           <ul className="text-sm flex flex-col gap-1">
-            {[...history].reverse().map((change) => (
+            {savedRows.map(({ change, scheduled }) => (
               <li key={change.effective_from}>
                 <span className="font-semibold">{change.index.toFixed(2)}</span> from{" "}
                 {formatPushDate(change.effective_from)}
+                {scheduled ? " · scheduled" : ""}
                 {change.emergency ? ` · emergency${change.category ? ` (${change.category})` : ""}` : ""}
                 {change.market_review_ref ? ` · ${PI_COPY.marketReview}: ${change.market_review_ref}` : ""} · {change.statement.en}
               </li>
             ))}
           </ul>
+        )}
+        {nothingInEffect && (
+          <p className="text-sm text-slate-500">{HISTORY_EMPTY}</p>
         )}
       </Paper>
     </div>

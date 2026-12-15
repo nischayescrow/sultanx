@@ -66,6 +66,8 @@ export type NotifTemplate = {
   tone: string | null;
   status: TemplateStatus;
   approved_at: string | null;
+  /** Drafter's staff id (BF61: the same login can't approve its own template). */
+  created_by?: string | null;
   created_at: string;
   lint: LintIssue[];
 };
@@ -120,6 +122,8 @@ export type Campaign = {
   audience_size: number | null;
   approvals_needed: number;
   approvals: { by: string; role: number; at: string; comment: string | null }[];
+  /** Drafter's staff id (BF61: the same login can't approve its own campaign). */
+  created_by?: string | null;
   review_comment: string | null;
   pause_reason: string | null;
   next_run_at: string | null;

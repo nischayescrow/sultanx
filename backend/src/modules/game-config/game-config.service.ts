@@ -407,6 +407,8 @@ export class GameConfigService {
       status: row.status,
       reason: row.reason,
       createdBy: nameOf(row.created_by),
+      /** BF61 (Lobby Config #11): the drafter's id, so the admin can say why Approve is off. */
+      createdById: row.created_by,
       createdAt: row.created_at,
       activatedBy: nameOf(row.activated_by),
       activatedAt: row.activated_at,

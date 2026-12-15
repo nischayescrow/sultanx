@@ -32,19 +32,26 @@ import RingLoader from "../components/common/loader/RingLoader";
 
 const ROLES = Object.values(StaffRole);
 
-/** "What each role can do" (Admin canvas ADM-47; Prosperity is Live Ops, Bilkesh (Lead) approves). */
+/**
+ * "What each role can do" (Admin canvas ADM-47; Lobby Config #11, Ashish
+ * 2026-12-14: only Lead gives LEAD approvals; Admin = everything except LEAD
+ * approvals; the same-login rule covers every approval).
+ */
 const ROLE_INFO: [number, string][] = [
-  [StaffRole.ADMIN, "Everything, incl. staff, season calendar, kill switch and audit export"],
+  [
+    StaffRole.ADMIN,
+    "Everything except LEAD approvals (ranked activation, rank rule changes, Prosperity, deals and prices, High-tier A/B tests, Battle Pass prices, live-pass changes)",
+  ],
   [
     StaffRole.LIVE_OPS,
     "Modes, popups, maintenance, versions, events, drops, deals, auctions, Battle Passes, campaigns, item catalog (price changes need Bilkesh sign-off); edits Prosperity, Bilkesh (Lead) approves",
   ],
-  [StaffRole.DESIGN, "Economy values, rank rules, Daily Reward; read-only on Prosperity"],
+  [StaffRole.DESIGN, "Economy values, rank rules (drafts; Lead approves), Daily Reward; read-only on Prosperity"],
   [StaffRole.MARKETING, "Creates campaigns and templates; reads live ops"],
   [StaffRole.VIEWER, "Read-only"],
   [
     StaffRole.LEAD,
-    "Approves campaigns, deals, rollouts, ranked activation and Prosperity changes; reads the audit log",
+    "The only role that gives LEAD approvals (Bilkesh): ranked activation, rank rule changes, Prosperity, deals and prices, High-tier A/B tests, Battle Pass prices, live-pass changes; also campaigns and rollouts; reads the audit log",
   ],
   [StaffRole.SUPPORT, "Reports, appeals, tickets; grants Rename Cards; no RC or RG changes"],
   [StaffRole.QA, "Gives RC, RG and items to test accounts only; cannot set the Test account flag (Admin only)"],
@@ -235,6 +242,10 @@ const Staff = () => {
         <Alert severity="warning" sx={{ mt: 1 }}>
           There must always be at least one active Admin. The last Admin cannot be deactivated
           or moved to another role.
+        </Alert>
+        <Alert severity="info">
+          Only Lead (Bilkesh) gives LEAD approvals, Prosperity included. For every approval, the
+          same login can never draft and approve one change.
         </Alert>
       </Paper>
 

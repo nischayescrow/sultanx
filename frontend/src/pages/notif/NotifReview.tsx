@@ -66,6 +66,8 @@ const NotifReview = () => {
   const seg = segments.data?.find((s) => s.id === c?.segment_id);
   // A 100k+ campaign needs a second, different approver; the first one cannot approve again.
   const approvedByMe = !!c && c.approvals.some((a) => a.by === me);
+  // BF61 (Lobby Config #11): the same login can never draft and approve one change.
+  const draftedByMe = !!c && !!me && c.created_by === me;
 
   const act = async (approve: boolean) => {
     if (!c) return;
@@ -168,8 +170,8 @@ const NotifReview = () => {
               <TextField size="small" type="password" label="Confirm with your password" value={password} autoComplete="current-password"
                 onChange={(e) => setPassword(e.target.value)} />
               <div className="flex flex-wrap gap-2">
-                <Button variant="contained" disabled={!canApprove || busy || !password || c.status !== "in_review" || approvedByMe} onClick={() => void act(true)}>
-                  {approvedByMe ? "You approved" : "Approve"}
+                <Button variant="contained" disabled={!canApprove || busy || !password || c.status !== "in_review" || approvedByMe || draftedByMe} onClick={() => void act(true)}>
+                  {approvedByMe ? "You approved" : draftedByMe ? "You drafted this" : "Approve"}
                 </Button>
                 <Button variant="outlined" disabled={!canApprove || busy || !comment.trim() || c.status !== "in_review"} onClick={() => void act(false)}>Request changes</Button>
               </div>

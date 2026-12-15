@@ -28,6 +28,7 @@ import type {
   ConfigKeyDetail,
   ConfigVersionRow,
 } from "../game-config.type";
+import { approveBlockReason, canGiveLeadApproval } from "../approval";
 import { diffPayloads, type PayloadChange } from "../config-diff";
 import FormErrorBoundary from "./FormErrorBoundary";
 import {
@@ -149,6 +150,7 @@ function ConfigKeyEditor<T>({
   review?: ReviewInfo;
 }) {
   const role = useSelector((state: RootState) => state.user.data?.role);
+  const me = useSelector((state: RootState) => state.user.data?.id);
   const [detail, setDetail] = useState<ConfigKeyDetail<T> | null>(null);
   const [working, setWorking] = useState<T | null>(null);
   const [jsonMode, setJsonMode] = useState(!renderForm);
@@ -182,7 +184,11 @@ function ConfigKeyEditor<T>({
   const roleKey = STAFF_ROLE_KEYS[role ?? -1];
   const canEdit =
     !!detail && !detail.readOnly && !!roleKey && detail.editors.includes(roleKey);
-  const canApprove = roleKey === "ADMIN" || roleKey === "LEAD";
+  // BF61 (Ashish 2026-12-14, Lobby Config #11, ADM-47): only LEAD gives LEAD
+  // approvals (ADMIN no longer), and never on a version the same login
+  // drafted (the game refuses both: CONFIG_NOT_APPROVER / CONFIG_SELF_APPROVAL).
+  const canApprove = canGiveLeadApproval(roleKey);
+  const blockOf = (row: ConfigVersionRow) => approveBlockReason(row, roleKey, me);
 
   const changes = useMemo(
     () => (detail && working ? diffPayloads(detail.active.payload, working) : []),
@@ -221,12 +227,11 @@ function ConfigKeyEditor<T>({
       if (pending.kind === "save") {
         const draft = await createGameConfigDraft(configKey, working, reason);
         const { version, approvalRequired } = draft.data.data;
-        if (pending.activate && approvalRequired && !canApprove) {
-          toast.success(`Draft v${version} saved; it needs LEAD approval (${approvalRequired})`);
+        // BF61: the drafter never approves its own change; another LEAD
+        // login signs it off, then it goes live.
+        if (pending.activate && approvalRequired) {
+          toast.success(`Draft v${version} saved; it needs LEAD approval from another login (${approvalRequired})`);
         } else if (pending.activate) {
-          if (approvalRequired) {
-            await approveGameConfigVersion(configKey, version, reason, password);
-          }
           await activateGameConfigVersion(configKey, version, reason);
           toast.success(`v${version} is live`);
         } else {
@@ -349,6 +354,7 @@ function ConfigKeyEditor<T>({
               <Button
                 color="inherit"
                 size="small"
+                disabled={!!blockOf(latestDraft)}
                 onClick={() =>
                   setPending({
                     kind: "approve",
@@ -364,6 +370,7 @@ function ConfigKeyEditor<T>({
         >
           Draft v{latestDraft.version} needs LEAD approval before it can go live
           ({latestDraft.approvalRequired}).
+          {blockOf(latestDraft) && ` ${blockOf(latestDraft)}`}
         </Alert>
       )}
       {canEdit && latestDraft && !awaitsApproval(latestDraft) && (
@@ -550,6 +557,8 @@ function ConfigKeyEditor<T>({
                     </Button>
                     {canApprove && row.status !== "active" && awaitsApproval(row) && (
                       <Button
+                        disabled={!!blockOf(row)}
+                        title={blockOf(row) ?? undefined}
                         size="small"
                         onClick={() =>
                           setPending({
@@ -605,10 +614,7 @@ function ConfigKeyEditor<T>({
               ? "Approve"
               : "Make live"
         }
-        askPassword={
-          pending?.kind === "approve" ||
-          (pending?.kind === "save" && pending.activate && canApprove && detail.approvalRules)
-        }
+        askPassword={pending?.kind === "approve"}
         askGddRef={requireGddRef && pending?.kind === "save"}
         reasonRequired={REASON_REQUIRED_KEYS.includes(configKey)}
         onClose={() => setPending(null)}
