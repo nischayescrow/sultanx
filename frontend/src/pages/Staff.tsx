@@ -40,18 +40,21 @@ const ROLES = Object.values(StaffRole);
 const ROLE_INFO: [number, string][] = [
   [
     StaffRole.ADMIN,
-    "Everything except LEAD approvals (ranked activation, rank rule changes, Prosperity, deals and prices, High-tier A/B tests, Battle Pass prices, live-pass changes)",
+    "Everything except LEAD approvals (ranked activation, rank carry % changes, Prosperity, deals and prices, High-tier A/B tests, Battle Pass prices, live-pass changes)",
   ],
   [
     StaffRole.LIVE_OPS,
     "Modes, popups, maintenance, versions, events, drops, deals, auctions, Battle Passes, campaigns, item catalog (price changes need Bilkesh sign-off); edits Prosperity, Bilkesh (Lead) approves",
   ],
-  [StaffRole.DESIGN, "Economy values, rank rules (drafts; Lead approves), Daily Reward; read-only on Prosperity"],
+  [
+    StaffRole.DESIGN,
+    "Economy values, rank soft-reset carry % (drafts; Lead approves), Daily Reward; read-only on Prosperity",
+  ],
   [StaffRole.MARKETING, "Creates campaigns and templates; reads live ops"],
   [StaffRole.VIEWER, "Read-only"],
   [
     StaffRole.LEAD,
-    "The only role that gives LEAD approvals (Bilkesh): ranked activation, rank rule changes, Prosperity, deals and prices, High-tier A/B tests, Battle Pass prices, live-pass changes; also campaigns and rollouts; reads the audit log",
+    "The only role that gives LEAD approvals (Bilkesh): ranked activation (one Lead action, no draft), rank carry % changes, Prosperity, deals and prices, High-tier A/B tests, Battle Pass prices, live-pass changes; also campaigns and rollouts; reads the audit log",
   ],
   [StaffRole.SUPPORT, "Reports, appeals, tickets; grants Rename Cards; no RC or RG changes"],
   [StaffRole.QA, "Gives RC, RG and items to test accounts only; cannot set the Test account flag (Admin only)"],

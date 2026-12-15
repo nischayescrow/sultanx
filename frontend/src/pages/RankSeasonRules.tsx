@@ -153,7 +153,10 @@ const RankRewards = () => {
   );
 };
 
-/** ADM-43 Rank rules: soft reset and win-streak scope (DriftGame `rank` key, LEAD approves). */
+/**
+ * ADM-43 Rank rules (DriftGame `rank` key, LEAD approves). Only the soft-reset
+ * carry % is editable (Ashish §84), so there is no JSON mode.
+ */
 const RankSeasonRules = () => {
   const config = useActiveRankConfig();
   const ladder = config?.ladder ?? null;
@@ -165,6 +168,7 @@ const RankSeasonRules = () => {
         title="Rank rules"
         intro="Win-streak scope, rank rewards and the season soft reset. The ladder is shown read-only; RXP formulas change only in the GDD. Every change needs LEAD approval."
         requireGddRef
+        allowJson={false}
         checks={(value) => rankChecks(value)}
         review={{
           applies: "Next season end · never mid-season",
