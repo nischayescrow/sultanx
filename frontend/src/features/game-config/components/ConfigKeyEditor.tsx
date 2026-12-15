@@ -121,8 +121,8 @@ function safeChecks<T>(checks: (value: T) => ConfigCheck[], value: T): ConfigChe
  * Editor for one DriftGame remote config key: live version, form, changes
  * against live, save as draft or make live (with a reason), history with
  * activate and roll back. DriftGame validates every change and asks for LEAD
- * approval where the admin decisions require it (Prosperity, rank rules,
- * ranked activation, High-tier A/B); LEAD and ADMIN approve here.
+ * approval where the admin decisions require it (Prosperity, rank carry %,
+ * ranked activation, High-tier A/B); only LEAD approves here (BF61).
  */
 function ConfigKeyEditor<T>({
   configKey,

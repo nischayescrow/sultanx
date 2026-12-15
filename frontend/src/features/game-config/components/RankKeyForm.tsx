@@ -1,6 +1,4 @@
 import TextField from "@mui/material/TextField";
-import ToggleButton from "@mui/material/ToggleButton";
-import ToggleButtonGroup from "@mui/material/ToggleButtonGroup";
 import { RANK_NAMES, type RankKeyConfig, type RankName } from "../game-config.type";
 import { PlayerRankNo, type RankLadderTier } from "../../rank-config/rank-config.type";
 import type { ConfigFormProps } from "./ConfigKeyEditor";
@@ -27,10 +25,16 @@ const RANK_NO: Record<RankName, number> = {
   salik: PlayerRankNo.SALIK,
 };
 
+const STREAK_SCOPE_LABEL: Record<RankKeyConfig["streak_scope"], string> = {
+  session: "Session",
+  season: "Season",
+};
+
 /** Board copy (ADM-43). */
 export const RANK_COPY = {
   streakHint:
     "GDD: Session. A session ends on a cold app start or after 30 minutes in the background (Game Modes #29).",
+  streakNotGdd: "The saved value is not the GDD value (Session). It cannot be changed here; tell the dev team.",
   resetsOn: "Loss, quit or a new session",
   draw: "Keeps the streak · no reset, no extension",
   bonus: "2 wins +5 · 3 +10 · 4 +15 · 5+ +20 (cap)",
@@ -87,7 +91,8 @@ const SUB_TIER_LABEL: Record<number, string> = { 1: "I", 2: "II", 3: "III" };
 
 /**
  * Rank season rules (Rank_Algorithm › Season Reset): where each peak rank
- * starts the next season, and what the RankXP win streak counts across.
+ * starts the next season, and what the RankXP win streak counts across
+ * (session, fixed by the GDD and read-only; Ashish §84).
  * The start rank and sub-tier are fixed by the GDD (RA Formulas #21) and
  * shown read-only; admin edits only the carry % (#22, ADM-43, QA TC-866;
  * the admin API refuses a moved start). The RXP in the start sub-tier is
@@ -112,15 +117,13 @@ const RankKeyForm = ({
         <p className="font-semibold">Win streak</p>
         <div className="flex flex-wrap items-center gap-3">
           <span className="text-sm text-slate-500">Streak scope</span>
-          <ToggleButtonGroup exclusive size="small" value={value.streak_scope} disabled={disabled}
-            onChange={(_event, next: RankKeyConfig["streak_scope"] | null) => {
-              if (next) onChange({ ...value, streak_scope: next });
-            }}>
-            <ToggleButton value="session">Session</ToggleButton>
-            <ToggleButton value="season">Season</ToggleButton>
-          </ToggleButtonGroup>
+          {/* Fixed by the GDD (Ashish §84): read-only, only the carry % is editable. */}
+          <span className="text-sm font-semibold">{STREAK_SCOPE_LABEL[value.streak_scope]}</span>
           <span className="text-sm text-slate-500">{RANK_COPY.streakHint}</span>
         </div>
+        {value.streak_scope !== "session" && (
+          <p className="text-sm text-amber-700">{RANK_COPY.streakNotGdd}</p>
+        )}
         <div className="text-sm grid grid-cols-[8rem_1fr] gap-x-4 gap-y-1">
           <span className="text-slate-500">Resets on</span>
           <span>{RANK_COPY.resetsOn}</span>
