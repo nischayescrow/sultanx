@@ -3,7 +3,7 @@ import { createHash } from 'crypto';
 import { AuthService } from './auth.service';
 import { SESSION_REPLACED } from './session-codes';
 import { AuthType } from '../user-auth-provider/schemas/user-auth-provider.schema';
-import { UserAccStatus } from '../user/schemas/user.schema';
+import { UserAccStatus, UserLiveStatus } from '../user/schemas/user.schema';
 
 const PLAIN = 'No active session, please login again!';
 const sha = (token: string) => createHash('sha256').update(token).digest('hex');
@@ -15,6 +15,9 @@ function setup(stored: Record<string, string> = {}) {
     for (const [k, v] of Object.entries(fields)) {
       hash[k] = v instanceof Date ? v.toISOString() : String(v);
     }
+  };
+  const clear = () => {
+    for (const k of Object.keys(hash)) delete hash[k];
   };
   const redisService = {
     hgetall: jest.fn(async () => ({ ...hash })),
@@ -34,9 +37,14 @@ function setup(stored: Record<string, string> = {}) {
       },
     ),
     pexpire: jest.fn(async () => undefined),
-    del: jest.fn(async () => {
-      for (const k of Object.keys(hash)) delete hash[k];
-    }),
+    del: jest.fn(async () => clear()),
+    delIfField: jest.fn(
+      async (_key: string, field: string, expected: string) => {
+        if (hash[field] !== expected) return false;
+        clear();
+        return true;
+      },
+    ),
     tryLock: jest.fn(async () => true),
     unlock: jest.fn(async () => undefined),
   };
@@ -212,6 +220,56 @@ describe('Authentication #26: one active session per account', () => {
       await expect(
         service.verifySession('phone-1', 'u1'),
       ).resolves.toMatchObject({ session_id: 'phone-1' });
+    });
+  });
+
+  describe('sign-out', () => {
+    it('ends its own session: offline, presence torn down, no second delete', async () => {
+      const { service, hash, redisService, socketService, userService } =
+        setup();
+      const s = await service.createSession('u1');
+
+      await expect(service.logout('u1', s.session_id)).resolves.toEqual({
+        message: 'common.LogoutSuccessfully',
+      });
+
+      expect(hash).toEqual({});
+      expect(userService.updateById).toHaveBeenCalledWith('u1', {
+        liveStatus: UserLiveStatus.OFFLINE,
+      });
+      expect(socketService.finalizeLogoutPresence).toHaveBeenCalledWith('u1');
+      // an unconditional delete could hit a session stored in the meantime
+      expect(redisService.del).not.toHaveBeenCalled();
+    });
+
+    it('the account was taken over in the meantime: same answer, the new session, presence and socket stay', async () => {
+      const { service, hash, socketService, userService } = setup();
+      const first = await service.createSession('u1');
+      const second = await service.createSession('u1');
+
+      await expect(service.logout('u1', first.session_id)).resolves.toEqual({
+        message: 'common.LogoutSuccessfully',
+      });
+
+      expect(hash.session_id).toBe(second.session_id);
+      expect(userService.updateById).not.toHaveBeenCalled();
+      expect(socketService.finalizeLogoutPresence).not.toHaveBeenCalled();
+      await expect(
+        service.refreshToken(second.refresh_token),
+      ).resolves.toMatchObject({ access_token: expect.any(String) });
+    });
+
+    it('a sign-in right after the sign-out ended its session is not deleted by the rest of the sign-out', async () => {
+      const { service, hash, socketService } = setup();
+      const first = await service.createSession('u1');
+      let second!: Awaited<ReturnType<AuthService['createSession']>>;
+      socketService.finalizeLogoutPresence.mockImplementationOnce(async () => {
+        second = await service.createSession('u1');
+      });
+
+      await service.logout('u1', first.session_id);
+
+      expect(hash.session_id).toBe(second.session_id);
     });
   });
 

@@ -839,13 +839,23 @@ export class AuthService {
     }
   }
 
-  /** Clears session key, marks user offline, and tears down socket presence. */
-  async revokeSession(user_id: string): Promise<void> {
+  /** Marks the user offline and tears down socket presence. */
+  private async goOffline(user_id: string): Promise<void> {
     await Promise.all([
       this.userService.updateById(user_id, {
         liveStatus: UserLiveStatus.OFFLINE,
       }),
       this.socketService.finalizeLogoutPresence(user_id),
+    ]);
+  }
+
+  /**
+   * Ends whatever session the account has (block, suspension, deletion):
+   * clears the session key, marks the user offline and tears down presence.
+   */
+  async revokeSession(user_id: string): Promise<void> {
+    await Promise.all([
+      this.goOffline(user_id),
       this.redisService.del(`sessions:${user_id}`),
     ]);
   }
@@ -871,11 +881,24 @@ export class AuthService {
     });
   }
 
-  /** Public logout wrapper around {@link revokeSession}. */
-  async logout(user_id: string) {
+  /**
+   * Sign-out of one device: ends its own session only. BF62: when a sign-in on
+   * another device took the account over after the guard let this call through,
+   * that session, its presence and its socket stay; this device's socket was
+   * already dropped by the sign-in.
+   */
+  async logout(user_id: string, session_id: string) {
     try {
       const userLang = await this.gameSettingService.getUserLang(user_id);
-      await this.revokeSession(user_id);
+      const ended = await this.redisService.delIfField(
+        `sessions:${user_id}`,
+        'session_id',
+        session_id,
+      );
+      // not revokeSession: its unconditional delete would reopen the gap
+      if (ended) {
+        await this.goOffline(user_id);
+      }
 
       return {
         message: this.localService.translateByI18(

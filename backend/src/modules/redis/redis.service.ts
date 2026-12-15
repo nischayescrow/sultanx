@@ -322,6 +322,31 @@ export class RedisService
     return Number(wrote) === 1;
   }
 
+  /**
+   * DEL of a hash in one script, only while `field` still holds `expected`.
+   * False, with nothing deleted, when it is gone or was replaced since.
+   */
+  async delIfField(
+    key: string,
+    field: string,
+    expected: string,
+  ): Promise<boolean> {
+    if (!key || !field || !expected) return false;
+
+    const deleted = await this.redis.eval(
+      `if redis.call("hget", KEYS[1], ARGV[1]) ~= ARGV[2] then
+         return 0
+       end
+       return redis.call("del", KEYS[1])`,
+      1,
+      key,
+      field,
+      expected,
+    );
+
+    return Number(deleted) === 1;
+  }
+
   /** Removes one or more hash fields. */
   async hdel(key: string, ...arg: any[]) {
     if (!key || !arg.length) return null;

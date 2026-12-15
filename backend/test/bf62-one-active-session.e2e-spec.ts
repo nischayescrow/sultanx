@@ -15,6 +15,7 @@ import {
   type E2eHarness,
 } from './utils/e2e-harness';
 // after the harness: it loads AppModule first, which the auth <-> user import cycle needs
+import { AuthService } from '../src/modules/auth/auth.service';
 import { UserService } from '../src/modules/user/user.service';
 
 const PLAIN = 'No active session, please login again!';
@@ -182,6 +183,32 @@ describe('One active session per account (e2e)', () => {
     await new Promise((r) => setTimeout(r, 1500));
     expect(other.connected).toBe(true);
     expect(otherTold).not.toHaveBeenCalled();
+  }, 60000);
+
+  it('a sign-in that lands while the first device signs out keeps its own session', async () => {
+    const guest = await h.auth('bf62-logout-race');
+    const auth = h.app.get(AuthService);
+    const logout = auth.logout.bind(auth);
+    let second!: Tokens;
+    // after the guard let the sign-out through, before it ends the session
+    const gap = jest
+      .spyOn(auth, 'logout')
+      .mockImplementationOnce(async (...args) => {
+        second = await signIn(guest.authId);
+        return logout(...args);
+      });
+
+    const out = await request(h.server)
+      .post('/auth/logout')
+      .set(h.authHeader(guest.accessToken));
+    gap.mockRestore();
+    expect(out.status).toBe(200);
+
+    expect((await call(second.access)).status).toBe(200);
+    expect((await refresh(second.refresh)).status).toBe(200);
+    expect((await call(guest.accessToken)).body).toMatchObject({
+      code: 'SESSION_REPLACED',
+    });
   }, 60000);
 
   it('sign-out and an expired session keep the plain 401', async () => {
