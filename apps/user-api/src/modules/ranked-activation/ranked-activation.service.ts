@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ForbiddenException,
   Injectable,
   Logger,
   Optional,
@@ -113,11 +114,20 @@ export class RankedActivationService {
     return evaluateRankedBar(mode, await this.stats(mode), now);
   }
 
-  /** LEAD (or ADMIN) switches ranked on for a mode; refused until the bar is met. */
+  /**
+   * LEAD switches ranked on for a mode (BF61, Lobby Config #11: a LEAD
+   * approval, ADMIN no longer); refused until the bar is met.
+   */
   async activate(
     mode: RankedMode,
     actor: RankedActor,
   ): Promise<RankedModeView> {
+    if (actor.role !== UserRole.LEAD) {
+      throw new ForbiddenException({
+        code: 'RANKED_NOT_APPROVER',
+        message: 'Only Bilkesh (Live Ops manager, LEAD) activates ranked',
+      });
+    }
     const now = this.clock.now();
     const lobby = await this.config.get('lobby');
     if (lobby.modes[mode].ranked_enabled) {

@@ -34,6 +34,17 @@ export type ConfigTransitionGuard<K extends ConfigKey = ConfigKey> = (
   at: Date,
 ) => void | Promise<void>;
 
+/**
+ * Server-set fields of a payload (BF61 A2-I4), applied before the guards
+ * when a draft is checked or saved and again at activation. Returns `next`
+ * itself when nothing changes.
+ */
+export type ConfigPayloadStamp<K extends ConfigKey = ConfigKey> = (
+  next: ConfigPayload<K>,
+  current: ConfigPayload<K>,
+  at: Date,
+) => ConfigPayload<K>;
+
 export interface ConfigActor {
   actorId?: string | null;
   reason?: string | null;

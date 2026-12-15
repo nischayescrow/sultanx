@@ -61,7 +61,7 @@
   },
   "treasury_statement": {
     "default": {
-      "title": "Treasury Statement · Season {season_no}",
+      "title": "Treasury Statement",
       "body": "{text}"
     }
   },

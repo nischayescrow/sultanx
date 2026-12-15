@@ -233,10 +233,11 @@ export class NotifAdminService {
     });
   }
 
-  /** ADMIN / LEAD with a password re-check; the previous approved version is archived. */
+  /** LEAD with a password re-check; the previous approved version is archived. */
   async approveTemplate(id: string, actor: Actor, password: string) {
     await this.assertPassword(actor.id, password);
     const row = await this.templateOr404(id);
+    assertNotDrafter(row.createdBy, actor.id);
     const prev = await this.templates.approved(row.nt, row.variant, row.locale);
     const now = this.clock.now();
     const done = await this.moveTemplate(
@@ -391,6 +392,7 @@ export class NotifAdminService {
     const row = await this.campaignOr404(id);
     if (row.status !== CampaignStatus.IN_REVIEW)
       throw this.badState(row, 'approve');
+    assertNotDrafter(row.createdBy, actor.id);
     if (row.approvals.some((a) => a.by === actor.id)) {
       throw new ConflictException({
         code: 'NOTIF_SECOND_APPROVER_REQUIRED',
@@ -1456,4 +1458,20 @@ export class NotifAdminService {
 function toMinutes(hhmm: string): number {
   const [h, m] = hhmm.split(':').map(Number);
   return h * 60 + m;
+}
+
+/**
+ * BF61 (Lobby Config #11, Ashish 2026-12-14): for every approval the login
+ * that drafted the change can never approve it.
+ */
+function assertNotDrafter(
+  drafter: Types.ObjectId | null | undefined,
+  actorId: string,
+): void {
+  if (drafter && String(drafter) === actorId) {
+    throw new ForbiddenException({
+      code: 'NOTIF_SELF_APPROVAL',
+      message: 'The login that drafted this cannot approve it',
+    });
+  }
 }

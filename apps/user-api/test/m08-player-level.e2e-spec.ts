@@ -214,8 +214,8 @@ describe('M08 Player Level (e2e)', () => {
       meta: { level: 12, category: 'rename_card', rarity: 'utility', placeholder: false },
       rc: { base: 50 },
     });
-    // No RNC catalog row yet (Rename Card is M21): recorded for the backfill.
-    expect(grant!.item).toMatchObject({ itemCode: 'RNC-001', status: 'pending_catalog' });
+    // M21 (Maulik §40): RNC-001 goes straight onto the Rename Card stack.
+    expect(grant!.item).toMatchObject({ itemCode: 'RNC-001', status: 'granted' });
     const rc = (await ledger(renamer)).filter((r) => r.referenceType === 'level_up');
     expect(rc).toHaveLength(1);
   });

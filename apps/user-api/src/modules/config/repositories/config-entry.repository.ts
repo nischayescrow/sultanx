@@ -174,6 +174,8 @@ export class ConfigEntryRepository {
     activatedBy?: string | null;
     reason?: string | null;
     at: Date;
+    /** BF61 A2-I4: the payload with its server-set fields stamped at go-live. */
+    payload?: unknown;
   }): Promise<ActivationResult> {
     if (isMongoTransactionsEnabled()) {
       return runInMongoTransaction(this.model.db, (session) =>
@@ -190,6 +192,8 @@ export class ConfigEntryRepository {
       activatedBy?: string | null;
       reason?: string | null;
       at: Date;
+      /** BF61 A2-I4: the payload with its server-set fields stamped at go-live. */
+      payload?: unknown;
     },
     session?: ClientSession,
   ): Promise<ActivationResult> {
@@ -225,6 +229,9 @@ export class ConfigEntryRepository {
               activatedAt: at,
               retiredAt: null,
               reason: input.reason ?? target.reason ?? null,
+              ...(input.payload !== undefined
+                ? { payload: input.payload }
+                : {}),
             },
           },
           { session, returnDocument: 'after' },

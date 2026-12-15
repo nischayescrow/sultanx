@@ -22,6 +22,8 @@ export const CREW_CLIENT_RES_KEYS = [
   'myRole',
   'members',
   'nameRemoved',
+  'emblemsOwned',
+  'emblemsTotal',
 ] as const satisfies readonly (keyof CrewDetail)[];
 
 export type CrewClientResKey = (typeof CREW_CLIENT_RES_KEYS)[number];

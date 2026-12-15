@@ -894,6 +894,28 @@ export class StoreFrontRepository {
     );
   }
 
+  /**
+   * BF53 · NT-014: the first pedestal view of each car (kept once; a later
+   * view never moves it).
+   */
+  async markTestDriveSeen(
+    userId: string,
+    carCodes: readonly string[],
+    at: Date,
+  ): Promise<void> {
+    await Promise.all(
+      carCodes.map((carCode) =>
+        // a pipeline update keeps the first view's time; Mongoose 9 refuses an array update without updatePipeline
+        // (500 on GET /store/front, BF53 Play Mode 2026-12-12)
+        this.testDrives.updateOne(
+          { userId: oid(userId), carCode },
+          [{ $set: { seenAt: { $ifNull: ['$seenAt', at] } } }],
+          { upsert: true, updatePipeline: true },
+        ),
+      ),
+    );
+  }
+
   // ----------------------------------------------------------- account purge
 
   async deleteByUserId(userId: string): Promise<number> {

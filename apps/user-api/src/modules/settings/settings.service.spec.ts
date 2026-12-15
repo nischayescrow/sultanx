@@ -122,7 +122,7 @@ describe('SettingsService (SET-04, SET-05, SET-06, SET-12)', () => {
     expect(gameSettings.setHudLayout).not.toHaveBeenCalled();
   });
 
-  it('BF44: PATCH hudLayout stores the whole layout through the newest-wins write', async () => {
+  it('BF54: PATCH hudLayout v2 stores every mode through the newest-wins write', async () => {
     const { service, gameSettings } = setup({ id: 'gs1' });
     const items = [
       {
@@ -134,40 +134,128 @@ describe('SettingsService (SET-04, SET-05, SET-06, SET-12)', () => {
         opacity: 0.8,
       },
       {
-        id: 'speedGauge' as const,
-        anchor: 'TR' as const,
-        x: 294,
-        y: 263,
-        scale: 1.15,
+        id: 'exitCar' as const,
+        anchor: 'BR' as const,
+        x: 195,
+        y: 520,
+        scale: 0.85,
         opacity: 1,
       },
     ];
     await service.update('u1', {
-      hudLayout: { version: 1, updatedAt: '2026-12-01T10:00:00.000Z', items },
+      hudLayout: {
+        version: 2,
+        updatedAt: '2026-12-01T10:00:00.000Z',
+        modes: { driftClub: { mirror: true, items } },
+      },
     });
     expect(gameSettings.updateById).not.toHaveBeenCalled();
     expect(gameSettings.setHudLayout).toHaveBeenCalledWith('gs1', 'u1', {
-      version: 1,
+      version: 2,
       updatedAt: new Date('2026-12-01T10:00:00.000Z'),
-      items,
+      modes: { driftClub: { mirror: true, items } },
     });
+  });
+
+  it('BF54: a version 1 PATCH (BF44 build) is copied to every mode with the steering choice', async () => {
+    const { service, gameSettings } = setup({
+      id: 'gs1',
+      controls: { gameControlType: GameControlType.STEERING_WHEEL },
+    });
+    const v1 = [
+      { id: 'steerLeft' as const, anchor: 'BL' as const, x: 181, y: 141, scale: 1, opacity: 1 },
+      { id: 'steerWheel' as const, anchor: 'BL' as const, x: 260, y: 220, scale: 1.1, opacity: 1 },
+      { id: 'minimap' as const, anchor: 'TL' as const, x: 300, y: 280, scale: 1, opacity: 0.6 },
+    ];
+    await service.update('u1', {
+      hudLayout: { version: 1, updatedAt: '2026-12-01T10:00:00.000Z', items: v1 },
+    });
+    const stored = (
+      gameSettings.setHudLayout.mock.calls[0] as unknown as [
+        string,
+        string,
+        { version: number; modes: Record<string, { items: { id: string }[] }> },
+      ]
+    )[2];
+    expect(stored.version).toBe(2);
+    expect(Object.keys(stored.modes)).toEqual([
+      'duel',
+      'elimination',
+      'driftClub',
+      'training',
+      'royalChase',
+      'dhc',
+    ]);
+    expect(stored.modes.duel.items.map((i) => i.id)).toEqual([
+      'steerWheel',
+      'minimap',
+    ]);
+    expect(stored.modes.training.items.map((i) => i.id)).toEqual([
+      'steerWheel',
+    ]);
+    // the same PATCH switching to tap buttons keeps the pair side instead
+    const tap = setup({
+      id: 'gs1',
+      controls: { gameControlType: GameControlType.STEERING_WHEEL },
+    });
+    await tap.service.update('u1', {
+      controls: { steering: 'tap_buttons' },
+      hudLayout: { version: 1, updatedAt: '2026-12-01T10:00:00.000Z', items: v1 },
+    });
+    const tapStored = (
+      tap.gameSettings.setHudLayout.mock.calls[0] as unknown as [
+        string,
+        string,
+        { modes: Record<string, { items: { id: string }[] }> },
+      ]
+    )[2];
+    // a lone steer arrow is dropped (it uses its default)
+    expect(tapStored.modes.duel.items.map((i) => i.id)).toEqual(['minimap']);
   });
 
   it('BF44: a device clock ahead of the server is capped at the server time', () => {
     const now = new Date('2026-12-09T10:00:00.000Z');
     const stored = SettingsService.toHudLayout(
-      { version: 1, updatedAt: '2030-01-01T00:00:00.000Z', items: [] },
+      { version: 2, updatedAt: '2030-01-01T00:00:00.000Z', modes: {} },
       now,
     );
     expect(stored.updatedAt).toEqual(now);
     const past = SettingsService.toHudLayout(
-      { version: 1, updatedAt: '2026-12-08T10:00:00.000Z', items: [] },
+      { version: 2, updatedAt: '2026-12-08T10:00:00.000Z', modes: {} },
       now,
     );
     expect(past.updatedAt).toEqual(new Date('2026-12-08T10:00:00.000Z'));
+    expect(past).toEqual({
+      version: 2,
+      updatedAt: new Date('2026-12-08T10:00:00.000Z'),
+      modes: {},
+    });
   });
 
-  it('BF44: GET returns the stored layout with an ISO updatedAt', async () => {
+  it('BF54: GET returns a stored version 2 layout with an ISO updatedAt', async () => {
+    const elim = {
+      mirror: false,
+      items: [
+        { id: 'gas', anchor: 'BR', x: 195, y: 201, scale: 1.3, opacity: 0.4 },
+      ],
+    };
+    const { service } = setup({
+      id: 'gs1',
+      hudLayout: {
+        version: 2,
+        updatedAt: new Date('2026-12-09T10:00:00.000Z'),
+        modes: { elimination: elim },
+      },
+    });
+    const { data } = await service.get('u1');
+    expect(data.hudLayout).toEqual({
+      version: 2,
+      updatedAt: '2026-12-09T10:00:00.000Z',
+      modes: { elimination: elim },
+    });
+  });
+
+  it('BF54: GET reads a stored version 1 layout as version 2 (copied to every mode)', async () => {
     const { service } = setup({
       id: 'gs1',
       hudLayout: {
@@ -179,13 +267,16 @@ describe('SettingsService (SET-04, SET-05, SET-06, SET-12)', () => {
       },
     });
     const { data } = await service.get('u1');
-    expect(data.hudLayout).toEqual({
-      version: 1,
-      updatedAt: '2026-12-09T10:00:00.000Z',
-      items: [
-        { id: 'gas', anchor: 'BR', x: 195, y: 201, scale: 1.3, opacity: 0.4 },
-      ],
-    });
+    expect(data.hudLayout?.version).toBe(2);
+    expect(data.hudLayout?.updatedAt).toBe('2026-12-09T10:00:00.000Z');
+    for (const m of Object.values(data.hudLayout!.modes))
+      expect(m).toEqual({
+        mirror: false,
+        items: [
+          { id: 'gas', anchor: 'BR', x: 195, y: 201, scale: 1.3, opacity: 0.4 },
+        ],
+      });
+    expect(Object.keys(data.hudLayout!.modes)).toHaveLength(6);
   });
 
   it('a market override applies until the Captain picks (OI-020)', async () => {

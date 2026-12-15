@@ -1,6 +1,7 @@
 import {
   Inject,
   Injectable,
+  Logger,
   NotFoundException,
   Optional,
   forwardRef,
@@ -27,6 +28,7 @@ import {
   MissionBoardReward,
 } from './types/mission-board.type';
 import {
+  capBoardWindow,
   computeSeasonMissionWindow,
   nextMissionWindowStatus,
   windowStatusGuard,
@@ -72,6 +74,10 @@ const DIFFICULTY_NAME: Record<MissionDifficulty, DifficultyName> = {
 
 @Injectable()
 export class MissionBoardService {
+  private readonly logger = new Logger(MissionBoardService.name);
+  /** Over-slot catalog rows already logged (season:day:week), once each. */
+  private readonly overSlotLogged = new Set<string>();
+
   constructor(
     private readonly missionService: MissionService,
     private readonly progressService: MissionProgressService,
@@ -164,6 +170,7 @@ export class MissionBoardService {
         missionId: mission.missionId,
         type: mission.type,
         taskType: mission.taskType,
+        matchType: mission.matchType ?? null,
         target: mission.target,
         count: item?.count ?? 0,
         missionText: this.localizationService.translate(
@@ -464,7 +471,13 @@ export class MissionBoardService {
   }> {
     const { data: rows } = await this.missionService.findBySeasonId(seasonId);
     // Targets in progress units (SR1 in seconds) for every comparison below.
-    const catalog = rows.map(toProgressUnits);
+    // BF53 · TC-268: no more than 2 daily / 6 weekly on today's board.
+    const { kept: catalog, dropped } = capBoardWindow(
+      rows.map(toProgressUnits),
+      currentDay,
+      currentWeek,
+    );
+    this.logOverSlots(seasonId, currentDay, currentWeek, dropped);
 
     let progressDoc = await this.progressService.findByUserAndSeasonOrNull(
       userId,
@@ -587,38 +600,82 @@ export class MissionBoardService {
     return changes;
   }
 
-  /** Applies one-row inserts and status updates. Later rows see the saved doc. */
+  /**
+   * Applies the inserts one row at a time and the status changes in one bulk
+   * write (each with its expectedStatuses guard), then refreshes the caches
+   * once. A new Captain's progress is seeded with every season mission
+   * (ensureForUser), so their first sync expires ~100 rows; a cache
+   * write-through per row (each a Redis keyspace scan) held their first
+   * match's settle 30-90 s, and the post-match result with it.
+   */
   private async applyWindowChanges(
     progressId: string,
     changes: WindowProgressChange[],
     snapshot: { progress?: unknown },
   ) {
     let latest: any = snapshot;
+    let saved: Awaited<
+      ReturnType<MissionProgressService['updateProgressItemStatuses']>
+    > = null;
 
     for (const change of changes) {
-      const updated =
-        change.kind === 'insert'
-          ? await this.progressService.upsertProgressItem(
-              progressId,
-              change.item,
-            )
-          : await this.progressService.updateProgressItemStatus(
-              progressId,
-              change.missionId,
-              { status: change.status },
-              {
-                expectedStatuses: change.expectedStatuses,
-                throwIfMissing: false,
-              },
-            );
-
-      if (!updated) continue;
-      latest = updated.toObject
-        ? updated.toObject({ depopulate: true })
-        : updated;
+      if (change.kind !== 'insert') continue;
+      const updated = await this.progressService.upsertProgressItem(
+        progressId,
+        change.item,
+        { writeThrough: false },
+      );
+      if (updated) saved = updated;
     }
 
+    const statuses = changes.flatMap((c) =>
+      c.kind === 'status'
+        ? [
+            {
+              missionId: c.missionId,
+              status: c.status,
+              expectedStatuses: c.expectedStatuses,
+            },
+          ]
+        : [],
+    );
+    if (statuses.length) {
+      const updated = await this.progressService.updateProgressItemStatuses(
+        progressId,
+        statuses,
+        { writeThrough: false },
+      );
+      if (updated) saved = updated;
+    }
+
+    if (saved) {
+      await this.progressService.writeThrough(saved);
+      latest =
+        typeof saved.toObject === 'function'
+          ? saved.toObject({ depopulate: true })
+          : saved;
+    }
     return latest;
+  }
+
+  /** Catalog rows past a board's slots: a catalog error for admin to fix. */
+  private logOverSlots(
+    seasonId: number,
+    day: number,
+    week: number,
+    dropped: Pick<Mission, 'missionId' | 'type'>[],
+  ) {
+    if (!dropped.length) return;
+    const key = `${seasonId}:${day}:${week}`;
+    if (this.overSlotLogged.has(key)) return;
+    this.overSlotLogged.add(key);
+    this.logger.warn(
+      `season ${seasonId} day ${day} / week ${week}: missions ${dropped
+        .map((m) => `${m.missionId} (${m.type})`)
+        .join(
+          ', ',
+        )} are past the board's 2 daily / 6 weekly slots and are not shown (Mission Machine KP1)`,
+    );
   }
 
   /** Returns whether is in current window. */

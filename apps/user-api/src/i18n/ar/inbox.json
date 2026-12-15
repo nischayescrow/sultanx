@@ -43,7 +43,7 @@
   },
   "treasury_statement": {
     "default": {
-      "title": "كشف الخزينة · الموسم {season_no}",
+      "title": "كشف الخزينة",
       "body": "{text}"
     }
   },

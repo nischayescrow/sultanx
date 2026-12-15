@@ -54,7 +54,9 @@ describe('crew field query helpers', () => {
     expect(CREW_CLIENT_RES_KEYS).toContain('crewCode');
     expect(CREW_CLIENT_RES_KEYS).toContain('members');
     expect(CREW_CLIENT_RES_KEYS).toContain('nameRemoved');
-    expect(CREW_CLIENT_RES_KEYS).toHaveLength(20);
+    expect(CREW_CLIENT_RES_KEYS).toContain('emblemsOwned'); // BF53 TC-903
+    expect(CREW_CLIENT_RES_KEYS).toContain('emblemsTotal');
+    expect(CREW_CLIENT_RES_KEYS).toHaveLength(22);
   });
 
   it('accepts the M11 keys standing and crewExp (no 400)', () => {

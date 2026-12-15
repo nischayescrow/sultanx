@@ -109,6 +109,19 @@ export function computeModeStats(
   };
 }
 
+/** A stored number as a whole number; null when it is not a number. */
+function whole(v: unknown): number | null {
+  const n = typeof v === 'string' ? Number(v) : v;
+  return typeof n === 'number' && Number.isFinite(n) ? Math.round(n) : null;
+}
+
+/** ISO time of a stored date; null when missing or invalid. */
+function isoOrNull(v: unknown): string | null {
+  if (v == null) return null;
+  const at = new Date(v as string | number | Date);
+  return Number.isNaN(at.getTime()) ? null : at.toISOString();
+}
+
 /**
  * One Match History row (Stats & History > Match History, rules #8–9).
  * Ranked rows carry the signed RXP and the RC earned; Custom Room rows are
@@ -120,7 +133,9 @@ export function toHistoryRow(
   row: ProfileMatchRow,
   friendly: boolean,
 ): ProfileHistoryRow {
-  const startedAt = new Date(row.createdAt).toISOString();
+  // BF53 · QA TC-163: one odd row (no date, a number stored as text or a
+  // float) never fails the whole list; the client reads whole numbers.
+  const startedAt = isoOrNull(row.createdAt ?? row.updatedAt);
   if (!finished(row)) {
     return {
       match_id: row.matchId,
@@ -132,7 +147,7 @@ export function toHistoryRow(
       drift_pts: null,
       longest_s: null,
       peak_speed: null,
-      rxp: friendly ? null : row.rankXP,
+      rxp: friendly ? null : whole(row.rankXP),
       rc: null,
       friendly,
       session_min: null,
@@ -148,11 +163,11 @@ export function toHistoryRow(
     position: row.position,
     players,
     last_place: !win && row.position >= players,
-    drift_pts: Math.round(row.driftScore),
-    longest_s: Math.round(row.longestDriftTime),
-    peak_speed: Math.round(row.topSpeed),
-    rxp: friendly ? null : row.rankXP,
-    rc: friendly ? null : Math.round(row.coins),
+    drift_pts: whole(row.driftScore) ?? 0,
+    longest_s: whole(row.longestDriftTime) ?? 0,
+    peak_speed: whole(row.topSpeed) ?? 0,
+    rxp: friendly ? null : whole(row.rankXP),
+    rc: friendly ? null : whole(row.coins),
     friendly,
     session_min: null,
   };

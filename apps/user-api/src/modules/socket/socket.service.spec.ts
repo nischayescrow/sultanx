@@ -49,6 +49,7 @@ describe('SocketService', () => {
 
   const mockAuthService = {
     verifySession: jest.fn(),
+    isSessionReplaced: jest.fn().mockResolvedValue(false),
   };
 
   const mockRedisService = {
@@ -213,7 +214,32 @@ describe('SocketService', () => {
 
       const result = await service.verifyClientAuth(client);
 
-      expect(result).toEqual({ userId: 'u1' });
+      expect(result).toEqual({ userId: 'u1', sessionId: 's1' });
+    });
+
+    it('a session replaced on another device carries the code; any other dead session does not', async () => {
+      const client = mockClient();
+      (client.handshake as any).auth = { token: 'token' };
+      mockTokenService.verifyAccessToken.mockResolvedValue({
+        session_id: 's1',
+        user_id: 'u1',
+      });
+      mockAuthService.verifySession.mockResolvedValue(null);
+      const errorMessage = 'No active session, please login again!';
+
+      mockAuthService.isSessionReplaced.mockResolvedValueOnce(true);
+      await expect(service.verifyClientAuth(client)).resolves.toEqual({
+        errorMessage,
+        code: 'SESSION_REPLACED',
+      });
+      expect(mockAuthService.isSessionReplaced).toHaveBeenCalledWith(
+        's1',
+        'u1',
+      );
+
+      await expect(service.verifyClientAuth(client)).resolves.toEqual({
+        errorMessage,
+      });
     });
   });
 
@@ -363,6 +389,35 @@ describe('SocketService', () => {
       expect(mockUserService.updateById).not.toHaveBeenCalled();
     });
 
+    it('joins its session room, so a sign-in elsewhere can reach exactly this device', async () => {
+      const client = mockClient();
+      client.data.session = 's1';
+
+      await service.registerConnection(client, 'u1');
+
+      expect(client.join).toHaveBeenCalledWith('session:s1');
+      expect(client.join).toHaveBeenCalledWith('user:u1');
+      expect(mockRedisService.registerPresence).toHaveBeenCalled();
+    });
+
+    it('a session replaced during the handshake is told and never claims presence from the new device', async () => {
+      const client = mockClient();
+      client.data.session = 's1';
+      mockAuthService.isSessionReplaced.mockResolvedValueOnce(true);
+
+      await service.registerConnection(client, 'u1');
+
+      expect(mockGateway.server.to).toHaveBeenCalledWith('session:s1');
+      expect(mockGateway.server.emit).toHaveBeenCalledWith('session:replaced', {
+        status: 401,
+        code: 'SESSION_REPLACED',
+        session_id: 's1',
+      });
+      expect(mockGateway.server.disconnectSockets).toHaveBeenCalledWith(true);
+      expect(client.join).not.toHaveBeenCalledWith('user:u1');
+      expect(mockRedisService.registerPresence).not.toHaveBeenCalled();
+    });
+
     it('evicts the exact previous socket id', async () => {
       const client = mockClient();
       mockRedisService.registerPresence.mockResolvedValue({
@@ -461,6 +516,31 @@ describe('SocketService', () => {
         status: 200,
         message: 'Nova Drift is online',
       });
+    });
+  });
+
+  describe('endReplacedSession (Authentication #26)', () => {
+    it('tells only the old session, then disconnects it; the user room is not addressed', () => {
+      const calls: string[] = [];
+      mockGateway.server.emit.mockImplementationOnce((event: string) => {
+        calls.push(`emit ${event}`);
+      });
+      mockGateway.server.disconnectSockets.mockImplementationOnce(() => {
+        calls.push('disconnect');
+      });
+
+      service.endReplacedSession('s1');
+
+      expect(calls).toEqual(['emit session:replaced', 'disconnect']);
+      expect(mockGateway.server.to.mock.calls).toEqual([['session:s1']]);
+      expect(mockGateway.server.in.mock.calls).toEqual([['session:s1']]);
+    });
+
+    it('a socket failure never reaches the sign-in', () => {
+      mockGateway.server.emit.mockImplementationOnce(() => {
+        throw new Error('adapter down');
+      });
+      expect(() => service.endReplacedSession('s1')).not.toThrow();
     });
   });
 

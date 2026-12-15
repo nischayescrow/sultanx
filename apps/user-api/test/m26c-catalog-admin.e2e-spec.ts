@@ -383,7 +383,8 @@ describe('M26c live item catalog: ADM-15 / 15b / 15c (e2e)', () => {
       `/catalog/admin/price-changes/${id}/approve`,
     );
     expect(self.status).toBe(403);
-    expect(self.body.code).toBe('CATALOG_SAME_PERSON');
+    // BF61 (Lobby Config #11): ADMIN no longer signs off prices at all.
+    expect(self.body.code).toBe('CATALOG_NOT_APPROVER');
     expect(
       (await post('LIVE_OPS', `/catalog/admin/price-changes/${id}/approve`))
         .status,

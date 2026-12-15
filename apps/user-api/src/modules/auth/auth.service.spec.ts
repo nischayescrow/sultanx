@@ -262,8 +262,7 @@ describe('refreshToken account status (APP-12)', () => {
       tryLock: jest.fn(async () => true),
       unlock: jest.fn(async () => undefined),
       hgetall: jest.fn(async () => hash),
-      hset: jest.fn(async () => undefined),
-      pexpire: jest.fn(async () => undefined),
+      hsetIfField: jest.fn(async () => true),
     };
     const none = {} as never;
     const service = new AuthService(
@@ -298,7 +297,7 @@ describe('refreshToken account status (APP-12)', () => {
       refresh_token: 'new.refresh',
     });
     expect(revoke).not.toHaveBeenCalled();
-    expect(redisService.hset).toHaveBeenCalled();
+    expect(redisService.hsetIfField).toHaveBeenCalled();
   });
 
   it('BLOCKED account: 400 ACCOUNT_NOT_ACTIVE, session revoked, no new tokens', async () => {
@@ -315,7 +314,7 @@ describe('refreshToken account status (APP-12)', () => {
     });
     expect(revoke).toHaveBeenCalledWith('u1');
     expect(tokenService.signAccessToken).not.toHaveBeenCalled();
-    expect(redisService.hset).not.toHaveBeenCalled();
+    expect(redisService.hsetIfField).not.toHaveBeenCalled();
     expect(redisService.unlock).toHaveBeenCalled();
   });
 
@@ -331,10 +330,9 @@ describe('refreshToken account status (APP-12)', () => {
     const { service, redisService } = setupRefresh(UserAccStatus.ACTIVE);
     // a first refresh rotates: the stored token is now one the phone never got
     await service.refreshToken(REFRESH);
-    const first = (redisService.hset.mock.calls[0] as unknown[])[1] as Record<
-      string,
-      unknown
-    >;
+    const first = (
+      redisService.hsetIfField.mock.calls[0] as unknown[]
+    )[3] as Record<string, unknown>;
     expect(first.prevHashedToken).toBe(
       createHash('sha256').update(REFRESH).digest('hex'),
     );
@@ -350,10 +348,9 @@ describe('refreshToken account status (APP-12)', () => {
       access_token: 'new.access',
       refresh_token: 'new.refresh',
     });
-    const second = (redisService.hset.mock.calls[1] as unknown[])[1] as Record<
-      string,
-      unknown
-    >;
+    const second = (
+      redisService.hsetIfField.mock.calls[1] as unknown[]
+    )[3] as Record<string, unknown>;
     expect(second.prevHashedToken).toBeUndefined();
     expect(second.rotatedAt).toBeUndefined();
   });
@@ -373,7 +370,7 @@ describe('refreshToken account status (APP-12)', () => {
       UnauthorizedException,
     );
     expect(revoke).not.toHaveBeenCalled();
-    expect(redisService.hset).not.toHaveBeenCalled();
+    expect(redisService.hsetIfField).not.toHaveBeenCalled();
   });
 
   it('BF49 TC-219: a request that waited on the lock gets no grace (a concurrent duplicate: one wins, as before)', async () => {
@@ -393,7 +390,7 @@ describe('refreshToken account status (APP-12)', () => {
       UnauthorizedException,
     );
     expect(revoke).not.toHaveBeenCalled();
-    expect(redisService.hset).not.toHaveBeenCalled();
+    expect(redisService.hsetIfField).not.toHaveBeenCalled();
   });
 
   it('wrong refresh token never reads the account status', async () => {

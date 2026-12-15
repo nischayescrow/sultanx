@@ -103,7 +103,10 @@ describe('SocketGateway', () => {
   it('afterInit registers auth middleware that sets client.data.user', async () => {
     const use = jest.fn();
     const server = { use } as unknown as import('socket.io').Server;
-    mockSocketService.verifyClientAuth.mockResolvedValue({ userId: 'u1' });
+    mockSocketService.verifyClientAuth.mockResolvedValue({
+      userId: 'u1',
+      sessionId: 's1',
+    });
 
     gateway.afterInit(server);
 
@@ -119,6 +122,7 @@ describe('SocketGateway', () => {
 
     expect(mockSocketService.verifyClientAuth).toHaveBeenCalledWith(socket);
     expect(socket.data.user).toBe('u1');
+    expect(socket.data.session).toBe('s1');
     expect(next).toHaveBeenCalledWith();
   });
 
@@ -145,6 +149,32 @@ describe('SocketGateway', () => {
     });
     expect(next).toHaveBeenCalledWith(expect.any(Error));
     expect(socket.data.user).toBeUndefined();
+  });
+
+  it('afterInit middleware: a replaced session gets its code in the message and the connect error', async () => {
+    const use = jest.fn();
+    mockSocketService.verifyClientAuth.mockResolvedValue({
+      errorMessage: 'No active session, please login again!',
+      code: 'SESSION_REPLACED',
+    });
+
+    gateway.afterInit({ use } as unknown as import('socket.io').Server);
+    const middleware = use.mock.calls[0][0] as (
+      socket: Socket,
+      next: (err?: Error) => void,
+    ) => Promise<void>;
+    const socket = { data: {}, emit: jest.fn() } as unknown as Socket;
+    const next = jest.fn();
+    await middleware(socket, next);
+
+    expect(socket.emit).toHaveBeenCalledWith('message', {
+      status: 401,
+      message: 'No active session, please login again!',
+      code: 'SESSION_REPLACED',
+    });
+    const err = next.mock.calls[0][0] as Error & { data?: unknown };
+    expect(err.message).toBe('Unauthorized'); // what shipped clients match on
+    expect(err.data).toEqual({ status: 401, code: 'SESSION_REPLACED' });
   });
 
   it('handleConnection registers using middleware-set user', async () => {

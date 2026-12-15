@@ -152,13 +152,13 @@ export class AuthController {
   @HttpCode(HttpStatus.OK)
   /** Revokes Redis session, presence, and sets user offline. */
   async logoutUserPost(@Req() req: FastifyRequest) {
-    return await this.authService.logout(req.user);
+    return await this.authService.logout(req.user, req.sessionId);
   }
 
   @Get('logout')
   @HttpCode(HttpStatus.OK)
   /** Legacy GET form of logout, kept for the shipped Unity client (P0.2.7.2); new clients POST. */
   async logoutUser(@Req() req: FastifyRequest) {
-    return await this.authService.logout(req.user);
+    return await this.authService.logout(req.user, req.sessionId);
   }
 }

@@ -262,6 +262,31 @@ describe('profile-stats (M09, Stats & History)', () => {
         toHistoryRow('duel', win({ createdAt: at }), false).started_at,
       ).toBe('2026-08-03T20:58:00.000Z');
     });
+
+    it('BF53 · TC-163: an odd stored row still reads (whole numbers, no date → null), never failing the list', () => {
+      const odd = win({
+        createdAt: undefined as never,
+        updatedAt: new Date('invalid'),
+        driftScore: 8000.4,
+        longestDriftTime: '3.6' as never,
+        topSpeed: Number.NaN,
+        rankXP: 12.5,
+        coins: 33.6,
+      });
+      expect(toHistoryRow('duel', odd, false)).toMatchObject({
+        started_at: null,
+        drift_pts: 8000,
+        longest_s: 4,
+        peak_speed: 0,
+        rxp: 13,
+        rc: 34,
+      });
+      const quit = row({ dnfReason: 2, rankXP: -30, createdAt: 'x' as never });
+      expect(toHistoryRow('duel', quit, false)).toMatchObject({
+        result: 'abandoned',
+        rxp: -30,
+      });
+    });
   });
 
   describe('Drift Club session summaries (board SOC-07c)', () => {

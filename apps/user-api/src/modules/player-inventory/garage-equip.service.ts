@@ -497,6 +497,29 @@ export class GarageEquipService {
   }
 
   /**
+   * BF53 · TC-387 (Garage #8, Subscriptions #9): every read that shows the
+   * Captain's identity (the Profile, which the Lobby chip reads) applies a
+   * VIP lapse first, as the Garage loadout does: a VIP-only Name Frame /
+   * Title equipped while VIP is not active reverts. Asks the VIP status only
+   * when such an item is equipped. Returns the doc to show (re-read after a
+   * revert).
+   */
+  async applyVipLapse(
+    userId: string,
+    doc: MongoEntity<PlayerInventory> | null,
+  ): Promise<MongoEntity<PlayerInventory> | null> {
+    if (!doc) return doc;
+    const vipEquipped = (['nameFrame', 'title'] as const).some((slot) => {
+      const def = IDENTITY[slot];
+      const current = doc[def.eqp] as number | null | undefined;
+      return current != null && isVipOnlyItem(def.type, current);
+    });
+    if (!vipEquipped || (await this.vip.isActive(userId))) return doc;
+    if (!(await this.revertVipLapse(userId, doc))) return doc;
+    return this.inventory.findByUserIdMongoDoc(userId);
+  }
+
+  /**
    * Garage #8 lapse: a VIP-only Name Frame / Title equipped while VIP is not
    * active reverts to the item it replaced (else the starter item); the VIP
    * item stays owned (greyed out). True when something was written.

@@ -78,6 +78,7 @@ import {
   fakeGoogleRefused,
   isFakeGoogleCode,
 } from './fake-google-link';
+import { SESSION_REPLACED } from './session-codes';
 
 /** Error code on a refresh refused because the account is blocked/suspended. */
 export const ACCOUNT_NOT_ACTIVE = 'ACCOUNT_NOT_ACTIVE';
@@ -422,6 +423,64 @@ export class AuthService {
     }
   }
 
+  /** The stored session id while that session is ACTIVE and not expired, else null. */
+  private async activeSessionId(user_id: string): Promise<string | null> {
+    const stored = (await this.redisService.hgetall(
+      `sessions:${user_id}`,
+    )) as unknown as SessionHash | null;
+
+    // A hash without a session_id can exist: the language mirror writes `lang` alone.
+    if (
+      !stored?.session_id ||
+      Number(stored.status) !== SessionStatus.ACTIVE ||
+      !(new Date(stored.expiresAt).getTime() > Date.now())
+    ) {
+      return null;
+    }
+
+    return stored.session_id;
+  }
+
+  /**
+   * Authentication #26: true when `session_id` was ended by a sign-in elsewhere,
+   * i.e. the account has another session that is active now. No stored session
+   * (signed out, revoked, blocked, deleted) or an expired one is not a
+   * replacement. A refresh keeps its session_id, so a stale token of the same
+   * session never counts. A Redis error reads as "not replaced": the caller
+   * still answers the plain 401.
+   */
+  async isSessionReplaced(
+    session_id: string,
+    user_id: string,
+  ): Promise<boolean> {
+    try {
+      const active = await this.activeSessionId(user_id);
+      return active !== null && active !== session_id;
+    } catch (error) {
+      this.logger.warn(`isSessionReplaced userId=${user_id}: ${String(error)}`);
+      return false;
+    }
+  }
+
+  /** The 401 for a token without a live session, with `code` SESSION_REPLACED when another device took over. */
+  async noActiveSession(
+    session_id: string,
+    user_id: string,
+  ): Promise<UnauthorizedException> {
+    const message = 'No active session, please login again!';
+
+    if (!(await this.isSessionReplaced(session_id, user_id))) {
+      return new UnauthorizedException(message);
+    }
+
+    return new UnauthorizedException({
+      statusCode: HttpStatus.UNAUTHORIZED,
+      error: 'Unauthorized',
+      code: SESSION_REPLACED,
+      message,
+    });
+  }
+
   /** Creates JWT pair, persists session in Redis, marks user online, and warms caches. */
   async createSession(user_id: string): Promise<NewSessionResType> {
     const createdSession = randomUUID();
@@ -445,6 +504,9 @@ export class AuthService {
     // Raise OFFLINE to ONLINE before cache warm. Do not clear an in-room status
     // when the client logs in again during a match.
     await this.userService.markOnlineIfOffline(user_id);
+
+    // Authentication #26: the session this sign-in ends, told below once the new one is stored.
+    const replacedSession = await this.activeSessionId(user_id);
 
     //Store session data in redis + warm related caches
     await Promise.all([
@@ -470,6 +532,10 @@ export class AuthService {
       this.userDailyRewardService.getDailyReward(user_id),
       this.playerInventoryService.findByUserId(user_id),
     ]);
+
+    if (replacedSession) {
+      this.socketService.endReplacedSession(replacedSession);
+    }
 
     return {
       session_id: createdSession,
@@ -773,13 +839,23 @@ export class AuthService {
     }
   }
 
-  /** Clears session key, marks user offline, and tears down socket presence. */
-  async revokeSession(user_id: string): Promise<void> {
+  /** Marks the user offline and tears down socket presence. */
+  private async goOffline(user_id: string): Promise<void> {
     await Promise.all([
       this.userService.updateById(user_id, {
         liveStatus: UserLiveStatus.OFFLINE,
       }),
       this.socketService.finalizeLogoutPresence(user_id),
+    ]);
+  }
+
+  /**
+   * Ends whatever session the account has (block, suspension, deletion):
+   * clears the session key, marks the user offline and tears down presence.
+   */
+  async revokeSession(user_id: string): Promise<void> {
+    await Promise.all([
+      this.goOffline(user_id),
       this.redisService.del(`sessions:${user_id}`),
     ]);
   }
@@ -805,11 +881,24 @@ export class AuthService {
     });
   }
 
-  /** Public logout wrapper around {@link revokeSession}. */
-  async logout(user_id: string) {
+  /**
+   * Sign-out of one device: ends its own session only. BF62: when a sign-in on
+   * another device took the account over after the guard let this call through,
+   * that session, its presence and its socket stay; this device's socket was
+   * already dropped by the sign-in.
+   */
+  async logout(user_id: string, session_id: string) {
     try {
       const userLang = await this.gameSettingService.getUserLang(user_id);
-      await this.revokeSession(user_id);
+      const ended = await this.redisService.delIfField(
+        `sessions:${user_id}`,
+        'session_id',
+        session_id,
+      );
+      // not revokeSession: its unconditional delete would reopen the gap
+      if (ended) {
+        await this.goOffline(user_id);
+      }
 
       return {
         message: this.localService.translateByI18(
@@ -950,9 +1039,7 @@ export class AuthService {
         );
 
         if (!findSession) {
-          throw new UnauthorizedException(
-            'No active session, please login again!',
-          );
+          throw await this.noActiveSession(tokenDecoded.session_id, userId);
         }
 
         let isMatch = await this.matchesRefreshToken(
@@ -1034,8 +1121,14 @@ export class AuthService {
         const new_refresh_token_hashed =
           this.hashRefreshToken(new_refresh_token);
 
-        await Promise.all([
-          this.redisService.hset(`sessions:${userId}`, {
+        // BF62: only into the session checked above. A sign-in on another
+        // device (or a sign-out) can land in between; writing this token into
+        // its session would sign that device out at its next refresh.
+        const stored = await this.redisService.hsetIfField(
+          `sessions:${userId}`,
+          'session_id',
+          tokenDecoded.session_id,
+          {
             hashedToken: new_refresh_token_hashed,
             // BF49 (TC-219): the token just used stays valid for the grace
             // window (a reuse of the previous one keeps the first window)
@@ -1047,12 +1140,12 @@ export class AuthService {
                 }),
             expiresAt: new Date(Date.now() + this.REFRESH_TOKEN_TTL_MS),
             lang: userLang,
-          }),
-          this.redisService.pexpire(
-            `sessions:${userId}`,
-            this.REFRESH_TOKEN_TTL_MS,
-          ),
-        ]);
+          },
+          this.REFRESH_TOKEN_TTL_MS,
+        );
+        if (!stored) {
+          throw await this.noActiveSession(tokenDecoded.session_id, userId);
+        }
 
         return {
           access_token: new_access_token,

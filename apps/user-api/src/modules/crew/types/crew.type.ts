@@ -61,6 +61,16 @@ export type CrewDetail = {
   members: CrewDetailMember[];
   /** M21 round 2 · null unless moderation removed the name and no new one is picked yet. */
   nameRemoved: CrewNameRemoved | null;
+  /**
+   * BF53 TC-903 (SOC-15 "Emblems 7 / 10"): emblems the crew owns, Rukn plus
+   * every season Tier it earned (Crew System #13).
+   */
+  emblemsOwned: number;
+  /**
+   * Emblems there were to own so far: Rukn plus every Tier of each configured
+   * season up to the current one; never below `emblemsOwned`.
+   */
+  emblemsTotal: number;
 };
 
 /** Season score rules and progress for the Members and Progress tabs. */
@@ -113,6 +123,8 @@ export type CachedCrewDetail = {
   members: CachedCrewMember[];
   /** M21 round 2; older cache entries may not have it. */
   nameRemoved?: CrewNameRemoved | null;
+  /** BF53 · Rukn + earned Tiers; older cache entries may not have it (read as 1). */
+  emblemsOwned?: number;
 };
 
 /** Directory button on the crew search screen. */

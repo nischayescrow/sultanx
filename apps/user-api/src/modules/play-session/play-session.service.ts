@@ -107,6 +107,17 @@ export class PlaySessionService {
     return idleFor < PLAY_SESSION_IDLE_MS ? session._id : null;
   }
 
+  /**
+   * BF53 · NT-014 ('Next session'): when the Captain's open, non-idle session
+   * started; null when none is open (the next request opens one).
+   */
+  async currentStartedAt(userId: string): Promise<Date | null> {
+    const session = await this.repo.findOpen(userId);
+    if (!session) return null;
+    const idleFor = this.clock.now().getTime() - session.lastSeenAt.getTime();
+    return idleFor < PLAY_SESSION_IDLE_MS ? session.startedAt : null;
+  }
+
   /** Account purge (`play-sessions` step). */
   deleteByUserId(userId: string): Promise<{ deletedCount: number }> {
     return this.repo.deleteByUserId(userId);

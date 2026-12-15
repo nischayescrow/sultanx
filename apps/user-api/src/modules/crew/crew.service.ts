@@ -325,7 +325,13 @@ export class CrewService {
       viewerUserId,
       cached.id,
     );
-    const full = this.toViewerDetail(cached, viewerUserId, profiles, summary);
+    const full = this.toViewerDetail(
+      cached,
+      viewerUserId,
+      profiles,
+      summary,
+      await this.emblemsToOwn(),
+    );
 
     return {
       data: requested ? pickCrewFields(full, requested) : full,
@@ -1496,7 +1502,30 @@ export class CrewService {
       viewerUserId,
       cached.id,
     );
-    return this.toViewerDetail(cached, viewerUserId, profiles, summary);
+    return this.toViewerDetail(
+      cached,
+      viewerUserId,
+      profiles,
+      summary,
+      await this.emblemsToOwn(),
+    );
+  }
+
+  /**
+   * BF53 TC-903 · SOC-15 "Emblems owned / total": the emblems there were to
+   * own so far, Rukn plus every Tier (5 per season, Crew System #13) of each
+   * season in the `crew` config up to the current rank season. Without a
+   * current season only Rukn. The GDD names no denominator: open question.
+   */
+  private async emblemsToOwn(): Promise<number> {
+    const [rules, current] = await Promise.all([
+      this.config.get('crew'),
+      this.activeSeasonId(),
+    ]);
+    if (current === null) return 1;
+    return (rules.seasons ?? [])
+      .filter((s) => s.season_id <= current)
+      .reduce((n, s) => n + s.tier_emblems.length, 1);
   }
 
   private async toCachedDetail(
@@ -1522,6 +1551,7 @@ export class CrewService {
       maxOfficers: rules?.maxOfficers ?? 0,
       members: slots,
       nameRemoved: this.nameRemovedOf(doc),
+      emblemsOwned: ownedEmblemCount(doc),
     };
   }
 
@@ -1556,9 +1586,12 @@ export class CrewService {
     viewerUserId: string,
     profiles: Map<string, UserWithEqpInvDocType>,
     summary: CrewSeasonSummary,
+    emblemsTotal?: number,
   ): CrewDetail {
     let myRole: CrewRole | null = null;
     const members: CrewDetailMember[] = [];
+    // Every crew owns Rukn (CEM-001), so an older cache entry reads 1.
+    const emblemsOwned = cached.emblemsOwned ?? 1;
     // Another crew's page (SOC-15) shows its members' name, role and rank
     // badge only: no season RXP (Ashish 2026-12-03 Crew #2).
     const insider = cached.members.some((slot) => slot.userId === viewerUserId);
@@ -1625,6 +1658,8 @@ export class CrewService {
       members,
       // The reason is moderation detail: only the crew's own members see it.
       nameRemoved: myRole !== null ? (cached.nameRemoved ?? null) : null,
+      emblemsOwned,
+      emblemsTotal: Math.max(emblemsOwned, emblemsTotal ?? emblemsOwned),
     };
   }
 
@@ -1676,6 +1711,17 @@ function withoutRxp(row: CrewSeasonContributor): CrewSeasonContributor {
   const copy = { ...row };
   delete copy.score;
   return copy;
+}
+
+/**
+ * BF53 TC-903 · emblems a crew owns: Rukn plus each season Tier it earned
+ * (also one whose art ID is not in the config yet: the Tier is still earned).
+ */
+function ownedEmblemCount(crew: MongoEntity<Crew>): number {
+  const earned = new Set(
+    (crew.emblems ?? []).map((e) => `${e.seasonId}:${e.tier}`),
+  );
+  return 1 + earned.size;
 }
 
 /** Art ID of a season Tier from the `crew` config; null until set. */

@@ -26,7 +26,8 @@ const activateBody = z.strictObject({
 /**
  * BF34b NEW-2 · ADM-04 Ranked activation (Royal Chase, DHC Mini).
  * - Read: ADMIN, LIVE_OPS, DESIGN, LEAD (as the Lobby Config reads).
- * - Activate: LEAD (Bilkesh approves, GMS #24) and ADMIN; audited.
+ * - Activate: LEAD only (Bilkesh approves, GMS #24; BF61 Lobby Config #11:
+ *   ADMIN no longer, refused in the service); audited.
  * MARKETING, VIEWER, SUPPORT and QA get 403.
  */
 @Controller('ranked-activation/admin')
