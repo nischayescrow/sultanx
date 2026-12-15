@@ -39,6 +39,42 @@ export function indexAt(changes: ProsperityChange[], at: Date): number {
   return index;
 }
 
+/**
+ * BF61 A2-I1 (Ashish 2026-12-14): the value a ROLL BACK may return to, or
+ * null. When the last change in force is an emergency change, the index in
+ * force before it; a change back to exactly that value may pass the ±5 %
+ * step. It is still an emergency change (exploit, disclosure, Treasury
+ * Statement, NT-031 at go-live, LEAD approval).
+ */
+export function rollbackTarget(history: ProsperityChange[]): number | null {
+  const last = history.at(-1);
+  if (!last?.emergency) return null;
+  return history.at(-2)?.index ?? LAUNCH_INDEX;
+}
+
+/**
+ * BF61 A2-I4: the server, not the admin form, dates an emergency change.
+ * The pending change (the first one not in force at `at` under `current`) is
+ * stamped with `at` when it is an emergency change; everything else is kept.
+ * Runs when a draft is saved and again when it goes live.
+ */
+export function stampEmergency(
+  next: ProsperityConfig,
+  current: ProsperityConfig,
+  at: Date,
+): ProsperityConfig {
+  const inForce = current.changes.filter(
+    (c) => Date.parse(c.effective_from) <= at.getTime(),
+  ).length;
+  const pending = next.changes[inForce];
+  if (!pending?.emergency) return next;
+  const stamp = at.toISOString();
+  if (pending.effective_from === stamp) return next;
+  const changes = [...next.changes];
+  changes[inForce] = { ...pending, effective_from: stamp };
+  return { ...next, changes };
+}
+
 /** Rate for an RC grant (the index applies to all five sources, NEW-1). */
 export function rateOf(
   config: ProsperityConfig,
@@ -64,11 +100,15 @@ export function applyRate(base: number, rate: ProsperityRate): number {
  *
  * Every activation of the `prosperity` key must keep past changes as they
  * were, and may add (or replace) one pending change that:
- * - stays within 0.80–1.25 and ±5 % of the index in force before it;
+ * - stays within 0.80–1.25 and ±5 % of the index in force before it, except
+ *   an emergency ROLL BACK to the exact index in force before the last
+ *   emergency change (BF61 A2-I1, Ashish 2026-12-14);
  * - carries a Treasury Statement (EN; AR from Phase 2);
  * - starts at the next season boundary, or now when `emergency` with a
  *   disclosure and the category `exploit` (Ashish 2026-12-01 row 11,
- *   Tycoon #15). NT-031 goes to the Inbox when the change goes live.
+ *   Tycoon #15). NT-031 goes to the Inbox when the change goes live. The
+ *   server stamps an emergency change's start when it is saved and when it
+ *   goes live (BF61 A2-I4).
  */
 @Injectable()
 export class ProsperityService implements OnModuleInit {
@@ -78,6 +118,7 @@ export class ProsperityService implements OnModuleInit {
   ) {}
 
   onModuleInit(): void {
+    this.config.registerStamp('prosperity', stampEmergency);
     this.config.registerGuard('prosperity', (next, current, at) =>
       this.checkTransition(next, current, at),
     );
@@ -203,7 +244,9 @@ export class ProsperityService implements OnModuleInit {
     if (nextBp === prevBp) {
       reject('PROSPERITY_NO_CHANGE', 'The index is already at this value');
     }
-    if (Math.abs(nextBp - prevBp) * 100 > MAX_STEP_PCT * prevBp) {
+    const target = change.emergency ? rollbackTarget(history) : null;
+    const rollback = target !== null && toBp(target) === nextBp;
+    if (!rollback && Math.abs(nextBp - prevBp) * 100 > MAX_STEP_PCT * prevBp) {
       reject(
         'PROSPERITY_STEP_TOO_LARGE',
         `A change may move the index by at most ±${MAX_STEP_PCT}%`,

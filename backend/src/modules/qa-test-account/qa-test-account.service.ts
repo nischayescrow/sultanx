@@ -83,9 +83,25 @@ export interface TestGiftItem {
   rarity: string | null;
 }
 
-/** An item a gift can give: in the catalog, an item (not currency / XP), not draft or archived. */
+/** Kit item ids: car id + '-K#' (Store Catalog › Cars, e.g. CAR-004-K2, CAR-M01-K1). */
+const KIT_PART_CODE = /^CAR-[A-Z0-9]+-K\d+$/;
+
+/**
+ * BF61 item 6: a car kit part. Kit items ship only with their car and are
+ * never sold standalone (Store Catalog #2, #9; Car Instance & Kit Model #6),
+ * so a gift never gives one on its own: give the car.
+ */
+export function isKitPart(item: CatalogItem | undefined): boolean {
+  return !!item && (item.source === 'kit' || KIT_PART_CODE.test(item.code));
+}
+
+/**
+ * An item a gift can give: in the catalog, an item (not currency / XP), not
+ * draft or archived, not a car kit part (BF61 item 6).
+ */
 export function giftableItem(item: CatalogItem | undefined): boolean {
   if (!item) return false;
+  if (isKitPart(item)) return false;
   if (item.lifecycle === 'draft' || item.lifecycle === 'archived') {
     return false;
   }
@@ -300,6 +316,12 @@ export class QaTestAccountService {
       });
     }
     const item = itemId ? catalogItem(itemId) : undefined;
+    if (itemId && isKitPart(item)) {
+      throw new BadRequestException({
+        code: 'KIT_PART_NOT_GIFTABLE',
+        message: `${itemId} is a car kit part: kit parts ship only with their car; give the car`,
+      });
+    }
     if (itemId && !giftableItem(item)) {
       throw new BadRequestException({
         code: 'ITEM_NOT_GIFTABLE',

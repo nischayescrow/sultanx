@@ -2,6 +2,7 @@ import { Types } from 'mongoose';
 import { ClockService } from '@/modules/clock/clock.service';
 import { Language } from '@/modules/game-setting/schemas/game-setting.schema';
 import en from '@/i18n/en/inbox.json';
+import ar from '@/i18n/ar/inbox.json';
 import { InboxService } from './inbox.service';
 import { INBOX_TEMPLATES } from './inbox.templates';
 import type { InboxMessageRow } from './repositories/inbox-message.repository';
@@ -535,5 +536,14 @@ describe('BF53 · TC-896 lapse notice date', () => {
     });
     const v = service.view(repo.rows[0] as never, Language.ENGLISH);
     expect(v.body).toContain('ended on 10 Dec 2026.');
+  });
+});
+
+describe('BF61 A2-I3 · NT-031 title (Notifications Copy NT-031)', () => {
+  it('is always "Treasury Statement", with no season number (en + ar)', () => {
+    expect(en.treasury_statement.default.title).toBe('Treasury Statement');
+    expect(ar.treasury_statement.default.title).toBe('كشف الخزينة');
+    // The body (the typed statement) may still name the season.
+    expect(en.treasury_statement.default.body).toBe('{text}');
   });
 });

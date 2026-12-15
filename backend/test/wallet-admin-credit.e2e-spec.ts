@@ -142,4 +142,45 @@ describe('Admin wallet credit through the ledger (e2e)', () => {
     });
     expect(missing.status).toBe(404);
   });
+
+  /**
+   * BF61 item 6 (Store Catalog #2 / #9; Car Instance & Kit Model #6): kit
+   * parts ship only with their car, so the ADM-17b picker never lists one
+   * and a gift of one is refused before anything is written.
+   */
+  describe('kit parts are not giftable (BF61 item 6)', () => {
+    it('the gift picker has CAR-004 and no kit part', async () => {
+      const res = await request(h.server)
+        .get('/admin/qa/gift-items')
+        .set(h.authHeader(admin.accessToken));
+      expect(res.status).toBe(200);
+      const items = (res.body.data?.items ?? res.body.items) as Array<{
+        id: string;
+      }>;
+      const ids = items.map((i) => i.id);
+      expect(ids).toContain('CAR-004');
+      expect(ids.filter((id) => /-K\d+$/.test(id))).toEqual([]);
+    });
+
+    it('gifting CAR-004-K2 is refused with KIT_PART_NOT_GIFTABLE; nothing is written', async () => {
+      const key = `e2e-${randomUUID().slice(0, 8)}`;
+      const before = await rg();
+      const res = await request(h.server)
+        .post(`/admin/qa/test-accounts/${player.mongoId}/gifts`)
+        .set(h.authHeader(admin.accessToken))
+        .send({
+          rg: 5,
+          itemId: 'CAR-004-K2',
+          reason: 'e2e BF61 kit part',
+          idempotencyKey: key,
+        });
+      expect(res.status).toBe(400);
+      expect(JSON.stringify(res.body)).toContain('KIT_PART_NOT_GIFTABLE');
+      expect(await rg()).toBe(before);
+      const rows = await h.connection
+        .collection('wallet_transactions')
+        .countDocuments({ idempotencyKey: { $regex: key } });
+      expect(rows).toBe(0);
+    });
+  });
 });

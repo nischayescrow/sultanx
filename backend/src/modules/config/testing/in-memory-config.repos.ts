@@ -122,6 +122,7 @@ export class InMemoryConfigEntries {
     activatedBy?: string | null;
     reason?: string | null;
     at: Date;
+    payload?: unknown;
   }): Promise<ActivationResult> {
     const before = structuredClone(this.rows);
     const target = this.rows.find(
@@ -140,6 +141,7 @@ export class InMemoryConfigEntries {
     }
     target.status = ConfigEntryStatus.ACTIVE;
     target.activatedAt = input.at;
+    if (input.payload !== undefined) target.payload = input.payload;
     return Promise.resolve({
       previous: previousCopy,
       current: this.clone(target)!,
@@ -166,10 +168,18 @@ export class InMemoryConfigEntries {
 
   private clone(row: ConfigEntryRow | undefined): ConfigEntryRow | null {
     if (!row) return null;
-    // structuredClone turns an ObjectId into a plain object; keep it as is.
+    // structuredClone turns an ObjectId into a plain object; keep the ids
+    // as they are (BF61 A2-I2 compares drafter and approver).
     return {
-      ...structuredClone({ ...row, createdBy: null }),
+      ...structuredClone({
+        ...row,
+        createdBy: null,
+        approvedBy: null,
+        activatedBy: null,
+      }),
       createdBy: row.createdBy,
+      approvedBy: row.approvedBy,
+      activatedBy: row.activatedBy,
     };
   }
 }

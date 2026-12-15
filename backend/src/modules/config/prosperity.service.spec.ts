@@ -6,7 +6,12 @@ import {
   PROSPERITY_SOURCES,
   upgradeStoredProsperity,
 } from './keys/prosperity.schema';
-import { applyRate, ProsperityService } from './prosperity.service';
+import {
+  applyRate,
+  indexAt,
+  ProsperityService,
+  rollbackTarget,
+} from './prosperity.service';
 import {
   fakeRedis,
   InMemoryConfigEntries,
@@ -307,5 +312,157 @@ describe('ProsperityService', () => {
     await expect(prosperity.apply(18, 'match')).resolves.toMatchObject({
       granted: 18,
     });
+  });
+});
+
+/** BF61 A2-I1 / A2-I4 (Ashish 2026-12-14; Tycoon #14, #15). */
+describe('ProsperityService BF61', () => {
+  const HOTFIX = {
+    statement: STATEMENT,
+    emergency: true,
+    disclosure: DISCLOSURE,
+    category: 'exploit' as const,
+  };
+  const hours = (h: number) => h * 60 * 60 * 1000;
+
+  it('I1: after the 1.00 → 0.95 hotfix, a ROLL BACK to 1.00 (+5.26 %) goes live as an emergency change', async () => {
+    const { prosperity, propose, now } = await setup();
+    await propose({ index: 0.95, ...HOTFIX });
+    now.value = new Date(now.value.getTime() + hours(2));
+
+    const back = await propose({ index: 1, ...HOTFIX });
+    const changes = back.payload.changes;
+    expect(changes.map((c) => c.index)).toEqual([0.95, 1]);
+    expect(changes[1].emergency).toBe(true);
+    await expect(prosperity.indexFor('match')).resolves.toMatchObject({
+      index: 1,
+      index_bp: 10_000,
+    });
+  });
+
+  it('I1: any other value keeps the ±5 % step (0.95 → 1.01 refused)', async () => {
+    const { prosperity, propose, now } = await setup();
+    await propose({ index: 0.95, ...HOTFIX });
+    now.value = new Date(now.value.getTime() + hours(2));
+    const err = await prosperity
+      .proposeIndex({ index: 1.01, ...HOTFIX })
+      .catch((e: unknown) => e);
+    expect(codeOf(err)).toBe('PROSPERITY_STEP_TOO_LARGE');
+  });
+
+  it('I1: the roll back is still an emergency change (disclosure, exploit); the season path keeps ±5 %', async () => {
+    const { prosperity, propose, now } = await setup();
+    await propose({ index: 0.95, ...HOTFIX });
+    now.value = new Date(now.value.getTime() + hours(2));
+
+    const noDisclosure = await prosperity
+      .proposeIndex({ ...HOTFIX, index: 1, disclosure: null })
+      .catch((e: unknown) => e);
+    expect(codeOf(noDisclosure)).toBe('PROSPERITY_DISCLOSURE_REQUIRED');
+
+    const atBoundary = await prosperity
+      .proposeIndex({ index: 1, statement: STATEMENT })
+      .catch((e: unknown) => e);
+    expect(codeOf(atBoundary)).toBe('PROSPERITY_STEP_TOO_LARGE');
+  });
+
+  it('I1: no roll back past ±5 % when the last change in force was not an emergency', async () => {
+    const { prosperity, propose, now } = await setup();
+    await propose({ index: 0.95, statement: STATEMENT }); // Season 2 start
+    now.value = new Date('2027-02-10T00:00:00Z');
+    const err = await prosperity
+      .proposeIndex({ index: 1, ...HOTFIX })
+      .catch((e: unknown) => e);
+    expect(codeOf(err)).toBe('PROSPERITY_STEP_TOO_LARGE');
+  });
+
+  it('I1: rollbackTarget = the index before the last emergency change, else null', () => {
+    const at = (iso: string, index: number, emergency: boolean) => ({
+      index,
+      effective_from: iso,
+      emergency,
+      statement: STATEMENT,
+      disclosure: emergency ? DISCLOSURE : null,
+    });
+    expect(rollbackTarget([])).toBeNull();
+    expect(rollbackTarget([at('2027-01-10T12:00:00Z', 0.95, true)])).toBe(1);
+    expect(
+      rollbackTarget([
+        at(SEASON_2_START, 1.05, false),
+        at('2027-02-10T00:00:00Z', 1, true),
+      ]),
+    ).toBe(1.05);
+    expect(rollbackTarget([at(SEASON_2_START, 1.05, false)])).toBeNull();
+  });
+
+  it('I1: history stays immutable (PROSPERITY_HISTORY_IMMUTABLE)', async () => {
+    const { config, propose, now } = await setup();
+    await propose({ index: 0.95, ...HOTFIX });
+    now.value = new Date(now.value.getTime() + hours(2));
+    const live = structuredClone(
+      (await config.getActive('prosperity')).payload,
+    );
+    live.changes = []; // "roll back" by deleting the hotfix
+    await expect(config.createDraft('prosperity', live)).rejects.toMatchObject({
+      response: { code: 'PROSPERITY_HISTORY_IMMUTABLE' },
+    });
+  });
+
+  it('I4: the server stamps an emergency start at save (T) and again at go-live (T + 3.5 h)', async () => {
+    const { config, prosperity, now } = await setup();
+    const opened = new Date(now.value.getTime() - hours(1)).toISOString();
+    const saved = now.value;
+    const draft = await config.createDraft(
+      'prosperity',
+      {
+        ...PROSPERITY_DEFAULTS,
+        changes: [{ index: 0.95, effective_from: opened, ...HOTFIX }],
+      },
+      { reason: 'test' },
+    );
+    expect(draft.payload.changes[0].effective_from).toBe(saved.toISOString());
+
+    now.value = new Date(saved.getTime() + hours(3.5));
+    const live = await config.activate('prosperity', draft.version);
+    const start = live.payload.changes[0].effective_from;
+    expect(start).toBe(now.value.toISOString());
+    expect((await config.entry('prosperity', draft.version)).payload).toEqual(
+      live.payload,
+    );
+    // Before go-live the index was still 1.00.
+    const changes = (await config.getActive('prosperity', { fresh: true }))
+      .payload.changes;
+    expect(changes[0].effective_from).toBe(start);
+    expect(indexAt(changes, new Date(saved.getTime() + hours(1)))).toBe(1);
+    await expect(prosperity.indexFor('match')).resolves.toMatchObject({
+      index: 0.95,
+    });
+  });
+
+  it('I4: validate (check) stamps too, so a form opened an hour ago passes', async () => {
+    const { config, now } = await setup();
+    const future = new Date(now.value.getTime() + hours(1)).toISOString();
+    const next = await config.check('prosperity', {
+      ...PROSPERITY_DEFAULTS,
+      changes: [{ index: 0.95, effective_from: future, ...HOTFIX }],
+    });
+    expect(next.changes[0].effective_from).toBe(now.value.toISOString());
+  });
+
+  it('I4: a season-boundary change keeps its start', async () => {
+    const { config } = await setup();
+    const draft = await config.createDraft('prosperity', {
+      ...PROSPERITY_DEFAULTS,
+      changes: [
+        {
+          index: 1.05,
+          effective_from: SEASON_2_START,
+          emergency: false,
+          statement: STATEMENT,
+          disclosure: null,
+        },
+      ],
+    });
+    expect(draft.payload.changes[0].effective_from).toBe(SEASON_2_START);
   });
 });
