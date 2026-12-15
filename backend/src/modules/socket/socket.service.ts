@@ -12,6 +12,11 @@ import { SocketGateway } from './socket.gateway';
 import { RedisService } from '../redis/redis.service';
 import { TokenService } from '../auth/token.service';
 import { AuthService } from '../auth/auth.service';
+import {
+  SESSION_REPLACED,
+  SESSION_REPLACED_EVENT,
+  SessionReplacedPayload,
+} from '../auth/session-codes';
 import { UserService } from '../user/user.service';
 import { UserLiveStatus } from '../user/schemas/user.schema';
 import { FriendReqService } from '../friend-req/friend-req.service';
@@ -44,6 +49,14 @@ import {
   CrewMemberService,
   CrewMemberSocketRow,
 } from '../crew-member/crew-member.service';
+
+export type ClientAuthResult =
+  | { userId: string; sessionId: string }
+  | {
+      errorMessage: string;
+      /** Authentication #26: another device signed in to this account. */
+      code?: typeof SESSION_REPLACED;
+    };
 
 export type FriendReqReceiverDeliveryStatus =
   'connected' | 'connecting' | 'grace' | 'disconnected';
@@ -105,9 +118,7 @@ export class SocketService {
    * Verify access token + Redis session (no emit/disconnect).
    * Used by Socket.IO middleware so auth completes before any event handlers.
    */
-  async verifyClientAuth(
-    client: Socket,
-  ): Promise<{ userId: string } | { errorMessage: string }> {
+  async verifyClientAuth(client: Socket): Promise<ClientAuthResult> {
     const token =
       client.handshake?.auth?.token || client.handshake?.headers?.auth;
 
@@ -142,15 +153,23 @@ export class SocketService {
       const lang = await this.gameSettingService.getUserLang(
         String(tokenDecoded.user_id),
       );
+      const replaced = await this.authService.isSessionReplaced(
+        tokenDecoded.session_id,
+        tokenDecoded.user_id,
+      );
       return {
         errorMessage: this.localService.translateByI18(
           'common.NoActiveSession',
           lang,
         ),
+        ...(replaced ? { code: SESSION_REPLACED } : {}),
       };
     }
 
-    return { userId: String(tokenDecoded.user_id) };
+    return {
+      userId: String(tokenDecoded.user_id),
+      sessionId: String(tokenDecoded.session_id),
+    };
   }
 
   /**
@@ -170,6 +189,7 @@ export class SocketService {
         client.emit('message', {
           status: 401,
           message: result.errorMessage,
+          ...(result.code ? { code: result.code } : {}),
         });
         client.disconnect();
       }
@@ -185,6 +205,18 @@ export class SocketService {
 
     if (!this.socketGateway.server) {
       throw new InternalServerErrorException('Socket server not found!');
+    }
+
+    // Authentication #26: a sign-in elsewhere between the handshake check and this join would miss this socket.
+    // It joins its session's room first, then checks: either endReplacedSession finds it there or this does. A
+    // replaced socket must never claim presence (that would evict the new device's socket).
+    const { session: sessionId } = client.data as { session?: string };
+    if (sessionId) {
+      await client.join(this.getSessionRoom(sessionId));
+      if (await this.authService.isSessionReplaced(sessionId, userId)) {
+        this.endReplacedSession(sessionId);
+        return;
+      }
     }
 
     const userRoom = this.getUserRoom(userId);
@@ -273,6 +305,28 @@ export class SocketService {
     this.socketGateway.server
       ?.in(this.getUserRoom(userId))
       .disconnectSockets(true);
+  }
+
+  /**
+   * Authentication #26: tell the sockets of a session that a sign-in on another
+   * device ended it (SESSION_REPLACED_EVENT), then disconnect them. Only that
+   * session's room is addressed, so the new device's socket is never touched.
+   * Never throws: a socket problem must not fail the sign-in; the old device
+   * then learns it from its next server call.
+   */
+  endReplacedSession(sessionId: string): void {
+    try {
+      const payload: SessionReplacedPayload = {
+        status: 401,
+        code: SESSION_REPLACED,
+        session_id: sessionId,
+      };
+      const room = this.getSessionRoom(sessionId);
+      this.socketGateway.server?.to(room).emit(SESSION_REPLACED_EVENT, payload);
+      this.socketGateway.server?.in(room).disconnectSockets(true);
+    } catch (error) {
+      this.logger.warn(`endReplacedSession failed: ${String(error)}`);
+    }
   }
 
   /** Disconnect one socket id and stop its presence lease refresh loop. */
@@ -709,6 +763,11 @@ export class SocketService {
         friend: { id: removedFriendPlayerId },
         totalFriends: friendIds.length,
       });
+  }
+
+  /** Socket.IO room of one sign-in session (Authentication #26): every socket opened with its tokens. */
+  getSessionRoom(sessionId: string): string {
+    return `session:${sessionId}`;
   }
 
   /** Socket.IO room name used for user-targeted emits across instances. */
