@@ -55,7 +55,10 @@ export class AuthGuard implements CanActivate {
     );
 
     if (!session) {
-      throw new UnauthorizedException('No active session, please login again!');
+      throw await this.authService.noActiveSession(
+        tokenDecoded.session_id,
+        tokenDecoded.user_id,
+      );
     }
 
     req.user = tokenDecoded.user_id;
