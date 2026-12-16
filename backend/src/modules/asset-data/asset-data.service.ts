@@ -168,6 +168,16 @@ export class AssetDataService {
   async updateById(id: string, dto: UpdateAssetDataDto) {
     const assetId = id.trim();
     const current = await this.assetDataRepo.findById(assetId);
+    // BF68 item 14: the item id (assetType + assetId) is permanent after creation.
+    // Game data, combos and players point at it; the same value is accepted.
+    if (
+      (dto.assetType !== undefined && dto.assetType !== current.assetType) ||
+      (dto.assetId !== undefined && dto.assetId !== current.assetId)
+    ) {
+      throw new BadRequestException(
+        'The asset type and asset id cannot be changed after the item is created. Create a new item instead.',
+      );
+    }
     const assetType = dto.assetType ?? current.assetType;
     const currencyType =
       dto.currencyType !== undefined ? dto.currencyType : current.currencyType;
@@ -259,6 +269,12 @@ export class AssetDataService {
     if (await this.gameDataService.isLinkedByAssetRefId(assetId)) {
       throw new BadRequestException(
         'Game data is linked to this asset. Delete the linked game data first, then delete the asset data.',
+      );
+    }
+    // BF68 item 14: a combo that lists this item as a part blocks the delete too.
+    if (await this.gameDataService.isUsedInCombo(assetId)) {
+      throw new BadRequestException(
+        'A combo contains this asset. Remove it from the combo (or delete the combo game data) first, then delete the asset data.',
       );
     }
 

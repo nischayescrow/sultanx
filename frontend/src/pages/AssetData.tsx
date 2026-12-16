@@ -1161,16 +1161,16 @@ const AssetData = () => {
                 render={({ field: { onChange, value, name } }) => (
                   <FormControl fullWidth size="small">
                     <InputLabel id="edit-asset-type-select-label">
-                      Asset Type
+                      Asset Type (cannot be changed)
                     </InputLabel>
                     <Select
                       name={name}
                       labelId="edit-asset-type-select-label"
                       id="edit-asset-type-select"
                       value={value}
-                      label="Asset Type"
+                      label="Asset Type (cannot be changed)"
                       onChange={onChange}
-                      disabled={adding}
+                      disabled
                     >
                       {AssetType.map((typ) => (
                         <MenuItem key={typ} value={typ}>
@@ -1198,12 +1198,12 @@ const AssetData = () => {
                       type="number"
                       fullWidth
                       size="small"
-                      label="Asset ID"
+                      label="Asset ID (cannot be changed)"
                       variant="outlined"
                       name={name}
                       value={value}
                       onChange={onChange}
-                      disabled={adding}
+                      disabled
                     />
                     <p className="min-h-5 text-sm text-red-600">
                       {editAssetError.assetId

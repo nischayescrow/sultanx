@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
   OnModuleInit,
@@ -103,6 +104,10 @@ export class CrewConfigService implements OnModuleInit {
       throw new BadRequestException('No crew config fields to update');
     }
 
+    if (dto.status === CrewConfigStatus.INACTIVE) {
+      await this.assertNotOnlyActive(current);
+    }
+
     const payload = this.normalize({
       status: dto.status ?? current.status,
       maxMembers: dto.maxMembers ?? current.maxMembers,
@@ -129,10 +134,27 @@ export class CrewConfigService implements OnModuleInit {
   }
 
   async deleteById(id: string) {
-    await this.requireConfig(id);
+    const current = await this.requireConfig(id);
+    await this.assertNotOnlyActive(current);
     await this.configRepo.deleteById(id);
     await this.redisService.del(ACTIVE_CACHE_KEY);
     return { message: 'Crew config deleted successfully' };
+  }
+
+  /**
+   * BF68 item 13: the game reads the one active crew config. Deleting it, or
+   * switching it off, would leave none (the game would fall back to its
+   * defaults). To replace it, make another one active: that switches this
+   * one off. An inactive config can be deleted freely.
+   */
+  private async assertNotOnlyActive(
+    current: MongoEntity<CrewConfig>,
+  ): Promise<void> {
+    if (current.status !== CrewConfigStatus.ACTIVE) return;
+    if ((await this.configRepo.countActive()) > 1) return;
+    throw new ConflictException(
+      'This is the only active crew settings. Make another one active first (that switches this one off); then this one can be switched off or deleted.',
+    );
   }
 
   private async requireConfig(id: string): Promise<MongoEntity<CrewConfig>> {

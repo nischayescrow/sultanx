@@ -166,6 +166,15 @@ export class GameDataRepository {
     );
   }
 
+  async existsInComboItems(assetRefId: string): Promise<boolean> {
+    if (!isValidObjectId(assetRefId)) return false;
+    return Boolean(
+      await this.gameDataModel.exists({
+        'comboItems.assetRefId': new Types.ObjectId(assetRefId),
+      }),
+    );
+  }
+
   async existsActiveByAssetRefId(assetRefId: string): Promise<boolean> {
     if (!isValidObjectId(assetRefId)) return false;
     return Boolean(
