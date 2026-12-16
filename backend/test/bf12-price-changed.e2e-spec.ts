@@ -21,6 +21,7 @@ import {
   type E2eHarness,
   type GuestSession,
 } from './utils/e2e-harness';
+import { StoreRowsGuard } from './utils/store-rows-guard';
 import { WalletService } from '../src/modules/wallet/wallet.service';
 import {
   WalletCurrency,
@@ -41,9 +42,10 @@ const ITEM = 'UGL-005';
 
 describe('BF12 STO-11b price changed between the read and the buy (e2e)', () => {
   let h: E2eHarness;
+  /** BF68: puts the shared Store rows back (taken before the first write). */
+  let storeGuard: StoreRowsGuard | undefined;
   let cap: GuestSession;
   let wallet: WalletService;
-  const started = new Date();
   const restore: jest.SpyInstance[] = [];
   const prevOffset = process.env.STORE_TIME_OFFSET_DAYS;
   const prevTx = process.env.MONGO_TRANSACTIONS;
@@ -105,6 +107,8 @@ describe('BF12 STO-11b price changed between the read and the buy (e2e)', () => 
   beforeAll(async () => {
     process.env.MONGO_TRANSACTIONS = 'true';
     h = await createE2eHarness();
+    storeGuard = new StoreRowsGuard(h.connection);
+    await storeGuard.snapshot();
     wallet = h.app.get(WalletService);
     const config = h.app.get(RemoteConfigService);
     const real = config.get.bind(config);
@@ -139,6 +143,10 @@ describe('BF12 STO-11b price changed between the read and the buy (e2e)', () => 
     if (prevTx === undefined) delete process.env.MONGO_TRANSACTIONS;
     else process.env.MONGO_TRANSACTIONS = prevTx;
     if (!h) return;
+    // Also when beforeAll or a test failed; does nothing without a snapshot.
+    await storeGuard
+      ?.restore()
+      .catch((err: unknown) => console.error('store rows NOT restored', err));
     const ids = cap ? [new Types.ObjectId(cap.mongoId)] : [];
     const db = h.connection;
     await Promise.all([
@@ -149,15 +157,6 @@ describe('BF12 STO-11b price changed between the read and the buy (e2e)', () => 
         'store_rentals',
         'wallet_transactions',
       ].map((c) => db.collection(c).deleteMany({ userId: { $in: ids } })),
-      // Shared store rows this run wrote (future periods / stats).
-      ...['store_slots', 'store_item_stats', 'store_archive'].map((c) =>
-        db.collection(c).deleteMany({
-          $or: [
-            { createdAt: { $gte: started } },
-            { updatedAt: { $gte: started } },
-          ],
-        }),
-      ),
     ]);
     await closeHarness(h);
   }, 120000);
