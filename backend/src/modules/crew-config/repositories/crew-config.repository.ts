@@ -24,6 +24,10 @@ export class CrewConfigRepository {
     return this.configModel.findOne({ status: CrewConfigStatus.ACTIVE }).lean();
   }
 
+  async countActive(): Promise<number> {
+    return this.configModel.countDocuments({ status: CrewConfigStatus.ACTIVE });
+  }
+
   async createDefault(): Promise<CrewConfigDocument> {
     return new this.configModel(DEFAULT_CREW_CONFIG).save();
   }

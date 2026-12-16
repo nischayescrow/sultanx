@@ -203,6 +203,9 @@ export class StaffService {
       actorId,
       UserRole.ADMIN,
     );
+    // BF68 A3: deactivating ends that person's session at once (as a password
+    // reset does); the auth middleware also refuses a non-active account.
+    if (!active) await this.auth.revokeSession(id);
     await this.audit.record({
       target: `staff:${id}:status`,
       before: { active: !active },

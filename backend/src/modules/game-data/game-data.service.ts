@@ -233,10 +233,6 @@ export class GameDataService {
     return { message: 'Game data deleted successfully' };
   }
 
-  async isLinkedByAssetRefId(assetRefId: string): Promise<boolean> {
-    return this.gameDataRepo.existsByAssetRefId(assetRefId.trim());
-  }
-
   async hasActiveLinkedByAssetRefId(assetRefId: string): Promise<boolean> {
     return this.gameDataRepo.existsActiveByAssetRefId(assetRefId.trim());
   }

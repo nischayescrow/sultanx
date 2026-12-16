@@ -8,6 +8,7 @@ import { changedPassIds, monthLabel, passStatus, seasonOf } from "../features/ba
 import type { PassStatus } from "../features/battle-pass/battle-pass.type";
 import { useBattlePassData } from "../features/battle-pass/useBattlePassData";
 import RingLoader from "../components/common/loader/RingLoader";
+import AuditLogButton from "../features/audit/components/AuditLogButton";
 
 const STATUS_COLOR: Record<PassStatus, "default" | "info" | "success" | "warning"> = {
   draft: "default",
@@ -62,16 +63,14 @@ const BattlePasses = () => {
           </p>
         </div>
         <div className="flex gap-2 items-start">
-          <Button component={Link} to="/audit" variant="outlined">
-            Audit log
-          </Button>
+          <AuditLogButton />
           <Button component={Link} to="/battle-passes/edit?new=1" variant="contained" disabled={!canEdit}>
             New pass
           </Button>
         </div>
       </div>
 
-      {draft && <PassDraftBar draft={draft.row} canEdit={canEdit} canApprove={canApprove} onDone={() => void reload()} />}
+      {draft && <PassDraftBar draft={draft.row} canEdit={canEdit} canApprove={canApprove} baseVersion={detail?.active.version} onDone={() => void reload()} />}
 
       <Paper className="p-4 overflow-x-auto">
         <table className="w-full text-sm" aria-label="Battle Passes">

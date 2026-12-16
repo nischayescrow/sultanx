@@ -157,15 +157,6 @@ export class GameDataRepository {
     return gameData;
   }
 
-  async existsByAssetRefId(assetRefId: string): Promise<boolean> {
-    if (!isValidObjectId(assetRefId)) return false;
-    return Boolean(
-      await this.gameDataModel.exists({
-        assetRefId: new Types.ObjectId(assetRefId),
-      }),
-    );
-  }
-
   async existsActiveByAssetRefId(assetRefId: string): Promise<boolean> {
     if (!isValidObjectId(assetRefId)) return false;
     return Boolean(

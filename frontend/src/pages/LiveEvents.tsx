@@ -26,6 +26,7 @@ import {
 import { LIVE_EVENT_TEMPLATES, type EventStatus, type LiveEventTemplate } from "../features/live-events/live-events.type";
 import { LIVE_EVENTS_KEY, useLiveEventsData } from "../features/live-events/useLiveEventsData";
 import RingLoader from "../components/common/loader/RingLoader";
+import AuditLogButton from "../features/audit/components/AuditLogButton";
 
 const STATUS_COLOR: Record<EventStatus, "default" | "info" | "success" | "warning"> = {
   draft: "default",
@@ -162,6 +163,7 @@ const LiveEvents = () => {
         LIVE_EVENTS_KEY,
         { ...working, event_sets_enabled: false },
         reason,
+        detail?.active.version,
       );
       const { version, approvalRequired } = res.data.data;
       toast.success(
@@ -193,9 +195,7 @@ const LiveEvents = () => {
           </p>
         </div>
         <div className="flex gap-2 items-start">
-          <Button component={Link} to="/audit" variant="outlined">
-            Audit log
-          </Button>
+          <AuditLogButton />
           <Button component={Link} to="/live-events/edit?new=cultural" variant="contained" disabled={!canEdit}>
             New event
           </Button>
@@ -209,6 +209,7 @@ const LiveEvents = () => {
           draft={draft.row}
           canEdit={canEdit}
           canApprove={canApprove}
+          baseVersion={data.detail?.active.version}
           onDone={() => void data.reload()}
         />
       )}

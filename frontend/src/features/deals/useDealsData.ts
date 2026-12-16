@@ -23,6 +23,7 @@ import {
   type StoreDealsOverview,
 } from "./deals.type";
 import { canGiveLeadApproval } from "../game-config/approval";
+import { pickSeedDraft, staleDraftMessage } from "../game-config/draftBase";
 
 /**
  * ADM-12 data: the `store` key (live + the newest draft ahead of it), what the
@@ -47,9 +48,8 @@ export function useDealsData() {
     try {
       const data = (await fetchGameConfigKey<StoreDealsConfig>(STORE_KEY)).data
         .data;
-      const row = data.versions.find(
-        (v) => v.status === "draft" && v.version > data.active.version,
-      );
+      const { seed: row, stale } = pickSeedDraft(data.versions, data.active.version);
+      if (stale) toast(staleDraftMessage(stale, data.active.version), { duration: 10000 });
       const ahead = row
         ? (
             await fetchGameConfigVersion<StoreDealsConfig>(
@@ -107,7 +107,7 @@ export function useDealsData() {
     reason: string,
   ): Promise<boolean> => {
     try {
-      const res = await createGameConfigDraft(STORE_KEY, next, reason);
+      const res = await createGameConfigDraft(STORE_KEY, next, reason, detail?.active.version);
       const { version, approvalRequired } = res.data.data;
       toast.success(
         approvalRequired

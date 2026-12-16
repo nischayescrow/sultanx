@@ -18,6 +18,7 @@ import { fetchCatalogItems, fetchServerNow } from "./services/battle-pass.servic
 import { clockOffset, serverTime } from "./battle-pass.logic";
 import type { BattlePassesConfig, CatalogItem } from "./battle-pass.type";
 import { canGiveLeadApproval } from "../game-config/approval";
+import { pickSeedDraft, staleDraftMessage } from "../game-config/draftBase";
 
 export const BATTLE_PASSES_KEY = "battle_passes";
 
@@ -40,7 +41,8 @@ export function useBattlePassData() {
     try {
       const res = await fetchGameConfigKey<BattlePassesConfig>(BATTLE_PASSES_KEY);
       const data = res.data.data;
-      const row = data.versions.find((v) => v.status === "draft" && v.version > data.active.version);
+      const { seed: row, stale } = pickSeedDraft(data.versions, data.active.version);
+      if (stale) toast(staleDraftMessage(stale, data.active.version), { duration: 10000 });
       const ahead = row
         ? (await fetchGameConfigVersion<BattlePassesConfig>(BATTLE_PASSES_KEY, row.version)).data.data.payload
         : null;

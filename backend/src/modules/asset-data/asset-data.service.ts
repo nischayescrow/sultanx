@@ -168,6 +168,16 @@ export class AssetDataService {
   async updateById(id: string, dto: UpdateAssetDataDto) {
     const assetId = id.trim();
     const current = await this.assetDataRepo.findById(assetId);
+    // BF68 item 14: the item id (assetType + assetId) is permanent after creation.
+    // Game data, combos and players point at it; the same value is accepted.
+    if (
+      (dto.assetType !== undefined && dto.assetType !== current.assetType) ||
+      (dto.assetId !== undefined && dto.assetId !== current.assetId)
+    ) {
+      throw new BadRequestException(
+        'The asset type and asset id cannot be changed after the item is created. Create a new item instead.',
+      );
+    }
     const assetType = dto.assetType ?? current.assetType;
     const currencyType =
       dto.currencyType !== undefined ? dto.currencyType : current.currencyType;
@@ -253,19 +263,16 @@ export class AssetDataService {
     return { message: 'Asset data updated successfully' };
   }
 
-  async deleteById(id: string) {
-    const assetId = id.trim();
-
-    if (await this.gameDataService.isLinkedByAssetRefId(assetId)) {
-      throw new BadRequestException(
-        'Game data is linked to this asset. Delete the linked game data first, then delete the asset data.',
-      );
-    }
-
-    const current = await this.assetDataRepo.findById(assetId);
-    await this.assetDataRepo.deleteById(assetId);
-    await this.invalidateCaches(assetId, current.assetType, current.assetId);
-    return { message: 'Asset data deleted successfully' };
+  /**
+   * BF68 item 14 (Maulik update 8): an item is never deleted, for any item.
+   * The GDD keeps the catalog for good: items are switched off, not removed
+   * (Lobby Config #31; IDs never reused, Store Catalog #11). The route stays
+   * so an old client gets this clear answer instead of a 404.
+   */
+  deleteById(_id: string): never {
+    throw new BadRequestException(
+      'Asset data cannot be deleted. Items are never removed from the catalog: switch the item off (Not Active) instead.',
+    );
   }
 
   private async validateCarModelAssetId(assetId: number): Promise<void> {

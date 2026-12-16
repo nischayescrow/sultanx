@@ -19,6 +19,8 @@ export type ConfigVersionRow = {
   approvedBy: string | null;
   approvedAt: string | null;
   approvalReason: string | null;
+  /** BF68 B2: the live version this draft was made from; null / absent when not stored. */
+  baseVersion?: number | null;
   /** Why making it live needs LEAD approval; null when it does not. */
   approvalRequired: string | null;
 };

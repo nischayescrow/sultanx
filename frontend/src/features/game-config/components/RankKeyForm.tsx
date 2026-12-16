@@ -26,7 +26,7 @@ const RANK_NO: Record<RankName, number> = {
 };
 
 const STREAK_SCOPE_LABEL: Record<RankKeyConfig["streak_scope"], string> = {
-  session: "Session",
+  session: "Session · fixed",
   season: "Season",
 };
 

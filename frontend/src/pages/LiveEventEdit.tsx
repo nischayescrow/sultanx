@@ -51,6 +51,7 @@ import {
 } from "../features/live-events/live-events.type";
 import { LIVE_EVENTS_KEY, useLiveEventsData, type LiveEventsData } from "../features/live-events/useLiveEventsData";
 import RingLoader from "../components/common/loader/RingLoader";
+import { EmptyNumbersProvider } from "../features/game-config/components/EmptyNumbers";
 
 const TONE_ICON = { ok: "✓", warn: "!", info: "i" } as const;
 const TONE_COLOR = { ok: "#5ed096", warn: "#f0be5a", info: "#78dcec" } as const;
@@ -147,6 +148,8 @@ const EventEditor = ({
   const cfg = working!;
   const [ev, setEv] = useState<LiveEvent>(() => structuredClone(initial));
   const [reason, setReason] = useState("");
+  // BF68 item 4: a number box the user emptied keeps no value, so Save stays off.
+  const [numberEmpty, setNumberEmpty] = useState(false);
   const [busy, setBusy] = useState(false);
   const [issues, setIssues] = useState<ConfigIssue[]>([]);
 
@@ -171,10 +174,10 @@ const EventEditor = ({
     const payload = schedule ? withEvent(cfg, { ...ev, enabled: true }, originalId) : nextCfg;
     const why = reason.trim() || `${schedule ? "Schedule" : "Save"} ${ev.id}`;
     try {
-      const res = await createGameConfigDraft(LIVE_EVENTS_KEY, payload, why);
+      const res = await createGameConfigDraft(LIVE_EVENTS_KEY, payload, why, data.detail?.active.version);
       const { version, approvalRequired } = res.data.data;
       if (schedule && !approvalRequired) {
-        await activateGameConfigVersion(LIVE_EVENTS_KEY, version, why);
+        await activateGameConfigVersion(LIVE_EVENTS_KEY, version, why, data.detail?.active.version);
         toast.success(`v${version} is live: ${ev.id} runs ${windowLabel(ev)} (server clock)`);
       } else {
         toast.success(
@@ -207,7 +210,8 @@ const EventEditor = ({
   const eventPopups = popupsFor(ev.id, popups);
 
   return (
-    <div className="flex-1 flex flex-col p-6 gap-4">
+    <EmptyNumbersProvider onChange={setNumberEmpty}>
+      <div className="flex-1 flex flex-col p-6 gap-4">
       <div
         className="p-4 rounded-sm flex flex-wrap justify-between gap-3"
         style={{ boxShadow: "1px 1px 1px 2px rgba(0,0,0,0.1)" }}
@@ -220,12 +224,12 @@ const EventEditor = ({
           <p className="text-sm text-slate-600">{SUBTITLE[ev.template]}</p>
         </div>
         <div className="flex gap-2 items-start">
-          <Button variant="outlined" disabled={off || !changed || problems.length > 0} onClick={() => void save(false)}>
+          <Button variant="outlined" disabled={off || !changed || problems.length > 0 || numberEmpty} onClick={() => void save(false)}>
             Save draft
           </Button>
           <Button
             variant="contained"
-            disabled={off || problems.length > 0 || blocked || (!changed && ev.enabled && status !== "draft")}
+            disabled={off || problems.length > 0 || blocked || numberEmpty || (!changed && ev.enabled && status !== "draft")}
             onClick={() => void save(true)}
           >
             Schedule
@@ -240,6 +244,7 @@ const EventEditor = ({
           draft={data.draft.row}
           canEdit={canEdit}
           canApprove={canApprove}
+          baseVersion={data.detail?.active.version}
           onDone={() => void data.reload()}
         />
       )}
@@ -651,7 +656,8 @@ const EventEditor = ({
           </Paper>
         </div>
       </div>
-    </div>
+      </div>
+    </EmptyNumbersProvider>
   );
 };
 

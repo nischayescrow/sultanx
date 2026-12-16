@@ -32,6 +32,7 @@ import type { CrewConfigDoc } from "../features/crew-config/types/crew-config.ty
 import { useSelector } from "react-redux";
 import type { RootState } from "../store/store";
 import { canAccess } from "../lib/access/permissions";
+import { applyNumberBox, numberBoxShown } from "../features/game-config/numberBox";
 import {
   addCrewConfig,
   deleteCrewConfig,
@@ -92,8 +93,11 @@ const NumberField = ({
             label={label}
             variant="outlined"
             name={fieldName}
-            value={value}
-            onChange={(event) => onChange(Number(event.target.value))}
+            value={numberBoxShown(value)}
+            onChange={(event) =>
+              // BF68: an emptied box stays empty and blocks Save; a typed 0 stays 0.
+              applyNumberBox(event.target.value, false, (v) => onChange(v))
+            }
             disabled={disabled}
           />
           <p className="min-h-5 text-sm text-red-600">{error ?? ""}</p>

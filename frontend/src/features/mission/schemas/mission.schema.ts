@@ -1,4 +1,5 @@
 import * as z from "zod";
+import { NUMBER_REQUIRED } from "../../game-config/numberBox";
 import {
   MissionDifficulty,
   MissionMatchType,
@@ -55,15 +56,15 @@ const difficultyEnum = z.enum(
 
 export const MissionFormSchema = z
   .object({
-    missionId: z.number().int().min(1, "Mission id must be >= 1"),
-    seasonId: z.number().int().min(1, "Season id must be >= 1"),
+    missionId: z.number({ error: NUMBER_REQUIRED }).int().min(1, "Mission id must be >= 1"),
+    seasonId: z.number({ error: NUMBER_REQUIRED }).int().min(1, "Season id must be >= 1"),
     type: typeEnum,
     week: z.number().int().min(1).nullable().optional(),
     day: z.number().int().min(1).nullable().optional(),
     taskType: taskTypeEnum,
     mode: modeEnum,
     matchType: matchTypeEnum,
-    target: z.number().min(0, "Target must be >= 0"),
+    target: z.number({ error: NUMBER_REQUIRED }).min(0, "Target must be >= 0"),
     missionText: z.string().min(1, "Mission text is required!"),
     rewardId: z.string().min(1, "Reward id is required!"),
     difficulty: difficultyEnum,

@@ -1,16 +1,7 @@
-/** ISO instant ↔ `datetime-local` input value (the browser's local time). */
-export const toLocalInput = (iso: string | null | undefined) => {
-  if (!iso) return "";
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return "";
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(
-    date.getHours(),
-  )}:${pad(date.getMinutes())}`;
-};
-
-export const fromLocalInput = (value: string) =>
-  value ? new Date(value).toISOString() : "";
+/*
+ * BF68 item 11: the admin enters and shows every game time on the Riyadh clock.
+ * The old browser-time helpers (toLocalInput / fromLocalInput) are gone; nothing used them.
+ */
 
 /** The game's server clock is Asia/Riyadh (UTC+3, no daylight saving). */
 const RIYADH_MS = 3 * 3_600_000;
@@ -25,6 +16,15 @@ export const fromRiyadhInput = (value: string) => {
   const t = Date.parse(`${value}:00.000Z`);
   return Number.isNaN(t) ? "" : new Date(t - RIYADH_MS).toISOString();
 };
+
+/**
+ * What a Riyadh `datetime-local` box means when the admin edits it (BF68):
+ * `null` = the box was emptied; `undefined` = a value Date can't hold (e.g. a
+ * 5-digit year), so the edit is ignored; otherwise the ISO instant.
+ * `fromRiyadhInput` answers "" for both of the first two, so they are told apart here.
+ */
+export const readRiyadhBox = (value: string): string | null | undefined =>
+  value ? fromRiyadhInput(value) || undefined : null;
 
 /** HTTP status of an axios error, if any. */
 export const httpStatus = (error: unknown) =>

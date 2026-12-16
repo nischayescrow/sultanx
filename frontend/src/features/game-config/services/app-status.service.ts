@@ -25,6 +25,9 @@ export type AppStatus = {
 
 const BASE = "/admin/game-config";
 
+/** BF68 item 5: an empty reason is left out of the request (the reason is optional here). */
+const reasonOf = (reason?: string): string | undefined => reason?.trim() || undefined;
+
 export const fetchAppStatus = () => api.get<{ data: AppStatus }>(`${BASE}/app-status`);
 
 export const scheduleMaintenance = (body: {
@@ -32,32 +35,32 @@ export const scheduleMaintenance = (body: {
   eta: string | null;
   message: LocalizedText;
   banner_lead_s: number | null;
-  reason: string;
-}) => api.post(`${BASE}/maintenance/schedule`, body);
+  reason?: string;
+}) => api.post(`${BASE}/maintenance/schedule`, { ...body, reason: reasonOf(body.reason) });
 
-export const cancelMaintenance = (reason: string) =>
-  api.delete(`${BASE}/maintenance/schedule`, { data: { reason } });
+export const cancelMaintenance = (reason?: string) =>
+  api.delete(`${BASE}/maintenance/schedule`, { data: { reason: reasonOf(reason) } });
 
 export const startEmergency = (body: {
   eta: string | null;
   message: LocalizedText;
   category: MaintenanceCategory;
   reason?: string;
-}) => api.post(`${BASE}/maintenance/emergency`, body);
+}) => api.post(`${BASE}/maintenance/emergency`, { ...body, reason: reasonOf(body.reason) });
 
-export const endMaintenance = (reason: string) =>
-  api.post(`${BASE}/maintenance/end`, { reason });
+export const endMaintenance = (reason?: string) =>
+  api.post(`${BASE}/maintenance/end`, { reason: reasonOf(reason) });
 
 export const updateVersionPolicy = (body: {
   msv?: number | null;
   recommended?: number | null;
   latest?: number | null;
   store_urls?: { android?: string | null; ios?: string | null };
-  reason: string;
-}) => api.patch(`${BASE}/version-policy`, body);
+  reason?: string;
+}) => api.patch(`${BASE}/version-policy`, { ...body, reason: reasonOf(body.reason) });
 
 export const registerRelease = (body: {
   build: number;
   released_at?: string;
-  reason: string;
-}) => api.post(`${BASE}/version-policy/releases`, body);
+  reason?: string;
+}) => api.post(`${BASE}/version-policy/releases`, { ...body, reason: reasonOf(body.reason) });

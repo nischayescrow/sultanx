@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { Link } from "react-router-dom";
 import Alert from "@mui/material/Alert";
 import Autocomplete from "@mui/material/Autocomplete";
 import Button from "@mui/material/Button";
@@ -39,6 +38,7 @@ import {
 } from "../features/deals/deals.type";
 import { useDealsData, type DealsData } from "../features/deals/useDealsData";
 import RingLoader from "../components/common/loader/RingLoader";
+import AuditLogButton from "../features/audit/components/AuditLogButton";
 
 type TabId = "daily" | "car" | "event" | "seasonal";
 type SaleForm = {
@@ -350,9 +350,7 @@ const Deals = () => {
           </p>
         </div>
         <div className="flex gap-2 items-start">
-          <Button component={Link} to="/audit" variant="outlined">
-            Audit log
-          </Button>
+          <AuditLogButton />
         </div>
       </div>
 
@@ -367,6 +365,7 @@ const Deals = () => {
           draft={draft.row}
           canEdit={canEdit}
           canApprove={canApprove}
+          baseVersion={data.detail?.active.version}
           onDone={() => void data.reload()}
         />
       )}

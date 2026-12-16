@@ -19,7 +19,8 @@ import { UserRole } from '@/modules/user/schemas/user.schema';
  *                  game's `crew` config key editors); no LEAD approval (Lobby
  *                  Config R11); never SUPPORT (roles 4-7 have no game config)
  * - notifications: push campaigns (DriftGame narrows this per action)
- * - audit:         the shared admin audit log
+ * - audit:         the shared admin audit log: ADMIN and LEAD only (open,
+ *                  search and export; BF68 item 8, Ashish §88)
  * - testAccounts:  ADM-17b gifts to QA test accounts (M26d; the flag itself
  *                  is ADMIN-only)
  */
@@ -53,7 +54,6 @@ const MATRIX: Record<number, Grants> = {
     social: 'read',
     crewConfig: 'write',
     notifications: 'write',
-    audit: 'read',
   },
   [UserRole.DESIGN]: {
     dashboard: 'read',
@@ -68,7 +68,6 @@ const MATRIX: Record<number, Grants> = {
     // DriftGame lets DESIGN read the scheduler, monitor, segments, analytics
     // and guardrails (M07 role matrix); the game narrows it per route.
     notifications: 'read',
-    audit: 'read',
   },
   [UserRole.MARKETING]: { dashboard: 'read', notifications: 'write' },
   [UserRole.VIEWER]: { dashboard: 'read', notifications: 'read' },

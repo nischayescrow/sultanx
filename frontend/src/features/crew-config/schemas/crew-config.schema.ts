@@ -1,4 +1,5 @@
 import * as z from "zod";
+import { NUMBER_REQUIRED } from "../../game-config/numberBox";
 
 export const parseEmblemIds = (value: string): number[] | null => {
   const trimmed = value.trim();
@@ -19,7 +20,10 @@ export const parseEmblemIds = (value: string): number[] | null => {
 };
 
 const wholeNumber = (label: string, min: number, minMessage: string) =>
-  z.number().int(`${label} must be a whole number`).min(min, minMessage);
+  z
+    .number({ error: NUMBER_REQUIRED })
+    .int(`${label} must be a whole number`)
+    .min(min, minMessage);
 
 export const CrewConfigFormSchema = z
   .object({

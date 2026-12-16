@@ -118,13 +118,18 @@ export class GameConfigService {
   }
 
   /** Stores a new draft version (not live until activated). */
-  async createDraft(key: string, payload: unknown, call: StaffCall) {
+  async createDraft(
+    key: string,
+    payload: unknown,
+    call: StaffCall,
+    baseVersion?: number,
+  ) {
     // TC-866: admin edits only the rank carry %, never the start position.
     assertRankStartFixed(key, payload);
     const res = await this.game.post<{ data: ConfigVersionView }>(
       `/config/admin/${encodeURIComponent(key)}/drafts`,
       call.authorization,
-      { payload, ...reasonOf(call) },
+      { payload, ...reasonOf(call), ...baseOf(baseVersion) },
     );
     return {
       message: `Draft v${res.data.version} saved for ${key}`,
@@ -148,7 +153,12 @@ export class GameConfigService {
   }
 
   /** Makes a draft live, or an older retired version (rollback). */
-  async activate(key: string, version: number, call: StaffCall) {
+  async activate(
+    key: string,
+    version: number,
+    call: StaffCall,
+    baseVersion?: number,
+  ) {
     const path = `/config/admin/${encodeURIComponent(key)}`;
     const current = await this.game.get<{ data: ConfigVersionView }>(
       `${path}/versions/${version}`,
@@ -163,12 +173,13 @@ export class GameConfigService {
       await this.game.post(`${path}/rollback`, call.authorization, {
         version,
         ...reasonOf(call),
+        ...baseOf(baseVersion),
       });
     } else {
       await this.game.post(
         `${path}/versions/${version}/activate`,
         call.authorization,
-        reasonOf(call),
+        { ...reasonOf(call), ...baseOf(baseVersion) },
       );
     }
     return { message: `${key} v${version} is live` };
@@ -416,9 +427,15 @@ export class GameConfigService {
       approvedBy: nameOf(row.approved_by),
       approvedAt: row.approved_at,
       approvalReason: row.approval_reason,
+      baseVersion: row.base_version ?? null,
       approvalRequired: row.approval_required,
     }));
   }
+}
+
+/** BF68 B2: sent only when the editor gave one (DriftGame does not check a call without it). */
+function baseOf(baseVersion?: number): { base_version?: number } {
+  return baseVersion === undefined ? {} : { base_version: baseVersion };
 }
 
 function reasonOf(call: StaffCall): { reason?: string } {

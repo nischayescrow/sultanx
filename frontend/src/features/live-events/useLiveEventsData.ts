@@ -18,6 +18,7 @@ import type { CatalogItem } from "../battle-pass/battle-pass.type";
 import { seasonWindows } from "./live-events.logic";
 import type { CalendarWindowsConfig, LiveEventsConfig } from "./live-events.type";
 import { canGiveLeadApproval } from "../game-config/approval";
+import { pickSeedDraft, staleDraftMessage } from "../game-config/draftBase";
 
 export const LIVE_EVENTS_KEY = "live_events";
 
@@ -53,7 +54,8 @@ export function useLiveEventsData() {
     try {
       const res = await fetchGameConfigKey<LiveEventsConfig>(LIVE_EVENTS_KEY);
       const data = res.data.data;
-      const row = data.versions.find((v) => v.status === "draft" && v.version > data.active.version);
+      const { seed: row, stale } = pickSeedDraft(data.versions, data.active.version);
+      if (stale) toast(staleDraftMessage(stale, data.active.version), { duration: 10000 });
       const ahead = row
         ? (await fetchGameConfigVersion<LiveEventsConfig>(LIVE_EVENTS_KEY, row.version)).data.data.payload
         : null;

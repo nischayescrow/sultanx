@@ -72,7 +72,6 @@ const MATRIX: Record<number, Grants> = {
     social: "read",
     crewConfig: "write",
     notifications: "write",
-    audit: "read",
   },
   [StaffRole.DESIGN]: {
     dashboard: "read",
@@ -86,7 +85,6 @@ const MATRIX: Record<number, Grants> = {
     crewConfig: "write",
     // Read-only notification boards the game opens to DESIGN (see push-access.ts).
     notifications: "read",
-    audit: "read",
   },
   [StaffRole.MARKETING]: { dashboard: "read", notifications: "write" },
   [StaffRole.VIEWER]: { dashboard: "read", notifications: "read" },

@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import { Link } from "react-router-dom";
 import Alert from "@mui/material/Alert";
 import Autocomplete from "@mui/material/Autocomplete";
 import Button from "@mui/material/Button";
@@ -48,6 +47,7 @@ import { fetchCatalog, fetchCatalogItem } from "../features/item-catalog/service
 import { RARITY_COLOR, fmtPrice, type CatalogRow } from "../features/item-catalog/item-catalog.type";
 import type { StoreRetro } from "../features/retro/retro.type";
 import RingLoader from "../components/common/loader/RingLoader";
+import AuditLogButton from "../features/audit/components/AuditLogButton";
 
 const Label = ({ children }: { children: ReactNode }) => (
   <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 mb-1">{children}</p>
@@ -253,9 +253,7 @@ const StoreDrops = () => {
           </p>
         </div>
         <div className="flex gap-2 items-start">
-          <Button component={Link} to="/audit" variant="outlined">
-            Audit log
-          </Button>
+          <AuditLogButton />
           <Button variant="contained" disabled={!canEdit || !!editing} onClick={startNew}>
             New drop
           </Button>
@@ -270,6 +268,7 @@ const StoreDrops = () => {
           draft={draft.row}
           canEdit={canEdit}
           canApprove={canApprove}
+          baseVersion={store.detail?.active.version}
           onDone={() => void store.reload()}
         />
       )}

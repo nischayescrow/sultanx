@@ -55,6 +55,7 @@ import {
 import { BATTLE_PASSES_KEY, useBattlePassData } from "../features/battle-pass/useBattlePassData";
 import RingLoader from "../components/common/loader/RingLoader";
 import PassPicker, { type PassOption, type PassOptionTone } from "../features/battle-pass/components/PassPicker";
+import { EmptyNumbersProvider } from "../features/game-config/components/EmptyNumbers";
 
 type Data = ReturnType<typeof useBattlePassData>;
 
@@ -209,6 +210,8 @@ const PassEditor = ({ data, initial, isNew }: { data: Data; initial: BpPass; isN
   });
   const [chapter, setChapter] = useState(0);
   const [reason, setReason] = useState("");
+  // BF68 item 4: a number box the user emptied keeps no value, so Save stays off.
+  const [numberEmpty, setNumberEmpty] = useState(false);
   const [busy, setBusy] = useState(false);
   const [issues, setIssues] = useState<ConfigIssue[]>([]);
 
@@ -301,7 +304,7 @@ const PassEditor = ({ data, initial, isNew }: { data: Data; initial: BpPass; isN
     setBusy(true);
     setIssues([]);
     try {
-      const res = await createGameConfigDraft(BATTLE_PASSES_KEY, nextCfg, reason.trim());
+      const res = await createGameConfigDraft(BATTLE_PASSES_KEY, nextCfg, reason.trim(), data.detail?.active.version);
       const { version, approvalRequired } = res.data.data;
       saved.current = true;
       toast.success(
@@ -326,7 +329,8 @@ const PassEditor = ({ data, initial, isNew }: { data: Data; initial: BpPass; isN
   const title = pass.name.en || pass.id || "New pass";
 
   return (
-    <div className="flex-1 flex flex-col p-6 gap-4">
+    <EmptyNumbersProvider onChange={setNumberEmpty}>
+      <div className="flex-1 flex flex-col p-6 gap-4">
       {/* QA-008: the title and Save / Send stay on screen while the one-column page scrolls. */}
       <div
         className="p-4 rounded-sm flex flex-wrap justify-between gap-3 sticky top-0 z-10"
@@ -344,12 +348,12 @@ const PassEditor = ({ data, initial, isNew }: { data: Data; initial: BpPass; isN
           </p>
         </div>
         <div className="flex gap-2 items-start">
-          <Button variant="outlined" disabled={off || !changed || problems.length > 0} onClick={() => void save(false)}>
+          <Button variant="outlined" disabled={off || !changed || problems.length > 0 || numberEmpty} onClick={() => void save(false)}>
             Save draft
           </Button>
           <Button
             variant="contained"
-            disabled={off || !changed || problems.length > 0 || blockers.length > 0}
+            disabled={off || !changed || problems.length > 0 || blockers.length > 0 || numberEmpty}
             onClick={() => void save(true)}
           >
             Send for approval
@@ -394,6 +398,7 @@ const PassEditor = ({ data, initial, isNew }: { data: Data; initial: BpPass; isN
           draft={data.draft.row}
           canEdit={canEdit}
           canApprove={canApprove}
+          baseVersion={data.detail?.active.version}
           onDone={() => void data.reload()}
         />
       )}
@@ -906,7 +911,7 @@ const PassEditor = ({ data, initial, isNew }: { data: Data; initial: BpPass; isN
             <div className="flex gap-2 pt-1">
               <Button
                 variant="contained"
-                disabled={off || !changed || problems.length > 0 || blockers.length > 0}
+                disabled={off || !changed || problems.length > 0 || blockers.length > 0 || numberEmpty}
                 onClick={() => void save(true)}
               >
                 Send for approval
@@ -918,7 +923,8 @@ const PassEditor = ({ data, initial, isNew }: { data: Data; initial: BpPass; isN
           </Paper>
         </div>
       </div>
-    </div>
+      </div>
+    </EmptyNumbersProvider>
   );
 };
 
