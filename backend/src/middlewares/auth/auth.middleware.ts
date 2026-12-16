@@ -6,7 +6,7 @@ import {
 import type { Request, Response } from 'express';
 import { AuthService } from '@/modules/auth/auth.service';
 import { TokenService } from '@/modules/auth/token.service';
-import { isStaffRole } from '@/modules/user/schemas/user.schema';
+import { isStaffRole, UserAccStatus } from '@/modules/user/schemas/user.schema';
 import { UserService } from '@/modules/user/user.service';
 
 @Injectable()
@@ -51,6 +51,11 @@ export class AuthMiddleware implements NestMiddleware {
       req.session = tokenDecoded.session_id;
 
       const account = await this.userService.findById(tokenDecoded.user_id);
+      // BF68 A3: a deactivated account is refused even while a session or
+      // token of it is still around (sign-in race, a write outside the panel).
+      if (account.data.accStatus !== UserAccStatus.ACTIVE) {
+        throw new UnauthorizedException('This account is not active!');
+      }
       const role = account.data.role;
       if (!isStaffRole(role)) {
         throw new UnauthorizedException();
