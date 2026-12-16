@@ -1,5 +1,16 @@
-import { Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  Logger,
+  OnApplicationBootstrap,
+  OnModuleInit,
+} from '@nestjs/common';
 import { ClockService } from '../clock/clock.service';
+import { riyadhMonthKey } from '../clock/clock.util';
+import {
+  SEASON_STARTED,
+  startedSeasonChanges,
+} from '../config/keys/season-calendar.guard';
 import { RemoteConfigService } from '../config/config.service';
 import type { SeasonDef } from '../config/keys/season-calendar.schema';
 import { Season } from './schemas/season.schema';
@@ -32,7 +43,7 @@ const WEEK_MS = 7 * 86_400_000;
  * admin `seasons` collection (`SeasonService`).
  */
 @Injectable()
-export class RankSeasonService implements OnApplicationBootstrap {
+export class RankSeasonService implements OnModuleInit, OnApplicationBootstrap {
   private readonly logger = new Logger(RankSeasonService.name);
 
   constructor(
@@ -40,6 +51,26 @@ export class RankSeasonService implements OnApplicationBootstrap {
     private readonly clock: ClockService,
     private readonly legacySeasons: SeasonService,
   ) {}
+
+  /**
+   * BF68 B1: a season that has started cannot be changed or removed through
+   * the config API (ADM-41 locks it on the page; this is the server rule).
+   */
+  onModuleInit(): void {
+    this.config.registerGuard('season_calendar', (next, current, at) => {
+      const issues = startedSeasonChanges(next, current, riyadhMonthKey(at));
+      if (issues.length > 0) {
+        throw new BadRequestException({
+          message: `A started season cannot change: ${issues.join('; ')}`,
+          code: SEASON_STARTED,
+          issues: issues.map((issue) => {
+            const [path, ...rest] = issue.split(': ');
+            return { path, message: rest.join(': ') };
+          }),
+        });
+      }
+    });
+  }
 
   /**
    * Start-up guard (BF21, with BF19): the API always starts. It logs the rank

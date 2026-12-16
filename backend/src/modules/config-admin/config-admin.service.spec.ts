@@ -3,8 +3,15 @@ import {
   ConflictException,
   ForbiddenException,
 } from '@nestjs/common';
+import { parseBody } from '@/modules/app-status/dto/app-status-admin.schemas';
 import { ClockService } from '@/modules/clock/clock.service';
+import {
+  payloadBody,
+  reasonOnlyBody,
+  rollbackBody,
+} from './dto/config-admin.schemas';
 import { RemoteConfigService } from '@/modules/config/config.service';
+import { RankSeasonService } from '@/modules/season/rank-season.service';
 import { SCORING_CONSTANTS_V1 } from '@/modules/scoring/constants.v1';
 import { LOBBY_DEFAULTS } from '@/modules/config/keys/lobby.schema';
 import { RANK_DEFAULTS } from '@/modules/config/keys/rank.schema';
@@ -18,7 +25,9 @@ import { UserRole } from '@/modules/user/schemas/user.schema';
 import { PROSPERITY_DEFAULTS } from '@/modules/config/keys/prosperity.schema';
 import {
   CONFIG_APPROVAL_REQUIRED,
+  CONFIG_BP_CAR_RULE,
   CONFIG_GDD_ONLY,
+  CONFIG_STALE_BASE,
   CONFIG_NOT_APPROVER,
   CONFIG_NOT_EDITOR,
   CONFIG_SELF_APPROVAL,
@@ -710,5 +719,412 @@ describe('rental prices need LEAD approval (BF68 A2, Lobby Config #11)', () => {
     expect(draft.approval_required).toBeNull();
     await service.activate('store', draft.version, as(UserRole.LIVE_OPS));
     expect((await config.get('store')).rentals.test_drive_minutes).toBe(15);
+  });
+});
+
+describe('a started season is locked through the API (BF68 B1)', () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  const withGuard = async () => {
+    const ctx = await setup();
+    // The guard lives on RankSeasonService (registered at start-up).
+    new RankSeasonService(
+      ctx.config,
+      new ClockService(),
+      {} as never,
+    ).onModuleInit();
+    return ctx;
+  };
+  const live = async (config: RemoteConfigService) =>
+    structuredClone(
+      (await config.getActive('season_calendar', { fresh: true })).payload,
+    );
+
+  it('refuses a draft, validate and go-live that change or remove a started season', async () => {
+    const { service, config, entries } = await withGuard();
+    // Mid February 2027 (Riyadh): season 1 is past, season 2 is running.
+    jest
+      .spyOn(ClockService.prototype, 'now')
+      .mockReturnValue(new Date('2027-02-15T09:00:00Z'));
+    const changed = await live(config);
+    changed.seasons[1].passes = 1;
+    const e = await err(
+      service.createDraft('season_calendar', changed, as(UserRole.ADMIN)),
+    );
+    expect(e).toBeInstanceOf(BadRequestException);
+    expect(e.getResponse().code).toBe('SEASON_STARTED');
+    await expect(
+      service.validate('season_calendar', changed),
+    ).resolves.toMatchObject({ valid: false });
+
+    const removed = await live(config);
+    removed.seasons = removed.seasons.slice(0, 1);
+    expect(
+      (
+        await err(
+          service.createDraft('season_calendar', removed, as(UserRole.ADMIN)),
+        )
+      ).getResponse().code,
+    ).toBe('SEASON_STARTED');
+
+    // A draft that was stored earlier is refused at go-live too.
+    const stored = await entries.insertDraft({
+      key: 'season_calendar',
+      payload: changed,
+    });
+    const g = await err(
+      service.activate('season_calendar', stored.version, as(UserRole.ADMIN)),
+    );
+    expect(g.getResponse().code).toBe('SEASON_STARTED');
+    expect(
+      entries.rows.filter((r) => r.key === 'season_calendar'),
+    ).toHaveLength(2);
+  });
+
+  it('refuses a rollback to a version that would change a season that has started (ADMIN too)', async () => {
+    const { service, config } = await withGuard();
+    const clock = jest.spyOn(ClockService.prototype, 'now');
+    // Mid January 2027: season 2 has not started, so it can still be edited.
+    clock.mockReturnValue(new Date('2027-01-15T09:00:00Z'));
+    const edited = await live(config);
+    edited.seasons[1].passes = 1;
+    const a = await service.createDraft(
+      'season_calendar',
+      edited,
+      as(UserRole.ADMIN),
+    );
+    await service.activate('season_calendar', a.version, as(UserRole.ADMIN));
+    const back = await live(config);
+    back.seasons[1].passes = 2;
+    const b = await service.createDraft(
+      'season_calendar',
+      back,
+      as(UserRole.ADMIN),
+    );
+    await service.activate('season_calendar', b.version, as(UserRole.ADMIN));
+
+    // Mid February: season 2 is running. Version a (retired) differs from it.
+    clock.mockReturnValue(new Date('2027-02-15T09:00:00Z'));
+    const e = await err(
+      service.rollback('season_calendar', a.version, as(UserRole.ADMIN)),
+    );
+    expect(e).toBeInstanceOf(BadRequestException);
+    expect(e.getResponse().code).toBe('SEASON_STARTED');
+    expect(
+      (await config.getActive('season_calendar', { fresh: true })).version,
+    ).toBe(b.version);
+  });
+
+  it('still allows a change to a season that has not started, and adding the next', async () => {
+    const { service, config } = await withGuard();
+    jest
+      .spyOn(ClockService.prototype, 'now')
+      .mockReturnValue(new Date('2027-02-15T09:00:00Z'));
+    const next = await live(config);
+    next.seasons[2].months = 3;
+    next.seasons[2].passes = 3;
+    next.seasons.push({ id: 4, start: '2027-07', months: 2, passes: 2 });
+    const draft = await service.createDraft(
+      'season_calendar',
+      next,
+      as(UserRole.ADMIN),
+    );
+    const done = await service.activate(
+      'season_calendar',
+      draft.version,
+      as(UserRole.ADMIN),
+    );
+    expect(done.status).toBe(ConfigEntryStatus.ACTIVE);
+  });
+});
+
+describe('Battle Pass cars are checked on write (BF68 item 6, Rule 15)', () => {
+  const livePasses = async (config: RemoteConfigService) =>
+    structuredClone(
+      (await config.getActive('battle_passes', { fresh: true })).payload,
+    );
+  const setSlot = (
+    cfg: Awaited<ReturnType<typeof livePasses>>,
+    id: string,
+    tier: number,
+    track: 'free' | 'premium',
+    code: string,
+  ) => {
+    cfg.passes.find((p) => p.id === id)!.tiers.find((t) => t.tier === tier)![
+      track
+    ] = code;
+    return cfg;
+  };
+
+  it('refuses a draft, validate and go-live of a second Free car', async () => {
+    const { service, config, entries } = await setup();
+    const bad = setSlot(await livePasses(config), 'BP2', 28, 'free', 'CAR-004');
+    const e = await err(
+      service.createDraft('battle_passes', bad, as(UserRole.ADMIN)),
+    );
+    expect(e).toBeInstanceOf(BadRequestException);
+    expect(e.getResponse().code).toBe(CONFIG_BP_CAR_RULE);
+    await expect(service.validate('battle_passes', bad)).resolves.toMatchObject(
+      { valid: false },
+    );
+
+    const stored = await entries.insertDraft({
+      key: 'battle_passes',
+      payload: bad,
+    });
+    const g = await err(
+      service.activate('battle_passes', stored.version, as(UserRole.ADMIN)),
+    );
+    expect(g.getResponse().code).toBe(CONFIG_BP_CAR_RULE);
+  });
+
+  it('a Free Legendary and a Premium Royal car are refused; the shipped passes and a normal edit are not', async () => {
+    const { service, config } = await setup();
+    const free = setSlot(
+      await livePasses(config),
+      'BP2',
+      28,
+      'free',
+      'CAR-005',
+    );
+    expect(
+      (
+        await err(
+          service.createDraft('battle_passes', free, as(UserRole.ADMIN)),
+        )
+      ).getResponse().code,
+    ).toBe(CONFIG_BP_CAR_RULE);
+    const royal = setSlot(
+      await livePasses(config),
+      'BP2',
+      1,
+      'premium',
+      'CAR-026',
+    );
+    expect(
+      (
+        await err(
+          service.createDraft('battle_passes', royal, as(UserRole.ADMIN)),
+        )
+      ).getResponse().code,
+    ).toBe(CONFIG_BP_CAR_RULE);
+
+    const ok = await livePasses(config);
+    ok.passes.find((p) => p.id === 'BP2')!.prices.premium_rg += 0;
+    await expect(service.validate('battle_passes', ok)).resolves.toMatchObject({
+      valid: true,
+    });
+  });
+
+  it('a live pass that already breaks Rule 15 still opens and can be edited', async () => {
+    const { service, config, entries } = await setup();
+    // A legacy live row with 2 Free cars (written before this rule).
+    const legacy = setSlot(
+      await livePasses(config),
+      'BP2',
+      28,
+      'free',
+      'CAR-004',
+    );
+    entries.rows.find((r) => r.key === 'battle_passes')!.payload = legacy;
+    await config.onModuleInit();
+    const shown = await service.getKey('battle_passes');
+    const bp2 = (shown.active.payload as typeof legacy).passes.find(
+      (p) => p.id === 'BP2',
+    )!;
+    expect(bp2.tiers.find((t) => t.tier === 28)!.free).toBe('CAR-004');
+    // The same payload is not held against a new draft.
+    await expect(
+      service.validate('battle_passes', legacy),
+    ).resolves.toMatchObject({ valid: true });
+    // A new violation on top of it is.
+    const worse = setSlot(
+      structuredClone(legacy),
+      'BP2',
+      28,
+      'premium',
+      'CAR-010',
+    );
+    await expect(
+      service.validate('battle_passes', worse),
+    ).resolves.toMatchObject({ valid: false });
+  });
+});
+
+describe('a save made from an older version is refused (BF68 B2)', () => {
+  const edit = async (config: RemoteConfigService, base: number) => {
+    const cfg = structuredClone(await config.get('economy'));
+    cfg.base_pay_rc += base;
+    return cfg;
+  };
+
+  it('a draft, go-live and rollback from an older live version get 409 CONFIG_STALE_BASE', async () => {
+    const { service, config } = await setup();
+    const loaded = (await config.getActive('economy', { fresh: true })).version;
+    // Someone else saves and goes live while this editor is still open.
+    const theirs = await service.createDraft(
+      'economy',
+      await edit(config, 1),
+      as(UserRole.ADMIN),
+    );
+    await service.activate('economy', theirs.version, as(UserRole.ADMIN));
+    const live = (await config.getActive('economy', { fresh: true })).version;
+    expect(live).not.toBe(loaded);
+
+    const mine = await edit(config, 2);
+    const d = await err(
+      service.createDraft('economy', mine, as(UserRole.ADMIN), loaded),
+    );
+    expect(d).toBeInstanceOf(ConflictException);
+    expect(d.getResponse()).toMatchObject({
+      code: CONFIG_STALE_BASE,
+      live_version: live,
+      base_version: loaded,
+    });
+    expect(d.getResponse().message).toContain('Someone saved a newer version');
+
+    // A draft made before, from the older view, cannot go live either.
+    const old = await service.createDraft('economy', mine, as(UserRole.ADMIN));
+    const g = await err(
+      service.activate('economy', old.version, as(UserRole.ADMIN), loaded),
+    );
+    expect(g.getResponse().code).toBe(CONFIG_STALE_BASE);
+    // Rollback: a version that was live before is retired; rolling back needs a fresh view too.
+    const second = await service.createDraft(
+      'economy',
+      await edit(config, 4),
+      as(UserRole.ADMIN),
+    );
+    await service.activate('economy', second.version, as(UserRole.ADMIN));
+    const r = await err(
+      service.rollback('economy', theirs.version, as(UserRole.ADMIN), live),
+    );
+    expect(r.getResponse().code).toBe(CONFIG_STALE_BASE);
+    await expect(
+      service.rollback(
+        'economy',
+        theirs.version,
+        as(UserRole.ADMIN),
+        second.version,
+      ),
+    ).resolves.toMatchObject({ status: 'active' });
+  });
+
+  it('the current live version is accepted: draft and go-live from a fresh view work', async () => {
+    const { service, config } = await setup();
+    const loaded = (await config.getActive('economy', { fresh: true })).version;
+    const draft = await service.createDraft(
+      'economy',
+      await edit(config, 3),
+      as(UserRole.ADMIN),
+      loaded,
+    );
+    const live = await service.activate(
+      'economy',
+      draft.version,
+      as(UserRole.ADMIN),
+      loaded,
+    );
+    expect(live.status).toBe('active');
+  });
+
+  it('a client that sends no base version is not checked (old admin keeps saving)', async () => {
+    const { service, config } = await setup();
+    const theirs = await service.createDraft(
+      'economy',
+      await edit(config, 1),
+      as(UserRole.ADMIN),
+    );
+    await service.activate('economy', theirs.version, as(UserRole.ADMIN));
+    const draft = await service.createDraft(
+      'economy',
+      await edit(config, 2),
+      as(UserRole.ADMIN),
+    );
+    await expect(
+      service.activate('economy', draft.version, as(UserRole.ADMIN)),
+    ).resolves.toMatchObject({ status: 'active' });
+  });
+
+  it('a draft made from an older live version cannot go live, whatever the client sends', async () => {
+    const { service, config, entries } = await setup();
+    // Two people each save a draft from the same live version.
+    const mine = await service.createDraft(
+      'economy',
+      await edit(config, 1),
+      as(UserRole.ADMIN),
+    );
+    const theirs = await service.createDraft(
+      'economy',
+      await edit(config, 2),
+      as(UserRole.ADMIN),
+    );
+    await service.activate('economy', theirs.version, as(UserRole.ADMIN));
+    // No base_version sent: the draft itself knows which version it came from.
+    const e = await err(
+      service.activate('economy', mine.version, as(UserRole.ADMIN)),
+    );
+    expect(e).toBeInstanceOf(ConflictException);
+    expect(e.getResponse()).toMatchObject({
+      code: CONFIG_STALE_BASE,
+      message:
+        'Someone saved a newer version. Reload and make your change again.',
+    });
+    expect((await config.getActive('economy', { fresh: true })).version).toBe(
+      theirs.version,
+    );
+
+    // A version stored before the field existed is not checked.
+    const legacy = await entries.insertDraft({
+      key: 'economy',
+      payload: await edit(config, 3),
+    });
+    entries.rows.find((r) => r.version === legacy.version)!.baseVersion = null;
+    await expect(
+      service.activate('economy', legacy.version, as(UserRole.ADMIN)),
+    ).resolves.toMatchObject({ status: 'active' });
+
+    // A rollback target is meant to replace what is live: never refused by this check.
+    await expect(
+      service.rollback('economy', theirs.version, as(UserRole.ADMIN)),
+    ).resolves.toMatchObject({ status: 'active' });
+  });
+
+  it('the version view returns base_version: the live version a draft was made from', async () => {
+    const { service, config } = await setup();
+    const loaded = (await config.getActive('economy', { fresh: true })).version;
+    const draft = await service.createDraft(
+      'economy',
+      await edit(config, 1),
+      as(UserRole.ADMIN),
+    );
+    expect(draft.base_version).toBe(loaded);
+    expect((await service.version('economy', draft.version)).base_version).toBe(
+      loaded,
+    );
+    const detail = await service.getKey('economy');
+    expect(
+      detail.drafts.find((d) => d.version === draft.version)?.base_version,
+    ).toBe(loaded);
+  });
+
+  it('the body takes base_version (also as a number string); a negative one is refused', () => {
+    expect(
+      parseBody(payloadBody, { payload: {}, base_version: '4' }),
+    ).toMatchObject({
+      base_version: 4,
+    });
+    expect(parseBody(reasonOnlyBody, { base_version: 0 })).toMatchObject({
+      base_version: 0,
+    });
+    expect(
+      parseBody(rollbackBody, { version: 2, base_version: 7 }).base_version,
+    ).toBe(7);
+    expect(() =>
+      parseBody(payloadBody, { payload: {}, base_version: -1 }),
+    ).toThrow();
+    expect(
+      parseBody(payloadBody, { payload: {} }).base_version,
+    ).toBeUndefined();
   });
 });

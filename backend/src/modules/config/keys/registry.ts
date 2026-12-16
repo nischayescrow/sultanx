@@ -45,7 +45,13 @@ import {
   SEASON_TRAILS_DEFAULTS,
   seasonTrailsSchema,
 } from './season-trails.schema';
-import { AB_DEFAULTS, AbConfig, abSchema, upgradeStoredAb } from './ab.schema';
+import {
+  AB_DEFAULTS,
+  AbConfig,
+  AbExperiment,
+  abSchema,
+  upgradeStoredAb,
+} from './ab.schema';
 import { AB_ROLES_DEFAULTS, abRolesSchema } from './ab-roles.schema';
 import {
   BATTLE_PASSES_DEFAULTS,
@@ -220,12 +226,28 @@ export function storeApprovalChange(
   return parts.length > 0 ? parts.join('; ') : null;
 }
 
-/** A High-tier experiment added or changed (A/B Governance). */
+/**
+ * BF68 B4 (A/B Kill switch & ramp: pause = serve control, state change < 1
+ * min): stopping a running test needs no LEAD sign-off. Only a change whose
+ * ONLY difference is `state` running / paused → paused / concluded counts.
+ * Resuming, ramping up, any other field in the same save, a new or removed
+ * experiment still need LEAD.
+ */
+function isStopOnly(e: AbExperiment, old: AbExperiment | undefined): boolean {
+  if (!old) return false;
+  if (e.state !== 'paused' && e.state !== 'concluded') return false;
+  if (old.state !== 'running' && old.state !== 'paused') return false;
+  return isDeepStrictEqual({ ...e, state: old.state }, old);
+}
+
+/** A High-tier experiment added or changed (A/B Governance); a stop is exempt. */
 function highTierAbChange(next: AbConfig, current: AbConfig): string | null {
   const before = new Map(current.experiments.map((e) => [e.exp_id, e]));
   const changed = next.experiments.filter(
     (e) =>
-      e.risk_tier === 'high' && !isDeepStrictEqual(e, before.get(e.exp_id)),
+      e.risk_tier === 'high' &&
+      !isDeepStrictEqual(e, before.get(e.exp_id)) &&
+      !isStopOnly(e, before.get(e.exp_id)),
   );
   return changed.length > 0
     ? `High-tier A/B: ${changed.map((e) => e.exp_id).join(', ')}`

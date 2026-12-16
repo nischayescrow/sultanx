@@ -101,6 +101,64 @@ describe('registry approval rules (admin decisions 2026-10-22)', () => {
     ).toBeNull();
   });
 
+  describe('BF68 B4: stopping a High-tier test needs no LEAD', () => {
+    const rule = () => CONFIG_REGISTRY.ab.approval!;
+    const running = () => ({ ...exp('high'), state: 'running' as const });
+    const live = () => ({ experiments: [running()] });
+    const to = (patch: object) => ({
+      experiments: [{ ...running(), ...patch }],
+    });
+
+    it('pause (or stop) with nothing else changed: no approval', () => {
+      expect(rule()(to({ state: 'paused' }), live())).toBeNull();
+      expect(rule()(to({ state: 'concluded' }), live())).toBeNull();
+      // paused → concluded is also a stop
+      const paused = {
+        experiments: [{ ...running(), state: 'paused' as const }],
+      };
+      expect(rule()(to({ state: 'concluded' }), paused)).toBeNull();
+    });
+
+    it('resume, ramp up, and every other change still need LEAD', () => {
+      const paused = {
+        experiments: [{ ...running(), state: 'paused' as const }],
+      };
+      expect(rule()(to({ state: 'running' }), paused)).toBe(
+        'High-tier A/B: EX-013',
+      );
+      expect(rule()(to({ traffic_bp: 2_000 }), live())).toBe(
+        'High-tier A/B: EX-013',
+      );
+      expect(rule()(to({ name: 'Renamed' }), live())).toBe(
+        'High-tier A/B: EX-013',
+      );
+      expect(rule()(to({ state: 'rolled_out' }), live())).toBe(
+        'High-tier A/B: EX-013',
+      );
+    });
+
+    it('a pause together with another edit in the same save needs LEAD', () => {
+      expect(rule()(to({ state: 'paused', traffic_bp: 500 }), live())).toBe(
+        'High-tier A/B: EX-013',
+      );
+      expect(rule()(to({ state: 'paused', name: 'Renamed' }), live())).toBe(
+        'High-tier A/B: EX-013',
+      );
+    });
+
+    it('a stop does not hide another High-tier change in the same save', () => {
+      const other = {
+        ...exp('high'),
+        exp_id: 'EX-014',
+        state: 'draft' as const,
+      };
+      const next = {
+        experiments: [{ ...running(), state: 'paused' as const }, other],
+      };
+      expect(rule()(next, live())).toBe('High-tier A/B: EX-014');
+    });
+  });
+
   it('Prosperity is edited by LIVE_OPS and always approved', () => {
     expect(CONFIG_REGISTRY.prosperity.editors).toEqual([2]);
     expect(

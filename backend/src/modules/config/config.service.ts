@@ -256,6 +256,7 @@ export class RemoteConfigService implements OnModuleInit {
       payload: next,
       createdBy: actor.actorId,
       reason: actor.reason,
+      baseVersion: current.version,
     });
     await this.audit.record(
       {
