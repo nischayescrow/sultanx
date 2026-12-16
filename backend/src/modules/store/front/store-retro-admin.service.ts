@@ -4,6 +4,7 @@ import { StoreFrontRepository } from '../repositories/store-front.repository';
 import { RemoteConfigService } from '../../config/config.service';
 import { StoreContextService } from './store-context.service';
 import { DAY_MS, GST_OFFSET_MS } from './store-calendar';
+import { restProtection, type RestProtection } from './rest-protection';
 import {
   curatedProposals,
   performanceScore,
@@ -23,7 +24,7 @@ export function prevMonth(month: string): string {
   return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`;
 }
 
-export type ProtectedReason = 'new' | 'earned_edition' | 'live_deal';
+export type ProtectedReason = RestProtection;
 
 /**
  * ADM-13 Friday retro (Surfacing #8, #18–20, #24–25, #28–29): one read for
@@ -107,18 +108,8 @@ export class StoreRetroAdminService {
     ).filter((c) => c >= 0);
     const scores = await this.repo.cycleScores(cycles);
     const byCode = new Map(active.map((i) => [i.code, i]));
-    const protectedWhy = (code: string): ProtectedReason | null => {
-      const i = byCode.get(code);
-      if (!i) return null;
-      if (
-        now - (ctx.rel.releasedAt(code)?.getTime() ?? 0) <
-        s.rest_protect_days * DAY_MS
-      )
-        return 'new';
-      if (i.earnedEdition) return 'earned_edition';
-      if (ctx.deals.has(code)) return 'live_deal';
-      return null;
-    };
+    const protectedWhy = (code: string): ProtectedReason | null =>
+      restProtection(ctx, code, byCode.get(code));
     const rest = restCandidates(active, scores, new Set(), s)
       .map((code) => ({
         ...label(code),
