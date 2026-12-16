@@ -3,14 +3,8 @@ import TextField from "@mui/material/TextField";
 import ToggleButton from "@mui/material/ToggleButton";
 import ToggleButtonGroup from "@mui/material/ToggleButtonGroup";
 import { Toggle } from "../../game-config/components/fields";
+import { readRiyadhBox, toRiyadhInput } from "../../game-config/datetime";
 import { WEEKDAYS, type CampaignSchedule } from "../notif.type";
-
-/** ISO → `datetime-local` value in the browser's time zone. */
-function toLocal(iso: string) {
-  const d = new Date(iso);
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
 
 /** A campaign's send window: one-shot or recurring, player local time or the server clock (ADM-22a, ADM-24 reschedule). */
 const ScheduleFields = ({
@@ -37,9 +31,13 @@ const ScheduleFields = ({
     </div>
     <div className="flex flex-wrap gap-3">
       {schedule.mode === "once" && !schedule.local_time ? (
-        <TextField size="small" type="datetime-local" label="Send at (your time)" slotProps={{ inputLabel: { shrink: true } }}
-          value={schedule.at ? toLocal(schedule.at) : ""} disabled={disabled}
-          onChange={(e) => onChange({ at: e.target.value ? new Date(e.target.value).toISOString() : null })} />
+        <TextField size="small" type="datetime-local" label="Send at (Riyadh)" slotProps={{ inputLabel: { shrink: true } }}
+          value={schedule.at ? toRiyadhInput(schedule.at) : ""} disabled={disabled}
+          // BF68: the box is the Riyadh clock (UTC+3); the saved instant is the same one the game already reads.
+          onChange={(e) => {
+            const at = readRiyadhBox(e.target.value);
+            if (at !== undefined) onChange({ at }); // undefined = a value Date can't hold: ignored
+          }} />
       ) : (
         <>
           {schedule.mode === "once" ? (

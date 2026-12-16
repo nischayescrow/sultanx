@@ -143,8 +143,9 @@ export class CrewConfigService implements OnModuleInit {
 
   /**
    * BF68 item 13: the game reads the one active crew config. Deleting it, or
-   * switching it off, would leave none (the game would fall back to its
-   * defaults). To replace it, make another one active: that switches this
+   * switching it off, would leave none: the game's CrewService.activeRules()
+   * then throws 400 "Crew config is not available", so creating or joining a
+   * crew fails. To replace it, make another one active: that switches this
    * one off. An inactive config can be deleted freely.
    */
   private async assertNotOnlyActive(

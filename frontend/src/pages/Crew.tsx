@@ -25,6 +25,7 @@ import {
   type EditCrewSchemaType,
 } from "../features/crew/schemas/crew.schema";
 import type { CrewDetailDoc, CrewDoc } from "../features/crew/types/crew.type";
+import { applyNumberBox, numberBoxShown } from "../features/game-config/numberBox";
 import {
   addCrew,
   deleteCrew,
@@ -570,8 +571,11 @@ const Crew = () => {
                     label="Emblem"
                     variant="outlined"
                     name={name}
-                    value={value}
-                    onChange={(event) => onChange(Number(event.target.value))}
+                    value={numberBoxShown(value)}
+                    onChange={(event) =>
+                      // BF68: an emptied box stays empty and blocks Save; a typed 0 stays 0.
+                      applyNumberBox(event.target.value, false, (v) => onChange(v))
+                    }
                     disabled={adding}
                   />
                   <p className="min-h-5 text-sm text-red-600">
@@ -728,8 +732,11 @@ const Crew = () => {
                       label="Emblem"
                       variant="outlined"
                       name={name}
-                      value={value}
-                      onChange={(event) => onChange(Number(event.target.value))}
+                      value={numberBoxShown(value)}
+                      onChange={(event) =>
+                        // BF68: an emptied box stays empty and blocks Save; a typed 0 stays 0.
+                        applyNumberBox(event.target.value, false, (v) => onChange(v))
+                      }
                       disabled={adding}
                     />
                     <p className="min-h-5 text-sm text-red-600">

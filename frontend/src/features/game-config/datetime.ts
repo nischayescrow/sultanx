@@ -17,6 +17,15 @@ export const fromRiyadhInput = (value: string) => {
   return Number.isNaN(t) ? "" : new Date(t - RIYADH_MS).toISOString();
 };
 
+/**
+ * What a Riyadh `datetime-local` box means when the admin edits it (BF68):
+ * `null` = the box was emptied; `undefined` = a value Date can't hold (e.g. a
+ * 5-digit year), so the edit is ignored; otherwise the ISO instant.
+ * `fromRiyadhInput` answers "" for both of the first two, so they are told apart here.
+ */
+export const readRiyadhBox = (value: string): string | null | undefined =>
+  value ? fromRiyadhInput(value) || undefined : null;
+
 /** HTTP status of an axios error, if any. */
 export const httpStatus = (error: unknown) =>
   (error as { response?: { status?: number } } | null)?.response?.status;

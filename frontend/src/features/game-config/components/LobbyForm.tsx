@@ -12,6 +12,7 @@ import type { LobbyConfig, LobbyModes, LocalizedText } from "../game-config.type
 import type { ConfigFormProps } from "./ConfigKeyEditor";
 import type { ConfigCheck, ReviewInfo } from "./ReviewPanels";
 import { NumberField, Toggle } from "./fields";
+import { readRiyadhBox, toRiyadhInput } from "../datetime";
 import ArabicField from "./ArabicField";
 import ModeOffDialog from "./ModeOffDialog";
 
@@ -75,14 +76,10 @@ export const LOBBY_REVIEW: ReviewInfo = {
  */
 const CLUB_ROOM_MIN = 6;
 
-/** ISO instant <-> the UTC `datetime-local` value (minutes). */
-const toInput = (iso?: string | null) => (iso ? iso.slice(0, 16) : "");
-/** undefined when Date can't hold the value (e.g. a 5-digit year), so the edit is ignored. */
-const fromInput = (v: string) => {
-  if (!v) return null;
-  const at = new Date(`${v}:00Z`);
-  return Number.isNaN(at.getTime()) ? undefined : at.toISOString();
-};
+/** ISO instant <-> the Riyadh `datetime-local` value (minutes). BF68: was UTC; the saved instant is unchanged. */
+const toInput = (iso?: string | null) => (iso ? toRiyadhInput(iso) : "");
+/** null = emptied; undefined = a value Date can't hold (edit ignored). See readRiyadhBox. */
+const fromInput = readRiyadhBox;
 
 /** Same rule as DriftGame's mode gate: open when any room kind is on. */
 const isOn = (mode: AnyMode) =>
@@ -219,7 +216,7 @@ const ModeFields = ({
           <MenuItem value="hidden">{LOBBY_COPY.hideTile}</MenuItem>
         </TextField>
         {mode.when_off === "locked" && !on && (
-          <TextField size="small" type="datetime-local" label="Will open by (UTC)"
+          <TextField size="small" type="datetime-local" label="Will open by (Riyadh)"
             value={toInput(mode.opens_at)} disabled={disabled} sx={{ width: 230 }}
             helperText="Optional timer on the locked tile"
             slotProps={{ inputLabel: { shrink: true } }}

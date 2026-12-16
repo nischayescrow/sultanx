@@ -19,3 +19,26 @@ export const readNumberBox = (raw: string, nullable: boolean): NumberBoxResult =
   const parsed = Number(raw);
   return Number.isNaN(parsed) ? { kind: "ignore" } : { kind: "number", value: parsed };
 };
+
+/** The message a zod number field gives while its box is empty (BF68 item 4, react-hook-form forms). */
+export const NUMBER_REQUIRED = "Required: enter a number";
+
+/**
+ * react-hook-form fields: hand the typed text to `set`, the form's onChange.
+ * An emptied box sets `undefined` (or `null` where the field allows null), never 0,
+ * so the zod schema refuses Save with NUMBER_REQUIRED. A typed 0 stays 0; text that
+ * is not a number yet ("-", "e") is ignored.
+ */
+export const applyNumberBox = (
+  raw: string,
+  nullable: boolean,
+  set: (value: number | null | undefined) => void,
+): void => {
+  const r = readNumberBox(raw, nullable);
+  if (r.kind === "ignore") return;
+  set(r.kind === "number" ? r.value : r.kind === "null" ? null : undefined);
+};
+
+/** What a react-hook-form number box shows: "" for empty / null / NaN, so it stays controlled. */
+export const numberBoxShown = (value: unknown): number | "" =>
+  typeof value === "number" && !Number.isNaN(value) ? value : "";

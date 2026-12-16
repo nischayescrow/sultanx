@@ -263,25 +263,16 @@ export class AssetDataService {
     return { message: 'Asset data updated successfully' };
   }
 
-  async deleteById(id: string) {
-    const assetId = id.trim();
-
-    if (await this.gameDataService.isLinkedByAssetRefId(assetId)) {
-      throw new BadRequestException(
-        'Game data is linked to this asset. Delete the linked game data first, then delete the asset data.',
-      );
-    }
-    // BF68 item 14: a combo that lists this item as a part blocks the delete too.
-    if (await this.gameDataService.isUsedInCombo(assetId)) {
-      throw new BadRequestException(
-        'A combo contains this asset. Remove it from the combo (or delete the combo game data) first, then delete the asset data.',
-      );
-    }
-
-    const current = await this.assetDataRepo.findById(assetId);
-    await this.assetDataRepo.deleteById(assetId);
-    await this.invalidateCaches(assetId, current.assetType, current.assetId);
-    return { message: 'Asset data deleted successfully' };
+  /**
+   * BF68 item 14 (Maulik update 8): an item is never deleted, for any item.
+   * The GDD keeps the catalog for good: items are switched off, not removed
+   * (Lobby Config #31; IDs never reused, Store Catalog #11). The route stays
+   * so an old client gets this clear answer instead of a 404.
+   */
+  deleteById(_id: string): never {
+    throw new BadRequestException(
+      'Asset data cannot be deleted. Items are never removed from the catalog: switch the item off (Not Active) instead.',
+    );
   }
 
   private async validateCarModelAssetId(assetId: number): Promise<void> {

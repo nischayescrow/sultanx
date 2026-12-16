@@ -233,15 +233,6 @@ export class GameDataService {
     return { message: 'Game data deleted successfully' };
   }
 
-  async isLinkedByAssetRefId(assetRefId: string): Promise<boolean> {
-    return this.gameDataRepo.existsByAssetRefId(assetRefId.trim());
-  }
-
-  /** BF68 item 14: is this asset a part of any combo (`comboItems.assetRefId`)? */
-  async isUsedInCombo(assetRefId: string): Promise<boolean> {
-    return this.gameDataRepo.existsInComboItems(assetRefId.trim());
-  }
-
   async hasActiveLinkedByAssetRefId(assetRefId: string): Promise<boolean> {
     return this.gameDataRepo.existsActiveByAssetRefId(assetRefId.trim());
   }

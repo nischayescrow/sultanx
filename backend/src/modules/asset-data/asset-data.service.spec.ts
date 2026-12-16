@@ -2,8 +2,8 @@ import { BadRequestException } from '@nestjs/common';
 import { AssetDataService } from './asset-data.service';
 import { AssetType } from './schemas/assetData.schema';
 
-/** BF68 item 14: the item id is permanent; a combo part blocks a delete. */
-describe('AssetDataService: permanent item id (BF68 item 14)', () => {
+/** BF68 item 14: the item id is permanent and an item is never deleted. */
+describe('AssetDataService: permanent item id, no delete (BF68 item 14)', () => {
   const current = {
     _id: 'a1',
     assetType: AssetType.CHARACTER,
@@ -11,7 +11,7 @@ describe('AssetDataService: permanent item id (BF68 item 14)', () => {
     isActive: true,
     currencyType: undefined,
   };
-  const build = (over: { linked?: boolean; inCombo?: boolean } = {}) => {
+  const build = () => {
     const repo = {
       findById: jest.fn(async () => current),
       findByTypeAndId: jest.fn(async () => null),
@@ -19,8 +19,6 @@ describe('AssetDataService: permanent item id (BF68 item 14)', () => {
       deleteById: jest.fn(async () => current),
     };
     const gameData = {
-      isLinkedByAssetRefId: jest.fn(async () => over.linked ?? false),
-      isUsedInCombo: jest.fn(async () => over.inCombo ?? false),
       hasActiveLinkedByAssetRefId: jest.fn(async () => false),
     };
     const redis = { del: jest.fn(async () => undefined), get: jest.fn() };
@@ -61,23 +59,11 @@ describe('AssetDataService: permanent item id (BF68 item 14)', () => {
     expect(repo.update).toHaveBeenCalledTimes(1);
   });
 
-  it('refuses to delete an asset that a combo lists; nothing is deleted', async () => {
-    const { svc, repo } = build({ inCombo: true });
-    await expect(svc.deleteById('a1')).rejects.toThrow(
-      'A combo contains this asset',
-    );
+  it('never deletes: every delete call is refused with a clear message; nothing is removed', () => {
+    const { svc, repo } = build();
+    expect(() => svc.deleteById('a1')).toThrow(BadRequestException);
+    expect(() => svc.deleteById('a1')).toThrow('Asset data cannot be deleted');
+    expect(() => svc.deleteById('a1')).toThrow('switch the item off');
     expect(repo.deleteById).not.toHaveBeenCalled();
-  });
-
-  it('still refuses when game data links it, and deletes when nothing points at it', async () => {
-    const linked = build({ linked: true });
-    await expect(linked.svc.deleteById('a1')).rejects.toThrow(
-      'Game data is linked',
-    );
-    const free = build();
-    await expect(free.svc.deleteById('a1')).resolves.toMatchObject({
-      message: 'Asset data deleted successfully',
-    });
-    expect(free.repo.deleteById).toHaveBeenCalledWith('a1');
   });
 });
