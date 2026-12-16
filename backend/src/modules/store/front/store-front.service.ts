@@ -31,6 +31,11 @@ import {
 import { canRent, canTestDrive, rentPrices } from '../rental/rental-rules';
 import { StoreRentalStatus } from '../schemas/store-front.schema';
 import { currentDrop, DAY_MS, nextRedropSlot } from './store-calendar';
+import {
+  protectedAmong,
+  REST_PROTECTION_TEXT,
+  restProtection,
+} from './rest-protection';
 import { priceOf } from './discount';
 import {
   ACCESSORY_TYPES,
@@ -1358,13 +1363,7 @@ export class StoreFrontService {
     const scores = await this.repo.cycleScores(last);
     const protectedCodes = new Set(
       [...ctx.carPool, ...ctx.soukPool]
-        .filter(
-          (i) =>
-            ctx.now.getTime() - (ctx.rel.releasedAt(i.code)?.getTime() ?? 0) <
-              s.rest_protect_days * DAY_MS ||
-            i.earnedEdition ||
-            ctx.deals.has(i.code),
-        )
+        .filter((i) => restProtection(ctx, i.code, i) !== null)
         .map((i) => i.code),
     );
     return {
@@ -1409,6 +1408,17 @@ export class StoreFrontService {
       throw new ForbiddenException({
         code: 'NOT_FOR_SALE',
         message: `Not store items: ${bad.join(', ')}`,
+      });
+    // BF68 item 12 (Surfacing #20): the same protection the retro board shows. One
+    // protected item refuses the whole call; nothing is rested.
+    const held = protectedAmong(ctx, codes, storeItem);
+    if (held.length)
+      throw new ConflictException({
+        code: 'STORE_REST_PROTECTED',
+        message: `Not rested: ${held
+          .map((h) => `${h.code} is ${REST_PROTECTION_TEXT[h.reason]}`)
+          .join('; ')}. Nothing was rested.`,
+        items: held,
       });
     const n = await this.repo.rest(codes, ctx.now, actorId);
     return { data: { rested: n } };

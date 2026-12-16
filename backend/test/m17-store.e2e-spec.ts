@@ -25,6 +25,7 @@ import {
   type E2eHarness,
   type GuestSession,
 } from './utils/e2e-harness';
+import { StoreRowsGuard } from './utils/store-rows-guard';
 import { WalletService } from '../src/modules/wallet/wallet.service';
 import {
   LedgerAsset,
@@ -67,10 +68,11 @@ type Card = {
 
 describe('M17 store + purchase pipeline (e2e)', () => {
   let h: E2eHarness;
+  /** BF68: puts the shared Store rows back (taken before the first write). */
+  let storeGuard: StoreRowsGuard | undefined;
   let cap: GuestSession;
   let rich: GuestSession;
   let wallet: WalletService;
-  const started = new Date();
   const guests: GuestSession[] = [];
   const restore: jest.SpyInstance[] = [];
   const prevOffset = process.env.STORE_TIME_OFFSET_DAYS;
@@ -157,6 +159,8 @@ describe('M17 store + purchase pipeline (e2e)', () => {
   beforeAll(async () => {
     process.env.MONGO_TRANSACTIONS = 'true';
     h = await createE2eHarness();
+    storeGuard = new StoreRowsGuard(h.connection);
+    await storeGuard.snapshot();
     wallet = h.app.get(WalletService);
     const config = h.app.get(RemoteConfigService);
     const real = config.get.bind(config);
@@ -180,6 +184,10 @@ describe('M17 store + purchase pipeline (e2e)', () => {
     if (prevTx === undefined) delete process.env.MONGO_TRANSACTIONS;
     else process.env.MONGO_TRANSACTIONS = prevTx;
     if (!h) return;
+    // Also when beforeAll or a test failed; does nothing without a snapshot.
+    await storeGuard
+      ?.restore()
+      .catch((err: unknown) => console.error('store rows NOT restored', err));
     const ids = guests.map((g) => new Types.ObjectId(g.mongoId));
     const db = h.connection;
     await Promise.all([
@@ -190,16 +198,6 @@ describe('M17 store + purchase pipeline (e2e)', () => {
         'store_rentals',
         'wallet_transactions',
       ].map((c) => db.collection(c).deleteMany({ userId: { $in: ids } })),
-      // Shared store rows this run wrote (future periods / stats / archive).
-      ...['store_slots', 'store_item_stats', 'store_archive'].map((c) =>
-        db.collection(c).deleteMany({
-          $or: [
-            { createdAt: { $gte: started } },
-            { updatedAt: { $gte: started } },
-          ],
-        }),
-      ),
-      db.collection('store_item_cycles').deleteMany({ cycle: { $gte: 1 } }),
     ]);
     await closeHarness(h);
   }, 120000);

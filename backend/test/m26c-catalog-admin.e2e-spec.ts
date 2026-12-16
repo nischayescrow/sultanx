@@ -30,6 +30,7 @@ import {
   type E2eHarness,
   type GuestSession,
 } from './utils/e2e-harness';
+import { StoreRowsGuard } from './utils/store-rows-guard';
 import { RemoteConfigService } from '../src/modules/config/config.service';
 import { STORE_DEFAULTS } from '../src/modules/config/keys/store.schema';
 import { STORE_ITEMS } from '../src/modules/store/front/store-items';
@@ -56,6 +57,8 @@ const ITEM_REF = { assetType: 'neon_underglow', assetId: 4 };
 
 describe('M26c live item catalog: ADM-15 / 15b / 15c (e2e)', () => {
   let h: E2eHarness;
+  /** BF68: puts the shared Store rows back (taken before the first write). */
+  let storeGuard: StoreRowsGuard | undefined;
   let cap: GuestSession;
   const staff = {} as Record<RoleName, GuestSession>;
   const started = new Date();
@@ -127,6 +130,8 @@ describe('M26c live item catalog: ADM-15 / 15b / 15c (e2e)', () => {
 
   beforeAll(async () => {
     h = await createE2eHarness();
+    storeGuard = new StoreRowsGuard(h.connection);
+    await storeGuard.snapshot();
     const config = h.app.get(RemoteConfigService);
     const real = config.get.bind(config);
     restore.push(
@@ -164,6 +169,10 @@ describe('M26c live item catalog: ADM-15 / 15b / 15c (e2e)', () => {
     if (prevOffset === undefined) delete process.env.STORE_TIME_OFFSET_DAYS;
     else process.env.STORE_TIME_OFFSET_DAYS = prevOffset;
     if (!h) return;
+    // Also when beforeAll or a test failed; does nothing without a snapshot.
+    await storeGuard
+      ?.restore()
+      .catch((err: unknown) => console.error('store rows NOT restored', err));
     const db = h.connection;
     try {
       const codes = [...touched];
@@ -209,14 +218,6 @@ describe('M26c live item catalog: ADM-15 / 15b / 15c (e2e)', () => {
           'store_votes',
           'store_rentals',
         ].map((c) => db.collection(c).deleteMany({ userId: { $in: ids } })),
-        ...['store_slots', 'store_item_stats', 'store_archive'].map((c) =>
-          db.collection(c).deleteMany({
-            $or: [
-              { createdAt: { $gte: started } },
-              { updatedAt: { $gte: started } },
-            ],
-          }),
-        ),
       ]);
       await h.app.get(CatalogLiveService).changed();
     } finally {

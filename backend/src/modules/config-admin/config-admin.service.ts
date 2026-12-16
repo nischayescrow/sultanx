@@ -26,6 +26,7 @@ import { MaintenanceService } from '@/modules/app-status/maintenance.service';
 import { VersionPolicyService } from '@/modules/app-status/version-policy.service';
 import type { Types } from 'mongoose';
 import { abChangeActions } from '@/modules/config/ab-governance';
+import { newBattlePassCarIssues } from '@/modules/config/keys/battle-passes.schema';
 import type { AbRoleAction } from '@/modules/config/keys/ab-roles.schema';
 import { UserRole } from '@/modules/user/schemas/user.schema';
 import { UserService } from '@/modules/user/user.service';
@@ -45,6 +46,14 @@ export const CONFIG_NOT_APPROVER = 'CONFIG_NOT_APPROVER';
 /** BF61 A2-I2: the login that drafted a version cannot approve it. */
 export const CONFIG_SELF_APPROVAL = 'CONFIG_SELF_APPROVAL';
 export const AB_ROLE_DENIED = 'AB_ROLE_DENIED';
+/** BF68 A1: a key that changes only through the GDD (`gddOnly`, scoring). */
+export const CONFIG_GDD_ONLY = 'CONFIG_GDD_ONLY';
+/** §139 update 10: the RankXP win streak is fixed to "session" by the GDD. */
+export const CONFIG_STREAK_SCOPE_FIXED = 'CONFIG_STREAK_SCOPE_FIXED';
+/** BF68 item 6: Battle Pass Rules #15 (cars per pass), checked on write. */
+export const CONFIG_BP_CAR_RULE = 'CONFIG_BP_CAR_RULE';
+/** BF68 B2: the live version moved on since the editor loaded it. */
+export const CONFIG_STALE_BASE = 'CONFIG_STALE_BASE';
 
 /** Keys whose writers come from `ab_roles` per action, not `editors`. */
 const AB_KEY: ConfigKey = 'ab';
@@ -95,7 +104,10 @@ export class ConfigAdminService {
         return {
           key,
           description: def.description,
-          editors: ['ADMIN', ...def.editors.map(roleName)],
+          // A GDD-only key (scoring) has no editor, ADMIN included (BF68 A1).
+          editors: gddOnlyOf(key)
+            ? []
+            : ['ADMIN', ...def.editors.map(roleName)],
           approval_rules: 'approval' in def,
           active_version: active.version,
           drafts: drafts.length,
@@ -158,6 +170,9 @@ export class ConfigAdminService {
   async validate(raw: string, payload: unknown): Promise<ConfigValidation> {
     const key = keyOf(raw);
     try {
+      assertNotGddOnly(key);
+      assertRankStreakSession(key, payload);
+      await this.assertBattlePassCars(key, payload);
       const next = await this.config.check(key, payload);
       const active = await this.config.getActive(key, { fresh: true });
       return {
@@ -175,13 +190,64 @@ export class ConfigAdminService {
     }
   }
 
+  /**
+   * BF68 B2: a save made from an older live version is refused. `baseVersion`
+   * is the live version the editor loaded. A client that sends none is NOT
+   * checked, on purpose: backend and admin are deployed at different times,
+   * and an admin from before this change must keep saving. Only the paths that
+   * take a whole payload or a stored version from an editor use it (draft,
+   * go-live, rollback); the other writers (maintenance, version policy,
+   * prosperity, ranked activation, A/B, notifications, season guard) patch the
+   * live value on the server and never hold an older copy.
+   */
+  private async assertFreshBase(
+    key: ConfigKey,
+    baseVersion: number | undefined,
+  ): Promise<void> {
+    if (baseVersion === undefined) return;
+    const live = (await this.config.getActive(key, { fresh: true })).version;
+    if (live !== baseVersion) this.staleBase(key, live, baseVersion);
+  }
+
+  private staleBase(key: ConfigKey, live: number, base: number): never {
+    throw new ConflictException({
+      code: CONFIG_STALE_BASE,
+      message:
+        'Someone saved a newer version. Reload and make your change again.',
+      key,
+      live_version: live,
+      base_version: base,
+    });
+  }
+
+  /**
+   * BF68 B2: a draft was made from the version that was live when it was
+   * saved (`baseVersion` on the row). If another version is live now, going
+   * live would overwrite it with a copy that never saw its changes: refused,
+   * whatever the client sends. A rollback target is exempt (it is meant to
+   * replace what is live), and so is a version stored before the field existed.
+   */
+  private async assertDraftBase(
+    key: ConfigKey,
+    row: ConfigEntryRow,
+  ): Promise<void> {
+    if (row.status !== ConfigEntryStatus.DRAFT) return;
+    if (row.baseVersion === null || row.baseVersion === undefined) return;
+    const live = (await this.config.getActive(key, { fresh: true })).version;
+    if (live !== row.baseVersion) this.staleBase(key, live, row.baseVersion);
+  }
+
   async createDraft(
     raw: string,
     payload: unknown,
     actor: StaffActor,
+    baseVersion?: number,
   ): Promise<ConfigVersionView> {
     const key = keyOf(raw);
     assertCanWrite(key, actor);
+    await this.assertFreshBase(key, baseVersion);
+    assertRankStreakSession(key, payload);
+    await this.assertBattlePassCars(key, payload);
     if (key === AB_KEY) {
       await this.assertAbRoles(this.config.validate(key, payload), actor);
     }
@@ -223,6 +289,7 @@ export class ConfigAdminService {
     raw: string,
     version: number,
     actor: StaffActor,
+    baseVersion?: number,
   ): Promise<ConfigVersionView> {
     const key = keyOf(raw);
     assertCanWrite(key, actor);
@@ -233,7 +300,7 @@ export class ConfigAdminService {
         message: `v${version} was live before; use rollback to restore it`,
       });
     }
-    return this.goLive(key, row, actor);
+    return this.goLive(key, row, actor, baseVersion);
   }
 
   /** Makes a retired version live again (it is re-checked like a new change). */
@@ -241,6 +308,7 @@ export class ConfigAdminService {
     raw: string,
     version: number,
     actor: StaffActor,
+    baseVersion?: number,
   ): Promise<ConfigVersionView> {
     const key = keyOf(raw);
     assertCanWrite(key, actor);
@@ -251,15 +319,22 @@ export class ConfigAdminService {
         message: `v${version} is ${row.status}; only a retired version can be rolled back to`,
       });
     }
-    return this.goLive(key, row, actor);
+    return this.goLive(key, row, actor, baseVersion);
   }
 
   private async goLive(
     key: ConfigKey,
     row: ConfigEntryRow,
     actor: StaffActor,
+    baseVersion?: number,
   ): Promise<ConfigVersionView> {
     if (row.status !== ConfigEntryStatus.ACTIVE) {
+      await this.assertFreshBase(key, baseVersion);
+      await this.assertDraftBase(key, row);
+      // The stored row is read as it is: an old version that holds "season"
+      // still opens in the history, but it can never go live again (§139 u10).
+      assertRankStreakSession(key, row.payload);
+      await this.assertBattlePassCars(key, row.payload);
       const next = this.config.validate(key, upgradeStored(key, row.payload));
       if (key === AB_KEY) await this.assertAbRoles(next, actor);
       const active = await this.config.getActive(key, { fresh: true });
@@ -354,6 +429,41 @@ export class ConfigAdminService {
     }
   }
 
+  /**
+   * BF68 item 6 (Battle Pass Rules #15): a draft, go-live or rollback may not
+   * ADD a pass with more than 1 Free car or 1 Premium car, or a Free car that
+   * is not Rare / a Premium car that is not Legendary. Violations the live
+   * payload already has are not held against a change (an old pass must still
+   * be editable), and a payload that fails the schema is left to the normal
+   * validation.
+   */
+  private async assertBattlePassCars(
+    key: ConfigKey,
+    payload: unknown,
+  ): Promise<void> {
+    if (key !== 'battle_passes') return;
+    const schema = CONFIG_REGISTRY.battle_passes.schema;
+    const parsed = schema.safeParse(upgradeStored(key, payload));
+    if (!parsed.success) return;
+    const active = await this.config.getActive('battle_passes', {
+      fresh: true,
+    });
+    const fresh = newBattlePassCarIssues(
+      parsed.data.passes,
+      active.payload.passes,
+    );
+    if (fresh.length > 0) {
+      throw new BadRequestException({
+        code: CONFIG_BP_CAR_RULE,
+        message: `Battle Pass Rules #15: ${fresh.map((i) => i.message).join('; ')}`,
+        issues: fresh.map((i) => ({
+          path: i.path.join('.'),
+          message: i.message,
+        })),
+      });
+    }
+  }
+
   /** Client pushes for the keys that gate the whole app. */
   private async push(key: ConfigKey): Promise<void> {
     if (key === 'maintenance') await this.maintenance.pushActivated();
@@ -390,6 +500,7 @@ export class ConfigAdminService {
       approved_by: idOf(row.approvedBy),
       approved_at: isoOf(row.approvedAt),
       approval_reason: row.approvalReason ?? null,
+      base_version: row.baseVersion ?? null,
       approval_required: approval,
     };
   }
@@ -404,6 +515,7 @@ function keyOf(raw: string): ConfigKey {
 
 /** Editors only; keys with a dedicated route or a mandatory reason say so. */
 function assertCanWrite(key: ConfigKey, actor: StaffActor): void {
+  assertNotGddOnly(key);
   const def: { writeVia?: string; reasonRequired?: boolean } =
     CONFIG_REGISTRY[key];
   if (def.writeVia) {
@@ -426,6 +538,57 @@ function assertCanWrite(key: ConfigKey, actor: StaffActor): void {
     throw new BadRequestException({
       code: CONFIG_REASON_REQUIRED,
       message: `config "${key}" needs a reason`,
+    });
+  }
+}
+
+/** The "only through the GDD" text of `key`, or undefined. */
+function gddOnlyOf(key: ConfigKey): string | undefined {
+  const def: { gddOnly?: string } = CONFIG_REGISTRY[key];
+  return def.gddOnly;
+}
+
+/**
+ * BF68 A1 (Lobby Config #2): scoring changes only through the GDD. A draft,
+ * go-live and rollback are refused for every role, ADMIN included; reading the
+ * live value and the history is not affected.
+ */
+function assertNotGddOnly(key: ConfigKey): void {
+  const how = gddOnlyOf(key);
+  if (how) {
+    throw new ConflictException({
+      code: CONFIG_GDD_ONLY,
+      message: `config "${key}" cannot be changed here; it changes only through ${how}`,
+      issues: [{ path: '', message: `changes only through ${how}` }],
+    });
+  }
+}
+
+/**
+ * §139 update 10 (GDD, RA Formulas #7): the win streak counts per session, so
+ * `streak_scope: 'season'` may never be drafted, go live or come back by a
+ * rollback. A separate check on the raw payload on purpose: narrowing
+ * `rankSchema` would make `ConfigService.toVersion` fall back to the whole
+ * default rank config when a live row still holds "season", and mapping it in
+ * `upgradeStoredRank` would let a rollback pass as "session" without a word.
+ */
+function assertRankStreakSession(key: ConfigKey, payload: unknown): void {
+  if (key !== 'rank') return;
+  const scope =
+    payload && typeof payload === 'object'
+      ? (payload as { streak_scope?: unknown }).streak_scope
+      : undefined;
+  if (scope === 'season') {
+    throw new BadRequestException({
+      code: CONFIG_STREAK_SCOPE_FIXED,
+      message:
+        'The win streak scope is fixed to "session" by the GDD; "season" cannot be drafted, go live or be rolled back to',
+      issues: [
+        {
+          path: 'streak_scope',
+          message: 'must be "session" (fixed by the GDD)',
+        },
+      ],
     });
   }
 }
@@ -501,6 +664,7 @@ function defaultView(key: ConfigKey, payload: unknown): ConfigVersionView {
     approved_by: null,
     approved_at: null,
     approval_reason: null,
+    base_version: null,
     approval_required: null,
   };
 }

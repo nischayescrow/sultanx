@@ -91,8 +91,10 @@ export class InMemoryConfigEntries {
     payload: unknown;
     createdBy?: string | null;
     reason?: string | null;
+    baseVersion?: number | null;
   }) {
     const row = this.row(input.key, (await this.latestVersion(input.key)) + 1);
+    row.baseVersion = input.baseVersion ?? null;
     row.status = ConfigEntryStatus.DRAFT;
     row.payload = structuredClone(input.payload);
     row.reason = input.reason ?? null;
@@ -157,6 +159,7 @@ export class InMemoryConfigEntries {
       payload: null,
       createdBy: null,
       activatedBy: null,
+      baseVersion: null,
       activatedAt: null,
       retiredAt: null,
       reason: null,

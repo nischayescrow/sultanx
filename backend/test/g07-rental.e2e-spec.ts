@@ -28,6 +28,7 @@ import {
   type E2eHarness,
   type GuestSession,
 } from './utils/e2e-harness';
+import { StoreRowsGuard } from './utils/store-rows-guard';
 import { BULLMQ_REDIS } from '../src/modules/redis/redis.constant';
 import { WalletService } from '../src/modules/wallet/wallet.service';
 import {
@@ -64,9 +65,10 @@ type Owned = { itemCode: string | null; source: string; assetType: string };
 
 describe('G07 test drive + rental (e2e)', () => {
   let h: E2eHarness;
+  /** BF68: puts the shared Store rows back (taken before the first write). */
+  let storeGuard: StoreRowsGuard | undefined;
   let cap: GuestSession;
   let wallet: WalletService;
-  const started = new Date();
   const guests: GuestSession[] = [];
   const matchIds: string[] = [];
   const restore: jest.SpyInstance[] = [];
@@ -219,6 +221,8 @@ describe('G07 test drive + rental (e2e)', () => {
   beforeAll(async () => {
     process.env.MONGO_TRANSACTIONS = 'true';
     h = await createE2eHarness();
+    storeGuard = new StoreRowsGuard(h.connection);
+    await storeGuard.snapshot();
     wallet = h.app.get(WalletService);
     const config = h.app.get(RemoteConfigService);
     const real = config.get.bind(config);
@@ -250,6 +254,10 @@ describe('G07 test drive + rental (e2e)', () => {
     if (prevTx === undefined) delete process.env.MONGO_TRANSACTIONS;
     else process.env.MONGO_TRANSACTIONS = prevTx;
     if (!h) return;
+    // Also when beforeAll or a test failed; does nothing without a snapshot.
+    await storeGuard
+      ?.restore()
+      .catch((err: unknown) => console.error('store rows NOT restored', err));
     const deadlines = new Queue('match-deadline', {
       connection: h.app.get<Redis>(BULLMQ_REDIS),
     });
@@ -275,15 +283,6 @@ describe('G07 test drive + rental (e2e)', () => {
       db.collection('matches').deleteMany({
         _id: { $in: matchIds.map((m) => new Types.ObjectId(m)) },
       }),
-      ...['store_slots', 'store_item_stats', 'store_archive'].map((c) =>
-        db.collection(c).deleteMany({
-          $or: [
-            { createdAt: { $gte: started } },
-            { updatedAt: { $gte: started } },
-          ],
-        }),
-      ),
-      db.collection('store_item_cycles').deleteMany({ cycle: { $gte: 1 } }),
     ]);
     await closeHarness(h);
   }, 120000);

@@ -4,9 +4,11 @@ import {
   BP_RESERVE_ITEMS,
   BP_TIER_BPXP,
   BP_TIERS,
+  battlePassCarIssues,
   battlePassesSchema,
   isPlaceholderCode,
   liveBattlePassChange,
+  newBattlePassCarIssues,
   passContentIssues,
   placeholderCode,
   slotCategory,
@@ -784,5 +786,83 @@ describe('claims', () => {
   it('Rename Cards stack; everything else is owned once', () => {
     expect(isConsumable('RNC-001')).toBe(true);
     expect(isConsumable('DEC-051')).toBe(false);
+  });
+});
+
+describe('Rule 15: cars per pass (BF68 item 6)', () => {
+  /** A copy of BP1 with one tier slot replaced. */
+  const withSlot = (tier: number, track: 'free' | 'premium', code: string) => {
+    const p = structuredClone(pass('BP1'));
+    p.tiers.find((t) => t.tier === tier)![track] = code;
+    return p;
+  };
+
+  it('the shipped passes follow it (1 Free Rare, 1 Premium Legendary)', () => {
+    expect(battlePassCarIssues(cfg.passes)).toEqual([]);
+    expect(battlePassCarIssues(phCfg.passes)).toEqual([]);
+  });
+
+  it('a second Free car is refused, a Free car that is not Rare too', () => {
+    const two = battlePassCarIssues([withSlot(28, 'free', 'CAR-004')]);
+    expect(two.map((i) => i.message)).toEqual([
+      'Rule 15: pass BP1 has 2 cars on the Free track; at most 1',
+    ]);
+    const epic = battlePassCarIssues([withSlot(28, 'free', 'CAR-003')]);
+    expect(epic.map((i) => i.message)).toContain(
+      'Rule 15: pass BP1 T28 Free: CAR-003 is epic; the Free car is Rare',
+    );
+  });
+
+  it('a second Premium car is refused, a Premium car that is not Legendary too (Royal never)', () => {
+    expect(
+      battlePassCarIssues([withSlot(28, 'premium', 'CAR-010')]).map(
+        (i) => i.message,
+      ),
+    ).toEqual(['Rule 15: pass BP1 has 2 cars on the Premium track; at most 1']);
+    expect(
+      battlePassCarIssues([withSlot(1, 'premium', 'CAR-026')]).map(
+        (i) => i.message,
+      ),
+    ).toEqual([
+      'Rule 15: pass BP1 T1 Premium: CAR-026 is royal; the Premium car is Legendary',
+    ]);
+  });
+
+  it('a car whose rarity is not known is refused', () => {
+    expect(
+      battlePassCarIssues([withSlot(28, 'free', 'CAR-999')]).map(
+        (i) => i.message,
+      ),
+    ).toContain('Rule 15: pass BP1 has 2 cars on the Free track; at most 1');
+    expect(
+      battlePassCarIssues([withSlot(3, 'free', 'CAR-999')]).map(
+        (i) => i.message,
+      ),
+    ).toEqual([
+      'Rule 15: pass BP1 T3 Free: CAR-999 has no known rarity; the Free car is Rare',
+    ]);
+  });
+
+  it('a placeholder car counts by its own rarity; a test_rewards pass is skipped', () => {
+    const ph = structuredClone(phCfg.passes.find((p) => p.id === 'S1')!);
+    expect(battlePassCarIssues([ph])).toEqual([]);
+    const test = withSlot(28, 'free', 'CAR-004');
+    test.test_rewards = true;
+    expect(battlePassCarIssues([test])).toEqual([]);
+  });
+
+  it('only what a change ADDS counts: an old pass with 2 cars still loads and can be edited', () => {
+    const old = withSlot(28, 'free', 'CAR-004');
+    const stored = { ...cfg, passes: [old] };
+    // It still parses (the rule is not in the schema), so it opens and loads.
+    expect(battlePassesSchema.safeParse(stored).success).toBe(true);
+    // The same payload against itself adds nothing.
+    expect(newBattlePassCarIssues([old], [old])).toEqual([]);
+    // A fresh violation on top of it does.
+    const worse = structuredClone(old);
+    worse.tiers.find((t) => t.tier === 28)!.premium = 'CAR-010';
+    expect(
+      newBattlePassCarIssues([worse], [old]).map((i) => i.message),
+    ).toEqual(['Rule 15: pass BP1 has 2 cars on the Premium track; at most 1']);
   });
 });

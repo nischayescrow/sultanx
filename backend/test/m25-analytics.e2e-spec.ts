@@ -19,7 +19,7 @@
  *   the exposure rows and drops the Captain's queued events (Nischay Q4).
  * The `ab` and `store` config reads are stubbed in-process (no config write
  * to the shared dev DB). Guests and every row the run wrote are removed;
- * the bought item's purchase counters are taken back.
+ * the shared Store rows go back to a snapshot taken before the first write.
  *
  * Run: npx jest --config ./test/jest-e2e.json --runInBand m25-analytics
  */
@@ -30,6 +30,7 @@ import {
   type E2eHarness,
   type GuestSession,
 } from './utils/e2e-harness';
+import { StoreRowsGuard } from './utils/store-rows-guard';
 import request from 'supertest';
 import { Types } from 'mongoose';
 import { Queue } from 'bullmq';
@@ -207,6 +208,8 @@ describe('M25 analytics transport + EX-026 (e2e, fake GA4 sink)', () => {
   const guests: GuestSession[] = [];
   const matchIds: string[] = [];
   const bought: string[] = [];
+  /** BF68: puts the shared Store rows back (taken before the first write). */
+  let storeGuard: StoreRowsGuard | undefined;
   const startedAt = new Date();
   const sessions = new Map<string, string>();
   let fusionSeq = 0;
@@ -460,6 +463,8 @@ describe('M25 analytics transport + EX-026 (e2e, fake GA4 sink)', () => {
       .spyOn(ThrottlerBehindProxyGuard.prototype, 'canActivate')
       .mockResolvedValue(true);
     h = await createE2eHarness();
+    storeGuard = new StoreRowsGuard(h.connection);
+    await storeGuard.snapshot();
     transport = h.app.get(Ga4Transport);
     // Fake MP endpoint: capture and answer 204 (nothing leaves the machine).
     (transport as unknown as { http: unknown }).http = (
@@ -556,24 +561,11 @@ describe('M25 analytics transport + EX-026 (e2e, fake GA4 sink)', () => {
       db
         .collection('bot_accounts')
         .deleteMany({ _id: { $in: bots.map((b) => b._id) } }),
-      // Store periods this run opened (future store day), as M17 does.
-      db
-        .collection('store_slots')
-        .deleteMany({ createdAt: { $gte: startedAt } }),
-      // Take back this run's purchase counters on the shared item stats.
-      ...bought.flatMap((itemCode) => [
-        db
-          .collection('store_item_stats')
-          .updateOne({ itemCode }, { $inc: { purchases: -1 } }),
-        db
-          .collection('store_item_cycles')
-          .findOneAndUpdate(
-            { itemCode, purchases: { $gte: 1 } },
-            { $inc: { purchases: -1 } },
-            { sort: { cycle: -1 } },
-          ),
-      ]),
     ]).catch(() => undefined);
+    // BF68: the shared Store rows (stats, cycles, archive, this run's periods) go back to the snapshot.
+    await storeGuard
+      ?.restore()
+      .catch((err: unknown) => console.error('store rows NOT restored', err));
     await closeHarness(h);
   }, 180_000);
 

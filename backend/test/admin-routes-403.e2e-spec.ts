@@ -282,7 +282,7 @@ const sharedRolesFor = (key: string): number[] =>
 
 /** A concrete URL for a route pattern; unknown ids so nothing is found. */
 const concrete = (path: string) =>
-  path.replace(/:version/g, '1').replace(/:\w+/g, 'e2e_nope');
+  path.replace(/:version\b/g, '1').replace(/:\w+/g, 'e2e_nope');
 
 const joinPath = (base: unknown, sub: unknown): string => {
   const parts = [base, sub]
