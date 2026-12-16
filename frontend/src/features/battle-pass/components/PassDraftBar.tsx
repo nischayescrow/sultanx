@@ -29,6 +29,7 @@ const PassDraftBar = ({
   canApprove,
   onDone,
   configKey = BATTLE_PASSES_KEY,
+  baseVersion,
 }: {
   draft: ConfigVersionRow;
   canEdit: boolean;
@@ -36,6 +37,8 @@ const PassDraftBar = ({
   onDone: () => void;
   /** The config key the draft belongs to (ADM-10 Live Events reuses this bar). */
   configKey?: string;
+  /** The live version the page loaded (BF68 B2): going live is refused if another one is live by now. */
+  baseVersion?: number;
 }) => {
   const [pending, setPending] = useState<Pending>(null);
   const [busy, setBusy] = useState(false);
@@ -52,7 +55,7 @@ const PassDraftBar = ({
       const res =
         pending.kind === "approve"
           ? await approveGameConfigVersion(configKey, pending.row.version, reason, extras.password ?? "")
-          : await activateGameConfigVersion(configKey, pending.row.version, reason);
+          : await activateGameConfigVersion(configKey, pending.row.version, reason, baseVersion);
       toast.success(res.data.message);
       setPending(null);
       onDone();

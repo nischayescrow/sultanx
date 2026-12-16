@@ -3,6 +3,7 @@ import { Reflector } from '@nestjs/core';
 import type { ExecutionContext } from '@nestjs/common';
 import { UserRole } from '@/modules/user/schemas/user.schema';
 import { CrewConfigController } from '@/modules/crew-config/crew-config.controller';
+import { AuditController } from '@/modules/audit/audit.controller';
 import { CrewController } from '@/modules/crew/crew.controller';
 import { ACCESS_KEY, type AccessRule } from './access.decorators';
 import { PermissionGuard } from './permission.guard';
@@ -109,6 +110,25 @@ describe('permission matrix (GDD roles)', () => {
     expect(canAccess(UserRole.SUPPORT, 'audit', 'read')).toBe(false);
   });
 
+  it('BF68 item 8 (Ashish §88): the audit log is Admin and Lead only; open, search and export give Live Ops and Design a 403', () => {
+    for (const role of [UserRole.LIVE_OPS, UserRole.DESIGN]) {
+      expect(canAccess(role, 'audit', 'read')).toBe(false);
+      for (const handler of ['search', 'export']) {
+        expect(() => runRoute(AuditController, handler, 'GET', role)).toThrow(
+          ForbiddenException,
+        );
+      }
+    }
+    for (const role of [UserRole.ADMIN, UserRole.LEAD]) {
+      for (const handler of ['search', 'export']) {
+        expect(runRoute(AuditController, handler, 'GET', role)).toBe(true);
+      }
+    }
+    // The areas they keep are unchanged.
+    expect(canAccess(UserRole.LIVE_OPS, 'liveops', 'write')).toBe(true);
+    expect(canAccess(UserRole.DESIGN, 'design', 'write')).toBe(true);
+  });
+
   it('keeps push-only roles on notifications', () => {
     for (const role of [UserRole.MARKETING, UserRole.VIEWER, UserRole.LEAD]) {
       expect(canAccess(role, 'notifications', 'read')).toBe(true);
@@ -126,7 +146,13 @@ describe('permission matrix (GDD roles)', () => {
     expect(canAccess(UserRole.QA, 'testAccounts', 'write')).toBe(true);
     expect(canAccess(UserRole.QA, 'players', 'read')).toBe(true);
     expect(canAccess(UserRole.QA, 'players', 'write')).toBe(false);
-    for (const area of ['dashboard', 'liveops', 'design', 'store', 'audit'] as const) {
+    for (const area of [
+      'dashboard',
+      'liveops',
+      'design',
+      'store',
+      'audit',
+    ] as const) {
       expect(canAccess(UserRole.QA, area, 'read')).toBe(false);
     }
     // The Test account switch is ADMIN-only.
@@ -134,7 +160,12 @@ describe('permission matrix (GDD roles)', () => {
       ForbiddenException,
     );
     // No other role may give to test accounts.
-    for (const role of [UserRole.LIVE_OPS, UserRole.DESIGN, UserRole.SUPPORT, UserRole.LEAD]) {
+    for (const role of [
+      UserRole.LIVE_OPS,
+      UserRole.DESIGN,
+      UserRole.SUPPORT,
+      UserRole.LEAD,
+    ]) {
       expect(canAccess(role, 'testAccounts', 'read')).toBe(false);
     }
   });

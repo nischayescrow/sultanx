@@ -12,6 +12,7 @@ import {
   type AchievementStats,
 } from "../features/game-config/services/game-config.service";
 import { apiError } from "../features/push-notification/push-notification.type";
+import AuditLogButton from "../features/audit/components/AuditLogButton";
 
 const NAMES: Record<string, string> = {
   "ACH-001": "Malik Al-Maydan",
@@ -136,7 +137,7 @@ const Achievements = () => {
     <div className="flex-1 flex flex-col gap-4 p-6">
       <div className="flex gap-2 justify-end">
         <Button component={Link} to="/economy" variant="outlined" size="small">Economy values</Button>
-        <Button component={Link} to="/audit" variant="outlined" size="small">Audit log</Button>
+        <AuditLogButton size="small" />
       </div>
       <ConfigKeyEditor<AchDefsConfig>
         configKey="ach_defs"

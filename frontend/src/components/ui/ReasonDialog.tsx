@@ -2,6 +2,7 @@ import { useState, type ReactNode } from "react";
 import Button from "@mui/material/Button";
 import TextField from "@mui/material/TextField";
 import MyDialog from "./MyDialog";
+import { GDD_REF_MAX, SERVER_REASON_MAX, reasonFits, typedReasonMax } from "../../features/game-config/reason";
 
 /** What the reviewer typed besides the reason. */
 export type ReasonExtras = { password?: string; gddRef?: string };
@@ -14,7 +15,11 @@ type ReasonFormProps = {
   askPassword?: boolean;
   /** Economy and rank changes need the GDD row that holds the new value. */
   askGddRef?: boolean;
-  /** Longest reason the receiving API takes (default 1000). */
+  /**
+   * Longest reason the receiving API takes (default 500, what the config, A/B,
+   * catalog and notification APIs accept). With a GDD reference the limit is
+   * on the reason and the reference joined together.
+   */
   maxReason?: number;
   /**
    * The receiving API refuses an empty reason (its key or route says so).
@@ -33,7 +38,7 @@ const ReasonForm = ({
   children,
   askPassword,
   askGddRef,
-  maxReason = 1000,
+  maxReason = SERVER_REASON_MAX,
   reasonRequired = false,
   confirmDisabled = false,
   onClose,
@@ -45,8 +50,10 @@ const ReasonForm = ({
   const reasonOk = reasonRequired
     ? reason.trim().length >= 3
     : reason.trim().length === 0 || reason.trim().length >= 3;
+  const fits = reasonFits(reason, askGddRef ? gddRef : undefined, maxReason);
   const valid =
     reasonOk &&
+    fits &&
     (!askPassword || password.length > 0) &&
     (!askGddRef || gddRef.trim().length >= 3);
   return (
@@ -59,7 +66,7 @@ const ReasonForm = ({
           onChange={(event) => setGddRef(event.target.value)}
           placeholder="Doc › Sheet › Rule"
           helperText="The GDD row that already holds the new value."
-          slotProps={{ htmlInput: { maxLength: 200 } }}
+          slotProps={{ htmlInput: { maxLength: GDD_REF_MAX } }}
         />
       )}
       <TextField
@@ -70,11 +77,14 @@ const ReasonForm = ({
         multiline
         minRows={2}
         autoFocus
-        slotProps={{ htmlInput: { maxLength: maxReason } }}
+        slotProps={{ htmlInput: { maxLength: typedReasonMax(maxReason, askGddRef ? gddRef : undefined) } }}
+        error={!fits}
         helperText={
-          reasonOk
-            ? " "
-            : "At least 3 characters"
+          !fits
+            ? `Too long: the reason and the GDD reference together are at most ${maxReason} characters`
+            : !reasonOk
+              ? "At least 3 characters"
+              : " "
         }
       />
       {askPassword && (

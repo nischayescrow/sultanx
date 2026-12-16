@@ -9,7 +9,7 @@ import TextField from "@mui/material/TextField";
 import toast from "react-hot-toast";
 import type { RootState } from "../store/store";
 import MyDialog from "../components/ui/MyDialog";
-import { StaffRole } from "../lib/access/permissions";
+import { StaffRole, canAccess } from "../lib/access/permissions";
 import { apiError, formatPushDate } from "../features/push-notification/push-notification.type";
 import {
   activateRanked,
@@ -69,6 +69,8 @@ const ModeCard = ({
   canActivate: boolean;
   onActivate: (mode: RankedModeView) => void;
 }) => {
+  // BF68 item 8: the audit log is Admin and Lead only; no link to it for other roles.
+  const showAudit = canAccess(useSelector((state: RootState) => state.user.data?.role), "audit");
   const b = mode.bar;
   const rows: [string, string, string, boolean][] = [
     // One either/or bar in the game (`checks.live_or_volume`), so one row: two rows sharing
@@ -149,12 +151,16 @@ const ModeCard = ({
           <dd>{mode.last_approval.reason ?? "—"}</dd>
           <dt className="text-slate-500">Lobby Config</dt>
           <dd>{mode.last_approval.lobby_version != null ? `v${mode.last_approval.lobby_version}` : "—"}</dd>
-          <dt className="text-slate-500">Audit log</dt>
-          <dd>
-            <Link to={`/audit?target=${encodeURIComponent(`ranked_activation:${mode.mode}`)}`} className="underline">
-              Open in ADM-39
-            </Link>
-          </dd>
+          {showAudit && (
+            <>
+              <dt className="text-slate-500">Audit log</dt>
+              <dd>
+                <Link to={`/audit?target=${encodeURIComponent(`ranked_activation:${mode.mode}`)}`} className="underline">
+                  Open in ADM-39
+                </Link>
+              </dd>
+            </>
+          )}
         </dl>
       )}
       <div className="flex flex-wrap items-center justify-between gap-2">

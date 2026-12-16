@@ -30,15 +30,21 @@ export const fetchGameConfigVersion = <T>(key: string, version: number) =>
     `/admin/game-config/${key}/${version}`,
   );
 
+/**
+ * `baseVersion` (BF68 B2) is the live version the screen loaded; the game
+ * refuses the save (409 CONFIG_STALE_BASE, "someone saved a newer version")
+ * if another version went live since. Left out, nothing is checked.
+ */
 export const createGameConfigDraft = (
   key: string,
   payload: unknown,
   reason: string,
+  baseVersion?: number,
 ) =>
   api.post<{
     message: string;
     data: { version: number; approvalRequired: string | null };
-  }>(`/admin/game-config/${key}/draft`, { payload, reason });
+  }>(`/admin/game-config/${key}/draft`, { payload, reason, baseVersion });
 
 /** LEAD (or ADMIN) sign-off with the approver's password; the game refuses other roles. */
 export const approveGameConfigVersion = (
@@ -57,9 +63,11 @@ export const activateGameConfigVersion = (
   key: string,
   version: number,
   reason: string,
+  baseVersion?: number,
 ) =>
   api.post<{ message: string }>(`/admin/game-config/${key}/${version}/activate`, {
     reason,
+    baseVersion,
   });
 
 export const fetchProsperityNextSeasonStart = () =>

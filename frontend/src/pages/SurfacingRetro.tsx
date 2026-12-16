@@ -5,7 +5,6 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { Link } from "react-router-dom";
 import toast from "react-hot-toast";
 import Alert from "@mui/material/Alert";
 import Button from "@mui/material/Button";
@@ -32,6 +31,7 @@ import {
   type StoreRetro,
 } from "../features/retro/retro.type";
 import RingLoader from "../components/common/loader/RingLoader";
+import AuditLogButton from "../features/audit/components/AuditLogButton";
 
 type Decision = "rest" | "keep";
 
@@ -228,9 +228,7 @@ const SurfacingRetro = () => {
           </p>
         </div>
         <div className="flex gap-2 items-start">
-          <Button component={Link} to="/audit" variant="outlined">
-            Audit log
-          </Button>
+          <AuditLogButton />
           <Button variant="outlined" onClick={() => setSettings(true)}>
             Engine settings
           </Button>
@@ -259,6 +257,7 @@ const SurfacingRetro = () => {
           draft={draft.row}
           canEdit={canEdit}
           canApprove={canApprove}
+          baseVersion={store.detail?.active.version}
           onDone={() => void store.reload()}
         />
       )}

@@ -21,6 +21,7 @@ import {
   type AbRoleAction,
   type AbRoles,
 } from "./governance";
+import { pickSeedDraft, staleDraftMessage } from "../game-config/draftBase";
 
 /**
  * The `ab` key for the Experiments pages (ADM-30…38): the live registry, the
@@ -45,7 +46,8 @@ export function useExperimentsData(withExposures = false) {
   const load = useCallback(async () => {
     try {
       const data = (await fetchGameConfigKey<AbConfig>(AB_KEY)).data.data;
-      const row = data.versions.find((v) => v.status === "draft" && v.version > data.active.version);
+      const { seed: row, stale } = pickSeedDraft(data.versions, data.active.version);
+      if (stale) toast(staleDraftMessage(stale, data.active.version), { duration: 10000 });
       const ahead = row ? (await fetchGameConfigVersion<AbConfig>(AB_KEY, row.version)).data.data.payload : null;
       setDetail(data);
       setDraft(row && ahead ? { row, payload: ahead } : null);
@@ -96,7 +98,7 @@ export function useExperimentsData(withExposures = false) {
   /** Saves `next` as a draft of the whole registry; returns true when it was stored. */
   const saveDraft = async (next: AbConfig, reason: string): Promise<boolean> => {
     try {
-      const res = await createGameConfigDraft(AB_KEY, next, reason);
+      const res = await createGameConfigDraft(AB_KEY, next, reason, detail?.active.version);
       const { version, approvalRequired } = res.data.data;
       toast.success(
         approvalRequired

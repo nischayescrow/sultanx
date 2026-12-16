@@ -44,11 +44,11 @@ const ROLE_INFO: [number, string][] = [
   ],
   [
     StaffRole.LIVE_OPS,
-    "Modes, popups, maintenance, versions, events, drops, deals, auctions, Battle Passes, campaigns, item catalog (price changes need Bilkesh sign-off); edits Prosperity, Bilkesh (Lead) approves",
+    "Modes, popups, maintenance, versions, events, drops, deals, auctions, Battle Passes, campaigns, item catalog (price changes need Bilkesh sign-off); edits Prosperity, Bilkesh (Lead) approves; no audit log",
   ],
   [
     StaffRole.DESIGN,
-    "Economy values, rank soft-reset carry % (drafts; Lead approves), Daily Reward; read-only on Prosperity",
+    "Economy values, rank soft-reset carry % (drafts; Lead approves), Daily Reward; read-only on Prosperity; no audit log",
   ],
   [StaffRole.MARKETING, "Creates campaigns and templates; reads live ops"],
   [StaffRole.VIEWER, "Read-only"],

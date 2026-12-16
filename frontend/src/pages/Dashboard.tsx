@@ -175,45 +175,44 @@ const Dashboard = () => {
           </ul>
         </Paper>
 
-        <Paper className="p-4">
-          <div className="flex justify-between items-center">
-            <Label>Recent changes</Label>
-            {showAudit && (
+        {/* BF68 item 8: Admin and Lead only; any other role does not see the panel. */}
+        {showAudit && (
+          <Paper className="p-4">
+            <div className="flex justify-between items-center">
+              <Label>Recent changes</Label>
               <Link to="/audit" className="text-sm text-primary font-semibold underline">
                 All
               </Link>
+            </div>
+            {recent === null ? (
+              <RingLoader size="sm" className="mt-2" />
+            ) : recent.length === 0 ? (
+              <p className="text-sm text-slate-600 mt-2">No changes recorded yet.</p>
+            ) : (
+              <ul className="text-sm mt-2">
+                {recent.map((row) => {
+                  const before = short(row.before);
+                  const after = short(row.after);
+                  return (
+                    <li key={row.id} className="border-t border-slate-100 py-2">
+                      <p className="text-xs text-slate-500">
+                        {fmtRiyadh(row.at)} · {row.actorName}
+                      </p>
+                      <p className="truncate">
+                        <span className="font-semibold">{row.target ?? row.route ?? "change"}</span>
+                        {before !== null || after !== null
+                          ? ` · ${before ?? "—"} → ${after ?? "—"}`
+                          : row.reason
+                            ? ` · ${row.reason}`
+                            : ""}
+                      </p>
+                    </li>
+                  );
+                })}
+              </ul>
             )}
-          </div>
-          {!showAudit ? (
-            <p className="text-sm text-slate-600 mt-2">Your role can't open the audit log.</p>
-          ) : recent === null ? (
-            <RingLoader size="sm" className="mt-2" />
-          ) : recent.length === 0 ? (
-            <p className="text-sm text-slate-600 mt-2">No changes recorded yet.</p>
-          ) : (
-            <ul className="text-sm mt-2">
-              {recent.map((row) => {
-                const before = short(row.before);
-                const after = short(row.after);
-                return (
-                  <li key={row.id} className="border-t border-slate-100 py-2">
-                    <p className="text-xs text-slate-500">
-                      {fmtRiyadh(row.at)} · {row.actorName}
-                    </p>
-                    <p className="truncate">
-                      <span className="font-semibold">{row.target ?? row.route ?? "change"}</span>
-                      {before !== null || after !== null
-                        ? ` · ${before ?? "—"} → ${after ?? "—"}`
-                        : row.reason
-                          ? ` · ${row.reason}`
-                          : ""}
-                    </p>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </Paper>
+          </Paper>
+        )}
       </div>
     </div>
   );

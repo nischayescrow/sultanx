@@ -53,6 +53,9 @@ export const LOBBY_COPY = {
   offDefault: "Temporarily Unavailable",
   offMessage: "Message when the mode is off",
   offShown: "Shown on the Mode Select tile with 'Temporarily Unavailable'.",
+  // ADM-03c (BF68 item 9): always shown under the message; the limit stays 200 (Lobby Config #3).
+  offLimit:
+    "Up to 200 characters. For Training: about 40 characters show on the button (about 20 when a timer is set); the rest ends with …",
   showLocked: "Show 'Temporarily Unavailable'",
   hideTile: "Hide the tile",
   notEditable:
@@ -230,7 +233,13 @@ const ModeFields = ({
       <div className="flex flex-col gap-2">
         <TextField size="small" label={LOBBY_COPY.offMessage} value={mode.message?.en ?? ""}
           disabled={disabled} placeholder={LOBBY_COPY.offDefault}
-          helperText={LOBBY_COPY.offShown}
+          helperText={
+            <>
+              {LOBBY_COPY.offShown}
+              <br />
+              {LOBBY_COPY.offLimit}
+            </>
+          }
           slotProps={{ htmlInput: { maxLength: 200 }, inputLabel: { shrink: true } }}
           onChange={(event) => {
             const en = event.target.value;

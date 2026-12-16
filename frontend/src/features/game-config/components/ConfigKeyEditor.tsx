@@ -39,6 +39,8 @@ import {
   type ReviewInfo,
 } from "./ReviewPanels";
 import { httpStatus } from "../datetime";
+import { joinReason } from "../reason";
+import { EmptyNumbersProvider } from "./EmptyNumbers";
 import RingLoader from "../../../components/common/loader/RingLoader";
 
 export type ConfigFormProps<T> = {
@@ -162,6 +164,10 @@ function ConfigKeyEditor<T>({
   const [viewing, setViewing] = useState<{ row: ConfigVersionRow; payload: T } | null>(null);
   // Set by the form (`onBlocked`) while one of its own checks fails.
   const [formBlocked, setFormBlocked] = useState(false);
+  // BF68 item 4: a number box the user emptied (it keeps no value, so Save stays off).
+  const [numberEmpty, setNumberEmpty] = useState(false);
+  // Bumped when the whole payload is replaced (load, open a draft, reset): the form restarts with full boxes.
+  const [formEpoch, setFormEpoch] = useState(0);
 
   const load = async () => {
     try {
@@ -169,6 +175,7 @@ function ConfigKeyEditor<T>({
       const data = res.data.data;
       setDetail(data);
       setWorking(structuredClone(data.active.payload));
+      setFormEpoch((n) => n + 1);
       setJsonText(JSON.stringify(data.active.payload, null, 2));
       setJsonError(null);
       setIssues([]);
@@ -218,21 +225,20 @@ function ConfigKeyEditor<T>({
 
   const confirm = async (typed: string, extras: ReasonExtras) => {
     if (!pending) return;
-    const reason = extras.gddRef
-      ? [typed, `GDD: ${extras.gddRef}`].filter(Boolean).join(" · ")
-      : typed;
+    const reason = joinReason(typed, extras.gddRef);
     const password = extras.password ?? "";
     setBusy(true);
     try {
       if (pending.kind === "save") {
-        const draft = await createGameConfigDraft(configKey, working, reason);
+        const base = detail?.active.version;
+        const draft = await createGameConfigDraft(configKey, working, reason, base);
         const { version, approvalRequired } = draft.data.data;
         // BF61: the drafter never approves its own change; another LEAD
         // login signs it off, then it goes live.
         if (pending.activate && approvalRequired) {
           toast.success(`Draft v${version} saved; it needs LEAD approval from another login (${approvalRequired})`);
         } else if (pending.activate) {
-          await activateGameConfigVersion(configKey, version, reason);
+          await activateGameConfigVersion(configKey, version, reason, base);
           toast.success(`v${version} is live`);
         } else {
           toast.success(`Draft v${version} saved`);
@@ -246,7 +252,7 @@ function ConfigKeyEditor<T>({
         );
         toast.success(res.data.message);
       } else {
-        const res = await activateGameConfigVersion(configKey, pending.version, reason);
+        const res = await activateGameConfigVersion(configKey, pending.version, reason, detail?.active.version);
         toast.success(res.data.message);
       }
       setPending(null);
@@ -264,18 +270,26 @@ function ConfigKeyEditor<T>({
     setBusy(true);
     try {
       const fresh = (await fetchGameConfigKey<T>(configKey)).data.data;
-      const draft = await createGameConfigDraft(configKey, apply(structuredClone(fresh.active.payload)), reason);
+      // BF68 B2: the unsaved edits on this page were made on top of the version it loaded. If
+      // another version is live now, switching would leave those edits on an older copy: refuse.
+      if (detail && fresh.active.version !== detail.active.version) {
+        toast.error("Someone saved a newer version. Reload and make your change again.");
+        return false;
+      }
+      const base = fresh.active.version;
+      const draft = await createGameConfigDraft(configKey, apply(structuredClone(fresh.active.payload)), reason, base);
       const { version, approvalRequired } = draft.data.data;
       if (approvalRequired) {
         toast.error(`Saved as draft v${version}: it needs LEAD approval (${approvalRequired})`);
         return false;
       }
-      await activateGameConfigVersion(configKey, version, reason);
+      await activateGameConfigVersion(configKey, version, reason, base);
       const keep = working;
       const res = await fetchGameConfigKey<T>(configKey);
       const next = keep ? apply(structuredClone(keep)) : structuredClone(res.data.data.active.payload);
       setDetail(res.data.data);
       setWorking(next);
+      setFormEpoch((n) => n + 1);
       setJsonText(JSON.stringify(next, null, 2));
       toast.success(`v${version} is live`);
       onSaved?.();
@@ -416,14 +430,16 @@ function ConfigKeyEditor<T>({
           />
         ) : (
           <FormErrorBoundary resetKey={working}>
-            {renderForm({
-              value: working,
-              onChange: setWorking,
-              disabled: !canEdit,
-              liveSwitch,
-              live: live.payload,
-              onBlocked: setFormBlocked,
-            })}
+            <EmptyNumbersProvider key={formEpoch} onChange={setNumberEmpty}>
+              {renderForm({
+                value: working,
+                onChange: setWorking,
+                disabled: !canEdit,
+                liveSwitch,
+                live: live.payload,
+                onBlocked: setFormBlocked,
+              })}
+            </EmptyNumbersProvider>
           </FormErrorBoundary>
         )}
 
@@ -478,6 +494,7 @@ function ConfigKeyEditor<T>({
               disabled={changes.length === 0 || busy}
               onClick={() => {
                 setWorking(structuredClone(live.payload));
+                setFormEpoch((n) => n + 1);
                 setJsonText(JSON.stringify(live.payload, null, 2));
                 setIssues([]);
               }}
@@ -486,14 +503,14 @@ function ConfigKeyEditor<T>({
             </Button>
             <Button
               variant="outlined"
-              disabled={changes.length === 0 || !!jsonError || busy || formBlocked}
+              disabled={changes.length === 0 || !!jsonError || busy || formBlocked || numberEmpty}
               onClick={() => setPending({ kind: "save", activate: false })}
             >
               Save as draft
             </Button>
             <Button
               variant="contained"
-              disabled={changes.length === 0 || !!jsonError || busy || formBlocked}
+              disabled={changes.length === 0 || !!jsonError || busy || formBlocked || numberEmpty}
               onClick={() => setPending({ kind: "save", activate: true })}
             >
               Save and make live
@@ -502,6 +519,9 @@ function ConfigKeyEditor<T>({
         )}
         {canEdit && formBlocked && changes.length > 0 && (
           <p className="text-xs text-red-700 text-right">Fix the ✕ checks to save.</p>
+        )}
+        {canEdit && numberEmpty && (
+          <p className="text-xs text-red-700 text-right">A number box is empty: enter a number to save.</p>
         )}
         </Paper>
       </div>

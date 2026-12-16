@@ -94,6 +94,15 @@ describe('GameConfigService (admin → DriftGame T35)', () => {
     });
   });
 
+  it('BF68 B2: the history carries the live version a draft was made from (baseVersion), null when not stored', async () => {
+    const { service } = setup({
+      2: version({ base_version: 4 }),
+      3: version({ version: 3 }),
+    });
+    const detail = await service.getKey('flags', call);
+    expect(detail.data.versions.map((v) => v.baseVersion)).toEqual([4, null]);
+  });
+
   it('drafts and approves through the game API', async () => {
     const { service, post } = setup();
     const draft = await service.createDraft('flags', { a: true }, call);
@@ -123,15 +132,48 @@ describe('GameConfigService (admin → DriftGame T35)', () => {
       { reason: 'test' },
     );
     await service.activate('flags', 1, call);
-    expect(post).toHaveBeenLastCalledWith('/config/admin/flags/rollback', AUTH, {
-      version: 1,
-      reason: 'test',
-    });
+    expect(post).toHaveBeenLastCalledWith(
+      '/config/admin/flags/rollback',
+      AUTH,
+      {
+        version: 1,
+        reason: 'test',
+      },
+    );
     post.mockClear();
     await expect(service.activate('flags', 5, call)).resolves.toMatchObject({
       message: 'flags v5 is already live',
     });
     expect(post).not.toHaveBeenCalled();
+  });
+
+  it('BF68 B2: the live version the editor loaded goes to the game on draft, activate and rollback; none is left out', async () => {
+    const { service, post } = setup({
+      2: version({ status: 'draft' }),
+      1: version({ version: 1, status: 'retired' }),
+    });
+    await service.createDraft('flags', { a: true }, call, 7);
+    expect(post).toHaveBeenLastCalledWith('/config/admin/flags/drafts', AUTH, {
+      payload: { a: true },
+      reason: 'test',
+      base_version: 7,
+    });
+    await service.activate('flags', 2, call, 7);
+    expect(post).toHaveBeenLastCalledWith(
+      '/config/admin/flags/versions/2/activate',
+      AUTH,
+      { reason: 'test', base_version: 7 },
+    );
+    await service.activate('flags', 1, call, 0);
+    expect(post).toHaveBeenLastCalledWith(
+      '/config/admin/flags/rollback',
+      AUTH,
+      {
+        version: 1,
+        reason: 'test',
+        base_version: 0,
+      },
+    );
   });
 
   it('TC-866: refuses a moved rank start rank or sub-tier; a carry % change goes to the game (RA #21-22)', async () => {
@@ -159,7 +201,9 @@ describe('GameConfigService (admin → DriftGame T35)', () => {
     });
 
     // Carry % only (Fursan 50 → 40): forwarded; the game checks the rest.
-    const carry = rank({ fursan: { rank: 'saqr', sub_tier: 2, carry_pct: 40 } });
+    const carry = rank({
+      fursan: { rank: 'saqr', sub_tier: 2, carry_pct: 40 },
+    });
     await service.createDraft('rank', carry, call);
     expect(post).toHaveBeenLastCalledWith('/config/admin/rank/drafts', AUTH, {
       payload: carry,
@@ -191,7 +235,9 @@ describe('GameConfigService (admin → DriftGame T35)', () => {
     ).rejects.toMatchObject({
       status: 400,
       response: {
-        issues: [expect.objectContaining({ path: 'soft_reset.fursan.sub_tier' })],
+        issues: [
+          expect.objectContaining({ path: 'soft_reset.fursan.sub_tier' }),
+        ],
       },
     });
     // Rolling back to a version with a moved start is refused as well.
@@ -201,7 +247,9 @@ describe('GameConfigService (admin → DriftGame T35)', () => {
     expect(post).not.toHaveBeenCalled();
 
     // Other keys are not touched by the rank check.
-    expect(() => assertRankStartFixed('flags', rank({ malik: {} }))).not.toThrow();
+    expect(() =>
+      assertRankStartFixed('flags', rank({ malik: {} })),
+    ).not.toThrow();
   });
 
   it('passes a game refusal through unchanged (e.g. 409 approval required)', async () => {
@@ -216,7 +264,9 @@ describe('GameConfigService (admin → DriftGame T35)', () => {
 
   it('reads the ADM-44 week list from the game with the caller token', async () => {
     const { service, get } = setup();
-    get.mockResolvedValueOnce({ data: [{ iso_week: '2026-W44', source: 'none' }] });
+    get.mockResolvedValueOnce({
+      data: [{ iso_week: '2026-W44', source: 'none' }],
+    });
     const res = await service.dailyRewardWeeks(12, call);
     expect(get).toHaveBeenCalledWith('/reward/admin/weeks?count=12', AUTH);
     expect(res.data[0]).toMatchObject({ iso_week: '2026-W44', source: 'none' });
@@ -288,7 +338,9 @@ describe('GameConfigService (admin → DriftGame T35)', () => {
 
   it('reads the ADM-40 item catalog from the game with the caller token', async () => {
     const { service, get } = setup();
-    get.mockResolvedValueOnce({ data: [{ itemCode: 'DEC-011', source: 'bp' }] });
+    get.mockResolvedValueOnce({
+      data: [{ itemCode: 'DEC-011', source: 'bp' }],
+    });
     const res = await service.catalogItems(call);
     expect(get).toHaveBeenCalledWith('/catalog?includeHidden=true', AUTH);
     expect(res.data[0]).toMatchObject({ itemCode: 'DEC-011' });
