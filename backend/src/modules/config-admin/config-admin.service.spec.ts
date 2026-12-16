@@ -1,6 +1,11 @@
-import { ConflictException, ForbiddenException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+} from '@nestjs/common';
 import { ClockService } from '@/modules/clock/clock.service';
 import { RemoteConfigService } from '@/modules/config/config.service';
+import { SCORING_CONSTANTS_V1 } from '@/modules/scoring/constants.v1';
 import { LOBBY_DEFAULTS } from '@/modules/config/keys/lobby.schema';
 import { RANK_DEFAULTS } from '@/modules/config/keys/rank.schema';
 import {
@@ -13,9 +18,11 @@ import { UserRole } from '@/modules/user/schemas/user.schema';
 import { PROSPERITY_DEFAULTS } from '@/modules/config/keys/prosperity.schema';
 import {
   CONFIG_APPROVAL_REQUIRED,
+  CONFIG_GDD_ONLY,
   CONFIG_NOT_APPROVER,
   CONFIG_NOT_EDITOR,
   CONFIG_SELF_APPROVAL,
+  CONFIG_STREAK_SCOPE_FIXED,
   ConfigAdminService,
   type StaffActor,
 } from './config-admin.service';
@@ -80,6 +87,15 @@ async function setup() {
     roles,
   };
 }
+
+/** A rank change that is allowed: Malik's soft-reset carry 75 % → 70 %. */
+const carryChange = () => ({
+  ...RANK_DEFAULTS,
+  soft_reset: {
+    ...RANK_DEFAULTS.soft_reset,
+    malik: { ...RANK_DEFAULTS.soft_reset.malik, carry_pct: 70 },
+  },
+});
 
 const err = async (p: Promise<unknown>) => {
   try {
@@ -153,15 +169,15 @@ describe('ConfigAdminService (T35)', () => {
 
   it('rank changes need LEAD approval before they go live', async () => {
     const { service, config } = await setup();
-    const next = { ...RANK_DEFAULTS, streak_scope: 'season' as const };
+    const next = carryChange();
     const draft = await service.createDraft('rank', next, as(UserRole.DESIGN));
     expect(draft.approval_required).toBe('rank rule change');
 
     const e = await err(service.activate('rank', 2, as(UserRole.DESIGN)));
     expect(e).toBeInstanceOf(ConflictException);
     expect(e.getResponse().code).toBe(CONFIG_APPROVAL_REQUIRED);
-    expect((await config.get('rank')).streak_scope).toBe(
-      RANK_DEFAULTS.streak_scope,
+    expect((await config.get('rank')).soft_reset.malik.carry_pct).toBe(
+      RANK_DEFAULTS.soft_reset.malik.carry_pct,
     );
 
     const approved = await service.approve(
@@ -175,7 +191,7 @@ describe('ConfigAdminService (T35)', () => {
     expect(approved.approved_at).not.toBeNull();
     expect(approved.approval_reason).toBe('GDD RA #7');
     await service.activate('rank', 2, as(UserRole.DESIGN));
-    expect((await config.get('rank')).streak_scope).toBe('season');
+    expect((await config.get('rank')).soft_reset.malik.carry_pct).toBe(70);
   });
 
   it('ranked activation needs approval; other lobby edits do not', async () => {
@@ -387,7 +403,7 @@ describe('ConfigAdminService (T35)', () => {
 
     it('every LEAD approval is LEAD only: ADMIN cannot sign off rank either (Lobby Config #11)', async () => {
       const { service } = await setup();
-      const next = { ...RANK_DEFAULTS, streak_scope: 'season' as const };
+      const next = carryChange();
       await service.createDraft('rank', next, as(UserRole.DESIGN));
       const e = await err(service.approve('rank', 2, as(UserRole.ADMIN)));
       expect(e).toBeInstanceOf(ForbiddenException);
@@ -487,12 +503,212 @@ describe('ConfigAdminService (T35)', () => {
       expect(g.getResponse().code).toBe(CONFIG_SELF_APPROVAL);
       expect((await config.get('prosperity')).changes).toEqual([]);
 
-      const next = { ...RANK_DEFAULTS, streak_scope: 'season' as const };
+      const next = carryChange();
       const rank = await service.createDraft('rank', next, as(UserRole.DESIGN));
       const r = await err(
         service.approve('rank', rank.version, staff(UserRole.LEAD, ACTOR_ID)),
       );
       expect(r.getResponse().code).toBe(CONFIG_SELF_APPROVAL);
     });
+  });
+});
+
+describe('rank streak scope "season" is refused (§139 update 10)', () => {
+  const season = () => ({ ...RANK_DEFAULTS, streak_scope: 'season' as const });
+  /** An old stored version: season streak and an edited carry %, as it was saved. */
+  const oldSeason = () => ({ ...carryChange(), streak_scope: 'season' });
+
+  it('refuses a draft, for every role, and says why', async () => {
+    const { service, entries } = await setup();
+    for (const role of [UserRole.DESIGN, UserRole.ADMIN]) {
+      const e = await err(service.createDraft('rank', season(), as(role)));
+      expect(e).toBeInstanceOf(BadRequestException);
+      expect(e.getResponse().code).toBe(CONFIG_STREAK_SCOPE_FIXED);
+    }
+    expect(entries.rows.filter((r) => r.key === 'rank')).toHaveLength(1);
+    // A carry % change with "session" is still accepted.
+    const ok = await service.createDraft(
+      'rank',
+      carryChange(),
+      as(UserRole.DESIGN),
+    );
+    expect(ok.version).toBe(2);
+  });
+
+  it('validate reports it as an issue on streak_scope', async () => {
+    const { service } = await setup();
+    await expect(service.validate('rank', season())).resolves.toEqual({
+      valid: false,
+      issues: [expect.objectContaining({ path: 'streak_scope' })],
+    });
+    await expect(
+      service.validate('rank', carryChange()),
+    ).resolves.toMatchObject({ valid: true });
+  });
+
+  it('refuses go-live of a stored draft that holds season', async () => {
+    const { service, entries, config } = await setup();
+    const draft = await entries.insertDraft({
+      key: 'rank',
+      payload: oldSeason(),
+    });
+    await config.approve('rank', draft.version, { actorId: LEAD_ID });
+    const e = await err(
+      service.activate('rank', draft.version, as(UserRole.ADMIN)),
+    );
+    expect(e.getResponse().code).toBe(CONFIG_STREAK_SCOPE_FIXED);
+    expect((await config.get('rank')).streak_scope).toBe('session');
+  });
+
+  it('refuses a rollback to a retired version that holds season, but it still opens in the history', async () => {
+    const { service, entries, config } = await setup();
+    const old = await entries.insertDraft({
+      key: 'rank',
+      payload: oldSeason(),
+    });
+    const row = entries.rows.find((r) => r.version === old.version)!;
+    row.status = ConfigEntryStatus.RETIRED;
+    row.approvedAt = new Date();
+
+    const e = await err(
+      service.rollback('rank', old.version, as(UserRole.ADMIN)),
+    );
+    expect(e).toBeInstanceOf(BadRequestException);
+    expect(e.getResponse().code).toBe(CONFIG_STREAK_SCOPE_FIXED);
+    expect((await config.get('rank')).streak_scope).toBe('session');
+
+    // The old version opens with its own values (season, edited carry 70 %).
+    const shown = await service.version('rank', old.version);
+    expect(shown.payload).toMatchObject({
+      streak_scope: 'season',
+      soft_reset: { malik: { carry_pct: 70 } },
+    });
+    const history = await service.history('rank', { page: 1, limit: 10 });
+    expect(history.data.map((v) => v.version)).toContain(old.version);
+  });
+
+  it('a live row that still holds season keeps its edited carry %, and "session" can replace it', async () => {
+    const { service, entries, config } = await setup();
+    // Legacy live row: the one Nischay may still have on a server.
+    entries.rows.find((r) => r.key === 'rank')!.payload = oldSeason();
+    await config.onModuleInit();
+    const live = await config.getActive('rank', { fresh: true });
+    expect(live.payload.soft_reset.malik.carry_pct).toBe(70);
+    expect(live.payload.streak_scope).toBe('season');
+
+    const fix = { ...carryChange(), streak_scope: 'session' as const };
+    const draft = await service.createDraft('rank', fix, as(UserRole.DESIGN));
+    await service.approve('rank', draft.version, as(UserRole.LEAD));
+    await service.activate('rank', draft.version, as(UserRole.DESIGN));
+    expect((await config.get('rank')).streak_scope).toBe('session');
+  });
+});
+
+describe('scoring changes only through the GDD (BF68 A1, Lobby Config #2)', () => {
+  const next = () => ({ ...SCORING_CONSTANTS_V1, break_below_speed_dkmh: 350 });
+
+  it('refuses a draft for DESIGN and ADMIN, and writes nothing', async () => {
+    const { service, entries, audit } = await setup();
+    for (const role of [UserRole.DESIGN, UserRole.ADMIN]) {
+      const e = await err(service.createDraft('scoring', next(), as(role)));
+      expect(e).toBeInstanceOf(ConflictException);
+      expect(e.getResponse().code).toBe(CONFIG_GDD_ONLY);
+    }
+    expect(entries.rows.filter((r) => r.key === 'scoring')).toHaveLength(1);
+    expect(audit.record).not.toHaveBeenCalledWith(
+      expect.objectContaining({
+        target: expect.stringContaining('config:scoring'),
+      }),
+      expect.anything(),
+    );
+  });
+
+  it('refuses go-live of a stored draft and a rollback, ADMIN included', async () => {
+    const { service, entries, config } = await setup();
+    // Rows written before the lock (or straight into the database).
+    const draft = await entries.insertDraft({
+      key: 'scoring',
+      payload: next(),
+    });
+    const retired = await entries.insertDraft({
+      key: 'scoring',
+      payload: next(),
+    });
+    entries.rows.find(
+      (r) => r.version === retired.version && r.key === 'scoring',
+    )!.status = ConfigEntryStatus.RETIRED;
+    for (const role of [UserRole.DESIGN, UserRole.ADMIN]) {
+      const a = await err(service.activate('scoring', draft.version, as(role)));
+      expect(a.getResponse().code).toBe(CONFIG_GDD_ONLY);
+      const r = await err(
+        service.rollback('scoring', retired.version, as(role)),
+      );
+      expect(r.getResponse().code).toBe(CONFIG_GDD_ONLY);
+    }
+    await expect(config.get('scoring')).resolves.toEqual(SCORING_CONSTANTS_V1);
+  });
+
+  it('validate says it is not allowed', async () => {
+    const { service } = await setup();
+    const v = await service.validate('scoring', next());
+    expect(v).toMatchObject({ valid: false });
+  });
+
+  it('reading stays open: the live value, the history and the key list', async () => {
+    const { service } = await setup();
+    const key = await service.getKey('scoring');
+    expect(key.active.payload).toEqual(SCORING_CONSTANTS_V1);
+    const history = await service.history('scoring', { page: 1, limit: 10 });
+    expect(history.total).toBe(1);
+    const row = (await service.listKeys()).find((k) => k.key === 'scoring');
+    expect(row).toMatchObject({ editors: [], active_version: 1 });
+  });
+});
+
+describe('rental prices need LEAD approval (BF68 A2, Lobby Config #11)', () => {
+  const live = async (config: RemoteConfigService) =>
+    structuredClone((await config.getActive('store', { fresh: true })).payload);
+
+  it('a rental price change is a draft that waits for LEAD; it shows its approval state', async () => {
+    const { service, config } = await setup();
+    const next = await live(config);
+    next.rentals.prices.epic.d1 += 10;
+    const draft = await service.createDraft(
+      'store',
+      next,
+      as(UserRole.LIVE_OPS),
+    );
+    expect(draft.approval_required).toBe('store prices: Rental prices');
+
+    const early = await err(
+      service.activate('store', draft.version, as(UserRole.LIVE_OPS)),
+    );
+    expect(early).toBeInstanceOf(ConflictException);
+    expect(early.getResponse().code).toBe(CONFIG_APPROVAL_REQUIRED);
+    // ADMIN cannot sign it off either (BF61); LEAD can, then it goes live.
+    const admin = await err(
+      service.approve('store', draft.version, as(UserRole.ADMIN)),
+    );
+    expect(admin.getResponse().code).toBe(CONFIG_NOT_APPROVER);
+    await service.approve('store', draft.version, as(UserRole.LEAD));
+    await service.activate('store', draft.version, as(UserRole.LIVE_OPS));
+    expect((await config.get('store')).rentals.prices.epic.d1).toBe(
+      next.rentals.prices.epic.d1,
+    );
+  });
+
+  it('the Test Drive budget and the lead times go live without approval', async () => {
+    const { service, config } = await setup();
+    const next = await live(config);
+    next.rentals.test_drive_minutes = 15;
+    next.rentals.expiring_hours.long = 48;
+    const draft = await service.createDraft(
+      'store',
+      next,
+      as(UserRole.LIVE_OPS),
+    );
+    expect(draft.approval_required).toBeNull();
+    await service.activate('store', draft.version, as(UserRole.LIVE_OPS));
+    expect((await config.get('store')).rentals.test_drive_minutes).toBe(15);
   });
 });

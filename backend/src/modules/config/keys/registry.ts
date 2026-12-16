@@ -160,6 +160,13 @@ export interface ConfigKeyDef<S extends z.ZodType = z.ZodType> {
    * refuse it.
    */
   writeVia?: string;
+  /**
+   * BF68 A1: the key changes only through the GDD (Lobby Config #2), never
+   * through this API: every draft, go-live and rollback is refused, for every
+   * role including ADMIN. Reading the live value and the history stays open.
+   * The text says how a change is asked for.
+   */
+  gddOnly?: string;
   /** Every draft, activation and rollback needs a reason (Guardrail Config "edit = Admin + reason"). */
   reasonRequired?: boolean;
   description: string;
@@ -187,7 +194,10 @@ function rankedActivation(
  *   (Discount Engine #32: Bilkesh signs off items and depth; admin decisions
  *   2026-10-22: prices);
  * - BF34a NEW-4 (Ashish 2026-11-30 #9, Maulik §98): the drop calendar and
- *   the Re-Drops (Bilkesh approves each drop, like a price change).
+ *   the Re-Drops (Bilkesh approves each drop, like a price change);
+ * - BF68 A2 (Lobby Config #11: deals and prices): the rental **prices**. The
+ *   other `rentals` fields (Test Drive minutes, NT-015 lead times) are not
+ *   prices and need no approval.
  */
 export function storeApprovalChange(
   next: StoreConfig,
@@ -198,6 +208,8 @@ export function storeApprovalChange(
     prices.push('Daily Deal');
   if (!isDeepStrictEqual(next.sales, current.sales))
     prices.push('Seasonal Sales');
+  if (!isDeepStrictEqual(next.rentals.prices, current.rentals.prices))
+    prices.push('Rental prices');
   const drops: string[] = [];
   if (!isDeepStrictEqual(next.drops, current.drops)) drops.push('drops');
   if (!isDeepStrictEqual(next.redrops, current.redrops)) drops.push('Re-Drops');
@@ -230,7 +242,9 @@ export const CONFIG_REGISTRY = {
   scoring: defineKey({
     schema: scoringSchema,
     defaults: SCORING_CONSTANTS_V1,
-    editors: [UserRole.DESIGN],
+    editors: [],
+    gddOnly:
+      'the GDD (Lobby Config #2); ask for a change with "Propose a design change"',
     description: 'Drift scoring constants (HUD + server scorer)',
   }),
   flags: defineKey({
@@ -515,8 +529,8 @@ export const CONFIG_REGISTRY = {
   store: defineKey({
     schema: storeSchema,
     defaults: STORE_DEFAULTS,
-    // Live ops plans drops, pedestals, deals, sales and Re-Drops; deals, drops
-    // and Re-Drops need LEAD approval (BF34a NEW-4).
+    // Live ops plans drops, pedestals, deals, sales and Re-Drops; deals, rental
+    // prices, drops and Re-Drops need LEAD approval (BF34a NEW-4, BF68 A2).
     editors: [UserRole.LIVE_OPS],
     approval: storeApprovalChange,
     description:

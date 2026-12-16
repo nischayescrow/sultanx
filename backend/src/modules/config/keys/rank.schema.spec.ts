@@ -51,6 +51,10 @@ describe('rank config key (G-08, G-09)', () => {
 
   it('G-08: streak scope defaults to session (RA Formulas #7)', () => {
     expect(RANK_DEFAULTS.streak_scope).toBe('session');
+    // The schema still reads "season" on purpose: an older stored version
+    // must open in the history and a live row must not fall back to the
+    // defaults. ConfigAdminService refuses it on a draft, go-live and
+    // rollback (§139 update 10; config-admin.service.spec.ts).
     expect(
       rankSchema.safeParse({ ...RANK_DEFAULTS, streak_scope: 'season' })
         .success,

@@ -218,9 +218,15 @@ describe('Config admin API T35 (e2e)', () => {
   describe('LEAD approval (rank)', () => {
     it('409 until LEAD approves; the approval is audited as LEAD', async () => {
       const current = (await config.getActive('rank', { fresh: true })).payload;
+      // §139 update 10: "season" is refused now, so the sample change is
+      // Malik's soft-reset carry % (70, or 75 when 70 is already live).
+      const malik = current.soft_reset.malik;
       const next = {
         ...current,
-        streak_scope: current.streak_scope === 'session' ? 'season' : 'session',
+        soft_reset: {
+          ...current.soft_reset,
+          malik: { ...malik, carry_pct: malik.carry_pct === 70 ? 75 : 70 },
+        },
       };
       const draft = await request(h.server)
         .post('/config/admin/rank/drafts')
@@ -276,6 +282,56 @@ describe('Config admin API T35 (e2e)', () => {
    * emergency change's start at save (A2-I4). Drafts only: the shared dev
    * Prosperity Index is never activated here.
    */
+  describe('refused changes write nothing (BF68 A1, §139 update 10)', () => {
+    it('scoring: draft, go-live and rollback are 409 CONFIG_GDD_ONLY, ADMIN included; reading stays open', async () => {
+      const live = (await config.getActive('scoring', { fresh: true })).payload;
+      for (const role of ['ADMIN', 'DESIGN'] as RoleName[]) {
+        const draft = await request(h.server)
+          .post('/config/admin/scoring/drafts')
+          .set(as(role))
+          .send({ payload: live, reason: 'e2e config-admin scoring lock' });
+        expect(draft.status).toBe(409);
+        expect(draft.body.code).toBe('CONFIG_GDD_ONLY');
+        const reason = 'e2e config-admin scoring lock';
+        const live1 = await request(h.server)
+          .post('/config/admin/scoring/versions/1/activate')
+          .set(as(role))
+          .send({ reason });
+        const back = await request(h.server)
+          .post('/config/admin/scoring/rollback')
+          .set(as(role))
+          .send({ version: 1, reason });
+        for (const res of [live1, back]) {
+          expect(res.status).toBe(409);
+          expect(res.body.code).toBe('CONFIG_GDD_ONLY');
+        }
+      }
+      for (const path of ['scoring', 'scoring/history']) {
+        const res = await request(h.server)
+          .get(`/config/admin/${path}`)
+          .set(as('LEAD'));
+        expect(res.status).toBe(200);
+      }
+    });
+
+    it('rank: streak scope "season" is 400 on a draft and in validate', async () => {
+      const current = (await config.getActive('rank', { fresh: true })).payload;
+      const season = { ...current, streak_scope: 'season' };
+      const draft = await request(h.server)
+        .post('/config/admin/rank/drafts')
+        .set(as('DESIGN'))
+        .send({ payload: season, reason: 'e2e config-admin rank season' });
+      expect(draft.status).toBe(400);
+      expect(draft.body.code).toBe('CONFIG_STREAK_SCOPE_FIXED');
+      const check = await request(h.server)
+        .post('/config/admin/rank/validate')
+        .set(as('DESIGN'))
+        .send({ payload: season });
+      expect(check.status).toBe(200);
+      expect(check.body.data).toMatchObject({ valid: false });
+    });
+  });
+
   describe('Prosperity sign-off and emergency start (BF61)', () => {
     const emergencyDraft = async () => {
       const active = (await config.getActive('prosperity', { fresh: true }))

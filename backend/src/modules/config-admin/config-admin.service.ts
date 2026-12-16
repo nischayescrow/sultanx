@@ -45,6 +45,10 @@ export const CONFIG_NOT_APPROVER = 'CONFIG_NOT_APPROVER';
 /** BF61 A2-I2: the login that drafted a version cannot approve it. */
 export const CONFIG_SELF_APPROVAL = 'CONFIG_SELF_APPROVAL';
 export const AB_ROLE_DENIED = 'AB_ROLE_DENIED';
+/** BF68 A1: a key that changes only through the GDD (`gddOnly`, scoring). */
+export const CONFIG_GDD_ONLY = 'CONFIG_GDD_ONLY';
+/** §139 update 10: the RankXP win streak is fixed to "session" by the GDD. */
+export const CONFIG_STREAK_SCOPE_FIXED = 'CONFIG_STREAK_SCOPE_FIXED';
 
 /** Keys whose writers come from `ab_roles` per action, not `editors`. */
 const AB_KEY: ConfigKey = 'ab';
@@ -95,7 +99,10 @@ export class ConfigAdminService {
         return {
           key,
           description: def.description,
-          editors: ['ADMIN', ...def.editors.map(roleName)],
+          // A GDD-only key (scoring) has no editor, ADMIN included (BF68 A1).
+          editors: gddOnlyOf(key)
+            ? []
+            : ['ADMIN', ...def.editors.map(roleName)],
           approval_rules: 'approval' in def,
           active_version: active.version,
           drafts: drafts.length,
@@ -158,6 +165,8 @@ export class ConfigAdminService {
   async validate(raw: string, payload: unknown): Promise<ConfigValidation> {
     const key = keyOf(raw);
     try {
+      assertNotGddOnly(key);
+      assertRankStreakSession(key, payload);
       const next = await this.config.check(key, payload);
       const active = await this.config.getActive(key, { fresh: true });
       return {
@@ -182,6 +191,7 @@ export class ConfigAdminService {
   ): Promise<ConfigVersionView> {
     const key = keyOf(raw);
     assertCanWrite(key, actor);
+    assertRankStreakSession(key, payload);
     if (key === AB_KEY) {
       await this.assertAbRoles(this.config.validate(key, payload), actor);
     }
@@ -260,6 +270,9 @@ export class ConfigAdminService {
     actor: StaffActor,
   ): Promise<ConfigVersionView> {
     if (row.status !== ConfigEntryStatus.ACTIVE) {
+      // The stored row is read as it is: an old version that holds "season"
+      // still opens in the history, but it can never go live again (§139 u10).
+      assertRankStreakSession(key, row.payload);
       const next = this.config.validate(key, upgradeStored(key, row.payload));
       if (key === AB_KEY) await this.assertAbRoles(next, actor);
       const active = await this.config.getActive(key, { fresh: true });
@@ -404,6 +417,7 @@ function keyOf(raw: string): ConfigKey {
 
 /** Editors only; keys with a dedicated route or a mandatory reason say so. */
 function assertCanWrite(key: ConfigKey, actor: StaffActor): void {
+  assertNotGddOnly(key);
   const def: { writeVia?: string; reasonRequired?: boolean } =
     CONFIG_REGISTRY[key];
   if (def.writeVia) {
@@ -426,6 +440,57 @@ function assertCanWrite(key: ConfigKey, actor: StaffActor): void {
     throw new BadRequestException({
       code: CONFIG_REASON_REQUIRED,
       message: `config "${key}" needs a reason`,
+    });
+  }
+}
+
+/** The "only through the GDD" text of `key`, or undefined. */
+function gddOnlyOf(key: ConfigKey): string | undefined {
+  const def: { gddOnly?: string } = CONFIG_REGISTRY[key];
+  return def.gddOnly;
+}
+
+/**
+ * BF68 A1 (Lobby Config #2): scoring changes only through the GDD. A draft,
+ * go-live and rollback are refused for every role, ADMIN included; reading the
+ * live value and the history is not affected.
+ */
+function assertNotGddOnly(key: ConfigKey): void {
+  const how = gddOnlyOf(key);
+  if (how) {
+    throw new ConflictException({
+      code: CONFIG_GDD_ONLY,
+      message: `config "${key}" cannot be changed here; it changes only through ${how}`,
+      issues: [{ path: '', message: `changes only through ${how}` }],
+    });
+  }
+}
+
+/**
+ * §139 update 10 (GDD, RA Formulas #7): the win streak counts per session, so
+ * `streak_scope: 'season'` may never be drafted, go live or come back by a
+ * rollback. A separate check on the raw payload on purpose: narrowing
+ * `rankSchema` would make `ConfigService.toVersion` fall back to the whole
+ * default rank config when a live row still holds "season", and mapping it in
+ * `upgradeStoredRank` would let a rollback pass as "session" without a word.
+ */
+function assertRankStreakSession(key: ConfigKey, payload: unknown): void {
+  if (key !== 'rank') return;
+  const scope =
+    payload && typeof payload === 'object'
+      ? (payload as { streak_scope?: unknown }).streak_scope
+      : undefined;
+  if (scope === 'season') {
+    throw new BadRequestException({
+      code: CONFIG_STREAK_SCOPE_FIXED,
+      message:
+        'The win streak scope is fixed to "session" by the GDD; "season" cannot be drafted, go live or be rolled back to',
+      issues: [
+        {
+          path: 'streak_scope',
+          message: 'must be "session" (fixed by the GDD)',
+        },
+      ],
     });
   }
 }
