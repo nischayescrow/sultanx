@@ -28,6 +28,24 @@ export function termPaid(term: Pick<ClaimTerm, 'awaitingPayment'>): boolean {
   return !term.awaitingPayment;
 }
 
+/**
+ * BF70 · TC-110: a store order id in its subscription. The purchase is
+ * `GPA.x` (n = -1), its renewals are `GPA.x..0`, `GPA.x..1` …
+ */
+export function orderIndex(orderId: string): { base: string; n: number } {
+  const m = /^(.+)\.\.(\d+)$/.exec(orderId);
+  return m ? { base: m[1], n: Number(m[2]) } : { base: orderId, n: -1 };
+}
+
+/** BF70 · TC-110: every order before `latest`, oldest first (`latest` too with `inclusive`). */
+export function ordersUpTo(latest: string, inclusive: boolean): string[] {
+  const { base, n } = orderIndex(latest);
+  const out: string[] = [];
+  for (let i = -1; i < n; i++) out.push(i < 0 ? base : `${base}..${i}`);
+  if (inclusive) out.push(latest);
+  return out;
+}
+
 /** Whole Asia/Riyadh days from `from`'s day to `to`'s day (0 = same day). */
 export function riyadhDaysBetween(from: Date, to: Date): number {
   return Math.round(

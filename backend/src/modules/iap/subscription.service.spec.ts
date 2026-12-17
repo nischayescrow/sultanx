@@ -108,13 +108,25 @@ function memRepo() {
         delete (byId(id) as unknown as Record<string, unknown>)[k];
       return Promise.resolve();
     }),
-    addTerm: jest.fn((id: string, t: SubscriptionTerm) => {
+    addTerm: jest.fn((id: string, t: SubscriptionTerm, at?: number) => {
       const r = byId(id)!;
       if (r.terms.some((x) => x.orderId === t.orderId))
         return Promise.resolve(null);
-      r.terms.push(copy(t));
+      r.terms.splice(at ?? r.terms.length, 0, copy(t));
       return Promise.resolve(copy(r));
     }),
+    closeOrder: jest.fn((id: string, o: string) => {
+      const r = byId(id)!;
+      r.closedOrders = [...new Set([...(r.closedOrders ?? []), o])];
+      return Promise.resolve();
+    }),
+    findOrdersUnchecked: jest.fn((endedAfter: Date) =>
+      Promise.resolve(
+        copy(
+          rows.filter((r) => !r.ordersCheckedAt && r.expiresAt >= endedAfter),
+        ),
+      ),
+    ),
     setTermFields: jest.fn(
       (id: string, o: string, f: Partial<SubscriptionTerm>) => {
         Object.assign(
@@ -460,7 +472,7 @@ describe('M19 SubscriptionService', () => {
     expect(wallet.grant).toHaveBeenCalledWith(
       expect.objectContaining({
         amount: 250,
-        idempotencyKey: 'sub:instant:google:FAKE.n1aaaa..1',
+        idempotencyKey: 'sub:instant:google:FAKE.n1aaaa..0',
       }),
     );
     expect(inbox.write).toHaveBeenCalledWith(
@@ -553,6 +565,7 @@ describe('M19 SubscriptionService', () => {
       SUBSCRIPTIONS_DEFAULTS,
       expect.any(Date),
       { season: 1, month: 1 },
+      SEASON_CALENDAR_DEFAULTS.seasons,
     );
     expect(repo.rows[0].terms[0]).toMatchObject({
       season: 1,
@@ -753,12 +766,12 @@ describe('BF15 · Subscriptions #18 / #19: grace, account hold, banked RG', () =
     await svc.onStoreNotification(token);
     expect(instantKeys(wallet)).toEqual([
       'sub:instant:google:FAKE.g1aaaa',
-      'sub:instant:google:FAKE.g1aaaa..1',
+      'sub:instant:google:FAKE.g1aaaa..0',
     ]);
     expect(inbox.write).toHaveBeenCalledWith(
       expect.objectContaining({
         type: InboxMessageType.SUBSCRIPTION_RENEWAL,
-        sourceRef: 'sub:FAKE.g1aaaa..1',
+        sourceRef: 'sub:FAKE.g1aaaa..0',
       }),
     );
     vaults = (await svc.vaults(USER)).data.vaults;
@@ -773,7 +786,7 @@ describe('BF15 · Subscriptions #18 / #19: grace, account hold, banked RG', () =
     ]);
     expect(wallet.grant).toHaveBeenLastCalledWith(
       expect.objectContaining({
-        idempotencyKey: 'sub:claim:google:FAKE.g1aaaa..1:0-4',
+        idempotencyKey: 'sub:claim:google:FAKE.g1aaaa..0:0-4',
       }),
       undefined,
     );
@@ -882,7 +895,7 @@ describe('BF15 · Subscriptions #18 / #19: grace, account hold, banked RG', () =
     await svc.onStoreNotification(token);
     expect(instantKeys(wallet)).toEqual([
       'sub:instant:google:FAKE.h1aaaa'.replace('h1', 'h2'),
-      'sub:instant:google:FAKE.h2aaaa..1',
+      'sub:instant:google:FAKE.h2aaaa..0',
     ]);
     const term = repo.rows[0].terms[1];
     expect(term).toMatchObject({ awaitingPayment: false });
@@ -1294,7 +1307,7 @@ describe("BF53 · TC-378 / 379 / 380: the Captain's own reads re-check the store
     const vaults = (await svc.vaults(USER)).data.vaults;
     expect(instantKeys(wallet)).toEqual([
       'sub:instant:google:FAKE.b1aaaa',
-      'sub:instant:google:FAKE.b1aaaa..1',
+      'sub:instant:google:FAKE.b1aaaa..0',
     ]);
     expect(vaults[0]).toMatchObject({
       kind: 'falcon',
@@ -1305,7 +1318,7 @@ describe("BF53 · TC-378 / 379 / 380: the Captain's own reads re-check the store
     expect(inbox.write).toHaveBeenCalledWith(
       expect.objectContaining({
         type: InboxMessageType.SUBSCRIPTION_RENEWAL,
-        sourceRef: 'sub:FAKE.b1aaaa..1',
+        sourceRef: 'sub:FAKE.b1aaaa..0',
       }),
     );
     // the Store page reads it the same way: nothing twice
@@ -1349,7 +1362,7 @@ describe("BF53 · TC-378 / 379 / 380: the Captain's own reads re-check the store
     });
     expect(instantKeys(wallet)).toEqual([
       'sub:instant:google:FAKE.b3aaaa',
-      'sub:instant:google:FAKE.b3aaaa..1',
+      'sub:instant:google:FAKE.b3aaaa..0',
     ]);
     const v = (await svc.vaults(USER)).data.vaults[0];
     expect(v).toMatchObject({ paymentPending: false, readyClaims: 8 }); // 6 (term 1) + 8–9 Dec banked in grace
@@ -1482,5 +1495,196 @@ describe('BF53 · TC-896: the lapse notice carries the LOB-08e detail', () => {
       stopped: 'Vault claims. No new daily claims start.',
     });
     expect(String(l.vars.plan)).toMatch(/^Falcon Vault · .+ per week$/);
+  });
+});
+
+describe('BF70 · TC-110: renewals the server missed', () => {
+  const token = 'fake.falcon_vault.m1aaaa';
+  const order = (n: number) => FakeReceiptValidator.orderId('m1aaaa', n);
+  /** Subscribed on 1 Dec; the store then renews on time while the server hears nothing. */
+  const missRenewals = async (s: ReturnType<typeof setup>, days: string[]) => {
+    await verify(s.svc, 'falcon_vault', token);
+    for (const d of days) {
+      s.now.t = day(d, 10);
+      s.fake.renewSubscription(token);
+    }
+  };
+  const instants = (s: ReturnType<typeof setup>) =>
+    [...s.keys.keys()].filter((k) => k.startsWith('sub:instant:'));
+  const row = async (s: ReturnType<typeof setup>) =>
+    (await s.repo.findByToken('google', token))!;
+
+  it('two missed weeks: +250 each once, all their claims, a receipt and a push each, terms in order', async () => {
+    const s = setup();
+    await missRenewals(s, ['2026-12-08', '2026-12-15', '2026-12-22']);
+    s.now.t = day('2026-12-22', 12);
+    s.inbox.write.mockClear();
+    await s.svc.onStoreNotification(token);
+
+    expect(instants(s)).toEqual(
+      [0, 1, 2, 3].map((n) => `sub:instant:google:${order(n)}`),
+    );
+    expect(s.rg()).toBe(1000);
+    const r = await row(s);
+    expect(r.terms.map((t) => t.orderId)).toEqual([0, 1, 2, 3].map(order));
+    expect(r.terms.map((t) => !!t.lateAt)).toEqual([false, true, true, false]);
+    expect(r.terms[3].startAt).toEqual(r.terms[2].endAt);
+    expect(s.inbox.write).toHaveBeenCalledTimes(3);
+    expect(s.notif.push).toHaveBeenCalledTimes(3);
+    // 3 ended weeks × 6 claims + today's
+    const { data } = await s.svc.claim(USER);
+    expect(data.totalRg).toBe(19 * 75);
+
+    // again: nothing is asked or paid twice
+    const ask = jest.spyOn(s.fake, 'subscriptionOrder');
+    await s.svc.onStoreNotification(token);
+    await s.svc.settleUncheckedOrders();
+    expect(ask).not.toHaveBeenCalled();
+    expect(s.rg()).toBe(1000 + 19 * 75);
+  });
+
+  it('the plan ended with its last renewal missed: paid, then the lapse notice; the new week does not stay open', async () => {
+    const s = setup();
+    await missRenewals(s, ['2026-12-08']);
+    s.now.t = day('2026-12-16', 12);
+    s.fake.setSubscription(token, { state: 'expired', autoRenewing: false });
+    await s.svc.onStoreNotification(token);
+    expect(s.rg()).toBe(500);
+    const types = (
+      s.inbox.write.mock.calls as unknown as [{ type: string }][]
+    ).map(([m]) => m.type);
+    expect(types.slice(-2)).toEqual([
+      InboxMessageType.SUBSCRIPTION_RENEWAL,
+      InboxMessageType.SUBSCRIPTION_LAPSE,
+    ]);
+    const { data } = await s.svc.claim(USER);
+    expect(data.totalRg).toBe(12 * 75);
+    expect((await s.svc.view(USER)).data.holdings.falcon?.active).toBe(false);
+  });
+
+  it('an order never paid, refunded or unknown gives nothing and is not asked for again; the next week starts at its own period', async () => {
+    for (const patch of [
+      { state: 'unpaid' as const },
+      { state: 'refunded' as const },
+      null,
+    ]) {
+      const s = setup();
+      await missRenewals(s, ['2026-12-08', '2026-12-15']);
+      s.fake.setOrder(order(1), patch);
+      await s.svc.onStoreNotification(token);
+      expect(instants(s)).toEqual([
+        `sub:instant:google:${order(0)}`,
+        `sub:instant:google:${order(2)}`,
+      ]);
+      const r = await row(s);
+      expect(r.closedOrders).toEqual([order(1)]);
+      expect(r.ordersCheckedAt).toBeDefined();
+      expect(r.terms[1].startAt).toEqual(day('2026-12-15', 10));
+      const ask = jest.spyOn(s.fake, 'subscriptionOrder');
+      await s.svc.onStoreNotification(token);
+      expect(ask).not.toHaveBeenCalled();
+    }
+  });
+
+  it('the store cannot answer yet: the new week still opens, the hourly job asks again and pays once', async () => {
+    const s = setup();
+    await missRenewals(s, ['2026-12-08', '2026-12-15']);
+    const ask = jest
+      .spyOn(s.fake, 'subscriptionOrder')
+      .mockRejectedValueOnce(new Error('503'));
+    await s.svc.onStoreNotification(token);
+    expect(s.rg()).toBe(500);
+    expect((await row(s)).ordersCheckedAt).toBeUndefined();
+
+    s.fake.setOrder(order(1), { state: 'pending' });
+    expect(await s.svc.settleUncheckedOrders()).toBe(1);
+    expect(s.rg()).toBe(500);
+    s.fake.setOrder(order(1), { state: 'paid' });
+    expect(await s.svc.settleUncheckedOrders()).toBe(1);
+    expect(s.rg()).toBe(750);
+    expect((await row(s)).terms.map((t) => t.orderId)).toEqual(
+      [0, 1, 2].map(order),
+    );
+    expect(await s.svc.settleUncheckedOrders()).toBe(0);
+    expect(ask).toHaveBeenCalledTimes(3);
+  });
+
+  it('pay-back: a plan from before BF70 that ended within 60 days is paid; an older one is left', async () => {
+    for (const [at, paid] of [
+      ['2027-02-10', 500],
+      ['2027-02-20', 250],
+    ] as const) {
+      const s = setup();
+      await missRenewals(s, ['2026-12-08']);
+      s.fake.setSubscription(token, { state: 'expired', autoRenewing: false });
+      // the row as the old server left it: ended, last renewal never seen
+      const r = await row(s);
+      await s.repo.update(String(r._id), {
+        state: SubscriptionState.EXPIRED,
+        expiresAt: day('2026-12-15', 10),
+      });
+      await s.repo.unset(String(r._id), ['ordersCheckedAt']);
+      s.now.t = day(at, 12);
+      await s.svc.settleUncheckedOrders();
+      expect(s.rg()).toBe(paid);
+    }
+  });
+
+  it('an order opened unpaid in grace and paid before the next renewal is paid too', async () => {
+    const s = setup();
+    await verify(s.svc, 'falcon_vault', token);
+    s.now.t = day('2026-12-08', 10);
+    s.fake.failRenewal(token, day('2026-12-11', 10));
+    await s.svc.onStoreNotification(token);
+    expect(s.rg()).toBe(250);
+    s.fake.setSubscription(token, {
+      state: 'active',
+      expiresAt: day('2026-12-15', 10),
+    });
+    s.now.t = day('2026-12-15', 10);
+    s.fake.renewSubscription(token);
+    await s.svc.onStoreNotification(token);
+    expect(s.rg()).toBe(750);
+    const r = await row(s);
+    expect(r.terms[1]).toMatchObject({
+      awaitingPayment: false,
+      startAt: day('2026-12-08', 10),
+      endAt: day('2026-12-15', 10),
+    });
+  });
+
+  it('a refund of an order that has no term takes back nothing', async () => {
+    const s = setup();
+    await missRenewals(s, ['2026-12-08']);
+    s.fake.voidSubscriptionOrder(token, order(1), s.now.t);
+    expect(await s.svc.voidOrders(await s.fake.listVoided(new Date(0)))).toBe(
+      0,
+    );
+    expect(s.wallet.clawbackRg).not.toHaveBeenCalled();
+    expect((await row(s)).terms[0].revokedAt).toBeUndefined();
+  });
+
+  it('a missed VIP month asks for its rewards with the season calendar, also after the end', async () => {
+    const s = setup();
+    const vip = 'fake.vip.v9aaaa';
+    await verify(s.svc, 'vip', vip);
+    s.now.t = day('2027-01-01', 10);
+    s.fake.renewSubscription(vip);
+    s.now.t = day('2027-02-03', 10);
+    s.fake.setSubscription(vip, { state: 'expired', autoRenewing: false });
+    s.rewards.grantDue.mockClear();
+    await s.svc.onStoreNotification(vip);
+    expect(s.rewards.grantDue).toHaveBeenCalledWith(
+      expect.objectContaining({
+        terms: [
+          expect.anything(),
+          expect.objectContaining({ lateAt: s.now.t }),
+        ],
+      }),
+      expect.anything(),
+      s.now.t,
+      expect.anything(),
+      SEASON_CALENDAR_DEFAULTS.seasons,
+    );
   });
 });

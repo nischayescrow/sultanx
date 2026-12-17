@@ -112,7 +112,8 @@ const MESSAGES: Record<IapErrorCode, string> = {
   store_unavailable: 'The store could not be reached; try again',
   grant_failed: 'The Royal Gold could not be added; try again',
   nothing_to_claim: 'Nothing to claim yet',
-  test_account_real_purchase: 'Real purchases are not accepted on a test account',
+  test_account_real_purchase:
+    'Real purchases are not accepted on a test account',
 };
 
 /**
@@ -530,7 +531,9 @@ export class IapService {
       // stored with `isTest: true`, and its GA4 events carry the user property
       // `is_test_account`, so it stays out of revenue and every report / A/B
       // readout (Analytics #34).
-      this.logger.log(`IAP_TEST_PURCHASE_ON_TEST_ACCOUNT product=${dto.productId}`);
+      this.logger.log(
+        `IAP_TEST_PURCHASE_ON_TEST_ACCOUNT product=${dto.productId}`,
+      );
     }
     return v;
   }

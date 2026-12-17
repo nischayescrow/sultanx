@@ -32,6 +32,7 @@ import {
 } from '../player-inventory/starter-loadout';
 import {
   catalogItemByRef,
+  packPhotosOf,
   defaultPlateRow,
   virtualAssetRow,
 } from '../catalog/catalog.data';
@@ -240,6 +241,17 @@ export class GameDataTrxnService {
           // Ownership record: source + date acquired (Garage #5; M15).
           list.push({
             assetId: payload.assetId,
+            isNew: true,
+            source: ownershipSource(payload),
+            acquiredAt: at,
+          });
+          patch[grantField.own] = list;
+        }
+        // BF70 · TC-304: a photo pack brings its photos.
+        for (const photo of packPhotosOf(payload.assetType, payload.assetId)) {
+          if (list.some((asset) => asset.assetId === photo)) continue;
+          list.push({
+            assetId: photo,
             isNew: true,
             source: ownershipSource(payload),
             acquiredAt: at,

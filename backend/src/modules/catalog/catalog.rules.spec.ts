@@ -9,7 +9,8 @@ import {
   virtualRowByRef,
   DEFAULT_PLATE_ASSET_ID,
 } from './catalog.data';
-import { checkCatalog, isSellable } from './catalog.rules';
+import { checkCatalog, isComplete, isSellable } from './catalog.rules';
+import { storeItem } from '../store/front/store-items';
 
 describe('M15 catalog (item master)', () => {
   const check = checkCatalog(CATALOG.items);
@@ -49,6 +50,20 @@ describe('M15 catalog (item master)', () => {
       'PHO-002',
       'PHO-003',
     ]);
+  });
+
+  it('BF70: a pack with photos still to make is off sale (Royal Pack), the others sell', () => {
+    const royal = catalogItem('PHO-003')!;
+    // a stored store config that names it stays valid …
+    expect(isSellable(royal)).toBe(true);
+    // … but the store does not offer it
+    expect(isComplete(royal)).toBe(false);
+    expect(storeItem('PHO-003')).toBeUndefined();
+    expect(storeItem('PHO-001')?.priceRc).toBe(500);
+    expect(storeItem('PHO-002')?.priceRg).toBe(150);
+    expect(
+      CATALOG.items.filter((i) => !isComplete(i)).map((i) => i.code),
+    ).toEqual(['PHO-003']);
   });
 
   it('Starter Stickers S07–S12 carry the build art names (Ashish 2026-11-18)', () => {

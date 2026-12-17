@@ -123,6 +123,7 @@ import {
   PLATE_COUNTRIES,
   STARTER_CATALOG_CODES,
   catalogItem,
+  packPhotosOf,
   photoPackOf,
 } from '../catalog/catalog.data';
 import { VipStatusService } from './vip-status.service';
@@ -631,7 +632,11 @@ export class PlayerInventoryService implements OnModuleInit {
         continue;
       }
 
-      data[field.resOwn] = owned.map((asset) =>
+      // BF70 · TC-304: the Garage shows a pack's photos, not the pack.
+      const shown = owned.filter(
+        (asset) => !packPhotosOf(field.type, asset.assetId).length,
+      );
+      data[field.resOwn] = shown.map((asset) =>
         field.carBound
           ? {
               ...this.toAssetRes(asset, field.type, catalog, lang),
@@ -1178,10 +1183,11 @@ export class PlayerInventoryService implements OnModuleInit {
           );
           this.clearIsNewOnEquip(findInvetory, field, equippedIds, target);
         } else {
+          // BF70 · TC-304: EQUIP on a photo pack puts on its first photo.
           const assetId = this.requireOwned(
             findInvetory,
             field,
-            value as number,
+            packPhotosOf(field.type, value as number)[0] ?? (value as number),
           );
           await this.assertVipEquip(user_id, field.type, assetId);
           target[field.eqp] = assetId;
@@ -1794,12 +1800,15 @@ export class PlayerInventoryService implements OnModuleInit {
     const fields = payload as InventoryFields;
     const added: Record<string, number> = {};
     for (const field of INVENTORY_FIELDS) {
-      for (const row of (fields[field.own] as PlayerAssetDto[]) ?? []) {
+      const ids = ((fields[field.own] as PlayerAssetDto[]) ?? []).flatMap(
+        ({ assetId }) => [assetId, ...packPhotosOf(field.type, assetId)],
+      );
+      for (const assetId of ids) {
         const pushed = await this.playerInventoryRepo.pushOwnedIfAbsent(
           userId,
           field.own,
           {
-            assetId: row.assetId,
+            assetId,
             isNew: true,
             source: OWNERSHIP_SOURCE.QA,
             acquiredAt: at,
@@ -1957,6 +1966,8 @@ export class PlayerInventoryService implements OnModuleInit {
     for (const field of INVENTORY_FIELDS) {
       const equipped = this.equippedOf(doc, field);
       for (const asset of this.ownedOf(doc, field)) {
+        // BF70 · TC-304: the Garage lists a pack's photos, not the pack.
+        if (packPhotosOf(field.type, asset.assetId).length) continue;
         const found = row(field.type, asset.assetId);
         const isEquipped =
           typeof equipped === 'number'

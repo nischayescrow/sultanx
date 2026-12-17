@@ -836,6 +836,41 @@ describe('PlayerInventoryService', () => {
     });
   });
 
+  describe('photo packs (BF70 · TC-304)', () => {
+    const withPhotos = (ids: number[]) => {
+      const inv = {
+        ...baseInventory(),
+        ownAvatars: ids.map((assetId) => ({ assetId, isNew: false })),
+      };
+      repo.findByUserId.mockResolvedValue(inv);
+      repo.findById.mockResolvedValue(inv);
+    };
+
+    it('the Garage list shows the photos of an owned pack, not the pack', async () => {
+      withPhotos([901, 1001, 0, 1, 2, 3, 4, 5, 1006]);
+      const { data } = await service.findByUserId(USER_ID, Language.ENGLISH);
+      expect(
+        (data.owned_avatars as { assetId: number }[]).map((a) => a.assetId),
+      ).toEqual([901, 0, 1, 2, 3, 4, 5, 1006]);
+    });
+
+    it('EQUIP on a pack puts on its first photo', async () => {
+      withPhotos([901, 1001, 0, 1, 2, 3, 4, 5]);
+      await service.updateByUserId(USER_ID, { equipped_avatar: 1001 });
+      expect(repo.update).toHaveBeenCalledWith(
+        INVENTORY_ID,
+        expect.objectContaining({ eqpAvatar: 0 }),
+      );
+    });
+
+    it('a pack that is not owned cannot be equipped', async () => {
+      withPhotos([901]);
+      await expect(
+        service.updateByUserId(USER_ID, { equipped_avatar: 1001 }),
+      ).rejects.toThrow(BadRequestException);
+    });
+  });
+
   describe('createDefaultInvPayload (BF9 §39: starter list only)', () => {
     const starterRows = [
       {

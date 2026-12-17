@@ -156,6 +156,17 @@ export function photoPackOf(assetId: number): CatalogItem | undefined {
   return PHOTO_PACK_BY_ASSET_ID.get(assetId);
 }
 
+/**
+ * BF70 · TC-304: the photos that come with a photo pack (none for anything
+ * else). Owning a pack means owning its photos: every grant of the pack adds
+ * them, the Garage lists them instead of the pack, and equipping the pack
+ * puts on the first one.
+ */
+export function packPhotosOf(type: AssetType, assetId: number): number[] {
+  if (type !== AssetType.PHOTO) return [];
+  return catalogItemByRef(type, assetId)?.photos ?? [];
+}
+
 export function catalogItemByRef(
   type: AssetType,
   assetId: number,
