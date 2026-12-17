@@ -89,7 +89,11 @@ export class AntiCheatController {
     return this.decide(req, flagId, 'release', pick(body, DECISION_FIELDS));
   }
 
-  /** Void the match: no EXP, RXP or RC; the match RC goes back. */
+  /**
+   * Void the match: no EXP, RXP or RC; what it already paid goes back (BF69: RC,
+   * LXP, RXP, EXP). The game can answer 503 `REVERSAL_INCOMPLETE` (saved, one
+   * part missing); status and body are passed on as they are.
+   */
   @AdminOnly()
   @Post('flags/:flagId/void')
   @HttpCode(HttpStatus.OK)
@@ -113,7 +117,11 @@ export class AntiCheatController {
     return this.decide(req, flagId, 'suspend', pick(body, SUSPEND_FIELDS));
   }
 
-  /** Reclaim: take back the match RC (retries what was spent last time). */
+  /**
+   * Reclaim: take back what the match paid (BF69: RC, LXP, RXP, EXP); on a
+   * decided flag it retries what was spent or failed last time. Same 503
+   * `REVERSAL_INCOMPLETE` answer as Void and Suspend.
+   */
   @AdminOnly()
   @Post('flags/:flagId/reclaim')
   @HttpCode(HttpStatus.OK)

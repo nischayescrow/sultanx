@@ -35,6 +35,7 @@ import {
   type PlayerLookup as Lookup,
   type Section,
 } from "../features/support/services/support.service";
+import { historyAmountsText } from "../features/anti-cheat/reclaim-display";
 import {
   fetchCaptainHistory,
   fetchPlayerRecord,
@@ -869,6 +870,8 @@ const PlayerLookup = () => {
                                 {/* Maulik §117: anti-cheat rows show the match ID and the RC reclaimed (match total). */}
                                 {h.match_id && <> · Match {h.match_id}</>}
                                 {reclaimText(h) && <> · {reclaimText(h)}</>}
+                                {/* BF69: LXP / RXP (below 0 = given back) / EXP; nothing on rows before BF69. */}
+                                {historyAmountsText(h) && <> · {historyAmountsText(h)}</>}
                               </>
                             )}
                           </td>

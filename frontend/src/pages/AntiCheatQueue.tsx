@@ -41,6 +41,12 @@ import {
   type FlagStatus,
   type FlagView,
 } from "../features/anti-cheat/anti-cheat.type";
+import {
+  canRetryReclaim,
+  isReversalIncomplete,
+  pendingText,
+  reclaimExtraLines,
+} from "../features/anti-cheat/reclaim-display";
 import RingLoader from "../components/common/loader/RingLoader";
 
 const C = AC_COPY;
@@ -263,8 +269,15 @@ const FlagCase = ({ flagId, onOpen }: { flagId: string; onOpen: (id: string | nu
       toast.success(C.done(outcomeLabel(outcome)));
       setPick(null);
     } catch (error) {
-      // Held result, already decided, or still settling: the game says which.
-      toast.error(apiError(error));
+      if (isReversalIncomplete(error)) {
+        // BF69: 503 REVERSAL_INCOMPLETE. The decision IS saved; one part is missing and Reclaim finishes it.
+        // Not a plain failure: the flag is refreshed below and shows the missing parts and the Reclaim button.
+        toast(C.incompleteToast, { icon: "⚠️", duration: 10000 });
+        setPick(null);
+      } else {
+        // Held result, already decided, or still settling: the game says which.
+        toast.error(apiError(error));
+      }
     } finally {
       setBusy(false);
       setConfirming(null);
@@ -291,8 +304,9 @@ const FlagCase = ({ flagId, onOpen }: { flagId: string; onOpen: (id: string | nu
 
   const held = flag.settlement.state === "held";
   const isOpen = flag.status === "open";
-  const retryReclaim =
-    (flag.status === "voided" || flag.status === "suspended") && (flag.reclaim?.rc_short ?? 0) > 0;
+  // Reclaim stays on a decided flag while RC was short (already spent) or a part is still missing (BF69).
+  const retryReclaim = canRetryReclaim(flag.status, flag.reclaim);
+  const missing = pendingText(flag.reclaim);
 
   return (
     <div className="flex-1 flex flex-col p-6 gap-4">
@@ -353,7 +367,22 @@ const FlagCase = ({ flagId, onOpen }: { flagId: string; onOpen: (id: string | nu
                 {flag.auto_closed_reason && <><br />{flag.auto_closed_reason}</>}
               </Alert>
             )}
-            {flag.reclaim && <p className="text-sm">{C.reclaimLine(flag.reclaim)}</p>}
+            {missing && (
+              <Alert severity="warning">
+                <b>{C.incompleteTitle}</b>
+                <br />
+                {missing}
+              </Alert>
+            )}
+            {flag.reclaim && (
+              <div className="flex flex-col gap-1 text-sm">
+                <p>{C.reclaimLine(flag.reclaim)}</p>
+                {/* BF69: LXP, Level, RXP, EXP and rank. Nothing on a flag decided before BF69. */}
+                {reclaimExtraLines(flag.reclaim).map((line, i) => (
+                  <p key={i}>{line}</p>
+                ))}
+              </div>
+            )}
             {isOpen &&
               OUTCOMES.map((o) => {
                 const blocked = o.id === "release" && held;
