@@ -169,12 +169,9 @@ export class GameDataService {
     const current = await this.gameDataRepo.findById(gameDataId);
 
     if (dto.isActive === false && current.isActive) {
-      if (await this.storeService.hasActiveLinkedByGameDataId(gameDataId)) {
-        throw new BadRequestException(
-          'An active store item is linked to this game data. Deactivate the store item first, then deactivate the game data.',
-        );
-      }
-
+      // BF68 item 18: an old Store row no longer blocks deactivating (staff
+      // can't change old Store rows any more; the game's Store reads the
+      // item catalog). Deleting stays refused below.
       await this.assertNotUsedAsReward(gameDataId);
     }
 
@@ -215,7 +212,7 @@ export class GameDataService {
 
     if (await this.storeService.isLinkedByGameDataId(gameDataId)) {
       throw new BadRequestException(
-        'A store item is linked to this game data. Delete the linked store item first, then delete the game data.',
+        'An old Store row is linked to this game data, and old Store rows can no longer be deleted. Deactivate the game data instead of deleting it.',
       );
     }
 

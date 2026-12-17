@@ -95,6 +95,14 @@ export class CarService {
     const carId = id.trim();
     const current = await this.carRepo.findById(carId);
 
+    // BF68 item 17: the car's asset id is permanent after creation (the item,
+    // the store, Car Grab and players point at it). The same value is accepted.
+    if (dto.assetId !== undefined && dto.assetId !== current.assetId) {
+      throw new BadRequestException(
+        'The asset id cannot be changed after the car is created. Create a new car instead.',
+      );
+    }
+
     const payload: Partial<CarPayload> = {
       assetId: dto.assetId,
       status: dto.status,

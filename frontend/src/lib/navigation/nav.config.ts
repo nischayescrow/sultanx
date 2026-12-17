@@ -173,7 +173,6 @@ export const NAV_GROUPS: NavGroup[] = [
       { to: "/asset-data", label: "Asset Data", icon: FaCubes, area: "catalog" },
       { to: "/game-data", label: "Game Data", icon: MdInventory2, area: "catalog" },
       { to: "/cars", label: "Cars", icon: IoCarSport, area: "catalog" },
-      { to: "/store", label: "Store", icon: FaStore, area: "store" },
     ],
   },
   {

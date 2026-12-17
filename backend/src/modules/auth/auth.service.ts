@@ -1,12 +1,14 @@
 import {
   BadRequestException,
   ForbiddenException,
+  HttpException,
+  HttpStatus,
   Injectable,
   InternalServerErrorException,
   UnauthorizedException,
 } from '@nestjs/common';
 import * as bcrypt from 'bcrypt';
-import { randomBytes, randomUUID } from 'crypto';
+import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'crypto';
 import { UserService } from '../user/user.service';
 import {
   isStaffRole,
@@ -26,6 +28,7 @@ import {
   LoginPasswordChangeStep,
   LoginUserRes,
   NewSessionResType,
+  PreviousRefreshToken,
   REFRESH_TOKEN_TTL_MS,
   SessionHash,
   SessionStatus,
@@ -37,6 +40,19 @@ const PASSWORD_CHANGE_TTL_MS = 10 * 60_000;
 @Injectable()
 export class AuthService {
   private readonly refreshTokenTtlMs = REFRESH_TOKEN_TTL_MS;
+
+  /**
+   * BF68 item 15: after a refresh the token it replaced still works for this
+   * long (two open tabs share one cookie and can refresh at the same moment).
+   * Later it is refused: 401 and the session ends. Same value as the game
+   * server's REFRESH_REUSE_GRACE_MS.
+   */
+  readonly REFRESH_REUSE_GRACE_MS = 5 * 60 * 1000;
+  private readonly REFRESH_LOCK_TTL_MS = 8_000;
+  private readonly REFRESH_LOCK_RETRY_ATTEMPTS = 40;
+  private readonly REFRESH_LOCK_RETRY_DELAY_MS = 75;
+  /** Replaced tokens kept per session (inside the window). */
+  private readonly MAX_PREVIOUS_TOKENS = 5;
 
   constructor(
     private readonly userService: UserService,
@@ -69,12 +85,12 @@ export class AuthService {
       }),
     ]);
 
-    const refresh_token_hashed = await bcrypt.hash(refresh_token, 10);
-
     await this.persistSession(user_id, {
       session_id: createdSession,
       user_id,
-      hashedToken: refresh_token_hashed,
+      hashedToken: this.hashRefreshToken(refresh_token),
+      // a new session has no replaced tokens (the hash may hold an older session's)
+      prevTokens: '[]',
       status: SessionStatus.ACTIVE,
       createdAt: new Date(),
       expiresAt: new Date(Date.now() + this.refreshTokenTtlMs),
@@ -339,6 +355,24 @@ export class AuthService {
     };
   }
 
+  /** SHA-256 of a refresh JWT (bcrypt reads only the first 72 bytes, which every token of a session shares). */
+  private hashRefreshToken(token: string): string {
+    return createHash('sha256').update(token).digest('hex');
+  }
+
+  /**
+   * Constant-time compare with a stored hash. A stored bcrypt hash (a session
+   * made before BF68) never matches: that staff member signs in once more.
+   */
+  private matchesRefreshToken(token: string, storedHash?: string): boolean {
+    if (!storedHash || storedHash.startsWith('$2')) return false;
+    const incoming = Buffer.from(this.hashRefreshToken(token), 'utf8');
+    const stored = Buffer.from(storedHash, 'utf8');
+    return (
+      incoming.length === stored.length && timingSafeEqual(incoming, stored)
+    );
+  }
+
   async refreshToken(refresh_token: string): Promise<LoginUserRes> {
     const tokenDecoded =
       await this.tokenService.verifyRefreshToken(refresh_token);
@@ -347,18 +381,57 @@ export class AuthService {
       throw new UnauthorizedException();
     }
 
+    // One refresh per staff member at a time: two tabs that refresh at the
+    // same moment run one after the other, so each sees the other's result.
+    const lockKey = `adminRefreshLock:${tokenDecoded.user_id}`;
+    const lockToken = randomUUID();
+    let locked = false;
+    for (let i = 0; i < this.REFRESH_LOCK_RETRY_ATTEMPTS && !locked; i++) {
+      locked = await this.redisService.tryLock(
+        lockKey,
+        lockToken,
+        this.REFRESH_LOCK_TTL_MS,
+      );
+      if (!locked) {
+        await new Promise((r) =>
+          setTimeout(r, this.REFRESH_LOCK_RETRY_DELAY_MS),
+        );
+      }
+    }
+    if (!locked) {
+      throw new HttpException(
+        'Refresh already in progress, please retry',
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+    try {
+      return await this.rotateRefreshToken(refresh_token, tokenDecoded);
+    } finally {
+      await this.redisService.unlock(lockKey, lockToken);
+    }
+  }
+
+  private async rotateRefreshToken(
+    refresh_token: string,
+    tokenDecoded: { session_id: string; user_id: string },
+  ): Promise<LoginUserRes> {
     const findSession = await this.getActiveSession(tokenDecoded.user_id);
 
     if (!findSession || findSession.session_id !== tokenDecoded.session_id) {
       throw new UnauthorizedException('No active session, please login again!');
     }
 
-    const isMatch = await bcrypt.compare(
-      refresh_token,
-      findSession.hashedToken,
-    );
+    const now = Date.now();
+    const inWindow = (p: PreviousRefreshToken) =>
+      now - p.at <= this.REFRESH_REUSE_GRACE_MS;
+    const isMatch =
+      this.matchesRefreshToken(refresh_token, findSession.hashedToken) ||
+      findSession.prevTokens.some(
+        (p) => inWindow(p) && this.matchesRefreshToken(refresh_token, p.hash),
+      );
 
     if (!isMatch) {
+      // An old token after the window (or one that never belonged here): the session ends.
       await this.revokeSession(tokenDecoded.user_id);
       throw new UnauthorizedException('Invalid refresh token!');
     }
@@ -384,11 +457,16 @@ export class AuthService {
       }),
     ]);
 
-    const new_refresh_token_hashed = await bcrypt.hash(new_refresh_token, 10);
+    // The token just replaced stays valid for the window; older entries drop out.
+    const prevTokens: PreviousRefreshToken[] = [
+      ...findSession.prevTokens.filter(inWindow),
+      { hash: findSession.hashedToken, at: now },
+    ].slice(-this.MAX_PREVIOUS_TOKENS);
 
     await this.persistSession(tokenDecoded.user_id, {
-      hashedToken: new_refresh_token_hashed,
-      expiresAt: new Date(Date.now() + this.refreshTokenTtlMs),
+      hashedToken: this.hashRefreshToken(new_refresh_token),
+      prevTokens: JSON.stringify(prevTokens),
+      expiresAt: new Date(now + this.refreshTokenTtlMs),
     });
 
     return {
@@ -444,6 +522,7 @@ export class AuthService {
       session_id: raw.session_id,
       user_id: raw.user_id,
       hashedToken: raw.hashedToken,
+      prevTokens: this.parsePrevTokens(raw.prevTokens),
       status: Number(raw.status),
       createdAt: new Date(raw.createdAt),
       expiresAt: new Date(raw.expiresAt),
@@ -451,6 +530,21 @@ export class AuthService {
       socketStatus: raw.socketStatus,
       lastSeen: raw.lastSeen ? new Date(raw.lastSeen) : undefined,
     };
+  }
+
+  private parsePrevTokens(raw?: string): PreviousRefreshToken[] {
+    if (!raw) return [];
+    try {
+      const list: unknown = JSON.parse(raw);
+      return Array.isArray(list)
+        ? list.filter(
+            (p): p is PreviousRefreshToken =>
+              typeof p?.hash === 'string' && Number.isFinite(p?.at),
+          )
+        : [];
+    } catch {
+      return [];
+    }
   }
 
   private toAuthUserDoc(user: UserFullDoc): UserDoc {
