@@ -444,4 +444,55 @@ describe('AdminAuditService.captainHistory (§106)', () => {
     expect(q.sort).toHaveBeenCalledWith({ at: -1 });
     expect(q.limit).toHaveBeenCalledWith(20);
   });
+
+  it('BF69: a void shows every amount taken back in the Captain’s history', async () => {
+    const PLAYER = '4829105736';
+    const reclaim = (extra: object) => ({
+      rc_owed: 28,
+      rc_taken: 28,
+      rc_short: 0,
+      at: 'x',
+      ...extra,
+    });
+    const all = {
+      lxp_taken: 93,
+      rxp_taken: 45,
+      rxp_returned: 0,
+      exp_taken: 93,
+    };
+    const store = [
+      reclaim(all),
+      reclaim({ ...all, rxp_taken: 0, rxp_returned: 30 }),
+      reclaim({}), // decided before BF69
+    ].map((r, m) => ({
+      target: `player:${PLAYER}`,
+      module: 'players',
+      method: 'POST',
+      route: '/anti-cheat/admin/flags/:flagId/void',
+      outcome: 'ok',
+      at: new Date(Date.UTC(2026, 11, 16, 10, 10 - m)),
+      reason: 'r',
+      after: { flag_id: `F${m}`, match_id: `M${m}`, reclaim: r },
+    }));
+    const s = new AdminAuditService({
+      findForTargetInModules: jest.fn(
+        async (_t: string, _m: unknown, _p: unknown, route: RegExp) =>
+          store.filter((r) => route.test(r.route)),
+      ),
+    } as never);
+    const out = await s.captainHistory(PLAYER, { limit: 50 });
+    expect(
+      out.map((r) => [
+        r.match_id,
+        r.amount_rc,
+        r.amount_lxp,
+        r.amount_rxp,
+        r.amount_exp,
+      ]),
+    ).toEqual([
+      ['M0', 28, 93, 45, 93],
+      ['M1', 28, 93, -30, 93],
+      ['M2', 28, null, null, null],
+    ]);
+  });
 });

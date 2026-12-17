@@ -3,9 +3,11 @@ import { Types } from 'mongoose';
 import {
   PlayerRankStateRepository,
   RANKED_MATCH_IDS_KEPT,
+  RankStateChangedError,
 } from './repositories/player-rank-state.repository';
 import { PlayerRankStateService } from './player-rank-state.service';
 import { PlayerRankNo } from '../user/schemas/user.schema';
+import { RankSubTier } from './schemas/player-rank-state.schema';
 
 /** M28 R2: the rank-state write that applies a match's RXP at most once. */
 describe('rank state: one write per match', () => {
@@ -60,6 +62,31 @@ describe('rank state: one write per match', () => {
     ).resolves.toEqual({ doc: row, applied: false });
   });
 
+  it('BF69 repository: written only while the row is at the place the RXP was worked out from', async () => {
+    const from = {
+      rank: PlayerRankNo.SAQR,
+      subTier: RankSubTier.II,
+      rankXp: 40,
+    };
+    const { repo, model } = repoWith(null, {
+      rankXp: 10,
+      rankedMatchIds: ['m0'],
+    });
+    await expect(
+      repo.updateByUserAndSeasonOnce(userId, 3, { rankXp: 80 }, 'm1', from),
+    ).rejects.toBeInstanceOf(RankStateChangedError);
+    expect(model.findOneAndUpdate).toHaveBeenCalledWith(
+      expect.objectContaining(from),
+      expect.anything(),
+      expect.anything(),
+    );
+    // already written by an earlier attempt: not a conflict
+    const again = repoWith(null, { rankXp: 10, rankedMatchIds: ['m1'] });
+    await expect(
+      again.repo.updateByUserAndSeasonOnce(userId, 3, {}, 'm1', from),
+    ).resolves.toMatchObject({ applied: false });
+  });
+
   it('repository: no row at all is still an error', async () => {
     const { repo } = repoWith(null, null);
     await expect(
@@ -83,13 +110,20 @@ describe('rank state: one write per match', () => {
     return { svc, stateRepo, afterWrite, logger, doc };
   }
 
+  const place = {
+    rank: PlayerRankNo.SALIK,
+    subTier: RankSubTier.NONE,
+    rankXp: 160,
+  };
+  const current = { ...place, peakRankThisSeason: PlayerRankNo.SALIK };
+
   it('service: a promotion raises the season peak; cache and User.rank refresh after the write', async () => {
     const { svc, stateRepo, afterWrite, doc } = service(true);
     const res = await svc.updateStateOnce(
       userId,
       { rank: PlayerRankNo.SAQR },
       3,
-      { peakRankThisSeason: PlayerRankNo.SALIK },
+      current,
       'm1',
     );
     expect(res).toEqual({ doc, applied: true });
@@ -102,6 +136,7 @@ describe('rank state: one write per match', () => {
       3,
       patch,
       'm1',
+      place,
     );
     expect(afterWrite).toHaveBeenCalledWith(userId, 3, doc, patch);
   });
@@ -112,7 +147,7 @@ describe('rank state: one write per match', () => {
       userId,
       { rankXp: 1 },
       3,
-      { peakRankThisSeason: PlayerRankNo.SALIK },
+      current,
       'm1',
     );
     expect(res.applied).toBe(false);
@@ -126,7 +161,7 @@ describe('rank state: one write per match', () => {
       userId,
       { rankXp: 1 },
       3,
-      { peakRankThisSeason: PlayerRankNo.SALIK },
+      current,
       'm1',
     );
     expect(res.applied).toBe(true);

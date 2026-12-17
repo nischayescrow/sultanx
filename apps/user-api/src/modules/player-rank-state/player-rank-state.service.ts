@@ -1,4 +1,5 @@
 import {
+  ConflictException,
   forwardRef,
   Inject,
   Injectable,
@@ -17,6 +18,11 @@ import {
   RankSubTier,
 } from './schemas/player-rank-state.schema';
 import { PlayerRankStateRepository } from './repositories/player-rank-state.repository';
+import {
+  reverseRankMatch,
+  type LadderPlace,
+  type RankReversal,
+} from './rank-reversal';
 import {
   defaultSubTierForRank,
   isHigherOrEqualPrestige,
@@ -70,6 +76,17 @@ export type PlayerRankStateClientView = {
   };
   ranks: RankClientView[];
 };
+
+/** Tries to write a reversal while other matches of the Captain settle. */
+const REVERSAL_ATTEMPTS = 5;
+
+const placeOf = (
+  row: Pick<PlayerRankState, 'rank' | 'subTier' | 'rankXp'>,
+): LadderPlace => ({
+  rank: row.rank,
+  subTier: row.subTier,
+  rankXp: row.rankXp,
+});
 
 /**
  * Seasonal rank rows (BF21): one row per Captain per `season_calendar`
@@ -348,7 +365,10 @@ export class PlayerRankStateService {
     userId: string,
     patch: PlayerRankStatePatch,
     seasonId: number,
-    current: Pick<PlayerRankState, 'peakRankThisSeason'>,
+    current: Pick<
+      PlayerRankState,
+      'peakRankThisSeason' | 'rank' | 'subTier' | 'rankXp'
+    >,
     matchId: string,
   ): Promise<{ doc: MongoEntity<PlayerRankState>; applied: boolean }> {
     const nextPatch = this.withPeak(patch, current.peakRankThisSeason);
@@ -357,6 +377,7 @@ export class PlayerRankStateService {
       seasonId,
       nextPatch,
       matchId,
+      placeOf(current),
     );
     if (res.applied) {
       await this.afterWrite(userId, seasonId, res.doc, nextPatch).catch((err) =>
@@ -366,6 +387,56 @@ export class PlayerRankStateService {
       );
     }
     return res;
+  }
+
+  /**
+   * BF69 (Anti-Cheat #12): takes one voided match off its season's ladder, at
+   * most once per match. A repeat returns the first take-back and only
+   * refreshes what follows from the row (cache, User.rank, the next season's
+   * start), so a half-finished one is completed. Null when the Captain has no
+   * row for that season.
+   */
+  async reverseMatch(
+    userId: string,
+    seasonId: number,
+    match: Pick<RankReversal, 'matchId' | 'paidAt' | 'at'> & {
+      before: LadderPlace;
+      after: LadderPlace;
+    },
+  ): Promise<RankReversal | null> {
+    for (let attempt = 0; attempt < REVERSAL_ATTEMPTS; attempt++) {
+      const row = await this.stateRepo.findByUserAndSeason(userId, seasonId);
+      if (!row) return null;
+      const reversals = row.rankReversals ?? [];
+      let done = reversals.find((r) => r.matchId === match.matchId);
+      let doc: MongoEntity<PlayerRankState> | null = row;
+      if (!done) {
+        const { ladder } = await this.rankConfigService.getActive();
+        const from = placeOf(row);
+        done = {
+          matchId: match.matchId,
+          ...reverseRankMatch({
+            current: from,
+            before: match.before,
+            after: match.after,
+            earlier: reversals.filter(
+              (r) => new Date(r.paidAt).getTime() < match.paidAt.getTime(),
+            ),
+            ladder,
+          }),
+          from,
+          paidAt: match.paidAt,
+          at: match.at,
+        };
+        doc = await this.stateRepo.applyReversal(userId, seasonId, done);
+        if (!doc) continue; // the row moved (a match settled meanwhile)
+      }
+      await this.afterWrite(userId, seasonId, doc, { rank: doc.rank });
+      return done;
+    }
+    throw new ConflictException(
+      `Rank state of season ${seasonId} keeps changing, try again`,
+    );
   }
 
   /** A promotion also raises the season peak (unless the patch sets it). */
@@ -401,8 +472,12 @@ export class PlayerRankStateService {
       if (nextPatch.rank !== undefined) {
         await this.syncUserDisplayRank(userId, nextPatch.rank);
       }
-    } else if (sid < currentId) {
-      await this.relandAfterLateMatch(userId, sid);
+    } else {
+      // A void can be more than one season late (BF69): each later season
+      // without a ranked match starts again from the one before it.
+      for (let ended = sid; ended < currentId; ended++) {
+        if (!(await this.relandAfterLateMatch(userId, ended))) break;
+      }
     }
   }
 

@@ -25,7 +25,7 @@ export interface AbClientExposureResult extends AbClientExposures {
 
 /**
  * A user-unit experiment whose arms only change `client.*` params: its
- * exposure point is on the device (FTUE steps, A/B Specs EX-001 / EX-002), so
+ * exposure point is on the device (FTUE steps, A/B Specs EX-001), so
  * the client reports it. Any server param keeps the exposure on the server.
  */
 export function isClientExperiment(exp: AbExperiment): boolean {

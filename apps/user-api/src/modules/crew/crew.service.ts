@@ -794,6 +794,31 @@ export class CrewService {
     await this.deleteCrewCache(crewId);
   }
 
+  /**
+   * BF69 (Anti-Cheat #12): takes a voided match's EXP off the Crew, while the
+   * Captain is still in the Crew it was earned for (a member since before
+   * `earnedAt`). Returns the EXP taken; a repeat takes nothing more.
+   */
+  async takeBackMatchExp(
+    userId: string,
+    match: { matchId: string; exp: number; earnedAt: Date },
+  ): Promise<number> {
+    const exp = Math.floor(match.exp);
+    if (!Number.isFinite(exp) || exp <= 0) return 0;
+    const member = await this.crewMemberService.findByUserId(userId);
+    if (!member) return 0;
+    const joinedAt = member.createdAt ? new Date(member.createdAt) : null;
+    if (!joinedAt || joinedAt > match.earnedAt) return 0;
+    const crewId = String(member.crewId);
+    const taken = await this.crewRepo.takeBackExp(crewId, {
+      matchId: match.matchId,
+      userId,
+      exp,
+    });
+    await this.deleteCrewCache(crewId);
+    return taken;
+  }
+
   /** Emblems the caller's Crew owns and this season's Tier track (SOC-13, SOC-15). */
   async getEmblems(userId: string): Promise<{ data: CrewEmblems }> {
     const membership = await this.crewMemberService.findByUserId(userId);

@@ -350,6 +350,73 @@ export function passContentIssues(pass: BattlePassDef): PassIssue[] {
   return out;
 }
 
+const CAR_CODE = /^CAR-\d{3}$/;
+
+/**
+ * BF68 item 6 (Battle Pass Rules #15): at most 1 car on the Free track (Rare)
+ * and 1 on the Premium track (Legendary); Royal cars are never in a pass.
+ * NOT part of `passContentIssues` (and so not of the schema) on purpose: a
+ * stored or live pass that holds more must still open and load. The config
+ * admin service applies it to what a draft, go-live or rollback would ADD
+ * (`newBattlePassCarIssues`). A `test_rewards` pass is skipped.
+ */
+export function battlePassCarIssues(
+  passes: readonly BattlePassDef[],
+): PassIssue[] {
+  const out: PassIssue[] = [];
+  const want = { free: 'rare', premium: 'legendary' } as const;
+  for (const pass of passes) {
+    if (pass.test_rewards) continue;
+    for (const track of ['free', 'premium'] as const) {
+      const cars: { tier: number; code: string; rarity: string | undefined }[] =
+        [];
+      pass.tiers.forEach((t) => {
+        const code = t[track];
+        if (!code) return;
+        const ph = pass.placeholders[code];
+        const isCar = ph ? ph.category === 'CAR' : CAR_CODE.test(code);
+        if (!isCar) return;
+        cars.push({
+          tier: t.tier,
+          code,
+          rarity: ph ? ph.rarity : (catalogItem(code)?.rarity ?? undefined),
+        });
+      });
+      const label = track === 'free' ? 'Free' : 'Premium';
+      if (cars.length > 1) {
+        out.push({
+          path: ['passes', pass.id, 'tiers'],
+          message: `Rule 15: pass ${pass.id} has ${cars.length} cars on the ${label} track; at most 1`,
+        });
+      }
+      for (const car of cars) {
+        if (!car.rarity) {
+          // A car whose rarity is not known cannot be shown to be Rare / Legendary: refused.
+          out.push({
+            path: ['passes', pass.id, 'tiers', car.tier - 1, track],
+            message: `Rule 15: pass ${pass.id} T${car.tier} ${label}: ${car.code} has no known rarity; the ${label} car is ${want[track] === 'rare' ? 'Rare' : 'Legendary'}`,
+          });
+        } else if (car.rarity !== want[track]) {
+          out.push({
+            path: ['passes', pass.id, 'tiers', car.tier - 1, track],
+            message: `Rule 15: pass ${pass.id} T${car.tier} ${label}: ${car.code} is ${car.rarity}; the ${label} car is ${want[track] === 'rare' ? 'Rare' : 'Legendary'}`,
+          });
+        }
+      }
+    }
+  }
+  return out;
+}
+
+/** The Rule 15 issues `next` has that `current` (the live payload) does not. */
+export function newBattlePassCarIssues(
+  next: readonly BattlePassDef[],
+  current: readonly BattlePassDef[],
+): PassIssue[] {
+  const known = new Set(battlePassCarIssues(current).map((i) => i.message));
+  return battlePassCarIssues(next).filter((i) => !known.has(i.message));
+}
+
 /**
  * `battle_passes` key (M23; Battle Pass Rules #23): every pass is live-ops
  * config, not code. The engine reads only the pass of the current Riyadh

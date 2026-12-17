@@ -32,6 +32,7 @@ import { ClubService } from './club/club.service';
 import { MatchCutService } from './match-cut.service';
 import { MatchIdentityReader } from './match-identity';
 import { MatchSettleController } from './match-settle.controller';
+import { MatchReversalService } from './match-reversal.service';
 import { MatchSettleScheduler } from './match-settle.scheduler';
 import { MatchSettleService } from './match-settle.service';
 import { ClubSlotRepository } from './repositories/club-slot.repository';
@@ -46,8 +47,9 @@ import { LiveEventsModule } from '../live-events/live-events.module';
 
 /**
  * G01 match core (P1 T16–T24, T29–T31): server settlement, live Elimination
- * cuts, bot traces and Training LXP; Drift Club rooms (G04). Registered in AppModule only; nothing
- * imports it (it sits on top of every progression module).
+ * cuts, bot traces and Training LXP; Drift Club rooms (G04); taking a voided
+ * match back (BF69). It sits on top of every progression module; only the
+ * anti-cheat review (AntiCheatAdminModule) imports it.
  */
 @Module({
   imports: [
@@ -87,6 +89,7 @@ import { LiveEventsModule } from '../live-events/live-events.module';
   controllers: [MatchSettleController],
   providers: [
     MatchSettleService,
+    MatchReversalService,
     MatchSettleScheduler,
     MatchCutService,
     TrainingBestRepository,
@@ -95,7 +98,7 @@ import { LiveEventsModule } from '../live-events/live-events.module';
     MatchIdentityRepository,
     MatchIdentityReader,
   ],
-  exports: [MatchSettleService],
+  exports: [MatchSettleService, MatchReversalService],
 })
 export class MatchSettleModule implements OnModuleInit {
   constructor(

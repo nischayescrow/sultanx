@@ -25,6 +25,7 @@ import {
   type E2eHarness,
   type GuestSession,
 } from './utils/e2e-harness';
+import { StoreRowsGuard } from './utils/store-rows-guard';
 import { WalletService } from '../src/modules/wallet/wallet.service';
 import {
   WalletCurrency,
@@ -68,8 +69,9 @@ type Card = {
 
 describe('BF18 rental + store follow-ups (e2e)', () => {
   let h: E2eHarness;
+  /** BF68: puts the shared Store rows back (taken before the first write). */
+  let storeGuard: StoreRowsGuard | undefined;
   let wallet: WalletService;
-  const started = new Date();
   const guests: GuestSession[] = [];
   const restore: jest.SpyInstance[] = [];
   const pushes: { userId: string; nt: string; triggerRef: string }[] = [];
@@ -187,6 +189,8 @@ describe('BF18 rental + store follow-ups (e2e)', () => {
   beforeAll(async () => {
     process.env.MONGO_TRANSACTIONS = 'true';
     h = await createE2eHarness();
+    storeGuard = new StoreRowsGuard(h.connection);
+    await storeGuard.snapshot();
     wallet = h.app.get(WalletService);
     const config = h.app.get(RemoteConfigService);
     const real = config.get.bind(config);
@@ -220,6 +224,10 @@ describe('BF18 rental + store follow-ups (e2e)', () => {
     if (prevTx === undefined) delete process.env.MONGO_TRANSACTIONS;
     else process.env.MONGO_TRANSACTIONS = prevTx;
     if (!h) return;
+    // Also when beforeAll or a test failed; does nothing without a snapshot.
+    await storeGuard
+      ?.restore()
+      .catch((err: unknown) => console.error('store rows NOT restored', err));
     const ids = guests.map((g) => new Types.ObjectId(g.mongoId));
     const db = h.connection;
     await Promise.all([
@@ -233,14 +241,6 @@ describe('BF18 rental + store follow-ups (e2e)', () => {
         'car-configs',
         'inbox_messages',
       ].map((c) => db.collection(c).deleteMany({ userId: { $in: ids } })),
-      ...['store_slots', 'store_item_stats', 'store_archive'].map((c) =>
-        db.collection(c).deleteMany({
-          $or: [
-            { createdAt: { $gte: started } },
-            { updatedAt: { $gte: started } },
-          ],
-        }),
-      ),
     ]);
     await closeHarness(h);
   }, 120000);

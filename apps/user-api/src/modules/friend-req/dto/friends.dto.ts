@@ -21,12 +21,13 @@ export class FriendBlockDto {
 }
 
 /**
- * `GET /friends/blocks/hidden?ids=` (G07, Chat #16 / #26): up to 16 backend
- * user ids of the Captains in the same match or room, comma-separated.
+ * `GET /friends/blocks/hidden?ids=` (G07, Chat #16 / #26): up to 16 Captains
+ * in the same match or room, comma-separated: 10-digit Player IDs (BF70 ·
+ * TC-660: the id the client knows) or backend user ids.
  */
 export class FriendHiddenQueryDto {
-  @Matches(/^[0-9a-f]{24}(,[0-9a-f]{24}){0,15}$/i, {
-    message: 'ids must be 1-16 comma-separated user ids',
+  @Matches(/^(?:[0-9a-f]{24}|\d{10})(?:,(?:[0-9a-f]{24}|\d{10})){0,15}$/i, {
+    message: 'ids must be 1-16 comma-separated Player IDs or user ids',
   })
   ids: string;
 }

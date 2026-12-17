@@ -28,6 +28,14 @@ export class ConfigEntry {
   @Prop({ type: SchemaTypes.ObjectId, ref: 'User', default: null })
   activatedBy: Types.ObjectId | null;
 
+  /**
+   * BF68 B2: the live version this draft was made from (0 = the registry
+   * default). A draft can go live only while that version is still live;
+   * null on a version stored before this field, which is not checked.
+   */
+  @Prop({ type: Number, default: null })
+  baseVersion: number | null;
+
   @Prop({ type: Date, default: null })
   activatedAt: Date | null;
 

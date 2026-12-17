@@ -38,6 +38,35 @@ describe('BF34a NEW-4 · store approval rule', () => {
     expect(storeApprovalChange(next, base())).toBe('store Re-Drops');
   });
 
+  it('BF68 A2: a rental price change needs approval, in any rarity or term', () => {
+    const next = base();
+    next.rentals.prices.epic.d1 += 10;
+    expect(storeApprovalChange(next, base())).toBe(
+      'store prices: Rental prices',
+    );
+    const royal = base();
+    royal.rentals.prices.royal.d7 -= 100;
+    expect(storeApprovalChange(royal, base())).toBe(
+      'store prices: Rental prices',
+    );
+  });
+
+  it('BF68 A2: the Test Drive budget and the NT-015 lead times are not prices', () => {
+    const next = base();
+    next.rentals.test_drive_minutes = 15;
+    next.rentals.expiring_hours = { long: 48, short: 12 };
+    expect(storeApprovalChange(next, base())).toBeNull();
+  });
+
+  it('BF68 A2: rental prices and the Daily Deal are both named', () => {
+    const next = base();
+    next.daily_deal = { ...next.daily_deal, depth_pct: 30 };
+    next.rentals.prices.legendary.d3 += 5;
+    expect(storeApprovalChange(next, base())).toBe(
+      'store prices: Daily Deal, Rental prices',
+    );
+  });
+
   it('prices and drops together are both named', () => {
     const next = base();
     next.daily_deal = { ...next.daily_deal, depth_pct: 30 };

@@ -6,6 +6,7 @@
  * - `GET /lobby/popups` serves it to a Captain, `POST .../shown` counts one
  *   impression (a replay is not counted again), the 24 h cooldown hides it
  *   and refuses a second impression;
+ * - one global 24 h cooldown holds every popup but Battle Pass ones (Lobby Config #21);
  * - an offer popup waits for Match 15 (Onboarding R4);
  * - a window across a season boundary is refused.
  *
@@ -226,25 +227,49 @@ describe('Lobby popups M05 (e2e)', () => {
     expect(again.status).toBe(409);
     expect(again.body.code).toBe('POPUP_NOT_ELIGIBLE');
 
-    const after = await request(h.server)
-      .get('/lobby/popups?platform=android')
-      .set(as('PLAYER'));
-    expect(after.body.data.items).toEqual([]);
+    const ids = async () =>
+      (
+        await request(h.server)
+          .get('/lobby/popups?platform=android')
+          .set(as('PLAYER'))
+      ).body.data.items.map((p: { id: string }) => p.id);
+    const userId = new Types.ObjectId(player.mongoId);
+    /** The Captain's last shown popup was `hours` ago (the global cooldown is 24 h, Lobby Config #21). */
+    const shownAgo = (hours: number) =>
+      h.connection
+        .collection('lobby_popup_states')
+        .updateMany(
+          { userId },
+          { $set: { lastShownAt: new Date(Date.now() - hours * 3_600_000) } },
+        );
+    const setMatches = async (n: number) => {
+      await h.connection
+        .collection('users')
+        .updateOne({ _id: userId }, { $set: { completedMatches: n } });
+      await h.redis.del(`userData:${player.mongoId}:canonical`);
+    };
 
-    // Matches 15+: the offer is served.
-    await h.connection
-      .collection('users')
-      .updateOne(
-        { _id: new Types.ObjectId(player.mongoId) },
-        { $set: { completedMatches: 15 } },
-      );
-    await h.redis.del(`userData:${player.mongoId}:canonical`);
-    const veteran = await request(h.server)
-      .get('/lobby/popups?platform=android')
-      .set(as('PLAYER'));
-    expect(veteran.body.data.items.map((p: { id: string }) => p.id)).toEqual([
-      'POP-902',
-    ]);
+    // One global 24 h cooldown holds every popup except Battle Pass ones.
+    expect(await ids()).toEqual([]);
+
+    // Cooldown passed, still fewer than 15 matches: the event is back, the offer waits (Onboarding R4).
+    await shownAgo(25);
+    expect(await ids()).toEqual(['POP-901']);
+
+    // Show it again: the cooldown starts over.
+    const second = await request(h.server)
+      .post('/lobby/popups/POP-901/shown')
+      .set(as('PLAYER'))
+      .send({ impression_id: randomUUID() });
+    expect(second.status).toBe(200);
+
+    // Matches 15+: the offer is no longer held back by the match rule, but the cooldown still holds it.
+    await setMatches(15);
+    expect(await ids()).toEqual([]);
+
+    // Cooldown passed and 15 matches: the offer is served (after the event, by priority).
+    await shownAgo(25);
+    expect(await ids()).toEqual(['POP-901', 'POP-902']);
 
     const back = await request(h.server)
       .post('/config/admin/popups/rollback')

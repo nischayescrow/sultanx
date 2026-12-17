@@ -3,8 +3,8 @@
  * development Mongo / Redis:
  * 1. Drop schedule (§57 #1; Content Plan › Year-1 Drop Calendar; Store
  *    Catalog CAR-005 Release 07 Jan 2027): the migration
- *    `bf33StoreDrop02Jan7` applied in memory to the live `store` payload
- *    (nothing written); the Store front shows Drop 01 (soft launch, Fri
+ *    `bf33StoreDrop02Jan7` applied in memory to a fixed pre-BF33 config
+ *    (STORE_DEFAULTS with Drop 02 on 14 Jan; nothing read or written); the Store front shows Drop 01 (soft launch, Fri
  *    1 Jan) ending Thu 7 Jan 8 PM GST, then Drop 02 Stallion Gold.
  * 2. Archived → Live only through a Re-Drop (§56 #3; Store Design #13):
  *    ADM-15b refuses a direct relist (400 CATALOG_REDROP_ONLY); the same
@@ -26,6 +26,7 @@ import {
   type E2eHarness,
   type GuestSession,
 } from './utils/e2e-harness';
+import { StoreRowsGuard } from './utils/store-rows-guard';
 import { RemoteConfigService } from '../src/modules/config/config.service';
 import {
   STORE_DEFAULTS,
@@ -37,7 +38,11 @@ import { CatalogLiveService } from '../src/modules/catalog/catalog-live.service'
 /* eslint-disable @typescript-eslint/no-require-imports */
 const migration =
   require('../migrations/20261128120000-bf33StoreDrop02Jan7.js') as {
-    upgrade: (payload: unknown) => { next: StoreConfig | null; why?: string };
+    upgrade: (payload: unknown) => {
+      next: StoreConfig | null;
+      why?: string;
+      change?: { drop: string; car: string; from: string; to: string };
+    };
   };
 
 const DAY = 86_400_000;
@@ -48,13 +53,14 @@ const DROP_02_AT = '2027-01-07T16:00:00.000Z'; // Thu 7 Jan 8 PM GST
 
 describe('BF33 follow-ups: Drop 02 on 7 Jan + Re-Drop-only relist (e2e)', () => {
   let h: E2eHarness;
+  /** BF68: puts the shared Store rows back (taken before the first write). */
+  let storeGuard: StoreRowsGuard | undefined;
   let cap: GuestSession;
   let ops: GuestSession;
   const started = new Date();
   const restore: jest.SpyInstance[] = [];
   const prevOffset = process.env.STORE_TIME_OFFSET_DAYS;
   let storeCfg: StoreConfig = STORE_DEFAULTS;
-  let liveStore: StoreConfig = STORE_DEFAULTS;
   let itemRowBefore: Record<string, unknown> | null = null;
   let catalogRowBefore: Record<string, unknown> | null = null;
 
@@ -72,10 +78,10 @@ describe('BF33 follow-ups: Drop 02 on 7 Jan + Re-Drop-only relist (e2e)', () => 
 
   beforeAll(async () => {
     h = await createE2eHarness();
+    storeGuard = new StoreRowsGuard(h.connection);
+    await storeGuard.snapshot();
     const config = h.app.get(RemoteConfigService);
     const real = config.get.bind(config);
-    // The live dev payload (read only), before the stub.
-    liveStore = await real('store');
     restore.push(
       jest
         .spyOn(config, 'get')
@@ -105,6 +111,10 @@ describe('BF33 follow-ups: Drop 02 on 7 Jan + Re-Drop-only relist (e2e)', () => 
     if (prevOffset === undefined) delete process.env.STORE_TIME_OFFSET_DAYS;
     else process.env.STORE_TIME_OFFSET_DAYS = prevOffset;
     if (!h) return;
+    // Also when beforeAll or a test failed; does nothing without a snapshot.
+    await storeGuard
+      ?.restore()
+      .catch((err: unknown) => console.error('store rows NOT restored', err));
     const db = h.connection;
     try {
       await db.collection('catalog_items').deleteMany({ code: ITEM });
@@ -137,14 +147,6 @@ describe('BF33 follow-ups: Drop 02 on 7 Jan + Re-Drop-only relist (e2e)', () => 
           'store_votes',
           'store_rentals',
         ].map((c) => db.collection(c).deleteMany({ userId: { $in: ids } })),
-        ...['store_slots', 'store_item_stats', 'store_archive'].map((c) =>
-          db.collection(c).deleteMany({
-            $or: [
-              { createdAt: { $gte: started } },
-              { updatedAt: { $gte: started } },
-            ],
-          }),
-        ),
       ]);
       await h.app.get(CatalogLiveService).changed();
     } finally {
@@ -154,11 +156,35 @@ describe('BF33 follow-ups: Drop 02 on 7 Jan + Re-Drop-only relist (e2e)', () => 
 
   describe('1 · Drop schedule: Drop 01 (Fri 1 Jan) → Drop 02 Stallion Gold (Thu 7 Jan)', () => {
     beforeAll(() => {
-      const res = migration.upgrade(liveStore);
-      // Dry run on the live dev payload: before `migrate:up` it moves
-      // DROP-02 from 14 Jan; after, it changes nothing.
-      const next = res.next ?? liveStore;
+      // BF68 test fix: a fixed input, not the live dev payload (its drops were
+      // all set to 12 Nov for testing). The config as it was before BF33: the
+      // defaults with DROP-02 (CAR-005) still on 14 Jan. The migration must
+      // move it to 7 Jan 8 PM GST, and a second run must change nothing.
+      const before: StoreConfig = {
+        ...STORE_DEFAULTS,
+        drops: STORE_DEFAULTS.drops.map((d) =>
+          d.id === 'DROP-02' ? { ...d, at: '2027-01-14T16:00:00.000Z' } : d,
+        ),
+      };
+      const res = migration.upgrade(before);
+      const next = res.next as StoreConfig;
+      expect(res.change).toEqual({
+        drop: 'DROP-02',
+        car: 'CAR-005',
+        from: '2027-01-14T16:00:00.000Z',
+        to: DROP_02_AT,
+      });
       expect(storeSchema.safeParse(next).success).toBe(true);
+      expect(migration.upgrade(next).next).toBeNull();
+      // ... and the defaults already hold the dates this block expects.
+      expect(
+        STORE_DEFAULTS.drops
+          .filter((d) => d.id === 'DROP-01' || d.id === 'DROP-02')
+          .map((d) => [d.id, d.at]),
+      ).toEqual([
+        ['DROP-01', '2026-12-31T21:00:00.000Z'],
+        ['DROP-02', DROP_02_AT],
+      ]);
       storeCfg = {
         ...next,
         daily_deal: { ...next.daily_deal, enabled: false },

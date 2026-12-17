@@ -133,7 +133,7 @@ describe('ab-admin rules', () => {
     expect(approvalGap(exp({ risk_tier: null }), spec())).toMatch(/risk tier/);
   });
 
-  it('BF34a #15 GDD Governance: Low 1 (Lead or Design), Medium Lead + Design, High Design review then LEAD; ADMIN fills either', () => {
+  it('BF34a #15 GDD Governance: Low 1 (Lead or Design), Medium Lead + Design, High Design review then LEAD; ADMIN fills the Design slot only (BF68 item 16)', () => {
     const t = (min: number) => new Date(Date.UTC(2027, 0, 1, 9, min));
     const v = (by: string, role: string, at?: Date, decision = 'approve') => ({
       by,
@@ -156,8 +156,12 @@ describe('ab-admin rules', () => {
       /Lead approval too/,
     );
     expect(gap('medium', v('a', 'LEAD'), v('b', 'DESIGN'))).toBeNull();
-    expect(gap('medium', v('a', 'ADMIN'), v('b', 'DESIGN'))).toBeNull();
-    expect(gap('medium', v('a', 'ADMIN'))).toMatch(/two different people/);
+    // BF68 item 16: ADMIN is a Design-slot reviewer, never the LEAD approval.
+    expect(gap('medium', v('a', 'ADMIN'), v('b', 'DESIGN'))).toMatch(
+      /Lead approval too/,
+    );
+    expect(gap('medium', v('a', 'ADMIN'), v('b', 'LEAD'))).toBeNull();
+    expect(gap('medium', v('a', 'ADMIN'))).toMatch(/Lead approval too/);
     // High: Design reviews first, then LEAD (Bilkesh) approves.
     expect(gap('high', v('a', 'LEAD', t(0)))).toMatch(/Design review first/);
     expect(
@@ -167,6 +171,15 @@ describe('ab-admin rules', () => {
       /LEAD approval came first/,
     );
     expect(gap('high', v('a', 'ADMIN', t(0)), v('b', 'LEAD', t(5)))).toBeNull();
+    // two ADMINs are Design twice: the LEAD approval is still missing
+    expect(gap('high', v('a', 'ADMIN', t(0)), v('b', 'ADMIN', t(5)))).toMatch(
+      /LEAD\) approval after the Design review/,
+    );
+    expect(gap('high', v('a', 'DESIGN', t(0)), v('b', 'ADMIN', t(5)))).toMatch(
+      /LEAD\) approval after the Design review/,
+    );
+    // Low stays possible with one ADMIN approval
+    expect(gap('low', v('a', 'ADMIN'))).toBeNull();
     // Rows without a time (stored before BF34a) are not ordered.
     expect(gap('high', v('b', 'LEAD'), v('a', 'DESIGN'))).toBeNull();
     // "N of M" on the queue card.

@@ -468,6 +468,49 @@ export class MatchRepository {
     return p?.settlement ?? null;
   }
 
+  /** BF69: the best single drift of the player's other paid Training sessions. */
+  async bestTrainingDrift(
+    userId: string,
+    excludeMatchId: Types.ObjectId,
+  ): Promise<{ points: number; matchId: Types.ObjectId } | null> {
+    const uid = new Types.ObjectId(userId);
+    const [row] = await this.model.aggregate<{
+      matchId: Types.ObjectId;
+      points: number;
+    }>([
+      {
+        $match: {
+          _id: { $ne: excludeMatchId },
+          mode: 'training',
+          'participants.userId': uid,
+        },
+      },
+      { $unwind: '$participants' },
+      {
+        $match: {
+          'participants.userId': uid,
+          'participants.settlement.paid': true,
+          'participants.settlement.state': { $ne: 'voided' },
+        },
+      },
+      {
+        $project: {
+          _id: 0,
+          matchId: '$_id',
+          points: {
+            $ifNull: [
+              '$participants.settlement.result.stats.best_single_drift',
+              0,
+            ],
+          },
+        },
+      },
+      { $sort: { points: -1 } },
+      { $limit: 1 },
+    ]);
+    return row && row.points > 0 ? row : null;
+  }
+
   /** True when the player already got EB-01 for this mode on `dayKey`. */
   async firstOfDayUsed(
     userId: string,

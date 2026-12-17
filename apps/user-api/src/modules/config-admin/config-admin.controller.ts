@@ -91,6 +91,7 @@ export class ConfigAdminController {
         key,
         parsed.payload,
         actorOf(req, parsed.reason),
+        parsed.base_version,
       ),
     };
   }
@@ -129,6 +130,7 @@ export class ConfigAdminController {
         key,
         parseBody(versionParam, version),
         actorOf(req, parsed?.reason),
+        parsed?.base_version,
       ),
     };
   }
@@ -147,6 +149,7 @@ export class ConfigAdminController {
         key,
         parsed.version,
         actorOf(req, parsed.reason),
+        parsed.base_version,
       ),
     };
   }

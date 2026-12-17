@@ -118,6 +118,7 @@ export class ConfigEntryRepository {
     payload: unknown;
     createdBy?: string | null;
     reason?: string | null;
+    baseVersion?: number | null;
   }): Promise<ConfigEntryRow> {
     for (let attempt = 0; ; attempt++) {
       const version = (await this.latestVersion(input.key)) + 1;
@@ -130,6 +131,7 @@ export class ConfigEntryRepository {
             payload: input.payload,
             createdBy: toObjectId(input.createdBy),
             reason: input.reason ?? null,
+            baseVersion: input.baseVersion ?? null,
           },
         ]);
         return doc.toObject();

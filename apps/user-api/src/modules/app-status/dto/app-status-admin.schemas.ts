@@ -11,8 +11,16 @@ const storeUrl = z
   .nullable();
 /** `ar` optional until Phase 2. */
 const message = localizedText(500);
-/** Why the change was made; stored on the audit row (MV-R14). */
-const reason = z.string().trim().min(1).max(500).optional();
+/**
+ * Why the change was made; stored on the audit row (MV-R14). Optional: an
+ * empty or blank box counts as no reason (BF68 item 5; it used to be a 400).
+ */
+const reason = z
+  .string()
+  .trim()
+  .max(500)
+  .optional()
+  .transform((value) => value || undefined);
 
 /** `PATCH /config/admin/version-policy`: fields to change; MSV may jump at once (MV-R10). */
 export const versionPolicyPatchBody = z

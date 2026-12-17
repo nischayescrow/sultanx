@@ -2,7 +2,7 @@ import { BadRequestException, Injectable, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createHash } from 'node:crypto';
 import { RemoteConfigService } from './config.service';
-import { abFreezeIssue } from './ab-governance';
+import { abDroppedIssue, abFreezeIssue } from './ab-governance';
 import {
   AB_BUCKETS,
   AB_DAILY_SHAPE_EXP,
@@ -276,6 +276,16 @@ export class AbService implements OnModuleInit {
         throw new BadRequestException({
           message: `${exp.exp_id}: Elimination position multipliers can only be tested in soft launch (EL-R15)`,
           code: 'AB_SOFT_LAUNCH_ONLY',
+        });
+      }
+    });
+    // BF77: a dropped test (EX-002) is refused when it is new or started.
+    this.config.registerGuard('ab', (next, current) => {
+      const issue = abDroppedIssue(next, current);
+      if (issue) {
+        throw new BadRequestException({
+          message: issue,
+          code: 'AB_TEST_DROPPED',
         });
       }
     });

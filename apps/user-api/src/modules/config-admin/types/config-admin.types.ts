@@ -39,6 +39,12 @@ export interface ConfigVersionView {
   approved_by: string | null;
   approved_at: string | null;
   approval_reason: string | null;
+  /**
+   * BF68 B2: the live version this draft was made from (0 = the registry
+   * default); null on a version stored before the field.
+   * An editor starts from a draft only while this is still the live version.
+   */
+  base_version: number | null;
   /** Why activating it now needs LEAD approval; null when it does not. */
   approval_required: string | null;
 }

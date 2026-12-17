@@ -4,6 +4,7 @@ import {
   Inject,
   Injectable,
   NotFoundException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import { Types } from 'mongoose';
 import { AdminAuditService } from '@/modules/admin-audit/admin-audit.service';
@@ -17,16 +18,11 @@ import {
 } from '@/modules/config/keys/anti-cheat-layers.schema';
 import { MatchRepository } from '@/modules/match/repositories/match.repository';
 import type { MatchRow } from '@/modules/match/repositories/match.repository';
-import { matchGrantKey } from '@/modules/match-settle/match-settle.service';
+import { rankRefOf } from '@/modules/match/match-roster.service';
+import { MatchReversalService } from '@/modules/match-settle/match-reversal.service';
 import { SuspensionService } from '@/modules/support/suspension.service';
 import type { SuspensionView } from '@/modules/support/types/support.types';
 import { UserService } from '@/modules/user/user.service';
-import { WalletService } from '@/modules/wallet/wallet.service';
-import {
-  LedgerAsset,
-  WalletCurrency,
-  WalletSource,
-} from '@/modules/wallet/types/wallet.type';
 import { classifyFlag, layerOfRule } from '../anti-cheat-layers';
 import type { FlagLayerView } from '../anti-cheat-layers';
 import {
@@ -36,6 +32,8 @@ import {
 import {
   AntiCheatFlagStatus,
   AntiCheatOutcome,
+  type AntiCheatLadderPlace,
+  type AntiCheatReclaim,
 } from '../schemas/anti-cheat-flag.schema';
 import type {
   AntiCheatCountsQueryDto,
@@ -55,6 +53,11 @@ export const HELD_RELEASE_NEEDS_SETTLE = 'HELD_RELEASE_NEEDS_SETTLE';
 export const SETTLEMENT_PENDING = 'SETTLEMENT_PENDING';
 /** Reclaim needs an open, voided or suspended flag. */
 export const FLAG_NOT_RECLAIMABLE = 'FLAG_NOT_RECLAIMABLE';
+/**
+ * BF69: the decision is saved, but a part of what the match paid could not be
+ * taken back yet. Reclaim on the same flag finishes it.
+ */
+export const REVERSAL_INCOMPLETE = 'REVERSAL_INCOMPLETE';
 
 const COUNTS_TTL_MS = 60_000;
 const EARLIER_FLAGS = 10;
@@ -69,6 +72,33 @@ export type AntiCheatReclaimView = {
   /** RC the Captain had already spent (RC never goes below 0). */
   rc_short: number;
   at: string;
+  // BF69: what else the match paid and what was taken back. Absent on a match
+  // decided before BF69.
+  lxp_owed?: number;
+  lxp_taken?: number;
+  /** RXP the match really added to the season ladder. */
+  rxp_owed?: number;
+  rxp_taken?: number;
+  /** RXP given back: the voided match had cost RXP. */
+  rxp_returned?: number;
+  /** Match EXP; `exp_taken` = taken off the Crew EXP (0: no Crew, or another Crew now). */
+  exp_owed?: number;
+  exp_taken?: number;
+  /** Captain Level before / after the LXP was taken back (null: no LXP taken). */
+  level_before?: number | null;
+  level_after?: number | null;
+  /** The season of the match, and the place on its ladder before / after. */
+  season_id?: number | null;
+  rank_before?: LadderPlaceView | null;
+  rank_after?: LadderPlaceView | null;
+  /** Parts not taken back yet; Reclaim finishes them. Empty when all is done. */
+  pending?: string[];
+};
+
+type LadderPlaceView = {
+  rank: string;
+  sub_tier: number | null;
+  rank_xp: number;
 };
 
 export type AntiCheatFlagView = FlagLayerView & {
@@ -103,7 +133,7 @@ export type AntiCheatFlagDetail = AntiCheatFlagView & {
     state: string | null;
     paid: boolean;
     verdict: string | null;
-    /** RC the match paid (its ledger row), 0 when it paid none. */
+    /** RC the match paid (its ledger rows), 0 when it paid none. */
     rc_granted: number;
   };
   earlier_flags: {
@@ -140,8 +170,8 @@ export type AntiCheatDecisionResult = {
  * BF34a #12 (Ashish admin audit #12, Anti-Cheat › Enforcement 11–16): the
  * ADM-19a queue and the ADM-19b decisions. Never changes how flags are made
  * or how drift is scored. Decisions are server-side and idempotent: a flag is
- * decided once (conditional update), RC goes back only through RECLAIM ledger
- * rows with a per-step idempotency key, never by editing a balance.
+ * decided once (conditional update), and what the match paid goes back through
+ * MatchReversalService (BF69), each part once.
  */
 @Injectable()
 export class AntiCheatAdminService {
@@ -153,8 +183,7 @@ export class AntiCheatAdminService {
   constructor(
     private readonly flags: AntiCheatFlagRepository,
     private readonly matches: MatchRepository,
-    @Inject(forwardRef(() => WalletService))
-    private readonly wallet: WalletService,
+    private readonly reversal: MatchReversalService,
     @Inject(forwardRef(() => SuspensionService))
     private readonly suspensions: SuspensionService,
     @Inject(forwardRef(() => UserService))
@@ -228,9 +257,9 @@ export class AntiCheatAdminService {
       flag.suspensionId ? this.suspensions.byId(flag.suspensionId) : null,
     ]);
     const settlement = this.participantOf(match, flag)?.settlement ?? null;
-    const grant = await this.wallet.findTransactionByIdempotencyKey(
-      matchGrantKey(String(flag.matchId), String(flag.userId), LedgerAsset.RC),
-    );
+    const rcGranted = match
+      ? await this.reversal.rcPaid(match, String(flag.userId))
+      : 0;
     return {
       data: {
         ...view,
@@ -244,7 +273,7 @@ export class AntiCheatAdminService {
           state: settlement?.state ?? null,
           paid: settlement?.paid ?? false,
           verdict: settlement?.verdict ?? null,
-          rc_granted: grant?.amount ?? 0,
+          rc_granted: rcGranted,
         },
         earlier_flags: earlier.map((r) => ({
           flag_id: String(r._id),
@@ -315,7 +344,7 @@ export class AntiCheatAdminService {
     return this.finish(flag, decided, reason, null);
   }
 
-  /** Void the match (No EXP, RXP or RC): the match RC goes back too. */
+  /** Void the match (No EXP, RXP or RC): what it already paid goes back (#12). */
   async void(
     flagId: string,
     staffId: string,
@@ -326,7 +355,7 @@ export class AntiCheatAdminService {
       status: AntiCheatFlagStatus.VOIDED,
       outcome: AntiCheatOutcome.VOID,
     });
-    const reclaim = await this.reclaimRc(decided);
+    const reclaim = await this.takeBack(decided);
     return this.finish(flag, decided, reason, reclaim);
   }
 
@@ -365,14 +394,14 @@ export class AntiCheatAdminService {
     await this.flags.linkSuspension(flag._id, suspensionId);
     decided.suspensionId = suspensionId;
     await this.ensureVoided(decided);
-    const reclaim = await this.reclaimRc(decided);
+    const reclaim = await this.takeBack(decided);
     return this.finish(flag, decided, dto.reason, reclaim);
   }
 
   /**
-   * Reclaim (Anti-Cheat #14): voids an open flag's match and takes its RC
-   * back. On a voided or suspended flag it retries the RC the Captain had
-   * already spent last time.
+   * Reclaim (Anti-Cheat #14): voids an open flag's match and takes back what
+   * it paid. On a voided or suspended flag it retries the RC the Captain had
+   * already spent last time and finishes any part that failed.
    */
   async reclaim(
     flagId: string,
@@ -398,7 +427,7 @@ export class AntiCheatAdminService {
         message: 'Only an open, voided or suspended flag can be reclaimed.',
       });
     }
-    const reclaim = await this.reclaimRc(decided);
+    const reclaim = await this.takeBack(decided);
     return this.finish(flag, decided, reason, reclaim);
   }
 
@@ -456,52 +485,35 @@ export class AntiCheatAdminService {
   }
 
   /**
-   * Takes back the RC this match paid, capped at the balance (RC never goes
-   * below 0). Each step has its own idempotency key (`ac:<flag>:RC:<taken>`),
-   * so a retry never debits twice. EXP / RXP / LXP are not reversed.
+   * Takes back everything the match paid (BF69, Anti-Cheat #12): RC, LXP, RXP
+   * and EXP, each never below 0; level, rank and boards follow. Each part
+   * happens once, so a retry never takes twice and finishes what failed. Null
+   * when the match was never paid. Rewards of a level-up or rank-up stay.
    */
-  private async reclaimRc(
+  private async takeBack(
     flag: AntiCheatFlagRow,
-  ): Promise<AntiCheatReclaimView | null> {
-    const userId = String(flag.userId);
-    const grant = await this.wallet.findTransactionByIdempotencyKey(
-      matchGrantKey(String(flag.matchId), userId, LedgerAsset.RC),
-    );
-    const owed = grant?.amount ?? 0;
-    if (owed <= 0) return null;
-    let taken = flag.reclaim?.rcTaken ?? 0;
-    const due = owed - taken;
-    if (due > 0) {
-      const { data } = await this.wallet.getBalances(userId);
-      const amount = Math.min(due, Math.max(0, data.totalRc));
-      if (amount > 0) {
-        const res = await this.wallet.applyDebit({
-          userId,
-          currency: WalletCurrency.RC,
-          amount,
-          source: WalletSource.RECLAIM,
-          referenceType: 'anti_cheat_flag',
-          referenceId: String(flag._id),
-          idempotencyKey: `ac:${String(flag._id)}:RC:${taken}`,
-          meta: { matchId: String(flag.matchId), owed },
-        });
-        taken += res.amount;
-      }
-    }
-    const at = this.clock.now();
-    const reclaim = { rcOwed: owed, rcTaken: taken, at };
+  ): Promise<AntiCheatReclaim | null> {
+    const reclaim = await this.reversal.reverse({
+      matchId: String(flag.matchId),
+      userId: String(flag.userId),
+      slot: flag.slot,
+      flagId: String(flag._id),
+      prior: flag.reclaim ?? null,
+    });
+    if (!reclaim) return null;
     await this.flags.setReclaim(flag._id, reclaim);
     flag.reclaim = reclaim;
-    return this.reclaimView(reclaim);
+    return reclaim;
   }
 
   private async finish(
     before: AntiCheatFlagRow,
     after: AntiCheatFlagRow,
     reason: string,
-    reclaim: AntiCheatReclaimView | null,
+    taken: AntiCheatReclaim | null,
   ): Promise<{ data: AntiCheatDecisionResult }> {
     this.counts$.clear();
+    const reclaim = taken ? this.reclaimView(taken) : null;
     const change = {
       before: { status: before.status, outcome: before.outcome ?? null },
       after: {
@@ -528,6 +540,13 @@ export class AntiCheatAdminService {
         target: playerAuditTarget(playerId),
         ...change,
         after: { ...change.after, flag_id: String(before._id) },
+      });
+    }
+    if (reclaim?.pending?.length) {
+      throw new ServiceUnavailableException({
+        code: REVERSAL_INCOMPLETE,
+        message:
+          'The decision is saved, but not everything this match paid was taken back yet. Use Reclaim on this flag to finish it.',
       });
     }
     const cfg = await this.config.get('anti_cheat_layers');
@@ -601,16 +620,31 @@ export class AntiCheatAdminService {
     });
   }
 
-  private reclaimView(r: {
-    rcOwed: number;
-    rcTaken: number;
-    at: Date;
-  }): AntiCheatReclaimView {
+  private reclaimView(r: AntiCheatReclaim): AntiCheatReclaimView {
+    const place = (p?: AntiCheatLadderPlace | null): LadderPlaceView | null =>
+      p ? { ...rankRefOf(p.rank, p.subTier), rank_xp: p.rankXp } : null;
     return {
       rc_owed: r.rcOwed,
       rc_taken: r.rcTaken,
       rc_short: Math.max(0, r.rcOwed - r.rcTaken),
       at: new Date(r.at).toISOString(),
+      ...(r.lxpOwed === undefined
+        ? {}
+        : {
+            lxp_owed: r.lxpOwed,
+            lxp_taken: r.lxpTaken ?? 0,
+            rxp_owed: r.rxpOwed ?? 0,
+            rxp_taken: r.rxpTaken ?? 0,
+            rxp_returned: r.rxpReturned ?? 0,
+            exp_owed: r.expOwed ?? 0,
+            exp_taken: r.expTaken ?? 0,
+            level_before: r.levelBefore ?? null,
+            level_after: r.levelAfter ?? null,
+            season_id: r.seasonId ?? null,
+            rank_before: place(r.rankBefore),
+            rank_after: place(r.rankAfter),
+            pending: r.pending ?? [],
+          }),
     };
   }
 

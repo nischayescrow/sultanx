@@ -397,6 +397,14 @@ describe('M10 Friends / Recent / Block / Report (e2e)', () => {
     expect((await get(B, `/friends/blocks/hidden?ids=${A.mongoId}`)).body.data.ids).toEqual([A.mongoId]);
     expect((await get(C, `/friends/blocks/hidden?ids=${A.mongoId},${B.mongoId}`)).body.data.ids).toEqual([]);
     expect((await get(A, '/friends/blocks/hidden?ids=nope')).status).toBe(400);
+    // BF70 · TC-660: the game asks with Player IDs; they come back as asked, both ways
+    expect(
+      (await get(A, `/friends/blocks/hidden?ids=${B.playerId},${C.playerId}`))
+        .body.data.ids,
+    ).toEqual([B.playerId]);
+    expect(
+      (await get(B, `/friends/blocks/hidden?ids=${A.playerId}`)).body.data.ids,
+    ).toEqual([A.playerId]);
 
     // Recent: the blocker no longer sees them; the other side still does.
     await app.get(RecentPlayerService).recordEncounter(B.mongoId, A.mongoId, null);

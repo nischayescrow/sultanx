@@ -9,12 +9,24 @@ import {
   RankSubTier,
 } from '../schemas/player-rank-state.schema';
 import { PlayerRankStatePatch } from '../types/player-rank-state.type';
+import type { LadderPlace, RankReversal } from '../rank-reversal';
 
 /**
  * Match ids kept on a rank row (newest last). A settle retry comes within
  * about 4 h of the first attempt (MAX_SETTLE_ATTEMPTS), far fewer matches.
  */
 export const RANKED_MATCH_IDS_KEPT = 50;
+
+/**
+ * BF69: the rank row moved between the read and the write (a voided match was
+ * taken off it meanwhile). Nothing was written: read the row again and repeat.
+ */
+export class RankStateChangedError extends Error {
+  constructor(userId: string, seasonId: number) {
+    super(`rank state ${userId} season ${seasonId} changed, try again`);
+    this.name = 'RankStateChangedError';
+  }
+}
 
 @Injectable()
 export class PlayerRankStateRepository {
@@ -155,18 +167,20 @@ export class PlayerRankStateRepository {
    * As updateByUserAndSeason, once per match: the patch and `matchId` go in
    * one write that skips a row already holding `matchId`. `applied` is false
    * when an earlier attempt already wrote this match (the row is returned
-   * unchanged).
+   * unchanged). With `from` (the place the patch was worked out from) a row
+   * that moved since is left as it is: RankStateChangedError (BF69).
    */
   async updateByUserAndSeasonOnce(
     userId: string,
     seasonId: number,
     patch: PlayerRankStatePatch,
     matchId: string,
+    from?: LadderPlace,
   ): Promise<{ doc: MongoEntity<PlayerRankState>; applied: boolean }> {
     const key = { userId: new Types.ObjectId(userId), seasonId };
     const updated = await this.stateModel
       .findOneAndUpdate(
-        { ...key, rankedMatchIds: { $ne: matchId } },
+        { ...key, ...from, rankedMatchIds: { $ne: matchId } },
         {
           $set: patch,
           $push: {
@@ -186,7 +200,47 @@ export class PlayerRankStateRepository {
         `Player rank state not found for user ${userId} season ${seasonId}`,
       );
     }
+    if (from && !(doc.rankedMatchIds ?? []).includes(matchId)) {
+      throw new RankStateChangedError(userId, seasonId);
+    }
     return { doc, applied: false };
+  }
+
+  /**
+   * BF69: moves the row from `reversal.from` to `reversal.to` and records the
+   * voided match, in one write. Null when the row is no longer at `from` or
+   * already holds this match (the caller reads it again).
+   */
+  async applyReversal(
+    userId: string,
+    seasonId: number,
+    reversal: RankReversal,
+  ): Promise<MongoEntity<PlayerRankState> | null> {
+    const { from, to } = reversal;
+    return this.stateModel
+      .findOneAndUpdate(
+        {
+          userId: new Types.ObjectId(userId),
+          seasonId,
+          rank: from.rank,
+          subTier: from.subTier,
+          rankXp: from.rankXp,
+          'rankReversals.matchId': { $ne: reversal.matchId },
+        },
+        {
+          $set: {
+            rank: to.rank,
+            subTier: to.subTier,
+            rankXp: to.rankXp,
+            // The highest rank of the season is the floor (Rank Algorithm
+            // #11), so it moves with the rank.
+            ...(to.rank === from.rank ? {} : { peakRankThisSeason: to.rank }),
+          },
+          $push: { rankReversals: reversal },
+        },
+        { returnDocument: 'after' },
+      )
+      .lean();
   }
 
   /** Removes every seasonal rank-state row for account deletion. */

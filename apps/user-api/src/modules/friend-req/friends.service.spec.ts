@@ -462,6 +462,36 @@ describe('FriendsService (M10 Friend System rules)', () => {
     it('nothing blocked: empty list; never lists the caller', async () => {
       expect((await svc.hiddenAmong(ME, [X, ME])).data.ids).toEqual([]);
     });
+
+    it('BF70 · TC-660: Player IDs (what the HUD knows) are answered as asked, both ways', async () => {
+      const byPid: Record<string, string> = {
+        '1000000001': X,
+        '1000000002': Y,
+        '1000000003': Z,
+        '1111111111': ME,
+      };
+      users.findStatusByPlayerId.mockImplementation(async (pid: string) =>
+        byPid[pid] ? { id: byPid[pid], accStatus: 1 } : null,
+      );
+      blocks.listBlocked.mockResolvedValue([Y]);
+      blocks.listBlockers.mockResolvedValue([X]);
+      const r = await svc.hiddenAmong(ME, [
+        '1000000003',
+        '1000000002',
+        '1000000001',
+        '1000000002',
+        '1111111111',
+        '9999999999',
+      ]);
+      expect(r.data.ids).toEqual(['1000000002', '1000000001']);
+    });
+
+    it('BF70 · TC-660: no block at all: no Player ID is looked up', async () => {
+      blocks.listBlocked.mockResolvedValue([]);
+      blocks.listBlockers.mockResolvedValue([]);
+      expect((await svc.hiddenAmong(ME, ['1000000001'])).data.ids).toEqual([]);
+      expect(users.findStatusByPlayerId).not.toHaveBeenCalled();
+    });
   });
 
   describe('lists', () => {
@@ -488,7 +518,8 @@ describe('FriendsService (M10 Friend System rules)', () => {
       ]);
       blocks.listBlocked.mockResolvedValue([other2]);
       gameModes.findById.mockResolvedValue({
-        data: { code: 'drift_duel', name: { en: 'Drift Duel' }, identity: 'DriftDual' },
+        // the old row's own text (BF70 · TC-183): the list names the mode by its code
+        data: { code: 'drift_duel', name: { en: 'DRIFT DUAL' }, identity: 'DriftDual' },
       });
       repo.findRelations.mockResolvedValue([
         { senderId: THEM, receiverId: ME, status: FriendReqStatus.ACCEPTED },
