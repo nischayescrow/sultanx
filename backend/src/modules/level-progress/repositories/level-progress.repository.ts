@@ -42,6 +42,21 @@ export class LevelProgressRepository {
     }
   }
 
+  /** Of `levels`, those whose level-up reward this user already got a row for. */
+  async paidLevels(userId: string, levels: number[]): Promise<Set<number>> {
+    const rows = await this.levelProgressModel
+      .find(
+        {
+          userId,
+          currentLevel: { $in: levels },
+          rewardGrantId: { $ne: null },
+        },
+        { currentLevel: 1 },
+      )
+      .lean<{ currentLevel: number }[]>();
+    return new Set(rows.map((r) => r.currentLevel));
+  }
+
   /** Lists progress/history rows for one user. */
   async findByUserId(
     userId: string,

@@ -1,6 +1,7 @@
 import { PlayerRankNo } from '@/modules/user/schemas/user.schema';
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument, SchemaTypes, Types } from 'mongoose';
+import type { RankReversal } from '../rank-reversal';
 
 /**
  * Sub-tier within a full rank.
@@ -111,6 +112,14 @@ export class PlayerRankState {
    */
   @Prop({ type: [String], default: undefined })
   rankedMatchIds?: string[];
+
+  /**
+   * BF69 (Anti-Cheat #12): the voided matches whose RXP was taken back from
+   * this row, written in the same update as the new place, so a match is never
+   * taken off twice. Internal: not in the client view. Absent until a void.
+   */
+  @Prop({ type: [SchemaTypes.Mixed], default: undefined })
+  rankReversals?: RankReversal[];
 
   createdAt?: Date;
   updatedAt?: Date;

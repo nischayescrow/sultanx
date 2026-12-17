@@ -54,6 +54,7 @@ import { RankProgressionEventType } from '@/modules/player-rank-state/rank-progr
 import { effectiveBoardRankXpDelta } from '@/modules/player-rank-state/rank-progression.engine';
 import type { RankLadderSnapshot } from '@/modules/player-rank-state/rank-progression.engine';
 import { PlayerRankStateService } from '@/modules/player-rank-state/player-rank-state.service';
+import { RankStateChangedError } from '@/modules/player-rank-state/repositories/player-rank-state.repository';
 import { RankProgressionService } from '@/modules/player-rank-state/rank-progression.service';
 import { RankConfigService } from '@/modules/rank-config/rank-config.service';
 import { RankXpCalculatorService } from '@/modules/rank-config/rank-xp-calculator.service';
@@ -149,10 +150,12 @@ export function settleRetryDelayMs(attempts: number): number {
   );
 }
 const CAS_ATTEMPTS = 8;
+/** BF69: tries to write a match's RXP while a voided match is taken back. */
+const RANK_ATTEMPTS = 3;
 /** Training LXP cap counter (TR-R9; base units per Riyadh day). */
 export const TRAINING_LXP_CAP_KEY = 'training_lxp';
 
-const RANK_NO: Readonly<Record<RankName, PlayerRankNo>> = {
+export const RANK_NO: Readonly<Record<RankName, PlayerRankNo>> = {
   salik: PlayerRankNo.SALIK,
   saqr: PlayerRankNo.SAQR,
   fursan: PlayerRankNo.FURSAN,
@@ -162,7 +165,7 @@ const RANK_NO: Readonly<Record<RankName, PlayerRankNo>> = {
 };
 
 /** Fan-out steps, each done at most once per participant. */
-const STEP = {
+export const STEP = {
   RANK: 'rank',
   MISSIONS: 'missions',
   ACHIEVEMENTS: 'achievements',
@@ -671,6 +674,7 @@ export class MatchSettleService implements OnModuleInit, OnModuleDestroy {
           result,
           levelBefore,
           stored,
+          startAt,
         )
       : null;
 
@@ -1008,6 +1012,7 @@ export class MatchSettleService implements OnModuleInit, OnModuleDestroy {
     result: ResultBody,
     before: LevelSnapView | null,
     stored: MatchProgressView | null,
+    startAt: Date | null,
   ): Promise<MatchProgressView> {
     const out: MatchProgressView = stored
       ? { ...emptyProgress(), ...stored }
@@ -1017,7 +1022,10 @@ export class MatchSettleService implements OnModuleInit, OnModuleDestroy {
       const after = (await this.levelNow(userId)) ?? before;
       const ups: NonNullable<MatchProgressView['level']>['ups'] = [];
       for (const level of levelsReached(before, after)) {
-        const g = await this.grants.findByKey(levelUpKey(userId, level));
+        let g = await this.grants.findByKey(levelUpKey(userId, level));
+        // BF69: paid before this match started = a level reached again after a
+        // voided match took its LXP back; it pays (and shows) no reward twice.
+        if (g?.createdAt && startAt && g.createdAt < startAt) g = null;
         const meta = (g?.meta ?? {}) as { category?: string; rarity?: string };
         ups.push({
           level,
@@ -1045,7 +1053,25 @@ export class MatchSettleService implements OnModuleInit, OnModuleDestroy {
 
   // ── Rank ──────────────────────────────────────────────────────────────
 
+  /**
+   * BF69: the RXP is worked out from the rank row and written only while the
+   * row is still there; when a voided match was taken off it in between, it is
+   * worked out again from the new place.
+   */
   private async applyRank(
+    ...args: Parameters<MatchSettleService['applyRankOnce']>
+  ): Promise<RxpBlockView | null> {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return await this.applyRankOnce(...args);
+      } catch (err) {
+        if (!(err instanceof RankStateChangedError)) throw err;
+        if (attempt >= RANK_ATTEMPTS) throw err;
+      }
+    }
+  }
+
+  private async applyRankOnce(
     ctx: SettleContext,
     p: MatchParticipant,
     me: MatchParticipant,

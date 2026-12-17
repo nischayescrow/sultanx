@@ -280,6 +280,28 @@ export class MatchPlayerDataRepository {
     });
   }
 
+  /** BF69: a voided match keeps its row, with nothing earned in it. */
+  async markVoided(userId: string, matchId: string): Promise<void> {
+    const userOid = this.toObjectIdOrNull(userId, 'userId');
+    const matchOid = this.toObjectIdOrNull(matchId, 'matchId');
+    if (!userOid || !matchOid) return;
+    await this.matchPlayerDataModel.updateMany(
+      { userId: userOid, matchId: matchOid },
+      {
+        $set: {
+          voided: true,
+          xp: 0,
+          coins: 0,
+          rankXP: 0,
+          driftScore: 0,
+          topSpeed: 0,
+          longestDriftTime: 0,
+          highestSingleDriftScore: 0,
+        },
+      },
+    );
+  }
+
   /** Delete every row owned by the user. */
   async deleteByUserId(userId: string) {
     const userOid = this.toObjectIdOrNull(userId, 'userId');
@@ -350,6 +372,7 @@ export class MatchPlayerDataRepository {
           position: 1,
           dnfReason: { $ifNull: ['$dnfReason', 0] },
           isDraw: { $ifNull: ['$isDraw', false] },
+          voided: { $ifNull: ['$voided', false] },
           driftScore: { $ifNull: ['$driftScore', 0] },
           longestDriftTime: { $ifNull: ['$longestDriftTime', 0] },
           topSpeed: { $ifNull: ['$topSpeed', 0] },
@@ -387,6 +410,7 @@ export class MatchPlayerDataRepository {
         $match: {
           userId: userOid,
           settled: true,
+          voided: { $ne: true },
           matchId: { $ne: excludeOid },
         },
       },

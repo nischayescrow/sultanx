@@ -24,13 +24,42 @@ export enum AntiCheatOutcome {
   RECLAIM = 'reclaim',
 }
 
-/** RC taken back for a flag (Anti-Cheat #14), through RECLAIM ledger rows. */
+/** A place on the season ladder before / after a take-back (BF69). */
+export interface AntiCheatLadderPlace {
+  rank: number;
+  subTier: number;
+  rankXp: number;
+}
+
+/**
+ * What a voided match had paid and what was taken back (Anti-Cheat #12, #14).
+ * RC and LXP go back through RECLAIM ledger rows. Rows decided before BF69
+ * have the RC fields only.
+ */
 export interface AntiCheatReclaim {
   /** RC the match paid. */
   rcOwed: number;
   /** RC debited so far (never more than the balance; RC never goes below 0). */
   rcTaken: number;
   at: Date;
+  lxpOwed?: number;
+  lxpTaken?: number;
+  /** RXP the match really added to the season ladder. */
+  rxpOwed?: number;
+  rxpTaken?: number;
+  /** RXP given back, when the voided match had cost RXP. */
+  rxpReturned?: number;
+  /** Match EXP, and how much of it was taken off the Crew EXP. */
+  expOwed?: number;
+  expTaken?: number;
+  levelBefore?: number | null;
+  levelAfter?: number | null;
+  /** The season the RXP belongs to (the season the match started in). */
+  seasonId?: number | null;
+  rankBefore?: AntiCheatLadderPlace | null;
+  rankAfter?: AntiCheatLadderPlace | null;
+  /** Parts that failed; Reclaim finishes them. Empty when all is done. */
+  pending?: string[];
 }
 
 /**

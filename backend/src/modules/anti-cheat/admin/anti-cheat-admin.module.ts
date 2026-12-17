@@ -2,9 +2,9 @@ import { forwardRef, Module } from '@nestjs/common';
 import { ClockModule } from '@/modules/clock/clock.module';
 import { RemoteConfigModule } from '@/modules/config/config.module';
 import { MatchModule } from '@/modules/match/match.module';
+import { MatchSettleModule } from '@/modules/match-settle/match-settle.module';
 import { SupportModule } from '@/modules/support/support.module';
 import { UserModule } from '@/modules/user/user.module';
-import { WalletModule } from '@/modules/wallet/wallet.module';
 import { AntiCheatModule } from '../anti-cheat.module';
 import { AntiCheatAdminController } from './anti-cheat-admin.controller';
 import { AntiCheatAdminService } from './anti-cheat-admin.service';
@@ -16,7 +16,7 @@ import { AntiCheatAdminService } from './anti-cheat-admin.service';
     MatchModule,
     ClockModule,
     RemoteConfigModule,
-    forwardRef(() => WalletModule),
+    MatchSettleModule,
     forwardRef(() => SupportModule),
     forwardRef(() => UserModule),
   ],

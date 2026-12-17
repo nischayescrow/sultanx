@@ -180,6 +180,43 @@ export class LeaderboardRepository {
     );
   }
 
+  /**
+   * BF69: takes a voided match's Rank XP off the counters that still hold it,
+   * once per match. A gain never takes a counter below 0; a loss is added back.
+   */
+  async takeBackRankXp(
+    userId: string,
+    gameMode: string,
+    match: { matchId: string; rankXp: number; fields: LeaderboardSortField[] },
+  ): Promise<void> {
+    const { matchId, rankXp, fields } = match;
+    const next = (field: LeaderboardSortField) => {
+      const current = { $ifNull: [`$${field}`, 0] };
+      const left = { $subtract: [current, rankXp] };
+      return rankXp > 0
+        ? { $cond: [{ $gt: [current, 0] }, { $max: [0, left] }, current] }
+        : left;
+    };
+    await this.leaderboardModel.updateOne(
+      {
+        userId: this.toObjectIdOrThrow(userId, 'userId'),
+        gameMode: this.toObjectIdOrThrow(gameMode, 'gameMode'),
+        voidedMatchIds: { $ne: matchId },
+      },
+      [
+        {
+          $set: {
+            ...Object.fromEntries(fields.map((f) => [f, next(f)])),
+            voidedMatchIds: {
+              $concatArrays: [{ $ifNull: ['$voidedMatchIds', []] }, [matchId]],
+            },
+          },
+        },
+      ],
+      { updatePipeline: true },
+    );
+  }
+
   /** Delete one board row by id. */
   async delete(id: string): Promise<LeaderboardDocument | null> {
     return await this.leaderboardModel.findByIdAndDelete(id);

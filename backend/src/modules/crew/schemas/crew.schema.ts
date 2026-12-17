@@ -104,6 +104,14 @@ export class Crew {
   crewExp: number;
 
   /**
+   * BF69 (Anti-Cheat #12): match EXP taken back after a void, one entry per
+   * match and member, written with the new `crewExp`, so it is never taken
+   * twice. Internal: not read with the Crew. Absent until a void.
+   */
+  @Prop({ type: [SchemaTypes.Mixed], default: undefined, select: false })
+  expReversals?: { matchId: string; userId: string; exp: number }[];
+
+  /**
    * M21 round 2 · set when moderation removes the crew name (ADM-18b): the
    * case reason. Cleared when the Leader picks a new name (SOC-12r / 12s,
    * the lobby dot). Null on every other crew.

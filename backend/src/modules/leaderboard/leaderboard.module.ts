@@ -52,6 +52,6 @@ import {
     LadderBoardService,
     LadderSourceRepository,
   ],
-  exports: [LeaderboardService],
+  exports: [LeaderboardService, LadderBoardService],
 })
 export class LeaderboardModule {}

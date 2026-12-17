@@ -253,6 +253,48 @@ export class CrewRepository {
     );
   }
 
+  /**
+   * BF69: takes a voided match's EXP off the Crew once (never below 0).
+   * Returns what was taken, also when an earlier call took it.
+   */
+  async takeBackExp(
+    id: string,
+    entry: { matchId: string; userId: string; exp: number },
+  ): Promise<number> {
+    const _id = new Types.ObjectId(id);
+    const { matchId, userId, exp } = entry;
+    const current = { $ifNull: ['$crewExp', 0] };
+    const before = await this.crewModel
+      .findOneAndUpdate(
+        { _id, expReversals: { $not: { $elemMatch: { matchId, userId } } } },
+        [
+          {
+            $set: {
+              crewExp: { $max: [0, { $subtract: [current, exp] }] },
+              expReversals: {
+                $concatArrays: [
+                  { $ifNull: ['$expReversals', []] },
+                  [{ matchId, userId, exp: { $min: [exp, current] } }],
+                ],
+              },
+            },
+          },
+        ],
+        { returnDocument: 'before', updatePipeline: true },
+      )
+      .lean<{ crewExp?: number }>();
+    if (before) return Math.min(exp, before.crewExp ?? 0);
+    const row = await this.crewModel
+      .findOne({ _id })
+      .select('+expReversals')
+      .lean<Pick<Crew, 'expReversals'>>();
+    return (
+      row?.expReversals?.find(
+        (r) => r.matchId === matchId && r.userId === userId,
+      )?.exp ?? 0
+    );
+  }
+
   async deleteById(id: string): Promise<void> {
     await this.crewModel.deleteOne({ _id: new Types.ObjectId(id) });
   }

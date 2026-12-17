@@ -41,6 +41,7 @@ import { ClockService } from '../src/modules/clock/clock.service';
 import { RemoteConfigService } from '../src/modules/config/config.service';
 import { RANK_NAMES } from '../src/modules/config/keys/rank.schema';
 import { ScoringService } from '../src/modules/scoring/scoring.service';
+import { MatchTelemetryRepository } from '../src/modules/telemetry/repositories/match-telemetry.repository';
 import {
   MatchSettleService,
   MAX_SETTLE_ATTEMPTS,
@@ -51,7 +52,10 @@ import type { Samples } from '../src/modules/scoring/scoring.types';
 
 const SEC = 1000;
 const TICKS = { duel: 2_400, elim: 6_000 };
-/** 2026-11-03 23:20 Asia/Riyadh: matches 1–2 before midnight, match 3 after. */
+/**
+ * 2026-11-03 23:20 Asia/Riyadh: matches 1–2 before midnight, match 3 after.
+ * A fixed day before Season 1 on purpose: no Battle Pass and no live events.
+ */
 const T0 = new Date('2026-11-03T20:20:00.000Z');
 
 type Ticket = {
@@ -429,6 +433,14 @@ describe('G01 match core (e2e)', () => {
     jest
       .spyOn(h.app.get(ClockService), 'now')
       .mockImplementation(() => clock.value);
+    // Telemetry expires 30 days after the (virtual) match and T0 is older than
+    // that: without this the database deletes the batches mid-test. afterAll
+    // removes them.
+    const telemetry = h.app.get(MatchTelemetryRepository);
+    const insert = telemetry.insert.bind(telemetry);
+    jest
+      .spyOn(telemetry, 'insert')
+      .mockImplementation((row) => insert({ ...row, expireAt: null }));
     // A virtual 2-minute match is streamed in a burst: lift the 5 req/s telemetry throttle.
     jest.spyOn(h.redis, 'checkRateLimit').mockResolvedValue(true);
     // The dev Redis is shared: another server's match-deadline worker would run
