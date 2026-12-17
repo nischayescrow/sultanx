@@ -292,6 +292,13 @@ export type CaptainHistoryRow = {
   match_id?: string | null;
   /** §117: RC taken back by an anti-cheat reclaim (null otherwise). */
   amount_rc?: number | null;
+  /**
+   * BF69: LXP, RXP and EXP taken back with the voided match (the flag's total so far). `amount_rxp` below 0 =
+   * RXP given back (the match had cost RXP). Absent or null on rows before BF69.
+   */
+  amount_lxp?: number | null;
+  amount_rxp?: number | null;
+  amount_exp?: number | null;
   /** Game audit payloads (moderation rows; null on Inbox notices). */
   before: unknown;
   after: unknown;
