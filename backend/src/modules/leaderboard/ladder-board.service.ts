@@ -332,6 +332,7 @@ export class LadderBoardService {
       const r = this.row(cards.get(p.userId), p, 0, userId, null);
       r.position = null;
       r.qualifying = true;
+      r.matches = counts.get(p.userId) ?? 0; // BF70 · TC-283
       return r;
     });
     const all = [...placedRows, ...qualifyingRows];

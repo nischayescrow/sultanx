@@ -359,9 +359,7 @@ describe('M19 SubscriptionService', () => {
     delete process.env.IAP_ALLOW_TEST_PURCHASES;
     try {
       const { svc, wallet, repo } = setup({ testAccount: true });
-      const warn = jest
-        .spyOn(Logger.prototype, 'warn')
-        .mockImplementation();
+      const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation();
       await expect(
         verify(svc, 'royal_vault', 'fake.royal_vault.r9aaaa'),
       ).rejects.toMatchObject({
@@ -505,6 +503,43 @@ describe('M19 SubscriptionService', () => {
           InboxMessageType.SUBSCRIPTION_LAPSE,
       ),
     ).toHaveLength(1);
+  });
+
+  it('TC-896: the renewal mail carries every row of the board (LOB-08d) and never a per-day price (#12)', async () => {
+    const { svc, fake, now, inbox } = setup();
+    const renewalVars = (product: string) =>
+      (
+        inbox.write.mock.calls
+          .map((c) => c[0] as { type: string; vars: Record<string, unknown> })
+          .filter((w) => w.type === InboxMessageType.SUBSCRIPTION_RENEWAL)
+          .find((w) => w.vars.sku_name === product) ?? { vars: {} }
+      ).vars;
+    await verify(svc, 'falcon_vault', 'fake.falcon_vault.r1aaaa');
+    now.t = day('2026-12-08', 11);
+    fake.renewSubscription('fake.falcon_vault.r1aaaa');
+    await svc.onStoreNotification('fake.falcon_vault.r1aaaa');
+    const falcon = renewalVars('Falcon Vault');
+    expect(falcon).toMatchObject({
+      kind: 'falcon',
+      granted_rg: '250',
+      daily_claim: '75 a day for 6 days',
+      next_renewal: '15 Dec 2026',
+    });
+    expect(String(falcon.plan)).toMatch(/^Falcon Vault · .+/);
+    expect(falcon).not.toHaveProperty('per_day');
+
+    // VIP pays no currency: only the plan and the next renewal
+    now.t = day('2026-12-08', 12);
+    await verify(svc, 'vip', 'fake.vip.r1aaaa');
+    now.t = day('2027-01-08', 13);
+    fake.renewSubscription('fake.vip.r1aaaa');
+    await svc.onStoreNotification('fake.vip.r1aaaa');
+    const vip = renewalVars("Sultan's VIP Circle");
+    expect(vip).toMatchObject({ kind: 'vip' });
+    expect(String(vip.plan)).toMatch(/^Sultan's VIP Circle · .+/);
+    expect(vip.next_renewal).toEqual(expect.stringMatching(/Feb 2027$/));
+    expect(vip).not.toHaveProperty('granted_rg');
+    expect(vip).not.toHaveProperty('daily_claim');
   });
 
   it('VIP terms get their member rewards (season month); VIP grants no RG', async () => {

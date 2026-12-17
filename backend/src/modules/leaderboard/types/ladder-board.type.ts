@@ -30,6 +30,8 @@ export type LadderRowView = {
   is_self: boolean;
   /** Friends board (R3): fewer than 5 ranked matches this season. */
   qualifying: boolean;
+  /** Ranked matches this season, on a Qualifying Friends row only ("QUALIFYING · 2/5"). */
+  matches?: number;
   live_status: number;
 };
 

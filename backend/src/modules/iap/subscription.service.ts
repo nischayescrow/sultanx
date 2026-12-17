@@ -252,6 +252,15 @@ const LAPSE_BOXES: Record<
   },
 };
 
+/** LOB-08d / 08e Plan row: "Falcon Vault · $4.99 per week" (the store price when it is known). */
+function planText(
+  product: SubscriptionProductConfig,
+  price: string | null,
+): string {
+  const cycle = product.period === 'week' ? 'weekly' : 'monthly';
+  return `${product.name.en} · ${price ? `${price} per ${product.period}` : cycle}`;
+}
+
 /**
  * M19 · Subscriptions: Falcon Vault, Royal Vault, Sultan's VIP Circle
  * (Subscriptions #1–16; Currency #4; Store Design #4; Server & Backend #13).
@@ -570,7 +579,9 @@ export class SubscriptionService implements OnModuleInit, SubscriptionAudience {
       // stored with `isTest: true`, and its GA4 events carry the user property
       // `is_test_account`, so it stays out of revenue and every report / A/B
       // readout (Analytics #34).
-      this.logger.log(`IAP_TEST_PURCHASE_ON_TEST_ACCOUNT product=${dto.productId}`);
+      this.logger.log(
+        `IAP_TEST_PURCHASE_ON_TEST_ACCOUNT product=${dto.productId}`,
+      );
     }
     if (v.obfuscatedAccountId) {
       const playerId = (await this.users.getPlayerIdByUserId(userId)) ?? '';
@@ -979,7 +990,21 @@ export class SubscriptionService implements OnModuleInit, SubscriptionAudience {
           type: InboxMessageType.SUBSCRIPTION_RENEWAL,
           sourceRef: ref,
           template: row.kind === 'vip' ? 'vip' : 'vault',
-          vars: { ...vars, price },
+          // BF70 · TC-896: the LOB-08d rows. No per-day price: the board
+          // draws one, but Subscriptions #12 never shows it.
+          vars: {
+            ...vars,
+            price,
+            kind: row.kind,
+            plan: planText(product, price),
+            next_renewal: riyadhDateText(new Date(term.endAt)),
+            ...(row.kind === 'vip'
+              ? {}
+              : {
+                  granted_rg: String(term.instantRg),
+                  daily_claim: `${term.dailyRg} a day for ${term.claims} days`,
+                }),
+          },
         });
         await this.notif
           .push({ userId, nt: 'NT-005', variant: 'A', triggerRef: ref, vars })
@@ -1033,9 +1058,7 @@ export class SubscriptionService implements OnModuleInit, SubscriptionAudience {
     const price = lastOrder ? await this.priceText(lastOrder.orderId) : null;
     const detail = {
       kind: row.kind,
-      plan: product
-        ? `${name} · ${price ? `${price} per ${product.period}` : product.period === 'week' ? 'weekly' : 'monthly'}`
-        : name,
+      plan: product ? planText(product, price) : name,
       ...LAPSE_BOXES[row.kind],
     };
     await this.inbox

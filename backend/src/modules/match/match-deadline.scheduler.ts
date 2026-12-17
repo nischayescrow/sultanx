@@ -12,7 +12,7 @@ import { MATCH_DEADLINE_QUEUE } from './match.constants';
 
 const JOB_NAME = 'deadline';
 
-export type DeadlineKind = 'start' | 'end';
+export type DeadlineKind = 'start' | 'end' | 'silent';
 type DeadlineHandler = (matchId: string) => Promise<void>;
 
 /**
