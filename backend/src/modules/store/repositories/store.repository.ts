@@ -123,16 +123,6 @@ export class StoreRepository {
     return store;
   }
 
-  async existsActiveByGameDataId(gameDataId: string): Promise<boolean> {
-    if (!isValidObjectId(gameDataId)) return false;
-    return Boolean(
-      await this.storeModel.exists({
-        gameDataId: new Types.ObjectId(gameDataId),
-        isActive: true,
-      }),
-    );
-  }
-
   async existsByGameDataId(gameDataId: string): Promise<boolean> {
     if (!isValidObjectId(gameDataId)) return false;
     return Boolean(

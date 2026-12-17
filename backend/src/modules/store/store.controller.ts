@@ -1,5 +1,4 @@
 import {
-  Body,
   Controller,
   Delete,
   Get,
@@ -11,7 +10,6 @@ import {
   Query,
 } from '@nestjs/common';
 import { StoreService } from './store.service';
-import { CreateStoreDto, UpdateStoreDto } from './dto/create-store.dto';
 import { RequirePermission } from '@/common/access/access.decorators';
 
 @RequirePermission('store')
@@ -21,8 +19,9 @@ export class StoreController {
 
   @Post('create')
   @HttpCode(HttpStatus.CREATED)
-  create(@Body() dto: CreateStoreDto) {
-    return this.storeService.create(dto);
+  // No body DTO: the refusal (BF68 item 18) must answer whatever is sent.
+  create() {
+    return this.storeService.create();
   }
 
   @Get('findall')
@@ -54,8 +53,8 @@ export class StoreController {
 
   @Patch('update/:id')
   @HttpCode(HttpStatus.OK)
-  update(@Param('id') id: string, @Body() dto: UpdateStoreDto) {
-    return this.storeService.updateById(id, dto);
+  update(@Param('id') id: string) {
+    return this.storeService.updateById(id);
   }
 
   @Delete('delete/:id')

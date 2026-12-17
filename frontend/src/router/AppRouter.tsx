@@ -13,7 +13,6 @@ import GameData from "../pages/GameData";
 import PlayerRank from "../pages/PlayerRank";
 import AssetData from "../pages/AssetData";
 import CustomRoom from "../pages/CustomRoom";
-import Store from "../pages/Store";
 import Challenge from "../pages/Challenge";
 import Mission from "../pages/Mission";
 import Crew from "../pages/Crew";
@@ -173,14 +172,6 @@ const AppRouter = createBrowserRouter([
         element: (
           <DashboardLayout>
             <GameData />
-          </DashboardLayout>
-        ),
-      },
-      {
-        path: "/store",
-        element: (
-          <DashboardLayout>
-            <Store />
           </DashboardLayout>
         ),
       },

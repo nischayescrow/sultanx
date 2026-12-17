@@ -4,20 +4,20 @@ import {
   Inject,
   Injectable,
 } from '@nestjs/common';
-import { isValidObjectId, Types } from 'mongoose';
 import { GameDataService } from '../game-data/game-data.service';
 import { RedisService } from '../redis/redis.service';
-import { CreateStoreDto, UpdateStoreDto } from './dto/create-store.dto';
 import { StoreRepository } from './repositories/store.repository';
 import { Store } from './schemas/store.schema';
 import {
   StoreDoc,
   StoreFindAllResType,
   StoreFullDoc,
-  StorePayload,
 } from './types/store.type';
 import { MongoEntity } from '../../types/common.type';
-import { GameDataSource } from '../game-data/schemas/gameData.schema';
+
+/** What the admin answers to a create, update or delete on the old Store list (ADM-15). */
+export const STORE_READ_ONLY_TEXT =
+  'The old Store list is read-only. Manage prices and items in the Item catalog (ADM-15).';
 
 @Injectable()
 export class StoreService {
@@ -72,85 +72,30 @@ export class StoreService {
     };
   }
 
-  async create(dto: CreateStoreDto) {
-    await this.validateGameDataId(dto.gameDataId);
-
-    const payload: StorePayload = {
-      gameDataId: new Types.ObjectId(dto.gameDataId.trim()),
-      isFree: dto.isFree ?? false,
-      isLimited: dto.isLimited ?? false,
-      sortOrder: dto.sortOrder ?? 0,
-      isActive: dto.isActive ?? false,
-    };
-
-    if (dto.rcPrice !== undefined) payload.rcPrice = dto.rcPrice;
-    if (dto.rgPrice !== undefined) payload.rgPrice = dto.rgPrice;
-    if (dto.discountPercent !== undefined) {
-      payload.discountPercent = dto.discountPercent;
-    }
-
-    await this.storeRepo.create(payload);
-    await this.invalidateListCaches();
-
-    return { message: 'Store item created successfully' };
+  /**
+   * BF68 item 18 (AI-020, AI-021): the old Store list is read-only. A price
+   * set here went live with no approval and the game's Store reads the item
+   * catalog, so create, update and delete are refused. The rows stay (Car
+   * Grab and Game Data still point at them) and so do the reads.
+   */
+  private refuseWrite(): never {
+    throw new BadRequestException(STORE_READ_ONLY_TEXT);
   }
 
-  async updateById(id: string, dto: UpdateStoreDto) {
-    const storeId = id.trim();
-    await this.storeRepo.findById(storeId);
-
-    const payload: Partial<StorePayload> = {
-      isFree: dto.isFree,
-      isLimited: dto.isLimited,
-      sortOrder: dto.sortOrder,
-      isActive: dto.isActive,
-      rcPrice: dto.rcPrice,
-      rgPrice: dto.rgPrice,
-      discountPercent: dto.discountPercent,
-    };
-
-    if (dto.gameDataId !== undefined) {
-      await this.validateGameDataId(dto.gameDataId);
-      payload.gameDataId = new Types.ObjectId(dto.gameDataId.trim());
-    }
-
-    await this.storeRepo.update(storeId, payload);
-    await this.invalidateCaches(storeId);
-
-    return { message: 'Store item updated successfully' };
+  async create(): Promise<never> {
+    return this.refuseWrite();
   }
 
-  async deleteById(id: string) {
-    const storeId = id.trim();
-    await this.storeRepo.deleteById(storeId);
-    await this.invalidateCaches(storeId);
-
-    return { message: 'Store item deleted successfully' };
+  async updateById(_id: string): Promise<never> {
+    return this.refuseWrite();
   }
 
-  async hasActiveLinkedByGameDataId(gameDataId: string): Promise<boolean> {
-    return this.storeRepo.existsActiveByGameDataId(gameDataId.trim());
+  async deleteById(_id: string): Promise<never> {
+    return this.refuseWrite();
   }
 
   async isLinkedByGameDataId(gameDataId: string): Promise<boolean> {
     return this.storeRepo.existsByGameDataId(gameDataId.trim());
-  }
-
-  private async validateGameDataId(gameDataId: string): Promise<void> {
-    const id = gameDataId.trim();
-    if (!isValidObjectId(id)) {
-      throw new BadRequestException('Invalid game data id!');
-    }
-
-    const gameData = await this.gameDataService.findById(id);
-
-    if (!gameData.data.assetData.isActive) {
-      throw new BadRequestException('Game data is not active!');
-    }
-
-    if (gameData.data.source !== GameDataSource.STORE_SYSTEM) {
-      throw new BadRequestException('Game data is not from store system!');
-    }
   }
 
   private async toFullDocument(
@@ -213,19 +158,5 @@ export class StoreService {
       createdAt: store.createdAt,
       updatedAt: store.updatedAt,
     };
-  }
-
-  private async invalidateListCaches(): Promise<void> {
-    await Promise.all([
-      this.redisService.del('store:list:active'),
-      this.redisService.delPattern('store:list:*'),
-    ]);
-  }
-
-  private async invalidateCaches(id: string): Promise<void> {
-    await Promise.all([
-      this.redisService.del(`store:${id}`),
-      this.invalidateListCaches(),
-    ]);
   }
 }
