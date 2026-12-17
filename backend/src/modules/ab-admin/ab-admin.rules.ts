@@ -71,16 +71,18 @@ function verdicts(spec: AbSpecLike): Map<string, Verdict> {
 
 /**
  * BF34a #15 (GDD A/B Testing › Governance "Admin roles"): the roles that
- * fill each approval slot. "ADMIN can do all", so ADMIN fills either slot;
- * one reviewer still fills one slot only.
+ * fill each approval slot. GDD A/B Testing › Admin roles: "ADMIN can do
+ * everything except LEAD approvals", so ADMIN fills the DESIGN slot only and
+ * the LEAD slot is for LEAD alone (BF68 item 16; before, ADMIN filled both).
+ * One reviewer still fills one slot only.
  */
-const LEAD_SLOT: ReadonlySet<string> = new Set(['LEAD', 'ADMIN']);
+const LEAD_SLOT: ReadonlySet<string> = new Set(['LEAD']);
 const DESIGN_SLOT: ReadonlySet<string> = new Set(['DESIGN', 'ADMIN']);
 
 /** Approvals each tier needs (Low 1, Medium Lead + Design, High Design → Lead). */
 export const AB_APPROVALS_NEEDED = { low: 1, medium: 2, high: 2 } as const;
 
-/** Standing approvals from reviewers whose role counts (LEAD, DESIGN, ADMIN). */
+/** Standing approvals from reviewers whose role counts (LEAD, DESIGN; ADMIN counts as DESIGN). */
 function counted(spec: AbSpecLike | null): Verdict[] {
   if (!spec) return [];
   return [...verdicts(spec).values()].filter(
@@ -106,10 +108,11 @@ function pairOf(ok: Verdict[], ordered: boolean): boolean {
 
 /**
  * Why `exp` cannot be approved yet (BF34a #15, GDD A/B Governance "Admin
- * roles"): Low needs 1 approval from LEAD or DESIGN; Medium needs LEAD +
- * DESIGN (two people); High needs the DESIGN review first, then the LEAD
- * (Bilkesh) approval. ADMIN can fill any slot. Any standing rejection
- * blocks. Null when it may be approved.
+ * roles"): Low needs 1 approval from LEAD or DESIGN (ADMIN counts as
+ * DESIGN); Medium needs LEAD + DESIGN (two people); High needs the DESIGN
+ * review first, then the LEAD (Bilkesh) approval. ADMIN fills the DESIGN slot
+ * only, so Medium and High need a real LEAD (BF68 item 16). Any standing
+ * rejection blocks. Null when it may be approved.
  */
 export function approvalGap(
   exp: AbExperiment,

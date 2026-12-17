@@ -8,6 +8,7 @@
  * Run: npm run test:e2e -- --runInBand --testPathPatterns=p0-post-routes
  */
 import request from 'supertest';
+import { AuthService } from '../src/modules/auth/auth.service';
 import {
   closeHarness,
   createE2eHarness,
@@ -37,7 +38,7 @@ describe('P0 POST twins + input validation (e2e)', () => {
   });
 
   describe('auth', () => {
-    it('POST /auth/refresh rotates the tokens; the rotated-out token fails on GET', async () => {
+    it('POST /auth/refresh rotates the tokens; the rotated-out token works on GET only inside the BF49 grace window', async () => {
       const s = await login('post-refresh');
       const res = await request(h.server)
         .post('/auth/refresh')
@@ -46,14 +47,34 @@ describe('P0 POST twins + input validation (e2e)', () => {
       expect(typeof res.body.access_token).toBe('string');
       expect(typeof res.body.refresh_token).toBe('string');
 
+      // BF49 (TC-219): the token before the last rotation still rotates for
+      // REFRESH_REUSE_GRACE_MS (the phone never saved the new pair)
       const replay = await request(h.server)
         .get('/auth/refresh')
         .set(h.authHeader(s.refreshToken));
-      expect(replay.status).toBe(401);
+      expect(replay.status).toBe(200);
+      expect(typeof replay.body.refresh_token).toBe('string');
+
+      // the pair that replay replaced is neither the current nor the previous
+      // token: refused, session kept
+      const skipped = await request(h.server)
+        .post('/auth/refresh')
+        .set(h.authHeader(res.body.refresh_token as string));
+      expect(skipped.status).toBe(401);
+
+      // after the grace window the rotated-out token is refused, as before
+      const grace = h.app.get(AuthService).REFRESH_REUSE_GRACE_MS;
+      await h.redis.hset(`sessions:${s.mongoId}`, {
+        rotatedAt: Date.now() - grace - 1,
+      });
+      const late = await request(h.server)
+        .get('/auth/refresh')
+        .set(h.authHeader(s.refreshToken));
+      expect(late.status).toBe(401);
 
       const legacy = await request(h.server)
         .get('/auth/refresh')
-        .set(h.authHeader(res.body.refresh_token as string));
+        .set(h.authHeader(replay.body.refresh_token as string));
       expect(legacy.status).toBe(200);
     });
 
