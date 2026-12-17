@@ -13,6 +13,19 @@ export enum GameModeCode {
   DHC_LONG = 'dhc_long',
 }
 
+/**
+ * Launch mode names as the GDD writes them (Game Modes). BF70 · TC-183: a player-
+ * facing name comes from the code; the stored row's name is admin text and the
+ * old Duel row still reads "DRIFT DUAL".
+ */
+export const GAME_MODE_NAMES: Readonly<Partial<Record<GameModeCode, string>>> =
+  {
+    [GameModeCode.DRIFT_DUEL]: 'Drift Duel',
+    [GameModeCode.ELIMINATION]: 'Elimination',
+    [GameModeCode.DRIFT_CLUB]: 'Drift Club',
+    [GameModeCode.TRAINING]: 'Training',
+  };
+
 /** Legacy `GameMode.identity` values → canonical code. */
 export const LEGACY_IDENTITY_TO_CODE: Readonly<Record<string, GameModeCode>> = {
   DriftDual: GameModeCode.DRIFT_DUEL,

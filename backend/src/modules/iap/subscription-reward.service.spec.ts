@@ -132,7 +132,11 @@ describe('M19 / BF15 member rewards (Subscriptions #7, #13, #16, #17, #19)', () 
     expect(inbox.write).toHaveBeenCalledWith(
       expect.objectContaining({
         type: InboxMessageType.MEMBER_CAR,
-        vars: { car_name: 'VIP Member Car', kit_count: 6 },
+        vars: {
+          car_name: 'VIP Member Car',
+          kit_count: 6,
+          membership: "Sultan's VIP Circle · Season 1", // TC-896, LOB-08k
+        },
       }),
     );
     expect(notif.push).toHaveBeenCalledWith(

@@ -25,6 +25,10 @@ import { RecentPlayerService } from '../recent-player/recent-player.service';
 import { SocketService } from '../socket/socket.service';
 import { RedisService } from '../redis/redis.service';
 import { GamemodeService } from '../gamemode/gamemode.service';
+import {
+  GAME_MODE_NAMES,
+  isGameModeCode,
+} from '../gamemode/types/game-mode-code';
 import { LocalizationService } from '../localization/localization.service';
 import { GameSettingService } from '../game-setting/game-setting.service';
 import { ClockService } from '../clock/clock.service';
@@ -293,6 +297,8 @@ export class FriendsService {
    * G07 (Chat #16 / #26): the given Captains blocked either way with `userId`
    * (they blocked you or you blocked them), in the order asked. In-match Emoji
    * and voice between them are hidden both ways. No direction is returned.
+   * BF70 · TC-660: the client knows the other Captains by their 10-digit
+   * Player ID, so either kind of id is taken and answered as it was asked.
    */
   async hiddenAmong(
     userId: string,
@@ -305,9 +311,19 @@ export class FriendsService {
     const hidden = new Set(
       [...mine, ...theirs].map((id) => String(id).toLowerCase()),
     );
-    const out = [...new Set(ids.map((id) => id.toLowerCase()))].filter(
-      (id) => id !== String(userId).toLowerCase() && hidden.has(id),
+    if (!hidden.size) return { data: { ids: [] } };
+    const asked = [...new Set(ids.map((id) => id.toLowerCase()))];
+    const userIds = await Promise.all(
+      asked.map(async (id) =>
+        /^\d{10}$/.test(id)
+          ? (await this.users.findStatusByPlayerId(id))?.id.toLowerCase()
+          : id,
+      ),
     );
+    const out = asked.filter((_, i) => {
+      const id = userIds[i];
+      return !!id && id !== String(userId).toLowerCase() && hidden.has(id);
+    });
     return { data: { ids: out } };
   }
 
@@ -882,7 +898,10 @@ export class FriendsService {
           const { data } = await this.gameModes.findById(id, true);
           out.set(id, {
             code: data.code ?? null,
-            name: data.name?.en ?? data.identity,
+            // BF70 · TC-183: a known mode by its code ("Drift Duel"), not the row's own text
+            name:
+              (isGameModeCode(data.code) && GAME_MODE_NAMES[data.code]) ||
+              (data.name?.en ?? data.identity),
           });
         } catch {
           // Deleted mode: the row shows the time only.

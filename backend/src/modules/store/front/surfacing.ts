@@ -438,6 +438,9 @@ export function affordGap(
  * The 2 personal For You slots (#15, #17: same order for every Captain):
  * wishlist items (soonest affordable first) → items viewed in the last 7
  * days but not bought → best-sellers in the player's most-bought category.
+ * BF70 · TC-328: the shelf is 8 items for everyone (#11), so slots still
+ * empty (a new Captain has no wishlist, views or purchases) take the Souk's
+ * best-sellers of any category.
  */
 export function forYou(input: ForYouInput): string[] {
   const inPool = new Map(input.pool.map((i) => [i.code, i]));
@@ -462,16 +465,17 @@ export function forYou(input: ForYouInput): string[] {
     .filter((v) => v.at.getTime() >= since)
     .forEach((v) => add(v.code));
   const top = [...input.boughtByType.entries()].sort((a, b) => b[1] - a[1])[0];
+  const bestSellers = [...input.pool].sort(
+    (a, b) =>
+      input.stat(b.code).purchases - input.stat(a.code).purchases ||
+      byCatalog(a, b),
+  );
   if (top) {
-    [...input.pool]
+    bestSellers
       .filter((i) => (i.type as string | null) === top[0])
-      .sort(
-        (a, b) =>
-          input.stat(b.code).purchases - input.stat(a.code).purchases ||
-          byCatalog(a, b),
-      )
       .forEach((i) => add(i.code));
   }
+  bestSellers.forEach((i) => add(i.code));
   return out;
 }
 

@@ -34,6 +34,7 @@ import {
   OPEN_ENDED_MAX_MS,
   REJOIN_WINDOW_MS,
   RIVAL_SILENT_MS,
+  SILENT_RIVAL_END_GRACE_MS,
   START_WINDOW_MS,
   TICKET_AFTER_END_MS,
 } from './match.constants';
@@ -179,6 +180,35 @@ export function rivalSilent(
     match.startedAt?.getTime() ?? 0,
   );
   return now.getTime() - lastSeen >= RIVAL_SILENT_MS;
+}
+
+/**
+ * BF70: the earlier deadline of a Duel whose last rival is already silent
+ * when `me` finishes at the race end; null = keep the deadline. Duel only: a
+ * Captain cut from an Elimination sends no telemetry and is not a disconnect.
+ */
+export function silentRivalDeadline(
+  match: MatchRow,
+  me: MatchParticipant,
+  now: Date,
+): Date | null {
+  if (
+    match.mode !== GameModeCode.DRIFT_DUEL ||
+    match.status !== MatchStatus.LIVE ||
+    !match.endsAt ||
+    !match.deadlineAt ||
+    now.getTime() < match.endsAt.getTime() - FINISH_EARLY_SLACK_MS
+  ) {
+    return null;
+  }
+  const racing = match.participants.filter(
+    (p) => p.ticketId !== me.ticketId && p.exit === null,
+  );
+  if (!racing.every((p) => rivalSilent(match, p, now))) return null;
+  const at = new Date(
+    Math.max(now.getTime(), match.endsAt.getTime()) + SILENT_RIVAL_END_GRACE_MS,
+  );
+  return at < match.deadlineAt ? at : null;
 }
 
 /**
@@ -1215,6 +1245,9 @@ export class MatchService implements OnModuleInit {
       ) {
         exit = ParticipantExit.QUIT;
       }
+      const silentDeadline = othersActive
+        ? silentRivalDeadline(match, me, now)
+        : null;
       const updated = await this.repo.casUpdate(
         match._id,
         match.rev,
@@ -1230,6 +1263,7 @@ export class MatchService implements OnModuleInit {
                   'participants.$[l].exitAt': now,
                 }
               : {}),
+            ...(silentDeadline ? { deadlineAt: silentDeadline } : {}),
             ...(othersActive || match.status !== MatchStatus.LIVE
               ? {}
               : { status: MatchStatus.ENDED, endedAt: now }),
@@ -1242,6 +1276,13 @@ export class MatchService implements OnModuleInit {
         ],
       );
       if (updated) {
+        if (silentDeadline) {
+          await this.deadlines.schedule(
+            String(match._id),
+            silentDeadline,
+            'silent',
+          );
+        }
         if (updated.status === MatchStatus.ENDED) {
           await this.ended(String(match._id));
         } else if (match.mode === GameModeCode.DRIFT_CLUB) {
