@@ -8,7 +8,12 @@ import {
   Logger,
   NotFoundException,
 } from '@nestjs/common';
-import { levelProgress, MAX_TOTAL_LXP } from '../playerlevel/level-curve';
+import {
+  levelForXp,
+  levelProgress,
+  levelTargetFor,
+  MAX_TOTAL_LXP,
+} from '../playerlevel/level-curve';
 import { CreateUserDto, UpdateUserDto } from './dto/create-user.dto';
 import {
   User,
@@ -1474,6 +1479,32 @@ export class UserService {
     await this.writeThroughCanonicalUser(id, updated);
     this.emitFriendSnapshotFields(id, ['level']);
     return updated;
+  }
+
+  /**
+   * BF69 (Anti-Cheat #12): the level after LXP was taken back, worked out from
+   * the LXP that is left. Level rewards already paid stay. Safe to repeat.
+   */
+  async lowerLevelToXp(userId: string): Promise<void> {
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const user = await this.userRepo.findById(userId);
+      if (!user) return;
+      const totalXp = user.totalXp ?? 0;
+      const level = levelForXp(totalXp);
+      if ((user.level ?? 1) <= level) return;
+      const updated = await this.userRepo.lowerLevel(
+        userId,
+        totalXp,
+        level,
+        levelTargetFor(level),
+      );
+      if (updated) {
+        await this.writeThroughCanonicalUser(userId, updated);
+        this.emitFriendSnapshotFields(userId, ['level']);
+        return;
+      }
+    }
+    throw new ConflictException('Level keeps changing, try again');
   }
 
   /**

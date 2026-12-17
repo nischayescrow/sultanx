@@ -124,6 +124,14 @@ export class Leaderboard {
   @Prop({ type: Number, required: true, default: 0 })
   prevFriendsSeasonPosition: number;
 
+  /**
+   * BF69 (Anti-Cheat #12): the voided matches taken off these counters,
+   * written with them, so a match is never taken off twice. Absent until a
+   * void.
+   */
+  @Prop({ type: [String], default: undefined, select: false })
+  voidedMatchIds?: string[];
+
   createdAt?: Date;
   updatedAt?: Date;
 }

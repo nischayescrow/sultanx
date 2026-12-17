@@ -129,6 +129,8 @@ export class LadderSourceRepository {
         $match: {
           ...scope,
           'participants.settlement.paid': true,
+          // Paid, then voided (Anti-Cheat #12, BF69): not counted any more.
+          'participants.settlement.state': { $ne: 'voided' },
         },
       },
       { $group: { _id: '$participants.userId', n: { $sum: 1 } } },
@@ -164,6 +166,7 @@ export class LadderSourceRepository {
       {
         $match: {
           settled: true,
+          voided: { $ne: true },
           roomType: RoomType.ONLINE_ROOM,
           ...(Object.keys(createdAt).length ? { createdAt } : {}),
         },

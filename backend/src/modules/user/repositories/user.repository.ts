@@ -12,7 +12,11 @@ import {
 import { FriendReqService } from '@/modules/friend-req/friend-req.service';
 import { CreateUserDto, UpdateUserDto } from '../dto/create-user.dto';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
-import { LEVEL_CAP, MAX_TOTAL_LXP } from '@/modules/playerlevel/level-curve';
+import {
+  cumulativeLxp,
+  LEVEL_CAP,
+  MAX_TOTAL_LXP,
+} from '@/modules/playerlevel/level-curve';
 
 /** Players omit `role`; staff have a role. `$nin` matches a missing field. */
 const NOT_ADMIN_FILTER = { role: { $nin: [...STAFF_ROLES] } };
@@ -689,14 +693,39 @@ export class UserRepository {
     return { balanceBefore: balanceAfter - delta, balanceAfter };
   }
 
-  /** Raises level/levelTarget (+ isMaxLevel) only when the new level is strictly greater. */
+  /**
+   * Raises level/levelTarget (+ isMaxLevel) only when the new level is strictly
+   * greater and the LXP still reaches it (a voided match may have taken LXP
+   * back since the caller read it, BF69).
+   */
   async setLevelIfHigher(
     id: string,
     level: number,
     levelTarget: number,
   ): Promise<UserDocument | null> {
     return this.userModel.findOneAndUpdate(
-      { _id: id, level: { $lt: level } },
+      {
+        _id: id,
+        level: { $lt: level },
+        totalXp: { $gte: cumulativeLxp(level) },
+      },
+      { $set: { level, levelTarget, isMaxLevel: level >= LEVEL_CAP } },
+      { returnDocument: 'after' },
+    );
+  }
+
+  /**
+   * BF69: lowers the level to the one `totalXp` reaches. Only while the LXP is
+   * still `totalXp` and the stored level is higher; null otherwise.
+   */
+  async lowerLevel(
+    id: string,
+    totalXp: number,
+    level: number,
+    levelTarget: number,
+  ): Promise<UserDocument | null> {
+    return this.userModel.findOneAndUpdate(
+      { _id: id, totalXp, level: { $gt: level } },
       { $set: { level, levelTarget, isMaxLevel: level >= LEVEL_CAP } },
       { returnDocument: 'after' },
     );

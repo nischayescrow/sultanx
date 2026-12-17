@@ -19,6 +19,8 @@ import {
 } from './rank-progression.audit';
 import { MongoEntity } from '@/types/common.type';
 import { PlayerRankState } from './schemas/player-rank-state.schema';
+import { isHigherPrestige } from './types/player-rank-state.type';
+import type { RankReversal } from './rank-reversal';
 
 export type ApplyRankProgressionOptions = ApplyRankXpOptions & {
   matchId?: string;
@@ -200,6 +202,33 @@ export class RankProgressionService {
       grantedRewardRanks,
       applied,
     };
+  }
+
+  /**
+   * BF69 (Anti-Cheat #12): takes a voided match off its season's ladder once.
+   * Rewards already paid stay. Only a voided loss that is given back can lift
+   * the Captain one full rank; that rank then pays its promotion as always
+   * (once per key, so never a second time).
+   */
+  async reverseMatch(
+    userId: string,
+    seasonId: number,
+    match: Parameters<PlayerRankStateService['reverseMatch']>[2],
+  ): Promise<RankReversal | null> {
+    const done = await this.playerRankStateService.reverseMatch(
+      userId,
+      seasonId,
+      match,
+    );
+    if (done && isHigherPrestige(done.to.rank, done.from.rank)) {
+      await this.rankRewards.onFullRankPromotion(
+        userId,
+        seasonId,
+        done.to.rank,
+        { matchId: match.matchId },
+      );
+    }
+    return done;
   }
 
   /**

@@ -217,6 +217,9 @@ export class AdminAuditService {
         title: noticeTitle(r.after),
         match_id: null,
         amount_rc: null,
+        amount_lxp: null,
+        amount_rxp: null,
+        amount_exp: null,
         before: null,
         after: null,
       }));
@@ -261,22 +264,39 @@ export interface CaptainHistoryRow {
   match_id: string | null;
   /** §117: RC taken back by a reclaim (null when no reclaim ran). */
   amount_rc: number | null;
+  /**
+   * BF69: LXP, RXP and EXP taken back with a voided match. RXP below 0 was
+   * given back (the match had cost it). Null when none were.
+   */
+  amount_lxp: number | null;
+  amount_rxp: number | null;
+  amount_exp: number | null;
   before: unknown;
   after: unknown;
 }
 
-/** §117: match ID + reclaimed RC from an anti-cheat audit row's `after`. */
+/** §117, BF69: match ID + what was taken back, from an anti-cheat row's `after`. */
 const antiCheatDetail = (
   after: unknown,
-): { match_id: string | null; amount_rc: number | null } => {
+): Pick<
+  CaptainHistoryRow,
+  'match_id' | 'amount_rc' | 'amount_lxp' | 'amount_rxp' | 'amount_exp'
+> => {
   const a = after as {
     match_id?: unknown;
-    reclaim?: { rc_taken?: unknown } | null;
+    reclaim?: Record<string, unknown> | null;
   } | null;
-  const taken = a?.reclaim?.rc_taken;
+  const amount = (key: string): number | null => {
+    const v = a?.reclaim?.[key];
+    return typeof v === 'number' ? v : null;
+  };
+  const rxp = amount('rxp_taken');
   return {
     match_id: typeof a?.match_id === 'string' ? a.match_id : null,
-    amount_rc: typeof taken === 'number' ? taken : null,
+    amount_rc: amount('rc_taken'),
+    amount_lxp: amount('lxp_taken'),
+    amount_rxp: rxp === null ? null : rxp - (amount('rxp_returned') ?? 0),
+    amount_exp: amount('exp_taken'),
   };
 };
 

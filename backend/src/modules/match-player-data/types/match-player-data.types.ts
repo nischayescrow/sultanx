@@ -120,6 +120,8 @@ export interface ProfileMatchRow {
    * Statistics (BF28): a draw keeps the win streak; a Duel draw is no win.
    */
   isDraw?: boolean;
+  /** Paid, then voided by staff (BF69): in Match History only. */
+  voided?: boolean;
   driftScore: number;
   longestDriftTime: number;
   topSpeed: number;

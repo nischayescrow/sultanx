@@ -4,6 +4,7 @@ import { RankProgressionService } from '@/modules/player-rank-state/rank-progres
 import { GameModeCode } from '@/modules/gamemode/types/game-mode-code';
 import { RankExitKind } from '@/modules/rank-config/types/rank-xp.types';
 import { PlayerRankNo } from '@/modules/user/schemas/user.schema';
+import { RankStateChangedError } from '@/modules/player-rank-state/repositories/player-rank-state.repository';
 import { RankSubTier } from '@/modules/player-rank-state/schemas/player-rank-state.schema';
 
 /**
@@ -195,5 +196,30 @@ describe('settle: RXP once per match, never lost', () => {
     );
     expect(calls.setSettlementFields).not.toHaveBeenCalled();
     expect(calls.applyRankXpDelta).not.toHaveBeenCalled();
+  });
+
+  it('BF69: a voided match taken off the ladder meanwhile → worked out again from the new place', async () => {
+    const state = { seasonId: 4, ...ladder(PlayerRankNo.SALIK, 100) };
+    const { run, calls } = setup({ state, applied: true });
+    calls.applyToUser.mockImplementationOnce(async () => {
+      state.rankXp = 60;
+      throw new RankStateChangedError(String(userId), 4);
+    });
+    const rxp = await run();
+    expect(calls.applyToUser).toHaveBeenCalledTimes(2);
+    expect(rxp.before.rank_xp).toBe(60);
+    expect(rxp.after.rank_xp).toBe(80);
+    expect(calls.setSettlementFields).toHaveBeenLastCalledWith(matchId, 't1', {
+      rankBefore: { ...ladder(PlayerRankNo.SALIK, 60), seasonId: 4 },
+    });
+    expect(calls.applyRankXpDelta).toHaveBeenCalledTimes(1);
+  });
+
+  it('BF69: any other error is not retried here (the settle retry handles it)', async () => {
+    const state = { seasonId: 4, ...ladder(PlayerRankNo.SALIK, 100) };
+    const { run, calls } = setup({ state, applied: true });
+    calls.applyToUser.mockRejectedValueOnce(new Error('mongo down'));
+    await expect(run()).rejects.toThrow('mongo down');
+    expect(calls.applyToUser).toHaveBeenCalledTimes(1);
   });
 });
