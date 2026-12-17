@@ -224,16 +224,25 @@ export const AB_LISTED_ONLY: ReadonlySet<string> = new Set([
  * - M26 (Maulik §65 M5) / BF16: EX-006 (daily calendar), EX-007 (mission RC;
  *   the claim pays the table since Maulik §83 #2) and EX-013 (Falcon price)
  *   left once their hooks were built (BF16). EX-010 (rental curve) is March.
- * - BF26 wave 1 (Maulik §73 item 2, resumed §85): EX-002 FTU-03
- *   preselection, EX-001 FTUE ladder, EX-017 Car Grab cadence, EX-005 MMR
- *   band and EX-011 drop hour left once their hooks applied the variant.
+ * - BF26 wave 1 (Maulik §73 item 2, resumed §85): EX-001 FTUE ladder,
+ *   EX-017 Car Grab cadence, EX-005 MMR band and EX-011 drop hour left once
+ *   their hooks applied the variant.
  */
 export const AB_AWAITING_HOOKS: ReadonlySet<string> = new Set([
   'EX-010',
-  // BF26 (Maulik §85): EX-002 / 001 (Unity client), EX-017 (Drift Club),
+  // BF26 (Maulik §85): EX-001 (Unity client), EX-017 (Drift Club),
   // EX-005 (matchmaking) and EX-011 (store drop, by `storeCountry`) left with
   // their hooks (ab-bf26.spec.ts).
 ]);
+
+/**
+ * Dropped tests (A/B Backlog): never created or started again
+ * (`abDroppedIssue`, a write guard). The schema still reads a stored one, so
+ * an old row cannot break the whole registry.
+ * - EX-002 (BF77, Maulik §142): the FTU-03 scheme picker left the first
+ *   session, so the test has no exposure point.
+ */
+export const AB_DROPPED_EXPS: ReadonlySet<string> = new Set(['EX-002']);
 
 /** Param the EX-010 hook should read (proposal, docs/status/PC2.md § M26); BF16 params are `AB_HOOK_PARAMS`. */
 export const AB_PENDING_HOOK_PARAMS: Readonly<Record<string, string>> = {
@@ -292,12 +301,8 @@ const elimPositionMult = z.array(z.number().int().min(0).max(100)).length(5);
  *   Garage / Friends (A 10/15/20/25 = the client default, B 7/12/18/25). It
  *   moves only the FTUE beats; the Match-15 offer gate and the Match-20
  *   subscription card stay fixed (A/B Specs EX-001).
- * - EX-002 `client.ftu03_default_scheme`: the FTU-03 preselection (A Tap
- *   buttons = the client default, B Steering wheel; both stay switchable).
  */
 export const AB_FTUE_LADDER_PARAM = 'client.ftue_ladder';
-export const AB_FTU03_SCHEME_PARAM = 'client.ftu03_default_scheme';
-export const AB_FTU03_SCHEMES = ['tap_buttons', 'steering_wheel'] as const;
 const ftueLadder = z
   .array(z.number().int().min(1).max(100))
   .length(4)
@@ -309,10 +314,6 @@ const AB_CLIENT_PARAMS: Readonly<
     schema: ftueLadder,
     message:
       'needs 4 rising match counts 1-100 (Missions, Offers, Garage, Friends)',
-  },
-  [AB_FTU03_SCHEME_PARAM]: {
-    schema: z.enum(AB_FTU03_SCHEMES),
-    message: `needs one of ${AB_FTU03_SCHEMES.join(', ')}`,
   },
 };
 
@@ -415,7 +416,6 @@ export const AB_HOOKS: Readonly<
   Record<string, { unit: AbUnit; params: readonly string[] }>
 > = {
   'EX-001': { unit: 'user', params: [AB_FTUE_LADDER_PARAM] },
-  'EX-002': { unit: 'user', params: [AB_FTU03_SCHEME_PARAM] },
   'EX-017': { unit: 'room', params: ['club_car_grab.grab_slot_frequency'] },
   'EX-005': { unit: 'queue', params: QUEUE_MODE_PARAMS },
   'EX-011': { unit: 'country_drop', params: [AB_DROP_HOUR_PARAM] },

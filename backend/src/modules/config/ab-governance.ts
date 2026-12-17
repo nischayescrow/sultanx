@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from 'node:util';
 import type { AbRoleAction } from './keys/ab-roles.schema';
 import {
+  AB_DROPPED_EXPS,
   AB_PRICING_EXPS,
   type AbConfig,
   type AbExperiment,
@@ -50,6 +51,39 @@ export function abChangeActions(
     actions.add('edit');
   }
   return actions;
+}
+
+/** States a dropped test may still move to (back to draft, or stopped). */
+const DROPPED_STOP_STATES: ReadonlySet<AbState> = new Set([
+  'draft',
+  'paused',
+  'concluded',
+]);
+
+/**
+ * BF77 (Maulik §142): why this change is refused for a dropped test
+ * (`AB_DROPPED_EXPS`), or null. It cannot be added, and one that is already
+ * stored cannot be sent to review, approved, started, resumed, shipped or
+ * ramped up. Saving the registry with a stored one left as it is, stopping
+ * it or removing it all pass, so an old row never blocks other tests.
+ */
+export function abDroppedIssue(
+  next: AbConfig,
+  current: AbConfig,
+): string | null {
+  const before = new Map(current.experiments.map((e) => [e.exp_id, e]));
+  for (const exp of next.experiments) {
+    if (!AB_DROPPED_EXPS.has(exp.exp_id)) continue;
+    const old = before.get(exp.exp_id);
+    if (
+      !old ||
+      exp.traffic_bp > old.traffic_bp ||
+      (exp.state !== old.state && !DROPPED_STOP_STATES.has(exp.state))
+    ) {
+      return `${exp.exp_id} is dropped (A/B Testing Backlog): it cannot be created or started`;
+    }
+  }
+  return null;
 }
 
 /** Economy (LY-02) and pricing tests (A/B Freeze windows "economy/pricing"). */

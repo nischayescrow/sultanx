@@ -228,7 +228,7 @@ describe('GET /config/experiments (e2e)', () => {
         (
           await request(h.server)
             .post('/analytics/exposure')
-            .send({ exp_id: 'EX-002' })
+            .send({ exp_id: 'EX-001' })
         ).status,
       ).toBe(401);
       expect((await request(h.server).get('/analytics/exposures')).status).toBe(
