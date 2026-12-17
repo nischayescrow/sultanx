@@ -149,6 +149,13 @@ export const VIP_SUPPORT_HOURS = 24;
 /** BF15 · NT-039 VIP variant CTA "View VIP" → Store › VIP (STO-22). */
 export const VIP_REFUND_DEEPLINK = 'sultanx://store/vip';
 
+/**
+ * BF70: a VIP renewal / end push opens Store › VIP, as its Inbox message does;
+ * a vault's keeps the NT-005 link (`house/subscriptions` = Store › Vaults).
+ */
+const vipLink = (kind: SubscriptionKind): { deeplink?: string } =>
+  kind === 'vip' ? { deeplink: VIP_REFUND_DEEPLINK } : {};
+
 const tokenHash = (token: string) =>
   createHash('sha256').update(token).digest('hex');
 
@@ -1007,7 +1014,14 @@ export class SubscriptionService implements OnModuleInit, SubscriptionAudience {
           },
         });
         await this.notif
-          .push({ userId, nt: 'NT-005', variant: 'A', triggerRef: ref, vars })
+          .push({
+            userId,
+            nt: 'NT-005',
+            variant: 'A',
+            triggerRef: ref,
+            vars,
+            ...vipLink(row.kind),
+          })
           .catch((e: unknown) =>
             this.logger.warn(`NT-005 push not sent: ${String(e)}`),
           );
@@ -1072,7 +1086,14 @@ export class SubscriptionService implements OnModuleInit, SubscriptionAudience {
         this.logger.warn(`NT-005 lapse inbox not written: ${String(e)}`),
       );
     await this.notif
-      .push({ userId, nt: 'NT-005', variant: 'B', triggerRef: ref, vars })
+      .push({
+        userId,
+        nt: 'NT-005',
+        variant: 'B',
+        triggerRef: ref,
+        vars,
+        ...vipLink(row.kind),
+      })
       .catch((e: unknown) =>
         this.logger.warn(`NT-005 lapse push not sent: ${String(e)}`),
       );

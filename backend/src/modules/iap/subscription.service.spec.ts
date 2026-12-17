@@ -1434,6 +1434,38 @@ describe('BF53 · TC-896: the lapse notice carries the LOB-08e detail', () => {
     );
   });
 
+  it('BF70: a VIP renewal / end push opens Store › VIP; a vault keeps the NT-005 link', async () => {
+    const { svc, fake, now, notif } = setup();
+    const links = () =>
+      (
+        notif.push.mock.calls as [
+          { nt: string; variant?: string; deeplink?: string },
+        ][]
+      )
+        .map(([p]) => p)
+        .filter((p) => p.nt === 'NT-005')
+        .map((p) => [p.variant, p.deeplink]);
+    await verify(svc, 'vip', 'fake.vip.k1aaaa');
+    now.t = day('2027-01-01', 11);
+    fake.renewSubscription('fake.vip.k1aaaa');
+    await svc.onStoreNotification('fake.vip.k1aaaa');
+    expect(links()).toEqual([['A', 'sultanx://store/vip']]);
+    fake.setSubscription('fake.vip.k1aaaa', {
+      state: 'expired',
+      expiresAt: now.t,
+    });
+    now.t = new Date(now.t.getTime() + 1000);
+    await svc.onStoreNotification('fake.vip.k1aaaa');
+    expect(links()[1]).toEqual(['B', 'sultanx://store/vip']);
+    notif.push.mockClear();
+    const falcon = 'fake.falcon_vault.k2aaaa';
+    await verify(svc, 'falcon_vault', falcon);
+    now.t = new Date(now.t.getTime() + 8 * 24 * 60 * 60 * 1000);
+    fake.renewSubscription(falcon);
+    await svc.onStoreNotification(falcon);
+    expect(links()).toEqual([['A', undefined]]);
+  });
+
   it('Vault: no Greyed out box; Stopped = vault claims; kind falcon', async () => {
     const { svc, fake, now, inbox } = setup();
     const token = 'fake.falcon_vault.l2aaaa';

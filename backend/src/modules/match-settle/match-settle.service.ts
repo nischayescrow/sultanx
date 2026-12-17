@@ -1351,6 +1351,8 @@ export class MatchSettleService implements OnModuleInit, OnModuleDestroy {
         match.mode === GameModeCode.ELIMINATION)
     ) {
       await this.step(match, p, STEP.ACHIEVEMENTS, async () => {
+        // BF70 · TC-277: the tiers owned before this match (a lost streak keeps them)
+        const earned = await this.earnedTiers(userId);
         const detail = await this.achievementProgress.recordServerMatchDetailed(
           userId,
           {
@@ -1387,6 +1389,7 @@ export class MatchSettleService implements OnModuleInit, OnModuleDestroy {
             String(match.mode),
             detail,
             grants,
+            earned,
           );
           await this.saveProgress(match, p, result);
         }
@@ -1463,6 +1466,19 @@ export class MatchSettleService implements OnModuleInit, OnModuleDestroy {
         });
       });
     }
+  }
+
+  /** The highest tier each achievement counter already earned (kept for life). */
+  private async earnedTiers(userId: string): Promise<Record<string, number>> {
+    const { data } = await this.achievementProgress.findByUserId(userId);
+    const tasks: Record<string, { unlockedTiers?: number[] }> =
+      data?.tasks ?? {};
+    return Object.fromEntries(
+      Object.entries(tasks).map(([key, t]) => [
+        key,
+        Math.max(0, ...(t?.unlockedTiers ?? [])),
+      ]),
+    );
   }
 
   /**

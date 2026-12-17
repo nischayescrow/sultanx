@@ -27,3 +27,11 @@ No shape change. A new Captain has no wishlist, views or purchases: the slots th
 ## 6. Match end: a silent rival (Duel)
 
 No shape change. When the Captain finishes at the race end and the rival has already been silent, the result waits 10 s more, not end + 60 s. The rival's result and penalty don't change.
+
+## 7. Post-match achievements: a level is earned once (TC-277)
+
+`achievements[].tier_before` / `tier_after` never go below the level already earned. A win streak that ends used to send 0, so the post-match showed the first level as the next step. No shape change.
+
+## 8. NT-005 push: VIP (TC-110)
+
+The renewal and end pushes of the VIP Circle send `deeplink: sultanx://store/vip`. The vaults keep `sultanx://house/subscriptions` (the client opens Store › Vaults).
