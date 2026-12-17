@@ -32,6 +32,10 @@ const Economy = () => (
       title="Rentals and Test Drive"
       intro="Car Trial & Rental. These values live in the store key: saving makes a new version of the whole key, and only the rentals values change here. Change the GDD first, then publish with the GDD reference."
       requireGddRef
+      review={{
+        approval:
+          "Rental prices: LEAD (Bilkesh) approves before they go live. Test Drive minutes and lead times: one admin, no second approval",
+      }}
       renderForm={(props) => <RentalsForm {...props} />}
     />
   </div>

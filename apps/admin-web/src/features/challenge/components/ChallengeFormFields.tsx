@@ -11,6 +11,10 @@ import {
   type Path,
 } from "react-hook-form";
 import TranslationsBox from "../../../components/ui/TranslationsBox";
+import {
+  applyNumberBox,
+  numberBoxShown,
+} from "../../game-config/numberBox";
 import type { LocalizedTextType } from "../../../types/common.type";
 import {
   ChallengeMetricOptions,
@@ -43,13 +47,11 @@ const NumberField = ({
         name={field.name}
         ref={field.ref}
         onBlur={field.onBlur}
-        value={
-          field.value === undefined || field.value === null ? "" : field.value
+        value={numberBoxShown(field.value)}
+        onChange={(e) =>
+          // BF68: an emptied box stays empty and blocks Save; a typed 0 stays 0.
+          applyNumberBox(e.target.value, false, (v) => field.onChange(v))
         }
-        onChange={(e) => {
-          const raw = e.target.value;
-          field.onChange(raw === "" ? 0 : Number(raw));
-        }}
         type="number"
         label={label}
         size="small"

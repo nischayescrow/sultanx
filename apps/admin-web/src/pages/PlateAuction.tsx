@@ -20,6 +20,7 @@ import {
   BatchFormSchema,
   PLATE_COUNTRIES,
   parsePlateLines,
+  startsAtInstant,
   toBatchPayload,
   typeLabel,
   type BatchForm,
@@ -38,6 +39,7 @@ import {
   type TwoDigitWeek,
 } from "../features/plate-auction/services/plate-auction.service";
 import RingLoader from "../components/common/loader/RingLoader";
+import { fmtRiyadh } from "../features/game-config/datetime";
 
 /** The board's Duration choices, kept inside the configured Crown length (24–72 h, #14). */
 const DURATIONS = [24, 48, 72];
@@ -57,11 +59,10 @@ const CLOSE_REASON: Record<string, string> = {
 };
 
 const rg = (n: number) => `${n.toLocaleString("en-US")} RG`;
+/** BF68 item 11: every time on this page is shown on the Riyadh clock, labelled "Riyadh". */
 const when = (d: string | Date | null | undefined) => {
   const t = d ? new Date(d) : null;
-  return t && !Number.isNaN(t.getTime())
-    ? t.toLocaleString("en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })
-    : "—";
+  return t && !Number.isNaN(t.getTime()) ? fmtRiyadh(t.toISOString()) : "—";
 };
 const errorText = (e: unknown) => {
   const err = e as { response?: { data?: { message?: string | string[] } }; message?: string };
@@ -101,7 +102,7 @@ const PlateAuction = () => {
     name: ["batchType", "country", "startsAt", "durationHours", "platesText"],
   });
   const plates = useMemo(() => parsePlateLines(platesText ?? "").filter((p) => !p.error), [platesText]);
-  const opensIso = startsAt && !Number.isNaN(new Date(startsAt).getTime()) ? new Date(startsAt).toISOString() : "";
+  const opensIso = startsAtInstant(startsAt ?? "");
 
   const loadWeek = useCallback(async (c: string, at: string) => {
     try {
@@ -300,7 +301,7 @@ const PlateAuction = () => {
                 <TextField
                   type="datetime-local"
                   size="small"
-                  label="Opens"
+                  label="Opens (Riyadh)"
                   sx={{ width: 240 }}
                   slotProps={{ inputLabel: { shrink: true } }}
                   error={!!fieldState.error}

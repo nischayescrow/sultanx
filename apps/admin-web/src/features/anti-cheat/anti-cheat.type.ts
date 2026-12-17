@@ -1,5 +1,6 @@
 import api from "../../lib/api";
 import type { SuspensionView } from "../support/support.type";
+import type { ReclaimView } from "./reclaim-display";
 
 /**
  * BF34a #12 (ADM-19a queue, ADM-19b flag case; Anti-Cheat › Detection layers
@@ -15,13 +16,8 @@ export type FlagOutcome = "release" | "void" | "suspend" | "reclaim";
 
 type PlayerRef = { player_id: string | null; username: string | null };
 
-export type ReclaimView = {
-  rc_owed: number;
-  rc_taken: number;
-  /** RC the Captain had already spent (RC never goes below 0). */
-  rc_short: number;
-  at: string;
-};
+/** BF69: the `reclaim` block also has optional LXP / RXP / EXP / level / rank fields; see `reclaim-display.ts`. */
+export type { ReclaimView, LadderPlace } from "./reclaim-display";
 
 export type FlagView = {
   flag_id: string;
@@ -150,6 +146,8 @@ export const AC_COPY = {
   reclaimLine: (r: ReclaimView) =>
     `RC taken back ${r.rc_taken} of ${r.rc_owed}${r.rc_short > 0 ? ` · ${r.rc_short} RC short (already spent)` : ""}`,
   reclaimRetry: "Reclaim the rest",
+  incompleteTitle: "Decision saved, not complete",
+  incompleteToast: "Saved, but not complete: press Reclaim on this flag to finish.",
   suspension: "Suspension",
   appeal: "Ban appeal",
   playerSees: "Player sees",
@@ -175,7 +173,12 @@ export const OUTCOMES: { id: FlagOutcome; action: AcAction; label: string; text:
     label: "Suspend",
     text: "Repeated violations, hack signature or confirmed farming. Suspension Screen + Ban Appeal.",
   },
-  { id: "reclaim", action: "reclaim", label: "Reclaim", text: "Take back the RC this match paid." },
+  {
+    id: "reclaim",
+    action: "reclaim",
+    label: "Reclaim",
+    text: "Take back what this match paid: RC, LXP, RXP and EXP. Level and rank follow. On a decided flag it finishes what is still missing.",
+  },
 ];
 
 export const ACTION_LABELS: Record<AcAction, string> = {

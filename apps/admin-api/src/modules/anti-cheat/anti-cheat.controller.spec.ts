@@ -83,6 +83,62 @@ describe('anti-cheat review proxy', () => {
     );
   });
 
+  const BF69_RECLAIM = {
+    rc_owed: 30,
+    rc_taken: 30,
+    rc_short: 0,
+    at: '2026-12-17T10:00:00.000Z',
+    lxp_owed: 40,
+    lxp_taken: 40,
+    rxp_owed: 25,
+    rxp_taken: 25,
+    rxp_returned: 0,
+    exp_owed: 60,
+    exp_taken: 60,
+    level_before: 8,
+    level_after: 7,
+    season_id: 3,
+    rank_before: { rank: 'saqr', sub_tier: 1, rank_xp: 110 },
+    rank_after: { rank: 'salik', sub_tier: 3, rank_xp: 85 },
+    pending: [],
+  };
+
+  it('BF69: the new reclaim fields come back to the page as the game sent them', async () => {
+    const answer = {
+      data: { flag: { flag_id: 'f1', reclaim: BF69_RECLAIM }, reclaim: BF69_RECLAIM },
+    };
+    game.post.mockResolvedValue(answer);
+    game.get.mockResolvedValue({ data: { flag_id: 'f1', reclaim: BF69_RECLAIM } });
+    for (const act of ['void', 'reclaim'] as const) {
+      await expect(ctrl[act](req, 'f1', { reason: 'r' })).resolves.toBe(answer);
+    }
+    await expect(ctrl.flag(req, 'f1')).resolves.toEqual({
+      data: { flag_id: 'f1', reclaim: BF69_RECLAIM },
+    });
+  });
+
+  it('BF69: 503 REVERSAL_INCOMPLETE (saved, one part missing) keeps its status and code', async () => {
+    const body = {
+      code: 'REVERSAL_INCOMPLETE',
+      message: 'The decision is saved, but not everything was taken back yet.',
+    };
+    for (const act of ['void', 'reclaim'] as const) {
+      game.post.mockRejectedValueOnce(new HttpException(body, 503));
+      const err: unknown = await ctrl[act](req, 'f1', { reason: 'r' }).catch(
+        (e: unknown) => e,
+      );
+      expect(err).toBeInstanceOf(HttpException);
+      expect((err as HttpException).getStatus()).toBe(503);
+      expect((err as HttpException).getResponse()).toEqual(body);
+    }
+    game.post.mockRejectedValueOnce(new HttpException(body, 503));
+    const suspend: unknown = await ctrl
+      .suspend(req, 'f1', { reason: 'r', permanent: true })
+      .catch((e: unknown) => e);
+    expect((suspend as HttpException).getStatus()).toBe(503);
+    expect((suspend as HttpException).getResponse()).toEqual(body);
+  });
+
   it('reads need players:read; every decision is Admin only', () => {
     const reflector = new Reflector();
     const rule = (name: keyof AntiCheatController) =>

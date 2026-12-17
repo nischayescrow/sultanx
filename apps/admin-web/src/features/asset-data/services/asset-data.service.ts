@@ -107,17 +107,3 @@ export const editAssetData = async (
     }
   }
 };
-
-export const deleteAssetData = async (id: string) => {
-  try {
-    const deleteRes = await api.delete(`/admin/asset-data/delete/${id}`);
-
-    return deleteRes;
-  } catch (error: any) {
-    console.log(error.status, error.response ? error.response.status : error);
-
-    if (error?.status !== 401 && error?.response?.status !== 401) {
-      toast.error(error.response ? error.response.data.message : error.message);
-    }
-  }
-};

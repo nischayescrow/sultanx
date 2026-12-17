@@ -1,4 +1,5 @@
 import * as z from "zod";
+import { NUMBER_REQUIRED } from "../../game-config/numberBox";
 
 export const AddCrewSchema = z.object({
   name: z
@@ -12,8 +13,8 @@ export const AddCrewSchema = z.object({
     .min(3, "Tag must be at least 3 characters")
     .max(4, "Tag must be at most 4 characters")
     .regex(/^[A-Za-z0-9]+$/, "Tag must be letters or numbers"),
-  emblemId: z.coerce
-    .number()
+  emblemId: z
+    .number({ error: NUMBER_REQUIRED })
     .int("Emblem must be a whole number")
     .min(1, "Emblem must be greater than 0"),
   visibility: z.coerce
@@ -39,8 +40,8 @@ export const EditCrewSchema = z.object({
     .min(3, "Tag must be at least 3 characters")
     .max(4, "Tag must be at most 4 characters")
     .regex(/^[A-Za-z0-9]+$/, "Tag must be letters or numbers"),
-  emblemId: z.coerce
-    .number()
+  emblemId: z
+    .number({ error: NUMBER_REQUIRED })
     .int("Emblem must be a whole number")
     .min(1, "Emblem must be greater than 0"),
   visibility: z.coerce

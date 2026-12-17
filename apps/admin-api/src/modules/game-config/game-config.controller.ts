@@ -17,7 +17,7 @@ import { RequirePermission } from '@/common/access/access.decorators';
 import { AuthService } from '@/modules/auth/auth.service';
 import {
   ConfigApproveDto,
-  ConfigReasonDto,
+  ConfigActivateDto,
   CreateConfigDraftDto,
   StoreRestDto,
   ValidateConfigDto,
@@ -208,6 +208,7 @@ export class GameConfigController {
       key,
       dto.payload,
       callOf(req, dto.reason),
+      dto.baseVersion,
     );
   }
 
@@ -234,9 +235,14 @@ export class GameConfigController {
     @Req() req: Request,
     @Param('key') key: string,
     @Param('version', ParseIntPipe) version: number,
-    @Body() dto: ConfigReasonDto,
+    @Body() dto: ConfigActivateDto,
   ) {
-    return this.gameConfig.activate(key, version, callOf(req, dto.reason));
+    return this.gameConfig.activate(
+      key,
+      version,
+      callOf(req, dto.reason),
+      dto.baseVersion,
+    );
   }
 
   private action(

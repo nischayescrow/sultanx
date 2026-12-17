@@ -8,9 +8,10 @@
 
 This doc lists the design suggestions and bugs found while manually testing the Sultan X admin panel. Nothing here has been fixed yet. Screenshots are in [`images/`](images/), named after the item ID (for example `ADM-IMP-001.png`).
 
-**Total: 3 items**
+**Total: 4 items**
 - 1 functional bug, open on the Unity side (ADM-IMP-001)
 - 2 suggestions across the whole panel (ADM-IMP-002, ADM-IMP-003)
+- 1 suggestion for the Item catalog (ADM-IMP-004)
 
 ## Summary
 
@@ -19,12 +20,14 @@ This doc lists the design suggestions and bugs found while manually testing the 
 | [ADM-IMP-001](#adm-imp-001--training-mode-still-playable-in-unity-after-admin-turns-it-off) | Live Ops › Lobby Config › Training | Func (Unity) | High | Kanak (Unity) | Open | Training mode still playable in Unity after admin turns it off |
 | [ADM-IMP-002](#adm-imp-002--show-roles-not-peoples-names-across-the-admin-panel) | Whole panel (first seen on Live Ops › Ranked activation) | Suggestion | Medium | Kanak | Open | Show roles, not people's names, across the admin panel |
 | [ADM-IMP-003](#adm-imp-003--admin-can-edit-every-game-value-with-a-warning-before-big-changes) | Whole panel (first seen on Design Config › Scoring constants) | Suggestion | High | Smit → Kanak | Open | Admin can edit every game value, with a warning before big changes |
+| [ADM-IMP-004](#adm-imp-004--show-and-upload-item-images-in-the-item-catalog-same-image-as-the-game) | Live Ops › Item catalog / Item edit | Suggestion | Medium | Smit → Kanak (+ Unity) | Open | Show and upload item images in the Item catalog (same image as the game) |
 
 ## Suggested order of work
 
 1. **ADM-IMP-001:** Unity ignores the Training "Mode on" switch, so admins can't close the mode. Fix this first.
 2. **ADM-IMP-002:** replace hard-coded names with role names across the panel. It's one pass over the files listed in the item. Do it before the next staff change makes the text wrong.
 3. **ADM-IMP-003:** the biggest change. Agree on it with Design/Lead first, then Smit designs the warning dialog, then Kanak opens the screens one by one, starting with Scoring constants. It also needs changes in the user backend (DriftGame).
+4. **ADM-IMP-004:** item images. Smit sets the image size and the default image first. Showing a thumbnail is quick. Uploading images that Unity then shows without an app update is the larger part, and it needs the Unity side.
 
 ## How to read this
 
@@ -219,6 +222,52 @@ This replaces the current rule ("scoring, EXP, base RC, LXP and RXP rates change
 - whether a scoring or ranked change in the middle of a season is allowed, or only between seasons.
 
 After that, update the GDD so it reads "starting values; live values are in the admin panel".
+
+---
+
+### ADM-IMP-004 · Show and upload item images in the Item catalog (same image as the game)
+
+- **Page / area:** Live Ops › Item catalog (`/item-catalog`) and Item edit
+- **Type:** Suggestion
+- **Severity:** Medium. Admins can't see what an item looks like before pricing, scheduling or approving it.
+- **Owner:** Smit → Kanak (+ Unity). Smit sets the image spec and default image; Kanak builds the admin side and the Unity loading.
+- **Status:** Open
+
+**What's wrong**
+The Item catalog shows only text (ID, name, category, rarity, price, lifecycle). An admin can't see what "DEC-006 Geometric Islamic" or "DEC-008 Royal Crest" looks like, so they can't check that the right art is attached before an item goes live. Today Item edit has only an **"Art" text field** (an art key such as `dec_006`). It points to art that ships **inside the Unity build**, so there's no image in the admin panel and no way to change art without an app update.
+
+**Expected**
+1. **See the image:** each row in the Item catalog has a small thumbnail, and Item edit shows a larger preview. Clicking the thumbnail opens it full size.
+2. **Default image:** if an item has no image yet, show one shared placeholder ("No image yet"), so the row never looks broken. Add an **"Image missing" filter** so admins can find these items.
+3. **Upload and replace:** the Admin can upload an image for a new item, or replace the image of an existing item, from Item edit, without asking a developer.
+4. **Same image in the game:** the image uploaded in the admin is the one the Unity app shows for that item. Admin and game always match, and an image change reaches players without an app update.
+5. **Logged:** each upload or replace is written to the Audit log (who, when, old → new image), like other item changes.
+
+**Screenshot:** ![ADM-IMP-004](images/ADM-IMP-004.png). The Item catalog list has no image column today.
+
+**Where it is today**
+- Item catalog list: `frontend/src/pages/ItemCatalog.tsx`
+- Item edit "Art" field (text key only): `frontend/src/pages/ItemEdit.tsx:430–431` ("Art key of the render + icon the client ships"), and the "Art attached" check at `:483`
+- Art key rule: `backend/src/modules/item-catalog/dto/item-catalog.dto.ts:31–32` (DriftGame `ART_KEY_PATTERN`)
+- An image upload already exists for push notifications, through DriftGame's media API: `backend/src/modules/notif/notif.controller.ts:111–119` (`media/images`, checks type, size and signature). Item images can reuse that pattern.
+
+**Suggested fix**
+- **Smit (design):**
+  - Image spec: size, aspect ratio, format (PNG/WebP), max file size and transparent background, per category: cars, car accessories, stickers, identity, utility.
+  - The default "No image yet" placeholder.
+  - Where the thumbnail and the preview sit in the list and in Item edit.
+- **DriftGame (user backend):**
+  - Store an image URL (or media ID) on each catalog item next to the art key.
+  - Accept uploads from Admin, as the push media API does.
+  - Return the URL in the catalog data the game reads, and clear the catalog caches after a change.
+- **Admin (Kanak):**
+  - Thumbnail column with a placeholder fallback, the "Image missing" filter, and a preview plus upload/replace on Item edit.
+  - Show the spec as help text and reject wrong sizes before upload.
+- **Unity (Kanak):**
+  - Load the item icon from the image URL, with caching.
+  - Fall back to the art in the build when there's no URL, then to the default image.
+  - Keeps admin and game in sync without an app update.
+- **Existing items:** run a one-time export of the current icons from the Unity build and upload them, so all 555 items have an image from day one. Any item still missing one shows the placeholder until someone uploads it.
 
 <!--
 Entry template:

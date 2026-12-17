@@ -8,7 +8,7 @@ import type { ConfigFormProps } from "./ConfigKeyEditor";
 import type { ConfigCheck, ReviewInfo } from "./ReviewPanels";
 import { NumberField, Toggle } from "./fields";
 import ConvergenceTile from "./ConvergenceTile";
-import { fromLocalInput, toLocalInput } from "../datetime";
+import { fromRiyadhInput, toRiyadhInput } from "../datetime";
 import { fetchCatalog } from "../../item-catalog/services/item-catalog.service";
 
 const CAR_ID = /^CAR-\d{3}$/;
@@ -221,26 +221,26 @@ const CarGrabForm = ({ value, onChange, disabled }: ConfigFormProps<CarGrabConfi
             <TextField
               type="datetime-local"
               size="small"
-              label="From"
+              label="From (Riyadh)"
               disabled={disabled}
-              value={toLocalInput(value.active_window.from)}
+              value={toRiyadhInput(value.active_window.from)}
               slotProps={{ inputLabel: { shrink: true } }}
               onChange={(event) =>
                 set({
-                  active_window: { ...value.active_window!, from: fromLocalInput(event.target.value) },
+                  active_window: { ...value.active_window!, from: fromRiyadhInput(event.target.value) },
                 })
               }
             />
             <TextField
               type="datetime-local"
               size="small"
-              label="To"
+              label="To (Riyadh)"
               disabled={disabled}
-              value={toLocalInput(value.active_window.to)}
+              value={toRiyadhInput(value.active_window.to)}
               slotProps={{ inputLabel: { shrink: true } }}
               onChange={(event) =>
                 set({
-                  active_window: { ...value.active_window!, to: fromLocalInput(event.target.value) },
+                  active_window: { ...value.active_window!, to: fromRiyadhInput(event.target.value) },
                 })
               }
             />

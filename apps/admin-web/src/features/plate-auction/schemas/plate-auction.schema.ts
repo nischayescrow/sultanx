@@ -1,4 +1,5 @@
 import * as z from "zod";
+import { fromRiyadhInput } from "../../game-config/datetime";
 import type { BatchType, CrownBatchPayload, CrownKind, PlateAuctionRow } from "../services/plate-auction.service";
 
 export const PLATE_COUNTRIES = ["UAE", "KSA", "KWT", "QAT", "BHR", "OMN"] as const;
@@ -31,6 +32,12 @@ export const parsePlateLines = (text: string): ParsedPlate[] =>
       return { ...l, code: "", number: "", error };
     });
 
+/**
+ * BF68 item 11: the "Opens" box is a Riyadh time (UTC+3, the game's clock), whatever
+ * time zone the browser is in. The instant it stands for, or "" when empty / not a date.
+ */
+export const startsAtInstant = (value: string): string => (value ? fromRiyadhInput(value) : "");
+
 /** A start this far in the past still counts as "now" (clock drift between the browser and the servers). */
 export const START_GRACE_MS = 60_000;
 
@@ -38,12 +45,12 @@ export const BatchFormSchema = z
   .object({
     batchType: z.enum(BATCH_TYPES),
     country: z.enum(PLATE_COUNTRIES),
-    /** `datetime-local` value; empty = opens now. */
+    /** `datetime-local` value on the Riyadh clock; empty = opens now. */
     startsAt: z
       .string()
-      .refine((v) => !v || !Number.isNaN(new Date(v).getTime()), { message: "Invalid date" })
+      .refine((v) => !v || startsAtInstant(v) !== "", { message: "Invalid date" })
       // The game accepts a past start and creates an auction that is already over (endsAt in the past).
-      .refine((v) => !v || new Date(v).getTime() >= Date.now() - START_GRACE_MS, {
+      .refine((v) => !v || new Date(startsAtInstant(v)).getTime() >= Date.now() - START_GRACE_MS, {
         message: "In the past: pick a later time, or leave it empty to open now",
       }),
     durationHours: z.number().int().min(1).max(168),
@@ -101,6 +108,6 @@ export const toBatchPayload = (form: BatchForm): CrownBatchPayload => ({
     ...(p.code ? { code: p.code } : {}),
     number: p.number,
   })),
-  ...(form.startsAt ? { startsAt: new Date(form.startsAt).toISOString() } : {}),
+  ...(form.startsAt ? { startsAt: startsAtInstant(form.startsAt) } : {}),
   ...(form.batchType === "headline" ? { durationHours: form.durationHours } : {}),
 });

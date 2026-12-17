@@ -1,3 +1,4 @@
+import { randomUUID } from 'crypto';
 import { Injectable } from '@nestjs/common';
 import { JsonWebTokenError, JwtService, TokenExpiredError } from '@nestjs/jwt';
 import { TokenPayloadType } from './types/auth.type';
@@ -14,12 +15,19 @@ export class TokenService {
     });
   }
 
+  /**
+   * BF68 item 15: every refresh token carries its own `jti`, so a refresh in
+   * the same second still gives a different token (and a different hash).
+   */
   async signRefreshToken(payload: TokenPayloadType): Promise<string> {
-    return await this.jwtService.signAsync(payload, {
-      secret: process.env.REFRESH_TOKEN_SECRET,
-      expiresIn: (process.env.REFRESH_EXPIRES_AT_MS ??
-        process.env.REFRESH_EXPIRES_AT)! as any,
-    });
+    return await this.jwtService.signAsync(
+      { ...payload, jti: randomUUID() },
+      {
+        secret: process.env.REFRESH_TOKEN_SECRET,
+        expiresIn: (process.env.REFRESH_EXPIRES_AT_MS ??
+          process.env.REFRESH_EXPIRES_AT)! as any,
+      },
+    );
   }
 
   async verifyAccessToken(token: string): Promise<TokenPayloadType | null> {

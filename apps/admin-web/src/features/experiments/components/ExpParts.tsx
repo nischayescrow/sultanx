@@ -1,13 +1,12 @@
 import type { ReactNode } from "react";
-import { Link } from "react-router-dom";
 import Alert from "@mui/material/Alert";
-import Button from "@mui/material/Button";
 import Chip from "@mui/material/Chip";
 import PassDraftBar from "../../battle-pass/components/PassDraftBar";
 import { AB_KEY, type AbConfig, type AbRiskTier, type AbState, type CollisionIssue } from "../experiments.type";
 import { STATE_COLOR, STATE_LABEL, TIER_LABEL } from "../experiments.logic";
 import type { ExperimentsData } from "../useExperimentsData";
 import RingLoader from "../../../components/common/loader/RingLoader";
+import AuditLogButton from "../../audit/components/AuditLogButton";
 
 /** A section the board draws that is not stored yet: a short muted note naming the blocker. */
 export const StubNote = ({ children }: { children: ReactNode }) => (
@@ -76,9 +75,7 @@ const ExpPage = ({
           <p className="text-sm text-slate-600">{subtitle}</p>
         </div>
         <div className="flex gap-2 items-start">
-          <Button component={Link} to="/audit" variant="outlined">
-            Audit log
-          </Button>
+          <AuditLogButton />
           {actions}
         </div>
       </div>
@@ -92,6 +89,7 @@ const ExpPage = ({
           draft={draft.row}
           canEdit={canEdit}
           canApprove={canApprove}
+          baseVersion={data.detail?.active.version}
           onDone={() => void data.reload()}
         />
       )}

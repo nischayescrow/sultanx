@@ -26,6 +26,8 @@ export interface ConfigVersionView {
   approved_by: string | null;
   approved_at: string | null;
   approval_reason: string | null;
+  /** BF68 B2: the live version this draft was made from; null when not stored. */
+  base_version?: number | null;
   /** Why activating it needs LEAD approval; null when it does not. */
   approval_required: string | null;
 }

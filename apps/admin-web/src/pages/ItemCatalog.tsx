@@ -37,6 +37,7 @@ import {
   type CatalogTab,
 } from "../features/item-catalog/item-catalog.type";
 import RingLoader from "../components/common/loader/RingLoader";
+import AuditLogButton from "../features/audit/components/AuditLogButton";
 
 /** Price column: Rename Card packs, "Free · starter", "Not for sale" like the board. */
 const priceText = (r: CatalogRow) => {
@@ -208,9 +209,7 @@ const ItemCatalog = () => {
           </p>
         </div>
         <div className="flex gap-2 items-start">
-          <Button component={Link} to="/audit" variant="outlined">
-            Audit log
-          </Button>
+          <AuditLogButton />
           <Button component={Link} to="/item-catalog/price-changes" variant="outlined">
             Price sign-off
             {list?.waitingSignOff ? (

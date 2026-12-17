@@ -1,4 +1,5 @@
 import * as z from "zod";
+import { NUMBER_REQUIRED } from "../../game-config/numberBox";
 import { ChallengeMetric, ChallengeStatus } from "../challenge.type";
 
 export const ChallengeStatusOptions = [
@@ -37,9 +38,9 @@ export const ChallengeFormSchema = z.object({
   metric: metricEnum,
   // Use z.number() (not z.coerce) so input/output types match for RHF + zodResolver.
   // z.coerce.number() infers input as `unknown`, which breaks useForm typing.
-  firstXp: z.number().min(0, "1st place XP must be >= 0"),
-  secondXp: z.number().min(0, "2nd place XP must be >= 0"),
-  thirdXp: z.number().min(0, "3rd place XP must be >= 0"),
+  firstXp: z.number({ error: NUMBER_REQUIRED }).min(0, "1st place XP must be >= 0"),
+  secondXp: z.number({ error: NUMBER_REQUIRED }).min(0, "2nd place XP must be >= 0"),
+  thirdXp: z.number({ error: NUMBER_REQUIRED }).min(0, "3rd place XP must be >= 0"),
   /** JSON string in the form; parsed before submit */
   metaDataJson: z
     .string()

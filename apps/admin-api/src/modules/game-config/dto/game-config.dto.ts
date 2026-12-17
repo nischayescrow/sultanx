@@ -3,11 +3,13 @@ import {
   ArrayMinSize,
   IsArray,
   IsDefined,
+  IsInt,
   IsObject,
   IsOptional,
   IsString,
   Matches,
   MaxLength,
+  Min,
 } from 'class-validator';
 
 /** The payload is checked by DriftGame (schema, editors, approval rules). */
@@ -20,6 +22,12 @@ export class CreateConfigDraftDto {
   @IsString()
   @MaxLength(500)
   reason?: string;
+
+  /** BF68 B2: the live version the editor loaded; DriftGame refuses the save if it moved on. */
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  baseVersion?: number;
 }
 
 export class ValidateConfigDto {
@@ -34,6 +42,14 @@ export class ConfigReasonDto {
   @IsString()
   @MaxLength(500)
   reason?: string;
+}
+
+/** Activate and rollback: the reason, and the live version the editor loaded (BF68 B2). */
+export class ConfigActivateDto extends ConfigReasonDto {
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  baseVersion?: number;
 }
 
 /** Approve: the approver's password is asked again (decision 2026-10-22). */

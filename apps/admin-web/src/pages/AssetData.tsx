@@ -6,7 +6,6 @@ import { DataGrid, type GridColDef } from "@mui/x-data-grid";
 import Paper from "@mui/material/Paper";
 import { IoSearch } from "react-icons/io5";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { AxiosError } from "axios";
 import BlockLoader from "../components/common/loader/BlockLoader";
 import Button from "@mui/material/Button";
 import TextField from "@mui/material/TextField";
@@ -20,7 +19,6 @@ import FormControl from "@mui/material/FormControl";
 import Select from "@mui/material/Select";
 import {
   addAssetData,
-  deleteAssetData,
   editAssetData,
   fetchAssetDataById,
   searchAssetData,
@@ -193,7 +191,11 @@ const AssetData = () => {
       sortable: false,
       filterable: false,
       renderCell: (params) => {
-        return <ActionButtons rowId={params.row.id} method={setEditDialog} />;
+        return <ActionButtons
+            rowId={params.row.id}
+            method={setEditDialog}
+            actions={["edit"]}
+          />;
       },
     },
   ];
@@ -415,39 +417,11 @@ const AssetData = () => {
     }
   };
 
-  const handleDeleteAsset = async () => {
-    if (!editDialog.id) {
-      toast.error("Asset id not found!");
-      return;
-    }
-
-    setAdding(true);
-    try {
-      const delRes = await deleteAssetData(editDialog.id);
-
-      if (delRes && delRes.status === 200) {
-        toast.success(delRes.data.message);
-        handleAssetSearch(searchText);
-        closeEditDialog();
-      }
-    } catch (error) {
-      const err = error as AxiosError<{ message?: string }>;
-      if (err.status !== 401 && err.response?.status !== 401) {
-        toast.error(err.response?.data?.message ?? err.message);
-      }
-    } finally {
-      setAdding(false);
-    }
-  };
-
   useEffect(() => {
     if (editDialog && editDialog.status && editDialog.id) {
       switch (editDialog.actionType) {
         case "edit": {
           openEditDialog(editDialog.id);
-          break;
-        }
-        case "delete": {
           break;
         }
       }
@@ -1161,16 +1135,16 @@ const AssetData = () => {
                 render={({ field: { onChange, value, name } }) => (
                   <FormControl fullWidth size="small">
                     <InputLabel id="edit-asset-type-select-label">
-                      Asset Type
+                      Asset Type (cannot be changed)
                     </InputLabel>
                     <Select
                       name={name}
                       labelId="edit-asset-type-select-label"
                       id="edit-asset-type-select"
                       value={value}
-                      label="Asset Type"
+                      label="Asset Type (cannot be changed)"
                       onChange={onChange}
-                      disabled={adding}
+                      disabled
                     >
                       {AssetType.map((typ) => (
                         <MenuItem key={typ} value={typ}>
@@ -1198,12 +1172,12 @@ const AssetData = () => {
                       type="number"
                       fullWidth
                       size="small"
-                      label="Asset ID"
+                      label="Asset ID (cannot be changed)"
                       variant="outlined"
                       name={name}
                       value={value}
                       onChange={onChange}
-                      disabled={adding}
+                      disabled
                     />
                     <p className="min-h-5 text-sm text-red-600">
                       {editAssetError.assetId
@@ -1562,58 +1536,6 @@ const AssetData = () => {
         </div>
       </MyDialog>
 
-      {/* Delete Asset Dialog */}
-      <MyDialog
-        onClose={closeEditDialog}
-        open={editDialog.status && editDialog.actionType === "delete"}
-        headerText="Delete Asset Data"
-      >
-        <div className="w-lg p-7">
-          <p className="mb-4 text-lg font-semibold">Are you sure?</p>
-
-          <p className="mb-7 text-sm text-red-600">
-            <span className="font-semibold mr-2">Warning:</span>
-            This action is irreversible! If any game data is linked to this
-            asset and user has that asset then deleting assetdata will break the
-            game!
-          </p>
-
-          <div className=" flex gap-7">
-            <Button
-              fullWidth
-              type="button"
-              variant="contained"
-              color="error"
-              onClick={closeEditDialog}
-              disabled={adding}
-            >
-              Cancel
-            </Button>
-            <Button
-              fullWidth
-              type="button"
-              variant="contained"
-              disabled={adding}
-              onClick={handleDeleteAsset}
-            >
-              <div className="flex items-center gap-2">
-                {adding && (
-                  <CircularProgress
-                    size="20px"
-                    sx={{
-                      "&.MuiCircularProgress-root": {
-                        animationDuration: "500ms",
-                        color: "currentColor",
-                      },
-                    }}
-                  />
-                )}
-                {adding ? "Deleting..." : "Delete Asset"}
-              </div>
-            </Button>
-          </div>
-        </div>
-      </MyDialog>
     </div>
   );
 };

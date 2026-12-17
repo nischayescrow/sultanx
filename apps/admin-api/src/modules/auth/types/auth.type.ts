@@ -26,12 +26,23 @@ export enum SessionStatus {
   LOGOUT = 2,
 }
 
+/** A refresh token that was replaced less than the reuse window ago (BF68 item 15). */
+export interface PreviousRefreshToken {
+  /** SHA-256 hex of the token. */
+  hash: string;
+  /** When it was replaced (epoch ms). */
+  at: number;
+}
+
 export interface SessionHash {
   session_id: string;
   user_id: string;
   socket_id?: string;
   socketStatus?: string;
+  /** SHA-256 hex of the current refresh token. */
   hashedToken: string;
+  /** Tokens replaced in the last REFRESH_REUSE_GRACE_MS; each is accepted any number of times inside that window (see AuthService). */
+  prevTokens: PreviousRefreshToken[];
   status: number;
   createdAt: Date;
   expiresAt: Date;

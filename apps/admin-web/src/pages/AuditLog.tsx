@@ -10,7 +10,10 @@ const AuditLog = () => {
         <p className="text-xl font-bold">Audit log</p>
         <p>
           Every staff change in the admin and the game server: who, when, why,
-          and the old and new values. Rows are kept forever.
+          and the old and new values.
+        </p>
+        <p className="text-sm text-slate-500">
+          Kept permanently. Admin and Lead only (open and export).
         </p>
       </div>
       <div className="px-6 pb-6">

@@ -15,6 +15,7 @@ import {
   type Path,
 } from "react-hook-form";
 import TranslationsBox from "../../../components/ui/TranslationsBox";
+import { applyNumberBox, numberBoxShown } from "../../game-config/numberBox";
 import type { LocalizedTextType } from "../../../types/common.type";
 import { searchGameDataDocs } from "../../game-data/services/game-data.service";
 import { MissionType, type SeasonOption } from "../mission.type";
@@ -52,17 +53,11 @@ const NumberField = ({
         name={field.name}
         ref={field.ref}
         onBlur={field.onBlur}
-        value={
-          field.value === undefined || field.value === null ? "" : field.value
+        value={numberBoxShown(field.value)}
+        onChange={(e) =>
+          // BF68: empty stays empty and blocks Save (null where the field allows it); a typed 0 stays 0.
+          applyNumberBox(e.target.value, allowNull, (v) => field.onChange(v))
         }
-        onChange={(e) => {
-          const raw = e.target.value;
-          if (raw === "" && allowNull) {
-            field.onChange(null);
-            return;
-          }
-          field.onChange(raw === "" ? 0 : Number(raw));
-        }}
         type="number"
         label={label}
         size="small"

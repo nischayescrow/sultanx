@@ -42,7 +42,6 @@ const QUEUE_MODE_PARAMS = ["drift_duel", "elimination"].flatMap((m) =>
  */
 export const AB_HOOK_RULES: Readonly<Record<string, { unit: AbUnit; params: readonly string[] }>> = {
   "EX-001": { unit: "user", params: ["client.ftue_ladder"] },
-  "EX-002": { unit: "user", params: ["client.ftu03_default_scheme"] },
   "EX-017": { unit: "room", params: ["club_car_grab.grab_slot_frequency"] },
   "EX-005": { unit: "queue", params: QUEUE_MODE_PARAMS },
   "EX-011": { unit: "country_drop", params: ["store.drop_hour_gst"] },
@@ -270,8 +269,7 @@ export const AB_CALENDAR: {
     text: "Drop 01 · 1 Jan; weekly Thu from 7 Jan",
     marks: ["2027-01-01", ...WEEKLY_DROPS],
   },
-  { row: "LY-01 · EX-002", from: "2027-01-01", to: "2027-01-10", text: "1–10 Jan" },
-  { row: "LY-01 · EX-001", from: "2027-01-11", to: "2027-01-26", text: "11–26 Jan" },
+  { row: "LY-01 · EX-001", from: "2027-01-01", to: "2027-01-16", text: "1–16 Jan" },
   { row: "LY-02 · EX-006", from: "2027-01-02", to: "2027-01-15", text: "2–15 Jan" },
   { row: "LY-02 · EX-007", from: "2027-01-16", to: "2027-01-29", text: "16–29 Jan" },
   { row: "LY-03 · EX-013", from: "2027-01-01", to: "2027-01-29", text: "1–29 Jan · EG + MA only" },

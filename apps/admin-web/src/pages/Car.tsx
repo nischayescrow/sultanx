@@ -774,13 +774,13 @@ const Car = () => {
                       type="number"
                       fullWidth
                       size="small"
-                      label="Asset Id"
+                      label="Asset Id (cannot be changed)"
                       variant="outlined"
                       name={name}
                       value={value}
                       onChange={onChange}
-                      disabled={adding}
-                      helperText="Must match an AssetData with type car_model"
+                      disabled
+                      helperText="Permanent after the car is created"
                     />
                     <p className="min-h-5 text-sm text-red-600">
                       {editCarError.assetId ? editCarError.assetId.message : ""}
