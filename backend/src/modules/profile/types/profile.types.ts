@@ -108,6 +108,12 @@ export type ProfileHistoryRow = {
   /** Match start, ISO-8601 UTC. */
   started_at: string | null;
   result: 'win' | 'loss' | 'place' | 'abandoned' | 'session';
+  /**
+   * BF71: a Drift Duel that ended level (Match History › Result "WIN, LOSS or
+   * DRAW"). `result` stays 'win' on such a row: a game build that does not
+   * know this field draws an unknown result as a Drift Club session.
+   */
+  draw: boolean;
   position: number | null;
   players: number | null;
   last_place: boolean;

@@ -12,6 +12,7 @@ import { AssetDataService } from '../assetData/assetData.service';
 import { AssetData, AssetType } from '../assetData/schemas/assetData.schema';
 import { GameDataTrxnService } from '../game-data-transaction/game-data-transaction.service';
 import { GameDataTrxnType } from '../game-data-transaction/schemas/game-data-transaction.schema';
+import type { GameDataTrxnCreatePayload } from '../game-data-transaction/dto/game-data-transaction.dto';
 import { GameDataSource } from '../gameData/schemas/gameData.schema';
 import { PlayerInventoryService } from '../player-inventory/player-inventory.service';
 import { FIELD_BY_TYPE } from '../player-inventory/inventory.fields';
@@ -19,6 +20,12 @@ import { catalogItemByRef } from '../catalog/catalog.data';
 import { RenameCardStack } from '../rename-card/rename-card-stack.service';
 import { RenameCardSource } from '../rename-card/schemas/rename-card-credit.schema';
 import type { PlayerAsset } from '../player-inventory/schema/player-inventory.schema';
+import { TIMED_SOURCES } from '../store/front/store-views';
+import {
+  isCarWithoutModel,
+  NOT_AN_ITEM,
+  RENAME_CARD_PREFIX,
+} from './reward-item.rules';
 import {
   RewardGrantRepository,
   type RewardGrantRow,
@@ -29,17 +36,6 @@ import {
   RewardGrantKind,
   RewardGrantStatus,
 } from './schemas/reward-grant.schema';
-
-/**
- * Reward items are cosmetics or utility items, never currency or XP: RC and
- * LXP move only through the ledger (M08 guard for rank-up, achievement-tier
- * and level items, incl. legacy catalog fallbacks).
- */
-const NOT_AN_ITEM: ReadonlySet<AssetType> = new Set([
-  AssetType.CURRENCY,
-  AssetType.XP,
-  AssetType.COMBO,
-]);
 
 /** A catalog row to grant, when the GDD item id has none yet (legacy catalog). */
 export type RewardGrantFallback = () => Promise<MongoEntity<AssetData> | null>;
@@ -91,9 +87,6 @@ export type RewardGrantResult = {
     assetId: number | null;
   } | null;
 };
-
-/** Rename Card item ids (Categories #20, Utility `RNC`): the M21 stack, not an inventory asset. */
-const RENAME_CARD_PREFIX = 'RNC-';
 
 /**
  * Shared payout for the MF5 reward services (achievement tiers, rank
@@ -166,6 +159,7 @@ export class RewardGrantService {
         row,
         spec.item?.fallback,
         spec.item?.consumable ?? false,
+        !created,
       );
       await this.repo.setItem(row._id, item);
       row = { ...row, item };
@@ -232,10 +226,74 @@ export class RewardGrantService {
     return this.repo.finishRun(seasonId, counts, at);
   }
 
+  /**
+   * BF71 (Level Rewards #14): gives the item a level now has to a Captain who
+   * reached the level while it was a stand-in. The row moves from
+   * `pending_catalog` to the new item first, so one caller does it and a
+   * server stop in between is picked up again (`unfinishedHandOvers`). No RC:
+   * the level-up paid it. Returns null when another caller has the row, or the
+   * item can no longer be given (the row waits again).
+   */
+  async handOver(
+    waiting: RewardGrantRow,
+    itemCode: string,
+    opts: { consumable?: boolean; at: Date },
+  ): Promise<RewardGrantRow | null> {
+    const started =
+      waiting.item?.status === RewardGrantItemStatus.PENDING_CATALOG
+        ? await this.repo.startHandOver(waiting._id, itemCode, opts.at)
+        : waiting;
+    if (!started?.item) return null;
+    let row = started;
+    if (row.item!.status === RewardGrantItemStatus.PENDING) {
+      const item = await this.grantItem(
+        row,
+        undefined,
+        opts.consumable ?? false,
+        true,
+      );
+      if (
+        item.status === RewardGrantItemStatus.PENDING_CATALOG ||
+        (item.assetId === null && !item.itemCode.startsWith(RENAME_CARD_PREFIX))
+      ) {
+        await this.repo.cancelHandOver(row._id);
+        return null;
+      }
+      await this.repo.setItem(row._id, item);
+      row = { ...row, item };
+    }
+    await this.repo.complete(row._id);
+    return row;
+  }
+
+  /** Level rows waiting for their item, of these levels: lowest level first. */
+  findWaitingLevels(
+    levels: readonly number[],
+    limit: number,
+  ): Promise<RewardGrantRow[]> {
+    return this.repo.findWaitingLevels(levels, limit);
+  }
+
+  /** Hand-overs started before `before` and not finished (a server stop, an error). */
+  unfinishedHandOvers(before: Date, limit: number): Promise<RewardGrantRow[]> {
+    return this.repo.findUnfinishedHandOvers(before, limit);
+  }
+
+  /** The item and its message are with the Captain. */
+  finishHandOver(id: RewardGrantRow['_id']): Promise<void> {
+    return this.repo.finishHandOver(id);
+  }
+
+  /** A failed hand-over goes to the back of the queue. */
+  postponeHandOver(id: RewardGrantRow['_id'], at: Date): Promise<void> {
+    return this.repo.postponeHandOver(id, at);
+  }
+
   private async grantItem(
     row: RewardGrantRow,
     fallback?: RewardGrantFallback,
     consumable = false,
+    retry = false,
   ): Promise<NonNullable<RewardGrantRow['item']>> {
     const { itemCode } = row.item!;
     const userId = String(row.userId);
@@ -266,6 +324,15 @@ export class RewardGrantService {
       );
       asset = null;
     }
+    // A level's car without its model waits like any item that isn't ready
+    // (Level Rewards #14); the other payouts retry from their own claim.
+    if (
+      asset &&
+      row.kind === RewardGrantKind.LEVEL_UP &&
+      isCarWithoutModel(asset)
+    ) {
+      asset = null;
+    }
 
     if (!asset) {
       // Recorded for the M15 catalog backfill; one per item id per player
@@ -292,8 +359,10 @@ export class RewardGrantService {
       return { ...resolved, status: RewardGrantItemStatus.ALREADY_OWNED };
     }
 
-    // The grant row id is the audit row id, so a retry never grants twice.
-    await this.gameDataTrxn.grantInventoryCredits([
+    // The grant row id is the audit row id, so a retry never grants twice. On
+    // a retry the audit row may be there without the item (the server stopped
+    // in between): `repair` gives the item then.
+    const payloads: GameDataTrxnCreatePayload[] = [
       {
         _id: String(row._id),
         userId,
@@ -310,7 +379,10 @@ export class RewardGrantService {
         // Ownership record source (M15): level_up, rank_item, season_trail …
         grantSource: row.kind,
       },
-    ]);
+    ];
+    await (retry
+      ? this.gameDataTrxn.grantInventoryCredits(payloads, { repair: true })
+      : this.gameDataTrxn.grantInventoryCredits(payloads));
     return { ...resolved, status: RewardGrantItemStatus.GRANTED };
   }
 
@@ -332,7 +404,12 @@ export class RewardGrantService {
         const code = catalogItemByRef(AssetType.STICKER, asset.assetId)?.code;
         return Boolean(code && doc?.stickerCodes?.includes(code));
       }
-      return (doc?.[field!.own] ?? []).some((a) => a.assetId === asset.assetId);
+      // A car on a rental or Test Drive leaves again: not owned (Car Trial #9).
+      return (doc?.[field!.own] ?? []).some(
+        (a) =>
+          a.assetId === asset.assetId &&
+          !TIMED_SOURCES.includes(a.source ?? ''),
+      );
     } catch (error) {
       // No inventory yet: nothing owned.
       this.logger.debug(`Inventory lookup for ${userId}: ${String(error)}`);

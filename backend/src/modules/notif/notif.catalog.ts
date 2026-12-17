@@ -47,7 +47,7 @@ export interface NotifCatalogItem {
 }
 
 /**
- * Notifications › Catalog + Copy + Triggers (38 types; NT-009 removed,
+ * Notifications › Catalog + Copy + Triggers (39 types; NT-009 removed,
  * NT-033/034 added; NT-035/036 added by hand from the drive GDD until the
  * accepted `gdd_txt` has them; NT-037/038 added by hand from the drive GDD
  * (Ashish 2026-11-24) until the accepted `gdd_txt` has them). Generated from
@@ -1239,6 +1239,38 @@ export const NOTIF_CATALOG: readonly NotifCatalogItem[] = [
         body: "{store} refunded your VIP membership. This term's VIP perks and member items have been removed.",
         cta: 'View VIP',
         tone: 'Neutral, factual',
+      },
+    ],
+  },
+  // BF71 (Notifications Catalog / Triggers / Copy, GDD 2026-12-17): Inbox
+  // only, written with the level item (Level Rewards #14); kept 90 days. By
+  // hand from the drive GDD until the accepted `gdd_txt` has it.
+  {
+    id: 'NT-042',
+    name: 'Level reward arrived',
+    category: NotifCategory.PROGRESSION,
+    channel: 'Inbox',
+    push: false,
+    inbox: true,
+    local: false,
+    inApp: false,
+    priority: 'P1',
+    deeplink: 'garage',
+    trigger:
+      'Event: level item ships; auto-grant to Captains already at that level (Level Rewards #14)',
+    source: 'Backend event',
+    variables: ['level', 'item_name'],
+    daily: false,
+    expiring: false,
+    capExempt: false,
+    variants: [
+      {
+        variant: 'A',
+        label: null,
+        title: 'Your Level {level} reward is here',
+        body: '{item_name} is now in your Garage.',
+        cta: 'Open Garage',
+        tone: 'Warm, factual',
       },
     ],
   },

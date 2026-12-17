@@ -313,6 +313,11 @@ export interface MatchProgressView {
       item_code: string | null;
       category: string | null;
       rarity: string | null;
+      /**
+       * BF71 (Level Rewards #14): the item doesn't exist yet. The level-up
+       * screen says "Coming soon"; the item comes later by itself.
+       */
+      item_pending: boolean;
     }[];
   } | null;
   /** Achievement counters this match moved (Auto Rooms only, R3/R6). */

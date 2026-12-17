@@ -1,5 +1,6 @@
 import { Types } from 'mongoose';
 import { cumulativeLxp } from '@/modules/playerlevel/level-curve';
+import { RewardGrantItemStatus } from '@/modules/reward-grant/schemas/reward-grant.schema';
 import { levelSnap } from './match-progress';
 import { MatchSettleService } from './match-settle.service';
 
@@ -10,7 +11,10 @@ import { MatchSettleService } from './match-settle.service';
  */
 describe('settle: a level reached again shows no second reward', () => {
   const START = new Date('2026-12-16T10:00:00Z');
-  const run = (paidAt: string) => {
+  const run = (
+    paidAt: string,
+    status = RewardGrantItemStatus.GRANTED,
+  ) => {
     const svc = Object.create(MatchSettleService.prototype) as Record<
       string,
       any
@@ -20,7 +24,7 @@ describe('settle: a level reached again shows no second reward', () => {
       grants: {
         findByKey: async () => ({
           rc: { granted: 50 },
-          item: { itemCode: 'PHO-010' },
+          item: { itemCode: 'PHO-010', status },
           meta: {},
           createdAt: new Date(paidAt),
         }),
@@ -41,6 +45,14 @@ describe('settle: a level reached again shows no second reward', () => {
     expect(out.level.ups).toEqual([
       expect.objectContaining({ level: 5, rc: 50, item_code: 'PHO-010' }),
     ]);
+  });
+
+  it('BF71: an item that does not exist yet is marked (Level Rewards #14 "Coming soon")', async () => {
+    const at = '2026-12-16T10:02:05Z';
+    const granted = await run(at);
+    expect(granted.level.ups[0]).toMatchObject({ item_pending: false });
+    const waiting = await run(at, RewardGrantItemStatus.PENDING_CATALOG);
+    expect(waiting.level.ups[0]).toMatchObject({ rc: 50, item_pending: true });
   });
 
   it('paid before this match: the level only', async () => {

@@ -41,6 +41,8 @@ export enum InboxMessageType {
   USERNAME_MODERATED = 'username_moderated',
   /** M21: Crew name changed by moderation, to the Leader only (NT-038). */
   CREW_NAME_MODERATED = 'crew_name_moderated',
+  /** BF71: a level's item that came later than the level-up (NT-042). */
+  LEVEL_REWARD = 'level_reward',
 }
 
 /** R19: receipts and Treasury Statements for the account's life, else 90 days. */
@@ -212,6 +214,14 @@ export const INBOX_TYPES: Readonly<Record<InboxMessageType, InboxTypeDef>> = {
     category: InboxCategory.SYSTEM,
     nt: 'NT-038',
     deeplink: 'sultanx://crew/settings',
+  },
+  // BF71 · NT-042 "Level reward arrived" (Notifications Catalog / Triggers):
+  // Progression, Inbox only, 90 days; CTA "Open Garage".
+  [InboxMessageType.LEVEL_REWARD]: {
+    retention: InboxRetention.DAYS_90,
+    category: InboxCategory.PROGRESSION,
+    nt: 'NT-042',
+    deeplink: 'sultanx://garage',
   },
 };
 

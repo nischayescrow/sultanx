@@ -6,9 +6,7 @@ import {
   Logger,
 } from '@nestjs/common';
 import { PlayerInventoryService } from '../player-inventory/player-inventory.service';
-import { PlayerAsset } from '../player-inventory/schema/player-inventory.schema';
 import { FIELD_BY_TYPE } from '../player-inventory/inventory.fields';
-import { UpdatePlayerInventoryDto } from '../player-inventory/dto/create-player-inventory.dto';
 import { RedisService } from '../redis/redis.service';
 import { GameDataTrxnRepository } from './repositories/game-data-transaction.repository';
 import {
@@ -50,6 +48,17 @@ export function ownershipSource(payload: GameDataTrxnCreatePayload): string {
     default:
       return 'reward';
   }
+}
+
+/** Owned once (inventory list or sticker), so giving it again adds nothing. */
+function isOwnedItem(payload: GameDataTrxnCreatePayload): boolean {
+  return (
+    !payload.isConsumable &&
+    (payload.transactionType ?? GameDataTrxnType.CREDIT) ===
+      GameDataTrxnType.CREDIT &&
+    (payload.assetType === AssetType.STICKER ||
+      FIELD_BY_TYPE.has(payload.assetType))
+  );
 }
 
 @Injectable()
@@ -150,9 +159,15 @@ export class GameDataTrxnService {
    * 4. If grant fails → delete inserted audit rows so retry can re-run
    *
    * Without `_id`: apply effects only (caller owns audit, e.g. legacy paths).
+   *
+   * `repair` (BF71): the caller knows an earlier attempt did not finish (its
+   * reward row is still pending), e.g. the server stopped between steps 1 and
+   * 3. An item whose audit row is there is then given again; that adds nothing
+   * when the player has it. Never XP or a consumable.
    */
   async grantInventoryCredits(
     payloads: GameDataTrxnCreatePayload[],
+    opts: { repair?: boolean } = {},
   ): Promise<void> {
     if (!payloads.length) return;
 
@@ -164,6 +179,7 @@ export class GameDataTrxnService {
         const inserted = await this.gameDataTrxnRepo.createIfAbsent(payload);
         if (!inserted) {
           // Audit already present → prior successful grant; skip to avoid double credit.
+          if (opts.repair && isOwnedItem(payload)) toGrant.push(payload);
           continue;
         }
         insertedIds.push(String(payload._id));
@@ -191,28 +207,28 @@ export class GameDataTrxnService {
     }
   }
 
-  /** Applies inventory / wallet / car-config side effects for the given payloads. */
+  /**
+   * Applies inventory / wallet / car-config side effects for the given payloads.
+   *
+   * BF71: each item is one conditional `$push`, never a rewrite of the whole
+   * owned list, so a purchase made at the same moment is not lost and a repeat
+   * adds nothing. A themed car arrives with its model, its full kit and the
+   * kit installed, as a bought one does (Car Instance & Kit #5; Level Rewards
+   * #4, Battle Pass #15).
+   */
   private async applyGrantEffects(
     payloads: GameDataTrxnCreatePayload[],
   ): Promise<void> {
     if (!payloads.length) return;
 
     const userId = String(payloads[0].userId);
-    const findInvetory =
-      await this.playerInvService.findByUserIdMongoDoc(userId);
-    const owned = findInvetory as unknown as Record<string, PlayerAsset[]>;
-    const patch: UpdatePlayerInventoryDto = {};
+    // Throws when the account has no inventory: nothing is granted then.
+    await this.playerInvService.findByUserIdMongoDoc(userId);
 
-    const currentOwned = (
-      fieldName: keyof UpdatePlayerInventoryDto,
-    ): PlayerAsset[] =>
-      (patch[fieldName] as PlayerAsset[] | undefined) ?? [
-        ...(owned[fieldName as string] ?? []),
-      ];
-
-    const carConfigJobs: Promise<unknown>[] = [];
     const stickerCodes: { code: string; source: string }[] = [];
     let xp = 0;
+    let itemsGiven = false;
+    let carsGiven = false;
     const at = new Date();
 
     for (const payload of payloads) {
@@ -235,44 +251,51 @@ export class GameDataTrxnService {
             `STICKER_NOT_IN_CATALOG user=${userId} assetId=${payload.assetId}`,
           );
       } else if (txType === GameDataTrxnType.CREDIT && grantField) {
-        const list = currentOwned(grantField.own);
-        if (!list.some((asset) => asset.assetId === payload.assetId)) {
-          // Ownership record: source + date acquired (Garage #5; M15).
-          list.push({
-            assetId: payload.assetId,
-            isNew: true,
-            source: ownershipSource(payload),
-            acquiredAt: at,
-          });
-          patch[grantField.own] = list;
-        }
-
+        // Ownership record: source + date acquired (Garage #5; M15).
+        const source = ownershipSource(payload);
+        let carAssetId: number | undefined;
         if (payload.assetType === AssetType.CAR_SKIN) {
-          const carAssetId = await this.assetDataService.getParentAssetId(
+          carAssetId = await this.assetDataService.getParentAssetId(
             AssetType.CAR_SKIN,
             payload.assetId,
           );
-
           if (carAssetId === undefined) {
             throw new BadRequestException(
               `Car skin ${payload.assetId} has no parent car!`,
             );
           }
+        }
 
-          const cars = currentOwned('ownCars');
-          if (!cars.some((car) => car.assetId === carAssetId)) {
-            cars.push({ assetId: carAssetId, isNew: true });
-            patch.ownCars = cars;
-          }
-
-          carConfigJobs.push(
-            this.carConfigService.create({
+        itemsGiven = true;
+        if (carAssetId !== undefined) {
+          carsGiven = true;
+          const car = catalogItemByRef(AssetType.CAR_SKIN, payload.assetId);
+          if (car?.kit?.length) {
+            await this.playerInvService.giveCarKit(userId, car, carAssetId, at);
+          } else {
+            await this.carConfigService.create({
               userId,
               carAssetId,
               skinAssetId: payload.assetId,
-            }),
+            });
+          }
+          await this.playerInvService.giveOwned(
+            userId,
+            'ownCars',
+            carAssetId,
+            source,
+            at,
           );
         }
+        // The item itself goes last: a player who owns the car has all of it,
+        // so a grant that stopped halfway is seen as not given yet.
+        await this.playerInvService.giveOwned(
+          userId,
+          grantField.own,
+          payload.assetId,
+          source,
+          at,
+        );
       } else if (payload.assetType === AssetType.CURRENCY) {
         // Currency moves only through the ledger (WalletService.grant); a
         // currency reward row is never written to the user document (M08).
@@ -290,22 +313,19 @@ export class GameDataTrxnService {
         this.playerInvService.grantStickers(userId, stickerCodes, at),
       );
     }
-    if (Object.keys(patch).length) {
-      writes.push(
-        this.playerInvService.updateById(String(findInvetory._id), patch),
-      );
-    }
 
     // Legacy XP rows; totalXp clamps at the Level 50 total (M08 B3).
     if (xp !== 0) {
       writes.push(this.userService.incrementWallet(userId, { totalXp: xp }));
     }
 
-    writes.push(...carConfigJobs);
-
     if (writes.length) {
       await Promise.all(writes);
     }
+
+    // The raw pushes above bypass the caches the Garage and the race read.
+    if (itemsGiven) await this.playerInvService.refreshCaches(userId);
+    if (carsGiven) await this.carConfigService.refreshUserCache(userId);
   }
 
   /** Removes all transaction history for a user (account cleanup). */

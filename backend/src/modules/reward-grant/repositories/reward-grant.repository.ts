@@ -161,6 +161,105 @@ export class RewardGrantRepository {
       .lean<RewardGrantRow[]>();
   }
 
+  // ─── Level item hand-over (BF71, Level Rewards #14) ────────────────────
+
+  /** Level rows waiting for their item, of these levels: lowest level first. */
+  async findWaitingLevels(
+    levels: readonly number[],
+    limit: number,
+  ): Promise<RewardGrantRow[]> {
+    if (!levels.length) return [];
+    return this.model
+      .find({
+        kind: RewardGrantKind.LEVEL_UP,
+        'item.status': RewardGrantItemStatus.PENDING_CATALOG,
+        'meta.level': { $in: [...levels] },
+      })
+      .sort({ 'meta.level': 1, _id: 1 })
+      .limit(limit)
+      .lean<RewardGrantRow[]>();
+  }
+
+  /**
+   * Moves a waiting row to its item, marked as a hand-over in progress. Null
+   * when the row isn't waiting any more (another instance took it).
+   */
+  async startHandOver(
+    id: Types.ObjectId | string,
+    itemCode: string,
+    at: Date,
+  ): Promise<RewardGrantRow | null> {
+    return this.model
+      .findOneAndUpdate(
+        { _id: id, 'item.status': RewardGrantItemStatus.PENDING_CATALOG },
+        [
+          {
+            $set: {
+              status: RewardGrantStatus.PENDING,
+              'meta.handOver': {
+                from: '$item.itemCode',
+                at: { $literal: at },
+                done: false,
+              },
+              item: {
+                itemCode: { $literal: itemCode },
+                status: RewardGrantItemStatus.PENDING,
+                assetType: null,
+                assetId: null,
+              },
+            },
+          },
+        ],
+        { returnDocument: 'after', updatePipeline: true },
+      )
+      .lean<RewardGrantRow>();
+  }
+
+  /** Hand-overs started before `before` and not finished, oldest first. */
+  async findUnfinishedHandOvers(
+    before: Date,
+    limit: number,
+  ): Promise<RewardGrantRow[]> {
+    return this.model
+      .find({
+        'meta.handOver.done': false,
+        'meta.handOver.at': { $lt: before },
+      })
+      .sort({ 'meta.handOver.at': 1 })
+      .limit(limit)
+      .lean<RewardGrantRow[]>();
+  }
+
+  /** The item and its Inbox message are with the Captain. */
+  async finishHandOver(id: Types.ObjectId | string): Promise<void> {
+    await this.model.updateOne(
+      { _id: id },
+      { $set: { 'meta.handOver.done': true } },
+    );
+  }
+
+  /** A failed hand-over goes to the back of the queue. */
+  async postponeHandOver(id: Types.ObjectId | string, at: Date): Promise<void> {
+    await this.model.updateOne(
+      { _id: id, 'meta.handOver.done': false },
+      { $set: { 'meta.handOver.at': at }, $inc: { 'meta.handOver.tries': 1 } },
+    );
+  }
+
+  /** The item left the catalog in between: the row waits again. */
+  async cancelHandOver(id: Types.ObjectId | string): Promise<void> {
+    await this.model.updateOne(
+      { _id: id, 'meta.handOver.done': false },
+      {
+        $set: {
+          status: RewardGrantStatus.COMPLETE,
+          'item.status': RewardGrantItemStatus.PENDING_CATALOG,
+        },
+        $unset: { 'meta.handOver': '' },
+      },
+    );
+  }
+
   async complete(id: Types.ObjectId | string): Promise<RewardGrantRow | null> {
     return this.model
       .findByIdAndUpdate(
