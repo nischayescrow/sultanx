@@ -31,6 +31,7 @@ import { MatchSettleService } from '../src/modules/match-settle/match-settle.ser
 import { MatchService } from '../src/modules/match/match.service';
 import { MatchDeadlineScheduler } from '../src/modules/match/match-deadline.scheduler';
 import { ScoringService } from '../src/modules/scoring/scoring.service';
+import { MatchTelemetryRepository } from '../src/modules/telemetry/repositories/match-telemetry.repository';
 import type { Samples } from '../src/modules/scoring/scoring.types';
 import {
   batches,
@@ -250,6 +251,14 @@ describe('MF9 Drift Club rooms (e2e)', () => {
     jest
       .spyOn(h.app.get(ClockService), 'now')
       .mockImplementation(() => clock.value);
+    // Telemetry expires 30 days after the (virtual) match and T0 is older than
+    // that: without this the database deletes the batches mid-test (409
+    // SEQ_GAP). afterAll removes them. Same as g01 / g04.
+    const telemetry = h.app.get(MatchTelemetryRepository);
+    const insert = telemetry.insert.bind(telemetry);
+    jest
+      .spyOn(telemetry, 'insert')
+      .mockImplementation((row) => insert({ ...row, expireAt: null }));
     jest.spyOn(h.redis, 'checkRateLimit').mockResolvedValue(true);
     // The dev Redis is shared: another server's match-deadline worker would run
     // these virtual-time (past) deadlines on the real clock and cancel or end
