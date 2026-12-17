@@ -22,7 +22,8 @@
  * design changes (NEW-6); the request list is DESIGN only; the test-send
  * quota (#14), the opt-out ticker (NEW-16), segment requests (NEW-15) and
  * the image upload status (NEW-14) are notif reads; LEAD reads the
- * warehouse analytics (#3 / #15). SUPPORT and QA get none of them.
+ * warehouse analytics (#3 / #15). SUPPORT and QA get none of them, except
+ * segment requests (GDD Notifications, Segments: every admin role).
  *
  * Run: npm run test:e2e -- --runInBand --testPathPatterns=admin-routes-403
  */
@@ -259,9 +260,13 @@ const BF34B_ROUTE_ROLES: Record<string, number[]> = {
   'GET /warehouse/admin/ab/:expId': [6],
 };
 
-/** BF34a / BF34b routes a given shared role passes. */
-const bf34aRoutesFor = (role: number) =>
-  Object.entries({ ...BF34A_ROUTE_ROLES, ...BF34B_ROUTE_ROLES })
+/** The routes of the three role tables (M07 notif, BF34a, BF34b) a given shared role passes. */
+const tableRoutesFor = (role: number) =>
+  Object.entries({
+    ...NOTIF_ROUTE_ROLES,
+    ...BF34A_ROUTE_ROLES,
+    ...BF34B_ROUTE_ROLES,
+  })
     .filter(([, roles]) => roles.includes(role))
     .map(([key]) => key);
 
@@ -445,14 +450,14 @@ describe('Admin-only seed/reset/test routes (e2e)', () => {
           .map(keyOf)
           .sort(),
       ).toEqual(
-        [...SUPPORT_ROUTES, ...ALL_STAFF_ROUTES, ...bf34aRoutesFor(7)].sort(),
+        [...SUPPORT_ROUTES, ...ALL_STAFF_ROUTES, ...tableRoutesFor(7)].sort(),
       );
       expect(
         guarded()
           .filter((r) => r.roles.includes(8))
           .map(keyOf)
           .sort(),
-      ).toEqual([...QA_ROUTES, ...bf34aRoutesFor(8)].sort());
+      ).toEqual([...QA_ROUTES, ...tableRoutesFor(8)].sort());
     });
 
     it.each([4, 5, 6, 7, 8])(
