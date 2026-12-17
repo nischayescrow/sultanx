@@ -22,8 +22,7 @@
  * design changes (NEW-6); the request list is DESIGN only; the test-send
  * quota (#14), the opt-out ticker (NEW-16), segment requests (NEW-15) and
  * the image upload status (NEW-14) are notif reads; LEAD reads the
- * warehouse analytics (#3 / #15). SUPPORT and QA get none of them, except
- * segment requests (GDD Notifications, Segments: every admin role).
+ * warehouse analytics (#3 / #15). SUPPORT and QA get none of them.
  *
  * Run: npm run test:e2e -- --runInBand --testPathPatterns=admin-routes-403
  */

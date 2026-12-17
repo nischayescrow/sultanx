@@ -1,6 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
 import {
-  AB_FTU03_SCHEME_PARAM,
   AB_FTUE_LADDER_PARAM,
   type AbExperiment,
 } from '@/modules/config/keys/ab.schema';
@@ -31,13 +30,12 @@ const exp = (
   }) as AbExperiment;
 
 const EX001 = exp('EX-001', { [AB_FTUE_LADDER_PARAM]: [7, 12, 18, 25] });
-const EX002 = exp('EX-002', { [AB_FTU03_SCHEME_PARAM]: 'steering_wheel' });
 const EX026 = exp('EX-026', { 'store.souk_catalog_enabled': false });
 
 function setup(opts: { arm?: { variant: string } | null; holdout?: boolean }) {
   const rows: { expId: string; variant: string; at: Date }[] = [];
   const config = {
-    get: jest.fn(async () => ({ experiments: [EX001, EX002, EX026] })),
+    get: jest.fn(async () => ({ experiments: [EX001, EX026] })),
   };
   const ab = {
     experimentFor: jest.fn(async () =>
@@ -65,7 +63,6 @@ function setup(opts: { arm?: { variant: string } | null; holdout?: boolean }) {
 describe('AbClientExposureService', () => {
   it('only user tests whose arms change client.* params are client-exposed', () => {
     expect(isClientExperiment(EX001)).toBe(true);
-    expect(isClientExperiment(EX002)).toBe(true);
     expect(isClientExperiment(EX026)).toBe(false);
     expect(isClientExperiment(exp('EX-099', {}))).toBe(false);
     expect(isClientExperiment(exp('EX-099', { 'client.x': 1 }, 'room'))).toBe(
@@ -75,17 +72,17 @@ describe('AbClientExposureService', () => {
 
   it('logs the server-side arm once and returns ab_group', async () => {
     const { svc, exposures } = setup({ arm: { variant: 'B' } });
-    const first = await svc.expose('u1', 'EX-002');
+    const first = await svc.expose('u1', 'EX-001');
     expect(first).toMatchObject({
-      exp_id: 'EX-002',
+      exp_id: 'EX-001',
       variant: 'B',
       exposed: true,
-      ab_group: 'EX-002:B',
-      exposures: [{ exp_id: 'EX-002', variant: 'B' }],
+      ab_group: 'EX-001:B',
+      exposures: [{ exp_id: 'EX-001', variant: 'B' }],
     });
-    const again = await svc.expose('u1', 'EX-002');
+    const again = await svc.expose('u1', 'EX-001');
     expect(again).toMatchObject({ variant: 'B', exposed: false });
-    expect(exposures.exposeOnce).toHaveBeenCalledWith('u1', 'EX-002', 'B');
+    expect(exposures.exposeOnce).toHaveBeenCalledWith('u1', 'EX-001', 'B');
   });
 
   it('global holdout is exposed as "holdout"', async () => {
