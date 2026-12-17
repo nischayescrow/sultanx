@@ -195,7 +195,9 @@ describe('BF22 rejoin window (MatchService.rejoin)', () => {
       } as unknown as Partial<MatchRow>);
     const now = { value: new Date(T0.getTime() + 30 * SEC) };
     const open = club(5 * 60 + 1);
-    await expect(service(open, now).svc.rejoin(claimsOf(open))).resolves.toMatchObject({
+    await expect(
+      service(open, now).svc.rejoin(claimsOf(open)),
+    ).resolves.toMatchObject({
       status: MatchStatus.LIVE,
       resume_tick: 30 * 20,
     });
@@ -252,6 +254,8 @@ describe('BF22 Drift Duel: the opponent wins when the rival is not back in 90 s 
         }),
     );
     (repo as unknown as { casUpdate: typeof cas }).casUpdate = cas;
+    const schedule = jest.fn().mockResolvedValue(undefined);
+    (svc as unknown as { deadlines: unknown }).deadlines = { schedule };
     const body = {
       exit: 'finished',
       last_seq: 19,
@@ -265,6 +269,7 @@ describe('BF22 Drift Duel: the opponent wins when the rival is not back in 90 s 
     return {
       run: () => svc.finish(claimsOf(match), body as never),
       cas,
+      schedule,
       now,
     };
   }
@@ -344,6 +349,54 @@ describe('BF22 Drift Duel: the opponent wins when the rival is not back in 90 s 
     const lapsed = duel(10);
     await expect(finishing(lapsed, 100).run()).resolves.toMatchObject({
       exit: 'finished',
+    });
+  });
+
+  describe('BF70: a Duel rival already silent at the race end holds the match 10 s, not 60 s', () => {
+    type Cas = [
+      unknown,
+      number,
+      { $set: Record<string, unknown> },
+      Record<string, unknown>[],
+    ];
+    const setOf = (cas: jest.Mock) =>
+      (cas.mock.calls[0] as unknown as Cas)[2].$set;
+
+    it('silent 12 s or more: the deadline moves to 10 s from now and its job is scheduled', async () => {
+      const match = duel(100);
+      const { run, cas, schedule } = finishing(match, 121);
+      await expect(run()).resolves.toMatchObject({ exit: 'finished' });
+      const at = new Date(T0.getTime() + 131 * SEC);
+      expect(setOf(cas).deadlineAt).toEqual(at);
+      expect(setOf(cas).status).toBeUndefined(); // the rival may still finish
+      expect(schedule).toHaveBeenCalledWith(String(match._id), at, 'silent');
+    });
+
+    it('a rival still sending (seen 5 s ago) keeps the full deadline', async () => {
+      const { run, cas, schedule } = finishing(duel(116), 121);
+      await run();
+      expect(setOf(cas).deadlineAt).toBeUndefined();
+      expect(schedule).not.toHaveBeenCalled();
+    });
+
+    it('never moves the deadline later', async () => {
+      const { run, cas, schedule } = finishing(duel(100), 175);
+      await run();
+      expect(setOf(cas).deadlineAt).toBeUndefined();
+      expect(schedule).not.toHaveBeenCalled();
+    });
+
+    it('Elimination keeps its deadline: a Captain who was cut sends nothing either', async () => {
+      const match = duel(10, {
+        mode: 'elimination',
+        durationS: 300,
+        endsAt: new Date(T0.getTime() + 300 * SEC),
+        deadlineAt: new Date(T0.getTime() + 360 * SEC),
+      } as Partial<MatchRow>);
+      const { run, cas, schedule } = finishing(match, 301);
+      await run();
+      expect(setOf(cas).deadlineAt).toBeUndefined();
+      expect(schedule).not.toHaveBeenCalled();
     });
   });
 

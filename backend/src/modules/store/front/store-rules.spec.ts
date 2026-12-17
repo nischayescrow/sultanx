@@ -550,6 +550,44 @@ describe('M17 Surfacing Engine', () => {
     expect(picks).toEqual(['TTL-004', 'UGL-002']);
   });
 
+  it('BF70 · TC-328: a new Captain (no wishlist, views or purchases) still gets 2 For You items: the best-sellers (#11)', () => {
+    const pool = ['RIM-003', 'RIM-004', 'UGL-002', 'DEC-004', 'TTL-004'].map(
+      item,
+    );
+    const sold: Record<string, number> = {
+      'TTL-004': 9,
+      'DEC-004': 8,
+      'UGL-002': 5,
+    };
+    const stat = (c: string) => ({ ...noStat(), purchases: sold[c] ?? 0 });
+    const input = {
+      pool,
+      stat,
+      owned: new Set(['TTL-004']),
+      shelf: new Set<string>(),
+      wishlist: [],
+      views: [],
+      boughtByType: new Map<string, number>(),
+      balances: { rc: 2000, rg: 0 },
+      count: 2,
+      viewDays: 7,
+      now: at(10),
+    };
+    expect(forYou(input)).toEqual(['DEC-004', 'UGL-002']);
+    // #15 keeps its order: the most-bought category first, the rest fills up.
+    expect(
+      forYou({
+        ...input,
+        owned: new Set(['RIM-004']),
+        boughtByType: new Map([[item('RIM-003').type as string, 1]]),
+      }),
+    ).toEqual(['RIM-003', 'TTL-004']);
+    // A wishlist of one: the second slot is filled too.
+    expect(
+      forYou({ ...input, wishlist: [{ code: 'RIM-004', at: at(1) }] }),
+    ).toEqual(['RIM-004', 'DEC-004']);
+  });
+
   it('rest candidates: bottom 15 % of the category in 2 cycles, protected never (#18–20)', () => {
     const pool = Array.from(
       { length: 10 },

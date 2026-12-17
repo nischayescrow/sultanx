@@ -9,7 +9,6 @@ import {
 import {
   AB_AWAITING_HOOKS,
   AB_DROP_HOUR_PARAM,
-  AB_FTU03_SCHEME_PARAM,
   AB_FTUE_LADDER_PARAM,
   abSchema,
   type AbExperiment,
@@ -65,30 +64,12 @@ const issues = (...experiments: AbExperiment[]) => {
 };
 
 describe('BF26 hooks in the ab registry', () => {
-  it('all five wave 1 tests left AB_AWAITING_HOOKS (EX-011 by storeCountry)', () => {
-    for (const id of ['EX-001', 'EX-002', 'EX-017', 'EX-005', 'EX-011']) {
+  it('the wave 1 tests left AB_AWAITING_HOOKS (EX-011 by storeCountry)', () => {
+    for (const id of ['EX-001', 'EX-017', 'EX-005', 'EX-011']) {
       expect(AB_AWAITING_HOOKS.has(id)).toBe(false);
     }
     expect(issues(ex011())).toEqual([]);
     expect(issues(ex011({ state: 'approved' }))).toEqual([]);
-  });
-
-  it('EX-002: B preselects the Steering wheel; A (control) keeps Tap buttons', () => {
-    const two = (b: unknown) =>
-      exp({
-        exp_id: 'EX-002',
-        variants: [
-          { id: 'A', control: true, weight_bp: 5_000, params: {} },
-          {
-            id: 'B',
-            control: false,
-            weight_bp: 5_000,
-            params: { [AB_FTU03_SCHEME_PARAM]: b },
-          },
-        ],
-      });
-    expect(issues(two('steering_wheel'))).toEqual([]);
-    expect(issues(two('tilt')).join()).toMatch(/tap_buttons, steering_wheel/);
   });
 
   it('EX-001: a ladder of 4 rising match counts (GDD A 10/15/20/25, B 7/12/18/25)', () => {

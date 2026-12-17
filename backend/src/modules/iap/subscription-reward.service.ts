@@ -131,7 +131,8 @@ export class SubscriptionRewardService {
             `member reward ${want.code} missing from the catalog (season ${want.season})`,
           );
         } else if (want.kind === 'car') {
-          await this.grantCar(sub, term, item, want.season, at);
+          const vip = cfg.products.find((p) => p.kind === 'vip');
+          await this.grantCar(sub, term, item, want.season, at, vip?.name.en);
           granted = true;
         } else {
           await this.grantAccessory(sub, term, item, want.season, at);
@@ -197,6 +198,7 @@ export class SubscriptionRewardService {
     car: CatalogItem,
     season: number,
     at: Date,
+    vipName?: string,
   ) {
     const userId = String(sub.userId);
     const geometry = await this.timedCars.geometry(car);
@@ -230,7 +232,12 @@ export class SubscriptionRewardService {
         userId,
         type: InboxMessageType.MEMBER_CAR,
         sourceRef: ref,
-        vars: { car_name: carName, kit_count: kitCount },
+        vars: {
+          car_name: carName,
+          kit_count: kitCount,
+          // BF70 · TC-896: the LOB-08k Membership row
+          ...(vipName ? { membership: `${vipName} · Season ${season}` } : {}),
+        },
         deeplink: `sultanx://garage/car/${car.assetId}`,
       })
       .catch((e: unknown) =>

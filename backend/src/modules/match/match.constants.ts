@@ -42,6 +42,13 @@ export const REJOIN_WINDOW_MS = 90_000;
  * is not a quit.
  */
 export const RIVAL_SILENT_MS = 12_000;
+/**
+ * BF70, engineering placeholder (not a GDD rule): at the end of a Duel a
+ * rival already silent for RIVAL_SILENT_MS holds the result this much longer
+ * instead of the full end + 60 s (the winner waited about 64 s). Their result
+ * does not change: the race end decides the penalty (BF33), not this wait.
+ */
+export const SILENT_RIVAL_END_GRACE_MS = 10_000;
 
 /**
  * Engineering placeholders (not GDD rules):

@@ -63,9 +63,20 @@ describe('match-progress (G06 post-match block)', () => {
       expect(rows[0]).toMatchObject({ tier_before: 3, tier_after: 3, grants: [] });
     });
 
-    it('a streak reset (lower after) is still a change', () => {
+    it('a streak reset (lower after) is still a change; the tier it had stays earned', () => {
       const rows = achievementRows(defs, 'drift_duel', { win_in_row: { before: 4, after: 0 } }, {});
-      expect(rows[0]).toMatchObject({ id: 'ACH-002', before: 4, after: 0, tier_before: 1, tier_after: 0 });
+      expect(rows[0]).toMatchObject({ id: 'ACH-002', before: 4, after: 0, tier_before: 1, tier_after: 1 });
+    });
+
+    it('BF70 · TC-277: a lost streak keeps the earned tiers (next step Gold, not Bronze)', () => {
+      const rows = achievementRows(defs, 'drift_duel', { win_in_row: { before: 1, after: 0 } }, {}, { win_in_row: 2 });
+      expect(rows[0]).toMatchObject({ before: 1, after: 0, tier_before: 2, tier_after: 2, grants: [] });
+    });
+
+    it('BF70: the next tier of a kept streak still tiers up once', () => {
+      const grant = { tier: 3, tier_name: 'Gold', title_id: 'TTL-021', rc: 100 };
+      const rows = achievementRows(defs, 'drift_duel', { win_in_row: { before: 9, after: 10 } }, { 'ACH-002': [grant] }, { win_in_row: 2 });
+      expect(rows[0]).toMatchObject({ tier_before: 2, tier_after: 3, grants: [grant] });
     });
 
     it('only the achievements of the mode played', () => {

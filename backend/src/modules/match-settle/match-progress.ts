@@ -44,6 +44,10 @@ type AchRow = MatchProgressView['achievements'][number];
  * One row per achievement counter the match moved (Achievements R1–R3):
  * the tier before / after from the thresholds, and the tiers first reached
  * now with their title + RC grant.
+ *
+ * BF70 · TC-277: an earned tier stays earned. ACH-002 Win in a row drops to 0
+ * on a loss, so the tiers the Captain already owns (`earned`, by task key)
+ * count too: the next step is the one after them, never Bronze again.
  */
 export function achievementRows(
   defs: readonly Pick<
@@ -58,13 +62,15 @@ export function achievementRows(
       { tier: number; tier_name: string; title_id: string; rc: number | null }[]
     >
   >,
+  earned: Readonly<Partial<Record<string, number>>> = {},
 ): AchRow[] {
   const rows: AchRow[] = [];
   for (const def of defs) {
     const d = detail[def.task_key];
     if (!d || def.mode !== mode || d.after === d.before) continue;
-    const tierBefore = tiersReached(def, d.before).length;
-    const tierAfter = tiersReached(def, d.after).length;
+    const reachedBefore = tiersReached(def, d.before).length;
+    const tierBefore = Math.max(earned[def.task_key] ?? 0, reachedBefore);
+    const tierAfter = Math.max(tierBefore, tiersReached(def, d.after).length);
     rows.push({
       id: def.id,
       task_key: def.task_key,
@@ -74,7 +80,7 @@ export function achievementRows(
       titles: [...def.titles],
       tier_before: tierBefore,
       tier_after: tierAfter,
-      grants: (grants[def.id] ?? []).filter((g) => g.tier > tierBefore),
+      grants: (grants[def.id] ?? []).filter((g) => g.tier > reachedBefore),
     });
   }
   return rows;
