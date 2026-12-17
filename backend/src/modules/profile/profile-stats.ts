@@ -59,13 +59,17 @@ export function bestStreak(newestFirst: ProfileMatchRow[]): number {
  * `all` = every match of the mode, for the live and all-time streaks.
  * Matches and wins count quits as played, non-won matches; positions count
  * finished matches only; no loss count is returned (Stats & History #3).
+ * A match that staff voided after it was paid counts nowhere (Anti-Cheat #12,
+ * BF69).
  */
 export function computeModeStats(
   mode: ProfileStatsMode,
   season: number | null,
-  period: ProfileMatchRow[],
-  all: ProfileMatchRow[],
+  periodRows: ProfileMatchRow[],
+  allRows: ProfileMatchRow[],
 ): ProfileStatsView {
+  const period = periodRows.filter((row) => !row.voided);
+  const all = allRows.filter((row) => !row.voided);
   const matches = period.length;
   // Player Statistics (BF28): a Drift Duel draw is a match, not a win (Wins,
   // Win Rate). An Elimination draw (R17) is a shared 1st-place finish.

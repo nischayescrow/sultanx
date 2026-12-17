@@ -1,6 +1,9 @@
 import { Types } from 'mongoose';
 import { ANTI_CHEAT_LAYERS_DEFAULTS } from '@/modules/config/keys/anti-cheat-layers.schema';
+import { MatchReversalService } from '@/modules/match-settle/match-reversal.service';
+import { PlayerRankNo } from '@/modules/user/schemas/user.schema';
 import { WalletSource } from '@/modules/wallet/types/wallet.type';
+import { WalletService } from '@/modules/wallet/wallet.service';
 import { RuleId, Verdict } from '../rules/types';
 import {
   AntiCheatFlagStatus,
@@ -12,6 +15,7 @@ import {
   FLAG_ALREADY_DECIDED,
   FLAG_NOT_RECLAIMABLE,
   HELD_RELEASE_NEEDS_SETTLE,
+  REVERSAL_INCOMPLETE,
   SETTLEMENT_PENDING,
 } from './anti-cheat-admin.service';
 
@@ -37,6 +41,8 @@ function setup(opts: {
   status?: AntiCheatFlagStatus;
   rcGranted?: number;
   balance?: number;
+  /** The match also paid RXP and EXP (a promotion to Ameer). */
+  ranked?: boolean;
   reclaim?: { rcOwed: number; rcTaken: number; at: Date } | null;
 }) {
   const flag: AntiCheatFlagRow = {
@@ -68,7 +74,26 @@ function setup(opts: {
         userId: USER,
         ticketId: 't1',
         settlement:
-          state === null ? null : { state, paid: state === 'settled' },
+          state === null
+            ? null
+            : {
+                state,
+                paid: state === 'settled',
+                settledAt: NOW,
+                steps: opts.ranked ? ['rank', 'crew_exp'] : [],
+                rankBefore: opts.ranked ? { seasonId: 3 } : null,
+                result: opts.ranked
+                  ? {
+                      exp: { final: 93 },
+                      rxp: {
+                        total: 45,
+                        lines: [],
+                        before: { rank: 'fursan', sub_tier: 3, rank_xp: 730 },
+                        after: { rank: 'ameer', sub_tier: 1, rank_xp: 0 },
+                      },
+                    }
+                  : null,
+              },
       },
     ],
   };
@@ -102,23 +127,36 @@ function setup(opts: {
     setSettlementFields: jest.fn(async () => undefined),
   };
   const seen = new Map<string, { amount: number }>();
-  const wallet = {
-    findTransactionByIdempotencyKey: jest.fn(async (key: string) =>
-      key === `m:${String(MATCH)}:${String(USER)}:RC` && opts.rcGranted
-        ? { amount: opts.rcGranted }
-        : null,
+  // The real take-back steps (WalletService.takeBack) on an in-memory ledger.
+  const wallet = Object.assign(Object.create(WalletService.prototype), {
+    findTransactionByIdempotencyKey: jest.fn(
+      async (key: string) =>
+        seen.get(key) ??
+        (key === `m:${String(MATCH)}:${String(USER)}:RC` && opts.rcGranted
+          ? { amount: opts.rcGranted }
+          : null),
     ),
-    getBalances: jest.fn(async () => ({ data: { totalRc: balance } })),
-    applyDebit: jest.fn(async (p: Debit) => {
-      const replay = p.idempotencyKey ? seen.get(p.idempotencyKey) : undefined;
-      if (replay) return { ...replay, idempotentReplay: true };
+    userService: { findByIdFullDoc: async () => ({ totalRc: balance }) },
+    apply: jest.fn(async (p: Debit) => {
       if (p.amount > balance) throw new Error('insufficient');
+      const row = {
+        amount: p.amount,
+        balanceBefore: balance,
+        balanceAfter: balance - p.amount,
+      };
       balance -= p.amount;
       debits.push(p);
-      const row = { amount: p.amount };
       if (p.idempotencyKey) seen.set(p.idempotencyKey, row);
-      return { ...row, idempotentReplay: false };
+      return row;
     }),
+  }) as { apply: jest.Mock };
+  const rankProgression = {
+    reverseMatch: jest.fn(async () => ({
+      paid: 20,
+      taken: 20,
+      from: { rank: PlayerRankNo.AMEER, subTier: 1, rankXp: 5 },
+      to: { rank: PlayerRankNo.FURSAN, subTier: 3, rankXp: 735 },
+    })),
   };
   const suspensionId = new Types.ObjectId();
   const suspensions = {
@@ -139,10 +177,30 @@ function setup(opts: {
   const audit = { record: jest.fn(async () => undefined) };
   let nowMs = NOW.getTime();
   const clock = { now: () => new Date(nowMs) };
+  const reversal = new MatchReversalService(
+    matches as never,
+    wallet as never,
+    { lowerLevelToXp: jest.fn() } as never,
+    { currentSeasonId: async () => 3 } as never,
+    rankProgression as never,
+    { takeBackRankXp: jest.fn() } as never,
+    { clearSnapshots: jest.fn() } as never,
+    { findByCode: async () => ({ _id: 'gm' }) } as never,
+    { takeBackMatchExp: jest.fn(async () => 93) } as never,
+    { addMatchRankXp: jest.fn() } as never,
+    { markVoided: jest.fn() } as never,
+    { replace: jest.fn() } as never,
+    {
+      now: () => new Date(nowMs),
+      dayKey: () => 'd',
+      weekKey: () => 'w',
+    } as never,
+  );
+  Object.assign(reversal, { logger: { error: jest.fn() } });
   const svc = new AntiCheatAdminService(
     flags as never,
     matches as never,
-    wallet as never,
+    reversal as never,
     suspensions as never,
     users as never,
     config as never,
@@ -155,6 +213,7 @@ function setup(opts: {
     flags,
     matches,
     wallet,
+    rankProgression,
     suspensions,
     audit,
     debits,
@@ -176,7 +235,7 @@ describe('AntiCheatAdminService (BF34a #12)', () => {
       username: 'Sultan',
     });
     expect(t.matches.setSettlementFields).not.toHaveBeenCalled();
-    expect(t.wallet.applyDebit).not.toHaveBeenCalled();
+    expect(t.wallet.apply).not.toHaveBeenCalled();
     expect(t.audit.record).toHaveBeenCalledWith(
       expect.objectContaining({
         target: `anti_cheat_flag:${String(t.flag._id)}`,
@@ -249,7 +308,7 @@ describe('AntiCheatAdminService (BF34a #12)', () => {
     const t = setup({ state: 'held' });
     const res = await t.svc.void(String(t.flag._id), STAFF, 'r');
     expect(res.data.reclaim).toBeNull();
-    expect(t.wallet.applyDebit).not.toHaveBeenCalled();
+    expect(t.wallet.apply).not.toHaveBeenCalled();
   });
 
   it('reclaim caps at the balance (RC never below 0) and a retry takes only the shortfall', async () => {
@@ -286,6 +345,89 @@ describe('AntiCheatAdminService (BF34a #12)', () => {
     t.flag.status = AntiCheatFlagStatus.VOIDED;
     await t.svc.reclaim(String(t.flag._id), STAFF, 'r');
     expect(t.debits).toHaveLength(1);
+  });
+
+  describe('BF69: the whole match is taken back', () => {
+    const whole = {
+      rc_owed: 60,
+      rc_taken: 60,
+      rc_short: 0,
+      lxp_owed: 0,
+      lxp_taken: 0,
+      rxp_owed: 20,
+      rxp_taken: 20,
+      rxp_returned: 0,
+      exp_owed: 93,
+      exp_taken: 93,
+      level_before: null,
+      level_after: null,
+      season_id: 3,
+      rank_before: { rank: 'ameer', sub_tier: 1, rank_xp: 5 },
+      rank_after: { rank: 'fursan', sub_tier: 3, rank_xp: 735 },
+      pending: [],
+      at: NOW.toISOString(),
+    };
+
+    it('void, suspend and reclaim do the same; amounts in the answer and in both audit rows', async () => {
+      const run = {
+        void: (t: ReturnType<typeof setup>) =>
+          t.svc.void(String(t.flag._id), STAFF, 'r'),
+        suspend: (t: ReturnType<typeof setup>) =>
+          t.svc.suspend(String(t.flag._id), STAFF, {
+            reason: 'r',
+            permanent: true,
+          }),
+        reclaim: (t: ReturnType<typeof setup>) =>
+          t.svc.reclaim(String(t.flag._id), STAFF, 'r'),
+      };
+      for (const decide of Object.values(run)) {
+        const t = setup({ rcGranted: 60, ranked: true });
+        const res = await decide(t);
+        expect(res.data.reclaim).toEqual(whole);
+        expect(res.data.flag.reclaim).toEqual(whole);
+        const rows = t.audit.record.mock.calls.map(
+          (call) =>
+            (call as unknown as [{ after: { reclaim: unknown } }])[0].after
+              .reclaim,
+        );
+        expect(rows).toEqual([whole, whole]);
+      }
+    });
+
+    it('a part that failed: the decision and what was taken are saved, the answer says so, Reclaim finishes it', async () => {
+      const t = setup({ rcGranted: 60, ranked: true });
+      t.rankProgression.reverseMatch.mockRejectedValueOnce(new Error('mongo'));
+      expect(await codeOf(t.svc.void(String(t.flag._id), STAFF, 'r'))).toBe(
+        REVERSAL_INCOMPLETE,
+      );
+      expect(t.flags.setReclaim).toHaveBeenCalledWith(
+        t.flag._id,
+        expect.objectContaining({ rcTaken: 60, rxpTaken: 0, pending: ['rxp'] }),
+      );
+      expect(t.audit.record).toHaveBeenCalledTimes(2);
+
+      t.flag.status = AntiCheatFlagStatus.VOIDED;
+      t.flag.reclaim = (
+        t.flags.setReclaim.mock.calls as unknown as [unknown, never][]
+      )[0][1];
+      const res = await t.svc.reclaim(String(t.flag._id), STAFF, 'finish');
+      expect(res.data.reclaim).toEqual(whole);
+      expect(t.debits).toHaveLength(1);
+    });
+
+    it('a flag decided before BF69 keeps its RC-only view', async () => {
+      const t = setup({
+        status: AntiCheatFlagStatus.VOIDED,
+        reclaim: { rcOwed: 100, rcTaken: 30, at: NOW },
+      });
+      const res = await t.svc.detail(String(t.flag._id));
+      expect(res.data.reclaim).toEqual({
+        rc_owed: 100,
+        rc_taken: 30,
+        rc_short: 70,
+        at: NOW.toISOString(),
+      });
+    });
   });
 
   it('reclaim on a released or auto-closed (test account) flag is refused', async () => {
@@ -343,7 +485,7 @@ describe('AntiCheatAdminService (BF34a #12)', () => {
     ).rejects.toThrow('ALREADY');
     expect(t.flags.restore).toHaveBeenCalledWith(t.flag);
     expect(t.matches.setSettlementFields).not.toHaveBeenCalled();
-    expect(t.wallet.applyDebit).not.toHaveBeenCalled();
+    expect(t.wallet.apply).not.toHaveBeenCalled();
   });
 
   it('counts per period are cached 60 s and cleared by a decision', async () => {

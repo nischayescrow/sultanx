@@ -17,12 +17,15 @@ const USER = new Types.ObjectId();
 
 describe('LevelProgressService (M08 level-ups)', () => {
   let service: LevelProgressService;
-  let repo: { createMany: jest.Mock };
+  let repo: { createMany: jest.Mock; paidLevels: jest.Mock };
   let users: { setLevelIfHigher: jest.Mock };
   let levelRewards: { grantLevel: jest.Mock };
 
   beforeEach(async () => {
-    repo = { createMany: jest.fn() };
+    repo = {
+      createMany: jest.fn(),
+      paidLevels: jest.fn(async () => new Set<number>()),
+    };
     users = {
       setLevelIfHigher: jest.fn(async (_id, level, levelTarget) => ({
         _id: USER,
@@ -120,5 +123,57 @@ describe('LevelProgressService (M08 level-ups)', () => {
     const out = await service.applyLevelUpsFromUser({ _id: USER, level: 1, totalXp: 100, levelTarget: 100 });
     expect(out).toBeUndefined();
     expect(repo.createMany).not.toHaveBeenCalled();
+  });
+
+  it('BF69: a level reached again after a voided match pays and shows nothing a second time', async () => {
+    const paid = levelRewards.grantLevel.getMockImplementation()!;
+    // L12 was paid before the void; L13 is new
+    levelRewards.grantLevel.mockImplementation(async (id, level) => ({
+      ...(await paid(id, level)),
+      created: level !== 12,
+    }));
+    repo.paidLevels.mockResolvedValue(new Set([12]));
+
+    const only12 = await service.applyLevelUpsFromUser({
+      _id: USER,
+      level: 11,
+      totalXp: 6_700,
+      levelTarget: 6_600,
+    });
+    expect(only12).toBeUndefined();
+    expect(users.setLevelIfHigher).toHaveBeenCalledWith(
+      String(USER),
+      12,
+      expect.any(Number),
+    );
+    expect(repo.createMany).not.toHaveBeenCalled();
+
+    const both = await service.applyLevelUpsFromUser({
+      _id: USER,
+      level: 11,
+      totalXp: 7_800,
+      levelTarget: 6_600,
+    });
+    expect(repo.createMany).toHaveBeenCalledTimes(1);
+    expect(repo.createMany).toHaveBeenCalledWith([
+      expect.objectContaining({ currentLevel: 13 }),
+    ]);
+    expect(both?.levelPopUp).toMatchObject({ current_level: 13 });
+  });
+
+  it('a retry after a crash before the rows were written still writes them', async () => {
+    const paid = levelRewards.grantLevel.getMockImplementation()!;
+    levelRewards.grantLevel.mockImplementation(async (id, level) => ({
+      ...(await paid(id, level)),
+      created: false,
+    }));
+    const out = await service.applyLevelUpsFromUser({
+      _id: USER,
+      level: 1,
+      totalXp: 100,
+      levelTarget: 100,
+    });
+    expect(out?.levelPopUp).toMatchObject({ current_level: 2 });
+    expect(repo.createMany).toHaveBeenCalledTimes(1);
   });
 });

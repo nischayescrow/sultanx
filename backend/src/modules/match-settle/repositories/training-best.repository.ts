@@ -45,6 +45,26 @@ export class TrainingBestRepository {
     return prev;
   }
 
+  /**
+   * BF69: the best came from a voided match, so it becomes the best of the
+   * Captain's other sessions. A best from another match stays.
+   */
+  async replace(
+    userId: string,
+    voidedMatchId: Types.ObjectId,
+    next: { points: number; matchId: Types.ObjectId } | null,
+  ): Promise<void> {
+    await this.model.updateOne(
+      { userId: new Types.ObjectId(userId), matchId: voidedMatchId },
+      {
+        $set: {
+          bestSingleDrift: next?.points ?? 0,
+          matchId: next?.matchId ?? null,
+        },
+      },
+    );
+  }
+
   /** Account purge hook. */
   async deleteByUserId(userId: string): Promise<number> {
     const res = await this.model.deleteMany({

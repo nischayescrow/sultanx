@@ -229,9 +229,22 @@ export class LevelProgressService {
       return;
     }
 
+    // BF69: a level reached again after a voided match took its LXP back was
+    // paid and shown the first time; it gets no second row and no pop-up.
+    const again = grants.filter((grant) => !grant.created);
+    const shown =
+      again.length > 0
+        ? await this.levelProgressRepo.paidLevels(
+            userId,
+            again.map((grant) => grant.level),
+          )
+        : new Set<number>();
+    const fresh = grants.filter((grant) => !shown.has(grant.level));
+    if (fresh.length === 0) return;
+
     const now = new Date();
     await this.levelProgressRepo.createMany(
-      grants.map((grant) => ({
+      fresh.map((grant) => ({
         userId,
         prevLevel: grant.level - 1,
         currentLevel: grant.level,
@@ -248,7 +261,7 @@ export class LevelProgressService {
       })),
     );
 
-    const last = grants[grants.length - 1];
+    const last = fresh[fresh.length - 1];
     const levelPopUp: Partial<LevelProgressPopUp> = {
       current_level: last.level,
       assetType: last.item?.assetType

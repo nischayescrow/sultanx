@@ -1,4 +1,7 @@
 import { HttpException } from '@nestjs/common';
+import { requestContext } from '@/common/request-context/request-context';
+import { AdminAuditService } from '@/modules/admin-audit/admin-audit.service';
+import { AdminAuditOutcome } from '@/modules/admin-audit/types/admin-audit.types';
 import { Types } from 'mongoose';
 import { ReportReason } from '../player-report/schemas/player-report.schema';
 import { UserAccStatus } from '../user/schemas/user.schema';
@@ -251,6 +254,76 @@ describe('SuspensionService', () => {
         target: 'player:4829105736',
       });
     });
+
+    // BF68 AI-012 check: the whole call, with the real audit service. The row the
+    // interceptor writes for POST report-cases/:caseId/suspend carries the Captain.
+    it('the audit row written for the suspend call has target player:<Player ID>', async () => {
+      const repoAudit = { insert: jest.fn().mockResolvedValue(undefined) };
+      const auditSvc = new AdminAuditService(repoAudit as never);
+      const draft = auditSvc.newDraft({
+        actorId: STAFF,
+        role: 'SUPPORT',
+        route: '/support/admin/report-cases/:caseId/suspend',
+        method: 'POST',
+        params: { caseId: CASE },
+        query: null,
+        ip: '10.0.0.1',
+      });
+      const svcReal = new SuspensionService(
+        repo as never,
+        tickets as never,
+        {
+          ...users,
+          findLeanById: jest.fn().mockResolvedValue({ playerId: '4829105736' }),
+        } as never,
+        auth as never,
+        reports as never,
+        deletes as never,
+        redis as never,
+        clock as never,
+        auditSvc as never,
+      );
+      await requestContext.run({ adminAudit: draft }, () =>
+        svcReal.suspendFromCase(CASE, STAFF, { permanent: true }),
+      );
+      await auditSvc.commitDraft(draft, AdminAuditOutcome.OK);
+      expect(repoAudit.insert).toHaveBeenCalledTimes(1);
+      expect(repoAudit.insert.mock.calls[0][0]).toMatchObject({
+        target: 'player:4829105736',
+        route: '/support/admin/report-cases/:caseId/suspend',
+      });
+    });
+
+    // BF68 AI-012 check: an account with no Player ID (or none found) leaves the row's target empty; the suspension itself still goes through.
+    it.each([
+      ['no Player ID on the account', { playerId: undefined }],
+      ['an empty Player ID', { playerId: '' }],
+      ['the account not found', null],
+    ])(
+      'Suspend from a case with %s: no Captain target, suspension done',
+      async (_label, lean) => {
+        const svcNoId = new SuspensionService(
+          repo as never,
+          tickets as never,
+          {
+            ...users,
+            findLeanById: jest.fn().mockResolvedValue(lean),
+          } as never,
+          auth as never,
+          reports as never,
+          deletes as never,
+          redis as never,
+          clock as never,
+          audit as never,
+        );
+        audit.record.mockClear();
+        const res = await svcNoId.suspendFromCase(CASE, STAFF, {
+          permanent: true,
+        });
+        expect(res.data).toMatchObject({ case_no: 'SX-BAN-30001' });
+        expect(audit.record).not.toHaveBeenCalled();
+      },
+    );
 
     it('Block (ban): target player:<Player ID>; a refused ban files none', async () => {
       users.findPlayerByPlayerId.mockResolvedValue({

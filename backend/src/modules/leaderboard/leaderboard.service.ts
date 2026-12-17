@@ -201,6 +201,32 @@ export class LeaderboardService {
     }
   }
 
+  /**
+   * BF69 (Anti-Cheat #12): takes a voided match's Rank XP off the daily /
+   * weekly / season counters that still hold it (a period that was reset since
+   * does not), once per match.
+   */
+  async takeBackRankXp(
+    userId: string,
+    gameModeId: string,
+    match: {
+      matchId: string;
+      rankXp: number;
+      still: { daily: boolean; weekly: boolean; season: boolean };
+    },
+  ): Promise<void> {
+    const fields: LeaderboardSortField[] = [];
+    if (match.still.daily) fields.push('dailyRankXp');
+    if (match.still.weekly) fields.push('weeklyRankXp');
+    if (match.still.season) fields.push('seasonRankXp');
+    if (match.rankXp === 0 || fields.length === 0) return;
+    await this.leaderboardRepo.takeBackRankXp(userId, gameModeId, {
+      matchId: match.matchId,
+      rankXp: match.rankXp,
+      fields,
+    });
+  }
+
   /** Delete one leaderboard record by id. */
   async deleteById(id: string) {
     try {

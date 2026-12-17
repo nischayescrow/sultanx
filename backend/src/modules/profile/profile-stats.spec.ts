@@ -49,6 +49,19 @@ describe('profile-stats (M09, Stats & History)', () => {
       expect(Object.keys(s)).not.toContain('losses');
     });
 
+    it('BF69: a match voided after it was paid counts nowhere; the one voided at settle stays as before', () => {
+      const voided = win({ driftScore: 9999, longestDriftTime: 60, voided: true });
+      const rows = [voided, win({ driftScore: 5000, longestDriftTime: 20 }), row()];
+      const s = computeModeStats('duel', 3, rows, rows);
+      expect(s).toMatchObject({
+        matches: 2,
+        wins: 1,
+        win_rate: 50,
+        high_score: 5000,
+        longest_drift_s: 20,
+      });
+    });
+
     it('High Score and Longest Drift are the period best (wins and losses)', () => {
       const rows = [
         row({ driftScore: 8000, longestDriftTime: 52.04 }),

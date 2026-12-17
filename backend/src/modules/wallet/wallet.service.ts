@@ -522,6 +522,87 @@ export class WalletService {
     if (rg < 0) throw rgNegativeError(rg);
   }
 
+  /** BF69: the Drift Club prize RC a Captain was paid in one match. */
+  async clubPrizesOfMatch(userId: string, matchId: string): Promise<number> {
+    return this.walletTrxnRepo.sumAmount(userId, {
+      asset: LedgerAsset.RC,
+      direction: WalletTrxnDirection.CREDIT,
+      sources: [WalletSource.CLUB_CHALLENGE],
+      matchId,
+    });
+  }
+
+  /**
+   * BF69 (Anti-Cheat #12, #14): takes back RC or LXP a voided match paid, up
+   * to `owed` and never below 0. Each step is one `reclaim` ledger row keyed
+   * `<keyPrefix>:<taken so far>`: a step already in the ledger is counted, not
+   * debited again, so a repeat or a retry after a failure never takes twice.
+   */
+  async takeBack(params: {
+    userId: string;
+    asset: LedgerAsset.RC | LedgerAsset.LXP;
+    owed: number;
+    /** Taken by earlier calls. */
+    taken: number;
+    keyPrefix: string;
+    referenceType: string;
+    referenceId: string;
+    meta?: Record<string, unknown>;
+  }): Promise<{
+    taken: number;
+    /** The balance before the first and after the last step of this call. */
+    balanceBefore: number | null;
+    balanceAfter: number | null;
+  }> {
+    let { taken } = params;
+    let balanceBefore: number | null = null;
+    let balanceAfter: number | null = null;
+    let refused = 0;
+    while (taken < params.owed) {
+      const idempotencyKey = `${params.keyPrefix}:${taken}`;
+      let step = await this.findTransactionByIdempotencyKey(idempotencyKey);
+      if (!step) {
+        const balance = await this.balanceOf(params.userId, params.asset);
+        const amount = Math.min(params.owed - taken, balance);
+        if (amount <= 0) break;
+        try {
+          step = await this.apply(
+            {
+              userId: params.userId,
+              // LXP moves through the same debit; it is never spendable.
+              currency: params.asset as WalletCurrency,
+              amount,
+              source: WalletSource.RECLAIM,
+              referenceType: params.referenceType,
+              referenceId: params.referenceId,
+              idempotencyKey,
+              meta: params.meta,
+            },
+            WalletTrxnDirection.DEBIT,
+          );
+        } catch (error) {
+          // The Captain spent RC between the read and the debit: read again.
+          if (error instanceof BadRequestException && ++refused < 3) continue;
+          throw error;
+        }
+      }
+      taken += step.amount;
+      balanceBefore ??= step.balanceBefore;
+      balanceAfter = step.balanceAfter;
+    }
+    return { taken, balanceBefore, balanceAfter };
+  }
+
+  private async balanceOf(
+    userId: string,
+    asset: LedgerAsset.RC | LedgerAsset.LXP,
+  ): Promise<number> {
+    const user = await this.userService.findByIdFullDoc(userId, true);
+    if (!user) return 0;
+    const value = asset === LedgerAsset.LXP ? user.totalXp : user.totalRc;
+    return Math.max(0, value ?? 0);
+  }
+
   /** Ledger row recorded under an idempotency key, if any (reconciliation). */
   async findTransactionByIdempotencyKey(
     idempotencyKey: string,

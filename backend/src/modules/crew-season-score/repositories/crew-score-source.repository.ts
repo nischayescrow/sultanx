@@ -85,6 +85,8 @@ export class CrewScoreSourceRepository {
         $match: {
           'participants.userId': { $in: ids },
           'participants.settlement.paid': true,
+          // Paid, then voided (Anti-Cheat #12, BF69): not counted any more.
+          'participants.settlement.state': { $ne: 'voided' },
         },
       },
       { $group: { _id: '$participants.userId', n: { $sum: 1 } } },

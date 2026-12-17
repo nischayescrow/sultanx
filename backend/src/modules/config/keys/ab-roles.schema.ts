@@ -27,13 +27,15 @@ const roleList = z
  *
  * BF34a #15 (Maulik §97; GDD A/B Testing › Governance "Admin roles"):
  * "Drafts: LIVE_OPS, DESIGN. Low = 1 approval (LEAD or DESIGN). Medium =
- * LEAD + DESIGN. High = DESIGN review, then LEAD (Bilkesh) approves. ADMIN
- * can do all." So:
+ * LEAD + DESIGN. High = DESIGN review, then LEAD (Bilkesh) approves." And
+ * (BF68 item 16, Maulik §140 update 9; GDD Admin roles): "ADMIN can do
+ * everything except LEAD approvals." So:
  * - `create`: the drafters (ADMIN, LIVE_OPS, DESIGN);
  * - `edit`: the drafters, plus LEAD, who kept `edit` from M26 (decision log
  *   "Owner + approver", shift plans);
  * - `approve`: the reviewers the tier rules count (ADMIN, DESIGN, LEAD); the
- *   tier rule itself is `approvalGap` (ab-admin.rules);
+ *   tier rule itself is `approvalGap` (ab-admin.rules): ADMIN fills the
+ *   DESIGN slot only, the LEAD slot needs a LEAD;
  * - `ramp`: unchanged (ADMIN, LEAD): the GDD row names no ramp role.
  * Migration `bf34aAbRolesGdd` moves a live value still equal to the M26
  * default (`AB_ROLES_M26_DEFAULTS`) to these.

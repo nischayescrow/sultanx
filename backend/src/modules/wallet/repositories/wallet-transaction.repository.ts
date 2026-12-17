@@ -112,7 +112,13 @@ export class WalletTransactionRepository {
   /** Sum of `amount` over the user's rows of one asset, direction and source set. */
   async sumAmount(
     userId: string,
-    options: { asset: LedgerAsset; direction: string; sources: string[] },
+    options: {
+      asset: LedgerAsset;
+      direction: string;
+      sources: string[];
+      /** Only rows of this match (`meta.match_id`, Drift Club prizes). */
+      matchId?: string;
+    },
   ): Promise<number> {
     const [row] = await this.walletTrxnModel.aggregate<{ total: number }>([
       {
@@ -121,6 +127,7 @@ export class WalletTransactionRepository {
           currency: options.asset,
           direction: options.direction,
           source: { $in: options.sources },
+          ...(options.matchId ? { 'meta.match_id': options.matchId } : {}),
         },
       },
       { $group: { _id: null, total: { $sum: '$amount' } } },
