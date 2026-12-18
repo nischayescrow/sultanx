@@ -9,6 +9,7 @@ import {
   defaultDrops,
   GST_OFFSET_MS,
   gstWeekdayHour,
+  FEATURED_KINDS,
 } from '@/modules/store/front/store-calendar';
 
 /**
@@ -107,7 +108,71 @@ const dropSchema = z.strictObject({
   cars: z.array(carCode).min(1).max(4),
   accessories: z.array(itemCode).max(4),
   at: iso,
+  /**
+   * BF80 · Store Design #9: this Thursday runs ONE earlier car instead of a
+   * new one ('RE-DROP · [name]' or, in January 2027, 'Car of the week').
+   * Missing / null = a normal drop.
+   */
+  featured: z.enum(FEATURED_KINDS).nullish(),
 });
+
+/**
+ * BF80 · Store Design #9 / #13 (Maulik §148): why a `featured` drop breaks the
+ * rules, else []. Both kinds: exactly one car, no accessories, and that car
+ * opened in an EARLIER normal drop (only a featured row may list a car again).
+ * `car_of_week`: only in the GST month of the first drop (the launch month,
+ * worked out from the calendar), and only with a Drop 01 car (the matching
+ * rarity, Epic CAR-003 · Common CAR-002 · Rare CAR-004, is the admin's check).
+ * `redrop`: only after that month, with a car from any earlier drop: not
+ * voted, no rest needed. A car in the Archive goes Live again in ADM-15 first
+ * (#13); the drop check below needs it Live like every other drop car.
+ */
+export function featuredDropIssues(
+  d: {
+    cars: string[];
+    accessories: string[];
+    at: string;
+    featured?: string | null;
+  },
+  firstOpen: ReadonlyMap<string, number>,
+  launchAt: number,
+): string[] {
+  if (!d.featured) return [];
+  const out: string[] = [];
+  if (d.cars.length !== 1) out.push('an earlier-car week has exactly one car');
+  if (d.accessories.length > 0) {
+    out.push('an earlier-car week has no accessories');
+  }
+  const gstMonth = (ms: number) =>
+    new Date(ms + GST_OFFSET_MS).toISOString().slice(0, 7);
+  const launchMonth = gstMonth(launchAt);
+  const month = gstMonth(Date.parse(d.at));
+  const car = d.cars[0];
+  if (car !== undefined) {
+    const first = firstOpen.get(car);
+    if (first === undefined || first >= Date.parse(d.at)) {
+      out.push(`${car} must be in an earlier drop`);
+    }
+    if (d.featured === 'car_of_week') {
+      if (month !== launchMonth) {
+        out.push(
+          `Car of the week runs only in the launch month (${launchMonth}); later use the Re-Drop kind`,
+        );
+      }
+      if (first !== launchAt) {
+        out.push(
+          `${car} is not a Drop 01 car (Car of the week uses Drop 01 cars)`,
+        );
+      }
+    }
+  }
+  if (d.featured === 'redrop' && month <= launchMonth) {
+    out.push(
+      `a Re-Drop week runs only after the launch month (${launchMonth}); in the launch month use Car of the week`,
+    );
+  }
+  return out;
+}
 
 const pedestalWeekSchema = z.strictObject({
   /** The drop opening that starts the week (Thursday 8 PM GST). */
@@ -302,6 +367,15 @@ export const storeSchema = z
     // Store Design #21: the launch drop (the earliest) goes live at soft
     // launch, which need not be the drop weekday / hour; every other drop is.
     const launchAt = Math.min(...cfg.drops.map((d) => Date.parse(d.at)));
+    // BF80: when each car first opened in a normal (new-car) drop.
+    const firstOpen = new Map<string, number>();
+    for (const d of cfg.drops) {
+      if (d.featured) continue;
+      for (const c of d.cars) {
+        const at = Date.parse(d.at);
+        if (at < (firstOpen.get(c) ?? Infinity)) firstOpen.set(c, at);
+      }
+    }
     cfg.drops.forEach((d, i) => {
       if (ids.has(d.id)) {
         ctx.addIssue({
@@ -337,14 +411,14 @@ export const storeSchema = z
             message: `${c} is not a store car (member, Battle Pass and starter cars are never sold)`,
           });
         }
-        if (cars.has(c)) {
+        if (!d.featured && cars.has(c)) {
           ctx.addIssue({
             code: 'custom',
             path: ['drops', i, 'cars', j],
             message: `${c} is in two drops`,
           });
         }
-        cars.add(c);
+        if (!d.featured) cars.add(c);
         const kitIssue = dropKitIssue(c);
         if (kitIssue) {
           ctx.addIssue({
@@ -354,6 +428,15 @@ export const storeSchema = z
           });
         }
       });
+      if (d.featured) {
+        for (const message of featuredDropIssues(d, firstOpen, launchAt)) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['drops', i, 'featured'],
+            message,
+          });
+        }
+      }
       d.accessories.forEach((a, j) => {
         const item = CATALOG_BY_CODE.get(a);
         if (!item || !isSellable(item) || item.type === AssetType.CAR_SKIN) {
