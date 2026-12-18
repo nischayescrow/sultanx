@@ -246,10 +246,13 @@ function describeError(err: unknown): string {
 /** One row of a Captain's history (§106; rows 20–21 add Inbox notices). */
 export interface CaptainHistoryRow {
   id: string;
-  /** A moderation decision, or an ADM-17b Inbox notice sent to the Captain. */
-  kind: 'moderation' | 'inbox_notice';
+  /**
+   * A moderation decision, an ADM-17b Inbox notice sent to the Captain, or
+   * (SX-73) a report case filed about the Captain.
+   */
+  kind: 'moderation' | 'inbox_notice' | 'report';
   /** §114 #2: the Customer Support #22 row type. */
-  decision: CaptainHistoryDecision | 'inbox_notice';
+  decision: CaptainHistoryDecision | 'inbox_notice' | 'reported';
   at: string;
   module: string;
   actor_id: string | null;

@@ -41,6 +41,8 @@ import type {
 export const CONFIG_NOT_EDITOR = 'CONFIG_NOT_EDITOR';
 export const CONFIG_DEDICATED_ROUTE = 'CONFIG_DEDICATED_ROUTE';
 export const CONFIG_REASON_REQUIRED = 'CONFIG_REASON_REQUIRED';
+/** SX-79 · PC1 MF1 A6: an Economy or Rank draft without a GDD reference. */
+export const CONFIG_GDD_REF_REQUIRED = 'CONFIG_GDD_REF_REQUIRED';
 export const CONFIG_APPROVAL_REQUIRED = 'CONFIG_APPROVAL_REQUIRED';
 export const CONFIG_NOT_APPROVER = 'CONFIG_NOT_APPROVER';
 /** BF61 A2-I2: the login that drafted a version cannot approve it. */
@@ -245,6 +247,7 @@ export class ConfigAdminService {
   ): Promise<ConfigVersionView> {
     const key = keyOf(raw);
     assertCanWrite(key, actor);
+    assertGddRef(key, actor);
     await this.assertFreshBase(key, baseVersion);
     assertRankStreakSession(key, payload);
     await this.assertBattlePassCars(key, payload);
@@ -538,6 +541,26 @@ function assertCanWrite(key: ConfigKey, actor: StaffActor): void {
     throw new BadRequestException({
       code: CONFIG_REASON_REQUIRED,
       message: `config "${key}" needs a reason`,
+    });
+  }
+}
+
+/**
+ * A GDD reference in a reason: "GDD" followed by at least 3 characters of
+ * reference ("GDD: Economy #4", "GDD Rank Rewards R4"). The admin form sends
+ * "<reason> · GDD: <ref>".
+ */
+export function hasGddRef(reason: string | null | undefined): boolean {
+  return /\bGDD\b[\s:#§\-–—]*\S.{2,}/i.test(reason ?? '');
+}
+
+/** SX-79: Economy and Rank drafts need a reason with a GDD reference. */
+function assertGddRef(key: ConfigKey, actor: StaffActor): void {
+  const def: { gddRefRequired?: boolean } = CONFIG_REGISTRY[key];
+  if (def.gddRefRequired && !hasGddRef(actor.reason)) {
+    throw new BadRequestException({
+      code: CONFIG_GDD_REF_REQUIRED,
+      message: `config "${key}" needs a reason with a GDD reference (e.g. "GDD: Economy #4"): these values change in the GDD first`,
     });
   }
 }

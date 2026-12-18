@@ -197,11 +197,14 @@ export class SuspensionService {
       this.logger.warn(`suspend revokeSession ${reportedId}: ${String(error)}`);
     }
     // Row 33: the decision is filed under the Captain (ADM-39 "Other decisions").
+    // SX-73: the account is blocked by now, so read the Player ID with the
+    // lookup that includes blocked accounts (findLeanById finds active ones
+    // only, which left the row without a target and out of the history).
     if (this.audit) {
-      const reported = await this.users.findLeanById(reportedId, {
-        playerId: 1,
-      });
-      await auditPlayerDecision(this.audit, reported?.playerId);
+      await auditPlayerDecision(
+        this.audit,
+        await this.users.getPlayerIdByUserId(reportedId),
+      );
     }
     return { data: await this.view(row) };
   }

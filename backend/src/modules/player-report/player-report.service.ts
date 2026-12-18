@@ -166,6 +166,35 @@ export class PlayerReportService {
   }
 
   /**
+   * SX-73 · Customer Support #22 ("reports" in the Captain's history): one
+   * row per report case about this Captain, at the time it was filed, with
+   * its reason, number of reports and current state.
+   */
+  async historyCases(
+    userId: string,
+    page: { limit: number; before?: Date },
+  ): Promise<
+    {
+      case_id: string;
+      reason: string;
+      status: string;
+      reports: number;
+      filed_at: Date;
+      reviewed_by: string | null;
+    }[]
+  > {
+    const rows = await this.repo.casesForHistory(userId, page);
+    return rows.map((r) => ({
+      case_id: String(r._id),
+      reason: r.reason,
+      status: r.status,
+      reports: r.reportCount,
+      filed_at: r.firstReportedAt,
+      reviewed_by: r.reviewedBy ? String(r.reviewedBy) : null,
+    }));
+  }
+
+  /**
    * `POST /reports/crew` (M21 round 2): SOC-14c Send report. Crew System R18
    * "Report a Crew": name, tag or emblem through the standard Report flow, so
    * the same queue, one open case per crew and reason; the reasons are the

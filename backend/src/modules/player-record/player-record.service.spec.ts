@@ -233,6 +233,8 @@ describe("PlayerRecord Captain's history (§106)", () => {
   };
   const providers = { findByUserIdAndAuthType: jest.fn() };
   const audit = { captainHistory: jest.fn(async (): Promise<unknown[]> => []) };
+  // SX-73: report cases about the Captain join the history.
+  const reports = { historyCases: jest.fn(async (): Promise<unknown[]> => []) };
   const make = () =>
     new PlayerRecordService(
       users as never,
@@ -240,7 +242,7 @@ describe("PlayerRecord Captain's history (§106)", () => {
       {} as never,
       {} as never,
       {} as never,
-      {} as never,
+      reports as never,
       {} as never,
       {} as never,
       {} as never,

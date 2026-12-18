@@ -418,7 +418,8 @@ export function checkItem(
     idOk: !opts.idIssue,
     issues: [...new Set(issues)],
     warnings: price.warnings,
-    // Seed items use their asset id's art in the build; new items name their art.
-    artAttached: !opts.isNew || !!item.art,
+    // Seed items use their asset id's art in the build; new items name their
+    // art. SX-76: an item with neither has no art.
+    artAttached: !!item.art || (!opts.isNew && item.assetId != null),
   };
 }
