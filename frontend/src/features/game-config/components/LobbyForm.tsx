@@ -1,3 +1,4 @@
+import { ROLE_LABEL } from "../../../lib/access/role-labels";
 import { useState } from "react";
 import Button from "@mui/material/Button";
 import Chip from "@mui/material/Chip";
@@ -66,7 +67,7 @@ export const LOBBY_COPY = {
 /** The board's "Review change" lines for the lobby key (ADM-03b). */
 export const LOBBY_REVIEW: ReviewInfo = {
   applies: "Next queue · no match interrupted",
-  approval: "One admin, no second approval · turning a ranked switch on needs LEAD (Bilkesh)",
+  approval: `One admin, no second approval · turning a ranked switch on needs ${ROLE_LABEL.lead} approval`,
 };
 
 /**

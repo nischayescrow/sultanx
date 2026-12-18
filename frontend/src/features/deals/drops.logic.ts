@@ -1,3 +1,4 @@
+import { ROLE_LABEL } from "../../lib/access/role-labels";
 import type { CatalogRow } from "../item-catalog/item-catalog.type";
 import type { StoreDealsConfig } from "./deals.type";
 
@@ -29,9 +30,9 @@ export const DROPS_COPY = {
   breadcrumb: "Live ops · Store Design",
   title: "Store drops",
   intro: "A named drop every Thursday, 3–8 items, 7-day window. Planned one season ahead. Never skip a week.",
-  approval: "Bilkesh approves each drop.",
+  approval: `${ROLE_LABEL.lead} approves each drop.`,
   approvalGap:
-    "Saving here makes a draft of the store setting. A drop or Re-Drop change goes live only after Bilkesh (LEAD) approves that draft.",
+    `Saving here makes a draft of the store setting. A drop or Re-Drop change goes live only after ${ROLE_LABEL.lead} approves that draft.`,
   kitRule: "A drop is one themed car plus its full kit. A car without its full kit cannot be saved in a drop.",
   redropTiming: "Re-Drops go live on the 3rd Thursday of each month at 20:00 GST, alongside that week's new drop.",
   teaser: "Named and numbered, 3–8 items, teased with silhouettes and a date, 7-day window with countdown.",

@@ -176,7 +176,7 @@ const Rows = ({ data, ab, exposures }: { data: ExperimentsData; ab: AbConfig; ex
           </StubNote>
           <StubNote>
             Guardrail sparklines (crash-free sessions, quit / disconnect, RC faucet, notification opt-out) are not
-            available: GA4 / BigQuery is not in the game backend (waits on Maulik M3).
+            available: GA4 / BigQuery is not in the game backend (waits on analytics, M3).
           </StubNote>
         </div>
       </Paper>

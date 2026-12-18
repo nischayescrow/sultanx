@@ -1,3 +1,4 @@
+import { ROLE_LABEL } from "../lib/access/role-labels";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { useSelector } from "react-redux";
@@ -120,7 +121,7 @@ const PriceChanges = () => {
           <p className="text-sm text-slate-500">Live ops · Item catalog</p>
           <p className="text-xl font-bold">Price change · sign-off</p>
           <p className="text-sm text-slate-600">
-            Bilkesh (Live Ops manager) approves every price change on a live item, like deals and Battle Pass prices.
+            {ROLE_LABEL.lead} approves every price change on a live item, like deals and Battle Pass prices.
           </p>
         </div>
         <div className="flex gap-2 items-start">
@@ -128,7 +129,7 @@ const PriceChanges = () => {
         </div>
       </div>
 
-      {!canSign && <Alert severity="info">Only Bilkesh (LEAD) or an Admin signs price changes off. You can follow them here.</Alert>}
+      {!canSign && <Alert severity="info">Only {ROLE_LABEL.lead} or an Admin signs price changes off. You can follow them here.</Alert>}
       {failed && <Alert severity="warning">The price changes could not be loaded from the game.</Alert>}
 
       <div className="flex gap-2">

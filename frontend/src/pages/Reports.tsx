@@ -1,3 +1,4 @@
+import { ROLE_LABEL } from "../lib/access/role-labels";
 import { useEffect, useState, type ReactNode } from "react";
 import { useSelector } from "react-redux";
 import { Link, useSearchParams, type SetURLSearchParams } from "react-router-dom";
@@ -749,7 +750,7 @@ const NameCaseView = ({ kase, open, saving, note, setNote, onBack, onOther, onRe
           <Paper className="p-4 flex flex-col gap-1" variant="outlined">
             <span className="font-semibold">GDD pending</span>
             <p className="text-sm text-slate-500">
-              Decided by Ashish on 23 Nov: Crew name removal, the crew reason list, NT-037 and NT-038. Not yet
+              Decided by {ROLE_LABEL.design} on 23 Nov: Crew name removal, the crew reason list, NT-037 and NT-038. Not yet
               written in the GDD.
             </p>
           </Paper>

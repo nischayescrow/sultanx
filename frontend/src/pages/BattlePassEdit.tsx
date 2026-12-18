@@ -1,3 +1,4 @@
+import { ROLE_LABEL } from "../lib/access/role-labels";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useBlocker, useNavigate, useSearchParams } from "react-router-dom";
 import Alert from "@mui/material/Alert";
@@ -309,7 +310,7 @@ const PassEditor = ({ data, initial, isNew }: { data: Data; initial: BpPass; isN
       saved.current = true;
       toast.success(
         send && approvalRequired
-          ? `Draft v${version} sent: Bilkesh / LEAD must approve it (${approvalRequired})`
+          ? `Draft v${version} sent: ${ROLE_LABEL.lead} must approve it (${approvalRequired})`
           : approvalRequired
             ? `Draft v${version} saved; it needs LEAD approval (${approvalRequired})`
             : `Draft v${version} saved. Make it live from Battle Passes`,
@@ -420,7 +421,7 @@ const PassEditor = ({ data, initial, isNew }: { data: Data; initial: BpPass; isN
             From {monthLabel(pass.month)}, players who reach a tier get no item, and players who buy Premium (
             {pass.prices.premium_rg.toLocaleString("en-US")} RG) or catch-up tiers get no rewards for them. Test
             passes also skip the GDD checks above. DriftGame does not ask for LEAD approval for this unless the
-            pass is already live, so check with Bilkesh first.
+            pass is already live, so check with {ROLE_LABEL.lead} first.
           </p>
         </Alert>
       ) : (
@@ -694,7 +695,7 @@ const PassEditor = ({ data, initial, isNew }: { data: Data; initial: BpPass; isN
               </table>
             </div>
             <p className="text-sm text-slate-500">
-              Bilkesh picks the item for each tier from the Item catalog (ADM-15); Smit supplies the art. BPXP is
+              {ROLE_LABEL.lead} picks the item for each tier from the Item catalog (ADM-15); the {ROLE_LABEL.art} supplies the art. BPXP is
               cumulative and read-only.
             </p>
             <p className="text-sm text-slate-500">
@@ -899,15 +900,15 @@ const PassEditor = ({ data, initial, isNew }: { data: Data; initial: BpPass; isN
               slotProps={{ htmlInput: { maxLength: 500 } }}
             />
             {needsApproval ? (
-              <Alert severity="warning">Needs Bilkesh / LEAD approval: {needsApproval}.</Alert>
+              <Alert severity="warning">Needs {ROLE_LABEL.lead} approval: {needsApproval}.</Alert>
             ) : (
               <Alert severity="info">This change needs no approval; Live Ops can make the draft live.</Alert>
             )}
             <Kv label="Applies">Next config fetch · rewards already claimed stay owned</Kv>
             <Kv label="Logged">Who, old → new, when</Kv>
-            <Kv label="Tier items">Bilkesh decides</Kv>
-            <Kv label="Art">Smit</Kv>
-            <Kv label="Review">Ashish</Kv>
+            <Kv label="Tier items">{ROLE_LABEL.lead} decides</Kv>
+            <Kv label="Art">{ROLE_LABEL.art}</Kv>
+            <Kv label="Review">{ROLE_LABEL.design}</Kv>
             <div className="flex gap-2 pt-1">
               <Button
                 variant="contained"

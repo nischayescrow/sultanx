@@ -1,3 +1,4 @@
+import { ROLE_LABEL } from "../lib/access/role-labels";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useSelector } from "react-redux";
@@ -359,7 +360,7 @@ const ItemCatalog = () => {
 
       <Alert severity="info" icon={<MdInfoOutline />}>
         Prices must sit inside the rarity price band (Asset Catalog · Categories). A price change
-        needs Bilkesh's sign-off (ADM-15c). Items already owned are never repriced or taken back. A
+        needs {ROLE_LABEL.lead} sign-off (ADM-15c). Items already owned are never repriced or taken back. A
         price outside the band needs a GDD change first.
       </Alert>
 

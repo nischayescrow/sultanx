@@ -1,3 +1,4 @@
+import { ROLE_LABEL } from "../../../lib/access/role-labels";
 import { useEffect, useState } from "react";
 import { useSelector } from "react-redux";
 import Button from "@mui/material/Button";
@@ -108,7 +109,7 @@ export const DesignChangeButton = ({
         reason: form.reason.trim(),
         source_page: sourcePage,
       });
-      toast.success(`Sent to Ashish as ${res.data.data.request_id}`);
+      toast.success(`Sent to ${ROLE_LABEL.design} as ${res.data.data.request_id}`);
       setForm(null);
       onSent?.();
     } catch (error) {
@@ -127,8 +128,8 @@ export const DesignChangeButton = ({
         {form && (
           <div className="w-[min(600px,92vw)] p-6 flex flex-col gap-3">
             <p className="text-sm text-slate-600">
-              Goes to Ashish for review (logged, with an email). Nothing changes in the game or
-              the GDD until he decides.
+              Goes to {ROLE_LABEL.design} for review (logged, with an email). Nothing changes in the game or
+              the GDD until {ROLE_LABEL.design} decides.
             </p>
             <TextField size="small" label="GDD document" required value={form.gdd_doc}
               slotProps={{ htmlInput: { maxLength: 120 } }} onChange={set("gdd_doc")} />
@@ -142,7 +143,7 @@ export const DesignChangeButton = ({
             <div className="flex justify-end gap-2">
               <Button onClick={() => setForm(null)} disabled={busy}>Cancel</Button>
               <Button variant="contained" disabled={!valid || busy} onClick={() => void send()}>
-                Send to Ashish
+                Send to {ROLE_LABEL.design}
               </Button>
             </div>
           </div>
@@ -190,7 +191,7 @@ export const DesignChangeList = ({ reloadKey = 0 }: { reloadKey?: number }) => {
     <Paper className="p-4">
       <p className="font-semibold mb-2">Design change requests</p>
       <p className="text-xs text-slate-500 mb-2">
-        Submitted → In review → Accepted (GDD updated) / Rejected (reason required) / Parked (can be reopened). Only Ashish closes a
+        Submitted → In review → Accepted (GDD updated) / Rejected (reason required) / Parked (can be reopened). Only {ROLE_LABEL.design} closes a
         request; every change is in the audit log.
       </p>
       {!rows ? (

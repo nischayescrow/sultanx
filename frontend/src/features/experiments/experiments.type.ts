@@ -1,3 +1,4 @@
+import { ROLE_LABEL } from "../../lib/access/role-labels";
 /** Payload of DriftGame's `ab` config key (experiment registry, P1 T37). DriftGame validates every write. */
 
 export const AB_BUCKETS = 10_000;
@@ -211,7 +212,7 @@ export const TIER_RULES_SUFFIX = "Every approval asks for your password.";
 export const TIER_RULES: { tier: AbRiskTier; text: string }[] = [
   { tier: "low", text: "Low · 1 (Lead or Design)" },
   { tier: "medium", text: "Medium · Lead + Design" },
-  { tier: "high", text: "High · Design reviews, Bilkesh (Lead) approves" },
+  { tier: "high", text: `High · ${ROLE_LABEL.design} reviews, ${ROLE_LABEL.lead} approves` },
 ];
 
 /** Minimum runtime per risk tier (GDD Governance: Low 10 d, Medium 14 d, High 14 d, pricing 28 d). */
@@ -289,7 +290,7 @@ export const AB_CALENDAR: {
 ];
 export const AB_CALENDAR_SPAN = { from: "2027-01-01", to: "2027-03-31" };
 
-/** Approvers by person per tier (A1, GDD Governance sheet); who signed is stored later (Maulik M1 / M2). */
+/** Approvers by role per tier (A1, GDD Governance sheet); who signed is stored later (Maulik M1 / M2). */
 export const TIER_APPROVERS: Record<AbRiskTier, { who: string; does: "review" | "approves" }[]> = {
   low: [{ who: "Lead or Design", does: "approves" }],
   medium: [
@@ -298,7 +299,7 @@ export const TIER_APPROVERS: Record<AbRiskTier, { who: string; does: "review" | 
   ],
   high: [
     { who: "Design", does: "review" },
-    { who: "Bilkesh (Lead)", does: "approves" },
+    { who: ROLE_LABEL.lead, does: "approves" },
   ],
 };
 

@@ -1,3 +1,4 @@
+import { ROLE_LABEL } from "../../../lib/access/role-labels";
 import type { ReactNode } from "react";
 import Paper from "@mui/material/Paper";
 
@@ -37,7 +38,7 @@ export const REVIEW_COPY = {
   reasonNote: "Reason (optional, recommended) is asked when you save.",
   reasonRequiredNote: "This setting needs a reason; it is asked when you save.",
   defaultApplies: "The game picks this up within 5 minutes · matches already running keep their settings",
-  approvalLead: "LEAD (Bilkesh) approves before it goes live",
+  approvalLead: `${ROLE_LABEL.lead} approves before it goes live`,
   approvalNone: "One admin, no second approval",
 } as const;
 

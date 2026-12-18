@@ -1,3 +1,4 @@
+import { ROLE_LABEL } from "../lib/access/role-labels";
 import { useMemo, useState, type ReactNode } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import Alert from "@mui/material/Alert";
@@ -182,7 +183,7 @@ const EventEditor = ({
       } else {
         toast.success(
           approvalRequired
-            ? `Draft v${version} saved; Bilkesh / LEAD must approve it before it goes live (${approvalRequired})`
+            ? `Draft v${version} saved; ${ROLE_LABEL.lead} must approve it before it goes live (${approvalRequired})`
             : `Draft v${version} saved. Schedule it, or make it live from Events calendar`,
         );
       }
@@ -466,7 +467,7 @@ const EventEditor = ({
               </div>
               <p className="text-xs text-slate-500">
                 RG-priced store cosmetics; Rare items at their RG price. Turning Event Sets on or changing an enabled set
-                needs Bilkesh / LEAD approval (Lobby Config #11).
+                needs {ROLE_LABEL.lead} approval (Lobby Config #11).
               </p>
             </Paper>
           )}
@@ -651,7 +652,7 @@ const EventEditor = ({
             />
             <p className="text-xs text-slate-500">
               Save draft keeps it off the game. Schedule switches the event on and makes the saved version live: players
-              see it from its start time. A change that needs Bilkesh / LEAD approval waits for it.
+              see it from its start time. A change that needs {ROLE_LABEL.lead} approval waits for it.
             </p>
           </Paper>
         </div>
