@@ -34,7 +34,8 @@ export const scheduleMaintenance = (body: {
   start_at: string;
   eta: string | null;
   message: LocalizedText;
-  banner_lead_s: number | null;
+  /** 3600 (1 hour before the start, never earlier; BF80). */
+  banner_lead_s: number;
   reason?: string;
 }) => api.post(`${BASE}/maintenance/schedule`, { ...body, reason: reasonOf(body.reason) });
 
