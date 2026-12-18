@@ -532,6 +532,53 @@ describe('AbAdminService (M26 §65 M2)', () => {
     ).toBe('AB_NOT_APPROVED');
   });
 
+  it('a test that is only in a draft of ab: list and detail still return its spec, gaps and variant names', async () => {
+    const { service, write } = await setup();
+    // EX-003 is live; EX-009 exists only as a spec + variant names (its `ab` draft is not live).
+    await write(ab(exp()));
+    await service.saveSpec(
+      'EX-009',
+      body({
+        decision_rule: '',
+        variants: [
+          { id: 'A', name: 'Control copy', notes: 'today' },
+          { id: 'B', name: 'Short copy', notes: '' },
+        ],
+      }),
+      DESIGN,
+    );
+
+    const list = await service.list();
+    expect(list.experiments.map((e) => e.exp_id)).toEqual(['EX-003']);
+    expect(list.unregistered_specs).toHaveLength(1);
+    expect(list.unregistered_specs[0]).toMatchObject({
+      exp_id: 'EX-009',
+      registered: false,
+      spec: { system: 'Lobby', primary_metric_id: 'MT-01' },
+      variants: [
+        { id: 'A', name: 'Control copy', notes: 'today' },
+        { id: 'B', name: 'Short copy', notes: '' },
+      ],
+    });
+    expect(list.unregistered_specs[0].spec_gaps).toEqual(['decision rule']);
+
+    const one = await service.detail('EX-009');
+    expect(one).toMatchObject({
+      exp_id: 'EX-009',
+      registered: false,
+      collisions: [],
+      variants: [{ id: 'A', name: 'Control copy' }, { id: 'B' }],
+    });
+    expect(
+      (one as { spec: { hypothesis: { if: string } } }).spec.hypothesis.if,
+    ).toBe('If x');
+    // Once the test is in the registry it moves to `experiments`.
+    await write(ab(exp(), exp({ exp_id: 'EX-009', name: 'Short copy test' })));
+    const after = await service.list();
+    expect(after.unregistered_specs).toEqual([]);
+    expect(after.experiments.map((e) => e.exp_id)).toContain('EX-009');
+  });
+
   it('review is refused when the planned run hits a freeze window', async () => {
     const { service, config, write } = await setup();
     // The launch calendar, activated in admin (BF19 §75.8: seeded as a draft).
