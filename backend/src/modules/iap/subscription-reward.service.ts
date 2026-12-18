@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { CATALOG_BY_CODE, type CatalogItem } from '../catalog/catalog.data';
+import type { SeasonDef } from '../config/keys/season-calendar.schema';
 import type { SubscriptionsConfig } from '../config/keys/subscriptions.schema';
 import { CarConfigService } from '../car-config/car-config.service';
 import { InboxService } from '../inbox/inbox.service';
@@ -21,7 +22,7 @@ import {
   type SubscriptionReward,
   type SubscriptionTerm,
 } from './schemas/subscription.schema';
-import { memberCarDue, termPaid } from './subscription.rules';
+import { memberCarDue, seasonMonthOf, termPaid } from './subscription.rules';
 
 /** The paid term running at `at`, else the latest paid term that started before it. */
 function coveringTerm(
@@ -92,6 +93,7 @@ export class SubscriptionRewardService {
     cfg: SubscriptionsConfig,
     at: Date,
     seasonAt: { season: number; month: number } | null,
+    seasons: readonly SeasonDef[] = [],
   ): Promise<boolean> {
     if (sub.kind !== 'vip') return false;
     const paid = sub.terms.filter((t) => !t.revokedAt && termPaid(t));
@@ -118,6 +120,15 @@ export class SubscriptionRewardService {
         new Date(sub.expiresAt) > at
       ) {
         wants.push({ want: car, term: covering });
+      }
+      // BF70 · TC-110: a month the server missed owes the member car of the
+      // season whose month 1 it covered, also after the membership ended.
+      for (const term of paid.filter((t) => t.lateAt)) {
+        const last = Math.min(new Date(term.endAt).getTime() - 1, at.getTime());
+        for (const day of [new Date(term.startAt), new Date(last)]) {
+          const late = memberCarDue(seasonMonthOf(day, seasons), cfg);
+          if (late) wants.push({ want: late, term });
+        }
       }
       for (const term of paid) {
         const acc = this.accessoryFor(term, cfg);

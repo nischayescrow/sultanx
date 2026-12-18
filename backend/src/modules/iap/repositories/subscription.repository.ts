@@ -133,6 +133,32 @@ export class SubscriptionRepository {
       .exec();
   }
 
+  /**
+   * BF70 · TC-110: rows whose missed orders are not all settled (see
+   * `ordersCheckedAt`) and whose period ends after `endedAfter`, replaced
+   * ones included (their last renewal may be the missed one).
+   */
+  findOrdersUnchecked(endedAfter: Date, limit: number) {
+    return this.model
+      .find({
+        // every state: lets the (state, expiresAt) index serve the query
+        state: { $in: Object.values(SubscriptionState) },
+        expiresAt: { $gte: endedAfter },
+        ordersCheckedAt: { $exists: false },
+      })
+      .sort({ lastSyncedAt: 1 })
+      .limit(limit)
+      .lean<SubscriptionRow[]>()
+      .exec();
+  }
+
+  /** BF70 · TC-110: the store says this order was never paid, or was refunded. */
+  closeOrder(id: string, orderId: string): Promise<unknown> {
+    return this.model
+      .updateOne({ _id: id }, { $addToSet: { closedOrders: orderId } })
+      .exec();
+  }
+
   /** Entitled VIP rows (member rewards catch-up job). */
   findEntitledVip(now: Date, limit: number, afterId?: string) {
     return this.model
@@ -237,12 +263,26 @@ export class SubscriptionRepository {
       .exec();
   }
 
-  /** Adds a term once per order id; null when the order is already there. */
-  addTerm(id: string, term: SubscriptionTerm): Promise<SubscriptionRow | null> {
+  /**
+   * Adds a term once per order id (last, or at `position`: the terms stay in
+   * order of their orders); null when the order is already there.
+   */
+  addTerm(
+    id: string,
+    term: SubscriptionTerm,
+    position?: number,
+  ): Promise<SubscriptionRow | null> {
     return this.model
       .findOneAndUpdate(
         { _id: id, 'terms.orderId': { $ne: term.orderId } },
-        { $push: { terms: term } },
+        {
+          $push: {
+            terms:
+              position === undefined
+                ? term
+                : { $each: [term], $position: position },
+          },
+        },
         { returnDocument: 'after' },
       )
       .lean<SubscriptionRow>()

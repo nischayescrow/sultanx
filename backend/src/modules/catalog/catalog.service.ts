@@ -5,7 +5,7 @@ import {
   catalogItem,
   type CatalogItem,
 } from './catalog.data';
-import { isSellable } from './catalog.rules';
+import { isComplete, isSellable } from './catalog.rules';
 
 /** One catalog item as the client receives it (GET /catalog; M15 U1). */
 export interface CatalogItemRes {
@@ -67,7 +67,7 @@ export class CatalogService {
       limited: item.limited,
       hidden: item.hidden,
       neverSold: item.neverSold,
-      sellable: isSellable(item),
+      sellable: isSellable(item) && isComplete(item),
       earnedEdition: item.earnedEdition,
       source: item.source,
       carCode: item.carCode,

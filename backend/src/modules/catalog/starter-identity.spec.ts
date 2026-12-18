@@ -40,6 +40,12 @@ describe('starter photo / frame (PHO-S01 / PFR-S01)', () => {
     expect(frameOrStarter('3')).toBe(3);
   });
 
+  it('BF70 · TC-304: a photo pack reads as its first photo (it has no picture)', () => {
+    expect([1001, 1002, 1003].map(photoOrStarter)).toEqual([0, 6, 12]);
+    // single photos of the Battle Pass stay
+    expect(photoOrStarter(1006)).toBe(1006);
+  });
+
   it('NFR-001 Classic Line is retired: kept (id never reused), archived, never sold, owners keep it', () => {
     expect(catalogItem('NFR-001')).toMatchObject({
       type: 'name_frame',

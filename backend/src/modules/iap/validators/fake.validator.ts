@@ -2,6 +2,7 @@ import {
   OrderPrice,
   ReceiptValidator,
   ReceiptValidatorError,
+  StoreOrder,
   SubscriptionStoreState,
   ValidatedPurchase,
   ValidatedSubscription,
@@ -50,7 +51,7 @@ const TOKEN =
  *
  * M19 subscriptions use the same token formats. The first lookup starts a
  * paid term (now → now + one week / month; order `FAKE.<id>`); tests move it
- * with `renewSubscription` (next order `FAKE.<id>..N`), `setSubscription`
+ * with `renewSubscription` (next order `FAKE.<id>..N`, from `..0`), `setSubscription`
  * (state / expiry / auto-renew) and `voidSubscriptionOrder` (a refunded
  * term for `listVoided`).
  */
@@ -59,6 +60,8 @@ export class FakeReceiptValidator implements ReceiptValidator {
   private readonly voided = new Map<string, Date>();
   /** orderId → productId of the fake orders validated here (`orderPrice`). */
   private readonly orders = new Map<string, string>();
+  /** BF70: the store's subscription orders (`subscriptionOrder`). */
+  private readonly book = new Map<string, StoreOrder>();
   readonly acknowledged = new Set<string>();
   /** M19: subscription tokens seen here (token → store state). */
   private readonly subs = new Map<string, FakeSubscription>();
@@ -153,6 +156,7 @@ export class FakeReceiptValidator implements ReceiptValidator {
           regionCode: this.regionCode,
         };
         this.subs.set(purchaseToken, sub);
+        this.note(sub, 'paid', start);
       }
       return this.subView(purchaseToken, sub);
     });
@@ -167,9 +171,12 @@ export class FakeReceiptValidator implements ReceiptValidator {
     });
   }
 
-  /** The fake store order id of a subscription's term `n` (0 = the purchase). */
+  /**
+   * The fake store order id of a subscription's term `n` (0 = the purchase;
+   * the first renewal is `..0`, as on Play).
+   */
   static orderId(id: string, n: number): string {
-    return n === 0 ? `FAKE.${id}` : `FAKE.${id}..${n}`;
+    return n === 0 ? `FAKE.${id}` : `FAKE.${id}..${n - 1}`;
   }
 
   /** Tests / local runs: the store renews (a new paid order and term). */
@@ -181,6 +188,7 @@ export class FakeReceiptValidator implements ReceiptValidator {
     sub.state = 'active';
     sub.autoRenewing = true;
     sub.expiresAt = this.addPeriod(sub.productId, from);
+    this.note(sub, 'paid', from);
     return this.subView(purchaseToken, sub);
   }
 
@@ -195,9 +203,11 @@ export class FakeReceiptValidator implements ReceiptValidator {
   failRenewal(purchaseToken: string, graceEnd: Date): ValidatedSubscription {
     this.guard();
     const sub = this.mustSub(purchaseToken);
+    const from = sub.expiresAt;
     sub.renewals += 1;
     sub.state = 'grace';
     sub.expiresAt = graceEnd;
+    this.note(sub, 'pending', from);
     return this.subView(purchaseToken, sub);
   }
 
@@ -218,6 +228,13 @@ export class FakeReceiptValidator implements ReceiptValidator {
     this.guard();
     const sub = this.mustSub(purchaseToken);
     Object.assign(sub, patch);
+    const order = this.book.get(
+      FakeReceiptValidator.orderId(sub.id, sub.renewals),
+    );
+    if (order?.state === 'pending' && patch.state && patch.state !== 'grace') {
+      order.state = patch.state === 'active' ? 'paid' : 'unpaid';
+      order.periodEnd = sub.expiresAt;
+    }
     return this.subView(purchaseToken, sub);
   }
 
@@ -233,6 +250,34 @@ export class FakeReceiptValidator implements ReceiptValidator {
       orderId,
       voidedAt: at,
       kind: 'subscription',
+    });
+    this.setOrder(orderId, { state: 'refunded' });
+  }
+
+  /** Tests / local runs: what the store says about one order (null = unknown to it). */
+  setOrder(orderId: string, patch: Partial<StoreOrder> | null): void {
+    this.guard();
+    const order = this.book.get(orderId);
+    if (!patch) this.book.delete(orderId);
+    else if (order) Object.assign(order, patch);
+  }
+
+  subscriptionOrder(orderId: string): Promise<StoreOrder | null> {
+    return this.run(() => {
+      const order = this.book.get(orderId);
+      return order ? { ...order } : null;
+    });
+  }
+
+  private note(
+    sub: FakeSubscription,
+    state: StoreOrder['state'],
+    periodStart: Date,
+  ): void {
+    this.book.set(FakeReceiptValidator.orderId(sub.id, sub.renewals), {
+      state,
+      periodStart,
+      periodEnd: sub.expiresAt,
     });
   }
 

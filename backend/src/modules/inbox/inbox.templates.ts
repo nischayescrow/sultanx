@@ -120,6 +120,12 @@ export const INBOX_TEMPLATES: Readonly<
   // triggered the void (Anti-Cheat #12), so neither has a variable.
   [InboxMessageType.MATCH_VOIDED]: { default: { vars: [] } },
   [InboxMessageType.MATCH_CORRECTED]: { default: { vars: [] } },
+  // BF71 · NT-042 "Level reward arrived" (Notifications Copy, GDD 2026-12-17;
+  // Level Rewards #14): one message per item. `item_code` is sent for the
+  // item's icon.
+  [InboxMessageType.LEVEL_REWARD]: {
+    default: { vars: ['level', 'item_name'] },
+  },
 };
 
 export const DEFAULT_TEMPLATE = 'default';

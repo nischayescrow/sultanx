@@ -81,6 +81,8 @@ import {
   claimsBanked,
   nextClaimAt,
   offerCardDecision,
+  orderIndex,
+  ordersUpTo,
   seasonMonthOf,
   seasonShownOf,
   termDaysLeft,
@@ -95,6 +97,7 @@ import {
   ReceiptValidatorError,
   formatOrderPrice,
   type ReceiptValidator,
+  type StoreOrder,
   type ValidatedSubscription,
   type VoidedPurchase,
 } from './validators/receipt-validator';
@@ -114,6 +117,13 @@ const LOCK_TTL_MS = 30_000;
 class VaultClaimRaced extends Error {}
 const RESYNC_BATCH = 200;
 const RESYNC_STALE_MS = 60 * 60 * 1000;
+/**
+ * BF70 · TC-110 (user 2026-12-17): plans that ended in the last 60 days are
+ * paid what they missed too (Play forgets a token 60 days after its end).
+ */
+const MISSED_ORDERS_MS = 60 * 24 * 60 * 60 * 1000;
+/** BF70: store questions per re-read (it holds the token's lock); the hourly job asks the rest. */
+const MISSED_ORDERS_PER_RUN = 12;
 /**
  * BF53 · TC-378 / 379 / 380: a Captain's own reads (Store, Lobby, claim)
  * re-read a row from the store when its state is due to change (past its
@@ -720,6 +730,14 @@ export class SubscriptionService implements OnModuleInit, SubscriptionAudience {
     });
     const id = String(row._id);
 
+    // BF70 · TC-110: the orders between the last one seen and this one, and
+    // this one itself when the plan has ended since.
+    const missed = await this.settleMissedOrders(row, product, v, now, {
+      inclusive:
+        !revokedCurrent && !paidNow && state !== SubscriptionState.GRACE,
+    });
+    row = missed.row;
+
     const known = v.latestOrderId
       ? row.terms.find((t) => t.orderId === v.latestOrderId)
       : undefined;
@@ -785,13 +803,133 @@ export class SubscriptionService implements OnModuleInit, SubscriptionAudience {
             ? { state: SubscriptionState.EXPIRED }
             : {}),
         });
+        // BF70 · TC-110: nothing re-reads it any more; the hourly job looks
+        // once more for a last renewal the server missed.
+        await this.repo.unset(String(old._id), ['ordersCheckedAt']);
       }
     }
 
     row = (await this.repo.findById(id)) ?? row;
     await this.settleTerms(row, product, cfg, now);
+    if (missed.done && !row.ordersCheckedAt) {
+      await this.repo.update(id, { ordersCheckedAt: now });
+    } else if (!missed.done && row.ordersCheckedAt) {
+      await this.repo.unset(id, ['ordersCheckedAt']);
+    }
     if (wasEntitled && !hadAccess(row)) await this.onLapse(row, now);
     return (await this.repo.findById(id)) ?? row;
+  }
+
+  /**
+   * BF70 · TC-110: the store names only its newest order, so a renewal taken
+   * while the server was not told (no push, nobody playing) was never paid
+   * out. Every earlier order without a paid term is asked for by its id; a
+   * paid one opens its own term, and `settleTerms` then pays it like any
+   * other: the instant RG once (ledger key per order), its claims, one
+   * receipt, the VIP rewards. Orders never paid or refunded give nothing and
+   * are not asked for again. Never throws. `done` is false while the store
+   * has not answered for all of them (the hourly job asks again).
+   */
+  private async settleMissedOrders(
+    row: SubscriptionRow,
+    product: SubscriptionProductConfig,
+    v: ValidatedSubscription,
+    now: Date,
+    opts: { inclusive: boolean },
+  ): Promise<{ row: SubscriptionRow; done: boolean }> {
+    const latest = v.latestOrderId;
+    if (!latest) return { row, done: true };
+    const id = String(row._id);
+    const closed = new Set(row.closedOrders ?? []);
+    const due = ordersUpTo(latest, opts.inclusive).filter((orderId) => {
+      if (closed.has(orderId)) return false;
+      const term = row.terms.find((t) => t.orderId === orderId);
+      return !term || (!term.revokedAt && !termPaid(term));
+    });
+    let done = due.length <= MISSED_ORDERS_PER_RUN;
+    for (const orderId of due.slice(0, MISSED_ORDERS_PER_RUN)) {
+      let order: StoreOrder | null;
+      try {
+        order = await this.validator.subscriptionOrder(orderId);
+      } catch (error) {
+        this.logger.warn(
+          `subscription order not checked sub=${id} order=${orderId}: ${String(error)}`,
+        );
+        return { row, done: false };
+      }
+      if (order?.state === 'pending') {
+        done = false;
+      } else if (order?.state === 'paid') {
+        row = await this.openMissedTerm(row, product, v, orderId, order, now);
+      } else if (orderId !== latest) {
+        // The newest order is never closed: account hold can still recover it.
+        await this.repo.closeOrder(id, orderId);
+        const term = row.terms.find((t) => t.orderId === orderId);
+        if (term && !term.paymentFailedAt) {
+          await this.repo.setTermFields(id, orderId, { paymentFailedAt: now });
+        }
+        this.logger.log(
+          `subscription order closed sub=${id} order=${orderId} state=${order?.state ?? 'unknown'}`,
+        );
+      }
+    }
+    return { row: (await this.repo.findById(id)) ?? row, done };
+  }
+
+  /** Opens (or marks paid) the term of a missed order, at its place among the terms. */
+  private async openMissedTerm(
+    row: SubscriptionRow,
+    product: SubscriptionProductConfig,
+    v: ValidatedSubscription,
+    orderId: string,
+    order: StoreOrder,
+    now: Date,
+  ): Promise<SubscriptionRow> {
+    const id = String(row._id);
+    const { n } = orderIndex(orderId);
+    let { periodStart: startAt, periodEnd: endAt } = order;
+    if (!startAt || !endAt) {
+      // The store gave no period: count back from the newest order's end.
+      endAt = v.expiresAt ?? now;
+      for (let i = orderIndex(v.latestOrderId!).n; i > n; i--) {
+        endAt = periodStartOf(product, endAt);
+      }
+      startAt = periodStartOf(product, endAt);
+    }
+    const calendar = await this.config.get('season_calendar');
+    const sm = seasonMonthOf(startAt, calendar.seasons);
+    const paid = {
+      startAt,
+      endAt,
+      season: sm?.season,
+      seasonMonth: sm?.month,
+      lateAt: now,
+    };
+    this.logger.log(
+      `subscription missed order settled sub=${id} order=${orderId}`,
+    );
+    if (row.terms.some((t) => t.orderId === orderId)) {
+      await this.repo.setTermFields(id, orderId, {
+        ...paid,
+        awaitingPayment: false,
+        paidAt: now,
+      });
+      return (await this.repo.findById(id)) ?? row;
+    }
+    const vip = product.kind === 'vip';
+    const term: SubscriptionTerm = {
+      orderId,
+      ...paid,
+      instantRg: vip ? 0 : product.instant_rg,
+      dailyRg: vip ? 0 : product.daily_rg,
+      claims: vip ? 0 : product.claims,
+      claimed: 0,
+      rewards: [],
+    };
+    const position = row.terms.filter(
+      (t) => orderIndex(t.orderId).n < n,
+    ).length;
+    return (await this.repo.addTerm(id, term, position)) ?? row;
   }
 
   private async newTerm(
@@ -815,9 +953,14 @@ export class SubscriptionService implements OnModuleInit, SubscriptionAudience {
         : (v.startTime ?? now).getTime();
     // A renewal starts where the previous paid term ended; never after its
     // own end. BF15: after a lapse (account hold, pause, expiry) it starts
-    // at its own period instead (the lapse days never bank).
+    // at its own period instead (the lapse days never bank). BF70: so does
+    // one after an order that has no term (refunded, or not checked yet).
+    const gap =
+      orderIndex(v.latestOrderId!).n -
+        Math.max(...row.terms.map((t) => orderIndex(t.orderId).n)) >
+      1;
     const from =
-      lastEnd && opts.afterLapse
+      lastEnd && (opts.afterLapse || gap)
         ? Math.max(lastEnd, periodStart.getTime())
         : lastEnd || first;
     const startAt = new Date(Math.min(expiresAt.getTime(), from));
@@ -915,10 +1058,18 @@ export class SubscriptionService implements OnModuleInit, SubscriptionAudience {
       }
       if (!term.receiptAt) await this.writeReceipt(row, product, term, i);
     }
-    if (row.kind === 'vip' && isEntitled(row, now)) {
+    // BF70 · TC-110: a missed VIP month still owes its rewards after the end.
+    const late = row.terms.some((t) => t.lateAt && !t.revokedAt);
+    if (row.kind === 'vip' && (isEntitled(row, now) || late)) {
       const calendar = await this.config.get('season_calendar');
       await this.rewards
-        .grantDue(row, cfg, now, seasonMonthOf(now, calendar.seasons))
+        .grantDue(
+          row,
+          cfg,
+          now,
+          seasonMonthOf(now, calendar.seasons),
+          calendar.seasons,
+        )
         .catch((e: unknown) =>
           this.logger.error(
             `member reward grant failed user=${userId} sub=${String(row._id)}: ${String(e)}`,
@@ -1193,8 +1344,26 @@ export class SubscriptionService implements OnModuleInit, SubscriptionAudience {
       new Date(now.getTime() - RESYNC_STALE_MS),
       RESYNC_BATCH,
     );
+    return this.resyncRows(stale);
+  }
+
+  /**
+   * BF70 · TC-110, hourly: subscriptions whose missed orders are not settled
+   * yet, running or ended in the last 60 days. Each is re-read once; `sync`
+   * pays what was missed and marks the row, so later runs find it no more.
+   */
+  async settleUncheckedOrders(): Promise<number> {
+    return this.resyncRows(
+      await this.repo.findOrdersUnchecked(
+        new Date(this.clock.now().getTime() - MISSED_ORDERS_MS),
+        RESYNC_BATCH,
+      ),
+    );
+  }
+
+  private async resyncRows(rows: readonly SubscriptionRow[]): Promise<number> {
     let synced = 0;
-    for (const row of stale) {
+    for (const row of rows) {
       try {
         await this.withLock(
           `iap:sublock:google:${tokenHash(row.purchaseToken)}`,
@@ -1274,6 +1443,8 @@ export class SubscriptionService implements OnModuleInit, SubscriptionAudience {
               ? SubscriptionState.REVOKED
               : SubscriptionState.EXPIRED,
           lastSyncedAt: now,
+          // BF70: the store has nothing more to say about its orders
+          ordersCheckedAt: now,
         });
         if (was && updated) await this.onLapse(updated, now);
         return;
@@ -1301,11 +1472,10 @@ export class SubscriptionService implements OnModuleInit, SubscriptionAudience {
         (v.orderId ? await this.repo.findByOrderId(v.orderId) : null) ??
         (await this.repo.findByToken(IapPlatform.GOOGLE, v.purchaseToken));
       if (!row) continue;
-      const orderId =
-        v.orderId && row.terms.some((t) => t.orderId === v.orderId)
-          ? v.orderId
-          : row.terms.at(-1)?.orderId;
-      if (!orderId) continue;
+      // BF70 · TC-110: a refunded order without a term granted nothing; it
+      // must not take back another term.
+      const orderId = v.orderId ?? row.terms.at(-1)?.orderId;
+      if (!orderId || !row.terms.some((t) => t.orderId === orderId)) continue;
       const changed = await this.withLock(
         `iap:sublock:google:${tokenHash(row.purchaseToken)}`,
         () => this.revokeTerm(String(row._id), orderId),

@@ -1,4 +1,5 @@
-import { catalogItem } from './catalog.data';
+import { AssetType } from '../assetData/schemas/assetData.schema';
+import { catalogItem, packPhotosOf } from './catalog.data';
 
 /**
  * BF35 (GDD 2026-12-02 · Garage System › Starter Loadout + Equip Slots;
@@ -27,9 +28,13 @@ function slot(v: unknown): number | null {
   return Number.isInteger(n) && n >= 0 ? n : null;
 }
 
-/** The equipped photo id, or PHO-S01 when the slot reads empty (null / -1). */
+/**
+ * The equipped photo id, or PHO-S01 when the slot reads empty (null / -1).
+ * BF70 · TC-304: a photo pack (no picture of its own) reads as its first photo.
+ */
 export function photoOrStarter(v: unknown): number {
-  return slot(v) ?? STARTER_PHOTO_ID;
+  const id = slot(v) ?? STARTER_PHOTO_ID;
+  return packPhotosOf(AssetType.PHOTO, id)[0] ?? id;
 }
 
 /** The equipped photo frame id, or PFR-S01 when the slot reads empty. */

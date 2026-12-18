@@ -168,5 +168,11 @@
       "title": "Match result corrected",
       "body": "A past match was reviewed. Your result was corrected to a win and the missing rewards were added."
     }
+  },
+  "level_reward": {
+    "default": {
+      "title": "Your Level {level} reward is here",
+      "body": "{item_name} is now in your Garage."
+    }
   }
 }

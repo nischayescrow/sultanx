@@ -21,11 +21,15 @@ import { AchievementRewardService } from './achievement-reward.service';
 import { RankRewardService } from './rank-reward.service';
 import { MissionRewardService } from './mission-reward.service';
 import { LevelRewardService } from './level-reward.service';
+import { LevelItemHandOverService } from './level-item-hand-over.service';
+import { LevelItemHandOverJob } from './level-item-hand-over.job';
 import { RewardGrantController } from './reward-grant.controller';
 import { UserModule } from '../user/user.module';
 import { AccountPurgeModule } from '../account-purge/account-purge.module';
 import { RenameCardCreditsModule } from '../rename-card/rename-card-credits.module';
 import { AbHooksModule } from '../ab-hooks/ab-hooks.module';
+import { InboxModule } from '../inbox/inbox.module';
+import { ClockModule } from '../clock/clock.module';
 import { AccountPurgeRegistry } from '../account-purge/account-purge.registry';
 
 /**
@@ -54,6 +58,9 @@ import { AccountPurgeRegistry } from '../account-purge/account-purge.registry';
     RenameCardCreditsModule,
     // BF16: EX-007 daily mission RC arm.
     AbHooksModule,
+    // BF71: NT-042 with a level item handed over later.
+    forwardRef(() => InboxModule),
+    ClockModule,
   ],
   controllers: [RewardGrantController],
   providers: [
@@ -63,6 +70,8 @@ import { AccountPurgeRegistry } from '../account-purge/account-purge.registry';
     RankRewardService,
     MissionRewardService,
     LevelRewardService,
+    LevelItemHandOverService,
+    LevelItemHandOverJob,
   ],
   exports: [
     RewardGrantService,
@@ -70,6 +79,7 @@ import { AccountPurgeRegistry } from '../account-purge/account-purge.registry';
     RankRewardService,
     MissionRewardService,
     LevelRewardService,
+    LevelItemHandOverService,
   ],
 })
 export class RewardGrantModule implements OnModuleInit {

@@ -96,6 +96,7 @@ import {
   rankRewardOf,
 } from './match-progress';
 import { RewardGrantService } from '@/modules/reward-grant/reward-grant.service';
+import { RewardGrantItemStatus } from '@/modules/reward-grant/schemas/reward-grant.schema';
 import { levelUpKey } from '@/modules/reward-grant/level-reward.service';
 import {
   rankItemKey,
@@ -1042,6 +1043,8 @@ export class MatchSettleService implements OnModuleInit, OnModuleDestroy {
           item_code: g?.item?.itemCode ?? null,
           category: meta.category ?? null,
           rarity: meta.rarity ?? null,
+          item_pending:
+            g?.item?.status === RewardGrantItemStatus.PENDING_CATALOG,
         });
       }
       out.level = { before, after, ups };

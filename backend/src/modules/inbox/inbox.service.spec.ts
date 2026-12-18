@@ -586,3 +586,29 @@ describe('BF61 A2-I3 · NT-031 title (Notifications Copy NT-031)', () => {
     expect(en.treasury_statement.default.body).toBe('{text}');
   });
 });
+
+describe('BF71 · NT-042 "Level reward arrived" (Level Rewards #14)', () => {
+  it('GDD copy, one message per item, kept 90 days, opens the Garage', async () => {
+    const { repo, now, service } = setup();
+    const send = () =>
+      service.write({
+        userId: USER,
+        type: InboxMessageType.LEVEL_REWARD,
+        sourceRef: 'level_reward:abc',
+        vars: { level: 4, item_name: 'Pearl Frame', item_code: 'NFR-028' },
+      });
+    expect((await send()).created).toBe(true);
+    expect((await send()).created).toBe(false);
+    expect(repo.rows).toHaveLength(1);
+    expect(repo.rows[0].expiresAt?.getTime()).toBe(
+      now.value.getTime() + 90 * DAY,
+    );
+    const v = service.view(repo.rows[0] as never, Language.ENGLISH);
+    expect(v).toMatchObject({
+      title: 'Your Level 4 reward is here',
+      body: 'Pearl Frame is now in your Garage.',
+      deeplink: 'sultanx://garage',
+      vars: { item_code: 'NFR-028' },
+    });
+  });
+});
