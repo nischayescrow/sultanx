@@ -152,8 +152,9 @@ export class MatchPlayerData {
   isDraw?: boolean;
 
   /**
-   * BF69 (Anti-Cheat #12): paid, then voided by staff. The Match History row
-   * stays, with 0 points, RXP and RC; Statistics and the boards skip it.
+   * BF69 (Anti-Cheat #12): voided after it was paid, or (BF84) before it
+   * was paid. The Match History row stays, with 0 points, RXP and RC;
+   * Statistics and the boards skip it.
    */
   @Prop({ type: Boolean, default: undefined })
   voided?: boolean;

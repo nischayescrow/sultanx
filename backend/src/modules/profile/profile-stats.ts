@@ -59,8 +59,7 @@ export function bestStreak(newestFirst: ProfileMatchRow[]): number {
  * `all` = every match of the mode, for the live and all-time streaks.
  * Matches and wins count quits as played, non-won matches; positions count
  * finished matches only; no loss count is returned (Stats & History #3).
- * A match that staff voided after it was paid counts nowhere (Anti-Cheat #12,
- * BF69).
+ * A voided match counts nowhere, paid or not (Anti-Cheat #12, BF69, BF84).
  */
 export function computeModeStats(
   mode: ProfileStatsMode,

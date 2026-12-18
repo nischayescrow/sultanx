@@ -1154,7 +1154,7 @@ export class MatchPlayerDataService {
     await this.invalidateJoinCaches(matchId);
   }
 
-  /** BF69 (Anti-Cheat #12): a paid match that staff voided. */
+  /** BF69 / BF84 (Anti-Cheat #12): a voided match, paid or not. */
   async markVoided(userId: string, matchId: string): Promise<void> {
     await this.matchPlayerDataRepo.markVoided(userId, matchId);
     await this.invalidateJoinCaches(matchId);
