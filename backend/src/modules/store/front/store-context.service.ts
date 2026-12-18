@@ -102,8 +102,10 @@ export interface StoreContext {
   nextRedrop: RedropDef | null;
   /** Archive rows resting (incl. Limited items past their window). */
   resting: Map<string, { restedAt: Date; round: number; limitedRest: boolean }>;
-  /** Live Re-Drop week items (sellable even if Limited). */
+  /** Live Re-Drop week items and the featured-week car (sellable even if Limited). */
   redropCodes: Set<string>;
+  /** BF80: the car of an earlier-car week (full price, no deal that week). */
+  featuredCodes: Set<string>;
   /** Returned items within `redrop_due_days`: BACK tag, due first. */
   returned: Set<string>;
   stats: Map<string, ItemStat>;
@@ -198,7 +200,21 @@ export class StoreContextService implements OnModuleInit {
     await this.applyRedrops(cfg.redrops, now, rel, cfg.surfacing.rest_min_days);
 
     const redrop = currentRedrop(cfg.redrops, now);
-    const redropCodes = new Set(redrop?.redrop.items ?? []);
+    const drop = currentDrop(
+      cfg.drops,
+      now,
+      cfg.drop_weekday,
+      cfg.drop_hour_gst,
+    );
+    // BF80 · Discount #4: the earlier car of a featured week is sold at full price.
+    const featuredCodes = new Set(drop?.drop.featured ? drop.drop.cars : []);
+    // Items sellable this week even if resting / Limited past the window: the
+    // Re-Drop items and the earlier car of a featured week (no rest needed,
+    // Store Design #9 / #13).
+    const redropCodes = new Set([
+      ...(redrop?.redrop.items ?? []),
+      ...featuredCodes,
+    ]);
     const rows = await this.repo.archiveRows();
     const resting = new Map<
       string,
@@ -281,12 +297,13 @@ export class StoreContextService implements OnModuleInit {
       now,
       cfg,
       rel,
-      drop: currentDrop(cfg.drops, now, cfg.drop_weekday, cfg.drop_hour_gst),
+      drop,
       next: nextDrop(cfg.drops, now),
       redrop,
       nextRedrop: nextRedrop(cfg.redrops, now),
       resting,
       redropCodes,
+      featuredCodes,
       returned,
       stats,
       carPool,
@@ -314,13 +331,19 @@ export class StoreContextService implements OnModuleInit {
       inPool: sellable(item),
       lastDealEnd: lastDeal.get(item.code)?.end ?? null,
       lastDealId: lastDeal.get(item.code)?.id ?? null,
-      returned: returned.has(item.code) || redropCodes.has(item.code),
+      returned:
+        returned.has(item.code) ||
+        redropCodes.has(item.code) ||
+        featuredCodes.has(item.code),
     });
     // Discount #4: a Re-Drop item is never discounted, even by a deal row
     // written before it returned. Nor is an Earned Edition (#5), even one
     // listed after its deal row was written.
     const fullPrice = (code: string) =>
-      returned.has(code) || redropCodes.has(code) || earned.has(code);
+      returned.has(code) ||
+      redropCodes.has(code) ||
+      featuredCodes.has(code) ||
+      earned.has(code);
     const rgCatalog = [...carPool, ...soukPool, ...stickerPool].filter(
       (i) => i.priceRg !== null,
     ).length;
@@ -537,7 +560,9 @@ export class StoreContextService implements OnModuleInit {
               .flatMap((h) => h.shared),
           );
         const debut =
-          ctx.drop && ctx.drop.opensAt.getTime() === ctx.weekStart.getTime()
+          ctx.drop &&
+          !ctx.drop.drop.featured && // BF80: an earlier car takes no Debut pedestal
+          ctx.drop.opensAt.getTime() === ctx.weekStart.getTime()
             ? ctx.drop.drop.cars[0]
             : null;
         const list = pedestals({

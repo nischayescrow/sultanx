@@ -208,11 +208,19 @@ export function planMatch(
       const theirs = other ? (points.get(other.slot) ?? 0) : 0;
       const iLeft = leaving.get(p.slot) === true;
       const theyLeft = other ? leaving.get(other.slot) === true : false;
+      // BF84 · RA #29: against a voided Captain the other one wins against a
+      // score of 0, also when they scored 0 themselves (no 0–0 draw).
+      const iVoided = bySlot.get(p.slot)?.voided === true;
+      const theyVoided = other?.voided === true;
       const outcome: MatchOutcome = iLeft
         ? 'loss'
         : theyLeft
           ? 'win'
-          : duelOutcome(mine, theirs, drawToleranceBp);
+          : theyVoided !== iVoided
+            ? theyVoided
+              ? 'win'
+              : 'loss'
+            : duelOutcome(mine, theirs, drawToleranceBp);
       const score = statsFor(p.slot);
       const outTick = iLeft ? leaveTickOf(match, p) : null;
       participants.push({

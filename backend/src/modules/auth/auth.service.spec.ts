@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import { createHash } from 'crypto';
 import { ACCOUNT_NOT_ACTIVE, AuthService } from './auth.service';
+import { CHAT_FILTER_DEFAULTS } from '@/modules/config/keys/chat-filter.schema';
 import { cleanProviderName, firstProviderName } from './username.util';
 import { AuthType } from '../user-auth-provider/schemas/user-auth-provider.schema';
 import { UserAccStatus } from '../user/schemas/user.schema';
@@ -34,6 +35,13 @@ function setup(taken: Iterable<string> = []) {
   const none = {} as never;
   // M13: no suspension on file, so a blocked account gets the plain refusal.
   const suspensions = { signInRefusal: jest.fn(async () => null) };
+  // Chat System #9: the strong-word list the sign-up name is checked against.
+  const config = {
+    get: jest.fn(async (key: string) => {
+      if (key !== 'chat_filter') throw new Error(`unexpected key ${key}`);
+      return CHAT_FILTER_DEFAULTS;
+    }),
+  };
   const service = new AuthService(
     userService as never,
     none,
@@ -48,8 +56,16 @@ function setup(taken: Iterable<string> = []) {
     none,
     none,
     suspensions as never,
+    config as never,
   );
-  return { service, userService, userAuthProviderService, takenNames, checked };
+  return {
+    service,
+    userService,
+    userAuthProviderService,
+    takenNames,
+    checked,
+    config,
+  };
 }
 
 describe('Username from the provider name (AU-R17, gap G-19)', () => {
@@ -91,6 +107,42 @@ describe('Username from the provider name (AU-R17, gap G-19)', () => {
         service.generateUniqueUserName(AuthType.APPLE, missing),
       ).resolves.toMatch(/^Player#\d{7}$/);
     }
+  });
+
+  it.each([
+    ['English strong word', 'Fuckface'],
+    ['look-alike letters', 'sh1thead'],
+    ['Arabic strong word', 'شرموط'],
+    ['spelled letter by letter', 'f u c k'],
+  ])(
+    'Chat System #9: a blocked provider name (%s) falls back to Player# + 7 digits',
+    async (_label, blocked) => {
+      for (const authType of [AuthType.GOOGLE, AuthType.APPLE]) {
+        const { service, checked } = setup();
+        await expect(
+          service.generateUniqueUserName(authType, blocked),
+        ).resolves.toMatch(/^Player#\d{7}$/);
+        // The blocked name (and a suffixed copy of it) is never offered.
+        expect(checked.some((n) => n.startsWith(blocked))).toBe(false);
+      }
+    },
+  );
+
+  it('Chat System #9: a clean provider name that only looks close still passes', async () => {
+    for (const name of ['Dickens', 'Cocktail', 'Hancock', 'Classic', 'Ahmed']) {
+      const { service } = setup();
+      await expect(
+        service.generateUniqueUserName(AuthType.GOOGLE, name),
+      ).resolves.toBe(name);
+    }
+  });
+
+  it('Chat System #9: only the provider name is checked, not the # + digits suffix', async () => {
+    // Digits read as look-alike letters ("4555" → "ass"), so a suffix is never checked.
+    const { service, config } = setup(['Ali']);
+    const name = await service.generateUniqueUserName(AuthType.GOOGLE, 'Ali');
+    expect(name).toMatch(/^Ali#\d{4}$/);
+    expect(config.get).toHaveBeenCalledTimes(1);
   });
 
   it('guest keeps the generated Guest# name', async () => {
@@ -196,6 +248,7 @@ describe('verifySession expiry (P0.2.7.1)', () => {
       none,
       none,
       none,
+      none,
     );
     const revoke = jest
       .spyOn(service, 'revokeSession')
@@ -272,6 +325,7 @@ describe('refreshToken account status (APP-12)', () => {
       none,
       none,
       redisService as never,
+      none,
       none,
       none,
       none,
@@ -418,6 +472,7 @@ describe('BF28 · Legal #3: signing back in within the 30-day grace cancels the 
       none,
       none,
       deleteAccReqService as never,
+      none,
       none,
       none,
       none,

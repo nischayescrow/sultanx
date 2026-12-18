@@ -14,6 +14,13 @@ export const AuthLinkCode = {
   PROVIDER_NOT_LINKED: 'PROVIDER_NOT_LINKED',
   /** Rule 15: more than 5 link or unlink actions in an hour (HTTP 429). */
   LINK_RATE_LIMITED: 'LINK_RATE_LIMITED',
+  /**
+   * BF82 (Rule 9, SET-10d): `/auth/switch/provider` has nothing to switch to:
+   * no conflict ticket (expired, used, never issued) or the provider moved.
+   */
+  SWITCH_NOT_AVAILABLE: 'SWITCH_NOT_AVAILABLE',
+  /** BF82: only a guest (no Google / Apple linked) may switch accounts (HTTP 403). */
+  SWITCH_GUEST_ONLY: 'SWITCH_GUEST_ONLY',
 } as const;
 
 export type AuthLinkCode = (typeof AuthLinkCode)[keyof typeof AuthLinkCode];
@@ -25,3 +32,9 @@ export type AuthLinkCode = (typeof AuthLinkCode)[keyof typeof AuthLinkCode];
  */
 export const LINK_RATE_LIMIT = 5;
 export const LINK_RATE_WINDOW_MS = 60 * 60 * 1000;
+
+/**
+ * BF82 (Authentication #9, SET-10c/d): how long a guest's LINK_CONFLICT keeps
+ * "Switch to this account" open. Engineering placeholder, not a GDD value.
+ */
+export const SWITCH_TICKET_TTL_S = 10 * 60;

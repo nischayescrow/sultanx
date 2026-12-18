@@ -245,3 +245,55 @@ describe('correctRankMatch: RXP a late correction adds (BF73)', () => {
     expect(undone.taken).toBe(47);
   });
 });
+
+describe('reverseRankMatch: a correction of an earlier match and the floor (BF84)', () => {
+  it('a rank-up the correction gave counts for the floor of the next match’s void', () => {
+    const start = at(SAQR, 3, 480);
+    const afterX = play(start, -8); // X lost: Saqr III 472
+    const afterY = play(afterX, 25); // Y won: Saqr III 497
+    const fixed = correctRankMatch({
+      current: afterY,
+      add: 38,
+      ladder: LADDER,
+    });
+    expect(fixed).toEqual({ to: at(FURSAN, 1, 0), added: 3 });
+
+    const input = {
+      current: fixed.to,
+      before: afterX,
+      after: afterY,
+      earlier: [],
+      ladder: LADDER,
+    };
+    // Before BF84: back to Saqr, though Fursan came from X, not from Y.
+    expect(reverseRankMatch(input).to).toEqual(at(SAQR, 3, 475));
+    expect(
+      reverseRankMatch({
+        ...input,
+        earlierCorrections: [{ added: fixed.added, owed: 38 }],
+      }),
+    ).toEqual({ to: at(FURSAN, 1, 0), paid: 25, taken: 0, floorRank: FURSAN });
+  });
+
+  it('a rank-up that needed the voided match’s RXP is no floor', () => {
+    const afterX = play(at(SAQR, 3, 450), -8); // 442
+    const afterY = play(afterX, 50); // 492
+    const fixed = correctRankMatch({
+      current: afterY,
+      add: 38,
+      ladder: LADDER,
+    });
+    expect(fixed.to).toEqual(at(FURSAN, 1, 0));
+    // As a win from the start X ends at 480: still Saqr without Y.
+    const undone = reverseRankMatch({
+      current: fixed.to,
+      before: afterX,
+      after: afterY,
+      earlier: [],
+      earlierCorrections: [{ added: fixed.added, owed: 38 }],
+      ladder: LADDER,
+    });
+    expect(undone.floorRank).toBe(SAQR);
+    expect(undone.to.rank).toBe(SAQR);
+  });
+});

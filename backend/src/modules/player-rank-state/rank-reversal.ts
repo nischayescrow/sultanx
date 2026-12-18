@@ -39,6 +39,16 @@ export type RankCorrection = {
   matchId: string;
   /** RXP really added (a full rank-up drops the excess, #17). */
   added: number;
+  /**
+   * BF84: the RXP the correction owed (before #17 dropped any excess). Absent
+   * on corrections made before BF84: `added` stands in for it.
+   */
+  owed?: number;
+  /**
+   * BF84: when the corrected match paid its RXP (orders it among the season's
+   * matches for the floor of a later void). Absent before BF84.
+   */
+  paidAt?: Date;
   from: LadderPlace;
   to: LadderPlace;
   at: Date;
@@ -132,7 +142,10 @@ export function correctRankMatch(input: {
  *   so that is the ladder movement, not the calculated RXP). Rank and sub-tier
  *   may drop, but not below the full rank the Captain had before this match
  *   (Rank Algorithm #11: no demotion between full ranks), so never below 0.
- *   Matches of the season voided earlier also count for that floor.
+ *   That place is the one stored when this match paid, moved by what changed
+ *   earlier matches of the season after that: a void takes its RXP off, and
+ *   a correction (BF73, #29) adds its RXP, so a rank-up it gives counts for
+ *   the floor (BF84).
  * - A loss is given back; at most one full rank up, which starts at 0 (#17).
  */
 export function reverseRankMatch(input: {
@@ -141,22 +154,42 @@ export function reverseRankMatch(input: {
   after: LadderPlace;
   /** RXP a late correction added to this match (BF73). */
   corrected?: number;
-  /** Reversals of this season's matches that paid before this one. */
+  /**
+   * Reversals of this season's matches that paid before this one, made after
+   * this one paid (an older one is already in `before`).
+   */
   earlier: readonly Pick<RankReversal, 'taken' | 'floorRank'>[];
+  /**
+   * BF84: corrections of this season's matches that paid before this one,
+   * made after this one paid (an older one is already in `before`).
+   */
+  earlierCorrections?: readonly Pick<RankCorrection, 'added' | 'owed'>[];
   ladder: Ladder;
 }): { to: LadderPlace; paid: number; taken: number; floorRank: PlayerRankNo } {
   const { current, before, after, earlier, ladder } = input;
+  const corrections = input.earlierCorrections ?? [];
   const start = ladderTotal(before, ladder);
   const paid = ladderTotal(after, ladder) - start + (input.corrected ?? 0);
   const now = ladderTotal(current, ladder);
 
+  // The place before this match as if the earlier corrections had come
+  // first: each adds what it owed, at most one full rank up (#17).
+  const correctedStart = corrections.reduce(
+    (total, c) =>
+      raisedTotal(
+        ladderPlaceAt(total, ladder),
+        Math.max(0, c.owed ?? c.added),
+        ladder,
+      ),
+    start,
+  );
   const floorRank =
-    earlier.length === 0
+    earlier.length === 0 && corrections.length === 0
       ? before.rank
       : earlier.reduce(
           (floor, r) => higherRank(floor, r.floorRank),
           ladderPlaceAt(
-            start - earlier.reduce((sum, r) => sum + r.taken, 0),
+            correctedStart - earlier.reduce((sum, r) => sum + r.taken, 0),
             ladder,
           ).rank,
         );

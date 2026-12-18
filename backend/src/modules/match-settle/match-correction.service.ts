@@ -305,6 +305,7 @@ export class MatchCorrectionService {
         const done = await this.rankProgression.correctMatch(userId, seasonId, {
           matchId,
           add: add.rxp,
+          paidAt,
           at: correction.at,
         });
         if (!done) return;

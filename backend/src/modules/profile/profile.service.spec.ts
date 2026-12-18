@@ -1,4 +1,5 @@
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
+import { CHAT_FILTER_DEFAULTS } from '../config/keys/chat-filter.schema';
 import { UserAccStatus } from '../user/schemas/user.schema';
 import { PROFILE_UNAVAILABLE, ProfileService } from './profile.service';
 
@@ -13,6 +14,9 @@ describe('ProfileService (M09 read model)', () => {
     recentRenames: jest.fn(),
     isUsernameTakenBy: jest.fn(),
     renameUser: jest.fn(),
+    switchUsername: jest.fn(),
+    nameHistory: jest.fn(),
+    lastNameSwitchAt: jest.fn(),
   };
   const inventory = { findByUserIdMongoDoc: jest.fn() };
   const assets = { fetchAssets: jest.fn() };
@@ -23,7 +27,17 @@ describe('ProfileService (M09 read model)', () => {
   const matches = { findProfileRows: jest.fn() };
   const gameModes = { findByIdentity: jest.fn() };
   const gameSettings = { getUserLang: jest.fn() };
-  const config = { getActive: jest.fn() };
+  const config = { getActive: jest.fn() } as {
+    getActive: jest.Mock;
+    get?: jest.Mock;
+  };
+  /** Chat System #9: serve the strong-word list (only the name tests need it). */
+  const serveChatFilter = (lists: unknown = CHAT_FILTER_DEFAULTS) => {
+    config.get = jest.fn(async (key: string) => {
+      if (key !== 'chat_filter') throw new Error(`unexpected key ${key}`);
+      return lists;
+    });
+  };
   const clock = {
     seasonBounds: jest.fn(),
     seasonIndex: jest.fn(),
@@ -56,6 +70,7 @@ describe('ProfileService (M09 read model)', () => {
       stack as never,
       garage as never,
     );
+    delete config.get;
     stack.count.mockResolvedValue(1);
     stack.spend.mockResolvedValue(true);
     blocks.isBlockedBy.mockResolvedValue(false);
@@ -267,6 +282,7 @@ describe('ProfileService (M09 read model)', () => {
         .catch((e: { response?: { code?: string } }) => e.response?.code);
 
     beforeEach(() => {
+      serveChatFilter();
       users.isUsernameTakenBy.mockResolvedValue(false);
       users.renameUser.mockImplementation(
         (_id: string, _old: string, name: string) =>
@@ -329,6 +345,68 @@ describe('ProfileService (M09 read model)', () => {
       expect(await fail('Guest#3302189')).toBe('USERNAME_INVALID');
     });
 
+    describe('Chat System #9: strong words in a Username', () => {
+      it.each([
+        ['English', 'Fuckrider'],
+        ['English, other case', 'SHIT_Racer'],
+        ['look-alike letters', 'sh1t_driver'],
+        ['look-alike digits', 'b1tch99'],
+        ['Arabic letter variant + tatweel', 'قحـبة'],
+        ['repeated letters', 'fuuuuck'],
+        ['Arabic', 'شرموط'],
+        ['Arabic with a prefix', 'يا_شرموط'],
+        ['Arabic exact word', 'كسمك'],
+        ['spelled out with _', 'f_u_c_k'],
+        ['a word inside a longer name', 'xXbitchXx'],
+      ])('%s (%s) → USERNAME_BLOCKED, no card used, nothing written', async (_label, name) => {
+        expect(await fail(name)).toBe('USERNAME_BLOCKED');
+        expect(stack.spend).not.toHaveBeenCalled();
+        expect(stack.undo).not.toHaveBeenCalled();
+        expect(users.renameUser).not.toHaveBeenCalled();
+        // checked before the "taken" lookup, so it never says a blocked name is taken
+        expect(users.isUsernameTakenBy).not.toHaveBeenCalled();
+      });
+
+      it('the refusal is a 400 with the code and a plain message', async () => {
+        const error = await service.rename(SELF, 'Fuckrider').catch((e) => e);
+        expect(error.getStatus()).toBe(400);
+        // the GDD text (Authentication #17, INV-07)
+        expect(error.getResponse()).toEqual({
+          code: 'USERNAME_BLOCKED',
+          message: "This name isn't allowed. Try another one.",
+        });
+      });
+
+      it.each([
+        'Dickens',
+        'Cocktail',
+        'Hancock',
+        'Classic',
+        'Assassin',
+        'Passenger',
+        'Niger_Delta',
+        'Titan',
+        'Bassam',
+        'كسب',
+        'صقر_الصحراء',
+        'Ahmed2026',
+      ])('a clean name (%s) still renames and uses one card', async (name) => {
+        await expect(service.rename(SELF, name)).resolves.toBeDefined();
+        expect(stack.spend).toHaveBeenCalledTimes(1);
+        expect(users.renameUser).toHaveBeenCalledWith(SELF, 'Habeeb01', name);
+      });
+
+      it('the rules come first: a too-short or invalid name is USERNAME_INVALID', async () => {
+        expect(await fail('f*k')).toBe('USERNAME_INVALID');
+      });
+
+      it('reads the live `chat_filter` list: a word added by the admin blocks at once', async () => {
+        serveChatFilter({ exact: [], contains: ['falcon'], no_merge: [] });
+        expect(await fail('Falcon7')).toBe('USERNAME_BLOCKED');
+        expect(stack.spend).not.toHaveBeenCalled();
+      });
+    });
+
     it('a rename uses one card and returns the client payload with the cards left', async () => {
       stack.count.mockResolvedValue(0); // after the card is used
       const res = await service.rename(SELF, 'Falcon7');
@@ -347,7 +425,10 @@ describe('ProfileService (M09 read model)', () => {
     const check = async (raw: string) =>
       (await service.nameAvailability(SELF, raw)).data;
 
-    beforeEach(() => users.isUsernameTakenBy.mockResolvedValue(false));
+    beforeEach(() => {
+      serveChatFilter();
+      users.isUsernameTakenBy.mockResolvedValue(false);
+    });
 
     it('free → available; the rules, the same name and a taken name say why', async () => {
       expect(await check(' Falcon7 ')).toEqual({
@@ -366,10 +447,76 @@ describe('ProfileService (M09 read model)', () => {
       });
     });
 
+    it('Chat System #9: a strong word says USERNAME_BLOCKED, before "taken", nothing written', async () => {
+      expect(await check('Fuckrider')).toEqual({
+        username: 'Fuckrider',
+        available: false,
+        code: 'USERNAME_BLOCKED',
+      });
+      expect((await check('sh1t_driver')).code).toBe('USERNAME_BLOCKED');
+      expect((await check('شرموط')).code).toBe('USERNAME_BLOCKED');
+      expect(users.isUsernameTakenBy).not.toHaveBeenCalled();
+      expect(users.renameUser).not.toHaveBeenCalled();
+      expect(stack.spend).not.toHaveBeenCalled();
+      expect((await check('Dickens')).available).toBe(true);
+    });
+
     it('reads only: no card check, nothing written', async () => {
       stack.count.mockResolvedValue(0); // no card left: still checkable
       expect((await check('Falcon7')).available).toBe(true);
       expect(users.renameUser).not.toHaveBeenCalled();
+      expect(stack.spend).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('Chat System #9: My names switch', () => {
+    beforeEach(() => {
+      serveChatFilter();
+      users.nameHistory.mockResolvedValue([
+        { name: 'Falcon7', kind: 'renamed' },
+        { name: 'Fuckrider', kind: 'renamed' }, // set before the check existed
+        { name: 'Desert_Rider', kind: 'renamed' },
+      ]);
+      users.lastNameSwitchAt.mockResolvedValue(null);
+      users.isUsernameTakenBy.mockResolvedValue(false);
+      users.switchUsername.mockImplementation(
+        (_id: string, _old: string, name: string) =>
+          Promise.resolve({ message: 'ok', data: { first_name: name } }),
+      );
+    });
+
+    it('an older name that holds a strong word is not listed in My names', async () => {
+      const { data } = await service.myNames(SELF);
+      expect(data.saved).toEqual(['Falcon7', 'Desert_Rider']);
+    });
+
+    it('asking for it directly is refused with USERNAME_BLOCKED: no switch, no history row, no card', async () => {
+      for (const asked of ['Fuckrider', ' fuckrider ', 'FUCKRIDER']) {
+        const error = await service.switchName(SELF, asked).catch((e) => e);
+        expect(error.getStatus()).toBe(400);
+        expect(error.getResponse()).toEqual({
+          code: 'USERNAME_BLOCKED',
+          message: "This name isn't allowed. Try another one.",
+        });
+      }
+      expect(users.switchUsername).not.toHaveBeenCalled();
+      expect(users.renameUser).not.toHaveBeenCalled();
+      expect(stack.spend).not.toHaveBeenCalled();
+    });
+
+    it('the cooldown does not hide the refusal, and a clean name that is not saved stays NAME_NOT_SAVED', async () => {
+      users.lastNameSwitchAt.mockResolvedValue(new Date('2026-11-21T10:00:00Z'));
+      await expect(service.switchName(SELF, 'Fuckrider')).rejects.toMatchObject({
+        response: { code: 'USERNAME_BLOCKED' },
+      });
+      await expect(service.switchName(SELF, 'Falcon_Unsaved')).rejects.toMatchObject({
+        response: { code: 'NAME_NOT_SAVED' },
+      });
+    });
+
+    it('a clean saved name still switches for free', async () => {
+      await service.switchName(SELF, 'Falcon7');
+      expect(users.switchUsername).toHaveBeenCalledWith(SELF, 'Habeeb01', 'Falcon7');
       expect(stack.spend).not.toHaveBeenCalled();
     });
   });
