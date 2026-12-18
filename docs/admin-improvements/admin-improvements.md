@@ -8,8 +8,9 @@
 
 This doc lists the design suggestions and bugs found while manually testing the Sultan X admin panel. Nothing here has been fixed yet. Screenshots are in [`images/`](images/), named after the item ID (for example `ADM-IMP-001.png`).
 
-**Total: 4 items**
+**Total: 5 items**
 - 1 functional bug, open on the Unity side (ADM-IMP-001)
+- 1 functional bug, a saved setting the game ignores (ADM-IMP-005)
 - 2 suggestions across the whole panel (ADM-IMP-002, ADM-IMP-003)
 - 1 suggestion for the Item catalog (ADM-IMP-004)
 
@@ -21,6 +22,7 @@ This doc lists the design suggestions and bugs found while manually testing the 
 | [ADM-IMP-002](#adm-imp-002--show-roles-not-peoples-names-across-the-admin-panel) | Whole panel (first seen on Live Ops › Ranked activation) | Suggestion | Medium | Kanak | Open | Show roles, not people's names, across the admin panel |
 | [ADM-IMP-003](#adm-imp-003--admin-can-edit-every-game-value-with-a-warning-before-big-changes) | Whole panel (first seen on Design Config › Scoring constants) | Suggestion | High | Smit → Kanak | Open | Admin can edit every game value, with a warning before big changes |
 | [ADM-IMP-004](#adm-imp-004--show-and-upload-item-images-in-the-item-catalog-same-image-as-the-game) | Live Ops › Item catalog / Item edit | Suggestion | Medium | Smit → Kanak (+ Unity) | Open | Show and upload item images in the Item catalog (same image as the game) |
+| [ADM-IMP-005](#adm-imp-005--max-concurrent-shards-in-drift-club-rooms-has-no-effect) | Live Ops › Lobby Config › Drift Club › Rooms | Func (DriftGame) | Medium | Kanak | Open | "Max concurrent shards" in Drift Club rooms has no effect |
 
 ## Suggested order of work
 
@@ -28,6 +30,7 @@ This doc lists the design suggestions and bugs found while manually testing the 
 2. **ADM-IMP-002:** replace hard-coded names with role names across the panel. It's one pass over the files listed in the item. Do it before the next staff change makes the text wrong.
 3. **ADM-IMP-003:** the biggest change. Agree on it with Design/Lead first, then Smit designs the warning dialog, then Kanak opens the screens one by one, starting with Scoring constants. It also needs changes in the user backend (DriftGame).
 4. **ADM-IMP-004:** item images. Smit sets the image size and the default image first. Showing a thumbnail is quick. Uploading images that Unity then shows without an app update is the larger part, and it needs the Unity side.
+5. **ADM-IMP-005:** Max concurrent shards. Get a yes/no from Design/Lead on the room cap. If no, hiding or disabling the field is a few minutes' work. If yes, it's a DriftGame change in room creation.
 
 ## How to read this
 
@@ -268,6 +271,42 @@ The Item catalog shows only text (ID, name, category, rarity, price, lifecycle).
   - Fall back to the art in the build when there's no URL, then to the default image.
   - Keeps admin and game in sync without an app update.
 - **Existing items:** run a one-time export of the current icons from the Unity build and upload them, so all 555 items have an image from day one. Any item still missing one shows the placeholder until someone uploads it.
+
+---
+
+### ADM-IMP-005 · "Max concurrent shards" in Drift Club rooms has no effect
+
+- **Page / area:** Live Ops › Lobby Config (`/lobby-config`) › Drift Club tab › Rooms
+- **Type:** Func (user backend: DriftGame)
+- **Severity:** Medium. The admin can save a limit, but the game ignores it, so the admin believes public rooms are capped when they aren't.
+- **Owner:** Kanak (DriftGame + admin)
+- **Status:** Open
+
+**Background:** a **shard** is one copy of a public (Auto) Drift Club room. When one room is full (Max players per room, default 8), the server opens another. "Max concurrent shards" is meant to cap how many public rooms can run at the same time, for example to protect server load.
+
+**Steps to reproduce**
+1. Open Live Ops › Lobby Config › **Drift Club** tab.
+2. Set **Max concurrent shards** to a small number (for example `1`) and make the new lobby version live.
+3. Have more players start a public Drift Club match than one room can hold (more than Max players per room).
+
+**Expected:** no more than the set number of public rooms run at once. Players who arrive when the cap is reached see a clear outcome: a queue/wait, a "Drift Club is full, try again shortly" message, or whatever Design decides.
+**Actual:** the value is saved, but nothing in DriftGame reads it. A new room opens anyway, so there is no limit.
+
+**Screenshot:** ![ADM-IMP-005](images/ADM-IMP-005.png). Red box: the Drift Club room settings. "Max concurrent shards" is the last field ("Not set", hint "No default in the GDD (empty = no limit)").
+
+**Findings (code check)**
+- Admin: the field saves `club.max_shards` (`frontend/src/features/game-config/components/LobbyForm.tsx:514–516`, type at `frontend/src/features/game-config/game-config.type.ts:85`).
+- DriftGame: `max_shards` is only declared and validated in `backend/src/modules/config/keys/lobby.schema.ts:148–149` (default `null` at `:238`). Nothing else reads it:
+  - Room creation (`match/match.service.ts` `createMatch`, around `:476–490`) uses `room_size` and `room_min` but never counts the open public rooms.
+  - The client config sent to Unity (`config/client-config-view.service.ts:112–118`) sends `room_size`, `challenge_s`, `roam_s` and `room_min`, but not `max_shards`.
+- The other four room settings (Max players per room, Challenge length, Free roam between, Room length) are used by the server and sent to Unity. Only this one is dead.
+- The GDD has no default or rule for it (hint: "No default in the GDD").
+
+**Suggested fix**
+1. **Decide first (Design/Lead):** is a public room cap needed at launch? If yes, what should a player see when the cap is reached (wait in a queue, a "full" message, or join the least-full room over capacity)? Does the cap apply only to public (Auto) rooms, or to Custom rooms too?
+2. **If the cap is wanted (DriftGame):** before `createMatch` opens a new public Drift Club room, count the open public club rooms (not closed, not past `ends_at`). If the count has reached `max_shards`, don't open another one; return the agreed outcome with an en/ar message. Do the count and create under a lock so two players can't both pass the check at once.
+3. **If the cap isn't wanted yet (Admin):** hide the field, or disable it with the hint "Not used by the game yet", so nobody thinks it's working.
+4. Either way, fix the hint text: today it says only "No default in the GDD", which reads as if the setting works.
 
 <!--
 Entry template:
