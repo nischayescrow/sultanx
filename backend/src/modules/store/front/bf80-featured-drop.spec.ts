@@ -72,6 +72,18 @@ describe('BF80 · featured drop rules (store.schema)', () => {
     }
   });
 
+  it('Legendary case (Ashish 2026-12-18): a late 7 Jan CAR-005 (Legendary) runs CAR-003 Night Matte as Car of the week', () => {
+    // Drop 01 has no Legendary: the highest Drop 01 car (Epic CAR-003) takes the week.
+    const c = structuredClone(STORE_DEFAULTS);
+    c.drops = [
+      c.drops[0],
+      featuredRow('DROP-02', '2027-01-07', 'CAR-003', 'car_of_week', {
+        name: 'Night Matte',
+      }),
+    ];
+    expect(issues(c)).toEqual([]);
+  });
+
   it('a normal drop is unchanged: a car in two normal drops is still refused', () => {
     const msgs = issues(
       config(featuredRow('DROP-03', '2027-01-21', 'CAR-002', null)),
