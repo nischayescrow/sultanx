@@ -22,6 +22,7 @@ import {
   type AbRoles,
 } from "./governance";
 import { pickSeedDraft, staleDraftMessage } from "../game-config/draftBase";
+import { specViewOf } from "./draft-spec";
 
 /**
  * The `ab` key for the Experiments pages (ADM-30…38): the live registry, the
@@ -127,6 +128,11 @@ export function useExperimentsData(withExposures = false) {
     govFailed,
     /** Governance row of one registry experiment (null until loaded or when the read failed). */
     govOf: (expId: string) => gov?.experiments.find((e) => e.exp_id === expId) ?? null,
+    /**
+     * Saved spec, spec gaps and variant names of one test: from its governance
+     * row, or, for a test that is only in a draft of `ab`, from `unregistered_specs`.
+     */
+    specOf: (expId: string) => specViewOf(gov, expId),
     roles,
     can,
     canEdit,
