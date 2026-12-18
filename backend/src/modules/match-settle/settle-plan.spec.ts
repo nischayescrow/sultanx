@@ -75,6 +75,81 @@ describe('planMatch Drift Duel outcomes feeding ACH-002 (MF10)', () => {
 });
 
 /**
+ * BF84 · Rank Algorithm #29: a Captain voided at settle scores 0, and the
+ * other Captain is scored as a win against that 0, even with 0 points of
+ * their own (before BF84 a 0–0 void was a draw).
+ */
+describe('planMatch Drift Duel against a voided Captain (BF84, RA #29)', () => {
+  const voided = (n: number, points: number): SlotScore => ({
+    ...slot(n, points),
+    voided: true,
+  });
+
+  it('0–0 with the other Captain voided: a win, not a draw', () => {
+    const plan = planMatch(
+      duelMatch([null, null]),
+      [voided(0, 0), slot(1, 0)],
+      50,
+    );
+    expect(plan.participants.find((p) => p.slot === 1)).toMatchObject({
+      outcome: 'win',
+      position: 1,
+      draw: false,
+      rewardExit: 'completed',
+    });
+    expect(plan.participants.find((p) => p.slot === 0)).toMatchObject({
+      outcome: 'loss',
+      position: 2,
+      draw: false,
+    });
+    expect(plan.draw).toBe(false);
+    expect(plan.positions.get(1)).toBe(1);
+    expect(plan.positions.get(0)).toBe(2);
+  });
+
+  it('the voided Captain had more points: still the other Captain wins', () => {
+    const plan = planMatch(
+      duelMatch([null, null]),
+      [voided(0, 9_000), slot(1, 0)],
+      50,
+    );
+    expect(plan.points.get(0)).toBe(0);
+    expect(plan.participants.find((p) => p.slot === 1)!.outcome).toBe('win');
+    expect(plan.participants.find((p) => p.slot === 0)!.outcome).toBe('loss');
+  });
+
+  it('a Captain who quit still loses against a voided one (the quit penalty stays)', () => {
+    const plan = planMatch(
+      duelMatch([null, ParticipantExit.QUIT]),
+      [voided(0, 0), slot(1, 0)],
+      50,
+    );
+    expect(plan.participants.find((p) => p.slot === 1)).toMatchObject({
+      outcome: 'loss',
+      rewardExit: 'quit',
+    });
+  });
+
+  it('both voided: unchanged, both 0, a draw', () => {
+    const plan = planMatch(
+      duelMatch([null, null]),
+      [voided(0, 500), voided(1, 0)],
+      50,
+    );
+    expect(plan.participants.every((p) => p.outcome === 'draw')).toBe(true);
+  });
+
+  it('nobody voided: 0–0 is still a draw', () => {
+    const plan = planMatch(
+      duelMatch([null, null]),
+      [slot(0, 0), slot(1, 0)],
+      50,
+    );
+    expect(plan.participants.every((p) => p.draw)).toBe(true);
+  });
+});
+
+/**
  * BF22 · Rank #4: the −20 RXP is for no return within 90 s. A Captain who
  * dropped, rejoined in time and raced to the end finishes like anyone else
  * (exit finished: completed, a normal result, Base pay); only a Captain with
