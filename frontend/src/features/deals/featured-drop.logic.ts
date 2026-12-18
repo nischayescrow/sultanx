@@ -18,14 +18,14 @@ export const FEATURED_LABEL: Record<FeaturedKind, string> = {
 };
 
 /** Rarity pairs of Car of the week (Store Design #9): a hint, the admin picks the same rarity as the late car. */
-export const CAR_OF_WEEK_PAIRS = "Epic → CAR-003 Night Matte · Common → CAR-002 Sandstorm · Rare → CAR-004 Dune Runner";
+export const CAR_OF_WEEK_PAIRS = "Legendary → CAR-003 Night Matte (highest Drop 01 car) · Epic → CAR-003 Night Matte · Common → CAR-002 Sandstorm · Rare → CAR-004 Dune Runner";
 
 export const FEATURED_COPY = {
   field: "Earlier car (Store Design #9)",
   none: "No: a new drop",
   intro:
     "If a planned car is not in the game in time, that Thursday runs one earlier car: one car, no accessories, sold at full price with no deal, no NEW tag and no Debut pedestal, shown in the Current Drop banner.",
-  car_of_week: `Launch month only, with a Drop 01 car of the late car's rarity: ${CAR_OF_WEEK_PAIRS}. Content Plan weeks: 14 Jan Desert Pearl (Epic), 21 Jan Oasis Green (Common), 28 Jan Red Dune (Rare).`,
+  car_of_week: `Launch month only, with a Drop 01 car of the late car's rarity: ${CAR_OF_WEEK_PAIRS}. Content Plan weeks: 7 Jan Stallion Gold (Legendary), 14 Jan Desert Pearl (Epic), 21 Jan Oasis Green (Common), 28 Jan Red Dune (Rare).`,
   redrop:
     "Any earlier car, not voted and no rest needed. A car in the Archive goes Live again in the catalog (ADM-15) first. Battle Pass items, Day-7 exclusives, member cars, event and Cup rewards never return (Content Plan #14).",
 };

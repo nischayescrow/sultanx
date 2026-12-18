@@ -37,6 +37,7 @@ import BanAppeals from "../pages/BanAppeals";
 import SupportTickets from "../pages/SupportTickets";
 import Economy from "../pages/Economy";
 import AnalyticsAttribution from "../pages/AnalyticsAttribution";
+import HelpCentre from "../pages/HelpCentre";
 import Achievements from "../pages/Achievements";
 import MissionBoards from "../pages/MissionBoards";
 import BattlePasses from "../pages/BattlePasses";
@@ -235,6 +236,7 @@ const AppRouter = createBrowserRouter([
       dashboardRoute("/anti-cheat", <AntiCheatQueue />),
       dashboardRoute("/ban-appeals", <BanAppeals />),
       dashboardRoute("/support-tickets", <SupportTickets />),
+      dashboardRoute("/help-centre", <HelpCentre />),
       dashboardRoute("/economy", <Economy />),
       dashboardRoute("/analytics-attribution", <AnalyticsAttribution />),
       dashboardRoute("/achievements", <Achievements />),
