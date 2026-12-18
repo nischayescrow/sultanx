@@ -39,7 +39,12 @@ import {
   timingSafeEqual,
 } from 'crypto';
 import { customAlphabet } from 'nanoid';
-import { COLLISION_SUFFIX_DIGITS, firstProviderName } from './username.util';
+import {
+  COLLISION_SUFFIX_DIGITS,
+  firstProviderName,
+  isBlockedUsername,
+} from './username.util';
+import { RemoteConfigService } from '../config/config.service';
 import { FindByIdFullUserType, UserDocType } from '../user/types/user.type';
 import { PlayerlevelService } from '../playerlevel/playerlevel.service';
 import {
@@ -111,6 +116,7 @@ export class AuthService {
     private readonly localService: LocalizationService,
     @Inject(forwardRef(() => SuspensionService))
     private readonly suspensions: SuspensionService,
+    private readonly config: RemoteConfigService,
   ) {}
 
   private readonly REFRESH_TOKEN_TTL_MS = 4 * 60 * 60 * 1000;
@@ -261,15 +267,20 @@ export class AuthService {
    * screen). Google/Apple use the provider name when there is one (gap G-19:
    * 16 characters, `#` + 4 digits on a collision); guests and players with no
    * provider name get `Guest#` / `Player#` + 7 digits. Names in use and old
-   * names in the name history (AU-R18) are never issued.
+   * names in the name history (AU-R18) are never issued. A provider name that
+   * holds a strong word (Chat System #9, `chat_filter`) is dropped: the
+   * account gets the `Player#` + 7 digits name instead.
    */
   async generateUniqueUserName(
     authType: AuthType,
     providerName?: string | null,
   ): Promise<string> {
     const MAX_ATTEMPTS = 10;
-    const base =
+    let base =
       authType === AuthType.GUEST ? null : firstProviderName(providerName);
+    if (base && isBlockedUsername(await this.config.get('chat_filter'), base)) {
+      base = null;
+    }
 
     if (base) {
       if (!(await this.userService.isUsernameTaken(base))) return base;

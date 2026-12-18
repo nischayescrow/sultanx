@@ -95,7 +95,7 @@ Body: `{ "carSkinAssetId": "number (optional)" }` → the loadout. The kit slots
 - No migration: older placements read as not flipped.
 
 ## 10. Name availability while typing (new): `GET /profile/names/available?username=<name>`
-Garage #10 / INV-07: after a short pause in typing the client asks the server ("Checking…" → "✓ Available" / "Taken"). Read only: no Rename Card used, nothing written; `POST /profile/rename` checks again (a name can be taken in between). Same rules and order as rename: the same name as now → `USERNAME_UNCHANGED`; 3–16 characters, letters (Arabic included), numbers or `_` → else `USERNAME_INVALID`; held by another Captain now (ignoring case) or another Captain's old name → `USERNAME_TAKEN`.
+Garage #10 / INV-07: after a short pause in typing the client asks the server ("Checking…" → "✓ Available" / "Taken"). Read only: no Rename Card used, nothing written; `POST /profile/rename` checks again (a name can be taken in between). Same rules and order as rename: the same name as now → `USERNAME_UNCHANGED`; 3–16 characters, letters (Arabic included), numbers or `_` → else `USERNAME_INVALID`; a word on the strong-word list (`chat_filter`, Chat System #9) → `USERNAME_BLOCKED`; held by another Captain now (ignoring case) or another Captain's old name → `USERNAME_TAKEN`.
 
 Schema:
 ```json

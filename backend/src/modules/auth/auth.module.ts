@@ -14,6 +14,7 @@ import { PlayerInventoryModule } from '../player-inventory/player-inventory.modu
 import { DailyRewardModule } from '../daily-reward/daily-reward.module';
 import { LocalizationModule } from '../localization/localization.module';
 import { SupportModule } from '../support/support.module';
+import { RemoteConfigModule } from '../config/config.module';
 
 @Module({
   imports: [
@@ -30,6 +31,8 @@ import { SupportModule } from '../support/support.module';
     LocalizationModule,
     // M13: a refused sign-in carries the APP-12 suspension data.
     forwardRef(() => SupportModule),
+    // Chat System #9: the sign-up name is checked against `chat_filter`.
+    RemoteConfigModule,
   ],
   controllers: [AuthController],
   providers: [AuthService, TokenService],
