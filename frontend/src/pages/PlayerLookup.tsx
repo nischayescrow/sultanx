@@ -51,6 +51,7 @@ import {
   type CaptainHistoryRow,
   captainHistoryLabel,
   reclaimText,
+  voidNoticeText,
   type LedgerAsset,
   type LedgerRow,
   type PlayerRecord,
@@ -697,7 +698,12 @@ const PlayerLookup = () => {
                             <tr key={row.id} className="border-t border-slate-100 align-top">
                               <td className="py-1">{formatPushDate(row.createdAt)}</td>
                               <td className="py-1">{row.type}</td>
-                              <td className="py-1">{row.text?.en ?? "—"}</td>
+                              <td className="py-1">
+                                {/* SX-75: templated messages (e.g. NT-040) have no stored text: show the template's. */}
+                                {row.text?.en ?? (row.title || row.body
+                                  ? <>{row.title && <strong>{row.title}</strong>}{row.title && row.body ? " · " : ""}{row.body}</>
+                                  : "—")}
+                              </td>
                               <td className="py-1">{row.readAt ? formatPushDate(row.readAt) : "Unread"}</td>
                             </tr>
                           ))}
@@ -862,6 +868,12 @@ const PlayerLookup = () => {
                                 <Chip size="small" label={C.history.notice} className="mr-1" />
                                 {h.title ?? "—"}
                               </>
+                            ) : h.kind === "report" ? (
+                              <>
+                                {/* SX-73: a report case about this Captain (reason; count and state in the Reason column). */}
+                                <Chip size="small" label={captainHistoryLabel(h)} className="mr-1" />
+                                {h.title ?? "—"}
+                              </>
                             ) : (
                               <>
                                 {/* Maulik §114 #2: the Customer Support #22 type, else the module. */}
@@ -872,12 +884,15 @@ const PlayerLookup = () => {
                                 {reclaimText(h) && <> · {reclaimText(h)}</>}
                                 {/* BF69: LXP / RXP (below 0 = given back) / EXP; nothing on rows before BF69. */}
                                 {historyAmountsText(h) && <> · {historyAmountsText(h)}</>}
+                                {voidNoticeText(h) && <> · {voidNoticeText(h)}</>}
                               </>
                             )}
                           </td>
                           <td className="py-1 pr-3">
                             {/* Maulik §112 #3: staff name + role (the audit row keeps id + role). */}
-                            {h.actor_name ?? (h.actor_id ? "Unknown staff" : "System")} · {h.role}
+                            {h.kind === "report"
+                              ? "Players"
+                              : <>{h.actor_name ?? (h.actor_id ? "Unknown staff" : "System")} · {h.role}</>}
                           </td>
                           <td className="py-1">{h.reason || C.history.noReason}</td>
                         </tr>

@@ -80,8 +80,15 @@ export class AuditQueryService {
   }
 
   private async toDocs(rows: MongoEntity<Audit>[]) {
+    // SX-81: staff changes (`staff:<id>[:role|:status|:password]`) name the staff member.
+    const staffIds = rows
+      .map((row) => /^staff:([0-9a-f]{24})(?::|$)/i.exec(row.target ?? '')?.[1])
+      .filter((id): id is string => !!id);
     const ids = [
-      ...new Set(rows.map((row) => row.actorId && String(row.actorId))),
+      ...new Set([
+        ...rows.map((row) => row.actorId && String(row.actorId)),
+        ...staffIds,
+      ]),
     ].filter((id): id is string => !!id);
     const briefs = ids.length ? await this.userService.findBriefByIds(ids) : [];
     const names = new Map(
@@ -101,6 +108,8 @@ export class AuditQueryService {
         route: row.route,
         method: row.method,
         target: row.target,
+        // SX-81: the staff member a `staff:` row is about (null for other targets).
+        targetName: staffTargetName(row.target, names),
         before: row.before ?? null,
         after: row.after ?? null,
         reason: row.reason,
@@ -124,4 +133,15 @@ function toDate(value?: string): Date | undefined {
   if (!value) return undefined;
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? undefined : date;
+}
+
+/** SX-81: "Name (role)" text of a `staff:<id>[:part]` target; null for other targets. */
+function staffTargetName(
+  target: string | null | undefined,
+  names: Map<string, string>,
+): string | null {
+  const m = /^staff:([0-9a-f]{24})(?::(\w+))?$/i.exec(target ?? '');
+  if (!m) return null;
+  const name = names.get(m[1]) ?? 'Unknown staff';
+  return m[2] ? `${name} · ${m[2]}` : name;
 }

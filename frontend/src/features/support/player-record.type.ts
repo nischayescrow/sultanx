@@ -157,7 +157,7 @@ export const RECORD_COPY = {
    */
   history: {
     title: "Captain's history",
-    hint: "Moderation decisions and Inbox notices · newest first",
+    hint: "Reports, moderation decisions and Inbox notices · newest first",
     time: "Time",
     what: "What",
     by: "Sent / done by",
@@ -244,6 +244,8 @@ export const CAPTAIN_HISTORY_DECISION_LABEL = {
   blocked: "Blocked",
   unblocked: "Unblocked",
   inbox_notice: "Inbox notice",
+  // SX-73 · Customer Support #22: a report case filed about this Captain.
+  reported: "Reported",
 } as const;
 export type CaptainHistoryDecision = keyof typeof CAPTAIN_HISTORY_DECISION_LABEL;
 
@@ -258,6 +260,12 @@ export const captainHistoryLabel = (row: { decision?: string | null; module: str
  * (`rc_taken` of the flag, not this action's share), so it reads "so far"; the owed amount comes from
  * the row's `after.reclaim.rc_owed` when present, so a 0 shows the Captain had already spent it.
  */
+/** SX-75: "Inbox: Match not counted (NT-040)" when the void told the Captain, else null. */
+export const voidNoticeText = (row: { after: unknown }): string | null =>
+  (row.after as { inbox_notice?: unknown } | null)?.inbox_notice === "NT-040"
+    ? "Inbox: Match not counted (NT-040)"
+    : null;
+
 export const reclaimText = (row: { amount_rc?: number | null; after: unknown }): string | null => {
   const taken = row.amount_rc;
   if (taken == null) return null;
@@ -274,7 +282,8 @@ export const reclaimText = (row: { amount_rc?: number | null; after: unknown }):
  */
 export type CaptainHistoryRow = {
   id: string;
-  kind: "moderation" | "inbox_notice";
+  /** SX-73: "report" = a report case about this Captain (title = reason, reason = count · state). */
+  kind: "moderation" | "inbox_notice" | "report";
   /** Maulik §114 #2 (Customer Support #22): the row type; the game sends only these. */
   decision?: CaptainHistoryDecision;
   at: string;

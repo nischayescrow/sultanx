@@ -481,7 +481,10 @@ const ItemEdit = () => {
           <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Checks</p>
           <Kv k="ID unique, prefix valid" v={isNew ? (nextId ? "OK" : "—") : "OK"} tone={isNew && !nextId ? "warn" : "ok"} />
           <Kv k="Prices inside rarity band" v={checking ? "Checking…" : !check ? "OK" : issues.length ? "No" : "OK"} tone={issues.length ? "bad" : checking ? undefined : "ok"} />
-          <Kv k="Art attached" v={isNew ? (form.art.trim() ? "OK" : "No art key yet") : "OK"} tone={isNew && !form.art.trim() ? "warn" : "ok"} />
+          {/* SX-76: OK only with an art key, or (saved items) a build asset id; say which. */}
+          <Kv k="Art attached"
+            v={form.art.trim() ? "OK · art key" : isNew ? "No art key yet" : detail?.assetId != null ? `In the build · asset ${detail.assetId}` : "No art"}
+            tone={form.art.trim() || (!isNew && detail?.assetId != null) ? "ok" : "warn"} />
           <Kv k="Price change on a live item" v={checking ? "Checking…" : signOff ? "Needs sign-off → ADM-15c" : "No sign-off needed"} tone={signOff ? "warn" : undefined} />
           {[...localIssues, ...issues].map((m) => (
             <Alert key={m} severity="error" className="text-sm">{m}</Alert>

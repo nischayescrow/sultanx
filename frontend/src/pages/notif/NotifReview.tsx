@@ -90,7 +90,7 @@ const NotifReview = () => {
       <PageHeader
         crumb="Notifications · Campaigns"
         crumbTo="/push-notifications"
-        title={`Review · ${c?.name ?? "[CAMPAIGN]"}`}
+        title={c ? `Review · ${c.name}` : "Review"}
         sub={c ? `${c.nt} · ${STATUS_LABEL[c.status]} · updated ${formatPushDate(c.updated_at)}` : "Pick a campaign waiting for review."}
         actions={
           <TextField select size="small" label="In review" sx={{ minWidth: 320 }} value={id && list.some((x) => x.id === id) ? id : ""}
@@ -152,17 +152,17 @@ const NotifReview = () => {
               </ul>
             </Panel>
             <Panel label="Audience">
-              <Kv k="Audience" v={(c.audience ?? c.audience_size)?.toLocaleString() ?? <Tbd>[N]</Tbd>} />
+              <Kv k="Audience" v={(c.audience ?? c.audience_size)?.toLocaleString() ?? <Tbd>Not counted yet</Tbd>} />
               <Kv k="Eligible" v={seg ? seg.logic : c.segment_id} />
               <Kv k="Send window" v={sendWindowText(c.schedule)} />
               <Kv k="Holdout" v={`${c.holdout_percent}% · permanent`} />
               <Kv k="A/B split" v={c.exp_id ? `${c.exp_id} (LY-05 assignment)` : c.split_percent != null ? `B ${c.split_percent}%` : "—"} />
-              <Kv k="Cost estimate" v={<Tbd>[COST]</Tbd>} />
+              <Kv k="Cost estimate" v={<Tbd>Not estimated yet</Tbd>} />
             </Panel>
             <Panel label="Approval" tone="hi" right={<Badge tone="acc">{c.approvals_needed} needed{c.approvals_needed > 1 ? " · 100k+" : ""}</Badge>}>
               {Array.from({ length: c.approvals_needed }, (_, i) => {
                 const a = c.approvals[i];
-                return <Kv key={i} k={`${i + 1} · ${a ? `staff ${a.by.slice(-6)}` : "[APPROVER]"}`} v={a ? `Approved ${formatPushDate(a.at)}` : <Tbd>Waiting</Tbd>} />;
+                return <Kv key={i} k={`${i + 1} · ${a ? `staff ${a.by.slice(-6)}` : "Approver"}`} v={a ? `Approved ${formatPushDate(a.at)}` : <Tbd>Waiting</Tbd>} />;
               })}
               {c.review_comment && <Kv k="Last comment" v={c.review_comment} />}
               <TextField size="small" label="Comment" multiline minRows={2} value={comment} onChange={(e) => setComment(e.target.value)}

@@ -44,7 +44,7 @@ const NotifGuardrails = () => {
   const gr = d?.guardrails;
   const ram = d?.calendar_windows.ramadan;
   const fixed = d?.fixed_rules;
-  const v = (x: ReactNode | undefined) => x ?? <Tbd>[VALUE]</Tbd>;
+  const v = (x: ReactNode | undefined) => x ?? <Tbd>—</Tbd>;
   const rows: [string, ReactNode, string, Editing][] = [
     ["Daily push cap", v(gr && `${gr.daily_cap} per player`), "GDD maximum 2 · lower only · transactional exempt", "notif_guardrails"],
     ["Weekly push cap", v(gr && `${gr.weekly_cap} per player`), "GDD maximum 6 · lower only", "notif_guardrails"],

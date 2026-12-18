@@ -71,6 +71,7 @@ import ExpResults from "../pages/experiments/ExpResults";
 import ExpRollout from "../pages/experiments/ExpRollout";
 import ExpDecisions from "../pages/experiments/ExpDecisions";
 import ExpCalendar from "../pages/experiments/ExpCalendar";
+import NotFound, { RouteError } from "../pages/NotFound";
 import type { ReactNode } from "react";
 
 /** A page inside the dashboard shell. */
@@ -83,6 +84,8 @@ const AppRouter = createBrowserRouter([
   {
     path: "/",
     element: <App />,
+    // SX-83: route errors show the styled page, not React Router's raw one.
+    errorElement: <RouteError />,
     children: [
       {
         index: true,
@@ -269,6 +272,8 @@ const AppRouter = createBrowserRouter([
           </DashboardLayout>
         ),
       },
+      // SX-83: any other address (e.g. /signup, /official-cups). Public: no permission needed.
+      { path: "*", element: <NotFound /> },
     ],
   },
 ]);

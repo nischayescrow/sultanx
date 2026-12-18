@@ -129,6 +129,8 @@ const NotifCampaign = () => {
     if (t.nt === form.nt && t.locale === "en" && t.status === "approved")
       variants.set(t.variant, { title: t.title, body: t.body, from: `template v${t.version}` });
   const caps = capsState?.segment_id === form.segment_id ? capsState : null;
+  /** SX-56: what shows before the caps preview is in (no segment yet, or still loading / not read). */
+  const capsGap = form.segment_id ? "—" : "Pick a segment";
 
   const copyA = variants.get(form.variants[0]);
   const set = (patch: Partial<CampaignBody>) => setForm((f) => ({ ...f, ...patch }));
@@ -217,7 +219,7 @@ const NotifCampaign = () => {
             {item && <span className="text-sm text-slate-500">Deep link {item.deeplink} · {item.priority}{item.cap_exempt ? " · transactional" : ""}</span>}
           </Panel>
 
-          <Panel label="Audience" right={caps?.audience != null ? <b>{caps.audience.toLocaleString()} players</b> : <Tbd>[N] players</Tbd>}>
+          <Panel label="Audience" right={caps?.audience != null ? <b>{caps.audience.toLocaleString()} players</b> : <Tbd>{caps ? "Not counted yet" : capsGap}</Tbd>}>
             <TextField select size="small" label="Segment" sx={{ maxWidth: 520 }} value={form.segment_id} disabled={!canEdit}
               onChange={(e) => set({ segment_id: e.target.value })}>
               {(segments.data ?? []).map((s) => (
@@ -288,9 +290,9 @@ const NotifCampaign = () => {
             <PhonePreview pushes={[{ title: copyA ? fillVars(copyA.title, form.vars) : "", body: copyA ? fillVars(copyA.body, form.vars) : "" }]} />
           </Panel>
           <Panel label="Caps preview">
-            <Kv k="Audience average" v={caps?.avg_pushes_per_day != null ? `${caps.avg_pushes_per_day} pushes / day` : <Tbd>[N] pushes / day</Tbd>} />
-            <Kv k="Caps" v={caps ? `${caps.caps.daily} / day · ${caps.caps.weekly} / week · ${caps.caps.fatigued} fatigued` : <Tbd>[CAPS]</Tbd>} />
-            <Kv k={`Quiet hours ${caps ? `${caps.quiet_hours.start}–${caps.quiet_hours.end}` : ""}`} v={caps ? "Sends shift past quiet hours" : <Tbd>[STATE]</Tbd>} />
+            <Kv k="Audience average" v={caps?.avg_pushes_per_day != null ? `${caps.avg_pushes_per_day} pushes / day` : <Tbd>{caps ? "Not counted yet" : capsGap}</Tbd>} />
+            <Kv k="Caps" v={caps ? `${caps.caps.daily} / day · ${caps.caps.weekly} / week · ${caps.caps.fatigued} fatigued` : <Tbd>{capsGap}</Tbd>} />
+            <Kv k={caps ? `Quiet hours ${caps.quiet_hours.start}–${caps.quiet_hours.end}` : "Quiet hours"} v={caps ? "Sends shift past quiet hours" : <Tbd>{capsGap}</Tbd>} />
             <p className="text-sm text-slate-500">
               {form.nt === "NT-021" ? CAPS_NOTE_NT021 : CAPS_NOTE_DEFAULT}
             </p>

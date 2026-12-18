@@ -27,6 +27,22 @@ const FILES = [
   'modules/inbox/schemas/inbox-message.schema.ts',
 ];
 
+/**
+ * DriftGame JSON turned into a TypeScript module (no JSON assets in the admin
+ * build). SX-75: the English Inbox texts, so ADM-17b shows what the Captain
+ * reads for a templated message (e.g. NT-040 "Match not counted").
+ */
+const GENERATED = [
+  {
+    from: 'i18n/en/inbox.json',
+    to: 'inbox/inbox-text.en.ts',
+    render: (json) =>
+      'export const INBOX_TEXT_EN: Readonly<\n' +
+      '  Record<string, Readonly<Record<string, { title?: string; body?: string }>>>\n' +
+      `> = ${JSON.stringify(JSON.parse(json), null, 2)};\n`,
+  },
+];
+
 /** DriftGame path → admin copy path (under driftgame/). */
 const target = (file) =>
   join(outDir, file.replace(/^modules\/config\//, 'config/').replace(/^modules\//, ''));
@@ -77,6 +93,20 @@ for (const file of FILES) {
   }
 }
 
+for (const { from, to, render: build } of GENERATED) {
+  const out = join(outDir, to);
+  const want =
+    HEADER.replace('%s', from) + build(normalize(readFileSync(join(driftSrc, from), 'utf8')));
+  if (write) {
+    mkdirSync(dirname(out), { recursive: true });
+    writeFileSync(out, want);
+  } else if (!existsSync(out)) {
+    problems.push(`missing copy: ${from}`);
+  } else if (normalize(readFileSync(out, 'utf8')) !== want) {
+    problems.push(`differs from DriftGame: ${from}`);
+  }
+}
+
 const driftEnum = assetTypeBlock(join(driftSrc, 'modules/assetData/schemas/assetData.schema.ts'));
 const adminEnum = assetTypeBlock(join(adminSrc, 'modules/asset-data/schemas/assetData.schema.ts'));
 if (!driftEnum || driftEnum !== adminEnum) {
@@ -97,7 +127,7 @@ if (write) {
     `# DriftGame types\n\nCopied from DriftGame commit \`${commit}\` by \`npm run config:sync\`.\n` +
       'Files here are generated. Change them in DriftGame, then run the sync again.\n',
   );
-  console.log(`Copied ${FILES.length} files from DriftGame ${commit}.`);
+  console.log(`Copied ${FILES.length + GENERATED.length} files from DriftGame ${commit}.`);
 }
 
 if (problems.length) {
@@ -105,4 +135,4 @@ if (problems.length) {
   if (!write) console.error('Run `npm run config:sync` after checking the DriftGame change.');
   process.exit(1);
 }
-if (!write) console.log(`All ${FILES.length} DriftGame config files match.`);
+if (!write) console.log(`All ${FILES.length + GENERATED.length} DriftGame config files match.`);

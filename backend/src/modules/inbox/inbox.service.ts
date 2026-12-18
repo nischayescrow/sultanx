@@ -9,6 +9,43 @@ import {
 import { AuditService } from '@/modules/audit/audit.service';
 import { SendAdminNoticeDto } from './dto/inbox.dto';
 import { InboxRepository } from './repositories/inbox.repository';
+import { INBOX_TEXT_EN } from '@/modules/game-config/driftgame/inbox/inbox-text.en';
+
+/** DriftGame's `DEFAULT_TEMPLATE` (inbox.templates.ts). */
+const DEFAULT_TEMPLATE = 'default';
+
+/** English of a stored var: plain values as they are, localized text as its `en`. */
+function varText(value: unknown): string {
+  if (value && typeof value === 'object' && 'en' in value) {
+    return varText((value as { en: unknown }).en);
+  }
+  if (typeof value === 'string') return value;
+  if (typeof value === 'number' || typeof value === 'boolean') {
+    return String(value);
+  }
+  return '';
+}
+
+/**
+ * SX-75: the English title and body the Captain reads, from DriftGame's
+ * Inbox template (`i18n/en/inbox.json`, copied by `npm run config:sync`) and
+ * the row's vars. Null when the template has no text (an admin notice keeps
+ * its own `text`).
+ */
+export function inboxTextEn(row: {
+  type: string;
+  template?: string | null;
+  vars?: Record<string, unknown> | null;
+  text?: { en?: string | null } | null;
+}): { title: string | null; body: string | null } {
+  const tpl = INBOX_TEXT_EN[row.type]?.[row.template ?? DEFAULT_TEMPLATE];
+  const args: Record<string, string> = {};
+  for (const [k, v] of Object.entries(row.vars ?? {})) args[k] = varText(v);
+  if (row.text?.en) args.text = row.text.en;
+  const fill = (s?: string) =>
+    s ? s.replace(/\{(\w+)\}/g, (m: string, k: string) => args[k] ?? m) : null;
+  return { title: fill(tpl?.title), body: fill(tpl?.body) };
+}
 
 const DAY_MS = 86_400_000;
 
@@ -74,7 +111,10 @@ export class InboxService {
         type: row.type,
         category: row.category,
         nt: row.nt,
+        template: row.template ?? null,
         text: row.text,
+        // SX-75: what the Captain reads (templated rows have no `text`).
+        ...inboxTextEn(row),
         vars: row.vars,
         deeplink: row.deeplink,
         retention: row.retention,

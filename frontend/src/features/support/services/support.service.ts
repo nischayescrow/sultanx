@@ -38,6 +38,9 @@ export type InboxRow = {
   type: string;
   category: string;
   text: { en: string; ar: string } | null;
+  /** SX-75: English title / body the Captain reads (from the game's Inbox template); null if none. */
+  title?: string | null;
+  body?: string | null;
   deeplink: string | null;
   retention: string;
   readAt: string | null;

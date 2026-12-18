@@ -96,6 +96,13 @@ const StoreDrops = () => {
   const { working, draft, canEdit, canApprove } = store;
   const [catalog, setCatalog] = useState<Map<string, CatalogRow>>(new Map());
   const [now, setNow] = useState(() => Date.now());
+  // SX-60: game time minus browser time, so `now` keeps moving after load (a drop going live
+  // while the page is open moves from Next to Live).
+  const [skew, setSkew] = useState(0);
+  useEffect(() => {
+    const t = window.setInterval(() => setNow(Date.now() + skew), 30_000);
+    return () => window.clearInterval(t);
+  }, [skew]);
   const [retro, setRetro] = useState<StoreRetro | null>(null);
   const [editing, setEditing] = useState<StoreDrop | null>(null);
   const [editDay, setEditDay] = useState("");
@@ -115,8 +122,11 @@ const StoreDrops = () => {
       setCatalog(new Map());
     }
     try {
-      setNow(Date.parse((await fetchServerNow()).data.data) || Date.now());
+      const server = Date.parse((await fetchServerNow()).data.data) || Date.now();
+      setSkew(server - Date.now());
+      setNow(server);
     } catch {
+      setSkew(0);
       setNow(Date.now());
     }
     try {
@@ -164,7 +174,9 @@ const StoreDrops = () => {
   if (store.failed && !working) return <p className="p-6">The store setting could not be loaded from the game.</p>;
   if (!working) return <RingLoader />;
 
-  const nextDrop = drops.find((d) => Date.parse(d.at) > now) ?? null;
+  // SX-60: the drop on sale now and the next scheduled one are shown apart.
+  const liveDrop = [...drops].reverse().find((d) => dropStatus(d.at, now) === "Live") ?? null;
+  const nextDrop = drops.find((d) => dropStatus(d.at, now) === "Scheduled") ?? null;
   const lastDay = drops.length ? gstDay(drops[drops.length - 1].at) : null;
   const weeksAhead = lastDay ? Math.max(0, Math.round((Date.parse(`${lastDay}T00:00:00Z`) - now) / (7 * 86_400_000))) : 0;
   const nextRedrop = redrops.find((r) => Date.parse(r.at) > now) ?? null;
@@ -299,6 +311,11 @@ const StoreDrops = () => {
 
       <div className="flex flex-wrap gap-4">
         <Tile title="Cadence" value={cadenceLabel(weekday, hourGst)} note="Weekly · admin-config (drop_weekday, drop_hour_gst)" />
+        <Tile
+          title="Live now"
+          value={liveDrop ? `${liveDrop.id} · ${liveDrop.name}` : "No drop live"}
+          note={liveDrop ? `Went live ${dropWhen(liveDrop.at)}` : "Between drops"}
+        />
         <Tile
           title="Next drop"
           value={nextDrop ? `${nextDrop.id} · ${nextDrop.name}` : "None planned"}

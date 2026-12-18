@@ -136,6 +136,12 @@ export class NotifController {
     return this.get(req, '/v1/admin/campaigns/caps-preview', query);
   }
 
+  /** TC-887 · ADM-24 drag preview: players who would get both campaigns that day. */
+  @Get('campaigns/:id/clash')
+  clash(@Req() req: Request, @Param('id') id: string, @Query() query: Payload) {
+    return this.get(req, `/v1/admin/campaigns/${seg(id)}/clash`, query);
+  }
+
   @Get('campaigns/:id')
   campaign(@Req() req: Request, @Param('id') id: string) {
     return this.get(req, `/v1/admin/campaigns/${seg(id)}`);

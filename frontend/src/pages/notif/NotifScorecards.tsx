@@ -72,9 +72,9 @@ const NotifScorecards = () => {
         <>
           <Panel
             label={`${card.campaign.nt} · ${card.campaign.name} · ${formatPushDate(card.campaign.next_run_at ?? card.campaign.updated_at)}`}
-            right={card.uplift == null ? <Tbd>Uplift [VALUE] · needs analytics</Tbd> : <b>Uplift {(card.uplift * 100).toFixed(1)}%</b>}
+            right={card.uplift == null ? <Tbd>Uplift — · needs analytics</Tbd> : <b>Uplift {(card.uplift * 100).toFixed(1)}%</b>}
           >
-            {funnel.map(([k, n]) => <Kv key={k} k={k} v={n == null ? <Tbd>[N] · [%]</Tbd> : `${n.toLocaleString()} · ${ratio(n, sent)}`} />)}
+            {funnel.map(([k, n]) => <Kv key={k} k={k} v={n == null ? <Tbd>—</Tbd> : `${n.toLocaleString()} · ${ratio(n, sent)}`} />)}
             <Kv k="Holdout (not sent)" v={card.holdout.toLocaleString()} />
             <Kv
               k="Opt-out (campaign total)"
@@ -88,7 +88,7 @@ const NotifScorecards = () => {
                 <td className="text-right">{v.sent.toLocaleString()}</td>
                 <td className="text-right">{ratio(v.opened, v.sent)}</td>
                 <td className="text-right">{ratio(v.deep_link, v.sent)}</td>
-                <td className="text-right">{v.converted == null ? <Tbd>[%]</Tbd> : ratio(v.converted, v.sent)}</td>
+                <td className="text-right">{v.converted == null ? <Tbd>—</Tbd> : ratio(v.converted, v.sent)}</td>
                 <td className="text-right">{v.opt_out == null ? "—" : `${v.opt_out.toLocaleString()} · ${ratio(v.opt_out, v.sent + v.opt_out)}`}</td>
               </tr>
             ))}

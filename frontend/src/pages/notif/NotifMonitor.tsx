@@ -100,7 +100,7 @@ const NotifMonitor = () => {
       ))}
       {mon.data && (
         <div className="grid gap-3 sm:grid-cols-3">
-          <Tile label="Opt-outs · last hour" value={tk ? optOutsHour.toLocaleString() : <Tbd>[N]</Tbd>} sub="Every opt-out in the last 60 min" />
+          <Tile label="Opt-outs · last hour" value={tk ? optOutsHour.toLocaleString() : <Tbd>—</Tbd>} sub="Every opt-out in the last 60 min" />
           <Tile label="Opt-out · worst campaign" value={pct(worstOpt)} sub="Must stay under 0.5%" />
           <Tile label="Uninstall guard · worst" value={worstGuard == null ? <Tbd>Waiting for analytics</Tbd> : `${(worstGuard * 100).toFixed(2)}%`}
             sub="Over 0.1% in 24 h auto-pauses" />

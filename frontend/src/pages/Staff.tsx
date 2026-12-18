@@ -96,6 +96,8 @@ const Staff = () => {
   const [oneTime, setOneTime] = useState<{ name: string; password: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState<StaffRow | null>(null);
+  /** SX-64: deactivating signs the person out at once, so it is confirmed first. */
+  const [deactivating, setDeactivating] = useState<StaffRow | null>(null);
   const [newRole, setNewRole] = useState<number | null>(null);
   const [profile, setProfile] = useState({ firstName: "", lastName: "", username: "" });
   const startEdit = (row: StaffRow) => {
@@ -120,10 +122,18 @@ const Staff = () => {
     void load();
   }, []);
 
-  const run = async (action: () => Promise<{ data: { message: string } }>) => {
+  /** Patch one row in the list (SX-64: the saved values show before the reload ends). */
+  const patchRow = (id: string, values: Partial<StaffRow>) =>
+    setRows((prev) => prev?.map((r) => (r.id === id ? { ...r, ...values } : r)) ?? prev);
+
+  const run = async (
+    action: () => Promise<{ data: { message: string } }>,
+    onSaved?: () => void,
+  ) => {
     setBusy(true);
     try {
       toast.success((await action()).data.message);
+      onSaved?.();
       await load();
       return true;
     } catch (error) {
@@ -280,7 +290,11 @@ const Staff = () => {
           ].filter(Boolean);
           const publish = async () => {
             if (profileChanged && !(await run(() => updateStaffProfile(editing.id, edits)))) return;
-            if (roleChanged && !(await run(() => setStaffRole(editing.id, newRole!)))) return;
+            if (
+              roleChanged &&
+              !(await run(() => setStaffRole(editing.id, newRole!), () =>
+                patchRow(editing.id, { role: newRole!, roleName: STAFF_ROLE_LABELS[newRole!] })))
+            ) return;
             setEditing(null);
           };
           return (
@@ -318,8 +332,15 @@ const Staff = () => {
                       Reset password
                     </Button>
                     <Button variant="outlined" color={editing.active ? "error" : "primary"} disabled={busy}
-                      onClick={() => void run(() => setStaffActive(editing.id, !editing.active))
-                        .then((ok) => { if (ok) setEditing(null); })}>
+                      onClick={() => {
+                        // Deactivate asks first (SX-64); Activate stays one click.
+                        if (editing.active) {
+                          setDeactivating(editing);
+                          return;
+                        }
+                        void run(() => setStaffActive(editing.id, true), () => patchRow(editing.id, { active: true }))
+                          .then((ok) => { if (ok) setEditing(null); });
+                      }}>
                       {editing.active ? "Deactivate" : "Activate"}
                     </Button>
                   </div>
@@ -350,6 +371,32 @@ const Staff = () => {
             </div>
           );
         })()}
+      </MyDialog>
+
+      <MyDialog open={!!deactivating} onClose={() => setDeactivating(null)} headerText="Deactivate staff">
+        {deactivating && (
+          <div className="w-[min(480px,92vw)] p-6 flex flex-col gap-4">
+            <p className="text-sm">
+              Deactivate <b>{deactivating.name}</b>
+              {deactivating.username ? ` (${deactivating.username})` : ""}? They are signed out and
+              can't sign in until reactivated.
+            </p>
+            <div className="flex justify-end gap-2">
+              <Button onClick={() => setDeactivating(null)} disabled={busy}>Cancel</Button>
+              <Button variant="contained" color="error" disabled={busy}
+                onClick={() => {
+                  const row = deactivating;
+                  void run(() => setStaffActive(row.id, false), () => patchRow(row.id, { active: false }))
+                    .then((ok) => {
+                      setDeactivating(null);
+                      if (ok) setEditing(null);
+                    });
+                }}>
+                Deactivate
+              </Button>
+            </div>
+          </div>
+        )}
       </MyDialog>
 
       <MyDialog open={!!adding} onClose={() => setAdding(null)} headerText="Add staff">

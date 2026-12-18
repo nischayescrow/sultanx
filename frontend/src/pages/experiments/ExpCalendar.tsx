@@ -30,6 +30,12 @@ const MONTHS = [
   { label: "Mar", from: "2027-03-01" },
 ];
 const at = (iso: string) => ((day(iso) - SPAN_FROM) / DAY / SPAN_DAYS) * 100;
+/**
+ * SX-58: a label longer than its bar (about one character per day at the 900 px minimum
+ * width) goes beside the bar instead of being cut, on whichever side has room.
+ */
+const labelOutside = (c: { from: string; to: string; text: string }) =>
+  c.text.length > (day(c.to) - day(c.from)) / DAY - 1;
 /** Bar position for a stored instant, clamped to the shown span. */
 const clampAt = (iso: string) => Math.min(100, Math.max(0, at(riyadhDay(iso))));
 
@@ -93,17 +99,29 @@ const ExpCalendar = () => {
                   ))}
                 </div>
               </div>
-              {AB_CALENDAR.map((c) => (
+              {AB_CALENDAR.map((c) => {
+                const left = at(c.from);
+                const right = at(c.to) + 100 / SPAN_DAYS;
+                const outside = labelOutside(c);
+                return (
                 <div key={c.row} className="grid grid-cols-[180px_1fr] gap-2 items-center py-1">
                   <span className="text-sm font-semibold">{c.row}</span>
                   <div className="relative h-8">
                     <div
                       className={`absolute top-0 h-8 rounded border px-2 leading-[1.875rem] text-sm font-semibold truncate ${c.freeze ? "border-red-300 bg-red-50 text-red-800" : "border-slate-300 bg-slate-100"}`}
-                      style={{ left: `${at(c.from)}%`, width: `${at(c.to) - at(c.from) + 100 / SPAN_DAYS}%` }}
+                      style={{ left: `${left}%`, width: `${right - left}%` }}
                       title={c.text}
                     >
-                      {c.text}
+                      {outside ? "" : c.text}
                     </div>
+                    {outside && (
+                      <span
+                        className={`absolute top-0 h-8 px-2 leading-8 text-sm font-semibold whitespace-nowrap ${c.freeze ? "text-red-800" : ""}`}
+                        style={right > 60 ? { right: `${100 - left}%` } : { left: `${right}%` }}
+                      >
+                        {c.text}
+                      </span>
+                    )}
                     {c.marks?.map((m) => (
                       <span
                         key={m}
@@ -115,7 +133,8 @@ const ExpCalendar = () => {
                     ))}
                   </div>
                 </div>
-              ))}
+                );
+              })}
             </div>
           </Paper>
           <Alert severity="info">
@@ -141,7 +160,7 @@ const ExpCalendar = () => {
                       <div
                         className="absolute top-0 h-8 rounded border border-blue-300 bg-blue-50 px-2 leading-[1.875rem] text-sm truncate"
                         style={{ left: `${from}%`, width: `${Math.max(to - from, 100 / SPAN_DAYS)}%` }}
-                        title={`${fmtRiyadh(start)} → ${fmtRiyadh(end)}`}
+                        title={`${e.name} · ${fmtRiyadh(start)} → ${fmtRiyadh(end)}`}
                       >
                         {e.name}
                       </div>

@@ -108,11 +108,6 @@ const LevelRewardsForm = ({ value, onChange, disabled }: ConfigFormProps<LevelRe
   const dupes = new Set(
     real.filter((r, i) => real.findIndex((o) => o.item_id === r.item_id) !== i).map((r) => r.item_id),
   );
-  const spacingOk = value.levels.every((r) =>
-    value.levels.every(
-      (o) => o.level <= r.level || o.category !== r.category || o.level - r.level >= 6,
-    ),
-  );
   const unknownCategories = value.levels.filter((r) => !categoryOf(r));
   const checks: Check[] = [
     {
@@ -132,7 +127,8 @@ const LevelRewardsForm = ({ value, onChange, disabled }: ConfigFormProps<LevelRe
       ok: value.levels.every((r) => !itemError(r)) && dupes.size === 0,
       text: "Item category and rarity match the level row",
     },
-    { ok: spacingOk, text: "Same category never within 6 levels" },
+    // SX-61: no spacing rule. Level Rewards › Rules #13: "No fixed spacing: a category may
+    // repeat at any gap … The Levels sheet is the source."
     {
       ok: null,
       text: "Level items are not in the store or any Battle Pass (checked once the Store and Battle Pass editors exist)",
