@@ -116,6 +116,12 @@ export const INBOX_TEMPLATES: Readonly<
   [InboxMessageType.CREW_NAME_MODERATED]: {
     default: { vars: ['category', 'crew_name'] },
   },
+  // BF71 · NT-042 "Level reward arrived" (Notifications Copy, GDD 2026-12-17;
+  // Level Rewards #14): one message per item. `item_code` is sent for the
+  // item's icon.
+  [InboxMessageType.LEVEL_REWARD]: {
+    default: { vars: ['level', 'item_name'] },
+  },
 };
 
 export const DEFAULT_TEMPLATE = 'default';

@@ -22,6 +22,8 @@ import {
 import { GameSettingService } from '../game-setting/game-setting.service';
 import { Language } from '../game-setting/schemas/game-setting.schema';
 import { GameDataService } from '../gameData/gameData.service';
+import { AssetDataService } from '../assetData/assetData.service';
+import { deliverableCodes } from '../reward-grant/reward-item.rules';
 import { PlayerLevel } from './schemas/playerLevel.schema';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
 
@@ -36,6 +38,7 @@ export class PlayerlevelService {
     private readonly redisService: RedisService,
     private readonly localService: LocalizationService,
     private readonly config: RemoteConfigService,
+    private readonly assetData: AssetDataService,
   ) {}
 
   /** Loads a document by Mongo _id (throws or returns per repo). */
@@ -138,13 +141,21 @@ export class PlayerlevelService {
    * The 50-level table (GDD Level Rewards; M08): LXP curve 100 × N, the
    * reward of each level from `level_rewards`, and the level-up RC from
    * `economy`. Read from config on every call (no Redis copy), so an ADM-49
-   * edit shows at the next fetch.
+   * edit shows at the next fetch. BF71: an item id the catalog can't give yet
+   * is a placeholder too ("Coming soon", Level Rewards #14).
    */
   async findAllFromRedis(): Promise<{ data: AllLevelDocType[] }> {
     const [rewards, economy] = await Promise.all([
       this.config.get('level_rewards'),
       this.config.get('economy'),
     ]);
+    const codes = rewards.levels
+      .filter((row) => !row.placeholder)
+      .map((row) => row.item_id);
+    const ready = deliverableCodes(
+      codes,
+      await this.assetData.findActiveByItemCodes(codes),
+    );
     const data = rewards.levels.map((row) => ({
       level: row.level,
       levelName: `Level ${row.level}`,
@@ -157,7 +168,7 @@ export class PlayerlevelService {
       reward_name: row.item_id,
       quantity: 1,
       item_id: row.item_id,
-      placeholder: row.placeholder,
+      placeholder: row.placeholder || !ready.has(row.item_id),
       category: row.category,
       rarity: row.rarity,
       set: row.set,

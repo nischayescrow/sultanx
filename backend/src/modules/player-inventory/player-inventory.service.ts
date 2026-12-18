@@ -36,6 +36,7 @@ import {
 } from '@/modules/config/keys/plate-tiers.schema';
 import { plateTag } from './plate-tier';
 import { earnedCodes } from '../store/front/earned-editions';
+import { TIMED_SOURCES } from '../store/front/store-views';
 import { rarityOfDisplay } from '../plates/plate-pricing';
 import {
   isPreBf9Row,
@@ -56,6 +57,7 @@ import {
   FIELD_BY_TYPE,
   INVENTORY_FIELDS,
   InventoryField,
+  type OwnFieldName,
   parseGarageFieldQuery,
   pickGarageFields,
   UnknownGarageFieldError,
@@ -101,7 +103,7 @@ import {
 } from '../assetData/schemas/assetData.schema';
 import { CarConfig } from '../car-config/schema/car-config.schema';
 import { buildEquippedDecalsFromTheme } from '../car-config/utils/decal-placement.util';
-import { kitLoadoutOf } from '../car-config/utils/kit-loadout.util';
+import { kitItemsOf, kitLoadoutOf } from '../car-config/utils/kit-loadout.util';
 import { DecalGeometry } from '../car/schemas/car.schema';
 import { CarService } from '../car/car.service';
 import { QueueService } from '@/modules/queue/queue.service';
@@ -125,6 +127,7 @@ import {
   catalogItem,
   packPhotosOf,
   photoPackOf,
+  type CatalogItem,
 } from '../catalog/catalog.data';
 import { VipStatusService } from './vip-status.service';
 import { isVipOnlyItem } from './vip-items';
@@ -2191,6 +2194,77 @@ export class PlayerInventoryService implements OnModuleInit {
       field,
       asset,
       session,
+    );
+  }
+
+  /**
+   * BF71: gives one owned row (true = added now). Safe to repeat. A row held
+   * only for a rental or Test Drive becomes the player's (Car Trial #9).
+   * The caller refreshes the caches (`refreshCaches`).
+   */
+  async giveOwned(
+    userId: string,
+    field: OwnFieldName,
+    assetId: number,
+    source: string,
+    at: Date,
+  ): Promise<boolean> {
+    return (
+      (await this.playerInventoryRepo.pushOwnedIfAbsent(
+        userId,
+        field,
+        { assetId, isNew: true, source, acquiredAt: at },
+        null,
+      )) ||
+      (await this.playerInventoryRepo.claimTimedRow(
+        userId,
+        field,
+        assetId,
+        TIMED_SOURCES,
+        { source, acquiredAt: at },
+        null,
+      ))
+    );
+  }
+
+  /**
+   * BF71: the kit of a car given as a reward: its kit items (source `kit`) and
+   * the car's loadout with the kit installed, also as the factory kit, as the
+   * Store purchase does (Car Instance & Kit #5, #8). An existing loadout stays.
+   * The caller refreshes the inventory and car-config caches.
+   */
+  async giveCarKit(
+    userId: string,
+    car: CatalogItem,
+    modelAssetId: number,
+    at: Date,
+  ): Promise<void> {
+    const kit = kitItemsOf(car);
+    for (const item of kit) {
+      const own = FIELD_BY_TYPE.get(item.type!)?.own;
+      if (own) {
+        await this.giveOwned(
+          userId,
+          own,
+          item.assetId!,
+          OWNERSHIP_SOURCE.KIT,
+          at,
+        );
+      }
+    }
+    const cars = kit.some((item) => item.kitSlot === 'decal')
+      ? (await this.carService.findAll()).data
+      : [];
+    await this.carConfigService.createKitConfigInSession(
+      userId,
+      modelAssetId,
+      car.assetId!,
+      kitLoadoutOf(
+        car,
+        cars.find((c) => c.assetId === modelAssetId)?.defaultDecalGeometry ??
+          [],
+      ),
+      null,
     );
   }
 

@@ -43,20 +43,26 @@ describe('a photo pack brings its photos', () => {
     expect(pushed).toHaveLength(1);
   });
 
-  it('reward: the pack and the photos not owned yet; a single photo stays single', async () => {
-    const updates: { ownAvatars: Row[] }[] = [];
+  it('reward: the photos not owned yet, then the pack; a single photo stays single', async () => {
+    const owned = new Set([2]);
+    const given: number[] = [];
     const svc = Object.create(
       GameDataTrxnService.prototype,
     ) as GameDataTrxnService;
     Object.assign(svc, {
       playerInvService: {
-        findByUserIdMongoDoc: () =>
-          Promise.resolve({ _id: 'i', ownAvatars: [{ assetId: 2 }] }),
-        updateById: (_id: string, patch: { ownAvatars: Row[] }) => {
-          updates.push(patch);
-          return Promise.resolve();
+        findByUserIdMongoDoc: () => Promise.resolve({ _id: 'i' }),
+        // BF71: one owned row at a time, safe to repeat (false = owned already).
+        giveOwned: (_u: string, field: string, assetId: number) => {
+          expect(field).toBe('ownAvatars');
+          if (owned.has(assetId)) return Promise.resolve(false);
+          owned.add(assetId);
+          given.push(assetId);
+          return Promise.resolve(true);
         },
+        refreshCaches: () => Promise.resolve(),
       },
+      carConfigService: { refreshUserCache: () => Promise.resolve() },
     });
     const grant = (assetId: number) =>
       svc.grantInventoryCredits([
@@ -69,11 +75,10 @@ describe('a photo pack brings its photos', () => {
         } as never,
       ]);
     await grant(1001);
-    expect(updates[0].ownAvatars.map((r) => r.assetId)).toEqual([
-      2, 1001, 0, 1, 3, 4, 5,
-    ]);
+    expect(given).toEqual([0, 1, 3, 4, 5, 1001]);
+    given.length = 0;
     await grant(1006);
-    expect(updates[1].ownAvatars.map((r) => r.assetId)).toEqual([2, 1006]);
+    expect(given).toEqual([1006]);
   });
 });
 

@@ -35,7 +35,10 @@ export type AllLevelDocType = AllPlayerLevelDoc & {
   level: number;
   lxp_from_previous: number;
   item_id: string;
-  /** True while the item is a `<PREFIX>-TBD-L<NN>` stand-in (Open Items #1/#2). */
+  /**
+   * True while the item is a `<PREFIX>-TBD-L<NN>` stand-in (Open Items #1/#2)
+   * or the catalog can't give it yet (BF71): the card says "Coming soon".
+   */
   placeholder: boolean;
   category: LevelRewardCategory;
   rarity: LevelRewardRarity;

@@ -156,5 +156,11 @@
       "title": "Crew weekly",
       "body": "{crew_name}: top drift {dp} by {name}."
     }
+  },
+  "level_reward": {
+    "default": {
+      "title": "Your Level {level} reward is here",
+      "body": "{item_name} is now in your Garage."
+    }
   }
 }
