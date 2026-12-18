@@ -333,7 +333,7 @@ export const NOTIF_CATALOG: readonly NotifCatalogItem[] = [
     deeplink: 'store/drop/{id}',
     trigger: 'Scheduler: drop golive (quiet-hours safe per geo)',
     source: 'Backend scheduler',
-    variables: ['drop_name', 'rc_item_count'],
+    variables: ['drop_name', 'rc_item_count', 'car_name'],
     daily: false,
     expiring: false,
     capExempt: false,
@@ -353,6 +353,24 @@ export const NOTIF_CATALOG: readonly NotifCatalogItem[] = [
         body: '{drop_name} is in. {rc_item_count} items cost Royal Coins only.',
         cta: 'Browse Souk',
         tone: 'Inclusive (F2P-friendly)',
+      },
+      // BF80 · Store Design #9 / #13: C and D are sent only in an earlier-car
+      // week, in place of A for everyone (not A/B arms; EX-034 gives no variant).
+      {
+        variant: 'C',
+        label: null,
+        title: '{car_name} is Car of the week',
+        body: 'See it in the Showroom tonight.',
+        cta: 'See the Car',
+        tone: 'Event energy, no urgency words',
+      },
+      {
+        variant: 'D',
+        label: null,
+        title: '{car_name} is back',
+        body: "Tonight's Re-Drop is in the Showroom.",
+        cta: 'See the Car',
+        tone: 'Event energy, no urgency words',
       },
     ],
   },

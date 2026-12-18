@@ -36,6 +36,22 @@ export const DROP_WINDOW_DAYS = 7;
  */
 export const SOFT_LAUNCH_AT = '2026-12-31T21:00:00.000Z';
 
+/**
+ * BF80 · Store Design #9 / #13: a Thursday that runs ONE earlier car instead of
+ * a new one ("a week is never skipped"). `car_of_week` = the launch-month label
+ * 'Car of the week' (a Drop 01 car, in the GST month of the first drop);
+ * `redrop` = 'RE-DROP · [name]' (a car from any earlier drop, after that
+ * month). A missing mark is a normal drop. The field is `featured` (store
+ * schema, DropDef, the Store answer, ADM-11).
+ */
+export const FEATURED_KINDS = ['car_of_week', 'redrop'] as const;
+export type FeaturedKind = (typeof FEATURED_KINDS)[number];
+
+/** True when the drop runs an earlier car (no new car, no NEW tag, no debut). */
+export const isFeaturedDrop = (
+  d: Pick<DropDef, 'featured'> | null | undefined,
+) => Boolean(d?.featured);
+
 export interface DropDef {
   /** Internal drop id (admin, calendar, analytics), never shown. */
   id: string;
@@ -47,6 +63,11 @@ export interface DropDef {
   accessories: string[];
   /** Opening instant (Thursday 8 PM GST by default). */
   at: string;
+  /**
+   * BF80: set when the week runs ONE earlier car (cars = [that car], no
+   * accessories) instead of a new drop. Missing / null = a normal drop.
+   */
+  featured?: FeaturedKind | null;
 }
 
 export interface RedropDef {
@@ -244,7 +265,8 @@ export function releaseMap(drops: readonly DropDef[]): {
 } {
   const cars = new Map<string, Date>();
   const accessories = new Map<string, Date>();
-  const list = sortedDrops(drops);
+  // BF80: a repeat drop never moves a car's release date (first release wins).
+  const list = sortedDrops(drops).filter((d) => !d.featured);
   for (const d of list) {
     for (const c of d.cars) if (!cars.has(c)) cars.set(c, new Date(ms(d.at)));
     for (const a of d.accessories) {

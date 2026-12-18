@@ -206,7 +206,10 @@ export class StoreDealsAdminService {
         at,
         inPool: sold && pools.some((i) => i.code === code),
         resting: ctx.resting.has(code),
-        returned: ctx.returned.has(code) || ctx.redropCodes.has(code),
+        returned:
+          ctx.returned.has(code) ||
+          ctx.redropCodes.has(code) ||
+          ctx.featuredCodes.has(code),
         earnedEdition: Boolean(item.earnedEdition) || ctx.earned.has(code),
         daysSinceDrop: daysSinceRelease(ctx.rel, code, at),
         lastDealEnd: stat?.lastDealEnd ? new Date(stat.lastDealEnd) : null,

@@ -6,8 +6,10 @@ import { countryCodeOf } from '../../config/ab-hooks';
 import {
   type DropPushPlan,
   type DropPushTiming,
+  type FeaturedWeek,
   NotifSchedulerService,
 } from '../../notif/notif-scheduler.service';
+import { storeItem } from './store-items';
 import { StoreContextService } from './store-context.service';
 import { armDrops, armHoursOf, dropNear } from './store-drop-arms';
 
@@ -46,6 +48,18 @@ export class DropPushTimingService implements OnModuleInit, DropPushTiming {
       at.set(country, new Date(armDrops([drop], hours)[0].at));
     }
     return { dropId: drop.id, liveAt: new Date(drop.at), countries: at };
+  }
+
+  /**
+   * BF80: the earlier-car week of the drop near `around` (Store Design #9):
+   * its kind and the car's name for NT-010 variant C / D, else null.
+   */
+  async featuredAround(around: Date): Promise<FeaturedWeek | null> {
+    const live = await this.store.context();
+    const drop = dropNear(live.cfg.drops, around);
+    if (!drop?.featured) return null;
+    const car = storeItem(drop.cars[0]);
+    return car ? { kind: drop.featured, carName: car.name } : null;
   }
 
   /** The saved Play store country (`storeCountry`, BF16) of each Captain that has one. */
