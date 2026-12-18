@@ -98,6 +98,25 @@ export class AuthController {
     return this.authService.linkAuthProvider(userId, linkAuthProviderDto);
   }
 
+  @Throttle(AUTH_THROTTLE)
+  @Post('switch/provider')
+  @HttpCode(HttpStatus.OK)
+  /**
+   * BF82 (Authentication #9, SET-10d): a guest whose link hit LINK_CONFLICT with
+   * `can_switch` signs in to the provider's account; the guest is left behind for
+   * good. Same body as /auth/login/google; 400 SWITCH_NOT_AVAILABLE when there is
+   * no conflict to act on, 403 SWITCH_GUEST_ONLY for a signed-in account.
+   */
+  async switchToLinkedAccount(@Req() req: FastifyRequest) {
+    const loginRes = await this.authService.switchToLinkedAccount(req.user);
+
+    if (!loginRes || !loginRes.access_token || !loginRes.refresh_token) {
+      throw new InternalServerErrorException('Failed to login!');
+    }
+
+    return loginRes;
+  }
+
   @Post('unlink/provider')
   @HttpCode(HttpStatus.OK)
   /** Removes Google/Apple; 409 UNLINK_BLOCKED when it is the only sign-in. */
