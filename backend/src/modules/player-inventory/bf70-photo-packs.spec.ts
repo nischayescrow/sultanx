@@ -170,3 +170,64 @@ describe('BF70 migration: owners of a pack get its photos', () => {
     expect(docs).toEqual(before);
   });
 });
+
+describe('BF70 migration: photo pack texts (Ashish §99)', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const m =
+    require('../../../migrations/20261218120000-bf70PhotoPackTexts.js') as {
+      TEXTS: { code: string; from: string; to: string }[];
+      up(db: unknown): Promise<void>;
+      down(db: unknown): Promise<void>;
+    };
+  type Row = { code: string; en: string };
+  const db = (rows: Row[]) => ({
+    collection: (name: string) => {
+      expect(name).toBe('assetData');
+      return {
+        updateMany: (
+          f: Record<string, string>,
+          u: { $set: Record<string, unknown> },
+        ) => {
+          for (const r of rows) {
+            if (
+              r.code === f['metaData.itemCode'] &&
+              r.en === f['description.en']
+            ) {
+              r.en = u.$set['description.en'] as string;
+            }
+          }
+          return Promise.resolve();
+        },
+      };
+    },
+  });
+
+  it('the catalog has the GDD texts; only the old seed text changes; twice = once; down undoes it', async () => {
+    expect(
+      m.TEXTS.map((t) => [t.code, catalogItem(t.code)!.description]),
+    ).toEqual([
+      ['PHO-001', 'Six desert-dawn portraits for your profile.'],
+      ['PHO-002', 'Six trackside shots from the drift life.'],
+      ['PHO-003', 'Six palace portraits fit for a Sultan.'],
+    ]);
+    const rows: Row[] = [
+      { code: 'PHO-001', en: m.TEXTS[0].from },
+      { code: 'PHO-002', en: 'Written by live ops' },
+      { code: 'PHO-003', en: m.TEXTS[2].from },
+      { code: 'PFR-001', en: m.TEXTS[0].from },
+    ];
+    const before = rows.map((r) => r.en);
+    await m.up(db(rows));
+    const after = [
+      m.TEXTS[0].to,
+      'Written by live ops',
+      m.TEXTS[2].to,
+      before[3],
+    ];
+    expect(rows.map((r) => r.en)).toEqual(after);
+    await m.up(db(rows));
+    expect(rows.map((r) => r.en)).toEqual(after);
+    await m.down(db(rows));
+    expect(rows.map((r) => r.en)).toEqual(before);
+  });
+});
