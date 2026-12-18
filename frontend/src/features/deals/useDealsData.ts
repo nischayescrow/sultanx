@@ -1,3 +1,4 @@
+import { ROLE_LABEL } from "../../lib/access/role-labels";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSelector } from "react-redux";
 import toast from "react-hot-toast";
@@ -111,7 +112,7 @@ export function useDealsData() {
       const { version, approvalRequired } = res.data.data;
       toast.success(
         approvalRequired
-          ? `Draft v${version} saved; Bilkesh signs it off (LEAD approval: ${approvalRequired})`
+          ? `Draft v${version} saved; ${ROLE_LABEL.lead} signs it off (LEAD approval: ${approvalRequired})`
           : `Draft v${version} saved. Make it live from the bar above`,
       );
       await load();

@@ -1,3 +1,4 @@
+import { ROLE_LABEL } from "../lib/access/role-labels";
 import { useMemo } from "react";
 import { Link } from "react-router-dom";
 import Button from "@mui/material/Button";
@@ -19,10 +20,10 @@ const STATUS_COLOR: Record<PassStatus, "default" | "info" | "success" | "warning
 };
 
 const APPROVERS: [string, string][] = [
-  ["Which item goes at which tier", "Bilkesh"],
-  ["Item art", "Smit"],
-  ["Review before scheduling", "Ashish"],
-  ["Prices and changes to a live pass", "Bilkesh · Live Ops manager"],
+  ["Which item goes at which tier", ROLE_LABEL.lead],
+  ["Item art", ROLE_LABEL.art],
+  ["Review before scheduling", ROLE_LABEL.design],
+  ["Prices and changes to a live pass", ROLE_LABEL.lead],
 ];
 
 /**

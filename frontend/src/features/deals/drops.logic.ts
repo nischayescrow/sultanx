@@ -1,5 +1,7 @@
+import { ROLE_LABEL } from "../../lib/access/role-labels";
 import type { CatalogRow } from "../item-catalog/item-catalog.type";
 import type { StoreDealsConfig } from "./deals.type";
+import { featuredIssues, type FeaturedKind } from "./featured-drop.logic";
 
 /**
  * ADM-11 Store drops: the `drops[]` / `redrops[]` parts of the game `store` key
@@ -12,6 +14,8 @@ export type StoreDrop = {
   cars: string[];
   accessories: string[];
   at: string;
+  /** BF80 · Store Design #9: this Thursday runs ONE earlier car. Missing / null = a normal drop. */
+  featured?: FeaturedKind | null;
 };
 
 export type StoreRedrop = { id: string; name: string; at: string; items: string[] };
@@ -29,9 +33,9 @@ export const DROPS_COPY = {
   breadcrumb: "Live ops · Store Design",
   title: "Store drops",
   intro: "A named drop every Thursday, 3–8 items, 7-day window. Planned one season ahead. Never skip a week.",
-  approval: "Bilkesh approves each drop.",
+  approval: `${ROLE_LABEL.lead} approves each drop.`,
   approvalGap:
-    "Saving here makes a draft of the store setting. A drop or Re-Drop change goes live only after Bilkesh (LEAD) approves that draft.",
+    `Saving here makes a draft of the store setting. A drop or Re-Drop change goes live only after ${ROLE_LABEL.lead} approves that draft.`,
   kitRule: "A drop is one themed car plus its full kit. A car without its full kit cannot be saved in a drop.",
   redropTiming: "Re-Drops go live on the 3rd Thursday of each month at 20:00 GST, alongside that week's new drop.",
   teaser: "Named and numbered, 3–8 items, teased with silhouettes and a date, 7-day window with countdown.",
@@ -137,13 +141,18 @@ export function dropIssues(
   if (!drop.name.trim()) out.push("Name the drop");
   if (drop.name.length > 40) out.push("Name is at most 40 characters");
   const n = dropItems(drop).length;
-  if (n < DROP_MIN_ITEMS || n > DROP_MAX_ITEMS) out.push(`A drop has ${DROP_MIN_ITEMS}–${DROP_MAX_ITEMS} items (has ${n})`);
-  if (drop.cars.length < 1) out.push("A drop needs a debut car (first car)");
+  // BF80: an earlier-car week is one car (featuredIssues); a normal drop keeps the 3–8 items rule.
+  if (!drop.featured && (n < DROP_MIN_ITEMS || n > DROP_MAX_ITEMS)) {
+    out.push(`A drop has ${DROP_MIN_ITEMS}–${DROP_MAX_ITEMS} items (has ${n})`);
+  }
+  if (!drop.featured && drop.cars.length < 1) out.push("A drop needs a debut car (first car)");
   if (Number.isNaN(Date.parse(drop.at))) out.push("Pick the go-live day");
   else if (!opts.isLaunch && dayWeekday(gstDay(drop.at)) !== opts.weekday) {
     out.push(`A drop opens on ${WEEKDAYS[opts.weekday]} ${String(opts.hourGst).padStart(2, "0")}:00 GST`);
   }
-  const taken = new Set(others.flatMap((d) => d.cars));
+  if (drop.featured) return out.concat(featuredIssues(drop, others));
+  // Only a normal drop is the car's first release; an earlier-car week may repeat it.
+  const taken = new Set(others.filter((d) => !d.featured).flatMap((d) => d.cars));
   drop.cars.filter((c) => taken.has(c)).forEach((c) => out.push(`${c} is in another drop`));
   return out;
 }

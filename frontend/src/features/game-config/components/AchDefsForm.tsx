@@ -1,3 +1,4 @@
+import { ROLE_LABEL } from "../../../lib/access/role-labels";
 import Alert from "@mui/material/Alert";
 import { Link } from "react-router-dom";
 import type { AchDefsConfig } from "../game-config.type";
@@ -103,7 +104,7 @@ const AchDefsForm = ({
       )}
       <p className="text-sm text-slate-500">
         Drift Club thresholds (ACH-005/006/007) are set from soft-launch data. Royal frame: each
-        Royal title&apos;s own animated frame, same slot and Title category; Smit supplies the art.
+        Royal title&apos;s own animated frame, same slot and Title category; the {ROLE_LABEL.art} supplies the art.
       </p>
 
       <div className="text-sm flex flex-col gap-1">

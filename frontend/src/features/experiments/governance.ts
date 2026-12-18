@@ -104,9 +104,21 @@ export type AbGovRow = Omit<AbExperiment, "variants"> & {
   takes_effect_at?: string | null;
 };
 
+/**
+ * A test that is only in a draft of `ab` (not live yet): the game returns its
+ * saved spec, the gaps in it and the variant names, so a reload keeps them.
+ * `variants` and `spec_gaps` are missing on an older game server.
+ */
+export type AbDraftOnlySpec = {
+  exp_id: string;
+  spec: AbSpec | null;
+  spec_gaps?: string[];
+  variants?: { id: string; name: string; notes: string }[];
+};
+
 export type AbGovList = {
   experiments: AbGovRow[];
-  unregistered_specs: { exp_id: string; spec: AbSpec }[];
+  unregistered_specs: AbDraftOnlySpec[];
 };
 
 export type AbAutostopRule = {

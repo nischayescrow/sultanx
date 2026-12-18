@@ -12,6 +12,16 @@ import { fetchStoreRetro } from "../features/game-config/services/game-config.se
 import { STORE_KEY, type StoreDealsConfig } from "../features/deals/deals.type";
 import { useDealsData } from "../features/deals/useDealsData";
 import {
+  FEATURED_COPY,
+  FEATURED_KINDS,
+  FEATURED_LABEL,
+  FEATURED_PUSH_NOTE,
+  earlierCars,
+  featuredPreview,
+  launchOf,
+  type FeaturedKind,
+} from "../features/deals/featured-drop.logic";
+import {
   DROPS_COPY,
   DROP_MAX_ACCESSORIES,
   DROP_MAX_CARS,
@@ -184,12 +194,26 @@ const StoreDrops = () => {
     : [];
 
   const inDrop = new Set(editing ? dropItems(editing) : []);
-  const otherCars = new Set(drops.filter((d) => d.id !== editing?.id).flatMap((d) => d.cars));
-  const pickOptions = [...catalog.values()].filter((r) => pickable(r) && !inDrop.has(r.code) && !otherCars.has(r.code));
+  const otherCars = new Set(drops.filter((d) => d.id !== editing?.id && !d.featured).flatMap((d) => d.cars));
+  // BF80: an earlier-car week picks from the cars of earlier drops only (Car of the week: Drop 01 cars).
+  const earlier = new Set(draftDrop ? earlierCars(drops.filter((d) => d.id !== draftDrop.id), draftDrop.at) : []);
+  const pickOptions = [...catalog.values()].filter((r) =>
+    editing?.featured
+      ? pickable(r) &&
+        !inDrop.has(r.code) &&
+        earlier.has(r.code) &&
+        (editing.featured !== "car_of_week" || (launchOf(drops.filter((d) => d.id !== editing.id))?.cars ?? []).includes(r.code))
+      : pickable(r) && !inDrop.has(r.code) && !otherCars.has(r.code),
+  );
+  const setFeatured = (kind: FeaturedKind | null) =>
+    setEditing((cur) =>
+      cur ? { ...cur, featured: kind, cars: kind ? cur.cars.slice(0, 1) : cur.cars, accessories: kind ? [] : cur.accessories } : cur,
+    );
 
   const add = (code: string) =>
     setEditing((cur) => {
       if (!cur) return cur;
+      if (cur.featured) return isCar(code) && cur.cars.length < 1 ? { ...cur, cars: [code] } : cur;
       if (isCar(code)) {
         return cur.cars.length >= DROP_MAX_CARS ? cur : { ...cur, cars: [...cur.cars, code] };
       }
@@ -310,7 +334,8 @@ const StoreDrops = () => {
               return (
                 <tr key={d.id} className="border-t border-slate-100">
                   <td className="py-2 pr-4 font-semibold whitespace-nowrap">
-                    {d.id} · {d.name}
+                    {d.id} · {d.name}{" "}
+                    {d.featured && <Chip size="small" variant="outlined" label={FEATURED_LABEL[d.featured] ?? d.featured} />}
                   </td>
                   <td className="py-2 pr-4 whitespace-nowrap">{dropWhen(d.at)}</td>
                   <td className="py-2 pr-4">{dropItems(d).length}</td>
@@ -377,9 +402,47 @@ const StoreDrops = () => {
           </div>
 
           <div className="flex flex-col gap-1">
+            <TextField
+              select
+              size="small"
+              label={FEATURED_COPY.field}
+              value={editing.featured ?? ""}
+              onChange={(e) => setFeatured((e.target.value || null) as FeaturedKind | null)}
+              disabled={!canEdit}
+              sx={{ width: 320 }}
+              slotProps={{ select: { native: true }, inputLabel: { shrink: true } }}
+            >
+              <option value="">{FEATURED_COPY.none}</option>
+              {FEATURED_KINDS.map((k) => (
+                <option key={k} value={k}>
+                  {FEATURED_LABEL[k]}
+                </option>
+              ))}
+            </TextField>
+            <p className="text-sm text-slate-500">{FEATURED_COPY.intro}</p>
+            {editing.featured && <Alert severity="info">{FEATURED_COPY[editing.featured]}</Alert>}
+            {editing.featured && (
+              <Alert severity="success">
+                {(() => {
+                  const p = featuredPreview(editing.featured, editing.name, editing.cars[0] ? name(editing.cars[0]) : "");
+                  return (
+                    <>
+                      <b>Players see:</b> label “{p.label}” in the Current Drop banner. <b>Push (NT-010 variant {p.variant}):</b>{" "}
+                      “{p.pushTitle}” / “{p.pushBody}”, button “{p.button}”. {FEATURED_PUSH_NOTE}
+                    </>
+                  );
+                })()}
+              </Alert>
+            )}
             <p className="text-sm font-semibold">
-              Items {dropItems(editing).length} of {DROP_MIN_ITEMS}–{DROP_MAX_ITEMS} · cars {editing.cars.length}/{DROP_MAX_CARS}{" "}
-              · accessories {editing.accessories.length}/{DROP_MAX_ACCESSORIES}
+              {editing.featured ? (
+                <>One earlier car · {editing.cars.length}/1</>
+              ) : (
+                <>
+                  Items {dropItems(editing).length} of {DROP_MIN_ITEMS}–{DROP_MAX_ITEMS} · cars {editing.cars.length}/{DROP_MAX_CARS}{" "}
+                  · accessories {editing.accessories.length}/{DROP_MAX_ACCESSORIES}
+                </>
+              )}
             </p>
             <p className="text-sm text-slate-500">{DROPS_COPY.kitRule}</p>
             {dropItems(editing).map((code, i) => {

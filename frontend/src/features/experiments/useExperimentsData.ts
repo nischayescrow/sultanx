@@ -1,3 +1,4 @@
+import { ROLE_LABEL } from "../../lib/access/role-labels";
 import { useCallback, useEffect, useState } from "react";
 import { useSelector } from "react-redux";
 import toast from "react-hot-toast";
@@ -22,6 +23,7 @@ import {
   type AbRoles,
 } from "./governance";
 import { pickSeedDraft, staleDraftMessage } from "../game-config/draftBase";
+import { specViewOf } from "./draft-spec";
 
 /**
  * The `ab` key for the Experiments pages (ADM-30…38): the live registry, the
@@ -102,7 +104,7 @@ export function useExperimentsData(withExposures = false) {
       const { version, approvalRequired } = res.data.data;
       toast.success(
         approvalRequired
-          ? `Draft v${version} saved; it needs Bilkesh / LEAD approval (${approvalRequired})`
+          ? `Draft v${version} saved; it needs ${ROLE_LABEL.lead} approval (${approvalRequired})`
           : `Draft v${version} saved. Make it live from the bar above`,
       );
       await Promise.all([load(), loadGov()]);
@@ -127,6 +129,11 @@ export function useExperimentsData(withExposures = false) {
     govFailed,
     /** Governance row of one registry experiment (null until loaded or when the read failed). */
     govOf: (expId: string) => gov?.experiments.find((e) => e.exp_id === expId) ?? null,
+    /**
+     * Saved spec, spec gaps and variant names of one test: from its governance
+     * row, or, for a test that is only in a draft of `ab`, from `unregistered_specs`.
+     */
+    specOf: (expId: string) => specViewOf(gov, expId),
     roles,
     can,
     canEdit,

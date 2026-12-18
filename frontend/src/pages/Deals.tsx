@@ -1,3 +1,4 @@
+import { ROLE_LABEL } from "../lib/access/role-labels";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import Alert from "@mui/material/Alert";
 import Autocomplete from "@mui/material/Autocomplete";
@@ -275,7 +276,7 @@ const Deals = () => {
         depth_pct: dPct,
       }),
       title: `Daily Deal ${dayLabel(dayValue)}: ${dItem} at ${dPct}%`,
-      note: "Saved as a store draft. Bilkesh signs off items and depth (LEAD approval) before it goes live.",
+      note: `Saved as a store draft. ${ROLE_LABEL.lead} signs off items and depth before it goes live.`,
     });
   const sendSale = () =>
     setPending({
@@ -287,7 +288,7 @@ const Deals = () => {
         items: sale.items.map((r) => ({ item: r.item, pct: r.pct })),
       }),
       title: `${sale.id} · ${cal?.name ?? ""}: ${sale.items.length} item(s)`,
-      note: "Saved as a store draft. Bilkesh signs off items and depth (LEAD approval) before it goes live. Items that fail a rule at the sale start are left out by the game and logged.",
+      note: `Saved as a store draft. ${ROLE_LABEL.lead} signs off items and depth before it goes live. Items that fail a rule at the sale start are left out by the game and logged.`,
     });
 
   const confirm = async (reason: string) => {
@@ -345,7 +346,7 @@ const Deals = () => {
           <p className="text-xl font-bold">Deals and bundles</p>
           <p className="text-sm text-slate-600">
             RG prices only, the same for every player. Everyday deals 20–30%;
-            50% is the hard cap, for seasonal sales. Bilkesh signs off items and
+            50% is the hard cap, for seasonal sales. {ROLE_LABEL.lead} signs off items and
             depth.
           </p>
         </div>
@@ -697,7 +698,7 @@ const Deals = () => {
           <p className="text-sm flex justify-between gap-2 items-center">
             <span className="text-slate-600">Sign-off</span>
             <span>
-              <b>Bilkesh</b> · <Chip size="small" label={signOff} />
+              <b>{ROLE_LABEL.lead}</b> · <Chip size="small" label={signOff} />
             </span>
           </p>
           {tab === "daily" &&
