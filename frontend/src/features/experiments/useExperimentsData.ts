@@ -1,3 +1,4 @@
+import { ROLE_LABEL } from "../../lib/access/role-labels";
 import { useCallback, useEffect, useState } from "react";
 import { useSelector } from "react-redux";
 import toast from "react-hot-toast";
@@ -103,7 +104,7 @@ export function useExperimentsData(withExposures = false) {
       const { version, approvalRequired } = res.data.data;
       toast.success(
         approvalRequired
-          ? `Draft v${version} saved; it needs Bilkesh / LEAD approval (${approvalRequired})`
+          ? `Draft v${version} saved; it needs ${ROLE_LABEL.lead} approval (${approvalRequired})`
           : `Draft v${version} saved. Make it live from the bar above`,
       );
       await Promise.all([load(), loadGov()]);

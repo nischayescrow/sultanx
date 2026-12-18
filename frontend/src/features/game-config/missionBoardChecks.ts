@@ -1,3 +1,4 @@
+import { ROLE_LABEL } from "../../lib/access/role-labels";
 import type { EconomyConfig, MissionBoardsConfig, MissionDef } from "./game-config.type";
 import type { ConfigCheck, ReviewInfo } from "./components/ReviewPanels";
 
@@ -12,8 +13,8 @@ export type MissionRcTable = EconomyConfig["mission_rc_table"];
 export const MISSION_REVIEW: ReviewInfo = {
   applies: "Next mission reset · progress kept",
   whoEdits: "Design or Admin",
-  approval: "Bilkesh approves",
-  review: "Ashish",
+  approval: `${ROLE_LABEL.lead} approves`,
+  review: ROLE_LABEL.design,
 };
 
 const RANK: Record<MissionDef["difficulty"], number> = { easy: 0, medium: 1, hard: 2 };

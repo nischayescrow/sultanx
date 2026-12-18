@@ -1,3 +1,4 @@
+import { ROLE_LABEL } from "../lib/access/role-labels";
 import Paper from "@mui/material/Paper";
 import ConfigKeyEditor from "../features/game-config/components/ConfigKeyEditor";
 import DailyRewardForm, { dailyFixedChecks } from "../features/game-config/components/DailyRewardForm";
@@ -61,8 +62,8 @@ const DailyRewardCalendar = () => (
       checks={dailyWeeksChecks}
       review={{
         applies: "Next midnight reset · today's claim unchanged",
-        review: "Ashish",
-        rows: [{ label: "Items", value: "Bilkesh picks · Smit art" }],
+        review: ROLE_LABEL.design,
+        rows: [{ label: "Items", value: `${ROLE_LABEL.lead} picks · ${ROLE_LABEL.art}` }],
       }}
       renderForm={(props) => <DailyRewardWeeksForm {...props} />}
     />
@@ -74,7 +75,7 @@ const DailyRewardCalendar = () => (
       review={{
         applies: "Next midnight reset · today's claim unchanged",
         whoEdits: "Design or Admin",
-        review: "Ashish",
+        review: ROLE_LABEL.design,
       }}
       renderForm={(props) => <DailyRewardForm {...props} />}
     />

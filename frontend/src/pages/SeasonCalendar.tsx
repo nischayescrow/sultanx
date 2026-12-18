@@ -1,3 +1,4 @@
+import { ROLE_LABEL } from "../lib/access/role-labels";
 import { useState } from "react";
 import ConfigKeyEditor from "../features/game-config/components/ConfigKeyEditor";
 import SeasonBoundaryPanel from "../features/game-config/components/SeasonBoundaryPanel";
@@ -27,7 +28,7 @@ const SeasonCalendar = () => {
       title="Season Calendar"
       intro={`${SEASON_COPY.subtitle} Rank resets, Battle Pass months and Prosperity Index changes follow these boundaries.`}
       checks={seasonChecks}
-      review={{ applies: "From the new season's start", whoEdits: "Admin only", review: "Ashish" }}
+      review={{ applies: "From the new season's start", whoEdits: "Admin only", review: ROLE_LABEL.design }}
       renderForm={(props) => <SeasonCalendarForm {...props} />}
       onSaved={refresh}
     />

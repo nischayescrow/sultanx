@@ -87,8 +87,7 @@ const ScoringConstants = () => {
           onSent={() => setSent((n) => n + 1)} />
       </div>
       <Alert severity="info">
-        Locked. Scoring changes only through a GDD design change: Design proposes, Ashish
-        reviews, Admin publishes. Same inputs always give the same score; no random
+        Locked. Scoring changes only through a GDD design change: Design proposes and reviews, Admin publishes. Same inputs always give the same score; no random
         multipliers in ranked.
       </Alert>
       {!scoring ? (

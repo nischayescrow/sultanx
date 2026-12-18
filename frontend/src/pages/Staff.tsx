@@ -44,7 +44,7 @@ const ROLE_INFO: [number, string][] = [
   ],
   [
     StaffRole.LIVE_OPS,
-    "Modes, popups, maintenance, versions, events, drops, deals, auctions, Battle Passes, campaigns, item catalog (price changes need Bilkesh sign-off); edits Prosperity, Bilkesh (Lead) approves; no audit log",
+    "Modes, popups, maintenance, versions, events, drops, deals, auctions, Battle Passes, campaigns, item catalog (price changes need Lead sign-off); edits Prosperity, Lead approves; no audit log",
   ],
   [
     StaffRole.DESIGN,
@@ -54,7 +54,7 @@ const ROLE_INFO: [number, string][] = [
   [StaffRole.VIEWER, "Read-only"],
   [
     StaffRole.LEAD,
-    "The only role that gives LEAD approvals (Bilkesh): ranked activation (one Lead action, no draft), rank carry % changes, Prosperity, deals and prices, High-tier A/B tests, Battle Pass prices, live-pass changes; also campaigns and rollouts; reads the audit log",
+    "The only role that gives LEAD approvals: ranked activation (one Lead action, no draft), rank carry % changes, Prosperity, deals and prices, High-tier A/B tests, Battle Pass prices, live-pass changes; also campaigns and rollouts; reads the audit log",
   ],
   [StaffRole.SUPPORT, "Reports, appeals, tickets; grants Rename Cards; no RC or RG changes"],
   [StaffRole.QA, "Gives RC, RG and items to test accounts only; cannot set the Test account flag (Admin only)"],
@@ -247,7 +247,7 @@ const Staff = () => {
           or moved to another role.
         </Alert>
         <Alert severity="info">
-          Only Lead (Bilkesh) gives LEAD approvals, Prosperity included. For every approval, the
+          Only Lead gives LEAD approvals, Prosperity included. For every approval, the
           same login can never draft and approve one change.
         </Alert>
       </Paper>

@@ -18,7 +18,7 @@ This doc lists the design suggestions and bugs found while manually testing the 
 | ID | Page / area | Type | Severity | Owner | Status | Title |
 |---|---|---|---|---|---|---|
 | [ADM-IMP-001](#adm-imp-001--training-mode-still-playable-in-unity-after-admin-turns-it-off) | Live Ops › Lobby Config › Training | Func (Unity) | High | Kanak (Unity) | Open | Training mode still playable in Unity after admin turns it off |
-| [ADM-IMP-002](#adm-imp-002--show-roles-not-peoples-names-across-the-admin-panel) | Whole panel (first seen on Live Ops › Ranked activation) | Suggestion | Medium | Kanak | Open | Show roles, not people's names, across the admin panel |
+| [ADM-IMP-002](#adm-imp-002--show-roles-not-peoples-names-across-the-admin-panel) | Whole panel (first seen on Live Ops › Ranked activation) | Suggestion | Medium | Kanak | Built, not deployed | Show roles, not people's names, across the admin panel |
 | [ADM-IMP-003](#adm-imp-003--admin-can-edit-every-game-value-with-a-warning-before-big-changes) | Whole panel (first seen on Design Config › Scoring constants) | Suggestion | High | Smit → Kanak | Open | Admin can edit every game value, with a warning before big changes |
 | [ADM-IMP-004](#adm-imp-004--show-and-upload-item-images-in-the-item-catalog-same-image-as-the-game) | Live Ops › Item catalog / Item edit | Suggestion | Medium | Smit → Kanak (+ Unity) | Open | Show and upload item images in the Item catalog (same image as the game) |
 
@@ -80,7 +80,7 @@ This doc lists the design suggestions and bugs found while manually testing the 
 - **Type:** Suggestion
 - **Severity:** Medium. Nothing is broken today, but the text goes wrong as soon as someone changes role.
 - **Owner:** Kanak
-- **Status:** Open
+- **Status:** Built on branch `pc2/adm-imp-002` (2026-12-18); waits for Kanak's push and Nischay's deploy
 
 **What's wrong**
 The panel prints people's names as the approver or owner: "Bilkesh (Lead) approves", "Approves Bilkesh (Lead)", "Send to Ashish", "Smit art", and so on. The permission checks already use **roles** (`LEAD`, `DESIGN`, `ADMIN`…), so any LEAD account can approve, but the screen says a named person must. When the Lead changes, every one of these screens becomes wrong and needs a code change.

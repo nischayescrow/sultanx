@@ -1,3 +1,4 @@
+import { ROLE_LABEL } from "../../../lib/access/role-labels";
 import { useEffect, useState } from "react";
 import Alert from "@mui/material/Alert";
 import Button from "@mui/material/Button";
@@ -214,7 +215,7 @@ const LevelRewardsForm = ({ value, onChange, disabled }: ConfigFormProps<LevelRe
           </table>
         </div>
         <p className="text-sm text-slate-500">
-          Bilkesh picks the item for each level from the Item catalog; Smit supplies the art. Set
+          {ROLE_LABEL.lead} picks the item for each level from the Item catalog; the {ROLE_LABEL.art} supplies the art. Set
           themes and car models are still to be named (Level Rewards Open Item #2). {placeholders} of
           50 levels still use a TBD placeholder: a Captain who reaches one gets the level-up RC now
           and the item once its catalog row exists.
@@ -246,7 +247,7 @@ const LevelRewardsForm = ({ value, onChange, disabled }: ConfigFormProps<LevelRe
         </div>
         <Alert severity="info">
           Applies at the next config fetch; rewards already granted stay owned. Logged: who, old →
-          new, when. Items: Bilkesh picks · Smit art. Review: Ashish.
+          new, when. Items: {ROLE_LABEL.lead} picks · {ROLE_LABEL.art}. Review: {ROLE_LABEL.design}.
         </Alert>
       </div>
     </div>

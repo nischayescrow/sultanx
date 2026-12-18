@@ -1,3 +1,4 @@
+import { ROLE_LABEL } from "../lib/access/role-labels";
 import { useCallback, useEffect, useMemo, useState, type MouseEvent, type ReactNode } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useSelector } from "react-redux";
@@ -259,7 +260,7 @@ const ItemEdit = () => {
         navigate(`/item-catalog/edit?code=${encodeURIComponent(res.data.data.code)}`, { replace: true });
       } else {
         const res = await editItem(detail!.code, { ...editBody!, reason });
-        toast.success(res.data.priceChange ? "Saved · price sent to Bilkesh for sign-off" : "Saved");
+        toast.success(res.data.priceChange ? `Saved · price sent to ${ROLE_LABEL.lead} for sign-off` : "Saved");
         setDetail(res.data.data);
         await loadDetail();
       }
@@ -490,7 +491,7 @@ const ItemEdit = () => {
           ))}
           {detail?.pending && (
             <Alert severity="info">
-              {fmtPrice(detail.pending.to)} {detail.pending.status === "waiting" ? "waits for Bilkesh's sign-off" : `signed off; applies after the deal (${detail.pending.effectiveAt ? riyadhLabel(detail.pending.effectiveAt) : ""})`}.
+              {fmtPrice(detail.pending.to)} {detail.pending.status === "waiting" ? `waits for ${ROLE_LABEL.lead} sign-off` : `signed off; applies after the deal (${detail.pending.effectiveAt ? riyadhLabel(detail.pending.effectiveAt) : ""})`}.
             </Alert>
           )}
           <Button
@@ -500,7 +501,7 @@ const ItemEdit = () => {
           >
             {signOff ? "Save · send price for sign-off" : isNew ? "Add item" : "Save"}
           </Button>
-          <p className="text-sm text-slate-500">Name, art and release changes publish at once and are logged. Price changes wait for Bilkesh.</p>
+          <p className="text-sm text-slate-500">Name, art and release changes publish at once and are logged. Price changes wait for {ROLE_LABEL.lead}.</p>
         </Paper>
       </div>
       )}
@@ -538,7 +539,7 @@ const ItemEdit = () => {
       >
         <p className="text-sm">
           {signOff
-            ? "The new price waits for Bilkesh (ADM-15c). Owners keep the item; no refund or charge."
+            ? `The new price waits for ${ROLE_LABEL.lead} (ADM-15c). Owners keep the item; no refund or charge.`
             : "Kept in the audit log (ADM-39)."}
         </p>
       </ReasonDialog>
