@@ -460,3 +460,32 @@ export type AnalyticsAttributionConfig = {
   /** Checked in order after `exact`; at most 50. */
   prefixes: { prefix: string; source: UaSource }[];
 };
+
+/**
+ * `help_centre` key (SET-16; Customer Support Open Items 1, BF85): the one
+ * link an article may carry. `store_support` = "Contact the store" (Apple or
+ * Google support by platform); `manage_subscriptions` = "Manage subscriptions"
+ * (the store's subscription page).
+ */
+export const HELP_LINK_KINDS = ["none", "store_support", "manage_subscriptions"] as const;
+export type HelpLinkKind = (typeof HELP_LINK_KINDS)[number];
+
+export type HelpArticle = {
+  id: string;
+  title: { en: string; ar: string | null };
+  body: { en: string; ar: string | null } | null;
+  steps: { en: string; ar: string | null }[];
+  /** Mirror of `link_kind === "store_support"` (kept for game builds from before BF85). */
+  store_links?: boolean;
+  link_kind?: HelpLinkKind;
+};
+
+export type HelpStoreUrls = { google_play: string | null; app_store: string | null };
+
+export type HelpCentreConfig = {
+  topics: { category: string; articles: HelpArticle[] }[];
+  /** "Contact the store": null = the button is hidden on that platform. */
+  store_support_urls: HelpStoreUrls;
+  /** "Manage subscriptions": null = the link is hidden on that platform. */
+  store_subscription_urls: HelpStoreUrls;
+};

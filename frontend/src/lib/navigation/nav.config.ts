@@ -17,6 +17,7 @@ import {
   MdOutlineWallpaper,
   MdOutlineGppMaybe,
   MdOutlineGavel,
+  MdOutlineHelpOutline,
   MdOutlineSupportAgent,
   MdOutlinePersonSearch,
   MdOutlineBuild,
@@ -188,6 +189,8 @@ export const NAV_GROUPS: NavGroup[] = [
       // ADM-20 / ADM-21: the game allows Support and Admin only (M13).
       { to: "/ban-appeals", label: "Ban Appeals", icon: MdOutlineGavel, area: "players", roles: [StaffRole.SUPPORT] },
       { to: "/support-tickets", label: "Support Tickets", icon: MdOutlineSupportAgent, area: "players", roles: [StaffRole.SUPPORT] },
+      // BF85: DriftGame `help_centre` editors: ADMIN only.
+      { to: "/help-centre", label: "Help Centre", icon: MdOutlineHelpOutline, area: "players", roles: [] },
       { to: "/custom-room", label: "Custom Rooms", icon: MdOutlineMeetingRoom, area: "players" },
       { to: "/user-feedback", label: "User Feedbacks", icon: MdFeedback, area: "players", hidden: true },
     ],
