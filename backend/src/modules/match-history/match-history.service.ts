@@ -341,6 +341,22 @@ export class MatchHistoryService {
   }
 
   /**
+   * BF73 (Rank Algorithm #29): the scoreboard of a Drift Duel whose other
+   * Captain was voided shows them at 0, so the winner reads as the winner.
+   */
+  async zeroOpponent(matchId: string, winnerPlayerId: string): Promise<void> {
+    const row = await this.matchHistoryRepo.zeroOpponent(
+      matchId,
+      winnerPlayerId,
+    );
+    if (!row) return;
+    await Promise.all([
+      this.redisService.del(`matchHistoryData:${matchId}`),
+      this.redisService.del(`matchHistoryData:room:${row.roomId}`),
+    ]);
+  }
+
+  /**
    * Account purge (`match-history` step, Legal Rule 3): the Captain's rows
    * stay as "Deleted Captain" with `deleted: true`. `ids` = the user id and
    * the public Player ID.

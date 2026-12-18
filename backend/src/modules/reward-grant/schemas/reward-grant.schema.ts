@@ -132,6 +132,25 @@ RewardGrantSchema.index(
   { 'item.status': 1, 'item.itemCode': 1 },
   { name: 'item.status_1_item.itemCode_1' },
 );
+// BF71 (migration 20261217120000-bf71LevelItemHandOver): level rows waiting
+// for their item, and hand-overs that did not finish.
+RewardGrantSchema.index(
+  { 'meta.level': 1, _id: 1 },
+  {
+    name: 'waiting_level_items',
+    partialFilterExpression: {
+      kind: RewardGrantKind.LEVEL_UP,
+      'item.status': RewardGrantItemStatus.PENDING_CATALOG,
+    },
+  },
+);
+RewardGrantSchema.index(
+  { 'meta.handOver.at': 1 },
+  {
+    name: 'unfinished_hand_overs',
+    partialFilterExpression: { 'meta.handOver.done': false },
+  },
+);
 
 /**
  * One season-end trail run per season (Rank Rewards R4). `status` = running

@@ -5,7 +5,11 @@ import {
 } from '@nestjs/common';
 import type { ClientSession } from 'mongoose';
 import { AssetType } from '../../assetData/schemas/assetData.schema';
-import { CATALOG_BY_CODE, type CatalogItem } from '../../catalog/catalog.data';
+import {
+  CATALOG_BY_CODE,
+  packPhotosOf,
+  type CatalogItem,
+} from '../../catalog/catalog.data';
 import { CarService } from '../../car/car.service';
 import { CarConfigService } from '../../car-config/car-config.service';
 import type { CarThemeLoadoutDto } from '../../car-config/dto/create-car-config.dto';
@@ -29,6 +33,7 @@ export type DecalGeometry = { location: number; radius: number; angle: number };
  *   `kit`) and a car config with the kit pre-installed as both the loadout
  *   and the factory reset (Car Instance & Kit #1, #5, #7, #8). The plate is
  *   never in a kit (#9).
+ * - a photo pack brings its photos (BF70 · TC-304).
  * An already owned item aborts with 409 ALREADY_OWNED (Store Catalog #2).
  * G07: a car held for a rental / Test Drive is converted (its rows become
  * `store` / `kit`, its config and customization stay; Car Trial #9).
@@ -139,6 +144,15 @@ export class StoreGrantService {
         kit: false,
       },
     ];
+    // BF70 · TC-304: a photo pack brings its photos (they have no item ids).
+    for (const photo of packPhotosOf(item.type, item.assetId)) {
+      await this.inventory.pushOwnedIfAbsent(
+        userId,
+        field.own,
+        row(photo, STORE_SOURCE),
+        session,
+      );
+    }
     if (item.type !== AssetType.CAR_SKIN) return granted;
 
     // Themed car: model + kit + its own config (kit pre-installed).

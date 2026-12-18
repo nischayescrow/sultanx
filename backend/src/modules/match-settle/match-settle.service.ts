@@ -96,6 +96,7 @@ import {
   rankRewardOf,
 } from './match-progress';
 import { RewardGrantService } from '@/modules/reward-grant/reward-grant.service';
+import { RewardGrantItemStatus } from '@/modules/reward-grant/schemas/reward-grant.schema';
 import { levelUpKey } from '@/modules/reward-grant/level-reward.service';
 import {
   rankItemKey,
@@ -184,6 +185,15 @@ export function matchGrantKey(
   asset: LedgerAsset,
 ): string {
   return `m:${matchId}:${userId}:${asset}`;
+}
+
+/** What a late correction of the match adds (BF73): once, next to the grant. */
+export function correctionGrantKey(
+  matchId: string,
+  userId: string,
+  asset: LedgerAsset,
+): string {
+  return `${matchGrantKey(matchId, userId, asset)}:corrected`;
 }
 
 interface SettleContext {
@@ -1033,6 +1043,8 @@ export class MatchSettleService implements OnModuleInit, OnModuleDestroy {
           item_code: g?.item?.itemCode ?? null,
           category: meta.category ?? null,
           rarity: meta.rarity ?? null,
+          item_pending:
+            g?.item?.status === RewardGrantItemStatus.PENDING_CATALOG,
         });
       }
       out.level = { before, after, ups };
@@ -1649,7 +1661,7 @@ function analyticsResult(match: MatchRow, plan: ParticipantPlan): string {
 }
 
 /** RXP lines of the contract `RxpBlock` from the calculator breakdown. */
-function rxpLines(calc: RankXpCalcResult): RxpBlockView['lines'] {
+export function rxpLines(calc: RankXpCalcResult): RxpBlockView['lines'] {
   if (calc.overridden) {
     return [
       {

@@ -227,6 +227,25 @@ export class LeaderboardService {
     });
   }
 
+  /**
+   * BF73 (Rank Algorithm #29): adds the Rank XP a corrected match was missing
+   * to the counters that still hold the match, once per match.
+   */
+  async addCorrectedRankXp(
+    userId: string,
+    gameModeId: string,
+    match: Parameters<LeaderboardService['takeBackRankXp']>[2],
+  ): Promise<void> {
+    if (match.rankXp <= 0) return;
+    // A match whose loss the rank floor absorbed may have made no row yet.
+    await this.leaderboardRepo.incRankXpDelta(userId, gameModeId, 0);
+    await this.takeBackRankXp(userId, gameModeId, {
+      ...match,
+      matchId: `${match.matchId}:corrected`,
+      rankXp: -match.rankXp,
+    });
+  }
+
   /** Delete one leaderboard record by id. */
   async deleteById(id: string) {
     try {

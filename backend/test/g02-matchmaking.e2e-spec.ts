@@ -36,8 +36,13 @@ import {
   newFusionSession,
 } from './utils/match-e2e-app';
 
-const T0 = new Date('2026-10-27T10:00:00.000Z');
 const SEC = 1000;
+/**
+ * Now, on a whole second: a queue row lives 60 min from the test clock and the
+ * database deletes older ones on the real clock (`expireAt_ttl`), so with a
+ * fixed date the rows vanished in the middle of a case.
+ */
+const T0 = new Date(Math.floor(Date.now() / SEC) * SEC);
 
 describe('G02 matchmaking queue (e2e)', () => {
   let h: MatchE2eApp;

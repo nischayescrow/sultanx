@@ -35,3 +35,21 @@ No shape change. When the Captain finishes at the race end and the rival has alr
 ## 8. NT-005 push: VIP (TC-110)
 
 The renewal and end pushes of the VIP Circle send `deeplink: sultanx://store/vip`. The vaults keep `sultanx://house/subscriptions` (the client opens Store › Vaults).
+
+## 9. Photo packs (TC-304, TC-303)
+
+A photo pack (PHO-001, PHO-002, PHO-003) gives its photos, from the Store and as a reward. The order's `granted` names only the pack.
+
+- `GET /inventory/user` (`owned_avatars`) and `GET /inventory/user/items` list the photos with `packCode` / `packName`, and leave the pack itself out.
+- Equip with the pack's asset id (1001, 1002, 1003) puts on its first photo (0, 6, 12). The answer and `equipped_avatar` carry the photo's id.
+- Migration `20261217120000-bf70PhotoPackPhotos`: owners from before get the photos, an equipped pack becomes its first photo. No RC or RG moves. After it: `node --env-file=.env scripts/bf35-starter-photo-frame-clear-cache.mjs --yes`.
+
+## 10. Royal Pack off sale
+
+PHO-003 has 4 of its 6 photos (`photosToMake: 2`). A pack with photos to make is not `sellable` and is in no Store list. A purchase answers `NOT_FOR_SALE`. It sells again when `photosToMake` is 0. Then owners need the two new photos: run the migration's `up` again.
+
+## 11. Vaults and VIP: renewals the server missed (TC-110)
+
+No shape change. When a renewal arrives, and once for every membership that ended in the last 60 days, the server asks Google about each order it has not seen. A paid one opens as a normal week or month: instant RG at once, its daily claims saved up for the next claim, one Inbox mail, one NT-005 push. Unpaid and refunded orders give nothing, and no order pays twice.
+
+The hourly subscription job does it. The Play service account needs the right to read orders ("View financial data, orders, and cancellation survey responses"); without it the job logs the refusal and tries again.

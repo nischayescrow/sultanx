@@ -1160,6 +1160,16 @@ export class MatchPlayerDataService {
     await this.invalidateJoinCaches(matchId);
   }
 
+  /** BF73 (Rank Algorithm #29): a Drift Duel corrected to a win. */
+  async markCorrectedWin(
+    userId: string,
+    matchId: string,
+    paid: { xp: number; coins: number; rankXP: number },
+  ): Promise<void> {
+    await this.matchPlayerDataRepo.markCorrectedWin(userId, matchId, paid);
+    await this.invalidateJoinCaches(matchId);
+  }
+
   /** Remove all match-player documents for a user (account wipe). */
   async deleteByUserId(user_id: string) {
     try {

@@ -130,7 +130,8 @@ function isoOrNull(v: unknown): string | null {
  * One Match History row (Stats & History > Match History, rules #8–9).
  * Ranked rows carry the signed RXP and the RC earned; Custom Room rows are
  * FRIENDLY (no RXP/RC); a quit or disconnect is 'Match Abandoned' with the RXP
- * penalty only.
+ * penalty only. A Drift Duel draw carries `draw: true` (BF71); an Elimination
+ * draw (R17) stays the shared 1st place.
  */
 export function toHistoryRow(
   mode: 'duel' | 'elimination',
@@ -145,6 +146,7 @@ export function toHistoryRow(
       match_id: row.matchId,
       started_at: startedAt,
       result: 'abandoned',
+      draw: false,
       position: null,
       players: null,
       last_place: false,
@@ -164,6 +166,7 @@ export function toHistoryRow(
     match_id: row.matchId,
     started_at: startedAt,
     result: win ? 'win' : mode === 'duel' ? 'loss' : 'place',
+    draw: mode === 'duel' && isDraw(row),
     position: row.position,
     players,
     last_place: !win && row.position >= players,
@@ -202,6 +205,7 @@ export function toClubSessions(
       match_id: id,
       started_at: new Date(start).toISOString(),
       result: 'session',
+      draw: false,
       position: null,
       players: null,
       last_place: false,

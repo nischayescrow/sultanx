@@ -302,6 +302,92 @@ describe('M17 store + purchase pipeline (e2e)', () => {
     expect(JSON.stringify(dup.body)).toContain('ALREADY_OWNED');
   });
 
+  it('BF70 · TC-304: a photo pack gives its photos; the Garage lists them, EQUIP on the pack puts on the first; the Royal and Desert Packs are off sale', async () => {
+    const pack = catalogItem('PHO-002')!;
+    const buyer = await guest('m17-photo', false);
+    await credit(buyer, 'RC', pack.priceRc!);
+    const before = await balances(buyer);
+    const k = key('pack');
+    const body = { itemCode: pack.code, currency: 'RC', idempotencyKey: k };
+    const buy = await call(buyer, 'post', '/store/purchase', body);
+    expect(buy.status).toBe(200);
+    expect((await balances(buyer)).rc).toBe(before.rc - pack.priceRc!);
+
+    const photos = async () => {
+      const res = await call(
+        buyer,
+        'get',
+        '/inventory/user?fields=owned_avatars,equipped_avatar',
+      );
+      expect(res.status).toBe(200);
+      const d = res.body.data as {
+        owned_avatars: { assetId: number; packCode?: string }[];
+        equipped_avatar: number;
+      };
+      return {
+        pack: d.owned_avatars
+          .filter((x) => x.packCode === pack.code)
+          .map((x) => x.assetId),
+        all: d.owned_avatars.map((x) => x.assetId),
+        equipped: d.equipped_avatar,
+      };
+    };
+    const mine = await photos();
+    expect(mine.pack).toEqual(pack.photos);
+    expect(mine.all).not.toContain(pack.assetId);
+    expect(mine.equipped).not.toBe(pack.assetId);
+    // the Garage's own list too
+    const list = await owned(buyer);
+    expect(list.filter((i) => i.itemCode === pack.code)).toHaveLength(0);
+    expect(
+      list.filter((i) => (i as { packCode?: string }).packCode === pack.code),
+    ).toHaveLength(6);
+
+    const equip = await call(buyer, 'patch', '/inventory/user/equip', {
+      slot: 'photo',
+      assetId: pack.assetId,
+    });
+    expect(equip.status).toBe(200);
+    expect((await photos()).equipped).toBe(pack.photos![0]);
+
+    // a retry and a second purchase give and charge nothing
+    expect(
+      (await call(buyer, 'post', '/store/purchase', body)).body.data.replay,
+    ).toBe(true);
+    expect((await photos()).pack).toEqual(pack.photos);
+    const dup = await call(buyer, 'post', '/store/purchase', {
+      ...body,
+      idempotencyKey: key('pack2'),
+    });
+    expect(dup.status).toBe(409);
+    expect((await balances(buyer)).rc).toBe(before.rc - pack.priceRc!);
+
+    const royal = await call(rich, 'post', '/store/purchase', {
+      itemCode: 'PHO-003',
+      currency: 'RG',
+      idempotencyKey: key('royal'),
+    });
+    expect(royal.status).toBeGreaterThanOrEqual(400);
+    const rcBefore = (await balances(rich)).rc;
+    const desert = await call(rich, 'post', '/store/purchase', {
+      itemCode: 'PHO-001',
+      currency: 'RC',
+      idempotencyKey: key('desert'),
+    });
+    expect(desert.status).toBeGreaterThanOrEqual(400);
+    expect(JSON.stringify(desert.body)).toContain('NOT_FOR_SALE');
+    expect((await balances(rich)).rc).toBe(rcBefore);
+    const souk = await call(
+      rich,
+      'get',
+      '/store/souk/identity?type=photo&sort=price_asc',
+    );
+    const codes = (souk.body.data.items as Card[]).map((c) => c.itemCode);
+    expect(codes).toContain('PHO-002');
+    expect(codes).not.toContain('PHO-003');
+    expect(codes).not.toContain('PHO-001');
+  });
+
   it('not enough RC / RG → 400 insufficient (STO-13), nothing charged', async () => {
     const before = await balances(rich);
     expect(before.rg).toBeLessThan(2000);

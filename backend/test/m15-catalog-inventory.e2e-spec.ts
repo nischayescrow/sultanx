@@ -499,7 +499,7 @@ describe('M15 catalog + inventory (e2e)', () => {
     expect((await get('PHO-001')).body.data).toMatchObject({
       name: 'Desert Pack',
       photos: [0, 1, 2, 3, 4, 5],
-      photosToMake: 0,
+      photosToMake: 1,
     });
     expect((await get('PHO-003')).body.data).toMatchObject({
       name: 'Royal Pack',
