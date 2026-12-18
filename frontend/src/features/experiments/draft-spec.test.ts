@@ -1,33 +1,24 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { specViewOf, variantNames } from "./draft-spec.ts";
-import type { AbGovList, AbGovRow, AbSpec } from "./governance.ts";
 
-const SPEC: AbSpec = {
+/** A stored spec; only its shape matters here. */
+type Spec = { hypothesis: { if: string; then: string; because: string }; updated_at: string | null };
+type Gov = Parameters<typeof specViewOf<Spec>>[0] & object;
+
+const SPEC: Spec = {
   hypothesis: { if: "the banner is shorter", then: "taps rise", because: "less to read" },
-  system: "Lobby",
-  primary_metric_id: "MT-01",
-  guardrail_ids: ["MT-17"],
-  decision_rule: "Ship if lift > 0",
-  exposure_event: "EV-039",
-  owner: "Product",
-  planned_start: "2027-01-01T00:00:00.000Z",
-  planned_end: "2027-01-16T00:00:00.000Z",
-  sample_size: 20000,
-  approvals: [],
-  autostop_armed: true,
   updated_at: "2026-12-17T10:00:00.000Z",
 };
 
 const LIVE = {
   exp_id: "EX-003",
-  registered: true,
   spec: SPEC,
   spec_gaps: ["decision rule"],
   variants: [{ id: "A", name: "Current", notes: "today" }],
-} as unknown as AbGovRow;
+};
 
-const list = (over: Partial<AbGovList> = {}): AbGovList => ({
+const list = (over: Partial<Gov> = {}): Gov => ({
   experiments: [LIVE],
   unregistered_specs: [
     {
