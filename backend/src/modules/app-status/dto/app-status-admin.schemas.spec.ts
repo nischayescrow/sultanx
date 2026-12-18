@@ -48,3 +48,31 @@ describe('app-status admin bodies: reason is optional', () => {
     ).toHaveLength(500);
   });
 });
+
+/** BF80: the banner lead is 1 hour at most; an old admin build is not refused. */
+describe('app-status admin bodies: banner_lead_s (BF80)', () => {
+  const base = {
+    start_at: '2027-01-05T20:00:00.000Z',
+    message: { en: 'Back soon', ar: null },
+  };
+
+  it('null and 30 days count as 3600, 300–3600 stay, left out stays unset', () => {
+    expect(
+      parseBody(scheduleBody, { ...base, banner_lead_s: null }).banner_lead_s,
+    ).toBe(3_600);
+    expect(
+      parseBody(scheduleBody, { ...base, banner_lead_s: 30 * 86_400 })
+        .banner_lead_s,
+    ).toBe(3_600);
+    expect(
+      parseBody(scheduleBody, { ...base, banner_lead_s: 1_800 }).banner_lead_s,
+    ).toBe(1_800);
+    expect(parseBody(scheduleBody, base).banner_lead_s).toBeUndefined();
+  });
+
+  it('below 300 is refused', () => {
+    expect(() =>
+      parseBody(scheduleBody, { ...base, banner_lead_s: 299 }),
+    ).toThrow();
+  });
+});
