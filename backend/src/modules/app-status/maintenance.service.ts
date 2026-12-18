@@ -15,7 +15,10 @@ import {
   type MaintenanceState,
   maintenanceStateAt,
 } from '@/modules/config/app-status';
-import type { MaintenanceConfig } from '@/modules/config/keys/maintenance.schema';
+import {
+  effectiveBannerLeadS,
+  type MaintenanceConfig,
+} from '@/modules/config/keys/maintenance.schema';
 import type { ConfigActor } from '@/modules/config/types/config.types';
 import { RedisService } from '@/modules/redis/redis.service';
 import { SocketService } from '@/modules/socket/socket.service';
@@ -68,8 +71,8 @@ export class MaintenanceService {
   }
 
   /**
-   * Plans a window. The banner and countdown start at the banner lead time
-   * (now when `banner_lead_s` is null), the warning at T−5 min.
+   * Plans a window. The banner and countdown start 1 hour before the start
+   * (`banner_lead_s`, never above 3600: BF80), the warning at T−5 min.
    */
   async schedule(
     body: ScheduleBody,
@@ -93,10 +96,11 @@ export class MaintenanceService {
 
     const next: MaintenanceConfig = {
       ...current,
-      banner_lead_s:
+      banner_lead_s: effectiveBannerLeadS(
         body.banner_lead_s === undefined
           ? current.banner_lead_s
           : body.banner_lead_s,
+      ),
       scheduled: {
         id: ulid(now),
         start_at: body.start_at,
