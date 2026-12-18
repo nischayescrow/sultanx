@@ -302,8 +302,8 @@ describe('M17 store + purchase pipeline (e2e)', () => {
     expect(JSON.stringify(dup.body)).toContain('ALREADY_OWNED');
   });
 
-  it('BF70 · TC-304: a photo pack gives its photos; the Garage lists them, EQUIP on the pack puts on the first; the Royal Pack is off sale', async () => {
-    const pack = catalogItem('PHO-001')!;
+  it('BF70 · TC-304: a photo pack gives its photos; the Garage lists them, EQUIP on the pack puts on the first; the Royal and Desert Packs are off sale', async () => {
+    const pack = catalogItem('PHO-002')!;
     const buyer = await guest('m17-photo', false);
     await credit(buyer, 'RC', pack.priceRc!);
     const before = await balances(buyer);
@@ -368,6 +368,15 @@ describe('M17 store + purchase pipeline (e2e)', () => {
       idempotencyKey: key('royal'),
     });
     expect(royal.status).toBeGreaterThanOrEqual(400);
+    const rcBefore = (await balances(rich)).rc;
+    const desert = await call(rich, 'post', '/store/purchase', {
+      itemCode: 'PHO-001',
+      currency: 'RC',
+      idempotencyKey: key('desert'),
+    });
+    expect(desert.status).toBeGreaterThanOrEqual(400);
+    expect(JSON.stringify(desert.body)).toContain('NOT_FOR_SALE');
+    expect((await balances(rich)).rc).toBe(rcBefore);
     const souk = await call(
       rich,
       'get',
@@ -376,6 +385,7 @@ describe('M17 store + purchase pipeline (e2e)', () => {
     const codes = (souk.body.data.items as Card[]).map((c) => c.itemCode);
     expect(codes).toContain('PHO-002');
     expect(codes).not.toContain('PHO-003');
+    expect(codes).not.toContain('PHO-001');
   });
 
   it('not enough RC / RG → 400 insufficient (STO-13), nothing charged', async () => {
