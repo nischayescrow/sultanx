@@ -24,6 +24,14 @@ const NAMES: Record<string, string> = {
   "ACH-007": "Faris Al-Sahra",
 };
 
+/**
+ * SX-57: the thresholds table (AchDefsForm) fits the panel at 1920 px with tighter cell
+ * padding, and its scroll box is capped in height so the sideways scrollbar stays in view
+ * on smaller screens. Layout only.
+ */
+const FIT_TABLE =
+  "min-w-0 [&_th:not(:last-child)]:pr-2 [&_td:not(:last-child)]:pr-2 [&_.overflow-x-auto]:max-h-[65vh] [&_.overflow-x-auto]:overflow-y-auto";
+
 /** GDD default (Achievements R2); the check compares Economy values with it. */
 const GDD_TIER_RC = 100;
 
@@ -145,7 +153,11 @@ const Achievements = () => {
         intro="7 lifetime achievements × 5 tiers. Each tier grants one Player Title in its frame plus achievement RC. Thresholds are config; titles and the counting rules change only in the GDD. Changes apply at the next config fetch; tiers already earned stay earned."
         requireGddRef
         allowJson={false}
-        renderForm={(props) => <AchDefsForm {...props} tierRc={stats?.tier_rc ?? null} />}
+        renderForm={(props) => (
+          <div className={FIT_TABLE}>
+            <AchDefsForm {...props} tierRc={stats?.tier_rc ?? null} />
+          </div>
+        )}
         onSaved={() => setRefresh((n) => n + 1)}
       />
       <LivePanel stats={stats} statsError={statsError} defs={defs}

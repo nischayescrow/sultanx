@@ -66,12 +66,16 @@ const MessageFields = ({
 );
 
 /** Board copy for ADM-08a/08b/09 (Admin canvas config master). Phase 1 is English only. */
+/** Maintenance & Version #1: the banner shows 1 hour before the start, never earlier (BF80). */
+const BANNER_LEAD_S = 3600;
+
 const COPY = {
   start: "Start · server clock (Riyadh)",
   eta: "Estimated return · server clock (Riyadh), optional",
+  bannerLead: "1 hour before the start",
   seeTitle: "What players see",
   see: [
-    { when: "From the lead time", what: "In-game banner with countdown (APP-06)" },
+    { when: "1 hour before the start", what: "In-game banner with countdown (APP-06)" },
     {
       when: "About 5 min before",
       what: "Sessions warned and can finish · PLAY shows 'New matches paused — maintenance at [TIME]' · Training stays open",
@@ -145,7 +149,6 @@ const MaintenanceVersion = () => {
   // ADM-08 forms
   const [startAt, setStartAt] = useState("");
   const [eta, setEta] = useState("");
-  const [leadH, setLeadH] = useState<number | null>(null);
   const [message, setMessage] = useState<LocalizedText>({ en: "", ar: null });
   const [emMessage, setEmMessage] = useState<LocalizedText>({ en: "", ar: null });
   const [emEta, setEmEta] = useState("");
@@ -173,8 +176,6 @@ const MaintenanceVersion = () => {
       setLatest(policy.latest);
       setAndroid(policy.store_urls.android ?? "");
       setIos(policy.store_urls.ios ?? "");
-      const lead = data.maintenance.payload.banner_lead_s;
-      setLeadH(lead === null ? null : Math.round(lead / 3600));
     } catch (error) {
       toast.error(apiError(error));
     }
@@ -282,10 +283,9 @@ const MaintenanceVersion = () => {
                   <TextField type="datetime-local" size="small" label={COPY.eta} value={eta}
                     disabled={!canEdit} slotProps={{ inputLabel: { shrink: true } }} sx={{ width: 320 }}
                     onChange={(event) => setEta(event.target.value)} />
-                  <NumberField label="Banner shows from (hours before)" nullable min={1} max={720} value={leadH}
-                    disabled={!canEdit} width={250}
-                    helper="Empty = banner from now; at least the 5-minute warning"
-                    onChange={setLeadH} />
+                  <TextField size="small" label="Banner shows from" value={COPY.bannerLead}
+                    disabled slotProps={{ inputLabel: { shrink: true } }} sx={{ width: 250 }}
+                    helperText="Fixed: never earlier" />
                 </div>
                 <MessageFields value={message} onChange={setMessage} disabled={!canEdit} />
               </Paper>
@@ -324,7 +324,7 @@ const MaintenanceVersion = () => {
                             start_at: fromRiyadhInput(startAt),
                             eta: eta ? fromRiyadhInput(eta) : null,
                             message,
-                            banner_lead_s: leadH === null ? null : leadH * 3600,
+                            banner_lead_s: BANNER_LEAD_S,
                             reason,
                           }),
                         })}>

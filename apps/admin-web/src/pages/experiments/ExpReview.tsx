@@ -40,7 +40,11 @@ const Body = ({ data, ab }: { data: ExperimentsData; ab: AbConfig }) => {
   const exp = queue.find((e) => e.exp_id === picked) ?? queue[0];
   const expId = exp?.exp_id ?? null;
   const gov = expId ? data.govOf(expId) : null;
-  const spec = gov?.spec ?? null;
+  // A test that is only in a draft has no live row: its saved spec and variant names come from `unregistered_specs`.
+  const saved = expId ? data.specOf(expId) : null;
+  const spec = saved?.spec ?? null;
+  /** Verdicts are recorded only once the version with the test in review is live. */
+  const draftOnly = !!saved && !saved.live;
   const [server, setServer] = useState<{ id: string; list: AbCollision[] } | null>(null);
   const [comment, setComment] = useState("");
   const [verdict, setVerdict] = useState<"approve" | "reject" | null>(null);
@@ -59,7 +63,7 @@ const Body = ({ data, ab }: { data: ExperimentsData; ab: AbConfig }) => {
     return () => {
       live = false;
     };
-  }, [expId, gov?.spec?.updated_at]);
+  }, [expId, spec?.updated_at]);
 
   const sendVerdict = async (reason: string, password: string) => {
     if (!expId || !verdict) return;
@@ -189,7 +193,7 @@ const Body = ({ data, ab }: { data: ExperimentsData; ab: AbConfig }) => {
               <dt className="text-slate-500">Variants</dt>
               <dd>
                 {exp.variants.map((v) => {
-                  const name = gov?.variants.find((n) => n.id === v.id)?.name;
+                  const name = saved?.variants.find((n) => n.id === v.id)?.name;
                   return (
                     <div key={v.id}>
                       {v.id}
@@ -203,8 +207,14 @@ const Body = ({ data, ab }: { data: ExperimentsData; ab: AbConfig }) => {
                 })}
               </dd>
             </dl>
-            {gov && gov.spec_gaps.length > 0 && (
-              <Alert severity="warning">Spec missing: {gov.spec_gaps.join(", ")}.</Alert>
+            {saved && saved.gaps.length > 0 && (
+              <Alert severity="warning">Spec missing: {saved.gaps.join(", ")}.</Alert>
+            )}
+            {draftOnly && (
+              <Alert severity="info">
+                This test is only in a draft of the registry. The saved spec is shown; verdicts open once that
+                version is live in review.
+              </Alert>
             )}
           </Paper>
 
@@ -263,13 +273,13 @@ const Body = ({ data, ab }: { data: ExperimentsData; ab: AbConfig }) => {
               slotProps={{ htmlInput: { maxLength: 1000 } }}
             />
             <div className="flex flex-wrap gap-2">
-              <Button variant="contained" disabled={!data.canApprove} onClick={() => setVerdict("approve")}>
+              <Button variant="contained" disabled={!data.canApprove || draftOnly} onClick={() => setVerdict("approve")}>
                 Approve
               </Button>
               <Button
                 variant="outlined"
                 color="error"
-                disabled={!data.canApprove}
+                disabled={!data.canApprove || draftOnly}
                 onClick={() => setVerdict("reject")}
               >
                 Reject

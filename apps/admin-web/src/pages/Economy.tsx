@@ -1,3 +1,4 @@
+import { ROLE_LABEL } from "../lib/access/role-labels";
 import ConfigKeyEditor from "../features/game-config/components/ConfigKeyEditor";
 import HeaderLinks from "../features/game-config/components/HeaderLinks";
 import EconomyForm, { economyChecks } from "../features/game-config/components/EconomyForm";
@@ -23,7 +24,7 @@ const Economy = () => (
       review={{
         applies: "Next completed match · never mid-match",
         whoEdits: "Design or Admin",
-        review: "Ashish",
+        review: ROLE_LABEL.design,
       }}
       renderForm={(props) => <EconomyForm {...props} />}
     />
@@ -34,7 +35,7 @@ const Economy = () => (
       requireGddRef
       review={{
         approval:
-          "Rental prices: LEAD (Bilkesh) approves before they go live. Test Drive minutes and lead times: one admin, no second approval",
+          `Rental prices: ${ROLE_LABEL.lead} approves before they go live. Test Drive minutes and lead times: one admin, no second approval`,
       }}
       renderForm={(props) => <RentalsForm {...props} />}
     />

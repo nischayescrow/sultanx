@@ -36,6 +36,7 @@ import {
 } from "../../features/experiments/experiments.type";
 import { useExperimentsData, type ExperimentsData } from "../../features/experiments/useExperimentsData";
 import { saveAbSpec, type AbSpec, type AbSpecBody } from "../../features/experiments/governance";
+import { variantNames } from "../../features/experiments/draft-spec";
 import { fromRiyadhInput, httpStatus, toRiyadhInput } from "../../features/game-config/datetime";
 import { validateGameConfig, type GameConfigValidation } from "../../features/game-config/services/game-config.service";
 import { apiError } from "../../features/push-notification/push-notification.type";
@@ -976,16 +977,17 @@ const ExpBuilder = () => {
         const existing = id ? ab.experiments.find((e) => e.exp_id === id) : undefined;
         if (id && !existing) return <Alert severity="warning">{id} is not in the registry.</Alert>;
         if (!data.gov && !data.govFailed) return <RingLoader size="sm" label="Loading the spec" />;
-        const row = id ? data.govOf(id) : null;
-        const names = Object.fromEntries((row?.variants ?? []).map((v) => [v.id, { name: v.name, notes: v.notes }]));
+        // A test that is only in a draft has no live registry row: its spec comes from `unregistered_specs`.
+        const saved = id ? data.specOf(id) : null;
+        const names = variantNames(saved);
         return (
           <Editor
-            key={`${id ?? "new"}:${row?.spec?.updated_at ?? ""}`}
+            key={`${id ?? "new"}:${saved?.spec?.updated_at ?? ""}`}
             data={data}
             ab={ab}
             existing={existing}
             expId={nextExpId(ab.experiments)}
-            spec={{ stored: row?.spec ?? null, names }}
+            spec={{ stored: saved?.spec ?? null, names }}
           />
         );
       }}

@@ -1,3 +1,4 @@
+import { ROLE_LABEL } from "../../../lib/access/role-labels";
 import { useEffect, useState } from "react";
 import Alert from "@mui/material/Alert";
 import Button from "@mui/material/Button";
@@ -74,7 +75,7 @@ export const PI_COPY = {
 export const PI_REVIEW: ReviewInfo = {
   applies: "At the season boundary (or at once for an emergency hotfix, with disclosure)",
   whoEdits: "Live Ops",
-  approval: "LEAD (Bilkesh) approves before it goes live; never the login that drafted it",
+  approval: `${ROLE_LABEL.lead} approves before it goes live; never the login that drafted it`,
 };
 
 /** "1 Feb 2027" (server clock, Asia/Riyadh). */

@@ -1,3 +1,4 @@
+import { ROLE_LABEL } from "../../../lib/access/role-labels";
 import { useEffect, useState } from "react";
 import Alert from "@mui/material/Alert";
 import Button from "@mui/material/Button";
@@ -107,11 +108,6 @@ const LevelRewardsForm = ({ value, onChange, disabled }: ConfigFormProps<LevelRe
   const dupes = new Set(
     real.filter((r, i) => real.findIndex((o) => o.item_id === r.item_id) !== i).map((r) => r.item_id),
   );
-  const spacingOk = value.levels.every((r) =>
-    value.levels.every(
-      (o) => o.level <= r.level || o.category !== r.category || o.level - r.level >= 6,
-    ),
-  );
   const unknownCategories = value.levels.filter((r) => !categoryOf(r));
   const checks: Check[] = [
     {
@@ -131,7 +127,8 @@ const LevelRewardsForm = ({ value, onChange, disabled }: ConfigFormProps<LevelRe
       ok: value.levels.every((r) => !itemError(r)) && dupes.size === 0,
       text: "Item category and rarity match the level row",
     },
-    { ok: spacingOk, text: "Same category never within 6 levels" },
+    // SX-61: no spacing rule. Level Rewards › Rules #13: "No fixed spacing: a category may
+    // repeat at any gap … The Levels sheet is the source."
     {
       ok: null,
       text: "Level items are not in the store or any Battle Pass (checked once the Store and Battle Pass editors exist)",
@@ -214,7 +211,7 @@ const LevelRewardsForm = ({ value, onChange, disabled }: ConfigFormProps<LevelRe
           </table>
         </div>
         <p className="text-sm text-slate-500">
-          Bilkesh picks the item for each level from the Item catalog; Smit supplies the art. Set
+          {ROLE_LABEL.lead} picks the item for each level from the Item catalog; the {ROLE_LABEL.art} supplies the art. Set
           themes and car models are still to be named (Level Rewards Open Item #2). {placeholders} of
           50 levels still use a TBD placeholder: a Captain who reaches one gets the level-up RC now
           and the item once its catalog row exists.
@@ -246,7 +243,7 @@ const LevelRewardsForm = ({ value, onChange, disabled }: ConfigFormProps<LevelRe
         </div>
         <Alert severity="info">
           Applies at the next config fetch; rewards already granted stay owned. Logged: who, old →
-          new, when. Items: Bilkesh picks · Smit art. Review: Ashish.
+          new, when. Items: {ROLE_LABEL.lead} picks · {ROLE_LABEL.art}. Review: {ROLE_LABEL.design}.
         </Alert>
       </div>
     </div>

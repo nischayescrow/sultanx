@@ -20,12 +20,14 @@ async function transformDto<T>(
   }) as Promise<T>;
 }
 
+/**
+ * A car row is name + asset id + status + default decal geometry. Top speed,
+ * power, brake and weight are model properties (GDD Car Properties &
+ * Attributes), not fields of the admin car row, and there is no "deleted"
+ * status: a car is active or not active.
+ */
 const validCreatePayload = {
   name: 'Drift Racer',
-  topSpeed: 180,
-  breaking: 70,
-  fuel: 100,
-  unlockedAtLevel: 1,
   assetId: 101,
   status: CarStatus.ACTIVE,
 };
@@ -37,10 +39,6 @@ describe('CreateCarDto', () => {
     expect(result).toEqual(
       expect.objectContaining({
         name: 'Drift Racer',
-        topSpeed: 180,
-        breaking: 70,
-        fuel: 100,
-        unlockedAtLevel: 1,
         assetId: 101,
         status: CarStatus.ACTIVE,
       }),
@@ -55,10 +53,6 @@ describe('CreateCarDto', () => {
     expect(result).toEqual(
       expect.objectContaining({
         name: 'Drift Racer',
-        topSpeed: 180,
-        breaking: 70,
-        fuel: 100,
-        unlockedAtLevel: 1,
         assetId: 101,
       }),
     );
@@ -66,21 +60,17 @@ describe('CreateCarDto', () => {
   });
 
   describe('required fields', () => {
-    it.each([
-      'name',
-      'topSpeed',
-      'breaking',
-      'fuel',
-      'unlockedAtLevel',
-      'assetId',
-    ] as const)('rejects when %s is missing', async (field) => {
-      const payload = { ...validCreatePayload };
-      delete payload[field];
+    it.each(['name', 'assetId'] as const)(
+      'rejects when %s is missing',
+      async (field) => {
+        const payload = { ...validCreatePayload };
+        delete payload[field];
 
-      await expect(
-        transformDto(CreateCarDto, payload),
-      ).rejects.toBeInstanceOf(BadRequestException);
-    });
+        await expect(
+          transformDto(CreateCarDto, payload),
+        ).rejects.toBeInstanceOf(BadRequestException);
+      },
+    );
 
     it('rejects when name is empty string', async () => {
       await expect(
@@ -102,13 +92,7 @@ describe('CreateCarDto', () => {
       ).rejects.toBeInstanceOf(BadRequestException);
     });
 
-    it.each([
-      'topSpeed',
-      'breaking',
-      'fuel',
-      'unlockedAtLevel',
-      'assetId',
-    ] as const)('rejects non-numeric %s', async (field) => {
+    it.each(['assetId'] as const)('rejects non-numeric %s', async (field) => {
       await expect(
         transformDto(CreateCarDto, {
           ...validCreatePayload,
@@ -117,13 +101,7 @@ describe('CreateCarDto', () => {
       ).rejects.toBeInstanceOf(BadRequestException);
     });
 
-    it.each([
-      'topSpeed',
-      'breaking',
-      'fuel',
-      'unlockedAtLevel',
-      'assetId',
-    ] as const)('rejects boolean %s', async (field) => {
+    it.each(['assetId'] as const)('rejects boolean %s', async (field) => {
       await expect(
         transformDto(CreateCarDto, {
           ...validCreatePayload,
@@ -143,14 +121,15 @@ describe('CreateCarDto', () => {
         ...validCreatePayload,
         status: CarStatus.ACTIVE,
       });
-      const deleted = await transformDto(CreateCarDto, {
-        ...validCreatePayload,
-        status: CarStatus.DELETED,
-      });
 
       expect(inactive.status).toBe(CarStatus.NOTACTIVE);
       expect(active.status).toBe(CarStatus.ACTIVE);
-      expect(deleted.status).toBe(CarStatus.DELETED);
+    });
+
+    it('rejects the removed deleted status (2)', async () => {
+      await expect(
+        transformDto(CreateCarDto, { ...validCreatePayload, status: 2 }),
+      ).rejects.toBeInstanceOf(BadRequestException);
     });
 
     it('rejects invalid status enum value', async () => {
@@ -172,7 +151,42 @@ describe('CreateCarDto', () => {
     });
   });
 
+  describe('default decal geometry', () => {
+    it('accepts a valid geometry list', async () => {
+      const result = await transformDto(CreateCarDto, {
+        ...validCreatePayload,
+        defaultDecalGeometry: [{ location: 0, radius: 12, angle: 45 }],
+      });
+
+      expect(result.defaultDecalGeometry).toHaveLength(1);
+    });
+
+    it('rejects a bad location or a negative radius', async () => {
+      await expect(
+        transformDto(CreateCarDto, {
+          ...validCreatePayload,
+          defaultDecalGeometry: [{ location: 9, radius: 12, angle: 45 }],
+        }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      await expect(
+        transformDto(CreateCarDto, {
+          ...validCreatePayload,
+          defaultDecalGeometry: [{ location: 0, radius: -1, angle: 45 }],
+        }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    });
+  });
+
   describe('unknown properties', () => {
+    it.each(['topSpeed', 'breaking', 'fuel', 'unlockedAtLevel'])(
+      'rejects the removed field %s',
+      async (field) => {
+        await expect(
+          transformDto(CreateCarDto, { ...validCreatePayload, [field]: 1 }),
+        ).rejects.toBeInstanceOf(BadRequestException);
+      },
+    );
+
     it('rejects extra / unknown properties', async () => {
       await expect(
         transformDto(CreateCarDto, {
@@ -199,12 +213,12 @@ describe('UpdateCarDto', () => {
 
   it('accepts multiple partial fields', async () => {
     const result = await transformDto(UpdateCarDto, {
-      topSpeed: 200,
+      name: 'Updated',
       status: CarStatus.NOTACTIVE,
     });
 
     expect(result).toEqual({
-      topSpeed: 200,
+      name: 'Updated',
       status: CarStatus.NOTACTIVE,
     });
   });
@@ -217,7 +231,7 @@ describe('UpdateCarDto', () => {
 
   it('rejects wrong type on partial update', async () => {
     await expect(
-      transformDto(UpdateCarDto, { topSpeed: 'fast' }),
+      transformDto(UpdateCarDto, { assetId: 'fast' }),
     ).rejects.toBeInstanceOf(BadRequestException);
   });
 

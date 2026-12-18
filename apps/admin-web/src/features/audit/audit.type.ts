@@ -5,6 +5,8 @@ export type AuditRow = {
   id: string;
   actorId: string | null;
   actorName: string;
+  /** SX-81: the staff member a `staff:` row is about ("Name · role"); null otherwise. */
+  targetName?: string | null;
   role: string;
   source: "http" | "service";
   route: string | null;
@@ -71,5 +73,8 @@ export const AUDIT_MODULE_KEY: Record<AuditModule, AdminArea> = {
 };
 
 /** The chip label of a row's module; a row no area matches shows under All only. */
-export const auditModule = (row: Pick<AuditRow, "module">): AuditModule | "Other" =>
-  AUDIT_MODULES.find((m) => AUDIT_MODULE_KEY[m] === row.module) ?? "Other";
+export const auditModule = (row: Pick<AuditRow, "module"> & { target?: string | null }): AuditModule | "Staff" | "Other" =>
+  // SX-81: staff changes (ADM-47, Audit area) read "Staff"; the Audit chip still finds them.
+  row.target?.startsWith("staff:")
+    ? "Staff"
+    : (AUDIT_MODULES.find((m) => AUDIT_MODULE_KEY[m] === row.module) ?? "Other");

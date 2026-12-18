@@ -8,8 +8,9 @@
 
 This doc lists the design suggestions and bugs found while manually testing the Sultan X admin panel. Nothing here has been fixed yet. Screenshots are in [`images/`](images/), named after the item ID (for example `ADM-IMP-001.png`).
 
-**Total: 4 items**
+**Total: 6 items**
 - 1 functional bug, open on the Unity side (ADM-IMP-001)
+- 2 functional bugs, settings with no effect in the game (ADM-IMP-005, ADM-IMP-006)
 - 2 suggestions across the whole panel (ADM-IMP-002, ADM-IMP-003)
 - 1 suggestion for the Item catalog (ADM-IMP-004)
 
@@ -18,9 +19,11 @@ This doc lists the design suggestions and bugs found while manually testing the 
 | ID | Page / area | Type | Severity | Owner | Status | Title |
 |---|---|---|---|---|---|---|
 | [ADM-IMP-001](#adm-imp-001--training-mode-still-playable-in-unity-after-admin-turns-it-off) | Live Ops › Lobby Config › Training | Func (Unity) | High | Kanak (Unity) | Open | Training mode still playable in Unity after admin turns it off |
-| [ADM-IMP-002](#adm-imp-002--show-roles-not-peoples-names-across-the-admin-panel) | Whole panel (first seen on Live Ops › Ranked activation) | Suggestion | Medium | Kanak | Open | Show roles, not people's names, across the admin panel |
+| [ADM-IMP-002](#adm-imp-002--show-roles-not-peoples-names-across-the-admin-panel) | Whole panel (first seen on Live Ops › Ranked activation) | Suggestion | Medium | Kanak | Built, not deployed | Show roles, not people's names, across the admin panel (seen again 2026-12-18, `002b`) |
 | [ADM-IMP-003](#adm-imp-003--admin-can-edit-every-game-value-with-a-warning-before-big-changes) | Whole panel (first seen on Design Config › Scoring constants) | Suggestion | High | Smit → Kanak | Open | Admin can edit every game value, with a warning before big changes |
 | [ADM-IMP-004](#adm-imp-004--show-and-upload-item-images-in-the-item-catalog-same-image-as-the-game) | Live Ops › Item catalog / Item edit | Suggestion | Medium | Smit → Kanak (+ Unity) | Open | Show and upload item images in the Item catalog (same image as the game) |
+| [ADM-IMP-005](#adm-imp-005--max-concurrent-shards-in-drift-club-rooms-has-no-effect) | Live Ops › Lobby Config › Drift Club › Rooms | Func (DriftGame) | Medium | Kanak | Open | "Max concurrent shards" in Drift Club rooms has no effect |
+| [ADM-IMP-006](#adm-imp-006--car-grab-never-runs-empty-car-stack-and-consolation-reward-has-no-effect) | Live Ops › Lobby Config › Car Grab | Func (config + DriftGame) | Medium | Live Ops · Kanak | Open | Car Grab never runs (empty car stack), and "Consolation reward" has no effect |
 
 ## Suggested order of work
 
@@ -28,6 +31,8 @@ This doc lists the design suggestions and bugs found while manually testing the 
 2. **ADM-IMP-002:** replace hard-coded names with role names across the panel. It's one pass over the files listed in the item. Do it before the next staff change makes the text wrong.
 3. **ADM-IMP-003:** the biggest change. Agree on it with Design/Lead first, then Smit designs the warning dialog, then Kanak opens the screens one by one, starting with Scoring constants. It also needs changes in the user backend (DriftGame).
 4. **ADM-IMP-004:** item images. Smit sets the image size and the default image first. Showing a thumbnail is quick. Uploading images that Unity then shows without an app update is the larger part, and it needs the Unity side.
+5. **ADM-IMP-005:** Max concurrent shards. Get a yes/no from Design/Lead on the room cap. If no, hiding or disabling the field is a few minutes' work. If yes, it's a DriftGame change in room creation.
+6. **ADM-IMP-006:** Car Grab. Live Ops can fill the car stack right away, with no code change. Then add the empty-stack warning in admin, and get a decision on Consolation reward.
 
 ## How to read this
 
@@ -80,7 +85,7 @@ This doc lists the design suggestions and bugs found while manually testing the 
 - **Type:** Suggestion
 - **Severity:** Medium. Nothing is broken today, but the text goes wrong as soon as someone changes role.
 - **Owner:** Kanak
-- **Status:** Open
+- **Status:** Built on branch `pc2/adm-imp-002` (2026-12-18); waits for Kanak's push and Nischay's deploy
 
 **What's wrong**
 The panel prints people's names as the approver or owner: "Bilkesh (Lead) approves", "Approves Bilkesh (Lead)", "Send to Ashish", "Smit art", and so on. The permission checks already use **roles** (`LEAD`, `DESIGN`, `ADMIN`…), so any LEAD account can approve, but the screen says a named person must. When the Lead changes, every one of these screens becomes wrong and needs a code change.
@@ -88,6 +93,8 @@ The panel prints people's names as the approver or owner: "Bilkesh (Lead) approv
 **Expected:** The panel names the **role**: "Lead approves", "Approves: Lead", "Send to Design", "Art team". Any account with that role can do the action, and nobody has to edit the panel when the team changes. If a real person must be shown (for example who actually approved something), it comes from the account that did it, such as the audit record's `by_name`, never from hard-coded text.
 
 **Screenshot:** ![ADM-IMP-002](images/ADM-IMP-002.png). The red boxes mark "Bilkesh (Lead)" in the page intro and in each mode card's "Approves" line.
+
+**Screenshot (re-test 2026-12-18):** ![ADM-IMP-002b](images/ADM-IMP-002b.png). Ranked activation is still unchanged. "Bilkesh (Lead)" appears in four places: the intro ("Bilkesh (Lead) approves…", red box), "Approves Bilkesh (Lead)" on both the Royal Chase and DHC Mini cards, and the "Alert" row in "How the bar is measured" ("one email per mode to Bilkesh (Lead)"). Each should read **Lead**: "Lead approves…", "Approves: Lead", "one email per mode to every Lead account". The rule applies to the **whole admin panel**: no screen names a person, only the user role.
 
 **Suggested wording**
 
@@ -268,6 +275,80 @@ The Item catalog shows only text (ID, name, category, rarity, price, lifecycle).
   - Fall back to the art in the build when there's no URL, then to the default image.
   - Keeps admin and game in sync without an app update.
 - **Existing items:** run a one-time export of the current icons from the Unity build and upload them, so all 555 items have an image from day one. Any item still missing one shows the placeholder until someone uploads it.
+
+---
+
+### ADM-IMP-005 · "Max concurrent shards" in Drift Club rooms has no effect
+
+- **Page / area:** Live Ops › Lobby Config (`/lobby-config`) › Drift Club tab › Rooms
+- **Type:** Func (user backend: DriftGame)
+- **Severity:** Medium. The admin can save a limit, but the game ignores it, so the admin believes public rooms are capped when they aren't.
+- **Owner:** Kanak (DriftGame + admin)
+- **Status:** Open
+
+**Background:** a **shard** is one copy of a public (Auto) Drift Club room. When one room is full (Max players per room, default 8), the server opens another. "Max concurrent shards" is meant to cap how many public rooms can run at the same time, for example to protect server load.
+
+**Steps to reproduce**
+1. Open Live Ops › Lobby Config › **Drift Club** tab.
+2. Set **Max concurrent shards** to a small number (for example `1`) and make the new lobby version live.
+3. Have more players start a public Drift Club match than one room can hold (more than Max players per room).
+
+**Expected:** no more than the set number of public rooms run at once. Players who arrive when the cap is reached see a clear outcome: a queue/wait, a "Drift Club is full, try again shortly" message, or whatever Design decides.
+**Actual:** the value is saved, but nothing in DriftGame reads it. A new room opens anyway, so there is no limit.
+
+**Screenshot:** ![ADM-IMP-005](images/ADM-IMP-005.png). Red box: the Drift Club room settings. "Max concurrent shards" is the last field ("Not set", hint "No default in the GDD (empty = no limit)").
+
+**Findings (code check)**
+- Admin: the field saves `club.max_shards` (`frontend/src/features/game-config/components/LobbyForm.tsx:514–516`, type at `frontend/src/features/game-config/game-config.type.ts:85`).
+- DriftGame: `max_shards` is only declared and validated in `backend/src/modules/config/keys/lobby.schema.ts:148–149` (default `null` at `:238`). Nothing else reads it:
+  - Room creation (`match/match.service.ts` `createMatch`, around `:476–490`) uses `room_size` and `room_min` but never counts the open public rooms.
+  - The client config sent to Unity (`config/client-config-view.service.ts:112–118`) sends `room_size`, `challenge_s`, `roam_s` and `room_min`, but not `max_shards`.
+- The other four room settings (Max players per room, Challenge length, Free roam between, Room length) are used by the server and sent to Unity. Only this one is dead.
+- The GDD has no default or rule for it (hint: "No default in the GDD").
+
+**Suggested fix**
+1. **Decide first (Design/Lead):** is a public room cap needed at launch? If yes, what should a player see when the cap is reached (wait in a queue, a "full" message, or join the least-full room over capacity)? Does the cap apply only to public (Auto) rooms, or to Custom rooms too?
+2. **If the cap is wanted (DriftGame):** before `createMatch` opens a new public Drift Club room, count the open public club rooms (not closed, not past `ends_at`). If the count has reached `max_shards`, don't open another one; return the agreed outcome with an en/ar message. Do the count and create under a lock so two players can't both pass the check at once.
+3. **If the cap isn't wanted yet (Admin):** hide the field, or disable it with the hint "Not used by the game yet", so nobody thinks it's working.
+4. Either way, fix the hint text: today it says only "No default in the GDD", which reads as if the setting works.
+
+---
+
+### ADM-IMP-006 · Car Grab never runs (empty car stack), and "Consolation reward" has no effect
+
+- **Page / area:** Live Ops › Lobby Config › Car Grab (`club_car_grab` config key, Live v1)
+- **Type:** Func (config data + DriftGame)
+- **Severity:** Medium. Drift Club rooms never get a Car Grab, and one toggle on the page does nothing.
+- **Owner:** Live Ops (fill the stack) · Kanak (DriftGame + admin)
+- **Status:** Open
+
+**Background:** Car Grab replaces every Nth Drift Club Micro Challenge slot in public rooms. A promoted car from the **Car stack** spawns, the room is told **Announce lead** seconds ahead, and players race to take it. The page also has two toggles: **Winner delay** (the last winner starts 10 s late) and **Consolation reward** (a small reward for players who join but don't win).
+
+**Two problems**
+
+**1. The car stack is empty, so no Car Grab ever happens**
+- The live version (v1) shows "No cars yet". DriftGame turns a slot into a Grab only when `car_stack.length > 0` (`match-settle/club/club.service.ts:373–378`). With an empty stack every Grab slot quietly runs a normal challenge, so players never see Car Grab.
+- The admin form already has the check "The car stack has at least one car" (`frontend/src/features/game-config/components/CarGrabForm.tsx:35`), but v1 is live anyway, and nothing on the page says "Car Grab is effectively off".
+- **Side effect:** the store's weekly pedestal ("mirage") falls back to the first car in this stack when no car is picked for the week (`store/front/store-context.service.ts:513–517`, `store-retro-admin.service.ts:90`). An empty stack means no fallback car there either.
+- **Also note:** "Grab every Nth slot" is set to **Every 5th**, not the default of 4. Confirm with Live Ops that this was intended.
+
+**2. "Consolation reward" is saved but never used**
+- The admin toggle saves `consolation_reward_enabled` (`CarGrabForm.tsx:198`). In DriftGame the field is only declared, in `config/keys/club.schema.ts:20` (default `false` at `:46`). No code reads it: no reward is granted, and it isn't sent to Unity in the room data (`club.service.ts:290–295` sends `slot_frequency`, `announce_lead_s`, `min_room_players`, `winner_delay_enabled`, but not this). Turning it on does nothing.
+- Related: **Winner delay** is only passed to Unity. The server doesn't enforce the 10 s delay, so it works only if Unity reads `winner_delay_enabled` and applies it. Unity should confirm that.
+
+**Screenshot:** ![ADM-IMP-006](images/ADM-IMP-006.png). Red box: the Car Grab form. "No cars yet" in the car stack, "Every 5th", and the Winner delay / Consolation reward toggles.
+
+**Expected**
+- The live Car Grab config has at least one promoted car (`CAR-###`) in the stack, or the page clearly shows **"Car Grab is off: no cars in the stack"**. If an empty stack is a deliberate way to switch it off, say so on the page.
+- Every toggle on the page changes something in the game, or it's hidden or disabled with a note such as "Not used by the game yet".
+
+**Suggested fix**
+1. **Live Ops / Design:** choose the promoted cars and their order, add them to the stack, and make a new version live. Confirm whether every 5th slot is intended.
+2. **Admin (Kanak):**
+   - Show a warning banner on Car Grab when the stack is empty ("Car Grab won't run in any room").
+   - Consider blocking approve or activate while "The car stack has at least one car" fails, or at least showing a warning in the approve dialog.
+3. **Consolation reward:** Design/Lead decides whether it's needed. If yes, the GDD must say what the reward is (RC amount, how many players, and the rule, for example "joined the Grab but didn't win"); then DriftGame grants it when the Grab settles, and it's sent to Unity for the result screen. If no, hide or disable the toggle with "Not used by the game yet".
+4. **Unity:** confirm the client applies `winner_delay_enabled` (the previous winner starts the next Grab 10 s late), since the server doesn't enforce it.
 
 <!--
 Entry template:

@@ -68,11 +68,16 @@ const NotifKillSwitch = () => {
         <p className="text-sm text-slate-500">{KILL_NOTE}</p>
       </Panel>
       <Panel label="By category">
-        <Table head={["Category", "Sends today", "Sending"]}>
+        {/* SX-84: "Sends today" sits on its own labelled line under the category, apart from the toggle. */}
+        <Table head={["Category", "Sending"]}>
           {(s?.categories ?? []).map((c) => (
             <tr key={c.category}>
-              <td className="font-bold">{CATEGORY_LABEL[c.category]}</td>
-              <td className="text-right">{c.sends_today.toLocaleString()}</td>
+              <td>
+                <div className="font-bold">{CATEGORY_LABEL[c.category]}</div>
+                <div className="text-sm text-slate-500">
+                  Sends today: <b className="text-slate-700">{c.sends_today.toLocaleString()}</b>
+                </div>
+              </td>
               <td>
                 <Toggle label={c.enabled ? "On" : "Stopped"} checked={c.enabled} disabled={!ready}
                   onChange={(on) => void flip(c.category, on)} />

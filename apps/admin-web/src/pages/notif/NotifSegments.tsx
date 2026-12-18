@@ -158,7 +158,7 @@ const NotifSegments = () => {
             <td>{s.refresh}</td>
             <td><RefreshStatus s={s} /></td>
             <td className="text-right">
-              {s.available ? (s.players == null ? "—" : s.players.toLocaleString()) : <span title={s.missing ?? ""}><Tbd>[N]</Tbd> <Badge>Not yet</Badge></span>}
+              {s.available ? (s.players == null ? "—" : s.players.toLocaleString()) : <span title={s.missing ?? ""}><Tbd>—</Tbd> <Badge>Not yet</Badge></span>}
             </td>
             <td className="text-right">
               <Button size="small" variant="outlined" disabled={!s.available || busy === s.id} onClick={() => void open(s.id)}>{COPY.preview}</Button>

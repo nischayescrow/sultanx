@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import Button from "@mui/material/Button";
 import {
@@ -13,6 +13,8 @@ import { attempt, useLoad, useRole } from "../../features/notif/notifHooks";
 import { RESCHEDULABLE, type Campaign, type CampaignSchedule } from "../../features/notif/notif.type";
 import {
   fetchCampaign,
+  fetchCampaignClash,
+  type CampaignClash,
   fetchGuardrails,
   fetchSchedule,
   rescheduleCampaign,
@@ -63,6 +65,21 @@ const NotifScheduler = () => {
   const guard = useLoad(fetchGuardrails);
   const [moving, setMoving] = useState<Move | null>(null);
   const [busy, setBusy] = useState(false);
+  // TC-887: real overlap (players in both audiences) for the drop day, from the game.
+  const [clash, setClash] = useState<CampaignClash | null>(null);
+  const [clashErr, setClashErr] = useState(false);
+  useEffect(() => {
+    setClash(null);
+    setClashErr(false);
+    if (!moving) return;
+    let live = true;
+    fetchCampaignClash(moving.c.id, moving.to)
+      .then((r) => live && setClash(r.data.data))
+      .catch(() => live && setClashErr(true));
+    return () => {
+      live = false;
+    };
+  }, [moving]);
 
   const [y, m] = month.split("-").map(Number);
   const first = new Date(Date.UTC(y, m - 1, 1));
@@ -98,9 +115,9 @@ const NotifScheduler = () => {
   };
 
   /**
-   * Collision preview: other campaign sends on the same day / week against the caps. It counts
-   * campaigns, not players who would get both, so the cap lines are labelled as an estimate
-   * until segment counts exist (Maulik §101; the real overlap is Ashish §65).
+   * Collision preview. TC-887 (Ashish §65): the day's clash comes from the game in players who would
+   * get both campaigns (`campaigns/:id/clash`). The weekly line still counts campaigns and says it is
+   * an estimate; the campaign-count daily line is only the fallback when the clash call fails.
    */
   const collisions = (): string[] => {
     if (!moving) return [];
@@ -113,8 +130,21 @@ const NotifScheduler = () => {
     const gr = guard.data?.guardrails;
     const weekCap = gr ? (all.some((i) => i.kind === "cap" && inWeek(i)) ? gr.weekly_cap_overlap : gr.weekly_cap) : null;
     const out: string[] = [];
-    if (gr && day > gr.daily_cap) {
+    // TC-887: warn on any clash, counted in players who would get both (Notifications caps).
+    if (clash) {
+      for (const o of clash.campaigns.filter((x) => x.shared_players > 0)) {
+        out.push(`Clash: ${o.shared_players} player${o.shared_players === 1 ? "" : "s"} would get both this campaign and ${o.nt} · ${o.name} on ${moving.to}.`);
+      }
+      if (clash.players_over_daily_cap > 0) {
+        out.push(`${clash.players_over_daily_cap} player${clash.players_over_daily_cap === 1 ? "" : "s"} would get more than the daily cap of ${clash.daily_cap} campaign sends on ${moving.to}; the extra sends are capped.`);
+      }
+      if (clash.uncounted.length) {
+        out.push(`Not counted: ${clash.uncounted.join(", ")} cannot be listed yet, so players in it are not in these numbers.`);
+      }
+    } else if (clashErr && gr && day > gr.daily_cap) {
       out.push(`${COPY.estimate} ${day} campaign sends land on ${moving.to}; the daily cap is ${gr.daily_cap} per player.`);
+    } else if (!clashErr && day > 1) {
+      out.push("Counting players in both audiences…");
     }
     if (weekCap != null && week > weekCap) {
       out.push(`${COPY.estimate} ${week} campaign sends in the week of ${wk}; the weekly cap is ${weekCap} per player. Players in more than one audience would be capped.`);

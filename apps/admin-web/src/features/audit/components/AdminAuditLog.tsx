@@ -9,10 +9,7 @@ import { DataGrid, type GridColDef } from "@mui/x-data-grid";
 import toast from "react-hot-toast";
 import { PaginationOption } from "../../../components/common/Constants";
 import MyDialog from "../../../components/ui/MyDialog";
-import {
-  apiError,
-  formatPushDate,
-} from "../../push-notification/push-notification.type";
+import { apiError } from "../../push-notification/push-notification.type";
 import { exportAudit, searchAudit } from "../services/audit.service";
 import type { AuditFilters, AuditRow } from "../audit.type";
 import { AUDIT_MODULE_KEY, AUDIT_MODULES, auditModule, type AuditModule } from "../audit.type";
@@ -20,13 +17,15 @@ import { diffPayloads } from "../../game-config/config-diff";
 
 /** First changed setting of a row and the old → new text; "+N more" when several changed. */
 const oldNew = (row: AuditRow) => {
-  if (row.before === null && row.after === null) return { setting: row.target ?? "", text: "" };
-  if (row.before === undefined && row.after === undefined) return { setting: row.target ?? "", text: "" };
+  // SX-81: a staff change names the staff member, not their id.
+  const target = row.targetName ? `Staff: ${row.targetName}` : (row.target ?? "");
+  if (row.before === null && row.after === null) return { setting: target, text: "" };
+  if (row.before === undefined && row.after === undefined) return { setting: target, text: "" };
   const changes = diffPayloads(row.before, row.after);
-  if (changes.length === 0) return { setting: row.target ?? "", text: "" };
+  if (changes.length === 0) return { setting: target, text: "" };
   const first = changes[0];
   const more = changes.length > 1 ? `  (+${changes.length - 1} more)` : "";
-  return { setting: `${row.target ?? ""} · ${first.path}`, text: `${first.before} → ${first.after}${more}` };
+  return { setting: `${target} · ${first.path}`, text: `${first.before} → ${first.after}${more}` };
 };
 
 const csvCell = (value: unknown) => {
@@ -39,9 +38,30 @@ const csvCell = (value: unknown) => {
   return `"${text.replace(/"/g, '""')}"`;
 };
 
-/** Start of day → ISO, end of day → ISO, for the date filters. */
+/**
+ * SX-85: audit times are on the server clock (Asia/Riyadh, UTC+3, no daylight saving),
+ * like the top bar, not the browser's time zone. Seconds kept for ordering.
+ */
+const RIYADH_AUDIT_FMT = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Asia/Riyadh",
+  day: "2-digit",
+  month: "short",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+  hourCycle: "h23",
+});
+
+/** "18 Dec 2026, 13:46:05 Riyadh"; "—" when missing. */
+const auditTime = (value?: string | null) => {
+  const date = value ? new Date(value) : null;
+  return date && !Number.isNaN(date.getTime()) ? `${RIYADH_AUDIT_FMT.format(date)} Riyadh` : "—";
+};
+
+/** Start of day → ISO, end of day → ISO, for the date filters (Riyadh days, SX-85). */
 const dayBound = (day: string, end: boolean) =>
-  day ? new Date(`${day}T${end ? "23:59:59.999" : "00:00:00"}`).toISOString() : "";
+  day ? new Date(`${day}T${end ? "23:59:59.999" : "00:00:00"}+03:00`).toISOString() : "";
 
 const JsonBlock = ({ label, value }: { label: string; value: unknown }) => (
   <div>
@@ -128,7 +148,7 @@ const AdminAuditLog = () => {
         header.join(","),
         ...data.map((row) =>
           [
-            formatPushDate(row.at),
+            auditTime(row.at),
             row.actorName,
             row.role,
             row.method,
@@ -168,9 +188,9 @@ const AdminAuditLog = () => {
   const columns: GridColDef<AuditRow>[] = [
     {
       field: "at",
-      headerName: "When",
-      width: 210,
-      valueFormatter: (value) => formatPushDate(value as string),
+      headerName: "When (Riyadh)",
+      width: 230,
+      valueFormatter: (value) => auditTime(value as string),
     },
     { field: "actorName", headerName: "Who", width: 160 },
     { field: "role", headerName: "Role", width: 110 },
@@ -263,14 +283,14 @@ const AdminAuditLog = () => {
         </TextField>
         <TextField
           type="date"
-          label="From"
+          label="From (Riyadh)"
           value={fromDay}
           onChange={(event) => setFromDay(event.target.value)}
           slotProps={{ inputLabel: { shrink: true } }}
         />
         <TextField
           type="date"
-          label="To"
+          label="To (Riyadh)"
           value={toDay}
           onChange={(event) => setToDay(event.target.value)}
           slotProps={{ inputLabel: { shrink: true } }}
@@ -309,7 +329,7 @@ const AdminAuditLog = () => {
         {detail && (
           <div className="w-[min(760px,92vw)] p-6 flex flex-col gap-4">
             <p className="text-sm text-slate-600">
-              {detail.actorName} ({detail.role}) · {formatPushDate(detail.at)}
+              {detail.actorName} ({detail.role}) · {auditTime(detail.at)}
               {detail.route ? ` · ${detail.method} ${detail.route}` : ""}
             </p>
             {detail.reason && (

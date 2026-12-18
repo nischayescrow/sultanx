@@ -282,7 +282,7 @@ const Body = ({ data, ab }: { data: ExperimentsData; ab: AbConfig }) => {
             <div className="flex flex-col gap-1">
               <StubNote>
                 Guardrail watch (other-challenge completion, session length) and the convergence gate are not available:
-                waits on Maulik M3 (analytics) and M2.
+                waits on analytics (M3) and M2.
               </StubNote>
               {exp.exp_id === "EX-017" && (
                 <Alert severity="info">

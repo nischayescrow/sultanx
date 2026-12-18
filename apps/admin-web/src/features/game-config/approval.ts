@@ -1,3 +1,4 @@
+import { ROLE_LABEL } from "../../lib/access/role-labels";
 import type { ConfigVersionRow } from "./game-config.type";
 
 /**
@@ -10,7 +11,7 @@ import type { ConfigVersionRow } from "./game-config.type";
  */
 export const canGiveLeadApproval = (roleKey: string | undefined): boolean => roleKey === "LEAD";
 
-export const NOT_LEAD_REASON = "Only Lead (Bilkesh) gives LEAD approvals.";
+export const NOT_LEAD_REASON = `Only ${ROLE_LABEL.lead} gives LEAD approvals.`;
 export const DRAFTER_REASON = "You drafted this version; the same login can't approve it.";
 
 /** Why the signed-in staff member can't approve `row`, or null when they can. */

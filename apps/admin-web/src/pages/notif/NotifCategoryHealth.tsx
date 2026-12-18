@@ -44,7 +44,7 @@ const NotifCategoryHealth = () => {
         ].map(([label, value, note]) => (
           <div key={label as string} className="flex flex-col gap-1 rounded-md border border-slate-200 p-4">
             <span className="text-xs font-bold uppercase tracking-widest text-amber-700">{label}</span>
-            <b className="text-3xl">{value ?? <Tbd>[N]</Tbd>}</b>
+            <b className="text-3xl">{value ?? <Tbd>—</Tbd>}</b>
             <span className="text-sm text-slate-500">{note}</span>
           </div>
         ))}

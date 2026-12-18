@@ -116,6 +116,21 @@ export const cancelCampaign = (id: string, reason: string) =>
 export const rescheduleCampaign = (id: string, schedule: CampaignSchedule) =>
   api.post<One<Campaign>>(`${BASE}/campaigns/${id}/reschedule`, { schedule });
 
+/** TC-887 · ADM-24 drag preview: players in both audiences on `date` (game counts segment members). */
+export type CampaignClash = {
+  campaign_id: string;
+  date: string;
+  audience: number;
+  daily_cap: number;
+  campaigns: { id: string; name: string; nt: string; segment_id: string; shared_players: number }[];
+  shared_players: number;
+  players_over_daily_cap: number;
+  /** Segments the game cannot list yet (counted as 0). */
+  uncounted: string[];
+};
+export const fetchCampaignClash = (id: string, date: string) =>
+  api.get<One<CampaignClash>>(`${BASE}/campaigns/${id}/clash`, { params: { date } });
+
 export const fetchCapsPreview = (segment_id: string) =>
   api.get<One<CapsPreview>>(`${BASE}/campaigns/caps-preview`, { params: { segment_id } });
 

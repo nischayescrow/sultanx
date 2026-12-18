@@ -1,3 +1,4 @@
+import { ROLE_LABEL } from "../../../lib/access/role-labels";
 import { useState } from "react";
 import { useSelector } from "react-redux";
 import type { RootState } from "../../../store/store";
@@ -80,7 +81,7 @@ const PassDraftBar = ({
             ) : undefined
           }
         >
-          Draft v{draft.version} is waiting for Bilkesh / LEAD approval before it can go live ({draft.approvalRequired}).
+          Draft v{draft.version} is waiting for {ROLE_LABEL.lead} approval before it can go live ({draft.approvalRequired}).
           {canApprove && block ? ` ${block}` : ""}
         </Alert>
       ) : (

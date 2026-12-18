@@ -1,3 +1,4 @@
+import { ROLE_LABEL } from "../lib/access/role-labels";
 import { useEffect, useState } from "react";
 import Paper from "@mui/material/Paper";
 import { Link } from "react-router-dom";
@@ -173,7 +174,7 @@ const RankSeasonRules = () => {
         review={{
           applies: "Next season end · never mid-season",
           whoEdits: "Design or Admin",
-          review: "Ashish",
+          review: ROLE_LABEL.design,
         }}
         renderForm={(props) => <RankKeyForm {...props} ladder={ladder} />}
       />

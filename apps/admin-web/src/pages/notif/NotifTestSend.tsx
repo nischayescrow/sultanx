@@ -66,14 +66,17 @@ const NotifTestSend = () => {
     ? `${q.remaining} of ${q.limit} left this hour${q.resets_at ? ` · resets ${new Date(q.resets_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : ""}`
     : "— of 20 left this hour";
 
+  /** The test-send request body; shown in the Payload panel until a send returns (SX-56). */
+  const request = {
+    ...(template ? { template_id: template.id } : { nt, variant }),
+    variables: Object.fromEntries(Object.entries(vars).filter(([, v]) => v.trim())),
+    device_ids: live,
+  };
+
   const send = async () => {
     setBusy(true);
     await attempt(async () => {
-      const res = await testSend({
-        ...(template ? { template_id: template.id } : { nt, variant }),
-        variables: Object.fromEntries(Object.entries(vars).filter(([, v]) => v.trim())),
-        device_ids: live,
-      });
+      const res = await testSend(request);
       setResult(res.data.data);
     }, "Test sent");
     void quota.reload();
@@ -174,9 +177,13 @@ const NotifTestSend = () => {
         <div className="flex-[1_1_400px] min-w-0 flex flex-col gap-4">
           <Panel label="Payload">
             <pre className="whitespace-pre-wrap [overflow-wrap:anywhere] max-w-full overflow-x-auto rounded-sm border border-slate-200 bg-slate-50 p-3 text-xs">
-              {result ? JSON.stringify(result.payload, null, 2) : "[RAW PAYLOAD]"}
+              {JSON.stringify(result ? result.payload : request, null, 2)}
             </pre>
-            <p className="text-sm text-slate-500">Request: template_id, variables, device_ids. Returns the delivery result.</p>
+            <p className="text-sm text-slate-500">
+              {result
+                ? "Payload of the last test send."
+                : "Request to send (not sent yet): template_id, variables, device_ids. Returns the delivery result."}
+            </p>
             {result && (
               <ul className="text-sm">
                 {result.results.map((r) => (

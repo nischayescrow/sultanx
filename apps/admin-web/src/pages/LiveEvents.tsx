@@ -1,3 +1,4 @@
+import { ROLE_LABEL } from "../lib/access/role-labels";
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import Alert from "@mui/material/Alert";
@@ -168,7 +169,7 @@ const LiveEvents = () => {
       const { version, approvalRequired } = res.data.data;
       toast.success(
         approvalRequired
-          ? `Draft v${version} saved; it needs Bilkesh / LEAD approval (${approvalRequired})`
+          ? `Draft v${version} saved; it needs ${ROLE_LABEL.lead} approval (${approvalRequired})`
           : `Draft v${version} saved. Make it live from the bar above`,
       );
       setSetsDialog(false);

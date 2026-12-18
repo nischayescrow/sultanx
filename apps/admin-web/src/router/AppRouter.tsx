@@ -37,6 +37,7 @@ import BanAppeals from "../pages/BanAppeals";
 import SupportTickets from "../pages/SupportTickets";
 import Economy from "../pages/Economy";
 import AnalyticsAttribution from "../pages/AnalyticsAttribution";
+import HelpCentre from "../pages/HelpCentre";
 import Achievements from "../pages/Achievements";
 import MissionBoards from "../pages/MissionBoards";
 import BattlePasses from "../pages/BattlePasses";
@@ -70,6 +71,7 @@ import ExpResults from "../pages/experiments/ExpResults";
 import ExpRollout from "../pages/experiments/ExpRollout";
 import ExpDecisions from "../pages/experiments/ExpDecisions";
 import ExpCalendar from "../pages/experiments/ExpCalendar";
+import NotFound, { RouteError } from "../pages/NotFound";
 import type { ReactNode } from "react";
 
 /** A page inside the dashboard shell. */
@@ -82,6 +84,8 @@ const AppRouter = createBrowserRouter([
   {
     path: "/",
     element: <App />,
+    // SX-83: route errors show the styled page, not React Router's raw one.
+    errorElement: <RouteError />,
     children: [
       {
         index: true,
@@ -235,6 +239,7 @@ const AppRouter = createBrowserRouter([
       dashboardRoute("/anti-cheat", <AntiCheatQueue />),
       dashboardRoute("/ban-appeals", <BanAppeals />),
       dashboardRoute("/support-tickets", <SupportTickets />),
+      dashboardRoute("/help-centre", <HelpCentre />),
       dashboardRoute("/economy", <Economy />),
       dashboardRoute("/analytics-attribution", <AnalyticsAttribution />),
       dashboardRoute("/achievements", <Achievements />),
@@ -267,6 +272,8 @@ const AppRouter = createBrowserRouter([
           </DashboardLayout>
         ),
       },
+      // SX-83: any other address (e.g. /signup, /official-cups). Public: no permission needed.
+      { path: "*", element: <NotFound /> },
     ],
   },
 ]);

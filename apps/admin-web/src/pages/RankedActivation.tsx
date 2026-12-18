@@ -1,3 +1,4 @@
+import { ROLE_LABEL } from "../lib/access/role-labels";
 import { useEffect, useState } from "react";
 import { useSelector } from "react-redux";
 import { Link } from "react-router-dom";
@@ -23,18 +24,18 @@ const COPY = {
   crumb: "Live config · Ranked activation",
   title: "Ranked activation",
   intro:
-    "Royal Chase and Dune Hill Climb Mini pay RXP only after activation. Bilkesh (Lead) approves; the switch applies live through Lobby Config, with no app update.",
+    `Royal Chase and Dune Hill Climb Mini pay RXP only after activation. ${ROLE_LABEL.lead} approves; the switch applies live through Lobby Config, with no app update.`,
   counting:
     "Both modes are post-launch. Counting starts the day a mode goes live. Before activation, RC, LXP and missions apply normally; only RXP is withheld.",
   rule: "4 weeks live or 50,000 matches, whichever comes first, and both rates under their limits.",
-  approves: "Bilkesh (Lead)",
+  approves: ROLE_LABEL.lead,
   /** Maulik §103 #3: the modes are not in the game's MATCH_MODES yet, so no match is counted. */
   noMatches: "No matches yet",
   /** Ashish 2026-11-30 #1 definitions (GMS #23–#25), as the ADM-04 board lists them. */
   measured: [
     ["Match-length variation", "Standard deviation ÷ mean of completed match times for the mode, over the measuring window."],
     ["Exploit reports", "Matches with a Cheating report or an anti-cheat hold (each match counted once) ÷ all matches in the mode."],
-    ["Alert", "When the bar is met: an admin notice + one email per mode to Bilkesh (Lead)."],
+    ["Alert", `When the bar is met: an admin notice + one email per mode to ${ROLE_LABEL.lead}.`],
     ["Approval record", "Approver, time and metric snapshot, here and in the audit log (ADM-39)."],
   ],
 } as const;
@@ -134,7 +135,7 @@ const ModeCard = ({
         </p>
       </div>
       {mode.alert && !mode.ranked_enabled && (
-        <Alert severity="info">Bar met: Bilkesh was alerted {formatPushDate(mode.alert.sent_at)}.</Alert>
+        <Alert severity="info">Bar met: the {ROLE_LABEL.lead} was alerted {formatPushDate(mode.alert.sent_at)}.</Alert>
       )}
       {mode.last_approval && (
         <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm rounded border border-slate-200 p-3">

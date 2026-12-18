@@ -12,6 +12,16 @@ import { fetchStoreRetro } from "../features/game-config/services/game-config.se
 import { STORE_KEY, type StoreDealsConfig } from "../features/deals/deals.type";
 import { useDealsData } from "../features/deals/useDealsData";
 import {
+  FEATURED_COPY,
+  FEATURED_KINDS,
+  FEATURED_LABEL,
+  FEATURED_PUSH_NOTE,
+  earlierCars,
+  featuredPreview,
+  launchOf,
+  type FeaturedKind,
+} from "../features/deals/featured-drop.logic";
+import {
   DROPS_COPY,
   DROP_MAX_ACCESSORIES,
   DROP_MAX_CARS,
@@ -86,6 +96,13 @@ const StoreDrops = () => {
   const { working, draft, canEdit, canApprove } = store;
   const [catalog, setCatalog] = useState<Map<string, CatalogRow>>(new Map());
   const [now, setNow] = useState(() => Date.now());
+  // SX-60: game time minus browser time, so `now` keeps moving after load (a drop going live
+  // while the page is open moves from Next to Live).
+  const [skew, setSkew] = useState(0);
+  useEffect(() => {
+    const t = window.setInterval(() => setNow(Date.now() + skew), 30_000);
+    return () => window.clearInterval(t);
+  }, [skew]);
   const [retro, setRetro] = useState<StoreRetro | null>(null);
   const [editing, setEditing] = useState<StoreDrop | null>(null);
   const [editDay, setEditDay] = useState("");
@@ -105,8 +122,11 @@ const StoreDrops = () => {
       setCatalog(new Map());
     }
     try {
-      setNow(Date.parse((await fetchServerNow()).data.data) || Date.now());
+      const server = Date.parse((await fetchServerNow()).data.data) || Date.now();
+      setSkew(server - Date.now());
+      setNow(server);
     } catch {
+      setSkew(0);
       setNow(Date.now());
     }
     try {
@@ -154,7 +174,9 @@ const StoreDrops = () => {
   if (store.failed && !working) return <p className="p-6">The store setting could not be loaded from the game.</p>;
   if (!working) return <RingLoader />;
 
-  const nextDrop = drops.find((d) => Date.parse(d.at) > now) ?? null;
+  // SX-60: the drop on sale now and the next scheduled one are shown apart.
+  const liveDrop = [...drops].reverse().find((d) => dropStatus(d.at, now) === "Live") ?? null;
+  const nextDrop = drops.find((d) => dropStatus(d.at, now) === "Scheduled") ?? null;
   const lastDay = drops.length ? gstDay(drops[drops.length - 1].at) : null;
   const weeksAhead = lastDay ? Math.max(0, Math.round((Date.parse(`${lastDay}T00:00:00Z`) - now) / (7 * 86_400_000))) : 0;
   const nextRedrop = redrops.find((r) => Date.parse(r.at) > now) ?? null;
@@ -184,12 +206,26 @@ const StoreDrops = () => {
     : [];
 
   const inDrop = new Set(editing ? dropItems(editing) : []);
-  const otherCars = new Set(drops.filter((d) => d.id !== editing?.id).flatMap((d) => d.cars));
-  const pickOptions = [...catalog.values()].filter((r) => pickable(r) && !inDrop.has(r.code) && !otherCars.has(r.code));
+  const otherCars = new Set(drops.filter((d) => d.id !== editing?.id && !d.featured).flatMap((d) => d.cars));
+  // BF80: an earlier-car week picks from the cars of earlier drops only (Car of the week: Drop 01 cars).
+  const earlier = new Set(draftDrop ? earlierCars(drops.filter((d) => d.id !== draftDrop.id), draftDrop.at) : []);
+  const pickOptions = [...catalog.values()].filter((r) =>
+    editing?.featured
+      ? pickable(r) &&
+        !inDrop.has(r.code) &&
+        earlier.has(r.code) &&
+        (editing.featured !== "car_of_week" || (launchOf(drops.filter((d) => d.id !== editing.id))?.cars ?? []).includes(r.code))
+      : pickable(r) && !inDrop.has(r.code) && !otherCars.has(r.code),
+  );
+  const setFeatured = (kind: FeaturedKind | null) =>
+    setEditing((cur) =>
+      cur ? { ...cur, featured: kind, cars: kind ? cur.cars.slice(0, 1) : cur.cars, accessories: kind ? [] : cur.accessories } : cur,
+    );
 
   const add = (code: string) =>
     setEditing((cur) => {
       if (!cur) return cur;
+      if (cur.featured) return isCar(code) && cur.cars.length < 1 ? { ...cur, cars: [code] } : cur;
       if (isCar(code)) {
         return cur.cars.length >= DROP_MAX_CARS ? cur : { ...cur, cars: [...cur.cars, code] };
       }
@@ -276,6 +312,11 @@ const StoreDrops = () => {
       <div className="flex flex-wrap gap-4">
         <Tile title="Cadence" value={cadenceLabel(weekday, hourGst)} note="Weekly · admin-config (drop_weekday, drop_hour_gst)" />
         <Tile
+          title="Live now"
+          value={liveDrop ? `${liveDrop.id} · ${liveDrop.name}` : "No drop live"}
+          note={liveDrop ? `Went live ${dropWhen(liveDrop.at)}` : "Between drops"}
+        />
+        <Tile
           title="Next drop"
           value={nextDrop ? `${nextDrop.id} · ${nextDrop.name}` : "None planned"}
           note={nextDrop ? dropWhen(nextDrop.at) : "Plan the next Thursday"}
@@ -310,7 +351,8 @@ const StoreDrops = () => {
               return (
                 <tr key={d.id} className="border-t border-slate-100">
                   <td className="py-2 pr-4 font-semibold whitespace-nowrap">
-                    {d.id} · {d.name}
+                    {d.id} · {d.name}{" "}
+                    {d.featured && <Chip size="small" variant="outlined" label={FEATURED_LABEL[d.featured] ?? d.featured} />}
                   </td>
                   <td className="py-2 pr-4 whitespace-nowrap">{dropWhen(d.at)}</td>
                   <td className="py-2 pr-4">{dropItems(d).length}</td>
@@ -377,9 +419,47 @@ const StoreDrops = () => {
           </div>
 
           <div className="flex flex-col gap-1">
+            <TextField
+              select
+              size="small"
+              label={FEATURED_COPY.field}
+              value={editing.featured ?? ""}
+              onChange={(e) => setFeatured((e.target.value || null) as FeaturedKind | null)}
+              disabled={!canEdit}
+              sx={{ width: 320 }}
+              slotProps={{ select: { native: true }, inputLabel: { shrink: true } }}
+            >
+              <option value="">{FEATURED_COPY.none}</option>
+              {FEATURED_KINDS.map((k) => (
+                <option key={k} value={k}>
+                  {FEATURED_LABEL[k]}
+                </option>
+              ))}
+            </TextField>
+            <p className="text-sm text-slate-500">{FEATURED_COPY.intro}</p>
+            {editing.featured && <Alert severity="info">{FEATURED_COPY[editing.featured]}</Alert>}
+            {editing.featured && (
+              <Alert severity="success">
+                {(() => {
+                  const p = featuredPreview(editing.featured, editing.name, editing.cars[0] ? name(editing.cars[0]) : "");
+                  return (
+                    <>
+                      <b>Players see:</b> label “{p.label}” in the Current Drop banner. <b>Push (NT-010 variant {p.variant}):</b>{" "}
+                      “{p.pushTitle}” / “{p.pushBody}”, button “{p.button}”. {FEATURED_PUSH_NOTE}
+                    </>
+                  );
+                })()}
+              </Alert>
+            )}
             <p className="text-sm font-semibold">
-              Items {dropItems(editing).length} of {DROP_MIN_ITEMS}–{DROP_MAX_ITEMS} · cars {editing.cars.length}/{DROP_MAX_CARS}{" "}
-              · accessories {editing.accessories.length}/{DROP_MAX_ACCESSORIES}
+              {editing.featured ? (
+                <>One earlier car · {editing.cars.length}/1</>
+              ) : (
+                <>
+                  Items {dropItems(editing).length} of {DROP_MIN_ITEMS}–{DROP_MAX_ITEMS} · cars {editing.cars.length}/{DROP_MAX_CARS}{" "}
+                  · accessories {editing.accessories.length}/{DROP_MAX_ACCESSORIES}
+                </>
+              )}
             </p>
             <p className="text-sm text-slate-500">{DROPS_COPY.kitRule}</p>
             {dropItems(editing).map((code, i) => {
