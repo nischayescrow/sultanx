@@ -186,6 +186,15 @@ export function matchGrantKey(
   return `m:${matchId}:${userId}:${asset}`;
 }
 
+/** What a late correction of the match adds (BF73): once, next to the grant. */
+export function correctionGrantKey(
+  matchId: string,
+  userId: string,
+  asset: LedgerAsset,
+): string {
+  return `${matchGrantKey(matchId, userId, asset)}:corrected`;
+}
+
 interface SettleContext {
   match: MatchRow;
   validation: MatchValidation;
@@ -1649,7 +1658,7 @@ function analyticsResult(match: MatchRow, plan: ParticipantPlan): string {
 }
 
 /** RXP lines of the contract `RxpBlock` from the calculator breakdown. */
-function rxpLines(calc: RankXpCalcResult): RxpBlockView['lines'] {
+export function rxpLines(calc: RankXpCalcResult): RxpBlockView['lines'] {
   if (calc.overridden) {
     return [
       {

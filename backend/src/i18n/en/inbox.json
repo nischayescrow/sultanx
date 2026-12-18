@@ -156,5 +156,17 @@
       "title": "Crew weekly",
       "body": "{crew_name}: top drift {dp} by {name}."
     }
+  },
+  "match_voided": {
+    "default": {
+      "title": "Match not counted",
+      "body": "A match was not counted due to a validation issue. Its results and match rewards were removed."
+    }
+  },
+  "match_corrected": {
+    "default": {
+      "title": "Match result corrected",
+      "body": "A past match was reviewed. Your result was corrected to a win and the missing rewards were added."
+    }
   }
 }

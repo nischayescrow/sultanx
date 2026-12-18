@@ -34,6 +34,8 @@ type Over = {
   rc?: number;
   lxp?: number;
   clubRc?: number;
+  /** Ledger rows of a correction (BF73). */
+  corrected?: { RC: number; LXP: number };
   rc_taken?: number;
   now?: Date;
 };
@@ -72,7 +74,12 @@ function setup(o: Over = {}) {
     });
   const wallet = {
     findTransactionByIdempotencyKey: jest.fn(async (key: string) => {
-      const amount = key.endsWith(':RC') ? (o.rc ?? 28) : (o.lxp ?? 93);
+      const corrected = /:(RC|LXP):corrected$/.exec(key);
+      const amount = corrected
+        ? o.corrected?.[corrected[1] as 'RC' | 'LXP']
+        : key.endsWith(':RC')
+          ? (o.rc ?? 28)
+          : (o.lxp ?? 93);
       return amount ? { amount } : null;
     }),
     clubPrizesOfMatch: jest.fn(async () => o.clubRc ?? 0),
@@ -85,7 +92,13 @@ function setup(o: Over = {}) {
         : { taken, balanceBefore: null, balanceAfter: null };
     }),
   };
-  const users = { lowerLevelToXp: step('level') };
+  const users = {
+    lowerLevelToXp: step('level'),
+    findLeanById: jest.fn(
+      async (): Promise<{ _id: Types.ObjectId } | null> => ({ _id: USER }),
+    ),
+  };
+  const inbox = { write: step('message', { id: 'm1', created: true }) };
   const rankProgression = {
     reverseMatch: step('rxp', {
       matchId: String(MATCH),
@@ -133,6 +146,7 @@ function setup(o: Over = {}) {
       dayKey: (d: Date = now()) => d.toISOString().slice(0, 10),
       weekKey: (d: Date = now()) => d.toISOString().slice(0, 7),
     } as never,
+    inbox as never,
   );
   Object.assign(svc, { logger: { error: jest.fn() } });
   const input = (prior: ReversalInput['prior'] = null): ReversalInput => ({
@@ -141,6 +155,7 @@ function setup(o: Over = {}) {
     slot: 1,
     flagId: 'flag1',
     prior,
+    suspended: false,
   });
   return {
     svc,
@@ -157,6 +172,7 @@ function setup(o: Over = {}) {
     crewScores,
     playerData,
     trainingBests,
+    inbox,
   };
 }
 
@@ -193,6 +209,7 @@ describe('MatchReversalService (BF69)', () => {
       'history',
       'snapshots',
       'crew score',
+      'message',
     ]);
   });
 
@@ -235,7 +252,7 @@ describe('MatchReversalService (BF69)', () => {
     });
     const r = await t.svc.reverse(t.input());
     expect(r).toMatchObject({ rcOwed: 28, rcTaken: 28, lxpOwed: 0 });
-    expect(t.order).toEqual(['RC', 'LXP']);
+    expect(t.order).toEqual(['RC', 'LXP', 'message']);
   });
 
   it('spent RC: takes what is there, and the next call asks only for the rest', async () => {
@@ -363,6 +380,7 @@ describe('MatchReversalService (BF69)', () => {
       'history',
       'training best',
       'snapshots',
+      'message',
     ]);
   });
 
@@ -383,5 +401,113 @@ describe('MatchReversalService (BF69)', () => {
     const r = await t.svc.reverse(t.input());
     expect(r).toMatchObject({ rcOwed: 150, rcTaken: 150, lxpOwed: 0 });
     expect(t.users.lowerLevelToXp).not.toHaveBeenCalled();
+  });
+
+  it('BF73: a Captain an earlier void had corrected to a win gives the correction back too', async () => {
+    const t = setup({
+      rc: 15,
+      lxp: 28,
+      corrected: { RC: 4, LXP: 20 },
+      settlement: {
+        state: 'voided',
+        paid: true,
+        settledAt: PAID_AT,
+        steps: ['rank', 'crew_exp'],
+        rankBefore: { seasonId: 7 },
+        result: { exp: { final: 48 }, rxp: RXP },
+        correction: {
+          from: {
+            exp: { final: 28 },
+            rxp: {
+              total: -23,
+              lines: [],
+              before: { rank: 'fursan', sub_tier: 1, rank_xp: 100 },
+              after: { rank: 'fursan', sub_tier: 1, rank_xp: 77 },
+            },
+          },
+          added: { exp: 20, rc: 4, lxp: 20, rxp: 58, board: 58 },
+        },
+      },
+    });
+    expect(await t.svc.reverse(t.input())).toMatchObject({
+      rcOwed: 19,
+      lxpOwed: 48,
+      expOwed: 48,
+    });
+    // the ladder from the first result; the row holds what was added to it
+    expect(t.rankProgression.reverseMatch).toHaveBeenCalledWith(
+      String(USER),
+      7,
+      expect.objectContaining({
+        before: { rank: FURSAN, subTier: 1, rankXp: 100 },
+        after: { rank: FURSAN, subTier: 1, rankXp: 77 },
+      }),
+    );
+    expect(t.leaderboards.takeBackRankXp).toHaveBeenCalledWith(
+      String(USER),
+      'gm',
+      expect.objectContaining({ rankXp: 35 }),
+    );
+    expect(t.crew.takeBackMatchExp).toHaveBeenCalledWith(
+      String(USER),
+      expect.objectContaining({ exp: 48 }),
+    );
+  });
+
+  describe('BF73: NT-040 "Match not counted" to the voided Captain', () => {
+    it('one message for the match, with nothing about what triggered the void', async () => {
+      const t = setup();
+      await t.svc.reverse(t.input());
+      expect(t.inbox.write).toHaveBeenCalledTimes(1);
+      expect(t.inbox.write).toHaveBeenCalledWith({
+        userId: String(USER),
+        type: 'match_voided',
+        sourceRef: `match:${String(MATCH)}`,
+      });
+    });
+
+    it('the same source on every call, so Reclaim never makes a second one', async () => {
+      const t = setup();
+      const first = await t.svc.reverse(t.input());
+      await t.svc.reverse({ ...t.input(first), flagId: 'flag2' });
+      const refs = (
+        t.inbox.write.mock.calls as unknown as [{ sourceRef: string }][]
+      ).map(([m]) => m.sourceRef);
+      expect(new Set(refs).size).toBe(1);
+    });
+
+    it('not to a suspended Captain; the match is still taken back', async () => {
+      const t = setup();
+      const r = await t.svc.reverse({ ...t.input(), suspended: true });
+      expect(r).toMatchObject({ rcTaken: 28, rxpTaken: 20, pending: [] });
+      expect(t.inbox.write).not.toHaveBeenCalled();
+    });
+
+    it('not for a match voided before it was paid', async () => {
+      const t = setup({
+        settlement: { state: 'voided', paid: false, steps: [] },
+        rc: 0,
+        lxp: 0,
+      });
+      await t.svc.reverse(t.input());
+      expect(t.inbox.write).not.toHaveBeenCalled();
+    });
+
+    it('not to a deleted account', async () => {
+      const t = setup();
+      t.users.findLeanById.mockResolvedValueOnce(null);
+      expect((await t.svc.reverse(t.input()))?.pending).toEqual([]);
+      expect(t.inbox.write).not.toHaveBeenCalled();
+    });
+
+    it('a message that could not be written is named, and the next call sends it', async () => {
+      const t = setup();
+      t.inbox.write.mockRejectedValueOnce(new Error('mongo'));
+      const first = await t.svc.reverse(t.input());
+      expect(first?.pending).toEqual([ReversalPart.MESSAGE]);
+      const second = await t.svc.reverse(t.input(first));
+      expect(second?.pending).toEqual([]);
+      expect(t.inbox.write).toHaveBeenCalledTimes(2);
+    });
   });
 });

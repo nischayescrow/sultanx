@@ -528,4 +528,34 @@ export interface ParticipantSettlement {
    */
   rankBefore?: (RankLadderSnapshot & { seasonId: number }) | null;
   result: Omit<MatchResultView, 'status' | 'notice' | 'match_id' | 'mode'>;
+  /**
+   * BF73 (Rank Algorithm #29): set when the other Drift Duel Captain was
+   * voided after this result was paid. The fields above then hold the
+   * corrected result. Server only.
+   */
+  correction?: DuelCorrection | null;
+}
+
+/** What a match result paid, before a late void corrected it (BF73). */
+export interface DuelCorrection {
+  at: Date;
+  /** The result as it was first paid. */
+  from: Pick<ParticipantSettlement, 'outcome' | 'position' | 'streakAfter'> &
+    Pick<MatchResultView, 'exp' | 'rc' | 'lxp' | 'rxp'>;
+  /** What a win against 0 pays on top of it. */
+  add: CorrectionAmounts;
+  /** What was really added so far. */
+  added: CorrectionAmounts;
+}
+
+export interface CorrectionAmounts {
+  /** Match EXP. */
+  exp: number;
+  /** RC, after the Prosperity Index the match was paid with. */
+  rc: number;
+  lxp: number;
+  /** RXP on the season ladder. */
+  rxp: number;
+  /** Rank XP on the daily / weekly / season board counters. */
+  board: number;
 }

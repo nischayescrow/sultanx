@@ -10,6 +10,11 @@
  * - RC already spent: never below 0, the rest later.
  * - Suspend on a match that cost RXP gives it back.
  * - A held match (never paid) changes nothing.
+ * BF73 (Rank Algorithm #29, NT-040 / NT-041), on the same matches:
+ * - The other Captain of the Drift Duel becomes a win against 0: missing RC,
+ *   EXP, LXP and RXP, the level-up and rank-up it causes, boards, Crew EXP,
+ *   Statistics and Match History; once, also after a failure.
+ * - One Inbox message each; voided later themselves, all of it goes back.
  * Guests, matches, ledger rows, flags, audit rows and the Crew made here are
  * removed afterwards.
  *
@@ -35,6 +40,8 @@ import { batches, drive } from './utils/telemetry-fixture.builder';
 import { ClockService } from '../src/modules/clock/clock.service';
 import { MatchPlayerDataService } from '../src/modules/match-player-data/match-player-data.service';
 import { MatchSettleService } from '../src/modules/match-settle/match-settle.service';
+import { RankProgressionService } from '../src/modules/player-rank-state/rank-progression.service';
+import { cumulativeLxp } from '../src/modules/playerlevel/level-curve';
 import { ScoringService } from '../src/modules/scoring/scoring.service';
 import type { Samples } from '../src/modules/scoring/scoring.types';
 import { LadderSourceRepository } from '../src/modules/leaderboard/repositories/ladder-source.repository';
@@ -249,7 +256,11 @@ describe('BF69 void of a paid match (e2e)', () => {
     const row = await rankRow(s);
     await col('player-rank-state').updateOne(
       { _id: row._id },
-      { $set: { rank, subTier, rankXp, peakRankThisSeason: rank } },
+      {
+        $set: { rank, subTier, rankXp, peakRankThisSeason: rank },
+        // A place set by hand starts its own history (the floor reads it).
+        $unset: { rankReversals: 1, rankCorrections: 1 },
+      },
     );
     await col('users').updateOne({ _id: oid(s) }, { $set: { rank } });
     await h.redis.delPattern(`playerRankState:${s.mongoId}:*`);
@@ -316,6 +327,19 @@ describe('BF69 void of a paid match (e2e)', () => {
       debits: debits.map((d) => [d.currency, d.amount]).sort(),
     };
   };
+
+  /** "type source" of every Inbox message of these two types. */
+  const messages = async (s: GuestSession) =>
+    (
+      await col('inbox_messages')
+        .find({
+          userId: { $in: [oid(s), s.mongoId] } as never,
+          type: { $in: ['match_voided', 'match_corrected'] },
+        })
+        .toArray()
+    )
+      .map((m) => (m.dedupeKey as string).replace(':', ' '))
+      .sort();
 
   beforeAll(async () => {
     jest
@@ -630,10 +654,22 @@ describe('BF69 void of a paid match (e2e)', () => {
     const held = await snapshot(A);
     expect(held.rank).toEqual(before.rank);
     expect(held.lxp).toBe(before.lxp);
+    const told = await messages(A);
     const res = await decide(await flag(A, id), 'void');
     expect(res.status).toBe(200);
     expect(res.body.data.reclaim).toBeNull();
     expect(await snapshot(A)).toEqual(held);
+    // BF73: the other Captain was paid for a loss, so they are corrected; the
+    // voided one had nothing paid and gets no message.
+    expect(res.body.data.correction).toMatchObject({
+      player: { player_id: B.playerId },
+      result_before: 'loss',
+      message_sent: true,
+      pending: [],
+    });
+    expect((await result(B, id)).outcome).toBe('win');
+    expect(await messages(A)).toEqual(told);
+    expect(await messages(B)).toContain(`match_corrected match:${id}`);
   }, 240_000);
 
   it('Training: the All-Time Best falls back to the best of the other sessions', async () => {
@@ -688,12 +724,233 @@ describe('BF69 void of a paid match (e2e)', () => {
     expect(await best()).toEqual([0, null]);
   }, 120_000);
 
+  describe('BF73: the other Captain of the voided Drift Duel', () => {
+    let start: Awaited<ReturnType<typeof snapshot>>;
+    let paid: Awaited<ReturnType<typeof snapshot>>;
+    let id: string;
+    let flagB: string;
+
+    it('a loss becomes a win against 0, with the level-up and rank-up it causes', async () => {
+      // 20 RXP from Fursan, and one LXP from Captain Level 6.
+      await place(A, SAQR, 3, 480);
+      await place(B, SAQR, 3, 480);
+      await setUser(A, { totalXp: 0, level: 1, levelTarget: 100 });
+      start = await snapshot(A);
+      id = await duel(75 * 60 * SEC, { a: LOSE, b: WIN });
+      const lost = await result(A, id);
+      expect(lost.outcome).toBe('loss');
+      await setUser(A, {
+        totalXp: cumulativeLxp(6) - 1,
+        level: 5,
+        levelTarget: cumulativeLxp(6),
+      });
+      paid = await snapshot(A);
+      expect(paid.rank).toMatchObject({ rank: SAQR, subTier: 3 });
+      const had = await rewards(A);
+
+      flagB = await flag(B, id);
+      const res = await decide(flagB, 'void');
+      expect(res.status).toBe(200);
+      const won = await result(A, id);
+      expect(won).toMatchObject({ outcome: 'win', position: 1 });
+      const line = (r: typeof won, k: string) =>
+        r.exp.lines.find((l: { id: string }) => l.id === k).exp as number;
+      expect(line(won, 'MO-01')).toBe(30);
+      expect(line(won, 'DP-01')).toBe(line(lost, 'DP-01'));
+      expect(won.rc.granted).toBeGreaterThan(lost.rc.granted);
+      expect(
+        won.standings.find((s: any) => s.player_id === B.playerId),
+      ).toMatchObject({ drift_points: 0, position: 2 });
+
+      const add = {
+        rc: won.rc.granted - lost.rc.granted,
+        lxp: won.lxp.granted - lost.lxp.granted,
+        exp: won.exp.final - lost.exp.final,
+        rxp: 500 - paid.rank.rankXp, // Fursan I starts at 0
+      };
+      expect(res.body.data.correction).toEqual({
+        player: { player_id: A.playerId, username: expect.any(String) },
+        result_before: 'loss',
+        result_after: 'win',
+        rc_added: add.rc,
+        lxp_added: add.lxp,
+        exp_added: add.exp,
+        rxp_added: add.rxp,
+        level_before: 5,
+        level_after: 6,
+        season_id: expect.any(Number),
+        rank_before: {
+          rank: 'saqr',
+          sub_tier: 3,
+          rank_xp: paid.rank.rankXp,
+        },
+        rank_after: { rank: 'fursan', sub_tier: 1, rank_xp: 0 },
+        message_sent: true,
+        at: expect.any(String),
+        pending: [],
+      });
+
+      const now = await snapshot(A);
+      expect(now.rank).toEqual({
+        rank: FURSAN,
+        subTier: 1,
+        rankXp: 0,
+        peak: FURSAN,
+      });
+      expect(now.profileRank).toBe(FURSAN);
+      expect(now.level).toBe(6);
+      expect(now.lxp).toBe(paid.lxp + add.lxp);
+      expect(now.crewExp).toBe(paid.crewExp + add.exp);
+      for (const k of ['daily', 'weekly', 'season'] as const)
+        expect(now.boards[k]).toBe(start.boards[k] + won.rxp.total);
+      expect(now.stats.matches).toBe(paid.stats.matches);
+      expect(now.stats.wins).toBe(paid.stats.wins + 1);
+
+      // The rewards of the level and of the rank, on top of the match RC.
+      const has = await rewards(A);
+      const fresh = has.keys.filter((k) => !had.keys.includes(k));
+      expect(fresh.some((k) => k.startsWith('rank_promo:'))).toBe(true);
+      expect(has.levels).toContain(6);
+      const credits = await col('wallet_transactions')
+        .find({
+          userId: oid(A),
+          idempotencyKey: { $regex: `^m:${id}:${A.mongoId}:` },
+        })
+        .toArray();
+      expect(
+        credits
+          .map((c) => [
+            c.idempotencyKey.split(':').slice(3).join(':'),
+            c.amount,
+          ])
+          .sort(),
+      ).toEqual([
+        ['LXP', lost.lxp.granted],
+        ['LXP:corrected', add.lxp],
+        ['RC', lost.rc.granted],
+        ['RC:corrected', add.rc],
+      ]);
+      expect(now.rc).toBeGreaterThanOrEqual(paid.rc + add.rc);
+
+      const history = await request(h.server)
+        .get('/profile/history?mode=duel&source=matchmaking')
+        .set(auth(A));
+      expect(
+        history.body.data.rows.find((r: any) => r.match_id === id),
+      ).toMatchObject({ rxp: won.rxp.total, rc: won.rc.granted });
+    }, 300_000);
+
+    it('one message each, in the words of the GDD', async () => {
+      expect(await messages(A)).toContain(`match_corrected match:${id}`);
+      expect(await messages(B)).toContain(`match_voided match:${id}`);
+      const list = async (s: GuestSession) => {
+        const res = await request(h.server).get('/v1/notif/inbox').set(auth(s));
+        expect(res.status).toBe(200);
+        return JSON.stringify(res.body);
+      };
+      expect(await list(A)).toContain('Match result corrected');
+      const b = await list(B);
+      expect(b).toContain('Match not counted');
+      expect(b).not.toMatch(/outlier|anti.?cheat|flag/i);
+    }, 60_000);
+
+    it('it is in the corrected Captain’s history for support', async () => {
+      const row = await col('admin_audit_log').findOne({
+        target: `player:${A.playerId}`,
+        'after.match_id': id,
+      });
+      expect(row).toMatchObject({
+        before: { result: 'loss' },
+        after: { result: 'win', correction: { message_sent: true } },
+      });
+    }, 60_000);
+
+    it('Reclaim again adds nothing and sends nothing', async () => {
+      const before = await snapshot(A);
+      const told = [await messages(A), await messages(B)];
+      const again = await decide(flagB, 'reclaim');
+      expect(again.status).toBe(200);
+      expect(again.body.data.correction).toMatchObject({
+        message_sent: true,
+        pending: [],
+      });
+      expect(await snapshot(A)).toEqual(before);
+      expect([await messages(A), await messages(B)]).toEqual(told);
+    }, 120_000);
+
+    it('voided themselves later: the match and its correction go back as if never played', async () => {
+      const before = await snapshot(A);
+      const won = await result(A, id);
+      const res = await decide(await flag(A, id), 'void');
+      expect(res.status).toBe(200);
+      expect(res.body.data.reclaim).toMatchObject({
+        rc_taken: won.rc.granted,
+        lxp_taken: won.lxp.granted,
+        exp_taken: won.exp.final,
+        rank_after: { rank: 'saqr', sub_tier: 3, rank_xp: 480 },
+        pending: [],
+      });
+      expect(res.body.data.correction).toBeNull(); // B was voided first
+      const now = await snapshot(A);
+      expect(now.rank).toEqual(start.rank);
+      expect(now.boards).toEqual(start.boards);
+      expect(now.crewExp).toBe(start.crewExp);
+      expect(now.stats).toEqual(start.stats);
+      expect(now.rc).toBe(before.rc - won.rc.granted);
+      expect(now.lxp).toBe(before.lxp - won.lxp.granted);
+      // and the first flag has nothing left to correct
+      expect((await decide(flagB, 'reclaim')).status).toBe(200);
+      expect(await snapshot(A)).toEqual(now);
+    }, 120_000);
+
+    it('a part that fails: 503 and no message yet; Reclaim adds only what was missing', async () => {
+      const before = await snapshot(A);
+      const match = await duel(90 * 60 * SEC, { a: LOSE, b: WIN });
+      const lost = await result(A, match);
+      const broken = jest
+        .spyOn(h.app.get(RankProgressionService), 'correctMatch')
+        .mockRejectedValueOnce(new Error('bf73: mongo down'));
+      const f = await flag(B, match);
+      const res = await decide(f, 'void');
+      broken.mockRestore();
+      expect(res.status).toBe(503);
+      expect(JSON.stringify(res.body)).toContain('REVERSAL_INCOMPLETE');
+      const half = await snapshot(A);
+      const won = await result(A, match);
+      expect(half.rc).toBeGreaterThanOrEqual(before.rc + won.rc.granted);
+      expect(half.rank.rank).toBe(SAQR);
+      expect(await messages(A)).not.toContain(`match_corrected match:${match}`);
+
+      const done = await decide(f, 'reclaim');
+      expect(done.status).toBe(200);
+      expect(done.body.data.correction).toMatchObject({
+        rc_added: won.rc.granted - lost.rc.granted,
+        lxp_added: won.lxp.granted - lost.lxp.granted,
+        rank_after: { rank: 'fursan', sub_tier: 1, rank_xp: 0 },
+        message_sent: true,
+        pending: [],
+      });
+      const after = await snapshot(A);
+      expect(after.rank.rank).toBe(FURSAN);
+      // Fursan was reached before this season: no second promotion reward
+      expect(after).toEqual({
+        ...half,
+        profileRank: after.profileRank,
+        rank: after.rank,
+        rankApi: after.rankApi,
+      });
+      expect((await messages(A)).filter((m) => m.endsWith(match))).toEqual([
+        `match_corrected match:${match}`,
+      ]);
+    }, 300_000);
+  });
+
   it('Suspend on a match that cost RXP: the RXP is given back, the rest is taken', async () => {
     // Same rank above Saqr (no low-rank cushion), 5 RXP into the sub-tier.
     await place(A, FURSAN, 2, 5);
     await place(B, FURSAN, 2, 5);
     const before = await snapshot(B);
-    const id = await duel(60 * 60 * SEC, { a: WIN, b: run(4, 94) });
+    const id = await duel(105 * 60 * SEC, { a: WIN, b: run(4, 94) });
     const shown = await result(B, id);
     const lost = await snapshot(B);
     expect(shown.outcome).toBe('loss');
@@ -723,7 +980,11 @@ describe('BF69 void of a paid match (e2e)', () => {
     expect(board.reduce((n, r) => n + (r.seasonRankXp ?? 0), 0)).toBe(
       before.boards.season,
     );
-    // the winner's own result is not touched
+    // the winner's own result stays; they had the full bonus already
     expect((await result(A, id)).status).toBe('settled');
+    expect(res.body.data.correction).toBeNull();
+    // BF73: a suspended Captain gets the suspension screen, not NT-040.
+    expect(await messages(B)).not.toContain(`match_voided match:${id}`);
+    expect(await messages(A)).not.toContain(`match_corrected match:${id}`);
   }, 240_000);
 });

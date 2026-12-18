@@ -1,6 +1,7 @@
 import { PlayerRankNo } from '@/modules/user/schemas/user.schema';
 import { applyRankXpDelta } from './rank-progression.engine';
 import {
+  correctRankMatch,
   ladderPlaceAt,
   ladderTotal,
   reverseRankMatch,
@@ -192,5 +193,55 @@ describe('rank reversal (BF69, Anti-Cheat #12)', () => {
       taken: 0,
       floorRank: FURSAN,
     });
+  });
+});
+
+describe('correctRankMatch: RXP a late correction adds (BF73)', () => {
+  const correct = (current: LadderPlace, add: number) =>
+    correctRankMatch({ current, add, ladder: LADDER });
+
+  it('fills sub-tiers with carry: the Captain ends where the win would have left them', () => {
+    expect(correct(at(FURSAN, 1, 100), 68)).toEqual({
+      to: at(FURSAN, 1, 168),
+      added: 68,
+    });
+    expect(correct(at(FURSAN, 1, 730), 68)).toEqual({
+      to: at(FURSAN, 2, 48),
+      added: 68,
+    });
+  });
+
+  it('a full rank-up starts at 0; only what fits is added', () => {
+    expect(correct(at(FURSAN, 3, 719), 68)).toEqual({
+      to: at(AMEER, 1, 0),
+      added: 31,
+    });
+  });
+
+  it('Sultan X keeps all of it; nothing to add moves nothing', () => {
+    expect(correct(at(SULTAN_X, 1, 400), 68)).toMatchObject({
+      to: { rank: SULTAN_X, rankXp: 468 },
+      added: 68,
+    });
+    expect(correct(at(FURSAN, 2, 10), 0)).toEqual({
+      to: at(FURSAN, 2, 10),
+      added: 0,
+    });
+  });
+
+  it('a later void takes the loss and its correction back: as if never played', () => {
+    const before = at(FURSAN, 1, 100);
+    const after = play(before, -21);
+    const { to, added } = correct(after, 68);
+    const undone = reverseRankMatch({
+      current: to,
+      before,
+      after,
+      corrected: added,
+      earlier: [],
+      ladder: LADDER,
+    });
+    expect(undone.to).toEqual(before);
+    expect(undone.taken).toBe(47);
   });
 });

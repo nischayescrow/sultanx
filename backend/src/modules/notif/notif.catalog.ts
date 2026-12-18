@@ -47,7 +47,7 @@ export interface NotifCatalogItem {
 }
 
 /**
- * Notifications › Catalog + Copy + Triggers (38 types; NT-009 removed,
+ * Notifications › Catalog + Copy + Triggers (40 types; NT-009 removed,
  * NT-033/034 added; NT-035/036 added by hand from the drive GDD until the
  * accepted `gdd_txt` has them; NT-037/038 added by hand from the drive GDD
  * (Ashish 2026-11-24) until the accepted `gdd_txt` has them). Generated from
@@ -56,7 +56,7 @@ export interface NotifCatalogItem {
  * Flags from the Guardrails/Rules sheets: daily = NT-001/002/004;
  * cap-exempt (transactional: no caps, quiet hours or Ramadan window, Rules
  * #7) = NT-005, NT-018 Won/Refund, NT-029, NT-030, NT-037/038/039 (NT-039
- * added by BF28); expiring = season
+ * added by BF28), NT-040/041 (BF73); expiring = season
  * (NT-008), rest (NT-011), rental (NT-015), auctions (NT-017/018), grace
  * week (NT-028).
  */
@@ -1238,6 +1238,65 @@ export const NOTIF_CATALOG: readonly NotifCatalogItem[] = [
         title: 'Purchase refunded',
         body: "{store} refunded your VIP membership. This term's VIP perks and member items have been removed.",
         cta: 'View VIP',
+        tone: 'Neutral, factual',
+      },
+    ],
+  },
+  // BF73 (Notifications Catalog / Triggers / Copy, Anti-Cheat #12, Rank
+  // Algorithm #29): System, Inbox only, "Immediate - transactional, exempt
+  // from caps". Written by the late void (MatchReversalService).
+  {
+    id: 'NT-040',
+    name: 'Match not counted',
+    category: NotifCategory.SYSTEM,
+    channel: 'Inbox',
+    push: false,
+    inbox: true,
+    local: false,
+    inApp: false,
+    priority: 'P0',
+    deeplink: 'inbox',
+    trigger: 'Event: staff void of an already-paid match (Anti-Cheat #12)',
+    source: 'Backend event',
+    variables: [],
+    daily: false,
+    expiring: false,
+    capExempt: true,
+    variants: [
+      {
+        variant: 'A',
+        label: null,
+        title: 'Match not counted',
+        body: 'A match was not counted due to a validation issue. Its results and match rewards were removed.',
+        cta: 'OK',
+        tone: 'Neutral, factual; never name the trigger',
+      },
+    ],
+  },
+  {
+    id: 'NT-041',
+    name: 'Match result corrected',
+    category: NotifCategory.SYSTEM,
+    channel: 'Inbox',
+    push: false,
+    inbox: true,
+    local: false,
+    inApp: false,
+    priority: 'P1',
+    deeplink: 'inbox',
+    trigger: 'Event: late void corrects the opponent (Rank Algorithm #29)',
+    source: 'Backend event',
+    variables: [],
+    daily: false,
+    expiring: false,
+    capExempt: true,
+    variants: [
+      {
+        variant: 'A',
+        label: null,
+        title: 'Match result corrected',
+        body: 'A past match was reviewed. Your result was corrected to a win and the missing rewards were added.',
+        cta: 'OK',
         tone: 'Neutral, factual',
       },
     ],

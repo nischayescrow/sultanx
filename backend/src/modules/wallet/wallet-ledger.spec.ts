@@ -211,6 +211,49 @@ describe('Unified ledger (WalletService.grant)', () => {
     expect(state.balances.get(USER)!.RC).toBe(18);
   });
 
+  describe('a correction of an earlier grant (BF73)', () => {
+    const fix = (over: Parameters<typeof grant>[0] = {}) =>
+      grant({
+        amount: 6,
+        atIndex: { index: 1.2, granted: 7 },
+        idempotencyKey: 'm:1:u:RC:corrected',
+        ...over,
+      });
+
+    it('adds exactly the RC worked out at the old index, not at today’s', async () => {
+      const { service, state, rate } = world();
+      rate.value = { index: 2, index_bp: 20_000, fine_tune_bp: 10_000 };
+      expect((await service.grant(fix())).granted).toBe(7);
+      expect(state.balances.get(USER)!.RC).toBe(7);
+      expect(state.rows[0]).toMatchObject({ amount: 7, source: 'match' });
+      expect((await service.grant(fix())).idempotentReplay).toBe(true);
+      expect(state.balances.get(USER)!.RC).toBe(7);
+    });
+
+    it('is for whole RC only', async () => {
+      const { service, state } = world();
+      for (const over of [
+        { asset: LedgerAsset.LXP },
+        { atIndex: { index: 1.2, granted: 7.5 } },
+        { atIndex: { index: 1.2, granted: -1 } },
+        { atIndex: { index: 0, granted: 7 } },
+      ])
+        await expect(service.grant(fix(over))).rejects.toThrow(
+          BadRequestException,
+        );
+      expect(state.rows).toHaveLength(0);
+    });
+
+    it('a purchase still never credits RC', async () => {
+      const { service, state } = world();
+      jest.spyOn(Logger.prototype, 'error').mockImplementation();
+      await expect(
+        service.grant(fix({ source: WalletSource.IAP })),
+      ).rejects.toBeInstanceOf(LedgerPolicyException);
+      expect(state.rows).toHaveLength(0);
+    });
+  });
+
   it('refuses a replayed key that belongs to another player', async () => {
     const { service } = world();
     await service.grant(grant({ idempotencyKey: 'k' }));

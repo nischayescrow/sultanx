@@ -41,6 +41,10 @@ export enum InboxMessageType {
   USERNAME_MODERATED = 'username_moderated',
   /** M21: Crew name changed by moderation, to the Leader only (NT-038). */
   CREW_NAME_MODERATED = 'crew_name_moderated',
+  /** BF73: a match that was paid is voided, to its Captain (NT-040). */
+  MATCH_VOIDED = 'match_voided',
+  /** BF73: a late void made the other Drift Duel Captain the winner (NT-041). */
+  MATCH_CORRECTED = 'match_corrected',
 }
 
 /** R19: receipts and Treasury Statements for the account's life, else 90 days. */
@@ -76,8 +80,8 @@ export interface InboxTypeDef {
 /**
  * Per-type rules. Retention follows R19 and the UI 2 Inbox detail pane
  * ("Kept for the life of your account" on receipts, renewals, refunds,
- * auction results/refunds, member cars and Treasury; "Kept for 90 days" on
- * the rest). `nt` links the row to its catalog type (SEASON_RESULTS →
+ * auction results/refunds, member cars and Treasury, and on the two late-void
+ * messages by the Triggers sheet; "Kept for 90 days" on the rest). `nt` links the row to its catalog type (SEASON_RESULTS →
  * NT-034; REFUND → NT-039 since BF12, NT-018 on rows written before).
  */
 export const INBOX_TYPES: Readonly<Record<InboxMessageType, InboxTypeDef>> = {
@@ -212,6 +216,21 @@ export const INBOX_TYPES: Readonly<Record<InboxMessageType, InboxTypeDef>> = {
     category: InboxCategory.SYSTEM,
     nt: 'NT-038',
     deeplink: 'sultanx://crew/settings',
+  },
+  // BF73 · NT-040 / NT-041 (Notifications Catalog / Triggers, Anti-Cheat #12,
+  // Rank Algorithm #29): System, Inbox only, transactional, kept for the life
+  // of the account.
+  [InboxMessageType.MATCH_VOIDED]: {
+    retention: InboxRetention.LIFE,
+    category: InboxCategory.SYSTEM,
+    nt: 'NT-040',
+    deeplink: 'sultanx://inbox',
+  },
+  [InboxMessageType.MATCH_CORRECTED]: {
+    retention: InboxRetention.LIFE,
+    category: InboxCategory.SYSTEM,
+    nt: 'NT-041',
+    deeplink: 'sultanx://inbox',
   },
 };
 

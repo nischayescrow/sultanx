@@ -116,6 +116,10 @@ export const INBOX_TEMPLATES: Readonly<
   [InboxMessageType.CREW_NAME_MODERATED]: {
     default: { vars: ['category', 'crew_name'] },
   },
+  // BF73 · NT-040 / NT-041 (Notifications Copy). NT-040 never names what
+  // triggered the void (Anti-Cheat #12), so neither has a variable.
+  [InboxMessageType.MATCH_VOIDED]: { default: { vars: [] } },
+  [InboxMessageType.MATCH_CORRECTED]: { default: { vars: [] } },
 };
 
 export const DEFAULT_TEMPLATE = 'default';

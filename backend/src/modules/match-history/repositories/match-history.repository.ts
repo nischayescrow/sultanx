@@ -150,6 +150,31 @@ export class MatchHistoryRepository {
     );
   }
 
+  /**
+   * BF73 (Rank Algorithm #29): the voided opponent of a Drift Duel scores 0 on
+   * the scoreboard. Everyone but the winner, so a since deleted opponent (no
+   * id on the row) is found too.
+   */
+  async zeroOpponent(
+    id: string,
+    winnerPlayerId: string,
+  ): Promise<{ roomId: string } | null> {
+    return this.matchHistoryModel
+      .findOneAndUpdate(
+        { _id: new Types.ObjectId(id), 'scoreboard.playerId': winnerPlayerId },
+        {
+          $set: {
+            'scoreboard.$[o].drift_score': 0,
+            'scoreboard.$[o].peak_drift_speed': 0,
+            'scoreboard.$[o].longest_drift_time': 0,
+          },
+        },
+        { arrayFilters: [{ 'o.playerId': { $ne: winnerPlayerId } }] },
+      )
+      .select({ roomId: 1 })
+      .lean<{ roomId: string }>();
+  }
+
   /** Hard-delete match history by id; null when missing or id invalid. */
   async delete(id: string): Promise<MatchHistoryDocument | null> {
     if (!id || !Types.ObjectId.isValid(id)) {
