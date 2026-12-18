@@ -696,6 +696,38 @@ describe('UserService', () => {
       );
     });
 
+    it('BF82: a guest left by "Switch to this account" goes as any deleted account (Legal Rule 3)', async () => {
+      // The purge job's options for it: an active guest, so its rows come back.
+      const res = await service.deleteUserAllData(USER_ID, [], {
+        boardUnhide: true,
+      });
+
+      expect(res.done).toBe(true);
+      // match history and board rows stay, as "Deleted Captain"
+      expect(deps.matchHistoryService.anonymiseCaptain).toHaveBeenCalledWith([
+        USER_ID,
+        'SX42',
+      ]);
+      expect(deps.leaderBoardService.deleteByUserId).not.toHaveBeenCalled();
+      expect(deps.leaderBoardService.setEligibleForUser).toHaveBeenCalledWith(
+        USER_ID,
+        true,
+      );
+      // name, profile, Username, friends, blocks, sign-ins and crew go
+      expect(deps.userRepo.delete).toHaveBeenCalledWith(USER_ID);
+      expect(deps.nameHistoryRepo.deleteByUserId).toHaveBeenCalledWith(USER_ID);
+      expect(deps.friendReqService.deleteByUserId).toHaveBeenCalledWith(USER_ID);
+      expect(deps.playerBlockService.deleteByUserId).toHaveBeenCalledWith(
+        USER_ID,
+      );
+      expect(deps.userAuthProviderService.deleteByUserId).toHaveBeenCalledWith(
+        USER_ID,
+      );
+      expect(deps.crewService.purgeMember).toHaveBeenCalledWith(USER_ID);
+      // RC ledger kept without identity
+      expect(deps.gameDataTrxnService.deleteByUserId).not.toHaveBeenCalled();
+    });
+
     it('boardUnhideAtPurgeStart: active player yes; banned, staff or gone no', async () => {
       const cases: [unknown, boolean | undefined][] = [
         [{ role: null, accStatus: UserAccStatus.ACTIVE }, true],

@@ -1593,10 +1593,14 @@ export class AuthService {
    * BF82 (Authentication #9, SET-10d): a guest's "Switch to this account".
    * Spends the one-time ticket of its LINK_CONFLICT (the identity the server
    * verified then), so no second provider code is needed: Google's code is
-   * single-use and the link already spent it. Nothing is merged: the guest's
-   * sign-in is turned off for good (guest login reads active rows only), its
-   * push tokens and session end, and the device signs in to the provider's
-   * account (Rule 26: that account's session on another phone ends, APP-14).
+   * single-use and the link already spent it. Nothing is merged: the device
+   * signs in to the provider's account (Rule 26: that account's session on
+   * another phone ends, APP-14) and the guest is deleted as in Legal Rule 3, at
+   * once, without the 30-day grace (`scheduleGuestDeletion`).
+   *
+   * Safe to retry: every check runs before anything changes, and the guest's
+   * deletion is the last step that can fail. A failure before it leaves the
+   * guest as it was and puts the ticket back, so the guest can try again.
    * Answers with the `/auth/login/google` body.
    */
   async switchToLinkedAccount(guestId: string): Promise<LoginUserRes> {
@@ -1633,58 +1637,120 @@ export class AuthService {
         await this.refuseInactiveSignIn(ownerId, 'User account is not active!');
       }
 
+      let res: LoginUserRes;
+      try {
+        res = await this.switchTargetSignIn(ownerId, target);
+        // Last step that can fail: from here the switch stands.
+        await this.scheduleGuestDeletion(guestId);
+      } catch (error) {
+        // The guest is as it was; let it try again.
+        await this.restoreSwitchTicket(guestId, ticket);
+        throw error;
+      }
       await this.retireGuest(guestId);
-      await this.getUserAccDelReq(ownerId);
 
-      const [{ access_token, refresh_token }, providers, userLang] =
-        await Promise.all([
-          this.createSession(ownerId),
-          this.getUserProviderTypes(ownerId),
-          this.gameSettingService.getUserLang(ownerId),
-        ]);
-
-      const lvl = levelProgress(target.level, target.totalXp);
-      const data: UserDocType = {
-        id: String(target.playerId),
-        first_name: target.firstName,
-        last_name: target.lastName,
-        picture: target.picture,
-        totalCoins: target.totalCoins,
-        totalTickets: target.totalTickets,
-        totalRc: target.totalRc ?? 0,
-        totalRg: target.totalRg ?? 0,
-        totalXp: target.totalXp,
-        totalDriftScore: target.totalDriftScore,
-        rank_text: target.rankText,
-        rank_id: target.rank,
-        level: target.level,
-        level_target: target.levelTarget,
-        currentBase_XP: lvl.currentBaseXp,
-        xpFillImage_Percentage: lvl.fill,
-        is_max_level: lvl.isMaxLevel,
-        tutorial_progress: target.tutorialProgress,
-        live_status: UserLiveStatus.ONLINE,
-        providers,
-        selected_mode: await this.userService.resolveSelectedMode(
-          target.selectedMode,
-        ),
-      };
-
-      this.logger.log(
-        `guest switched userId=${guestId} to=${ownerId} authType=${ticket.authType}`,
-      );
-
-      return {
-        message: this.localService.translateByI18(
-          'common.LoggedInSuccessfully',
-          userLang,
-        ),
-        data,
-        access_token,
-        refresh_token,
-      };
+      this.logger.log(`guest switched userId=${guestId} to=${ownerId}`);
+      return res;
     } catch (error) {
       this.rethrowLoginError(`switchToLinkedAccount userId=${guestId}`, error);
+    }
+  }
+
+  /** BF82: the provider account's sign-in, as `/auth/login/google` answers it. */
+  private async switchTargetSignIn(
+    ownerId: string,
+    target: FindByIdFullUserType,
+  ): Promise<LoginUserRes> {
+    await this.getUserAccDelReq(ownerId);
+
+    const [{ access_token, refresh_token }, providers, userLang] =
+      await Promise.all([
+        this.createSession(ownerId),
+        this.getUserProviderTypes(ownerId),
+        this.gameSettingService.getUserLang(ownerId),
+      ]);
+
+    const lvl = levelProgress(target.level, target.totalXp);
+    const data: UserDocType = {
+      id: String(target.playerId),
+      first_name: target.firstName,
+      last_name: target.lastName,
+      picture: target.picture,
+      totalCoins: target.totalCoins,
+      totalTickets: target.totalTickets,
+      totalRc: target.totalRc ?? 0,
+      totalRg: target.totalRg ?? 0,
+      totalXp: target.totalXp,
+      totalDriftScore: target.totalDriftScore,
+      rank_text: target.rankText,
+      rank_id: target.rank,
+      level: target.level,
+      level_target: target.levelTarget,
+      currentBase_XP: lvl.currentBaseXp,
+      xpFillImage_Percentage: lvl.fill,
+      is_max_level: lvl.isMaxLevel,
+      tutorial_progress: target.tutorialProgress,
+      live_status: UserLiveStatus.ONLINE,
+      providers,
+      selected_mode: await this.userService.resolveSelectedMode(
+        target.selectedMode,
+      ),
+    };
+
+    const message = this.localService.translateByI18(
+      'common.LoggedInSuccessfully',
+      userLang,
+    );
+
+    return { message, data, access_token, refresh_token };
+  }
+
+  /**
+   * BF82 (Authentication #9, Legal Rule 3): the guest a switch leaves is deleted
+   * at once, without the 30-day grace. It goes through the account-deletion
+   * request like any other, due now, so the purge job (every minute) runs the
+   * same steps and retries as after 30 days: match history and board rows stay
+   * as "Deleted Captain"; name, profile, friends, blocks, chat text and Username
+   * go; the RC ledger stays without identity; a crew leader hands over.
+   * A request already open (its own Settings request, or a retried switch) is
+   * brought forward instead of a second one; a purge already running is left.
+   */
+  private async scheduleGuestDeletion(guestId: string): Promise<void> {
+    const now = new Date();
+    const open = await this.deleteAccReqService.findOpenByUserId(guestId);
+    if (open) {
+      if (
+        open.status === DeleteAccReqStatus.PENDING &&
+        new Date(open.deleteAt).getTime() > now.getTime()
+      ) {
+        await this.deleteAccReqService.updateById(String(open._id), {
+          deleteAt: now,
+        });
+      }
+      return;
+    }
+    await this.deleteAccReqService.create({
+      userId: guestId,
+      requestedAt: now,
+      deleteAt: now,
+    });
+  }
+
+  /** A switch that failed before it stood can be tried again (best effort). */
+  private async restoreSwitchTicket(
+    guestId: string,
+    ticket: { authType: AuthType; authId: string; ownerId: string },
+  ): Promise<void> {
+    try {
+      await this.redisService.set(
+        this.switchTicketKey(guestId),
+        ticket,
+        SWITCH_TICKET_TTL_S,
+      );
+    } catch (error) {
+      this.logger.warn(
+        `switch ticket not restored userId=${guestId}: ${String(error)}`,
+      );
     }
   }
 
@@ -1719,30 +1785,47 @@ export class AuthService {
   }
 
   /**
-   * BF82: the guest a switch leaves behind can never be reached again. Its data
-   * stays (as for a guest whose phone was lost); nothing moves to the new account.
+   * BF82: until the purge job deletes it (within a minute), the guest a switch
+   * leaves can't be reached: sign-in off, push tokens and session gone. Nothing
+   * moves to the new account. Runs after the switch stands, so it never fails
+   * it; the purge revokes the session and blocks the account again anyway.
    */
   private async retireGuest(guestId: string): Promise<void> {
-    const guestRow = await this.userAuthProviderService.findByUserIdAndAuthType(
-      guestId,
-      AuthType.GUEST,
-    );
-    if (guestRow && guestRow.status === AuthProviderStatus.ACTIVE) {
-      await this.userAuthProviderService.updateById(String(guestRow._id), {
-        status: AuthProviderStatus.DISABLED,
-      });
-    }
-    try {
+    const steps: [string, () => Promise<unknown>][] = [
+      [
+        'guest sign-in',
+        async () => {
+          const guestRow =
+            await this.userAuthProviderService.findByUserIdAndAuthType(
+              guestId,
+              AuthType.GUEST,
+            );
+          if (guestRow && guestRow.status === AuthProviderStatus.ACTIVE) {
+            await this.userAuthProviderService.updateById(
+              String(guestRow._id),
+              { status: AuthProviderStatus.DISABLED },
+            );
+          }
+        },
+      ],
       // The phone's token moves to the new account at its next registration;
       // until then no push for the old guest may reach it.
-      await this.deviceTokens?.deleteByUserId(guestId);
-    } catch (error) {
-      this.logger.warn(
-        `retired guest push tokens kept userId=${guestId}: ${String(error)}`,
-      );
+      ['push tokens', async () => this.deviceTokens?.deleteByUserId(guestId)],
+      ['session', async () => this.revokeSession(guestId)],
+      [
+        'profile caches',
+        async () => this.userService.invalidateProfileCaches(guestId),
+      ],
+    ];
+    for (const [name, run] of steps) {
+      try {
+        await run();
+      } catch (error) {
+        this.logger.warn(
+          `retired guest ${name} kept userId=${guestId}: ${String(error)}`,
+        );
+      }
     }
-    await this.revokeSession(guestId);
-    await this.userService.invalidateProfileCaches(guestId);
   }
 
   /** Removes a linked provider when at least one other active method remains. */
