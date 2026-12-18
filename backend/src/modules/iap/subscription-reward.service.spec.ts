@@ -3,6 +3,7 @@ import {
   SUBSCRIPTIONS_DEFAULTS,
   type SubscriptionsConfig,
 } from '../config/keys/subscriptions.schema';
+import { SEASON_CALENDAR_DEFAULTS } from '../config/keys/season-calendar.schema';
 import { InboxMessageType } from '../inbox/types/inbox.types';
 import type { SubscriptionRow } from './repositories/subscription.repository';
 import {
@@ -390,6 +391,56 @@ describe('M19 / BF15 member rewards (Subscriptions #7, #13, #16, #17, #19)', () 
         S1M1,
       ),
     ).toBe(false);
+    expect(timedCars.add).not.toHaveBeenCalled();
+  });
+});
+
+describe('BF70 · TC-110: a VIP month the server missed', () => {
+  // defaults: Season 1 = January 2027, Season 2 = February + March
+  const seasons = SEASON_CALENDAR_DEFAULTS.seasons;
+  const at = new Date('2027-05-20T12:00:00+03:00');
+  const late = (start: string, end: string) =>
+    [
+      {
+        startAt: new Date(`${start}T12:00:00+03:00`),
+        endAt: new Date(`${end}T12:00:00+03:00`),
+        lateAt: at,
+      },
+      {
+        state: SubscriptionState.EXPIRED,
+        expiresAt: new Date(at.getTime() - 1),
+      },
+    ] as const;
+
+  it('owes the car of the season whose month 1 it covered, also after the membership ended, once', async () => {
+    for (const [start, end, season] of [
+      ['2027-01-10', '2027-02-10', [1, 2]],
+      ['2026-12-20', '2027-01-20', [1]],
+      ['2027-02-20', '2027-03-20', [2]],
+      ['2027-03-02', '2027-03-30', []], // month 2 of Season 2 only
+    ] as const) {
+      const { svc, vipSub, timedCars } = setup();
+      const s = vipSub(...late(start, end));
+      const cfg = {
+        ...SUBSCRIPTIONS_DEFAULTS,
+        member_rewards: [1, 2].map((n) => ({
+          season: n,
+          car_code: `CAR-M0${n}`,
+          accessory_code: null,
+        })),
+      };
+      await svc.grantDue(s, cfg, at, null, seasons);
+      await svc.grantDue(s, cfg, at, null, seasons);
+      expect(s.terms[0].rewards.map((r) => r.season)).toEqual(season);
+      expect(timedCars.add).toHaveBeenCalledTimes(season.length);
+    }
+  });
+
+  it('an ended month that was not missed owes nothing more', async () => {
+    const { svc, vipSub, timedCars } = setup();
+    const [term, sub] = late('2027-01-10', '2027-02-10');
+    const s = vipSub({ ...term, lateAt: undefined }, sub);
+    await svc.grantDue(s, SUBSCRIPTIONS_DEFAULTS, at, null, seasons);
     expect(timedCars.add).not.toHaveBeenCalled();
   });
 });

@@ -302,6 +302,21 @@ export class MatchPlayerDataRepository {
     );
   }
 
+  /** BF73: a late void made this Captain the winner of the Drift Duel. */
+  async markCorrectedWin(
+    userId: string,
+    matchId: string,
+    paid: { xp: number; coins: number; rankXP: number },
+  ): Promise<void> {
+    const userOid = this.toObjectIdOrNull(userId, 'userId');
+    const matchOid = this.toObjectIdOrNull(matchId, 'matchId');
+    if (!userOid || !matchOid) return;
+    await this.matchPlayerDataModel.updateMany(
+      { userId: userOid, matchId: matchOid, voided: { $ne: true } },
+      { $set: { position: 1, isDraw: false, ...paid } },
+    );
+  }
+
   /** Delete every row owned by the user. */
   async deleteByUserId(userId: string) {
     const userOid = this.toObjectIdOrNull(userId, 'userId');

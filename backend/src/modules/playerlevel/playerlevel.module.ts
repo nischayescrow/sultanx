@@ -9,6 +9,7 @@ import { GameDataModule } from '../gameData/gameData.module';
 import { RedisModule } from '../redis/redis.module';
 import { LocalizationModule } from '../localization/localization.module';
 import { GameSettingModule } from '../game-setting/game-setting.module';
+import { AssetDataModule } from '../assetData/assetData.module';
 import { RemoteConfigModule } from '../config/config.module';
 
 @Module({
@@ -22,6 +23,7 @@ import { RemoteConfigModule } from '../config/config.module';
     LocalizationModule,
     GameSettingModule,
     RemoteConfigModule,
+    AssetDataModule,
   ],
   controllers: [PlayerlevelController],
   providers: [PlayerlevelService, PlayerLevelRepository],

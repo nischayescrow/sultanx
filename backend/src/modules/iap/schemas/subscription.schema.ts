@@ -172,6 +172,13 @@ export class SubscriptionTerm {
    */
   @Prop({ type: Date, required: false, default: undefined })
   paymentFailedAt?: Date;
+
+  /**
+   * BF70 · TC-110: the server missed this order and opened its term later,
+   * after the store said it was paid (`settleMissedOrders`).
+   */
+  @Prop({ type: Date, required: false, default: undefined })
+  lateAt?: Date;
 }
 const SubscriptionTermSchema = SchemaFactory.createForClass(SubscriptionTerm);
 
@@ -248,6 +255,18 @@ export class Subscription {
   /** NT-005 lapse notice written for the current lapse (cleared on a new term). */
   @Prop({ type: Date, required: false, default: undefined })
   lapseNoticeAt?: Date;
+
+  /**
+   * BF70 · TC-110: every order up to the newest one is settled. Missing = the
+   * hourly job re-reads this subscription and asks for the orders it missed
+   * (rows from before BF70, and orders the store could not answer for yet).
+   */
+  @Prop({ type: Date, required: false, default: undefined })
+  ordersCheckedAt?: Date;
+
+  /** BF70 · TC-110: missed orders the store says were never paid or were refunded. */
+  @Prop({ type: [String], default: undefined })
+  closedOrders?: string[];
 
   @Prop({ type: [SubscriptionTermSchema], default: [] })
   terms: SubscriptionTerm[];

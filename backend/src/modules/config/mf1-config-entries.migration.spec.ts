@@ -144,15 +144,16 @@ describe('migration 20261022065035 mf1ConfigLobbyMaintenance', () => {
     expect(parsed.data.modes.dhc_long.message).toEqual(msg);
   });
 
-  it('adds banner_lead_s = null to maintenance and keeps the window', async () => {
+  it('adds banner_lead_s = null to maintenance and keeps the window (read as 1 hour since BF80)', async () => {
     const { db, docs } = fakeDb(seeded());
     await migration.up(db);
     const m = active(docs, 'maintenance');
     expect(m.version).toBe(3);
     const parsed = CONFIG_REGISTRY.maintenance.schema.safeParse(m.payload);
+    expect(m.payload.banner_lead_s).toBeNull(); // stored as the migration wrote it
     expect(parsed.success && parsed.data).toEqual({
       ...OLD_MAINTENANCE,
-      banner_lead_s: null,
+      banner_lead_s: 3_600, // BF80: a saved null loads as 1 hour
     });
   });
 

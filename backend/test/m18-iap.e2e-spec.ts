@@ -49,6 +49,7 @@ describe('M18 IAP RG packs (e2e, fake validator)', () => {
   const prev = {
     tx: process.env.MONGO_TRANSACTIONS,
     validator: process.env.IAP_VALIDATOR,
+    testPurchases: process.env.IAP_ALLOW_TEST_PURCHASES,
   };
 
   const token = (tag: string, productId = 'rg_999', kind = 'fake') =>
@@ -120,6 +121,8 @@ describe('M18 IAP RG packs (e2e, fake validator)', () => {
   beforeAll(async () => {
     process.env.MONGO_TRANSACTIONS = 'true';
     process.env.IAP_VALIDATOR = 'fake';
+    // As in Production; a developer's .env may allow test purchases.
+    process.env.IAP_ALLOW_TEST_PURCHASES = 'false';
     h = await createE2eHarness();
     fake = h.app.get<FakeReceiptValidator>(RECEIPT_VALIDATOR);
     iap = h.app.get(IapService);
@@ -134,6 +137,9 @@ describe('M18 IAP RG packs (e2e, fake validator)', () => {
     else process.env.MONGO_TRANSACTIONS = prev.tx;
     if (prev.validator === undefined) delete process.env.IAP_VALIDATOR;
     else process.env.IAP_VALIDATOR = prev.validator;
+    if (prev.testPurchases === undefined)
+      delete process.env.IAP_ALLOW_TEST_PURCHASES;
+    else process.env.IAP_ALLOW_TEST_PURCHASES = prev.testPurchases;
     if (!h) return;
     const ids = sessions.map((s) => new Types.ObjectId(s.mongoId));
     await Promise.all([

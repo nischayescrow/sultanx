@@ -242,6 +242,51 @@ describe('profile-stats (M09, Stats & History)', () => {
       });
     });
 
+    describe('BF71 · Result "WIN, LOSS or DRAW" (Drift Duel)', () => {
+      // Settle stores a draw as position 1 with isDraw: true for both Captains.
+      const draw = (over: Partial<ProfileMatchRow> = {}) =>
+        row({ position: 1, isDraw: true, rankXP: 0, coins: 20, ...over });
+
+      it('a Duel draw is marked draw; result stays a value older builds know', () => {
+        expect(toHistoryRow('duel', draw(), false)).toMatchObject({
+          draw: true,
+          result: 'win',
+          last_place: false,
+          rxp: 0,
+          rc: 20,
+        });
+      });
+
+      it('a friendly Duel draw is marked too', () => {
+        expect(toHistoryRow('duel', draw(), true)).toMatchObject({
+          draw: true,
+          friendly: true,
+        });
+      });
+
+      it('wins and losses are no draw', () => {
+        expect(toHistoryRow('duel', win(), false).draw).toBe(false);
+        expect(toHistoryRow('duel', row({ position: 2 }), false).draw).toBe(
+          false,
+        );
+      });
+
+      it('an Elimination draw (R17) stays 1 / 5, shown as WIN', () => {
+        expect(toHistoryRow('elimination', draw(), false)).toMatchObject({
+          draw: false,
+          result: 'win',
+          position: 1,
+          players: 5,
+        });
+      });
+
+      it('a Captain who quit a match that ended level is Match Abandoned', () => {
+        expect(
+          toHistoryRow('duel', draw({ dnfReason: 2, rankXP: -30 }), false),
+        ).toMatchObject({ draw: false, result: 'abandoned', rxp: -30 });
+      });
+    });
+
     it('a quit is Match Abandoned with the RXP penalty only (rule #9)', () => {
       expect(
         toHistoryRow(

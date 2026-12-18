@@ -795,6 +795,18 @@ export class WalletService {
         );
       }
     }
+    if (
+      params.atIndex &&
+      (params.asset !== LedgerAsset.RC ||
+        params.lines !== undefined ||
+        !Number.isInteger(params.atIndex.granted) ||
+        params.atIndex.granted < 0 ||
+        !(params.atIndex.index > 0))
+    ) {
+      throw new BadRequestException(
+        'A correction needs whole RC ≥ 0 and the index it was paid with!',
+      );
+    }
     assertCreditAllowed({
       userId: params.userId,
       asset: params.asset,
@@ -887,7 +899,8 @@ export class WalletService {
     const linesGranted = this.linesGranted(params, ctx);
     let granted = linesGranted
       ? linesGranted.reduce((sum, l) => sum + l, 0)
-      : this.grantedAmount(params.asset, base, ctx);
+      : (params.atIndex?.granted ??
+        this.grantedAmount(params.asset, base, ctx));
     if (cap) {
       const want = this.capWant(params, ctx);
       const taken =
@@ -915,7 +928,7 @@ export class WalletService {
 
     const prosperityIndex = ctx.rate
       ? (ctx.rate.index_bp * ctx.rate.fine_tune_bp) / 100_000_000
-      : null;
+      : (params.atIndex?.index ?? null);
     if (granted <= 0) {
       return {
         row: null,
@@ -1116,7 +1129,7 @@ export class WalletService {
     params: LedgerGrantParams,
     at: Date,
   ): Promise<ProsperityRate | null> {
-    if (params.asset !== LedgerAsset.RC) return null;
+    if (params.asset !== LedgerAsset.RC || params.atIndex) return null;
     const source = PROSPERITY_SOURCE_BY_WALLET_SOURCE[params.source];
     return source ? this.prosperity.indexFor(source, at) : null;
   }

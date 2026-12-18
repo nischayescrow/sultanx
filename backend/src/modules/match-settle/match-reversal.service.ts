@@ -6,6 +6,8 @@ import { CrewService } from '@/modules/crew/crew.service';
 import { CrewSeasonScoreService } from '@/modules/crew-season-score/crew-season-score.service';
 import { GamemodeService } from '@/modules/gamemode/gamemode.service';
 import { GameModeCode } from '@/modules/gamemode/types/game-mode-code';
+import { InboxService } from '@/modules/inbox/inbox.service';
+import { InboxMessageType } from '@/modules/inbox/types/inbox.types';
 import { LadderBoardService } from '@/modules/leaderboard/ladder-board.service';
 import { LeaderboardService } from '@/modules/leaderboard/leaderboard.service';
 import {
@@ -25,7 +27,12 @@ import { levelForXp } from '@/modules/playerlevel/level-curve';
 import { UserService } from '@/modules/user/user.service';
 import { LedgerAsset } from '@/modules/wallet/types/wallet.type';
 import { WalletService } from '@/modules/wallet/wallet.service';
-import { matchGrantKey, RANK_NO, STEP } from './match-settle.service';
+import {
+  correctionGrantKey,
+  matchGrantKey,
+  RANK_NO,
+  STEP,
+} from './match-settle.service';
 import { TrainingBestRepository } from './repositories/training-best.repository';
 
 /** The parts of a take-back; a failed one is listed in `reclaim.pending`. */
@@ -38,6 +45,8 @@ export enum ReversalPart {
   HISTORY = 'history',
   TRAINING_BEST = 'training_best',
   CREW_SCORE = 'crew_score',
+  /** BF73: the Inbox message to the voided Captain (NT-040). */
+  MESSAGE = 'message',
 }
 
 export type ReversalInput = {
@@ -48,6 +57,8 @@ export type ReversalInput = {
   flagId: string;
   /** What earlier calls took back. */
   prior: AntiCheatReclaim | null;
+  /** The Captain is suspended: the Suspension Screen tells them, not NT-040. */
+  suspended: boolean;
 };
 
 /**
@@ -61,6 +72,10 @@ export type ReversalInput = {
  * - Stays: level-up and rank-up rewards, missions, achievements, BPXP, the
  *   win-streak and first-match bonuses, daily caps and the other Captains'
  *   results.
+ * - A Drift Duel an earlier void had corrected to a win (BF73) goes back with
+ *   what that correction added.
+ * - The Captain gets NT-040 "Match not counted" in the Inbox, once per match
+ *   (BF73), unless they are suspended.
  *
  * Every part can run again: a ledger key or the match id stored with the new
  * value makes it happen once. A part that fails does not stop the others; it
@@ -88,6 +103,7 @@ export class MatchReversalService {
     private readonly playerData: MatchPlayerDataService,
     private readonly trainingBests: TrainingBestRepository,
     private readonly clock: ClockService,
+    private readonly inbox: InboxService,
   ) {}
 
   /** RC a match paid this Captain: the match RC, or its Drift Club prizes. */
@@ -180,7 +196,23 @@ export class MatchReversalService {
     if (paid) {
       await this.takeBackRest(match, settlement, input, paidAt, out, part);
     }
+    if (!input.suspended) {
+      await part(ReversalPart.MESSAGE, () => this.tellVoided(userId, matchId));
+    }
     return out;
+  }
+
+  /**
+   * NT-040 (Anti-Cheat #12): Inbox only, one per voided match. It never names
+   * what triggered the void. A deleted account has no Inbox.
+   */
+  private async tellVoided(userId: string, matchId: string): Promise<void> {
+    if (!(await this.users.findLeanById(userId, { _id: 1 }))) return;
+    await this.inbox.write({
+      userId,
+      type: InboxMessageType.MATCH_VOIDED,
+      sourceRef: `match:${matchId}`,
+    });
   }
 
   /** Everything outside the ledger, for a paid result. */
@@ -193,8 +225,10 @@ export class MatchReversalService {
     part: (name: ReversalPart, run: () => Promise<void>) => Promise<void>,
   ): Promise<void> {
     const { matchId, userId } = input;
-    const { result, steps } = settlement;
-    const rxp = result?.rxp ?? null;
+    const { result, steps, correction } = settlement;
+    // What the match paid first; what a correction added comes on top (BF73).
+    const first = correction?.from ?? result;
+    const rxp = first?.rxp ?? null;
 
     out.rxpOwed ??= 0;
     out.rxpTaken ??= 0;
@@ -204,13 +238,19 @@ export class MatchReversalService {
         this.takeBackRxp(match, settlement, rxp, input, paidAt, out),
       );
       await part(ReversalPart.BOARDS, () =>
-        this.takeBackBoards(match, rxp, userId, paidAt),
+        this.takeBackBoards(
+          match,
+          boardRankXp(rxp) + (correction?.added.board ?? 0),
+          userId,
+          paidAt,
+        ),
       );
     }
 
     // EXP is stored only as Crew EXP (Crew #14); RC and LXP came from it.
     out.expOwed = steps?.includes(STEP.CREW_EXP)
-      ? Math.max(0, Math.floor(result?.exp?.final ?? 0))
+      ? Math.max(0, Math.floor(first?.exp?.final ?? 0)) +
+        (correction?.added.exp ?? 0)
       : 0;
     out.expTaken ??= 0;
     if (out.expOwed > 0) {
@@ -250,12 +290,12 @@ export class MatchReversalService {
     paidAt: Date,
     out: AntiCheatReclaim,
   ): Promise<void> {
-    // A match counts for the season it started in (Rank Algorithm #16).
-    const seasonId =
-      settlement.rankBefore?.seasonId ??
-      (await this.rankStates.currentSeasonId(
-        new Date(match.startedAt ?? match.createdAt ?? paidAt),
-      ));
+    const seasonId = await seasonOfMatch(
+      match,
+      settlement,
+      paidAt,
+      this.rankStates,
+    );
     out.seasonId = seasonId;
     const done = await this.rankProgression.reverseMatch(
       input.userId,
@@ -279,25 +319,16 @@ export class MatchReversalService {
   /** The daily / weekly / season Rank XP counters that still hold the match. */
   private async takeBackBoards(
     match: MatchRow,
-    rxp: RxpBlockView,
+    rankXp: number,
     userId: string,
     paidAt: Date,
   ): Promise<void> {
-    const rankXp = boardRankXp(rxp);
     if (rankXp === 0) return;
     const mode = await this.gamemodes.findByCode(match.mode);
-    const [then, now] = await Promise.all([
-      this.rankStates.currentSeasonId(paidAt),
-      this.rankStates.currentSeasonId(),
-    ]);
     await this.leaderboards.takeBackRankXp(userId, String(mode._id), {
       matchId: String(match._id),
       rankXp,
-      still: {
-        daily: this.clock.dayKey(paidAt) === this.clock.dayKey(),
-        weekly: this.clock.weekKey(paidAt) === this.clock.weekKey(),
-        season: then === now,
-      },
+      still: await countersHolding(paidAt, this.clock, this.rankStates),
     });
   }
 
@@ -314,14 +345,51 @@ export class MatchReversalService {
     userId: string,
     asset: LedgerAsset,
   ): Promise<number> {
-    const row = await this.wallet.findTransactionByIdempotencyKey(
-      matchGrantKey(matchId, userId, asset),
+    const rows = await Promise.all(
+      [matchGrantKey, correctionGrantKey].map((key) =>
+        this.wallet.findTransactionByIdempotencyKey(
+          key(matchId, userId, asset),
+        ),
+      ),
     );
-    return row?.amount ?? 0;
+    return rows.reduce((sum, row) => sum + (row?.amount ?? 0), 0);
   }
 }
 
-const placeOf = (s: RankStateView): LadderPlace => ({
+/** A match counts for the season it started in (Rank Algorithm #16). */
+export async function seasonOfMatch(
+  match: MatchRow,
+  settlement: ParticipantSettlement,
+  paidAt: Date,
+  rankStates: Pick<PlayerRankStateService, 'currentSeasonId'>,
+): Promise<number> {
+  return (
+    settlement.rankBefore?.seasonId ??
+    (await rankStates.currentSeasonId(
+      new Date(match.startedAt ?? match.createdAt ?? paidAt),
+    ))
+  );
+}
+
+/** Which board counters still hold a match paid at `paidAt`. */
+export async function countersHolding(
+  paidAt: Date,
+  clock: Pick<ClockService, 'dayKey' | 'weekKey'>,
+  rankStates: Pick<PlayerRankStateService, 'currentSeasonId'>,
+): Promise<{ daily: boolean; weekly: boolean; season: boolean }> {
+  const [then, now] = await Promise.all([
+    rankStates.currentSeasonId(paidAt),
+    rankStates.currentSeasonId(),
+  ]);
+  return {
+    daily: clock.dayKey(paidAt) === clock.dayKey(),
+    weekly: clock.weekKey(paidAt) === clock.weekKey(),
+    season: then === now,
+  };
+}
+
+/** The ladder place a stored result shows. */
+export const placeOf = (s: RankStateView): LadderPlace => ({
   rank: RANK_NO[s.rank],
   subTier: s.sub_tier ?? 0,
   rankXp: s.rank_xp,

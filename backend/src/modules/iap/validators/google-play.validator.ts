@@ -4,6 +4,7 @@ import {
   OrderPrice,
   ReceiptValidator,
   ReceiptValidatorError,
+  StoreOrder,
   SubscriptionStoreState,
   ValidatedPurchase,
   ValidatedSubscription,
@@ -135,8 +136,25 @@ const SUBSCRIPTION_STATES: Record<string, SubscriptionStoreState> = {
 
 /** orders resource (Play Developer API v3 Orders API): what the buyer paid. */
 interface PlayOrder {
+  state?: string;
   total?: { currencyCode?: string; units?: string; nanos?: number };
+  lineItems?: {
+    subscriptionDetails?: {
+      servicePeriodStartTime?: string;
+      servicePeriodEndTime?: string;
+    };
+  }[];
 }
+
+/** An unknown or unspecified state is not a verdict: asked again later. */
+const ORDER_STATES: Record<string, StoreOrder['state']> = {
+  PENDING: 'pending',
+  PROCESSED: 'paid',
+  CANCELED: 'unpaid',
+  PENDING_REFUND: 'pending',
+  PARTIALLY_REFUNDED: 'refunded',
+  REFUNDED: 'refunded',
+};
 
 /**
  * Google Play Developer API over REST with a service account (ported from
@@ -245,6 +263,33 @@ export class GooglePlayValidator implements ReceiptValidator {
     return {
       currencyCode: t.currencyCode,
       amount: Number(t.units ?? 0) + (t.nanos ?? 0) / 1e9,
+    };
+  }
+
+  async subscriptionOrder(orderId: string): Promise<StoreOrder | null> {
+    let o: PlayOrder;
+    try {
+      o = await this.request<PlayOrder>(
+        `/orders/${encodeURIComponent(orderId)}`,
+      );
+    } catch (error) {
+      if (
+        error instanceof ReceiptValidatorError &&
+        error.reason === 'invalid_token'
+      ) {
+        return null;
+      }
+      throw error;
+    }
+    const d = o.lineItems?.[0]?.subscriptionDetails;
+    return {
+      state: ORDER_STATES[o.state ?? ''] ?? 'pending',
+      periodStart: d?.servicePeriodStartTime
+        ? new Date(d.servicePeriodStartTime)
+        : null,
+      periodEnd: d?.servicePeriodEndTime
+        ? new Date(d.servicePeriodEndTime)
+        : null,
     };
   }
 

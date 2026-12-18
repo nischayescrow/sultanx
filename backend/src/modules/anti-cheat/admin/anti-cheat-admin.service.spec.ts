@@ -21,6 +21,7 @@ import {
 
 const STAFF = new Types.ObjectId().toHexString();
 const USER = new Types.ObjectId();
+const OTHER = new Types.ObjectId();
 const MATCH = new Types.ObjectId();
 const NOW = new Date('2026-11-30T10:00:00Z');
 
@@ -111,6 +112,7 @@ function setup(opts: {
     restore: jest.fn(async () => undefined),
     linkSuspension: jest.fn(async () => undefined),
     setReclaim: jest.fn(async () => undefined),
+    setCorrection: jest.fn(async () => undefined),
     recentOfUser: jest.fn(async () => []),
     countOpen: jest.fn(async () => 3),
     countDecidedSince: jest.fn(async (s: AntiCheatFlagStatus) =>
@@ -162,12 +164,16 @@ function setup(opts: {
   const suspensions = {
     suspendForFlags: jest.fn(async () => ({ _id: suspensionId })),
     byId: jest.fn(async () => null),
+    active: jest.fn(async (): Promise<unknown> => null),
     view: jest.fn(),
   };
   const users = {
     getProfilesByMongoUserId: jest.fn(
       async () =>
-        new Map([[String(USER), { id: '4829105736', first_name: 'Sultan' }]]),
+        new Map([
+          [String(USER), { id: '4829105736', first_name: 'Sultan' }],
+          [String(OTHER), { id: '5550001112', first_name: 'Noor' }],
+        ]),
     ),
     findStaffNames: jest.fn(async () => new Map([[STAFF, 'Ops']])),
     findPlayerByPlayerId: jest.fn(async () => null),
@@ -176,11 +182,15 @@ function setup(opts: {
   const config = { get: jest.fn(async () => ANTI_CHEAT_LAYERS_DEFAULTS) };
   const audit = { record: jest.fn(async () => undefined) };
   let nowMs = NOW.getTime();
+  const inbox = { write: jest.fn(async () => ({ id: 'm1', created: true })) };
   const clock = { now: () => new Date(nowMs) };
   const reversal = new MatchReversalService(
     matches as never,
     wallet as never,
-    { lowerLevelToXp: jest.fn() } as never,
+    {
+      lowerLevelToXp: jest.fn(),
+      findLeanById: async () => ({ _id: USER }),
+    } as never,
     { currentSeasonId: async () => 3 } as never,
     rankProgression as never,
     { takeBackRankXp: jest.fn() } as never,
@@ -195,20 +205,35 @@ function setup(opts: {
       dayKey: () => 'd',
       weekKey: () => 'w',
     } as never,
+    inbox as never,
   );
   Object.assign(reversal, { logger: { error: jest.fn() } });
+  const correction = {
+    correct: jest.fn(async (): Promise<Record<string, unknown> | null> => null),
+  };
+  const locks = new Set<string>();
+  const redis = {
+    tryLock: jest.fn(async (k: string) =>
+      locks.has(k) ? false : Boolean(locks.add(k)),
+    ),
+    unlock: jest.fn(async (k: string) => locks.delete(k)),
+  };
   const svc = new AntiCheatAdminService(
     flags as never,
     matches as never,
     reversal as never,
+    correction as never,
     suspensions as never,
     users as never,
     config as never,
     audit as never,
     clock as never,
+    redis as never,
   );
   return {
     svc,
+    correction,
+    locks,
     flag,
     flags,
     matches,
@@ -218,6 +243,7 @@ function setup(opts: {
     audit,
     debits,
     suspensionId,
+    inbox,
     tick: (ms: number) => (nowMs += ms),
   };
 }
@@ -347,6 +373,153 @@ describe('AntiCheatAdminService (BF34a #12)', () => {
     expect(t.debits).toHaveLength(1);
   });
 
+  describe('BF73: the other Captain of a Drift Duel', () => {
+    const corrected = (over: Record<string, unknown> = {}) => ({
+      userId: OTHER,
+      outcomeBefore: 'loss',
+      rcAdded: 6,
+      lxpAdded: 30,
+      expAdded: 30,
+      rxpAdded: 68,
+      levelBefore: 4,
+      levelAfter: 5,
+      seasonId: 3,
+      rankBefore: { rank: PlayerRankNo.FURSAN, subTier: 1, rankXp: 79 },
+      rankAfter: { rank: PlayerRankNo.FURSAN, subTier: 1, rankXp: 147 },
+      messageSent: true,
+      at: NOW,
+      pending: [] as string[],
+      ...over,
+    });
+    const view = {
+      player: { player_id: '5550001112', username: 'Noor' },
+      result_before: 'loss',
+      result_after: 'win',
+      rc_added: 6,
+      lxp_added: 30,
+      exp_added: 30,
+      rxp_added: 68,
+      level_before: 4,
+      level_after: 5,
+      season_id: 3,
+      rank_before: { rank: 'fursan', sub_tier: 1, rank_xp: 79 },
+      rank_after: { rank: 'fursan', sub_tier: 1, rank_xp: 147 },
+      message_sent: true,
+      at: NOW.toISOString(),
+      pending: [],
+    };
+    const ways = {
+      void: (t: ReturnType<typeof setup>) =>
+        t.svc.void(String(t.flag._id), STAFF, 'r'),
+      suspend: (t: ReturnType<typeof setup>) =>
+        t.svc.suspend(String(t.flag._id), STAFF, {
+          reason: 'r',
+          permanent: true,
+        }),
+      reclaim: (t: ReturnType<typeof setup>) =>
+        t.svc.reclaim(String(t.flag._id), STAFF, 'r'),
+    };
+
+    it('void, suspend and reclaim correct them after the voided Captain; it is in the answer, on the flag and in both histories', async () => {
+      for (const decide of Object.values(ways)) {
+        const t = setup({ rcGranted: 60 });
+        t.correction.correct.mockImplementationOnce(async () => {
+          expect(t.matches.setSettlementFields).toHaveBeenCalledWith(
+            MATCH,
+            't1',
+            { state: 'voided' },
+          );
+          expect(t.debits).toHaveLength(1);
+          return corrected();
+        });
+        const res = await decide(t);
+        expect(t.correction.correct).toHaveBeenCalledWith({
+          matchId: String(MATCH),
+          voidedSlot: 1,
+        });
+        expect(res.data.correction).toEqual(view);
+        expect(res.data.flag.correction).toEqual(view);
+        expect(t.flags.setCorrection).toHaveBeenCalledWith(
+          t.flag._id,
+          corrected(),
+        );
+        const rows = (
+          t.audit.record.mock.calls as unknown as [
+            { target: string; after: { correction?: unknown } },
+          ][]
+        ).map(([r]) => [r.target, r.after.correction]);
+        expect(rows).toEqual([
+          [`anti_cheat_flag:${String(t.flag._id)}`, view],
+          ['player:4829105736', view],
+          ['player:5550001112', view],
+        ]);
+      }
+    });
+
+    it('a held result that was never paid: the other Captain is still corrected', async () => {
+      const t = setup({ state: 'held' });
+      t.correction.correct.mockResolvedValueOnce(corrected());
+      const res = await t.svc.void(String(t.flag._id), STAFF, 'r');
+      expect(res.data.reclaim).toBeNull();
+      expect(res.data.correction).toEqual(view);
+    });
+
+    it('nobody to correct: null, no third audit row', async () => {
+      const t = setup({ rcGranted: 60 });
+      const res = await t.svc.void(String(t.flag._id), STAFF, 'r');
+      expect(res.data.correction).toBeNull();
+      expect(res.data.flag.correction).toBeNull();
+      expect(t.audit.record).toHaveBeenCalledTimes(2);
+    });
+
+    it('release corrects nobody', async () => {
+      const t = setup({});
+      await t.svc.release(String(t.flag._id), STAFF, 'r');
+      expect(t.correction.correct).not.toHaveBeenCalled();
+    });
+
+    it('a part that failed: saved, 503, and Reclaim finishes it', async () => {
+      const t = setup({ rcGranted: 60 });
+      const half = corrected({ rxpAdded: 0, pending: ['rxp', 'message'] });
+      t.correction.correct.mockResolvedValueOnce(half);
+      expect(await codeOf(t.svc.void(String(t.flag._id), STAFF, 'r'))).toBe(
+        REVERSAL_INCOMPLETE,
+      );
+      expect(t.flags.setCorrection).toHaveBeenCalledWith(t.flag._id, half);
+      t.flag.status = AntiCheatFlagStatus.VOIDED;
+      t.correction.correct.mockResolvedValueOnce(corrected());
+      const res = await t.svc.reclaim(String(t.flag._id), STAFF, 'finish');
+      expect(res.data.correction?.pending).toEqual([]);
+    });
+
+    it('voided themselves meanwhile: the open parts are dropped, so Reclaim is not stuck', async () => {
+      const t = setup({ status: AntiCheatFlagStatus.VOIDED, state: 'voided' });
+      t.flag.correction = corrected({ pending: ['rxp'] }) as never;
+      const res = await t.svc.reclaim(String(t.flag._id), STAFF, 'r');
+      expect(res.data.correction).toBeNull();
+      expect(res.data.flag.correction).toEqual(view);
+      expect(t.flags.setCorrection).toHaveBeenCalledWith(
+        t.flag._id,
+        corrected(),
+      );
+    });
+
+    it('one decision at a time per match: a second one is refused, the lock is always given back', async () => {
+      for (const decide of Object.values(ways)) {
+        const t = setup({ rcGranted: 60 });
+        t.locks.add(`lock:anti-cheat:match:${String(MATCH)}`);
+        expect(await codeOf(decide(t))).toBe(SETTLEMENT_PENDING);
+        expect(t.flags.decide).not.toHaveBeenCalled();
+        t.locks.clear();
+        await decide(t);
+        expect(t.locks.size).toBe(0);
+      }
+      const failed = setup({ state: 'settling' });
+      await codeOf(failed.svc.void(String(failed.flag._id), STAFF, 'r'));
+      expect(failed.locks.size).toBe(0);
+    });
+  });
+
   describe('BF69: the whole match is taken back', () => {
     const whole = {
       rc_owed: 60,
@@ -427,6 +600,40 @@ describe('AntiCheatAdminService (BF34a #12)', () => {
         rc_short: 70,
         at: NOW.toISOString(),
       });
+    });
+  });
+
+  describe('BF73: NT-040 goes to the voided Captain, not to a suspended one', () => {
+    const paid = { rcGranted: 60, ranked: true };
+
+    it('Void and Reclaim send it', async () => {
+      const voided = setup(paid);
+      await voided.svc.void(String(voided.flag._id), STAFF, 'r');
+      expect(voided.inbox.write).toHaveBeenCalledTimes(1);
+
+      const reclaimed = setup(paid);
+      await reclaimed.svc.reclaim(String(reclaimed.flag._id), STAFF, 'r');
+      expect(reclaimed.inbox.write).toHaveBeenCalledTimes(1);
+    });
+
+    it('Suspend does not, and neither does a later Reclaim on that flag', async () => {
+      const t = setup(paid);
+      await t.svc.suspend(String(t.flag._id), STAFF, {
+        reason: 'r',
+        permanent: true,
+      });
+      t.flag.status = AntiCheatFlagStatus.SUSPENDED;
+      await t.svc.reclaim(String(t.flag._id), STAFF, 'r');
+      expect(t.wallet.apply).toHaveBeenCalled();
+      expect(t.inbox.write).not.toHaveBeenCalled();
+    });
+
+    it('a Captain already suspended for something else gets none', async () => {
+      const t = setup(paid);
+      t.suspensions.active.mockResolvedValueOnce({ _id: 's1' });
+      await t.svc.void(String(t.flag._id), STAFF, 'r');
+      expect(t.suspensions.active).toHaveBeenCalledWith(String(USER));
+      expect(t.inbox.write).not.toHaveBeenCalled();
     });
   });
 

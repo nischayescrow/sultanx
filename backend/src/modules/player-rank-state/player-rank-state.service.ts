@@ -19,8 +19,10 @@ import {
 } from './schemas/player-rank-state.schema';
 import { PlayerRankStateRepository } from './repositories/player-rank-state.repository';
 import {
+  correctRankMatch,
   reverseRankMatch,
   type LadderPlace,
+  type RankCorrection,
   type RankReversal,
 } from './rank-reversal';
 import {
@@ -419,6 +421,9 @@ export class PlayerRankStateService {
             current: from,
             before: match.before,
             after: match.after,
+            corrected: row.rankCorrections?.find(
+              (c) => c.matchId === match.matchId,
+            )?.added,
             earlier: reversals.filter(
               (r) => new Date(r.paidAt).getTime() < match.paidAt.getTime(),
             ),
@@ -429,6 +434,42 @@ export class PlayerRankStateService {
           at: match.at,
         };
         doc = await this.stateRepo.applyReversal(userId, seasonId, done);
+        if (!doc) continue; // the row moved (a match settled meanwhile)
+      }
+      await this.afterWrite(userId, seasonId, doc, { rank: doc.rank });
+      return done;
+    }
+    throw new ConflictException(
+      `Rank state of season ${seasonId} keeps changing, try again`,
+    );
+  }
+
+  /**
+   * BF73 (Rank Algorithm #29): adds the RXP a corrected match was missing to
+   * its season's ladder, at most once per match. A repeat returns the first
+   * correction and refreshes what follows from the row, as reverseMatch does.
+   * Null when the Captain has no row for that season.
+   */
+  async correctMatch(
+    userId: string,
+    seasonId: number,
+    match: { matchId: string; add: number; at: Date },
+  ): Promise<RankCorrection | null> {
+    for (let attempt = 0; attempt < REVERSAL_ATTEMPTS; attempt++) {
+      const row = await this.stateRepo.findByUserAndSeason(userId, seasonId);
+      if (!row) return null;
+      let done = row.rankCorrections?.find((c) => c.matchId === match.matchId);
+      let doc: MongoEntity<PlayerRankState> | null = row;
+      if (!done) {
+        const { ladder } = await this.rankConfigService.getActive();
+        const from = placeOf(row);
+        done = {
+          matchId: match.matchId,
+          ...correctRankMatch({ current: from, add: match.add, ladder }),
+          from,
+          at: match.at,
+        };
+        doc = await this.stateRepo.applyCorrection(userId, seasonId, done);
         if (!doc) continue; // the row moved (a match settled meanwhile)
       }
       await this.afterWrite(userId, seasonId, doc, { rank: doc.rank });

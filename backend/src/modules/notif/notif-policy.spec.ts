@@ -113,6 +113,8 @@ describe('notif policy (Notifications Guardrails)', () => {
       ['NT-037', null],
       ['NT-038', null],
       ['NT-039', null],
+      ['NT-040', null],
+      ['NT-041', null],
     ])('BF28 · %s %s is transactional in the catalog (no quiet hours)', (nt, variant) => {
       expect(isCapExempt(nt, variant)).toBe(true);
       expect(priorityBand(nt, variant)).toBe(0);

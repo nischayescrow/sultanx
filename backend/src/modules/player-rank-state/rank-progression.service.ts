@@ -20,7 +20,7 @@ import {
 import { MongoEntity } from '@/types/common.type';
 import { PlayerRankState } from './schemas/player-rank-state.schema';
 import { isHigherPrestige } from './types/player-rank-state.type';
-import type { RankReversal } from './rank-reversal';
+import type { RankCorrection, RankReversal } from './rank-reversal';
 
 export type ApplyRankProgressionOptions = ApplyRankXpOptions & {
   matchId?: string;
@@ -220,15 +220,39 @@ export class RankProgressionService {
       seasonId,
       match,
     );
-    if (done && isHigherPrestige(done.to.rank, done.from.rank)) {
-      await this.rankRewards.onFullRankPromotion(
-        userId,
-        seasonId,
-        done.to.rank,
-        { matchId: match.matchId },
-      );
-    }
+    if (done) await this.payPromotion(userId, seasonId, match.matchId, done);
     return done;
+  }
+
+  /**
+   * BF73 (Rank Algorithm #29): adds the RXP a corrected match was missing to
+   * its season's ladder once. A full rank-up it causes pays its promotion as
+   * always (once per key).
+   */
+  async correctMatch(
+    userId: string,
+    seasonId: number,
+    match: Parameters<PlayerRankStateService['correctMatch']>[2],
+  ): Promise<RankCorrection | null> {
+    const done = await this.playerRankStateService.correctMatch(
+      userId,
+      seasonId,
+      match,
+    );
+    if (done) await this.payPromotion(userId, seasonId, match.matchId, done);
+    return done;
+  }
+
+  private async payPromotion(
+    userId: string,
+    seasonId: number,
+    matchId: string,
+    move: RankReversal | RankCorrection,
+  ): Promise<void> {
+    if (!isHigherPrestige(move.to.rank, move.from.rank)) return;
+    await this.rankRewards.onFullRankPromotion(userId, seasonId, move.to.rank, {
+      matchId,
+    });
   }
 
   /**

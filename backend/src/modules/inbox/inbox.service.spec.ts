@@ -206,7 +206,7 @@ describe('InboxService.write (P7.18.2 idempotent writer)', () => {
 });
 
 describe('Retention by class (P7.18.1, R19)', () => {
-  it('maps receipts and Treasury Statements to life, everything else to 90 d', () => {
+  it('maps receipts, Treasury Statements and the late-void messages to life, everything else to 90 d', () => {
     const life = Object.entries(INBOX_TYPES)
       .filter(([, d]) => d.retention === InboxRetention.LIFE)
       .map(([t]) => t)
@@ -215,6 +215,8 @@ describe('Retention by class (P7.18.1, R19)', () => {
       [
         InboxMessageType.AUCTION_REFUND,
         InboxMessageType.AUCTION_RESULT,
+        InboxMessageType.MATCH_CORRECTED,
+        InboxMessageType.MATCH_VOIDED,
         InboxMessageType.MEMBER_CAR,
         InboxMessageType.RECEIPT,
         InboxMessageType.REFUND,
@@ -539,11 +541,74 @@ describe('BF53 · TC-896 lapse notice date', () => {
   });
 });
 
+describe('BF73 · NT-040 / NT-041, the late void (Notifications Copy)', () => {
+  it.each([
+    [
+      InboxMessageType.MATCH_VOIDED,
+      'NT-040',
+      'Match not counted',
+      'A match was not counted due to a validation issue. Its results and match rewards were removed.',
+    ],
+    [
+      InboxMessageType.MATCH_CORRECTED,
+      'NT-041',
+      'Match result corrected',
+      'A past match was reviewed. Your result was corrected to a win and the missing rewards were added.',
+    ],
+  ])(
+    '%s: the GDD text, System, once per match, kept for the life of the account',
+    async (type, nt, title, body) => {
+      const { now, service } = setup();
+      const message = { userId: USER, type, sourceRef: 'match:m1' };
+      expect((await service.write(message)).created).toBe(true);
+      expect((await service.write(message)).created).toBe(false);
+      now.value = new Date(now.value.getTime() + 400 * DAY);
+      const { data } = await service.list(USER, Language.ENGLISH);
+      expect(data).toHaveLength(1);
+      expect(data[0]).toMatchObject({
+        nt,
+        title,
+        body,
+        category: 'system',
+        deeplink: 'sultanx://inbox',
+        retention: InboxRetention.LIFE,
+        expires_at: null,
+      });
+    },
+  );
+});
+
 describe('BF61 A2-I3 · NT-031 title (Notifications Copy NT-031)', () => {
   it('is always "Treasury Statement", with no season number (en + ar)', () => {
     expect(en.treasury_statement.default.title).toBe('Treasury Statement');
     expect(ar.treasury_statement.default.title).toBe('كشف الخزينة');
     // The body (the typed statement) may still name the season.
     expect(en.treasury_statement.default.body).toBe('{text}');
+  });
+});
+
+describe('BF71 · NT-042 "Level reward arrived" (Level Rewards #14)', () => {
+  it('GDD copy, one message per item, kept 90 days, opens the Garage', async () => {
+    const { repo, now, service } = setup();
+    const send = () =>
+      service.write({
+        userId: USER,
+        type: InboxMessageType.LEVEL_REWARD,
+        sourceRef: 'level_reward:abc',
+        vars: { level: 4, item_name: 'Pearl Frame', item_code: 'NFR-028' },
+      });
+    expect((await send()).created).toBe(true);
+    expect((await send()).created).toBe(false);
+    expect(repo.rows).toHaveLength(1);
+    expect(repo.rows[0].expiresAt?.getTime()).toBe(
+      now.value.getTime() + 90 * DAY,
+    );
+    const v = service.view(repo.rows[0] as never, Language.ENGLISH);
+    expect(v).toMatchObject({
+      title: 'Your Level 4 reward is here',
+      body: 'Pearl Frame is now in your Garage.',
+      deeplink: 'sultanx://garage',
+      vars: { item_code: 'NFR-028' },
+    });
   });
 });

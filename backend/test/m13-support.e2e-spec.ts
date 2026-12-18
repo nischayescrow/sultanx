@@ -57,6 +57,47 @@ describe('M13 Support / suspensions / appeals (e2e)', () => {
       .post('/auth/login/guest')
       .send({ auth_id: s.authId, primaryPlatform: 0 });
 
+  /**
+   * The APP-12 routes have no session, so they are limited per IP
+   * (support.controller.ts PUBLIC_THROTTLE: 5 calls a second per route), and
+   * a route that goes over stays blocked for that second. On a fast local
+   * Mongo + Redis this file calls them faster than a client does (the SET-17
+   * feed was the 6th `GET /support/suspension` within a second, and the
+   * Reverse check after it was still blocked). A 429 is refused before the
+   * handler runs, so wait the Retry-After and send the same call again (at
+   * most 3 times); any other status is returned as it is.
+   */
+  const app12 = async (send: () => request.Test): Promise<request.Response> => {
+    for (let attempt = 1; ; attempt++) {
+      const res = await send();
+      if (res.status !== 429 || attempt > 3) return res;
+      const headers = res.headers as Record<string, string | undefined>;
+      const secs = Number(
+        headers['retry-after-short'] ?? headers['retry-after'] ?? 1,
+      );
+      const wait = Math.min(Number.isFinite(secs) && secs > 0 ? secs : 1, 5);
+      await new Promise((resolve) => setTimeout(resolve, wait * 1000 + 100));
+    }
+  };
+  /** APP-12 status feed (`GET /support/suspension`). */
+  const app12Get = (token?: string) =>
+    app12(() => {
+      const req = request(h.server).get('/support/suspension');
+      return token ? req.set('x-support-token', token) : req;
+    });
+  /** SET-17 appeal or SET-18c ticket from APP-12. */
+  const app12Post = (
+    route: 'appeal' | 'tickets',
+    token: string,
+    body: Record<string, unknown>,
+  ) =>
+    app12(() =>
+      request(h.server)
+        .post(`/support/suspension/${route}`)
+        .set('x-support-token', token)
+        .send(body),
+    );
+
   beforeAll(async () => {
     h = await createE2eHarness();
     player = await h.auth('pc2_m13-player');
@@ -400,20 +441,18 @@ describe('M13 Support / suspensions / appeals (e2e)', () => {
     });
 
     it('the APP-12 routes need the support token', async () => {
-      const none = await request(h.server).get('/support/suspension');
+      const none = await app12Get();
       expect(none.status).toBe(401);
-      const ok = await request(h.server)
-        .get('/support/suspension')
-        .set('x-support-token', token);
+      const ok = await app12Get(token);
       expect(ok.status).toBe(200);
       expect(ok.body.data.suspension.case_no).toBe(caseNo);
     });
 
     it('SET-18c Report a Problem from the suspension screen', async () => {
-      const res = await request(h.server)
-        .post('/support/suspension/tickets')
-        .set('x-support-token', token)
-        .send({ description: 'I think this is a mistake', device: DEVICE });
+      const res = await app12Post('tickets', token, {
+        description: 'I think this is a mistake',
+        device: DEVICE,
+      });
       expect(res.status).toBe(200);
       expect(res.body.data).toMatchObject({
         category: 'bans_reports',
@@ -422,16 +461,14 @@ describe('M13 Support / suspensions / appeals (e2e)', () => {
       const ticketNo = res.body.data.ticket_no as string;
 
       // Rule 18: one open ticket at a time.
-      const second = await request(h.server)
-        .post('/support/suspension/tickets')
-        .set('x-support-token', token)
-        .send({ description: 'still waiting', device: DEVICE });
+      const second = await app12Post('tickets', token, {
+        description: 'still waiting',
+        device: DEVICE,
+      });
       expect(second.status).toBe(409);
       expect(second.body.code).toBe('TICKET_OPEN');
 
-      const sent = await request(h.server)
-        .get('/support/suspension')
-        .set('x-support-token', token);
+      const sent = await app12Get(token);
       expect(sent.body.data.support_status).toMatchObject({
         appeal: null,
         ticket: { ticket_no: ticketNo, state: 'sent', reply: null },
@@ -444,9 +481,7 @@ describe('M13 Support / suspensions / appeals (e2e)', () => {
         .set(as(support))
         .send({ text: 'We are checking your case.', status: 'in_review' });
       expect(reply.status).toBe(200);
-      const replied = await request(h.server)
-        .get('/support/suspension')
-        .set('x-support-token', token);
+      const replied = await app12Get(token);
       expect(replied.body.data.support_status).toMatchObject({
         ticket: {
           ticket_no: ticketNo,
@@ -462,26 +497,21 @@ describe('M13 Support / suspensions / appeals (e2e)', () => {
         .set(as(support))
         .send({ text: 'Please use the appeal.', status: 'resolved' });
       expect(done.status).toBe(200);
-      const free = await request(h.server)
-        .get('/support/suspension')
-        .set('x-support-token', token);
+      const free = await app12Get(token);
       expect(free.body.data.support_status.can_report).toBe(true);
-      const next = await request(h.server)
-        .post('/support/suspension/tickets')
-        .set('x-support-token', token)
-        .send({ description: 'one more detail', device: DEVICE });
+      const next = await app12Post('tickets', token, {
+        description: 'one more detail',
+        device: DEVICE,
+      });
       expect(next.status).toBe(200);
       expect(next.body.data.ticket_no).not.toBe(ticketNo);
     });
 
     it('SET-17 appeal once; the second is refused', async () => {
-      const res = await request(h.server)
-        .post('/support/suspension/appeal')
-        .set('x-support-token', token)
-        .send({
-          description: 'I did not cheat, check my replays.',
-          device: DEVICE,
-        });
+      const res = await app12Post('appeal', token, {
+        description: 'I did not cheat, check my replays.',
+        device: DEVICE,
+      });
       expect(res.status).toBe(200);
       expect(res.body.data.ticket).toMatchObject({
         ticket_no: caseNo,
@@ -493,19 +523,17 @@ describe('M13 Support / suspensions / appeals (e2e)', () => {
         can_appeal: false,
         appeal: { ticket_no: caseNo, status: 'open' },
       });
-      const feed = await request(h.server)
-        .get('/support/suspension')
-        .set('x-support-token', token);
+      const feed = await app12Get(token);
       expect(feed.body.data.support_status.appeal).toMatchObject({
         ticket_no: caseNo,
         state: 'sent',
         reply: null,
       });
 
-      const again = await request(h.server)
-        .post('/support/suspension/appeal')
-        .set('x-support-token', token)
-        .send({ description: 'again', device: DEVICE });
+      const again = await app12Post('appeal', token, {
+        description: 'again',
+        device: DEVICE,
+      });
       expect(again.status).toBe(409);
       expect(again.body.code).toBe('APPEAL_USED');
     });
@@ -558,9 +586,7 @@ describe('M13 Support / suspensions / appeals (e2e)', () => {
       });
       expect(inbox?.deeplink).toBe(`sultanx://support/ticket/${caseNo}`);
 
-      const gone = await request(h.server)
-        .get('/support/suspension')
-        .set('x-support-token', token);
+      const gone = await app12Get(token);
       expect(gone.status).toBe(401);
     });
   });
@@ -680,10 +706,10 @@ describe('M13 Support / suspensions / appeals (e2e)', () => {
     });
 
     it('Uphold keeps the ban and shows the decision with its reply on APP-12', async () => {
-      const appeal = await request(h.server)
-        .post('/support/suspension/appeal')
-        .set('x-support-token', token)
-        .send({ description: 'Please review my chat.', device: DEVICE });
+      const appeal = await app12Post('appeal', token, {
+        description: 'Please review my chat.',
+        device: DEVICE,
+      });
       expect(appeal.status).toBe(200);
 
       const res = await request(h.server)
@@ -779,26 +805,26 @@ describe('M13 Support / suspensions / appeals (e2e)', () => {
     });
 
     it('Report a problem and the one appeal work; Reverse reinstates', async () => {
-      const ticket = await request(h.server)
-        .post('/support/suspension/tickets')
-        .set('x-support-token', token)
-        .send({ description: 'Why was I banned?', device: DEVICE });
+      const ticket = await app12Post('tickets', token, {
+        description: 'Why was I banned?',
+        device: DEVICE,
+      });
       expect(ticket.status).toBe(200);
       expect(ticket.body.data.source).toBe('report_suspended');
 
-      const appeal = await request(h.server)
-        .post('/support/suspension/appeal')
-        .set('x-support-token', token)
-        .send({ description: 'Please review my account.', device: DEVICE });
+      const appeal = await app12Post('appeal', token, {
+        description: 'Please review my account.',
+        device: DEVICE,
+      });
       expect(appeal.status).toBe(200);
       expect(appeal.body.data.ticket).toMatchObject({
         ticket_no: caseNo,
         source: 'appeal',
       });
-      const again = await request(h.server)
-        .post('/support/suspension/appeal')
-        .set('x-support-token', token)
-        .send({ description: 'again', device: DEVICE });
+      const again = await app12Post('appeal', token, {
+        description: 'again',
+        device: DEVICE,
+      });
       expect(again.status).toBe(409);
       expect(again.body.code).toBe('APPEAL_USED');
 
@@ -833,8 +859,14 @@ describe('M13 Support / suspensions / appeals (e2e)', () => {
       const scope = { _id: oid(old) };
       const db = h.connection.db;
       expect((await noCaseBans.plan(db, scope)).counts.cases_to_make).toBe(1);
-      expect(await noCaseBans.backfill(db, scope)).toEqual({ made: 1, raced: 0 });
-      expect(await noCaseBans.backfill(db, scope)).toEqual({ made: 0, raced: 0 });
+      expect(await noCaseBans.backfill(db, scope)).toEqual({
+        made: 1,
+        raced: 0,
+      });
+      expect(await noCaseBans.backfill(db, scope)).toEqual({
+        made: 0,
+        raced: 0,
+      });
       expect((await noCaseBans.plan(db, scope)).counts.cases_to_make).toBe(0);
 
       const rows = await h.connection
