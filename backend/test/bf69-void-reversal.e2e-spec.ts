@@ -637,7 +637,7 @@ describe('BF69 void of a paid match (e2e)', () => {
     });
   }, 240_000);
 
-  it('a held match was never paid: void changes nothing', async () => {
+  it('a held match was never paid: void takes nothing back, the match stops counting', async () => {
     const before = await snapshot(A);
     const id = await duel(
       45 * 60 * SEC,
@@ -658,7 +658,10 @@ describe('BF69 void of a paid match (e2e)', () => {
     const res = await decide(await flag(A, id), 'void');
     expect(res.status).toBe(200);
     expect(res.body.data.reclaim).toBeNull();
-    expect(await snapshot(A)).toEqual(held);
+    // Nothing was paid, so nothing comes back; but BF84 round 2 (Statistics &
+    // History #13): a voided match counts nowhere, paid or not, so the profile
+    // stats drop the held match again.
+    expect(await snapshot(A)).toEqual({ ...held, stats: before.stats });
     // BF73: the other Captain was paid for a loss, so they are corrected; the
     // voided one had nothing paid and gets no message.
     expect(res.body.data.correction).toMatchObject({

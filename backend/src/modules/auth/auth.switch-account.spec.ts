@@ -6,6 +6,19 @@ import {
   AuthType,
 } from '../user-auth-provider/schemas/user-auth-provider.schema';
 import { UserAccStatus } from '../user/schemas/user.schema';
+import { DeleteAccReqStatus } from '../delete-acc-req/schema/delete-acc-req.schema';
+import { UserTaskService } from '../tasks/jobs/user-task.service';
+
+type DelReq = {
+  _id: string;
+  userId: string;
+  status: DeleteAccReqStatus;
+  requestedAt?: Date;
+  deleteAt: Date;
+  completedSteps?: string[];
+  attempts?: number;
+  boardUnhide?: boolean | null;
+};
 
 /**
  * BF82 (Authentication #9, SET-10c/d): a guest whose link hits LINK_CONFLICT may
@@ -21,6 +34,9 @@ function setup(opts: {
   ticket?: unknown;
   setFails?: boolean;
   targetStatus?: UserAccStatus;
+  /** Account-deletion requests already on file. */
+  requests?: DelReq[];
+  deletionFails?: boolean;
 }) {
   const store = new Map<string, string>();
   if (opts.ticket !== undefined)
@@ -94,12 +110,45 @@ function setup(opts: {
     }),
   };
   const deviceTokens = { deleteByUserId: jest.fn(async () => 1) };
+  const requests: DelReq[] = opts.requests ?? [];
+  const isOpen = (r: DelReq) =>
+    r.status === DeleteAccReqStatus.PENDING ||
+    r.status === DeleteAccReqStatus.DELETING;
+  const deleteAccReqService = {
+    findOpenByUserId: jest.fn(
+      async (userId: string) =>
+        requests.find((r) => r.userId === userId && isOpen(r)) ?? null,
+    ),
+    create: jest.fn(
+      async (dto: { userId: string; requestedAt?: Date; deleteAt: Date }) => {
+        if (opts.deletionFails) throw new Error('mongo down');
+        const r: DelReq = {
+          _id: `req${requests.length + 1}`,
+          status: DeleteAccReqStatus.PENDING,
+          completedSteps: [],
+          attempts: 0,
+          ...dto,
+        };
+        requests.push(r);
+        return r;
+      },
+    ),
+    updateById: jest.fn(async (id: string, upd: Partial<DelReq>) => {
+      const r = requests.find((x) => x._id === id);
+      Object.assign(r!, upd);
+      return r;
+    }),
+    // As the purge job reads them: open and due (deleteAt <= now).
+    findAllPendingReq: jest.fn(async () =>
+      requests.filter((r) => isOpen(r) && r.deleteAt.getTime() <= Date.now()),
+    ),
+  };
   const none = {} as never;
   const service = new AuthService(
     userService as never,
     none,
     none,
-    none,
+    deleteAccReqService as never,
     none,
     redisService as never,
     none,
@@ -109,7 +158,7 @@ function setup(opts: {
     none,
     localService as never,
     none,
-    none,
+    none, // config (BF83 username check)
     deviceTokens as never,
   );
   const spy = service as unknown as Record<string, () => Promise<unknown>>;
@@ -135,6 +184,8 @@ function setup(opts: {
     createSession,
     revokeSession,
     refuseInactive,
+    requests,
+    deleteAccReqService,
   };
 }
 
@@ -231,13 +282,14 @@ describe('BF82 POST /auth/switch/provider (SET-10d)', () => {
     expect(s.store.has('auth:switch:guest1')).toBe(false);
   });
 
-  it('the ticket works once', async () => {
+  it('the ticket works once; a second call is a clean 400, no second deletion', async () => {
     const s = setup({ ticket });
     await s.service.switchToLinkedAccount('guest1');
     const r = await refusal(s.service.switchToLinkedAccount('guest1'));
     expect(r.status).toBe(400);
     expect(r.body.code).toBe(AuthLinkCode.SWITCH_NOT_AVAILABLE);
     expect(s.createSession).toHaveBeenCalledTimes(1);
+    expect(s.requests).toHaveLength(1);
   });
 
   it('no ticket → 400 SWITCH_NOT_AVAILABLE, guest untouched', async () => {
@@ -247,6 +299,7 @@ describe('BF82 POST /auth/switch/provider (SET-10d)', () => {
     expect(r.body.code).toBe(AuthLinkCode.SWITCH_NOT_AVAILABLE);
     expect(s.userAuthProviderService.updateById).not.toHaveBeenCalled();
     expect(s.revokeSession).not.toHaveBeenCalled();
+    expect(s.requests).toHaveLength(0);
   });
 
   it('a signed-in account → 403 SWITCH_GUEST_ONLY', async () => {
@@ -278,11 +331,155 @@ describe('BF82 POST /auth/switch/provider (SET-10d)', () => {
     expect(s.userAuthProviderService.updateById).not.toHaveBeenCalled();
     expect(s.revokeSession).not.toHaveBeenCalled();
     expect(s.createSession).not.toHaveBeenCalled();
+    expect(s.requests).toHaveLength(0);
   });
 
   it('an unreadable ticket counts as none', async () => {
     const s = setup({ ticket: { authType: AuthType.GUEST, authId: 1 } });
     const r = await refusal(s.service.switchToLinkedAccount('guest1'));
     expect(r.body.code).toBe(AuthLinkCode.SWITCH_NOT_AVAILABLE);
+  });
+});
+
+describe('BF82 round 2: the guest is deleted at once (Authentication #9, Legal Rule 3)', () => {
+  const ticket = {
+    authType: AuthType.GOOGLE,
+    authId: 'google-sub-1',
+    ownerId: 'owner1',
+  };
+  const DAY = 24 * 60 * 60 * 1000;
+
+  it('a switch files a deletion request for the guest, due now (no 30-day grace)', async () => {
+    const s = setup({ ticket });
+    await s.service.switchToLinkedAccount('guest1');
+
+    expect(s.requests).toHaveLength(1);
+    const [req] = s.requests;
+    expect(req.userId).toBe('guest1');
+    expect(req.status).toBe(DeleteAccReqStatus.PENDING);
+    expect(req.deleteAt.getTime()).toBeLessThanOrEqual(Date.now());
+    expect(req.deleteAt.getTime()).toBe(req.requestedAt!.getTime());
+    // only after the provider account's session exists
+    expect(
+      s.deleteAccReqService.create.mock.invocationCallOrder[0],
+    ).toBeGreaterThan(s.createSession.mock.invocationCallOrder[0]);
+    // the owner is never the one deleted
+    expect(s.requests.some((r) => r.userId === 'owner1')).toBe(false);
+  });
+
+  it('the purge job then runs it with the same steps as after 30 days', async () => {
+    const s = setup({ ticket });
+    await s.service.switchToLinkedAccount('guest1');
+
+    const users = {
+      boardUnhideAtPurgeStart: jest.fn(async () => true),
+      prepareUserForPurge: jest.fn(async () => undefined),
+      deleteUserAllData: jest.fn(async () => ({
+        done: true,
+        completedSteps: ['user'],
+      })),
+    };
+    const job = new UserTaskService(
+      s.deleteAccReqService as never,
+      users as never,
+    );
+    await job.processPendingAccDeletions();
+
+    expect(users.boardUnhideAtPurgeStart).toHaveBeenCalledWith('guest1');
+    expect(users.prepareUserForPurge).toHaveBeenCalledWith('guest1');
+    // no wipe: board and match rows stay as "Deleted Captain", RC ledger kept
+    expect(users.deleteUserAllData).toHaveBeenCalledWith('guest1', [], {
+      boardUnhide: true,
+    });
+    expect(s.requests[0].status).toBe(DeleteAccReqStatus.COMPLETED);
+  });
+
+  it('a switch that fails before it stands keeps the guest and gives the ticket back', async () => {
+    const s = setup({ ticket });
+    s.createSession.mockRejectedValueOnce(new Error('redis down'));
+
+    await expect(s.service.switchToLinkedAccount('guest1')).rejects.toThrow();
+
+    expect(s.requests).toHaveLength(0);
+    expect(s.userAuthProviderService.updateById).not.toHaveBeenCalled();
+    expect(s.deviceTokens.deleteByUserId).not.toHaveBeenCalled();
+    expect(s.revokeSession).not.toHaveBeenCalled();
+    expect(s.store.has('auth:switch:guest1')).toBe(true);
+
+    // the retry goes through
+    const res = await s.service.switchToLinkedAccount('guest1');
+    expect(res.access_token).toBe('at-owner');
+    expect(s.requests).toHaveLength(1);
+  });
+
+  it('the deletion request can not be filed → the switch fails, guest untouched', async () => {
+    const s = setup({ ticket, deletionFails: true });
+
+    await expect(s.service.switchToLinkedAccount('guest1')).rejects.toThrow();
+
+    expect(s.requests).toHaveLength(0);
+    expect(s.userAuthProviderService.updateById).not.toHaveBeenCalled();
+    expect(s.revokeSession).not.toHaveBeenCalled();
+    expect(s.store.has('auth:switch:guest1')).toBe(true);
+  });
+
+  it('after the request is filed nothing fails the switch', async () => {
+    const s = setup({ ticket });
+    s.revokeSession.mockRejectedValueOnce(new Error('redis down'));
+    s.userAuthProviderService.updateById.mockRejectedValueOnce(
+      new Error('mongo down'),
+    );
+
+    const res = await s.service.switchToLinkedAccount('guest1');
+
+    expect(res.access_token).toBe('at-owner');
+    expect(s.requests).toHaveLength(1);
+    // the other clean-up still ran; the purge job revokes and blocks anyway
+    expect(s.deviceTokens.deleteByUserId).toHaveBeenCalledWith('guest1');
+    expect(s.store.has('auth:switch:guest1')).toBe(false);
+  });
+
+  it("the guest's own Settings request waiting 30 days is brought forward, not doubled", async () => {
+    const later = new Date(Date.now() + 30 * DAY);
+    const s = setup({
+      ticket,
+      requests: [
+        {
+          _id: 'own1',
+          userId: 'guest1',
+          status: DeleteAccReqStatus.PENDING,
+          requestedAt: new Date(),
+          deleteAt: later,
+        },
+      ],
+    });
+
+    await s.service.switchToLinkedAccount('guest1');
+
+    expect(s.requests).toHaveLength(1);
+    expect(s.deleteAccReqService.create).not.toHaveBeenCalled();
+    expect(s.requests[0].deleteAt.getTime()).toBeLessThanOrEqual(Date.now());
+  });
+
+  it("a purge already running for the guest is left to finish; the switch still works", async () => {
+    const s = setup({
+      ticket,
+      requests: [
+        {
+          _id: 'run1',
+          userId: 'guest1',
+          status: DeleteAccReqStatus.DELETING,
+          deleteAt: new Date(Date.now() - DAY),
+          completedSteps: ['feedback'],
+        },
+      ],
+    });
+
+    const res = await s.service.switchToLinkedAccount('guest1');
+
+    expect(res.access_token).toBe('at-owner');
+    expect(s.deleteAccReqService.create).not.toHaveBeenCalled();
+    expect(s.deleteAccReqService.updateById).not.toHaveBeenCalled();
+    expect(s.requests[0].completedSteps).toEqual(['feedback']);
   });
 });

@@ -1072,6 +1072,97 @@ export class NotifAdminService {
     };
   }
 
+  /**
+   * TC-887 · ADM-24 drag preview (Notifications caps; Ashish §65): the
+   * campaigns already on `date` and, for each, how many players are in both
+   * audiences; plus how many players would get more campaign sends that day
+   * than the daily cap. Counts real segment members (Mongo segments only; a
+   * segment that cannot be listed counts 0 and is named in `uncounted`).
+   */
+  async clash(id: string, date: string) {
+    const row = await this.campaignOr404(id);
+    const [cal, guardrails] = await Promise.all([
+      this.calendar(date.slice(0, 7)),
+      this.config.get('notif_guardrails'),
+    ]);
+    const others = [
+      ...new Set(
+        cal.items
+          .filter(
+            (i) =>
+              i.kind === 'campaign' && i.date === date && i.ref && i.ref !== id,
+          )
+          .map((i) => i.ref as string),
+      ),
+    ];
+    const rows = (
+      await Promise.all(others.map((ref) => this.campaigns.findById(ref)))
+    ).filter((r): r is CampaignRow => !!r);
+    const members = new Map<string, Set<string>>();
+    const uncounted: string[] = [];
+    const membersOf = async (segmentId: string): Promise<Set<string>> => {
+      const known = members.get(segmentId);
+      if (known) return known;
+      const set = new Set<string>();
+      if (findSegment(segmentId)?.available) {
+        let after: string | null = null;
+        for (;;) {
+          const page = await this.scheduler.segmentPage(
+            segmentId,
+            after,
+            5_000,
+          );
+          for (const u of page) set.add(u);
+          if (page.length < 5_000) break;
+          after = page[page.length - 1];
+        }
+      } else {
+        uncounted.push(segmentId);
+      }
+      members.set(segmentId, set);
+      return set;
+    };
+    const moving = await membersOf(row.segmentId);
+    const perPlayer = new Map<string, number>();
+    for (const u of moving) perPlayer.set(u, 1);
+    const campaigns: {
+      id: string;
+      name: string;
+      nt: string;
+      segment_id: string;
+      shared_players: number;
+    }[] = [];
+    for (const other of rows) {
+      const set = await membersOf(other.segmentId);
+      let shared = 0;
+      for (const u of set) {
+        if (moving.has(u)) shared++;
+        perPlayer.set(u, (perPlayer.get(u) ?? 0) + 1);
+      }
+      campaigns.push({
+        id: String(other._id),
+        name: other.name,
+        nt: other.nt,
+        segment_id: other.segmentId,
+        shared_players: shared,
+      });
+    }
+    let overCap = 0;
+    for (const [u, n] of perPlayer) {
+      if (moving.has(u) && n > guardrails.daily_cap) overCap++;
+    }
+    return {
+      campaign_id: id,
+      date,
+      audience: moving.size,
+      daily_cap: guardrails.daily_cap,
+      campaigns,
+      shared_players: campaigns.reduce((n, c) => n + c.shared_players, 0),
+      players_over_daily_cap: overCap,
+      uncounted: [...new Set(uncounted)],
+    };
+  }
+
   // ── Analytics (ADM-28) ──
 
   async scorecard(id: string) {

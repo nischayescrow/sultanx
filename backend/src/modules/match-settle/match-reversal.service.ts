@@ -80,7 +80,8 @@ export type ReversalInput = {
  * Every part can run again: a ledger key or the match id stored with the new
  * value makes it happen once. A part that fails does not stop the others; it
  * is returned in `pending` and the next call finishes it. The caller marks the
- * result voided first. A match that was never paid changes nothing (null).
+ * result voided first. A match that was never paid only gets its Match History
+ * row marked (Statistics & History #13): nothing goes back and no NT-040.
  */
 @Injectable()
 export class MatchReversalService {
@@ -134,7 +135,9 @@ export class MatchReversalService {
       this.rcPaid(match, userId),
       this.granted(matchId, userId, LedgerAsset.LXP),
     ]);
-    if (!paid && rcOwed <= 0 && lxpOwed <= 0) return null;
+    if (!paid && rcOwed <= 0 && lxpOwed <= 0) {
+      return this.markNeverPaid(input, settlement);
+    }
 
     const paidAt = new Date(
       settlement.settledAt ?? match.endedAt ?? match.createdAt ?? 0,
@@ -195,11 +198,51 @@ export class MatchReversalService {
 
     if (paid) {
       await this.takeBackRest(match, settlement, input, paidAt, out, part);
+    } else {
+      // Settle died before `paid` was saved: only the ledger paid, and the
+      // row still reads NOT COUNTED (Statistics & History #13).
+      await part(ReversalPart.HISTORY, () =>
+        this.playerData.markVoided(userId, matchId),
+      );
     }
     if (!input.suspended) {
       await part(ReversalPart.MESSAGE, () => this.tellVoided(userId, matchId));
     }
     return out;
+  }
+
+  /**
+   * BF84 · Statistics & History #13 (Anti-Cheat #12): a match voided before it
+   * was paid (held, then voided by staff, or voided at settle). Nothing went
+   * out, so nothing comes back and there is no NT-040, but the Match History
+   * row reads NOT COUNTED. Null when that is done; a mark that failed is named
+   * in `pending` like any part, and the next call (Reclaim) finishes it.
+   */
+  private async markNeverPaid(
+    input: ReversalInput,
+    settlement: ParticipantSettlement,
+  ): Promise<AntiCheatReclaim | null> {
+    if (settlement.state !== 'voided') return null; // still held: undecided
+    const { matchId, userId, flagId, prior } = input;
+    try {
+      await this.playerData.markVoided(userId, matchId);
+    } catch (err) {
+      this.logger.error(
+        `take back ${ReversalPart.HISTORY} match=${matchId} user=${userId} flag=${flagId}: ${String(err)}`,
+      );
+      return {
+        rcOwed: 0,
+        rcTaken: 0,
+        lxpOwed: 0,
+        lxpTaken: 0,
+        at: this.clock.now(),
+        pending: [ReversalPart.HISTORY],
+      };
+    }
+    // An earlier call that could not mark the row is finished now.
+    return prior?.pending?.length
+      ? { ...prior, at: this.clock.now(), pending: [] }
+      : null;
   }
 
   /**

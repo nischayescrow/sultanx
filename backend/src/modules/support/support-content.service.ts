@@ -3,6 +3,7 @@ import { Language } from '../game-setting/schemas/game-setting.schema';
 import { RemoteConfigService } from '../config/config.service';
 import { pickText } from '../config/keys/localized-text';
 import type { LegalDocId } from '../config/keys/legal.schema';
+import type { HelpLinkKind } from '../config/keys/help-centre.schema';
 import { TicketCategory } from './types/support.types';
 
 export type HelpArticleView = {
@@ -11,13 +12,21 @@ export type HelpArticleView = {
   /** null: the client shows its keyed placeholder. */
   body: string | null;
   steps: string[];
+  /** BF85: which link the article shows (none / "Contact the store" / "Manage subscriptions"). */
+  link_kind: HelpLinkKind;
+  /** Mirror of `link_kind === 'store_support'` for game builds from before BF85. */
   store_links: boolean;
 };
+
+type StoreUrls = { google_play: string | null; app_store: string | null };
 
 export type HelpCentreView = {
   version: number;
   topics: { category: TicketCategory; articles: HelpArticleView[] }[];
-  store_support_urls: { google_play: string | null; app_store: string | null };
+  /** Rule 8 support pages ("Contact the store"). */
+  store_support_urls: StoreUrls;
+  /** BF85 subscription pages ("Manage subscriptions"). */
+  store_subscription_urls: StoreUrls;
 };
 
 export type LegalDocView = {
@@ -50,10 +59,12 @@ export class SupportContentService {
             title: pickText(a.title, lang),
             body: pickText(a.body, lang),
             steps: a.steps.map((s) => pickText(s, lang)),
+            link_kind: a.link_kind,
             store_links: a.store_links,
           })),
         })),
         store_support_urls: cfg.store_support_urls,
+        store_subscription_urls: cfg.store_subscription_urls,
       },
     };
   }

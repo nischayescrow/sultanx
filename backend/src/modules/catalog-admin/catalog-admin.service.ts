@@ -735,7 +735,8 @@ export class CatalogAdminService {
             idOk: true,
             issues: [res.message ?? 'refused'],
             warnings: [],
-            artAttached: true,
+            // SX-76: an art key, or a seed item's asset id art in the build.
+            artAttached: !!item.art || item.assetId != null,
             signOff: false,
             band: this.bandOf(item),
             kit: [],
@@ -751,7 +752,8 @@ export class CatalogAdminService {
         idOk: true,
         issues: p.issues,
         warnings: p.warnings,
-        artAttached: true,
+        // SX-76: an art key, or a seed item's asset id art in the build.
+        artAttached: !!item.art || item.assetId != null,
         signOff: p.signOff,
         band: this.bandOf(p.candidate),
         kit: [],

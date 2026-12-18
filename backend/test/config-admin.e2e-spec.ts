@@ -231,7 +231,10 @@ describe('Config admin API T35 (e2e)', () => {
       const draft = await request(h.server)
         .post('/config/admin/rank/drafts')
         .set(as('DESIGN'))
-        .send({ payload: next, reason: 'e2e config-admin rank' });
+        .send({
+          payload: next,
+          reason: 'e2e config-admin rank · GDD: Rank Algorithm #11',
+        });
       expect(draft.status).toBe(201);
       const version = draft.body.data.version as number;
       created.push({ key: 'rank', version });
@@ -320,7 +323,10 @@ describe('Config admin API T35 (e2e)', () => {
       const draft = await request(h.server)
         .post('/config/admin/rank/drafts')
         .set(as('DESIGN'))
-        .send({ payload: season, reason: 'e2e config-admin rank season' });
+        .send({
+          payload: season,
+          reason: 'e2e config-admin rank season · GDD: Rank Algorithm #11',
+        });
       expect(draft.status).toBe(400);
       expect(draft.body.code).toBe('CONFIG_STREAK_SCOPE_FIXED');
       const check = await request(h.server)

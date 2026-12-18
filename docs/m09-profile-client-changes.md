@@ -100,7 +100,7 @@ Both return the last **50** matches (Drift Club: 50 sessions), newest first. Def
 
 - `result`: `win` (gold, WIN) · `loss` (Drift Duel) · `place` (show `position / players`) · `abandoned` ("Match Abandoned", RXP penalty only, "No score recorded") · `session` (Drift Club summary, show `session_min`).
 - `last_place` → dark-red row. `rxp` / `rc` `null` → "—". `started_at` is UTC; show it in device time.
-- `draw` (BF71): a Drift Duel with no winner shows DRAW (`result` stays `win`). `voided` (BF84, Statistics & History #13): this Captain's result was voided after it was paid: show a grey NOT COUNTED and "No points or rewards" in place of the numbers (all 0); `result` stays as it was for older builds. The other Captain's row already reads as the corrected WIN (BF73).
+- `draw` (BF71): a Drift Duel with no winner shows DRAW (`result` stays `win`). `voided` (BF84, Statistics & History #13): this Captain's result was voided, after or before it was paid: show a grey NOT COUNTED and "No points or rewards" in place of the numbers (all 0); `result` stays as it was for older builds. The other Captain's row already reads as the corrected WIN (BF73).
 - `source=custom`: every row is `friendly: true` with `rxp`/`rc` null → one muted FRIENDLY tag.
 - Drift Club: one row per club match = session; points and RC add up, longest drift / peak speed are the session best, no RXP.
 - **Replays stay owner-only:** `GET /replays/:matchId` returns 404 `REPLAY_NOT_FOUND` for a match you didn't play. Don't show the Replay button on another Captain's rows.

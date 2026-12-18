@@ -183,6 +183,8 @@ const NOTIF_ROUTE_ROLES: Record<string, number[]> = {
   'GET /v1/admin/campaigns/running': NOTIF_READ,
   'GET /v1/admin/campaigns/caps-preview': NOTIF_READ,
   'GET /v1/admin/campaigns/:id': NOTIF_READ,
+  // TC-887 · ADM-24: campaign clash check, same readers as the campaign.
+  'GET /v1/admin/campaigns/:id/clash': NOTIF_READ,
   'POST /v1/admin/campaigns': [4],
   'PATCH /v1/admin/campaigns/:id': [4],
   'POST /v1/admin/campaigns/:id/submit': [4],

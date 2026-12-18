@@ -249,4 +249,25 @@ export class PlayerReportRepository {
     ]);
     return { open, recent };
   }
+
+  /**
+   * SX-73 · Customer Support #22: the Captain cases about one Captain for the
+   * Captain's history, newest report first; `before` pages back on
+   * `firstReportedAt` (when the case was filed).
+   */
+  async casesForHistory(
+    reportedId: string,
+    page: { limit: number; before?: Date },
+  ): Promise<MongoEntity<ReportCase>[]> {
+    const filter: Record<string, unknown> = {
+      reportedId: new Types.ObjectId(reportedId),
+      target: { $ne: ReportTarget.CREW },
+    };
+    if (page.before) filter.firstReportedAt = { $lt: page.before };
+    return this.cases
+      .find(filter)
+      .sort({ firstReportedAt: -1, _id: -1 })
+      .limit(page.limit)
+      .lean();
+  }
 }

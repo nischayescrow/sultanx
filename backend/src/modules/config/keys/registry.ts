@@ -175,6 +175,12 @@ export interface ConfigKeyDef<S extends z.ZodType = z.ZodType> {
   gddOnly?: string;
   /** Every draft, activation and rollback needs a reason (Guardrail Config "edit = Admin + reason"). */
   reasonRequired?: boolean;
+  /**
+   * SX-79 · PC1 MF1 A6 (Lobby Config #2): every draft's reason carries a GDD
+   * reference ("GDD: Economy #4"), because these values change in the GDD
+   * first. The admin form joins it as "<reason> · GDD: <ref>".
+   */
+  gddRefRequired?: boolean;
   description: string;
 }
 
@@ -314,6 +320,7 @@ export const CONFIG_REGISTRY = {
     schema: rankSchema,
     defaults: RANK_DEFAULTS,
     editors: [UserRole.DESIGN],
+    gddRefRequired: true,
     approval: () => 'rank rule change',
     upgradeStored: upgradeStoredRank,
     description:
@@ -323,6 +330,7 @@ export const CONFIG_REGISTRY = {
     schema: economySchema,
     defaults: ECONOMY_DEFAULTS,
     editors: [UserRole.DESIGN],
+    gddRefRequired: true,
     upgradeStored: upgradeStoredEconomy,
     description:
       'Economy amounts and alerts: level-up RC, Base pay RC, daily RC alert, achievement tier RC, rank promotion RC, mission RC table (ADM-42)',

@@ -721,7 +721,7 @@ export class MatchSettleService implements OnModuleInit, OnModuleDestroy {
     }
     if (!done.has(STEP.HISTORY)) {
       await this.step(match, p, STEP.HISTORY, () =>
-        this.writeHistory(ctx, p, plan, result),
+        this.writeHistory(ctx, p, plan, result, state === 'voided'),
       );
     }
 
@@ -1558,6 +1558,7 @@ export class MatchSettleService implements OnModuleInit, OnModuleDestroy {
     p: MatchParticipant,
     plan: ParticipantPlan,
     result: ResultBody,
+    voided: boolean,
   ): Promise<void> {
     const { match } = ctx;
     if (!ctx.gameModeId || !match.startedAt) return;
@@ -1603,6 +1604,9 @@ export class MatchSettleService implements OnModuleInit, OnModuleDestroy {
       isDraw: plan.draw,
       settledAt: this.clock.now(),
     });
+    // BF84 · Statistics & History #13: voided at settle, so never paid. The
+    // row reads NOT COUNTED with nothing in it, as after a late void (BF69).
+    if (voided) await this.playerData.markVoided(String(p.userId), matchId);
   }
 
   // ── Reads ─────────────────────────────────────────────────────────────

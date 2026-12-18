@@ -116,10 +116,10 @@ export type ProfileHistoryRow = {
   draw: boolean;
   /**
    * BF84 · Statistics & History #13 (Anti-Cheat #12): the Captain's own
-   * result in this match was voided after it was paid. The row reads 'NOT
-   * COUNTED' with no points or rewards (they are 0 here); `result` stays as it
-   * was, for game builds that do not know this field. The other Captain's row
-   * shows the corrected win (Rank Algorithm #29, BF73).
+   * result in this match was voided, after or before it was paid. The row
+   * reads 'NOT COUNTED' with no points or rewards (they are 0 here); `result`
+   * stays as it was, for game builds that do not know this field. The other
+   * Captain's row shows the corrected win (Rank Algorithm #29, BF73).
    */
   voided: boolean;
   position: number | null;

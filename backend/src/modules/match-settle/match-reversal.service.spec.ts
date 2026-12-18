@@ -229,20 +229,55 @@ describe('MatchReversalService (BF69)', () => {
     );
   });
 
-  it('a held match, or one voided at settle, changes nothing', async () => {
+  it('a held match changes nothing: it is not decided yet', async () => {
     for (const settlement of [
-      {
-        state: 'voided',
-        paid: false,
-        steps: [],
-        result: { exp: { final: 0 } },
-      },
+      { state: 'held', paid: false, steps: [] },
       null,
     ]) {
       const t = setup({ settlement, rc: 0, lxp: 0 });
       expect(await t.svc.reverse(t.input())).toBeNull();
       expect(t.order).toEqual([]);
     }
+  });
+
+  describe('BF84: voided before it was paid (Statistics & History #13)', () => {
+    const neverPaid = {
+      state: 'voided',
+      paid: false,
+      steps: [],
+      result: { exp: { final: 0 } },
+    };
+
+    it('only the Match History row is marked: nothing goes back, no NT-040', async () => {
+      const t = setup({ settlement: neverPaid, rc: 0, lxp: 0 });
+      expect(await t.svc.reverse(t.input())).toBeNull();
+      expect(t.order).toEqual(['history']);
+      expect(t.playerData.markVoided).toHaveBeenCalledWith(
+        String(USER),
+        String(MATCH),
+      );
+      expect(t.wallet.takeBack).not.toHaveBeenCalled();
+      expect(t.rankProgression.reverseMatch).not.toHaveBeenCalled();
+      expect(t.inbox.write).not.toHaveBeenCalled();
+    });
+
+    it('a mark that failed is pending, and the next call (Reclaim) finishes it', async () => {
+      const t = setup({ settlement: neverPaid, rc: 0, lxp: 0 });
+      t.playerData.markVoided.mockRejectedValueOnce(new Error('mongo'));
+      const first = await t.svc.reverse(t.input());
+      expect(first).toMatchObject({
+        rcOwed: 0,
+        rcTaken: 0,
+        lxpOwed: 0,
+        lxpTaken: 0,
+        pending: [ReversalPart.HISTORY],
+      });
+      const again = await t.svc.reverse(t.input(first));
+      expect(again).toMatchObject({ rcOwed: 0, pending: [] });
+      expect(t.playerData.markVoided).toHaveBeenCalledTimes(2);
+      expect(t.wallet.takeBack).not.toHaveBeenCalled();
+      expect(t.inbox.write).not.toHaveBeenCalled();
+    });
   });
 
   it('settle died before `paid` was saved: what the ledger paid still goes back', async () => {
@@ -252,7 +287,8 @@ describe('MatchReversalService (BF69)', () => {
     });
     const r = await t.svc.reverse(t.input());
     expect(r).toMatchObject({ rcOwed: 28, rcTaken: 28, lxpOwed: 0 });
-    expect(t.order).toEqual(['RC', 'LXP', 'message']);
+    // BF84: the row reads NOT COUNTED too (Statistics & History #13).
+    expect(t.order).toEqual(['RC', 'LXP', 'history', 'message']);
   });
 
   it('spent RC: takes what is there, and the next call asks only for the rest', async () => {

@@ -517,9 +517,9 @@ export class AntiCheatAdminService {
     decided: AntiCheatFlagRow,
     reason: string,
   ): Promise<{ data: AntiCheatDecisionResult }> {
-    const reclaim = await this.takeBack(decided);
+    const { reclaim, notified } = await this.takeBack(decided);
     const correction = await this.correctOther(decided);
-    return this.finish(flag, decided, reason, reclaim, correction);
+    return this.finish(flag, decided, reason, reclaim, correction, notified);
   }
 
   /**
@@ -611,7 +611,7 @@ export class AntiCheatAdminService {
    */
   private async takeBack(
     flag: AntiCheatFlagRow,
-  ): Promise<AntiCheatReclaim | null> {
+  ): Promise<{ reclaim: AntiCheatReclaim | null; notified: boolean }> {
     const userId = String(flag.userId);
     const suspended =
       flag.status === AntiCheatFlagStatus.SUSPENDED ||
@@ -624,10 +624,11 @@ export class AntiCheatAdminService {
       prior: flag.reclaim ?? null,
       suspended,
     });
-    if (!reclaim) return null;
+    if (!reclaim) return { reclaim: null, notified: false };
     await this.flags.setReclaim(flag._id, reclaim);
     flag.reclaim = reclaim;
-    return reclaim;
+    // SX-75: a paid match of a Captain who is not suspended gets NT-040.
+    return { reclaim, notified: !suspended };
   }
 
   private async finish(
@@ -636,6 +637,8 @@ export class AntiCheatAdminService {
     reason: string,
     taken: AntiCheatReclaim | null,
     corrected: AntiCheatCorrection | null,
+    /** SX-75: NT-040 "Match not counted" went to the Captain's Inbox. */
+    notified = false,
   ): Promise<{ data: AntiCheatDecisionResult }> {
     this.counts$.clear();
     const reclaim = taken ? this.reclaimView(taken) : null;
@@ -671,7 +674,12 @@ export class AntiCheatAdminService {
       await this.audit.record({
         target: playerAuditTarget(playerId),
         ...change,
-        after: { ...change.after, flag_id: String(before._id) },
+        after: {
+          ...change.after,
+          flag_id: String(before._id),
+          // SX-75: the Captain's history says the Captain was told (NT-040).
+          ...(notified ? { inbox_notice: 'NT-040' } : {}),
+        },
       });
     }
     // BF73: the corrected Captain's history shows it too, so support can see

@@ -25,6 +25,7 @@ import {
   killSwitchBody,
   lintBody,
   monthQuery,
+  clashQuery,
   reasonBody,
   rescheduleBody,
   templateBody,
@@ -144,6 +145,18 @@ export class NotifAdminController {
   @Get('campaigns/caps-preview')
   async capsPreview(@Query('segment_id') segmentId: string) {
     return { data: await this.admin.capsPreview(String(segmentId ?? '')) };
+  }
+
+  /** TC-887 · ADM-24: players who would get both this campaign and another on `date`. */
+  @AdminRead(...CAMPAIGN_READ)
+  @Get('campaigns/:id/clash')
+  async clash(
+    @Param('id') id: string,
+    @Query() query: Record<string, unknown>,
+  ) {
+    return {
+      data: await this.admin.clash(id, parseBody(clashQuery, query ?? {}).date),
+    };
   }
 
   @AdminRead(...CAMPAIGN_READ)
