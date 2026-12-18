@@ -41,7 +41,8 @@ import { RemoteConfigService } from '../src/modules/config/config.service';
 import { STORE_DEFAULTS } from '../src/modules/config/keys/store.schema';
 
 const RUN = `m18be2e${Date.now()}`;
-const IN_BP1 = new Date('2027-01-12T09:00:00Z');
+/** BP1 runs in February 2027 (January is S1). */
+const IN_BP1 = new Date('2027-02-12T09:00:00Z');
 /** A store day with the catalog open (as in the M17 e2e). */
 const STORE_DAY = new Date('2027-02-20T08:00:00.000Z');
 const DAY = 86_400_000;

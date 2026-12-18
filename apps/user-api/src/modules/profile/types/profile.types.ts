@@ -108,6 +108,20 @@ export type ProfileHistoryRow = {
   /** Match start, ISO-8601 UTC. */
   started_at: string | null;
   result: 'win' | 'loss' | 'place' | 'abandoned' | 'session';
+  /**
+   * BF71: a Drift Duel that ended level (Match History › Result "WIN, LOSS or
+   * DRAW"). `result` stays 'win' on such a row: a game build that does not
+   * know this field draws an unknown result as a Drift Club session.
+   */
+  draw: boolean;
+  /**
+   * BF84 · Statistics & History #13 (Anti-Cheat #12): the Captain's own
+   * result in this match was voided, after or before it was paid. The row
+   * reads 'NOT COUNTED' with no points or rewards (they are 0 here); `result`
+   * stays as it was, for game builds that do not know this field. The other
+   * Captain's row shows the corrected win (Rank Algorithm #29, BF73).
+   */
+  voided: boolean;
   position: number | null;
   players: number | null;
   last_place: boolean;

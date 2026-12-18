@@ -96,6 +96,7 @@ import {
   rankRewardOf,
 } from './match-progress';
 import { RewardGrantService } from '@/modules/reward-grant/reward-grant.service';
+import { RewardGrantItemStatus } from '@/modules/reward-grant/schemas/reward-grant.schema';
 import { levelUpKey } from '@/modules/reward-grant/level-reward.service';
 import {
   rankItemKey,
@@ -184,6 +185,15 @@ export function matchGrantKey(
   asset: LedgerAsset,
 ): string {
   return `m:${matchId}:${userId}:${asset}`;
+}
+
+/** What a late correction of the match adds (BF73): once, next to the grant. */
+export function correctionGrantKey(
+  matchId: string,
+  userId: string,
+  asset: LedgerAsset,
+): string {
+  return `${matchGrantKey(matchId, userId, asset)}:corrected`;
 }
 
 interface SettleContext {
@@ -711,7 +721,7 @@ export class MatchSettleService implements OnModuleInit, OnModuleDestroy {
     }
     if (!done.has(STEP.HISTORY)) {
       await this.step(match, p, STEP.HISTORY, () =>
-        this.writeHistory(ctx, p, plan, result),
+        this.writeHistory(ctx, p, plan, result, state === 'voided'),
       );
     }
 
@@ -1033,6 +1043,8 @@ export class MatchSettleService implements OnModuleInit, OnModuleDestroy {
           item_code: g?.item?.itemCode ?? null,
           category: meta.category ?? null,
           rarity: meta.rarity ?? null,
+          item_pending:
+            g?.item?.status === RewardGrantItemStatus.PENDING_CATALOG,
         });
       }
       out.level = { before, after, ups };
@@ -1546,6 +1558,7 @@ export class MatchSettleService implements OnModuleInit, OnModuleDestroy {
     p: MatchParticipant,
     plan: ParticipantPlan,
     result: ResultBody,
+    voided: boolean,
   ): Promise<void> {
     const { match } = ctx;
     if (!ctx.gameModeId || !match.startedAt) return;
@@ -1591,6 +1604,9 @@ export class MatchSettleService implements OnModuleInit, OnModuleDestroy {
       isDraw: plan.draw,
       settledAt: this.clock.now(),
     });
+    // BF84 · Statistics & History #13: voided at settle, so never paid. The
+    // row reads NOT COUNTED with nothing in it, as after a late void (BF69).
+    if (voided) await this.playerData.markVoided(String(p.userId), matchId);
   }
 
   // ── Reads ─────────────────────────────────────────────────────────────
@@ -1649,7 +1665,7 @@ function analyticsResult(match: MatchRow, plan: ParticipantPlan): string {
 }
 
 /** RXP lines of the contract `RxpBlock` from the calculator breakdown. */
-function rxpLines(calc: RankXpCalcResult): RxpBlockView['lines'] {
+export function rxpLines(calc: RankXpCalcResult): RxpBlockView['lines'] {
   if (calc.overridden) {
     return [
       {

@@ -242,6 +242,51 @@ describe('profile-stats (M09, Stats & History)', () => {
       });
     });
 
+    describe('BF71 · Result "WIN, LOSS or DRAW" (Drift Duel)', () => {
+      // Settle stores a draw as position 1 with isDraw: true for both Captains.
+      const draw = (over: Partial<ProfileMatchRow> = {}) =>
+        row({ position: 1, isDraw: true, rankXP: 0, coins: 20, ...over });
+
+      it('a Duel draw is marked draw; result stays a value older builds know', () => {
+        expect(toHistoryRow('duel', draw(), false)).toMatchObject({
+          draw: true,
+          result: 'win',
+          last_place: false,
+          rxp: 0,
+          rc: 20,
+        });
+      });
+
+      it('a friendly Duel draw is marked too', () => {
+        expect(toHistoryRow('duel', draw(), true)).toMatchObject({
+          draw: true,
+          friendly: true,
+        });
+      });
+
+      it('wins and losses are no draw', () => {
+        expect(toHistoryRow('duel', win(), false).draw).toBe(false);
+        expect(toHistoryRow('duel', row({ position: 2 }), false).draw).toBe(
+          false,
+        );
+      });
+
+      it('an Elimination draw (R17) stays 1 / 5, shown as WIN', () => {
+        expect(toHistoryRow('elimination', draw(), false)).toMatchObject({
+          draw: false,
+          result: 'win',
+          position: 1,
+          players: 5,
+        });
+      });
+
+      it('a Captain who quit a match that ended level is Match Abandoned', () => {
+        expect(
+          toHistoryRow('duel', draw({ dnfReason: 2, rankXP: -30 }), false),
+        ).toMatchObject({ draw: false, result: 'abandoned', rxp: -30 });
+      });
+    });
+
     it('a quit is Match Abandoned with the RXP penalty only (rule #9)', () => {
       expect(
         toHistoryRow(
@@ -298,6 +343,62 @@ describe('profile-stats (M09, Stats & History)', () => {
       expect(toHistoryRow('duel', quit, false)).toMatchObject({
         result: 'abandoned',
         rxp: -30,
+      });
+    });
+
+    describe('BF84 · a match voided after it was paid (Statistics & History #13)', () => {
+      // BF69 markVoided: the row stays, with nothing earned and voided: true.
+      const voidedRow = (over: Partial<ProfileMatchRow> = {}) =>
+        row({ position: 1, voided: true, ...over });
+
+      it("the voided Captain's own row is marked; no points or rewards; result stays for older builds", () => {
+        expect(toHistoryRow('duel', voidedRow(), false)).toMatchObject({
+          voided: true,
+          result: 'win',
+          drift_pts: 0,
+          longest_s: 0,
+          peak_speed: 0,
+          rxp: 0,
+          rc: 0,
+        });
+        expect(
+          toHistoryRow('elimination', voidedRow({ position: 3 }), false),
+        ).toMatchObject({ voided: true, result: 'place' });
+      });
+
+      it('a voided quit is marked too', () => {
+        expect(
+          toHistoryRow('duel', voidedRow({ dnfReason: 2 }), false),
+        ).toMatchObject({ voided: true, result: 'abandoned', rxp: 0 });
+      });
+
+      it("the other Captain's corrected row is a plain WIN (Rank Algorithm #29, BF73)", () => {
+        // BF73 markCorrectedWin: position 1, isDraw false, the paid amounts.
+        const corrected = win({ isDraw: false, rankXP: 41, coins: 18 });
+        expect(toHistoryRow('duel', corrected, false)).toMatchObject({
+          voided: false,
+          result: 'win',
+          draw: false,
+          rxp: 41,
+          rc: 18,
+        });
+      });
+
+      it('a row with no flag (every row before BF69) is not voided', () => {
+        expect(toHistoryRow('duel', row(), false).voided).toBe(false);
+      });
+
+      it('a Drift Club session with a voided match is marked', () => {
+        const [s, other] = toClubSessions(
+          [
+            row({ matchId: 'club1', voided: true }),
+            row({ matchId: 'club1', voided: true }),
+            row({ matchId: 'club0' }),
+          ],
+          false,
+        );
+        expect(s).toMatchObject({ match_id: 'club1', voided: true });
+        expect(other).toMatchObject({ match_id: 'club0', voided: false });
       });
     });
   });

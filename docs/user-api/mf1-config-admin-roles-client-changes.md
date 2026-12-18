@@ -31,7 +31,7 @@ Example (`maintenance:status`, English only):
 
 ### 1.2 Maintenance banner lead time
 
-New `maintenance.banner_lead_s` (config value, seconds, min 300; `null` = banner from the moment the window is scheduled, as before). Before `start_at − banner_lead_s` the window is not shown: `maintenance.phase` is `none` and `client.upcoming_maintenance` is `false`. When the lead time starts, the server pushes `maintenance:status` with `event: "scheduled"`, `phase: "scheduled"`. No client change: the client already shows the banner on `phase: "scheduled"`.
+New `maintenance.banner_lead_s` (config value, seconds, 300…3,600, default 3,600). **BF80 (Maintenance & Version #1): the banner shows 1 hour before the start, never earlier.** A saved `null` (the old "from the moment it is scheduled") or a value above 3,600 (up to 30 days before BF80) loads as 3,600; `POST …/maintenance/schedule` clamps the same way, so an older admin build keeps working. Before `start_at − banner_lead_s` the window is not shown: `maintenance.phase` is `none` and `client.upcoming_maintenance` is `false`. When the lead time starts, the server pushes `maintenance:status` with `event: "scheduled"`, `phase: "scheduled"`. No client change: the client already shows the banner on `phase: "scheduled"`.
 
 ### 1.3 New socket event `config:changed` (version policy)
 
@@ -149,7 +149,7 @@ Response: `{ "data": { "transactionId", "currency", "direction", "amount", "bala
 
 | Key | Change |
 |---|---|
-| `maintenance` | `message.ar` optional (null); new `banner_lead_s` (int 300…2,592,000 or null). `POST …/maintenance/schedule` also takes `banner_lead_s`. |
+| `maintenance` | `message.ar` optional (null); new `banner_lead_s` (int 300…3,600; BF80: null or larger = 3,600). `POST …/maintenance/schedule` also takes `banner_lead_s`. |
 | `lobby` | `bot_fill_wait_s` moved into `modes.drift_duel / elimination / royal_chase / dhc_mini / dhc_long` (int 0…300, default 30). Top-level `bot_fill_wait_s` and every `queue_timeout_s` are removed (400 if sent). `modes.*.message.ar` optional. |
 | `prosperity` | `changes[].statement.ar` and `disclosure.ar` optional. Editors: LIVE_OPS. |
 | `ab` | `experiments[].risk_tier`: `low` / `medium` / `high` / null. |

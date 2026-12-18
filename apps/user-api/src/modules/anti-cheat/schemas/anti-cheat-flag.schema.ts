@@ -63,6 +63,32 @@ export interface AntiCheatReclaim {
 }
 
 /**
+ * The other Captain of a Drift Duel, corrected to a win against 0 because this
+ * flag voided the match after it was paid (BF73, Rank Algorithm #29).
+ */
+export interface AntiCheatCorrection {
+  userId: Types.ObjectId;
+  /** Their result before; null while it is not corrected yet. */
+  outcomeBefore: 'win' | 'loss' | 'draw' | null;
+  rcAdded: number;
+  lxpAdded: number;
+  /** Match EXP. */
+  expAdded: number;
+  /** RXP added to the season ladder. */
+  rxpAdded: number;
+  levelBefore?: number | null;
+  levelAfter?: number | null;
+  seasonId?: number | null;
+  rankBefore?: AntiCheatLadderPlace | null;
+  rankAfter?: AntiCheatLadderPlace | null;
+  /** NT-041 is in their Inbox (never for a match they had already won). */
+  messageSent: boolean;
+  at: Date;
+  /** Parts that failed; Reclaim finishes them. Empty when all is done. */
+  pending: string[];
+}
+
+/**
  * One flagged participant of a validated match (P1 T15, AC-R11–R14).
  * Internal only: players see a generic notice, never the reasons (AC-R12).
  */
@@ -128,6 +154,9 @@ export class AntiCheatFlag {
 
   @Prop({ type: SchemaTypes.Mixed, default: null })
   reclaim: AntiCheatReclaim | null;
+
+  @Prop({ type: SchemaTypes.Mixed, default: null })
+  correction?: AntiCheatCorrection | null;
 
   createdAt?: Date;
   updatedAt?: Date;

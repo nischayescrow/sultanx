@@ -1,5 +1,5 @@
 import { catalogItemByRef } from '../catalog/catalog.data';
-import { isSellable } from '../catalog/catalog.rules';
+import { isComplete, isSellable } from '../catalog/catalog.rules';
 import { forwardRef, Inject, Injectable } from '@nestjs/common';
 import { StoreRepository } from './repositories/store.repository';
 import { RedisService } from '../redis/redis.service';
@@ -90,7 +90,7 @@ export class StoreService {
       const docs = (await this.storeRepo.findActive(assetType, lang)).filter(
         (doc) => {
           const item = catalogItemByRef(assetType, doc.assetId);
-          return !item || isSellable(item);
+          return !item || (isSellable(item) && isComplete(item));
         },
       );
 

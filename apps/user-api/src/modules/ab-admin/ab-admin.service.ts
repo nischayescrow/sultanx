@@ -145,7 +145,13 @@ export class AbAdminService implements OnModuleInit {
       /** Specs saved in the Builder whose experiment is not in `ab` yet. */
       unregistered_specs: specs
         .filter((s) => !registry.has(s.expId))
-        .map((s) => ({ exp_id: s.expId, spec: specView(s) })),
+        .map((s) =>
+          this.draftOnlyView(
+            s.expId,
+            s,
+            notes.filter((n) => n.expId === s.expId),
+          ),
+        ),
     };
   }
 
@@ -162,11 +168,7 @@ export class AbAdminService implements OnModuleInit {
     return {
       ...(exp
         ? this.view(exp, spec, notes, decision, await this.takesEffectAt(exp))
-        : {
-            exp_id: expId,
-            registered: false,
-            spec: spec ? specView(spec) : null,
-          }),
+        : this.draftOnlyView(expId, spec, notes)),
       collisions: exp ? await this.collisionsFor(exp, spec) : [],
     };
   }
@@ -658,6 +660,29 @@ export class AbAdminService implements OnModuleInit {
         actions: [action],
       });
     }
+  }
+
+  /**
+   * A test that is only in a draft of `ab` (or whose spec was saved before
+   * its registry draft): the saved spec, the gaps in it and the variant
+   * names, so the Builder and the Review page can show them after a reload.
+   */
+  private draftOnlyView(
+    expId: string,
+    spec: AbSpecRow | null,
+    notes: AbVariantRow[],
+  ) {
+    return {
+      exp_id: expId,
+      registered: false as const,
+      spec: spec ? specView(spec) : null,
+      spec_gaps: specGaps(spec),
+      variants: notes.map((n) => ({
+        id: n.variantId,
+        name: n.name,
+        notes: n.notes,
+      })),
+    };
   }
 
   private view(

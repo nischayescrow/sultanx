@@ -23,7 +23,8 @@ export function armDrops(
 ): DropDef[] {
   return drops.map((d) => {
     const h = hours.get(d.id);
-    if (h === undefined) return d;
+    // BF80: an earlier-car week is not a new drop: EX-011 never moves it.
+    if (h === undefined || d.featured) return d;
     const day = new Date(Date.parse(d.at) + GST_OFFSET_MS)
       .toISOString()
       .slice(0, 10);

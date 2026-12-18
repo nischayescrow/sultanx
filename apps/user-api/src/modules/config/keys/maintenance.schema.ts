@@ -20,6 +20,27 @@ const windowId = z
   .string()
   .regex(/^[0-9A-HJKMNP-TV-Z]{26}$/, 'expected a ULID');
 
+/** Banner lead time: 1 hour before the start, never earlier (BF80). */
+export const MAINTENANCE_BANNER_LEAD_S = 3_600;
+
+/** The lead time that counts: `null`, missing or above 1 hour = 1 hour. */
+export function effectiveBannerLeadS(value: number | null | undefined): number {
+  return value == null || value > MAINTENANCE_BANNER_LEAD_S
+    ? MAINTENANCE_BANNER_LEAD_S
+    : value;
+}
+
+/** Input side of the rule: old `null` / larger values are read as 1 hour. */
+export const bannerLeadValue = z.preprocess(
+  (v) =>
+    v === null || (typeof v === 'number' && v > MAINTENANCE_BANNER_LEAD_S)
+      ? MAINTENANCE_BANNER_LEAD_S
+      : v,
+  z.number().int().min(300).max(MAINTENANCE_BANNER_LEAD_S),
+);
+
+const bannerLeadSchema = bannerLeadValue.default(MAINTENANCE_BANNER_LEAD_S);
+
 /**
  * `maintenance` key (MV-R1–R5): whole-game maintenance, global only (MV-R5).
  *
@@ -29,18 +50,14 @@ const windowId = z
  * - `eta` is the estimated return time shown on APP-05 (MV-R3). A window ends
  *   only when an admin ends it.
  * - `banner_lead_s`: how long before `start_at` the advance banner (APP-06c)
- *   appears; null = from the moment the window is scheduled. The GDD gives no
- *   value (admin decision 2026-10-22: a config value).
+ *   appears: 1 hour, never earlier (Maintenance & Version #1; BF80). Default
+ *   3600, at most 3600 (shorter, 300 and up, stays valid). A saved `null`
+ *   (the old "from the moment it is planned") or a larger saved value (up to
+ *   30 days before BF80) loads as 3600, so no stored version breaks.
  */
 export const maintenanceSchema = z
   .strictObject({
-    banner_lead_s: z
-      .number()
-      .int()
-      .min(300)
-      .max(30 * 86_400)
-      .nullable()
-      .default(null),
+    banner_lead_s: bannerLeadSchema,
     scheduled: z
       .strictObject({
         id: windowId,
@@ -85,7 +102,7 @@ export type MaintenanceConfig = z.infer<typeof maintenanceSchema>;
 export type MaintenanceMessage = z.infer<typeof message>;
 
 export const MAINTENANCE_DEFAULTS: MaintenanceConfig = {
-  banner_lead_s: null,
+  banner_lead_s: MAINTENANCE_BANNER_LEAD_S,
   scheduled: null,
   emergency: null,
 };

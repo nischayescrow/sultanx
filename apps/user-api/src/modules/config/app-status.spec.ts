@@ -6,6 +6,7 @@ import {
 } from './app-status';
 import {
   MAINTENANCE_DEFAULTS,
+  bannerLeadValue,
   maintenanceSchema,
   type MaintenanceConfig,
 } from './keys/maintenance.schema';
@@ -122,7 +123,7 @@ describe('version policy (MV-R6–R10)', () => {
 describe('maintenance state (MV-R1–R3)', () => {
   const start = '2026-10-20T22:00:00.000Z';
   const scheduled: MaintenanceConfig = {
-    banner_lead_s: null,
+    banner_lead_s: 3_600,
     scheduled: {
       id: ID,
       start_at: start,
@@ -173,11 +174,11 @@ describe('maintenance state (MV-R1–R3)', () => {
     });
   });
 
-  it('banner lead time: no banner until start − lead, then scheduled', () => {
+  it('banner: none 61 min before, scheduled 59 min before (BF80: 1 hour, never earlier)', () => {
     const lead: MaintenanceConfig = { ...scheduled, banner_lead_s: 3_600 };
     const early = maintenanceStateAt(
       lead,
-      new Date('2026-10-20T20:59:59.000Z'),
+      new Date('2026-10-20T20:59:00.000Z'), // 61 min before
     );
     expect(early).toMatchObject({
       phase: 'none',
@@ -186,25 +187,73 @@ describe('maintenance state (MV-R1–R3)', () => {
       banner_at: '2026-10-20T21:00:00.000Z',
     });
     expect(
-      maintenanceStateAt(lead, new Date('2026-10-20T21:00:00.000Z')).phase,
+      maintenanceStateAt(lead, new Date('2026-10-20T21:01:00.000Z')).phase, // 59 min
+    ).toBe('scheduled');
+    expect(
+      maintenanceStateAt(lead, new Date('2026-10-20T21:00:00.000Z')).phase, // exactly 60
     ).toBe('scheduled');
     expect(
       maintenanceStateAt(lead, new Date('2026-10-20T21:55:00.000Z')).phase,
     ).toBe('warning');
-    // null lead = banner from the moment the window is planned.
-    expect(
-      maintenanceStateAt(scheduled, new Date('2026-10-19T00:00:00.000Z')).phase,
-    ).toBe('scheduled');
   });
 
-  it('schema: banner lead is at least the 5-minute warning', () => {
+  it('banner: a saved null or a saved 30 days both count as 1 hour', () => {
+    const legacy = (v: number | null) =>
+      ({ ...scheduled, banner_lead_s: v }) as MaintenanceConfig;
+    for (const saved of [null, 30 * 86_400, 7_200]) {
+      const cfg = legacy(saved);
+      expect(
+        maintenanceStateAt(cfg, new Date('2026-10-20T20:59:00.000Z')),
+      ).toMatchObject({
+        phase: 'none',
+        banner_at: '2026-10-20T21:00:00.000Z',
+      });
+      expect(
+        maintenanceStateAt(cfg, new Date('2026-10-20T21:01:00.000Z')).phase,
+      ).toBe('scheduled');
+    }
+    // a saved null no longer means "at once": a day before, still no banner
     expect(
-      maintenanceSchema.safeParse({ ...scheduled, banner_lead_s: 299 }).success,
-    ).toBe(false);
+      maintenanceStateAt(legacy(null), new Date('2026-10-19T00:00:00.000Z'))
+        .phase,
+    ).toBe('none');
+  });
+
+  it('banner: a shorter lead (300–3599) stays; the 5-minute warning is unchanged', () => {
+    const short: MaintenanceConfig = { ...scheduled, banner_lead_s: 1_800 };
     expect(
-      maintenanceSchema.safeParse({ ...scheduled, banner_lead_s: 86_400 })
-        .success,
-    ).toBe(true);
+      maintenanceStateAt(short, new Date('2026-10-20T21:29:00.000Z')).phase,
+    ).toBe('none');
+    expect(
+      maintenanceStateAt(short, new Date('2026-10-20T21:31:00.000Z')).phase,
+    ).toBe('scheduled');
+    expect(
+      maintenanceStateAt(scheduled, new Date('2026-10-20T21:54:59.000Z')).phase,
+    ).toBe('scheduled');
+    expect(
+      maintenanceStateAt(scheduled, new Date('2026-10-20T21:55:00.000Z')).phase,
+    ).toBe('warning');
+  });
+
+  it('schema: lead defaults to 3600, null / 30 days load as 3600, below 300 is refused', () => {
+    expect(MAINTENANCE_DEFAULTS.banner_lead_s).toBe(3_600);
+    const parse = (v: unknown) => {
+      const { banner_lead_s: _omit, ...rest } = scheduled;
+      void _omit;
+      return maintenanceSchema.safeParse(
+        v === undefined ? rest : { ...rest, banner_lead_s: v },
+      );
+    };
+    expect(parse(undefined).data?.banner_lead_s).toBe(3_600);
+    expect(parse(null).data?.banner_lead_s).toBe(3_600);
+    expect(parse(30 * 86_400).data?.banner_lead_s).toBe(3_600);
+    expect(parse(3_600).data?.banner_lead_s).toBe(3_600);
+    expect(parse(1_800).data?.banner_lead_s).toBe(1_800);
+    expect(parse(299).success).toBe(false);
+    // the POST body field: null / larger clamp, left out stays undefined
+    expect(bannerLeadValue.optional().parse(undefined)).toBeUndefined();
+    expect(bannerLeadValue.optional().parse(null)).toBe(3_600);
+    expect(bannerLeadValue.optional().parse(86_400)).toBe(3_600);
   });
 
   it('schema: eta must follow the start; ar optional (Phase 1)', () => {

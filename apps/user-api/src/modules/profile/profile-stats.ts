@@ -59,8 +59,7 @@ export function bestStreak(newestFirst: ProfileMatchRow[]): number {
  * `all` = every match of the mode, for the live and all-time streaks.
  * Matches and wins count quits as played, non-won matches; positions count
  * finished matches only; no loss count is returned (Stats & History #3).
- * A match that staff voided after it was paid counts nowhere (Anti-Cheat #12,
- * BF69).
+ * A voided match counts nowhere, paid or not (Anti-Cheat #12, BF69, BF84).
  */
 export function computeModeStats(
   mode: ProfileStatsMode,
@@ -130,7 +129,8 @@ function isoOrNull(v: unknown): string | null {
  * One Match History row (Stats & History > Match History, rules #8–9).
  * Ranked rows carry the signed RXP and the RC earned; Custom Room rows are
  * FRIENDLY (no RXP/RC); a quit or disconnect is 'Match Abandoned' with the RXP
- * penalty only.
+ * penalty only. A Drift Duel draw carries `draw: true` (BF71); an Elimination
+ * draw (R17) stays the shared 1st place.
  */
 export function toHistoryRow(
   mode: 'duel' | 'elimination',
@@ -145,6 +145,8 @@ export function toHistoryRow(
       match_id: row.matchId,
       started_at: startedAt,
       result: 'abandoned',
+      draw: false,
+      voided: row.voided === true,
       position: null,
       players: null,
       last_place: false,
@@ -164,6 +166,8 @@ export function toHistoryRow(
     match_id: row.matchId,
     started_at: startedAt,
     result: win ? 'win' : mode === 'duel' ? 'loss' : 'place',
+    draw: mode === 'duel' && isDraw(row),
+    voided: row.voided === true,
     position: row.position,
     players,
     last_place: !win && row.position >= players,
@@ -202,6 +206,8 @@ export function toClubSessions(
       match_id: id,
       started_at: new Date(start).toISOString(),
       result: 'session',
+      draw: false,
+      voided: rows.some((r) => r.voided === true),
       position: null,
       players: null,
       last_place: false,

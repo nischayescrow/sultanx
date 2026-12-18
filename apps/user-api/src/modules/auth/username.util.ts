@@ -1,3 +1,6 @@
+import type { ChatFilterConfigKey } from '@/modules/config/keys/chat-filter.schema';
+import { chatWordFilter } from '@/modules/crew-chat/filter/chat-filter';
+
 /**
  * Usernames taken from the sign-in provider (Authentication AU-R17), with
  * the P1 plan gap G-19 defaults: the first name cut to 16 characters; on a
@@ -36,4 +39,18 @@ export function firstProviderName(...candidates: unknown[]): string | null {
     if (cleaned) return cleaned;
   }
   return null;
+}
+
+/**
+ * Chat System #9: a Username is checked against the same strong-word list
+ * (`chat_filter`) as chat and Crew names, when it is created or changed.
+ * A generated name's `#` + digits suffix is dropped first (typed names cannot
+ * hold `#`): digits read as look-alike letters ("4555" → "ass"), so a suffix
+ * must never make a generated name look blocked.
+ */
+export function isBlockedUsername(
+  lists: ChatFilterConfigKey,
+  name: string,
+): boolean {
+  return chatWordFilter(lists).hasBlockedWord(name.replace(/#\d+$/u, ''));
 }

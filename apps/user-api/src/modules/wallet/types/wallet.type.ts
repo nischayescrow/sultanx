@@ -182,9 +182,15 @@ export type LedgerGrantParams = {
   passId?: string | null;
   /** LXP boost hook (H-#15): the single highest multiplier, never stacked. */
   multiplier?: number;
+  /**
+   * RC only (BF73): a correction of an earlier grant. `granted` is the RC to
+   * add, already worked out with the Prosperity Index that grant was paid
+   * with, so today's index is not applied. `amount` stays the RC before it.
+   */
+  atIndex?: { index: number; granted: number };
 };
 
-export type LedgerCappedGrantParams = LedgerGrantParams & {
+export type LedgerCappedGrantParams = Omit<LedgerGrantParams, 'atIndex'> & {
   /** Daily counter name, e.g. `club_rc` or `training_lxp`. */
   capKey: string;
   /** Daily cap in base units, per Riyadh day. */

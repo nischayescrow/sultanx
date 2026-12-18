@@ -19,8 +19,10 @@ import {
 } from './schemas/player-rank-state.schema';
 import { PlayerRankStateRepository } from './repositories/player-rank-state.repository';
 import {
+  correctRankMatch,
   reverseRankMatch,
   type LadderPlace,
+  type RankCorrection,
   type RankReversal,
 } from './rank-reversal';
 import {
@@ -413,15 +415,32 @@ export class PlayerRankStateService {
       if (!done) {
         const { ladder } = await this.rankConfigService.getActive();
         const from = placeOf(row);
+        // BF84: what changed an earlier match after this one paid moves the
+        // floor; what changed it before is already in `match.before`.
+        const paidAt = match.paidAt.getTime();
+        const changedLater = (m: { paidAt?: Date; at: Date }) =>
+          m.paidAt !== undefined &&
+          new Date(m.paidAt).getTime() < paidAt &&
+          new Date(m.at).getTime() > paidAt;
+        const corrections = row.rankCorrections ?? [];
+        const earlier = reversals.filter(changedLater);
+        // A corrected match voided later took back what its correction
+        // really added; only that much stands for it, not what it owed.
+        const voidedLater = new Set(earlier.map((r) => r.matchId));
         done = {
           matchId: match.matchId,
           ...reverseRankMatch({
             current: from,
             before: match.before,
             after: match.after,
-            earlier: reversals.filter(
-              (r) => new Date(r.paidAt).getTime() < match.paidAt.getTime(),
-            ),
+            corrected: corrections.find((c) => c.matchId === match.matchId)
+              ?.added,
+            earlier,
+            earlierCorrections: corrections
+              .filter((c) => c.matchId !== match.matchId && changedLater(c))
+              .map((c) =>
+                voidedLater.has(c.matchId) ? { ...c, owed: c.added } : c,
+              ),
             ladder,
           }),
           from,
@@ -429,6 +448,44 @@ export class PlayerRankStateService {
           at: match.at,
         };
         doc = await this.stateRepo.applyReversal(userId, seasonId, done);
+        if (!doc) continue; // the row moved (a match settled meanwhile)
+      }
+      await this.afterWrite(userId, seasonId, doc, { rank: doc.rank });
+      return done;
+    }
+    throw new ConflictException(
+      `Rank state of season ${seasonId} keeps changing, try again`,
+    );
+  }
+
+  /**
+   * BF73 (Rank Algorithm #29): adds the RXP a corrected match was missing to
+   * its season's ladder, at most once per match. A repeat returns the first
+   * correction and refreshes what follows from the row, as reverseMatch does.
+   * Null when the Captain has no row for that season.
+   */
+  async correctMatch(
+    userId: string,
+    seasonId: number,
+    match: { matchId: string; add: number; paidAt?: Date; at: Date },
+  ): Promise<RankCorrection | null> {
+    for (let attempt = 0; attempt < REVERSAL_ATTEMPTS; attempt++) {
+      const row = await this.stateRepo.findByUserAndSeason(userId, seasonId);
+      if (!row) return null;
+      let done = row.rankCorrections?.find((c) => c.matchId === match.matchId);
+      let doc: MongoEntity<PlayerRankState> | null = row;
+      if (!done) {
+        const { ladder } = await this.rankConfigService.getActive();
+        const from = placeOf(row);
+        done = {
+          matchId: match.matchId,
+          ...correctRankMatch({ current: from, add: match.add, ladder }),
+          owed: Math.max(0, match.add),
+          ...(match.paidAt ? { paidAt: match.paidAt } : {}),
+          from,
+          at: match.at,
+        };
+        doc = await this.stateRepo.applyCorrection(userId, seasonId, done);
         if (!doc) continue; // the row moved (a match settled meanwhile)
       }
       await this.afterWrite(userId, seasonId, doc, { rank: doc.rank });

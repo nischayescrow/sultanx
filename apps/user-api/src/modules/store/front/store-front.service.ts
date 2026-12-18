@@ -376,7 +376,12 @@ export class StoreFrontService {
       name: ctx.drop.drop.name,
       opensAt: ctx.drop.opensAt.toISOString(),
       endsAt: ctx.drop.endsAt.toISOString(),
-      car: car ? this.card(ctx, p, car, 'NEW') : null,
+      /** BF80: 'redrop' | 'car_of_week' | null (the game writes the label, BF79). */
+      featured: ctx.drop.drop.featured ?? null,
+      // An earlier car is not new: no NEW tag (Store Design #9).
+      car: car
+        ? this.card(ctx, p, car, ctx.drop.drop.featured ? null : 'NEW')
+        : null,
       owned: car ? p.owned.has(car.code) : false,
       kit: car ? kitOf(car) : [],
       /** Launch line-up or extra themes of the drop. */
@@ -397,6 +402,8 @@ export class StoreFrontService {
     // Teased with a silhouette and the date (#6): the name stays hidden.
     return {
       at: ctx.next.at,
+      /** BF80: 'redrop' | 'car_of_week' | null. */
+      featured: ctx.next.featured ?? null,
       carCode: car?.code ?? null,
       modelCode: car?.modelCode ?? null,
       modelAssetId: model?.assetId ?? null,

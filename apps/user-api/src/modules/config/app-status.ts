@@ -1,5 +1,8 @@
 import { Language } from '@/modules/game-setting/schemas/game-setting.schema';
-import type { MaintenanceConfig } from './keys/maintenance.schema';
+import {
+  effectiveBannerLeadS,
+  type MaintenanceConfig,
+} from './keys/maintenance.schema';
 import { type LocalizedText, pickText } from './keys/localized-text';
 import {
   MSV_GRACE_DAYS,
@@ -12,8 +15,8 @@ export const MAINTENANCE_WARNING_S = 300;
 const DAY_MS = 86_400_000;
 
 /**
- * - `none`: nothing planned, or a planned window whose banner lead time
- *   (`banner_lead_s`) has not started yet.
+ * - `none`: nothing planned, or a planned window more than 1 hour away
+ *   (`banner_lead_s`, never above 3600: BF80).
  * - `scheduled`: a window is planned; show the banner and countdown.
  * - `warning`: less than 5 minutes to the start (APP-06a lobby / 06b race).
  * - `active`: maintenance is on (APP-05; APP-07 first for an emergency).
@@ -53,14 +56,14 @@ export function maintenanceStateAt(
     const s = config.scheduled;
     const startMs = Date.parse(s.start_at);
     const msToStart = startMs - at.getTime();
-    const lead = config.banner_lead_s ?? null;
-    const leadMs = lead === null ? null : lead * 1000;
+    // BF80: 1 hour before, never earlier; a saved null or larger value = 1 hour.
+    const leadMs = effectiveBannerLeadS(config.banner_lead_s) * 1000;
     const phase: MaintenancePhase =
       msToStart <= 0
         ? 'active'
         : msToStart <= MAINTENANCE_WARNING_S * 1000
           ? 'warning'
-          : leadMs === null || msToStart <= leadMs
+          : msToStart <= leadMs
             ? 'scheduled'
             : 'none';
     return {
@@ -70,8 +73,7 @@ export function maintenanceStateAt(
       start_at: s.start_at,
       eta: s.eta,
       message: s.message,
-      banner_at:
-        leadMs === null ? null : new Date(startMs - leadMs).toISOString(),
+      banner_at: new Date(startMs - leadMs).toISOString(),
     };
   }
   return {

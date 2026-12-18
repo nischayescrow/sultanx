@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common';
 import { REDIS_CLIENT } from './redis.constant';
 import { closeRedisClient } from './redis-close.util';
+import { safeConnError } from '@/common/logging/safe-conn-error';
 import Redis from 'ioredis';
 import { SocketService } from '@/modules/socket/socket.service';
 import { ClientConfigBroadcastPayload } from './types/redis.type';
@@ -61,8 +62,9 @@ export class RedisService
       console.log('Redis subscriber connection closed!'),
     );
 
+    // BF84: never the whole error (its AUTH command holds the password).
     this.subscriber.on('error', (error) =>
-      console.log('Redis subscriber error', error),
+      console.log('Redis subscriber error', safeConnError(error)),
     );
   }
 

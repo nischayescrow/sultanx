@@ -9,7 +9,11 @@ import {
   RankSubTier,
 } from '../schemas/player-rank-state.schema';
 import { PlayerRankStatePatch } from '../types/player-rank-state.type';
-import type { LadderPlace, RankReversal } from '../rank-reversal';
+import type {
+  LadderPlace,
+  RankCorrection,
+  RankReversal,
+} from '../rank-reversal';
 
 /**
  * Match ids kept on a rank row (newest last). A settle retry comes within
@@ -216,7 +220,25 @@ export class PlayerRankStateRepository {
     seasonId: number,
     reversal: RankReversal,
   ): Promise<MongoEntity<PlayerRankState> | null> {
-    const { from, to } = reversal;
+    return this.applyMove(userId, seasonId, 'rankReversals', reversal);
+  }
+
+  /** BF73: as applyReversal, for the RXP a late correction adds. */
+  async applyCorrection(
+    userId: string,
+    seasonId: number,
+    correction: RankCorrection,
+  ): Promise<MongoEntity<PlayerRankState> | null> {
+    return this.applyMove(userId, seasonId, 'rankCorrections', correction);
+  }
+
+  private applyMove(
+    userId: string,
+    seasonId: number,
+    record: 'rankReversals' | 'rankCorrections',
+    move: RankReversal | RankCorrection,
+  ): Promise<MongoEntity<PlayerRankState> | null> {
+    const { from, to } = move;
     return this.stateModel
       .findOneAndUpdate(
         {
@@ -225,7 +247,7 @@ export class PlayerRankStateRepository {
           rank: from.rank,
           subTier: from.subTier,
           rankXp: from.rankXp,
-          'rankReversals.matchId': { $ne: reversal.matchId },
+          [`${record}.matchId`]: { $ne: move.matchId },
         },
         {
           $set: {
@@ -236,7 +258,7 @@ export class PlayerRankStateRepository {
             // #11), so it moves with the rank.
             ...(to.rank === from.rank ? {} : { peakRankThisSeason: to.rank }),
           },
-          $push: { rankReversals: reversal },
+          $push: { [record]: move },
         },
         { returnDocument: 'after' },
       )

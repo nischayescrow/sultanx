@@ -2,7 +2,7 @@ import { RANK_DEFAULTS } from '../config/keys/rank.schema';
 import { PlayerRankNo } from '../user/schemas/user.schema';
 import { PlayerRankStateService } from './player-rank-state.service';
 import { RankProgressionService } from './rank-progression.service';
-import type { RankReversal } from './rank-reversal';
+import type { RankCorrection, RankReversal } from './rank-reversal';
 
 const { SALIK, SAQR, FURSAN, AMEER, MALIK, SULTAN_X } = PlayerRankNo;
 const LADDER = [
@@ -48,6 +48,22 @@ function setup(rows: Row[], currentSeason = 2) {
       row.rankReversals = [...(row.rankReversals ?? []), r];
       return structuredClone(row);
     }),
+    applyCorrection: jest.fn(
+      async (_u: string, s: number, c: RankCorrection) => {
+        const row = find(s);
+        if (
+          !row ||
+          row.rankXp !== c.from.rankXp ||
+          (row.rankCorrections ?? []).some(
+            (x: RankCorrection) => x.matchId === c.matchId,
+          )
+        )
+          return null;
+        Object.assign(row, c.to);
+        row.rankCorrections = [...(row.rankCorrections ?? []), c];
+        return structuredClone(row);
+      },
+    ),
   };
   const svc = Object.create(PlayerRankStateService.prototype) as Row &
     PlayerRankStateService;
@@ -208,5 +224,262 @@ describe('rank rewards around a reversal (BF69)', () => {
     expect(t.onFullRankPromotion).toHaveBeenCalledWith(U, 2, AMEER, {
       matchId: 'm1',
     });
+  });
+});
+
+describe('rank state: RXP a late correction adds (BF73)', () => {
+  const FIX = { matchId: 'm1', add: 68, at: NOW };
+
+  it('once per match; a repeat returns the first one and refreshes the copies', async () => {
+    const t = setup([row(2, FURSAN, 3, 719)]);
+    const first = await t.svc.correctMatch(U, 2, FIX);
+    expect(first).toMatchObject({ added: 31, to: { rank: AMEER, rankXp: 0 } });
+    expect(t.user.rank).toBe(AMEER);
+    t.user.rank = FURSAN; // the first call died before User.rank
+    t.cache.clear();
+    expect(await t.svc.correctMatch(U, 2, FIX)).toEqual(first);
+    expect(t.rows[0]).toMatchObject({ rank: AMEER, subTier: 1, rankXp: 0 });
+    expect(t.repo.applyCorrection).toHaveBeenCalledTimes(1);
+    expect(t.user.rank).toBe(AMEER);
+    expect(t.cache.size).toBe(1);
+  });
+
+  it('a match that settles in between is not lost', async () => {
+    const t = setup([row(2, FURSAN, 1, 79)]);
+    t.repo.applyCorrection.mockImplementationOnce(async () => {
+      t.rows[0].rankXp = 120;
+      return null;
+    });
+    await t.svc.correctMatch(U, 2, FIX);
+    expect(t.rows[0].rankXp).toBe(188);
+  });
+
+  it('the void of the same match takes the correction back as well', async () => {
+    const t = setup([row(2, FURSAN, 1, 79)]);
+    await t.svc.correctMatch(U, 2, FIX);
+    const done = await t.svc.reverseMatch(U, 2, {
+      matchId: 'm1',
+      before: { rank: FURSAN, subTier: 1, rankXp: 100 },
+      after: { rank: FURSAN, subTier: 1, rankXp: 79 },
+      paidAt: NOW,
+      at: NOW,
+    });
+    expect(done).toMatchObject({ taken: 47 });
+    expect(t.rows[0].rankXp).toBe(100);
+  });
+
+  it('no row for that season: nothing to correct', async () => {
+    expect(await setup([]).svc.correctMatch(U, 2, FIX)).toBeNull();
+  });
+});
+
+describe('rank state: the floor of a later void (BF84, Rank Algorithm #11)', () => {
+  const T = (hhmm: string) => new Date(`2026-12-16T${hhmm}:00Z`);
+  const place = (rank: PlayerRankNo, subTier: number, rankXp: number) => ({
+    rank,
+    subTier,
+    rankXp,
+  });
+
+  it('a rank-up from a correction of an earlier match counts: the void of the next match keeps it', async () => {
+    // X 08:00 lost (472), Y 09:00 won +25 (497), X corrected 11:00: Fursan.
+    const t = setup([row(2, SAQR, 3, 497)]);
+    const fix = await t.svc.correctMatch(U, 2, {
+      matchId: 'x',
+      add: 38,
+      paidAt: T('08:00'),
+      at: T('11:00'),
+    });
+    expect(fix).toMatchObject({ added: 3, owed: 38, paidAt: T('08:00') });
+    expect(t.rows[0]).toMatchObject({ rank: FURSAN, subTier: 1, rankXp: 0 });
+
+    const done = await t.svc.reverseMatch(U, 2, {
+      matchId: 'y',
+      before: place(SAQR, 3, 472),
+      after: place(SAQR, 3, 497),
+      paidAt: T('09:00'),
+      at: NOW,
+    });
+    // Had X been a win from the start, Y started in Fursan I.
+    expect(done).toMatchObject({ paid: 25, taken: 0, floorRank: FURSAN });
+    expect(t.rows[0]).toMatchObject({ rank: FURSAN, subTier: 1, rankXp: 0 });
+    expect(t.repo.applyReversal).toHaveBeenLastCalledWith(
+      U,
+      2,
+      expect.objectContaining({ to: place(FURSAN, 1, 0) }),
+    );
+    expect(t.user.rank).toBe(FURSAN);
+  });
+
+  it('a correction of a later match is no floor: the voided match paid before it', async () => {
+    // Y 08:00 won +25 (497), X 09:00 lost (489), X corrected 11:00 (+38: Fursan).
+    const t = setup([row(2, SAQR, 3, 489)]);
+    await t.svc.correctMatch(U, 2, {
+      matchId: 'x',
+      add: 38,
+      paidAt: T('09:00'),
+      at: T('11:00'),
+    });
+    const done = await t.svc.reverseMatch(U, 2, {
+      matchId: 'y',
+      before: place(SAQR, 3, 472),
+      after: place(SAQR, 3, 497),
+      paidAt: T('08:00'),
+      at: NOW,
+    });
+    expect(done).toMatchObject({ floorRank: SAQR, taken: 25 });
+    expect(t.rows[0]).toMatchObject({ rank: SAQR, subTier: 3, rankXp: 475 });
+  });
+
+  it('a corrected match voided later: its correction is no floor any more', async () => {
+    // X 08:00 lost (480 → 472), Y 09:00 won (497), X corrected 10:00 (Fursan
+    // I 0, 3 added), X voided 11:00 (−8 and +3 undone: Fursan I 5).
+    const t = setup([row(2, SAQR, 3, 497)]);
+    await t.svc.correctMatch(U, 2, {
+      matchId: 'x',
+      add: 38,
+      paidAt: T('08:00'),
+      at: T('10:00'),
+    });
+    const voidX = await t.svc.reverseMatch(U, 2, {
+      matchId: 'x',
+      before: place(SAQR, 3, 480),
+      after: place(SAQR, 3, 472),
+      paidAt: T('08:00'),
+      at: T('11:00'),
+    });
+    expect(voidX).toMatchObject({ paid: -5, to: place(FURSAN, 1, 5) });
+
+    const voidY = await t.svc.reverseMatch(U, 2, {
+      matchId: 'y',
+      before: place(SAQR, 3, 472),
+      after: place(SAQR, 3, 497),
+      paidAt: T('09:00'),
+      at: NOW,
+    });
+    // As if neither match was played: back at 480.
+    expect(voidY).toMatchObject({ floorRank: SAQR, taken: 25 });
+    expect(t.rows[0]).toMatchObject({ rank: SAQR, subTier: 3, rankXp: 480 });
+  });
+
+  it('a correction from before BF84 (no paid time) changes nothing', async () => {
+    const t = setup([
+      row(2, FURSAN, 1, 0, {
+        rankCorrections: [
+          {
+            matchId: 'x',
+            added: 3,
+            from: place(SAQR, 3, 497),
+            to: place(FURSAN, 1, 0),
+            at: T('11:00'),
+          },
+        ],
+      }),
+    ]);
+    const done = await t.svc.reverseMatch(U, 2, {
+      matchId: 'y',
+      before: place(SAQR, 3, 472),
+      after: place(SAQR, 3, 497),
+      paidAt: T('09:00'),
+      at: NOW,
+    });
+    expect(done).toMatchObject({ floorRank: SAQR, taken: 25 });
+  });
+
+  it('a void of an earlier match made before this one paid is in its start already: not counted twice', async () => {
+    // X 08:00 +30 (Fursan I 40), X voided 08:30 (Fursan I 10); later Ameer I
+    // 10; Y 09:00 +20 (Ameer I 30); a loss −35 (Ameer I 0, rank floor).
+    const t = setup([
+      row(2, AMEER, 1, 0, {
+        rankReversals: [
+          {
+            matchId: 'x',
+            paid: 30,
+            taken: 30,
+            floorRank: FURSAN,
+            from: place(FURSAN, 1, 40),
+            to: place(FURSAN, 1, 10),
+            paidAt: T('08:00'),
+            at: T('08:30'),
+          },
+        ],
+      }),
+    ]);
+    const done = await t.svc.reverseMatch(U, 2, {
+      matchId: 'y',
+      before: place(AMEER, 1, 10),
+      after: place(AMEER, 1, 30),
+      paidAt: T('09:00'),
+      at: NOW,
+    });
+    // Ameer was held before Y: no demotion (before BF84: Fursan III 730).
+    expect(done).toMatchObject({ floorRank: AMEER, taken: 0 });
+    expect(t.rows[0]).toMatchObject({ rank: AMEER, subTier: 1, rankXp: 0 });
+  });
+
+  it('a void of an earlier match made after this one paid still counts (BF69)', async () => {
+    // X 08:00 Fursan III 730 → Ameer I 0 (+20), Y 09:00 +30, X voided 10:00.
+    const t = setup([
+      row(2, AMEER, 1, 10, {
+        rankReversals: [
+          {
+            matchId: 'x',
+            paid: 20,
+            taken: 20,
+            floorRank: FURSAN,
+            from: place(AMEER, 1, 30),
+            to: place(AMEER, 1, 10),
+            paidAt: T('08:00'),
+            at: T('10:00'),
+          },
+        ],
+      }),
+    ]);
+    const done = await t.svc.reverseMatch(U, 2, {
+      matchId: 'y',
+      before: place(AMEER, 1, 0),
+      after: place(AMEER, 1, 30),
+      paidAt: T('09:00'),
+      at: NOW,
+    });
+    expect(done).toMatchObject({ floorRank: FURSAN, taken: 30 });
+    expect(t.rows[0]).toMatchObject({ rank: FURSAN, subTier: 3, rankXp: 730 });
+  });
+});
+
+describe('rank progression: a correction that promotes (BF73)', () => {
+  const setupProgression = (to: PlayerRankNo) => {
+    const rewards = { onFullRankPromotion: jest.fn(async () => undefined) };
+    const svc = Object.create(
+      RankProgressionService.prototype,
+    ) as RankProgressionService;
+    Object.assign(svc, {
+      playerRankStateService: {
+        correctMatch: async () => ({
+          matchId: 'm1',
+          added: 31,
+          from: { rank: FURSAN, subTier: 3, rankXp: 719 },
+          to: { rank: to, subTier: 1, rankXp: 0 },
+          at: NOW,
+        }),
+      },
+      rankRewards: rewards,
+    });
+    return { svc, rewards };
+  };
+  const FIX = { matchId: 'm1', add: 68, at: NOW };
+
+  it('pays the promotion of the new rank for that season', async () => {
+    const t = setupProgression(AMEER);
+    await t.svc.correctMatch(U, 2, FIX);
+    expect(t.rewards.onFullRankPromotion).toHaveBeenCalledWith(U, 2, AMEER, {
+      matchId: 'm1',
+    });
+  });
+
+  it('pays nothing while the full rank stays', async () => {
+    const t = setupProgression(FURSAN);
+    await t.svc.correctMatch(U, 2, FIX);
+    expect(t.rewards.onFullRankPromotion).not.toHaveBeenCalled();
   });
 });

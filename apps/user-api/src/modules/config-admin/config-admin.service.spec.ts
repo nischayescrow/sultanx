@@ -27,6 +27,8 @@ import {
   CONFIG_APPROVAL_REQUIRED,
   CONFIG_BP_CAR_RULE,
   CONFIG_GDD_ONLY,
+  CONFIG_GDD_REF_REQUIRED,
+  hasGddRef,
   CONFIG_STALE_BASE,
   CONFIG_NOT_APPROVER,
   CONFIG_NOT_EDITOR,
@@ -38,7 +40,8 @@ import {
 
 const ACTOR_ID = '64b000000000000000000001';
 const LEAD_ID = '64b000000000000000000006';
-const as = (role: UserRole, reason = 'test'): StaffActor => ({
+// SX-79: rank and economy drafts need a GDD reference in the reason.
+const as = (role: UserRole, reason = 'test · GDD: Rank #1'): StaffActor => ({
   actorId: role === UserRole.LEAD ? LEAD_ID : ACTOR_ID,
   reason,
   role,
@@ -300,7 +303,7 @@ describe('ConfigAdminService (T35)', () => {
     const ADMIN_ID = '64b000000000000000000001';
     const staff = (role: UserRole, actorId: string): StaffActor => ({
       actorId,
-      reason: 'test',
+      reason: 'test · GDD: Economy #4',
       role,
     });
     const change = {
@@ -1126,5 +1129,19 @@ describe('a save made from an older version is refused (BF68 B2)', () => {
     expect(
       parseBody(payloadBody, { payload: {} }).base_version,
     ).toBeUndefined();
+  });
+});
+
+describe('SX-79: rank and economy drafts carry a GDD reference', () => {
+  it('reads a GDD reference in the reason', () => {
+    expect(hasGddRef('raise RC · GDD: Economy #4')).toBe(true);
+    expect(hasGddRef('GDD Rank Algorithm #7')).toBe(true);
+    expect(hasGddRef('raise RC')).toBe(false);
+    expect(hasGddRef('GDD')).toBe(false);
+    expect(hasGddRef(null)).toBe(false);
+  });
+
+  it('the error code is stable for the admin', () => {
+    expect(CONFIG_GDD_REF_REQUIRED).toBe('CONFIG_GDD_REF_REQUIRED');
   });
 });

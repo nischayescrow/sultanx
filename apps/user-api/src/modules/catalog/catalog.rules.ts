@@ -347,6 +347,18 @@ export function isOffered(item: CatalogItem): boolean {
   return item.lifecycle !== 'draft' && item.lifecycle !== 'archived';
 }
 
+/**
+ * BF70 (user 2026-12-17): a photo pack with photos still to be made is off
+ * sale until they exist (Royal Pack: 4 of 6). Desert Pack (user 2026-12-18):
+ * its first photo is the blank starter portrait every Captain owns, so it is
+ * off sale until Smit's photo for that place exists. Owners keep the pack; it
+ * sells again when `photosToMake` is 0. Kept apart from `isSellable`, so a stored store
+ * config that names the pack stays valid.
+ */
+export function isComplete(item: CatalogItem): boolean {
+  return !item.photosToMake;
+}
+
 /** True when the item may be offered for sale (store front, M17). */
 export function isSellable(item: CatalogItem): boolean {
   return (

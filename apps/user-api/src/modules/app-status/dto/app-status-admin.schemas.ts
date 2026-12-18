@@ -1,7 +1,10 @@
 import * as z from 'zod';
 import { BadRequestException } from '@nestjs/common';
 import { localizedText } from '@/modules/config/keys/localized-text';
-import { MAINTENANCE_CATEGORIES } from '@/modules/config/keys/maintenance.schema';
+import {
+  bannerLeadValue,
+  MAINTENANCE_CATEGORIES,
+} from '@/modules/config/keys/maintenance.schema';
 
 const build = z.number().int().min(1).max(2_000_000_000);
 const storeUrl = z
@@ -55,14 +58,12 @@ export const scheduleBody = z.strictObject({
   start_at: z.iso.datetime(),
   eta: z.iso.datetime().nullable().optional(),
   message,
-  /** Banner lead time in seconds; null = from now; left out = unchanged. */
-  banner_lead_s: z
-    .number()
-    .int()
-    .min(300)
-    .max(30 * 86_400)
-    .nullable()
-    .optional(),
+  /**
+   * Banner lead time in seconds, 300 to 3600 (1 hour before, never earlier:
+   * BF80). null or above 3600 (an admin build from before BF80) = 3600; left
+   * out = unchanged.
+   */
+  banner_lead_s: bannerLeadValue.optional(),
   reason,
 });
 

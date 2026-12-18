@@ -407,7 +407,10 @@ describe('M18 IapService', () => {
     try {
       const { svc, wallet, repo } = setup({ testAccount: true });
       const log = jest.spyOn(Logger.prototype, 'log').mockImplementation();
-      const res = await svc.verifyGoogle(USER, buy('fake-test.rg_999.order0009'));
+      const res = await svc.verifyGoogle(
+        USER,
+        buy('fake-test.rg_999.order0009'),
+      );
       expect(res.data).toMatchObject({ rgGranted: 1200 });
       expect(wallet.grant).toHaveBeenCalledTimes(1);
       // Maulik §88 Q6: the normal product grant, stored and logged as a test purchase.

@@ -7,6 +7,7 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { Types } from 'mongoose';
+import { randomUUID } from 'node:crypto';
 import { AdminAuditService } from '@/modules/admin-audit/admin-audit.service';
 import { playerAuditTarget } from '@/modules/player-report/moderation-audit';
 import { ClockService } from '@/modules/clock/clock.service';
@@ -19,7 +20,9 @@ import {
 import { MatchRepository } from '@/modules/match/repositories/match.repository';
 import type { MatchRow } from '@/modules/match/repositories/match.repository';
 import { rankRefOf } from '@/modules/match/match-roster.service';
+import { MatchCorrectionService } from '@/modules/match-settle/match-correction.service';
 import { MatchReversalService } from '@/modules/match-settle/match-reversal.service';
+import { RedisService } from '@/modules/redis/redis.service';
 import { SuspensionService } from '@/modules/support/suspension.service';
 import type { SuspensionView } from '@/modules/support/types/support.types';
 import { UserService } from '@/modules/user/user.service';
@@ -32,6 +35,7 @@ import {
 import {
   AntiCheatFlagStatus,
   AntiCheatOutcome,
+  type AntiCheatCorrection,
   type AntiCheatLadderPlace,
   type AntiCheatReclaim,
 } from '../schemas/anti-cheat-flag.schema';
@@ -55,11 +59,14 @@ export const SETTLEMENT_PENDING = 'SETTLEMENT_PENDING';
 export const FLAG_NOT_RECLAIMABLE = 'FLAG_NOT_RECLAIMABLE';
 /**
  * BF69: the decision is saved, but a part of what the match paid could not be
- * taken back yet. Reclaim on the same flag finishes it.
+ * taken back yet, or (BF73) the other Captain is not fully corrected. Reclaim
+ * on the same flag finishes it.
  */
 export const REVERSAL_INCOMPLETE = 'REVERSAL_INCOMPLETE';
 
 const COUNTS_TTL_MS = 60_000;
+/** BF73: one decision at a time per match (both Captains can be flagged). */
+const MATCH_LOCK_MS = 60_000;
 const EARLIER_FLAGS = 10;
 const DEFAULT_DAYS = 7;
 const DEFAULT_LIMIT = 25;
@@ -95,6 +102,32 @@ export type AntiCheatReclaimView = {
   pending?: string[];
 };
 
+/**
+ * BF73 (Rank Algorithm #29): the other Drift Duel Captain, corrected to a win
+ * against 0 by this void. All amounts are what was added.
+ */
+export type AntiCheatCorrectionView = {
+  player: PlayerRef;
+  /** Their result before; null while their match is still settling. */
+  result_before: 'win' | 'loss' | 'draw' | null;
+  result_after: 'win';
+  rc_added: number;
+  lxp_added: number;
+  /** Match EXP. */
+  exp_added: number;
+  rxp_added: number;
+  level_before: number | null;
+  level_after: number | null;
+  season_id: number | null;
+  rank_before: LadderPlaceView | null;
+  rank_after: LadderPlaceView | null;
+  /** NT-041 is in their Inbox (false for a match they had already won). */
+  message_sent: boolean;
+  at: string;
+  /** Parts not done yet; Reclaim finishes them. Empty when all is done. */
+  pending: string[];
+};
+
 type LadderPlaceView = {
   rank: string;
   sub_tier: number | null;
@@ -119,6 +152,8 @@ export type AntiCheatFlagView = FlagLayerView & {
   decision_reason: string | null;
   suspension_id: string | null;
   reclaim: AntiCheatReclaimView | null;
+  /** BF73: null when no other Captain had to be corrected. */
+  correction: AntiCheatCorrectionView | null;
   created_at: string | null;
 };
 
@@ -164,6 +199,7 @@ export type AntiCheatCounts = {
 export type AntiCheatDecisionResult = {
   flag: AntiCheatFlagView;
   reclaim: AntiCheatReclaimView | null;
+  correction: AntiCheatCorrectionView | null;
 };
 
 /**
@@ -171,7 +207,8 @@ export type AntiCheatDecisionResult = {
  * ADM-19a queue and the ADM-19b decisions. Never changes how flags are made
  * or how drift is scored. Decisions are server-side and idempotent: a flag is
  * decided once (conditional update), and what the match paid goes back through
- * MatchReversalService (BF69), each part once.
+ * MatchReversalService (BF69), each part once. The other Captain of a Drift
+ * Duel is corrected by MatchCorrectionService (BF73).
  */
 @Injectable()
 export class AntiCheatAdminService {
@@ -184,6 +221,7 @@ export class AntiCheatAdminService {
     private readonly flags: AntiCheatFlagRepository,
     private readonly matches: MatchRepository,
     private readonly reversal: MatchReversalService,
+    private readonly correction: MatchCorrectionService,
     @Inject(forwardRef(() => SuspensionService))
     private readonly suspensions: SuspensionService,
     @Inject(forwardRef(() => UserService))
@@ -191,6 +229,7 @@ export class AntiCheatAdminService {
     private readonly config: RemoteConfigService,
     private readonly audit: AdminAuditService,
     private readonly clock: ClockService,
+    private readonly redis: RedisService,
   ) {}
 
   // -------------------------------------------------------------- reads
@@ -341,7 +380,7 @@ export class AntiCheatAdminService {
       status: AntiCheatFlagStatus.RELEASED,
       outcome: AntiCheatOutcome.RELEASE,
     });
-    return this.finish(flag, decided, reason, null);
+    return this.finish(flag, decided, reason, null, null);
   }
 
   /** Void the match (No EXP, RXP or RC): what it already paid goes back (#12). */
@@ -351,12 +390,13 @@ export class AntiCheatAdminService {
     reason: string,
   ): Promise<{ data: AntiCheatDecisionResult }> {
     const flag = await this.requireOpen(flagId);
-    const decided = await this.voidOpen(flag, staffId, reason, {
-      status: AntiCheatFlagStatus.VOIDED,
-      outcome: AntiCheatOutcome.VOID,
+    return this.oneAtATime(flag, async () => {
+      const decided = await this.voidOpen(flag, staffId, reason, {
+        status: AntiCheatFlagStatus.VOIDED,
+        outcome: AntiCheatOutcome.VOID,
+      });
+      return this.settleVoid(flag, decided, reason);
     });
-    const reclaim = await this.takeBack(decided);
-    return this.finish(flag, decided, reason, reclaim);
   }
 
   /** Suspend (Anti-Cheat #13): void + suspension for `cheating` + Ban Appeal. */
@@ -366,6 +406,14 @@ export class AntiCheatAdminService {
     dto: AntiCheatSuspendDto,
   ): Promise<{ data: AntiCheatDecisionResult }> {
     const flag = await this.requireOpen(flagId);
+    return this.oneAtATime(flag, () => this.suspendOpen(flag, staffId, dto));
+  }
+
+  private async suspendOpen(
+    flag: AntiCheatFlagRow,
+    staffId: string,
+    dto: AntiCheatSuspendDto,
+  ): Promise<{ data: AntiCheatDecisionResult }> {
     await this.settledParticipant(flag);
     const decided = await this.decide(flag, staffId, dto.reason, {
       status: AntiCheatFlagStatus.SUSPENDED,
@@ -394,8 +442,7 @@ export class AntiCheatAdminService {
     await this.flags.linkSuspension(flag._id, suspensionId);
     decided.suspensionId = suspensionId;
     await this.ensureVoided(decided);
-    const reclaim = await this.takeBack(decided);
-    return this.finish(flag, decided, dto.reason, reclaim);
+    return this.settleVoid(flag, decided, dto.reason);
   }
 
   /**
@@ -409,6 +456,14 @@ export class AntiCheatAdminService {
     reason: string,
   ): Promise<{ data: AntiCheatDecisionResult }> {
     const flag = await this.requireFlag(flagId);
+    return this.oneAtATime(flag, () => this.reclaimFlag(flag, staffId, reason));
+  }
+
+  private async reclaimFlag(
+    flag: AntiCheatFlagRow,
+    staffId: string,
+    reason: string,
+  ): Promise<{ data: AntiCheatDecisionResult }> {
     let decided: AntiCheatFlagRow;
     if (flag.status === AntiCheatFlagStatus.OPEN) {
       decided = await this.voidOpen(flag, staffId, reason, {
@@ -427,11 +482,73 @@ export class AntiCheatAdminService {
         message: 'Only an open, voided or suspended flag can be reclaimed.',
       });
     }
-    const reclaim = await this.takeBack(decided);
-    return this.finish(flag, decided, reason, reclaim);
+    return this.settleVoid(flag, decided, reason);
   }
 
   // ------------------------------------------------------------ helpers
+
+  /**
+   * BF73: both Captains of a Drift Duel can be flagged, and voiding one
+   * corrects the other, so the two decisions never run at the same time.
+   */
+  private async oneAtATime<T>(
+    flag: AntiCheatFlagRow,
+    run: () => Promise<T>,
+  ): Promise<T> {
+    const key = `lock:anti-cheat:match:${String(flag.matchId)}`;
+    const token = randomUUID();
+    if (!(await this.redis.tryLock(key, token, MATCH_LOCK_MS))) {
+      throw new ConflictException({
+        code: SETTLEMENT_PENDING,
+        message:
+          'Another decision on this match is running. Try again in a moment.',
+      });
+    }
+    try {
+      return await run();
+    } finally {
+      await this.redis.unlock(key, token);
+    }
+  }
+
+  /** What follows a void: take the match back, correct the other Captain. */
+  private async settleVoid(
+    flag: AntiCheatFlagRow,
+    decided: AntiCheatFlagRow,
+    reason: string,
+  ): Promise<{ data: AntiCheatDecisionResult }> {
+    const { reclaim, notified } = await this.takeBack(decided);
+    const correction = await this.correctOther(decided);
+    return this.finish(flag, decided, reason, reclaim, correction, notified);
+  }
+
+  /**
+   * BF73 (Rank Algorithm #29): the other Captain of a Drift Duel who was
+   * already paid becomes the winner against a score of 0. Null when nothing
+   * had to be corrected.
+   */
+  private async correctOther(
+    flag: AntiCheatFlagRow,
+  ): Promise<AntiCheatCorrection | null> {
+    const correction = await this.correction.correct({
+      matchId: String(flag.matchId),
+      voidedSlot: flag.slot,
+    });
+    if (!correction) {
+      // Their own result was voided or held since: nothing is left to finish.
+      const prior = flag.correction;
+      if (prior?.pending.length) {
+        flag.correction = prior.outcomeBefore
+          ? { ...prior, pending: [] }
+          : null;
+        await this.flags.setCorrection(flag._id, flag.correction);
+      }
+      return null;
+    }
+    await this.flags.setCorrection(flag._id, correction);
+    flag.correction = correction;
+    return correction;
+  }
 
   /** Decides an open flag and marks the participant's result voided. */
   private async voidOpen(
@@ -489,21 +606,29 @@ export class AntiCheatAdminService {
    * and EXP, each never below 0; level, rank and boards follow. Each part
    * happens once, so a retry never takes twice and finishes what failed. Null
    * when the match was never paid. Rewards of a level-up or rank-up stay.
+   * The Captain gets NT-040 unless they are suspended, for this flag or for
+   * another one (Notifications Triggers: they see the Suspension Screen).
    */
   private async takeBack(
     flag: AntiCheatFlagRow,
-  ): Promise<AntiCheatReclaim | null> {
+  ): Promise<{ reclaim: AntiCheatReclaim | null; notified: boolean }> {
+    const userId = String(flag.userId);
+    const suspended =
+      flag.status === AntiCheatFlagStatus.SUSPENDED ||
+      (await this.suspensions.active(userId)) !== null;
     const reclaim = await this.reversal.reverse({
       matchId: String(flag.matchId),
-      userId: String(flag.userId),
+      userId,
       slot: flag.slot,
       flagId: String(flag._id),
       prior: flag.reclaim ?? null,
+      suspended,
     });
-    if (!reclaim) return null;
+    if (!reclaim) return { reclaim: null, notified: false };
     await this.flags.setReclaim(flag._id, reclaim);
     flag.reclaim = reclaim;
-    return reclaim;
+    // SX-75: a paid match of a Captain who is not suspended gets NT-040.
+    return { reclaim, notified: !suspended };
   }
 
   private async finish(
@@ -511,9 +636,18 @@ export class AntiCheatAdminService {
     after: AntiCheatFlagRow,
     reason: string,
     taken: AntiCheatReclaim | null,
+    corrected: AntiCheatCorrection | null,
+    /** SX-75: NT-040 "Match not counted" went to the Captain's Inbox. */
+    notified = false,
   ): Promise<{ data: AntiCheatDecisionResult }> {
     this.counts$.clear();
     const reclaim = taken ? this.reclaimView(taken) : null;
+    const correction = corrected
+      ? this.correctionView(
+          corrected,
+          await this.playerRefs([String(corrected.userId)]),
+        )
+      : null;
     const change = {
       before: { status: before.status, outcome: before.outcome ?? null },
       after: {
@@ -521,6 +655,7 @@ export class AntiCheatAdminService {
         outcome: after.outcome ?? null,
         suspension_id: after.suspensionId ? String(after.suspensionId) : null,
         reclaim,
+        ...(correction ? { correction } : {}),
         // §117: Captain's history shows the match ID (and reclaim amount).
         match_id: String(before.matchId),
       },
@@ -539,19 +674,38 @@ export class AntiCheatAdminService {
       await this.audit.record({
         target: playerAuditTarget(playerId),
         ...change,
-        after: { ...change.after, flag_id: String(before._id) },
+        after: {
+          ...change.after,
+          flag_id: String(before._id),
+          // SX-75: the Captain's history says the Captain was told (NT-040).
+          ...(notified ? { inbox_notice: 'NT-040' } : {}),
+        },
       });
     }
-    if (reclaim?.pending?.length) {
+    // BF73: the corrected Captain's history shows it too, so support can see
+    // why their result and balance changed.
+    if (correction?.player.player_id) {
+      await this.audit.record({
+        target: playerAuditTarget(correction.player.player_id),
+        before: { result: correction.result_before },
+        after: {
+          result: correction.result_after,
+          correction,
+          match_id: String(before.matchId),
+        },
+        reason: reason.trim(),
+      });
+    }
+    if (reclaim?.pending?.length || correction?.pending.length) {
       throw new ServiceUnavailableException({
         code: REVERSAL_INCOMPLETE,
         message:
-          'The decision is saved, but not everything this match paid was taken back yet. Use Reclaim on this flag to finish it.',
+          "The decision is saved, but not everything this match paid was taken back, or the other Captain's result was not fully corrected yet. Use Reclaim on this flag to finish it.",
       });
     }
     const cfg = await this.config.get('anti_cheat_layers');
     const [flag] = await this.views([after], cfg);
-    return { data: { flag, reclaim } };
+    return { data: { flag, reclaim, correction } };
   }
 
   private async settledParticipant(flag: AntiCheatFlagRow) {
@@ -579,7 +733,12 @@ export class AntiCheatAdminService {
     rows: AntiCheatFlagRow[],
     cfg: AntiCheatLayersConfig,
   ): Promise<AntiCheatFlagView[]> {
-    const players = await this.playerRefs(rows.map((r) => String(r.userId)));
+    const players = await this.playerRefs(
+      rows.flatMap((r) => [
+        String(r.userId),
+        ...(r.correction ? [String(r.correction.userId)] : []),
+      ]),
+    );
     const staffIds = [
       ...new Set(
         rows.flatMap((r) => (r.decidedBy ? [String(r.decidedBy)] : [])),
@@ -615,14 +774,45 @@ export class AntiCheatAdminService {
         decision_reason: r.decisionReason ?? null,
         suspension_id: r.suspensionId ? String(r.suspensionId) : null,
         reclaim: r.reclaim ? this.reclaimView(r.reclaim) : null,
+        correction: r.correction
+          ? this.correctionView(r.correction, players)
+          : null,
         created_at: r.createdAt ? r.createdAt.toISOString() : null,
       };
     });
   }
 
+  private placeView(p?: AntiCheatLadderPlace | null): LadderPlaceView | null {
+    return p ? { ...rankRefOf(p.rank, p.subTier), rank_xp: p.rankXp } : null;
+  }
+
+  private correctionView(
+    c: AntiCheatCorrection,
+    players: Map<string, PlayerRef>,
+  ): AntiCheatCorrectionView {
+    return {
+      player: players.get(String(c.userId)) ?? {
+        player_id: null,
+        username: null,
+      },
+      result_before: c.outcomeBefore,
+      result_after: 'win',
+      rc_added: c.rcAdded,
+      lxp_added: c.lxpAdded,
+      exp_added: c.expAdded,
+      rxp_added: c.rxpAdded,
+      level_before: c.levelBefore ?? null,
+      level_after: c.levelAfter ?? null,
+      season_id: c.seasonId ?? null,
+      rank_before: this.placeView(c.rankBefore),
+      rank_after: this.placeView(c.rankAfter),
+      message_sent: c.messageSent,
+      at: new Date(c.at).toISOString(),
+      pending: c.pending,
+    };
+  }
+
   private reclaimView(r: AntiCheatReclaim): AntiCheatReclaimView {
-    const place = (p?: AntiCheatLadderPlace | null): LadderPlaceView | null =>
-      p ? { ...rankRefOf(p.rank, p.subTier), rank_xp: p.rankXp } : null;
     return {
       rc_owed: r.rcOwed,
       rc_taken: r.rcTaken,
@@ -641,8 +831,8 @@ export class AntiCheatAdminService {
             level_before: r.levelBefore ?? null,
             level_after: r.levelAfter ?? null,
             season_id: r.seasonId ?? null,
-            rank_before: place(r.rankBefore),
-            rank_after: place(r.rankAfter),
+            rank_before: this.placeView(r.rankBefore),
+            rank_after: this.placeView(r.rankAfter),
             pending: r.pending ?? [],
           }),
     };

@@ -99,6 +99,7 @@ function setup(stored: Record<string, string> = {}) {
     { findByUserId: jest.fn(async () => ({})) } as never,
     { translateByI18: jest.fn((key: string) => key) } as never,
     none,
+    none,
   );
   return { service, hash, redisService, socketService, userService };
 }

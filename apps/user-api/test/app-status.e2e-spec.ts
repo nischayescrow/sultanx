@@ -190,6 +190,31 @@ describe('App status: version policy + maintenance (e2e)', () => {
         spy.mockRestore();
       }
     });
+
+    it('BF80: a saved null or 30 days counts as 1 hour (no banner 2 h before)', async () => {
+      const window = (lead: number | null) => ({
+        banner_lead_s: lead,
+        scheduled: {
+          id: '01JAAAAAAAAAAAAAAAAAAAAAAA',
+          start_at: new Date(Date.now() + 2 * 3_600_000).toISOString(),
+          eta: null,
+          message: { en: 'Planned upgrade', ar: null },
+        },
+        emergency: null,
+      });
+      for (const lead of [null, 30 * 86_400]) {
+        const spy = stubKey('maintenance', window(lead));
+        try {
+          const res = await request(h.server).get(
+            '/config/client?build=900000012',
+          );
+          expect(res.body.data.maintenance.phase).toBe('none');
+          expect(res.body.data.client.upcoming_maintenance).toBe(false);
+        } finally {
+          spy.mockRestore();
+        }
+      }
+    });
   });
 
   describe('POST /matches/tickets during maintenance (MV-R1)', () => {

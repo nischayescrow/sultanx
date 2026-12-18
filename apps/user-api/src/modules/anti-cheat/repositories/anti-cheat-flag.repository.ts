@@ -6,6 +6,7 @@ import {
   AntiCheatFlagDocument,
   AntiCheatFlagStatus,
   AntiCheatOutcome,
+  type AntiCheatCorrection,
   type AntiCheatReclaim,
 } from '../schemas/anti-cheat-flag.schema';
 import { Verdict } from '../rules/types';
@@ -208,5 +209,12 @@ export class AntiCheatFlagRepository {
     reclaim: AntiCheatReclaim,
   ): Promise<void> {
     await this.model.updateOne({ _id: id }, { $set: { reclaim } });
+  }
+
+  async setCorrection(
+    id: Types.ObjectId,
+    correction: AntiCheatCorrection | null,
+  ): Promise<void> {
+    await this.model.updateOne({ _id: id }, { $set: { correction } });
   }
 }

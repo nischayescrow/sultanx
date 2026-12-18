@@ -100,6 +100,7 @@ Both return the last **50** matches (Drift Club: 50 sessions), newest first. Def
 
 - `result`: `win` (gold, WIN) · `loss` (Drift Duel) · `place` (show `position / players`) · `abandoned` ("Match Abandoned", RXP penalty only, "No score recorded") · `session` (Drift Club summary, show `session_min`).
 - `last_place` → dark-red row. `rxp` / `rc` `null` → "—". `started_at` is UTC; show it in device time.
+- `draw` (BF71): a Drift Duel with no winner shows DRAW (`result` stays `win`). `voided` (BF84, Statistics & History #13): this Captain's result was voided, after or before it was paid: show a grey NOT COUNTED and "No points or rewards" in place of the numbers (all 0); `result` stays as it was for older builds. The other Captain's row already reads as the corrected WIN (BF73).
 - `source=custom`: every row is `friendly: true` with `rxp`/`rc` null → one muted FRIENDLY tag.
 - Drift Club: one row per club match = session; points and RC add up, longest drift / peak speed are the session best, no RXP.
 - **Replays stay owner-only:** `GET /replays/:matchId` returns 404 `REPLAY_NOT_FOUND` for a match you didn't play. Don't show the Replay button on another Captain's rows.
@@ -123,6 +124,7 @@ Rules, checked in this order:
 |---|---|---|
 | 400 | `USERNAME_UNCHANGED` | same as the current Username (also a generated `Guest#…` / `Player#…` name sent back as is) |
 | 400 | `USERNAME_INVALID` | not 3–30 letters (Arabic script included), numbers, single spaces |
+| 400 | `USERNAME_BLOCKED` | the name holds a word on the strong-word list (Chat System #9: the same `chat_filter` list as chat and Crew names; Arabic + English, look-alike digits and repeated letters caught). Checked before "taken"; **no Rename Card is used**. Message (GDD text, Authentication #17 / INV-07): `This name isn't allowed. Try another one.` |
 | 409 | `USERNAME_TAKEN` | another player has it now (case ignored) or it is in another player's name history (your own old names are yours) |
 | 409 | `NO_RENAME_CARD` | `rename_cards` is 0 |
 
@@ -145,3 +147,9 @@ On success the old name goes to `user_name_history` (reserved to this player; th
 - [ ] Stop calling `/match-player-data/user` with another player's id.
 - [ ] Aa opens STO-27; Use 1 Rename Card calls `POST /profile/rename`; map the codes above to the rule line; on success apply `data` like the profile update (lobby name, session, Vivox) and reload the profile.
 - [ ] Stop sending `firstName` on `PATCH /user/update`.
+
+## Username strong-word check (Chat System #9, Ashish 2026-12-18)
+- A Username is checked against the same strong-word list as chat (`chat_filter`, one list, no second list) when it is created or changed. The chat filter itself still checks chat messages only; the Offensive Username report stays.
+- `POST /profile/rename` and `GET /profile/names/available` return `USERNAME_BLOCKED` (400 / `code`). The check runs after the rules and before "taken" and before the Rename Card is touched. `POST /profile/names/switch` also returns `USERNAME_BLOCKED` (400) when the asked name holds a strong word (an old name taken back directly): no switch, nothing written to the name history, no card. An older saved name that holds a strong word is also not listed in My names; it stays reserved. Existing names stay as they are.
+- Sign-up: if the Google / Apple first name holds a strong word, the account gets a generated `Player#` + 7 digits name instead (Authentication #21). Guest `Guest#…` names and the `#` + 4-digit suffix are never checked.
+- Admin and moderation paths (Support rename / Remove Username) are unchanged.

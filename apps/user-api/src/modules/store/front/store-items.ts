@@ -4,7 +4,7 @@ import {
   CATALOG_BY_CODE,
   type CatalogItem,
 } from '../../catalog/catalog.data';
-import { isSellable } from '../../catalog/catalog.rules';
+import { isComplete, isSellable } from '../../catalog/catalog.rules';
 import { onCatalogChange } from '../../catalog/catalog-overlay';
 import {
   DAY_MS,
@@ -95,7 +95,8 @@ function rebuildStoreItems(): void {
   items.length = 0;
   items.push(
     ...CATALOG.items.filter(
-      (item) => isSellable(item) && groupOf(item) !== 'other',
+      (item) =>
+        isSellable(item) && isComplete(item) && groupOf(item) !== 'other',
     ),
   );
   STORE_BY_CODE.clear();

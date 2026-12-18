@@ -1,15 +1,16 @@
+import inboxEn from '@/i18n/en/inbox.json';
 import { INBOX_TYPES, InboxRetention } from '@/modules/inbox/types/inbox.types';
 import { NOTIF_CATALOG, findNt, isCapExempt, priorityBand } from './notif.catalog';
 import { lintCopy, hasLintErrors } from './notif-linter';
 import { NOTIF_CATEGORIES, NotifCategory } from './types/notif.types';
 
 describe('NT catalogue (Notifications › Catalog, M07)', () => {
-  it('has 38 types: NT-009 removed, NT-031/033/034/035/036/037/038/039 present, ids unique', () => {
+  it('has 41 types: NT-009 removed, NT-031 and NT-033 to NT-042 present, ids unique', () => {
     const ids = NOTIF_CATALOG.map((i) => i.id);
-    expect(ids).toHaveLength(38);
-    expect(new Set(ids).size).toBe(38);
+    expect(ids).toHaveLength(41);
+    expect(new Set(ids).size).toBe(41);
     expect(ids).not.toContain('NT-009');
-    for (const id of ['NT-018', 'NT-031', 'NT-033', 'NT-034', 'NT-035', 'NT-036', 'NT-037', 'NT-038', 'NT-039']) {
+    for (const id of ['NT-018', 'NT-031', 'NT-033', 'NT-034', 'NT-035', 'NT-036', 'NT-037', 'NT-038', 'NT-039', 'NT-040', 'NT-041', 'NT-042']) {
       expect(ids).toContain(id);
     }
   });
@@ -83,6 +84,35 @@ describe('NT catalogue (Notifications › Catalog, M07)', () => {
     expect(isCapExempt('NT-038')).toBe(true);
   });
 
+  it('BF73 · NT-040 / NT-041 are the late-void messages (System, Inbox only, GDD copy, "OK")', () => {
+    expect(findNt('NT-040')).toMatchObject({
+      name: 'Match not counted',
+      category: NotifCategory.SYSTEM,
+      channel: 'Inbox',
+      push: false,
+      inbox: true,
+      priority: 'P0',
+      deeplink: 'inbox',
+      variables: [],
+    });
+    expect(findNt('NT-041')).toMatchObject({
+      name: 'Match result corrected',
+      category: NotifCategory.SYSTEM,
+      channel: 'Inbox',
+      push: false,
+      inbox: true,
+      priority: 'P1',
+      deeplink: 'inbox',
+      variables: [],
+    });
+    // The Inbox text and the catalog text are the same Copy rows.
+    for (const [nt, type] of [['NT-040', 'match_voided'], ['NT-041', 'match_corrected']] as const) {
+      const [copy] = findNt(nt)!.variants;
+      expect({ title: copy.title, body: copy.body }).toEqual(inboxEn[type].default);
+      expect(copy.cta).toBe('OK');
+    }
+  });
+
   it('uses the 6 categories (System included)', () => {
     expect(NOTIF_CATEGORIES).toHaveLength(6);
     const used = new Set(NOTIF_CATALOG.map((i) => i.category));
@@ -111,21 +141,21 @@ describe('NT catalogue (Notifications › Catalog, M07)', () => {
   it('every Inbox NT has an Inbox type with the R19 retention', () => {
     const inboxNts = NOTIF_CATALOG.filter((i) => i.inbox).map((i) => i.id).sort();
     expect(inboxNts).toEqual(
-      ['NT-005', 'NT-008', 'NT-013', 'NT-015', 'NT-018', 'NT-019', 'NT-022', 'NT-026', 'NT-027', 'NT-028', 'NT-029', 'NT-030', 'NT-031', 'NT-034', 'NT-037', 'NT-038', 'NT-039'],
+      ['NT-005', 'NT-008', 'NT-013', 'NT-015', 'NT-018', 'NT-019', 'NT-022', 'NT-026', 'NT-027', 'NT-028', 'NT-029', 'NT-030', 'NT-031', 'NT-034', 'NT-037', 'NT-038', 'NT-039', 'NT-040', 'NT-041', 'NT-042'],
     );
     const typed = new Set(Object.values(INBOX_TYPES).map((d) => d.nt));
     for (const nt of inboxNts) expect(typed).toContain(nt);
     const life = Object.values(INBOX_TYPES)
       .filter((d) => d.retention === InboxRetention.LIFE)
       .map((d) => d.nt);
-    for (const nt of ['NT-030', 'NT-005', 'NT-018', 'NT-019', 'NT-031', 'NT-039']) {
+    for (const nt of ['NT-030', 'NT-005', 'NT-018', 'NT-019', 'NT-031', 'NT-039', 'NT-040', 'NT-041']) {
       expect(life).toContain(nt);
     }
   });
 
-  it('BF28 · Rules #7: the transactional class = NT-005, NT-018 Won / Refund, NT-029, NT-030, NT-037, NT-038, NT-039', () => {
+  it('BF28 · Rules #7: the transactional class = NT-005, NT-018 Won / Refund, NT-029, NT-030, NT-037 to NT-041', () => {
     const transactional = NOTIF_CATALOG.filter((i) => i.capExempt).map((i) => i.id).sort();
-    expect(transactional).toEqual(['NT-005', 'NT-029', 'NT-030', 'NT-037', 'NT-038', 'NT-039']);
+    expect(transactional).toEqual(['NT-005', 'NT-029', 'NT-030', 'NT-037', 'NT-038', 'NT-039', 'NT-040', 'NT-041']);
     expect(findNt('NT-018')?.capExemptVariants).toEqual(['B', 'C']);
     expect(findNt('NT-039')).toMatchObject({
       name: 'Purchase refunded',
@@ -140,6 +170,33 @@ describe('NT catalogue (Notifications › Catalog, M07)', () => {
       ['A', null, 'View balance'],
       ['B', 'VIP refund', 'View VIP'],
     ]);
+  });
+
+  it('BF71 · NT-042 "Level reward arrived": Progression, Inbox only, P1, GDD copy, 90 days', () => {
+    expect(findNt('NT-042')).toMatchObject({
+      name: 'Level reward arrived',
+      category: NotifCategory.PROGRESSION,
+      push: false,
+      inbox: true,
+      priority: 'P1',
+      deeplink: 'garage',
+      variables: ['level', 'item_name'],
+      capExempt: false,
+    });
+    expect(findNt('NT-042')?.variants).toEqual([
+      {
+        variant: 'A',
+        label: null,
+        title: 'Your Level {level} reward is here',
+        body: '{item_name} is now in your Garage.',
+        cta: 'Open Garage',
+        tone: 'Warm, factual',
+      },
+    ]);
+    expect(Object.values(INBOX_TYPES).find((d) => d.nt === 'NT-042')).toMatchObject({
+      retention: InboxRetention.DAYS_90,
+      deeplink: 'sultanx://garage',
+    });
   });
 
   it('GDD copy passes the linter (no fake urgency, no "coins")', () => {

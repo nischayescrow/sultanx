@@ -1,7 +1,7 @@
 import { PlayerRankNo } from '@/modules/user/schemas/user.schema';
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument, SchemaTypes, Types } from 'mongoose';
-import type { RankReversal } from '../rank-reversal';
+import type { RankCorrection, RankReversal } from '../rank-reversal';
 
 /**
  * Sub-tier within a full rank.
@@ -120,6 +120,14 @@ export class PlayerRankState {
    */
   @Prop({ type: [SchemaTypes.Mixed], default: undefined })
   rankReversals?: RankReversal[];
+
+  /**
+   * BF73 (Rank Algorithm #29): the matches whose result a late void corrected
+   * to a win, with the RXP added, written in the same update as the new place.
+   * Internal: not in the client view. Absent until a correction.
+   */
+  @Prop({ type: [SchemaTypes.Mixed], default: undefined })
+  rankCorrections?: RankCorrection[];
 
   createdAt?: Date;
   updatedAt?: Date;

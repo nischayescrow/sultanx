@@ -238,7 +238,8 @@ describe('SuspensionService', () => {
         tickets as never,
         {
           ...users,
-          findLeanById: jest.fn().mockResolvedValue({ playerId: '4829105736' }),
+          // SX-73: read after the block, so the lookup that includes blocked accounts.
+          getPlayerIdByUserId: jest.fn().mockResolvedValue('4829105736'),
         } as never,
         auth as never,
         reports as never,
@@ -274,7 +275,8 @@ describe('SuspensionService', () => {
         tickets as never,
         {
           ...users,
-          findLeanById: jest.fn().mockResolvedValue({ playerId: '4829105736' }),
+          // SX-73: read after the block, so the lookup that includes blocked accounts.
+          getPlayerIdByUserId: jest.fn().mockResolvedValue('4829105736'),
         } as never,
         auth as never,
         reports as never,
@@ -307,7 +309,7 @@ describe('SuspensionService', () => {
           tickets as never,
           {
             ...users,
-            findLeanById: jest.fn().mockResolvedValue(lean),
+            getPlayerIdByUserId: jest.fn().mockResolvedValue(lean ? (lean.playerId ?? null) : null),
           } as never,
           auth as never,
           reports as never,

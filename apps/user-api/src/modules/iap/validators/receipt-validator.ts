@@ -57,6 +57,18 @@ export interface OrderPrice {
   amount: number;
 }
 
+/**
+ * BF70 · TC-110: one subscription order as the store reports it. `paid` =
+ * charged and kept; `pending` = not decided yet (payment or refund); `unpaid`
+ * = cancelled before the charge; `refunded` = all or part went back.
+ */
+export interface StoreOrder {
+  state: 'paid' | 'pending' | 'unpaid' | 'refunded';
+  /** The service period the order paid for, when the store says it. */
+  periodStart: Date | null;
+  periodEnd: Date | null;
+}
+
 /** A refunded, charged-back or revoked purchase (Play voided purchases). */
 export interface VoidedPurchase {
   purchaseToken: string;
@@ -120,6 +132,9 @@ export interface ReceiptValidator {
    * currency, taxes included); null when the store does not say.
    */
   orderPrice(orderId: string): Promise<OrderPrice | null>;
+
+  /** BF70 · TC-110: was this subscription order paid? Null = the store does not know it. */
+  subscriptionOrder(orderId: string): Promise<StoreOrder | null>;
 }
 
 /** `{price}` as the store shows it: `$9.99`, `SAR 37.99` (Western digits, Phase 1). */

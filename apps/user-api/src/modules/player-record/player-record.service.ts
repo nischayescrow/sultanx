@@ -131,9 +131,38 @@ export class PlayerRecordService {
     page: { limit: number; before?: Date },
   ): Promise<{ data: CaptainHistoryView[]; next_before: string | null }> {
     const user = await this.findPlayer(playerId);
-    const rows = this.audit
-      ? await this.audit.captainHistory(user.playerId, page, String(user._id))
-      : [];
+    const [decisions, cases] = await Promise.all([
+      this.audit
+        ? this.audit.captainHistory(user.playerId, page, String(user._id))
+        : [],
+      this.reports.historyCases(String(user._id), page),
+    ]);
+    // SX-73 · Customer Support #22: reports about the Captain are listed too,
+    // at the time the case was filed (reason, number of reports, state).
+    const reports = cases.map((c): CaptainHistoryRow => ({
+      id: `report_case:${c.case_id}`,
+      kind: 'report',
+      decision: 'reported',
+      at: c.filed_at.toISOString(),
+      module: 'players',
+      actor_id: null,
+      role: 'PLAYER',
+      route: null,
+      method: null,
+      outcome: c.status,
+      reason: `${c.reports} report${c.reports === 1 ? '' : 's'} · ${c.status}`,
+      title: c.reason,
+      match_id: null,
+      amount_rc: null,
+      amount_lxp: null,
+      amount_rxp: null,
+      amount_exp: null,
+      before: null,
+      after: { case_id: c.case_id, reports: c.reports, status: c.status },
+    }));
+    const rows = [...decisions, ...reports]
+      .sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0))
+      .slice(0, page.limit);
     const names = await this.staffNames(rows.map((r) => r.actor_id));
     return {
       data: rows.map((r) => ({

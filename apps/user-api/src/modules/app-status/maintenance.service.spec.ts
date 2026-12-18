@@ -63,6 +63,43 @@ describe('MaintenanceService (P8.2.5–6, MV-R1–R4)', () => {
       .filter(([name]) => name === MAINTENANCE_STATUS_EVENT)
       .map(([, p]) => (p as { event: string }).event);
 
+  it('BF80: a window 3 h ahead shows no banner until 1 hour before; null / 30 days from an old admin build count as 1 hour', async () => {
+    const state = await service.schedule(
+      {
+        start_at: '2026-10-20T23:00:00.000Z',
+        message: MSG,
+        banner_lead_s: null,
+      },
+      { actorId: 'admin-1', reason: 'patch 1.3' },
+    );
+    expect(state).toMatchObject({
+      phase: 'none',
+      kind: 'scheduled',
+      banner_at: '2026-10-20T22:00:00.000Z',
+    });
+    // the plan push says phase 'none': the client shows nothing yet
+    const plan = socket.broadcast.mock.calls.at(-1)?.[1] as { phase: string };
+    expect(plan.phase).toBe('none');
+
+    now = new Date('2026-10-20T21:59:00Z'); // 61 min before
+    expect(await service.tick()).toBeNull();
+    now = new Date('2026-10-20T22:01:00Z'); // 59 min before
+    expect(await service.tick()).toBe('scheduled');
+    expect(await service.tick()).toBeNull();
+    expect((await service.state()).payload.banner_lead_s).toBe(3_600);
+
+    await service.cancelSchedule({ actorId: 'admin-1', reason: 'again' });
+    const again = await service.schedule(
+      {
+        start_at: '2026-10-21T23:00:00.000Z',
+        message: MSG,
+        banner_lead_s: 30 * 86_400,
+      },
+      { actorId: 'admin-1', reason: 'old admin build' },
+    );
+    expect(again.banner_at).toBe('2026-10-21T22:00:00.000Z');
+  });
+
   it('schedule → banner now, warning at T−5 min once, start once', async () => {
     const state = await service.schedule(
       {
@@ -206,7 +243,10 @@ describe('MaintenanceService (P8.2.5–6, MV-R1–R4)', () => {
       'staff-1',
     );
     expect(JSON.stringify(state)).not.toContain('staff-1');
-    await service.emergency({ message: MSG, eta: null }, { actorId: 'staff-2' });
+    await service.emergency(
+      { message: MSG, eta: null },
+      { actorId: 'staff-2' },
+    );
     expect((await config.get('maintenance')).emergency?.started_by).toBe(
       'staff-1',
     );

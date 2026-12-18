@@ -36,7 +36,9 @@ import {
   CampaignRepository,
   type CampaignRow,
   SchedMarkRepository,
+  TemplateRepository,
 } from './repositories/notif-admin.repositories';
+import { TemplateLocale } from './schemas/notif-template.schema';
 import {
   NotifSourcesRepository,
   type SegmentCursor,
@@ -53,7 +55,7 @@ import {
   campaignArmOf,
   controlVariantOf,
 } from './notif-experiments';
-import { findNt } from './notif.catalog';
+import { findNt, ntVariant } from './notif.catalog';
 import { findSegment } from './notif-segments';
 import { SendOutcome, SuppressReason } from './types/notif.types';
 
@@ -135,9 +137,31 @@ export interface DropPushPlan {
  */
 export interface DropPushTiming {
   plan(around: Date): Promise<DropPushPlan | null>;
+  /**
+   * BF80: the earlier-car week (Store Design #9) of the drop near `around`:
+   * its kind and the car's name, else null. Optional: no Store, no such weeks.
+   */
+  featuredAround?(around: Date): Promise<FeaturedWeek | null>;
   /** The saved store country of each Captain that has one. */
   countriesOf(userIds: string[]): Promise<Map<string, string>>;
 }
+
+/**
+ * BF80 · NT-010 in an earlier-car week (Store Design #9 / #13): variant C
+ * ('{car_name} is Car of the week') in the launch month, variant D
+ * ('{car_name} is back') after it. They replace variant A for everyone that
+ * week and are not A/B arms, so EX-034 gives no variant that week.
+ */
+export interface FeaturedWeek {
+  kind: 'car_of_week' | 'redrop';
+  carName: string;
+}
+
+/** NT-010 copy variant of an earlier-car week. */
+export const FEATURED_NT010_VARIANT: Record<FeaturedWeek['kind'], string> = {
+  car_of_week: 'C',
+  redrop: 'D',
+};
 
 /** NT-004: 19:00 local (Notifications Triggers), until quiet hours start (23:00). */
 export const VAULT_REMINDER_SLOT = '19:00';
@@ -183,6 +207,7 @@ export class NotifSchedulerService implements OnModuleInit {
     @Optional() private readonly ab?: AbService,
     @Optional() private readonly exposures?: AnalyticsExposureService,
     @Optional() private readonly sendLog?: SendLogRepository,
+    @Optional() private readonly templates?: TemplateRepository,
   ) {}
 
   onModuleInit(): void {
@@ -237,6 +262,7 @@ export class NotifSchedulerService implements OnModuleInit {
       if (!row) return;
     }
     const plan = await this.dropPlan(c, date);
+    const featured = await this.featuredWeek(c, date);
     const zones = await this.candidateZones(c, NOTIF_FALLBACK_TZ);
     const due: string[] = [];
     for (const zone of zones) {
@@ -255,6 +281,7 @@ export class NotifSchedulerService implements OnModuleInit {
         new Set(due),
         NOTIF_FALLBACK_TZ,
         plan ? { skip: new Set(plan.countries.keys()) } : undefined,
+        featured,
       );
       if (stopped) {
         // Paused or cancelled mid-run: the zones are redone on resume; the
@@ -270,9 +297,14 @@ export class NotifSchedulerService implements OnModuleInit {
       if (now < at || now.getTime() - at.getTime() > LATE_MS) continue;
       const key = `camp:${String(c._id)}:${date}:cc:${country}`;
       if (!(await this.marks.claim(key, now))) continue;
-      const stopped = await this.fanOut(c, date, null, NOTIF_FALLBACK_TZ, {
-        only: country,
-      });
+      const stopped = await this.fanOut(
+        c,
+        date,
+        null,
+        NOTIF_FALLBACK_TZ,
+        { only: country },
+        featured,
+      );
       if (stopped) {
         await this.marks.release(key);
         return;
@@ -290,6 +322,53 @@ export class NotifSchedulerService implements OnModuleInit {
     ) {
       await this.advance(c, date, now);
     }
+  }
+
+  /**
+   * BF80: the earlier-car week this NT-010 run falls in (kind + car name),
+   * else null. A failed read sends the normal text rather than nothing.
+   */
+  private async featuredWeek(
+    c: CampaignRow,
+    date: string,
+  ): Promise<FeaturedWeek | null> {
+    if (c.nt !== 'NT-010' || !this.dropPush?.featuredAround) return null;
+    try {
+      return await this.dropPush.featuredAround(targetOf(c, date, SERVER_ZONE));
+    } catch (e) {
+      this.logger.warn(`NT-010 featured-week check failed: ${String(e)}`);
+      return null;
+    }
+  }
+
+  /**
+   * BF80: the copy of the earlier-car week's variant (C or D): the approved
+   * template when there is one, else the GDD text (Notifications › Copy).
+   */
+  private async featuredCopy(
+    c: CampaignRow,
+    week: FeaturedWeek,
+  ): Promise<CampaignCopy | null> {
+    const variant = FEATURED_NT010_VARIANT[week.kind];
+    const [en, ar] = await Promise.all([
+      this.templates?.approved(c.nt, variant, TemplateLocale.EN) ?? null,
+      this.templates?.approved(c.nt, variant, TemplateLocale.AR) ?? null,
+    ]);
+    const item = findNt(c.nt);
+    const gdd = item ? ntVariant(item, variant) : null;
+    if (!en && !gdd) return null;
+    return {
+      variant,
+      template_en: en ? String(en._id) : null,
+      template_ar: ar ? String(ar._id) : null,
+      title_en: en?.title ?? gdd!.title,
+      body_en: en?.body ?? gdd!.body,
+      cta_en: en?.cta ?? gdd!.cta,
+      title_ar: ar?.title ?? null,
+      body_ar: ar?.body ?? null,
+      cta_ar: ar?.cta ?? null,
+      image_url: en?.imageUrl ?? null,
+    };
   }
 
   /**
@@ -341,8 +420,10 @@ export class NotifSchedulerService implements OnModuleInit {
     zones: Set<string> | null,
     fallbackTz: string,
     country?: { only?: string; skip?: ReadonlySet<string> },
+    featured?: FeaturedWeek | null,
   ): Promise<boolean> {
     const id = String(c._id);
+    const featuredCopy = featured ? await this.featuredCopy(c, featured) : null;
     let after: string | null = null;
     for (;;) {
       const page = await this.segmentPage(c.segmentId, after, PAGE);
@@ -427,7 +508,12 @@ export class NotifSchedulerService implements OnModuleInit {
 
       let requests: SendRequest[];
       let arms: Map<string, CampaignArm> | null = null;
-      if (c.expId) {
+      if (featured && featuredCopy) {
+        // BF80: C / D replace A for everyone this week: no arm, no EX-034
+        // variant (the permanent holdout of the campaign still applies).
+        const vars = { ...c.vars, car_name: featured.carName };
+        requests = ids.map((userId) => request(userId, featuredCopy, { vars }));
+      } else if (c.expId) {
         // BF14: the LY-05 assignment picks the arm (sticky), not split_percent.
         arms = await this.experimentArms(c.expId, c.copies, ids);
         requests = ids.map((userId) => {

@@ -100,6 +100,7 @@ Indexes that protect P1:
 | `POST /auth/refresh` (`GET` kept for the shipped client) | yes (refresh token in `Authorization: Bearer`) | `ApiHandler.RefreshAccessTokenCoroutine`: at **boot** (AppShellFlow boot check with the saved refresh token) and **after a 401** mid-session | Access token expired, app reopened |
 | `POST /auth/logout` (`GET` kept) | no | Sign out (Settings; guests have no Sign out per GDD R4) | Player signs out |
 | `POST /auth/link/provider` | no | Link prompt APP-11 (after 10th match) and Settings › Linked Accounts | Body `authType` (Google / Apple) + `auth_code` (Google) or `access_token` (Apple) |
+| `POST /auth/switch/provider` | no | SET-10d Switch (BF82, Authentication #9): a guest whose link answered 409 `LINK_CONFLICT` with `can_switch: true` | Empty body; spends the 10-minute conflict ticket, answers the `/auth/login/google` body; the guest is then deleted at once (Legal Rule 3, no grace) through the account-deletion job |
 | Socket `/socket` connect | — | Realtime (friends, crews, invites, auctions, matchmaking, results) | Right after sign-in; token in `handshake.auth.token` (or header `auth`) |
 | **Every other route** | no | Every screen | Header `Authorization: Bearer <access_token>` |
 

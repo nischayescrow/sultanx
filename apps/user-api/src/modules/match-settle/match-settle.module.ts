@@ -12,6 +12,7 @@ import { RemoteConfigModule } from '@/modules/config/config.module';
 import { CrewModule } from '@/modules/crew/crew.module';
 import { CrewSeasonScoreModule } from '@/modules/crew-season-score/crew-season-score.module';
 import { GamemodeModule } from '@/modules/gamemode/gamemode.module';
+import { InboxModule } from '@/modules/inbox/inbox.module';
 import { LeaderboardModule } from '@/modules/leaderboard/leaderboard.module';
 import { LxpBoostModule } from '@/modules/lxp-boost/lxp-boost.module';
 import { MatchModule } from '@/modules/match/match.module';
@@ -29,6 +30,7 @@ import { TelemetryModule } from '@/modules/telemetry/telemetry.module';
 import { UserModule } from '@/modules/user/user.module';
 import { WalletModule } from '@/modules/wallet/wallet.module';
 import { ClubService } from './club/club.service';
+import { MatchCorrectionService } from './match-correction.service';
 import { MatchCutService } from './match-cut.service';
 import { MatchIdentityReader } from './match-identity';
 import { MatchSettleController } from './match-settle.controller';
@@ -48,7 +50,7 @@ import { LiveEventsModule } from '../live-events/live-events.module';
 /**
  * G01 match core (P1 T16–T24, T29–T31): server settlement, live Elimination
  * cuts, bot traces and Training LXP; Drift Club rooms (G04); taking a voided
- * match back (BF69). It sits on top of every progression module; only the
+ * match back (BF69) and correcting the other Captain (BF73). It sits on top of every progression module; only the
  * anti-cheat review (AntiCheatAdminModule) imports it.
  */
 @Module({
@@ -85,11 +87,13 @@ import { LiveEventsModule } from '../live-events/live-events.module';
     forwardRef(() => SocketModule),
     forwardRef(() => LiveEventsModule),
     AccountPurgeModule,
+    InboxModule,
   ],
   controllers: [MatchSettleController],
   providers: [
     MatchSettleService,
     MatchReversalService,
+    MatchCorrectionService,
     MatchSettleScheduler,
     MatchCutService,
     TrainingBestRepository,
@@ -98,7 +102,7 @@ import { LiveEventsModule } from '../live-events/live-events.module';
     MatchIdentityRepository,
     MatchIdentityReader,
   ],
-  exports: [MatchSettleService, MatchReversalService],
+  exports: [MatchSettleService, MatchReversalService, MatchCorrectionService],
 })
 export class MatchSettleModule implements OnModuleInit {
   constructor(

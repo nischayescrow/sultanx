@@ -207,6 +207,11 @@ export const lintBody = z.strictObject({
   vars: varValues.optional(),
 });
 
+/** TC-887 · ADM-24 drag preview: the day a campaign would move to. */
+export const clashQuery = z.strictObject({
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'expected YYYY-MM-DD'),
+});
+
 export const monthQuery = z.strictObject({
   month: z.string().regex(/^\d{4}-\d{2}$/),
 });

@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   forwardRef,
   HttpException,
   HttpStatus,
@@ -9,6 +10,7 @@ import {
   InternalServerErrorException,
   Logger,
   NotFoundException,
+  Optional,
   UnauthorizedException,
 } from '@nestjs/common';
 import { levelProgress } from '../playerlevel/level-curve';
@@ -39,7 +41,12 @@ import {
   timingSafeEqual,
 } from 'crypto';
 import { customAlphabet } from 'nanoid';
-import { COLLISION_SUFFIX_DIGITS, firstProviderName } from './username.util';
+import {
+  COLLISION_SUFFIX_DIGITS,
+  firstProviderName,
+  isBlockedUsername,
+} from './username.util';
+import { RemoteConfigService } from '../config/config.service';
 import { FindByIdFullUserType, UserDocType } from '../user/types/user.type';
 import { PlayerlevelService } from '../playerlevel/playerlevel.service';
 import {
@@ -52,7 +59,9 @@ import {
   AuthLinkCode,
   LINK_RATE_LIMIT,
   LINK_RATE_WINDOW_MS,
+  SWITCH_TICKET_TTL_S,
 } from './auth-link-codes';
+import { DeviceTokenRepository } from '../notif/repositories/device-token.repository';
 import { DeleteAccReqService } from '../delete-acc-req/delete-acc-req.service';
 import { DeleteAccReqStatus } from '../delete-acc-req/schema/delete-acc-req.schema';
 import { PlayerRankService } from '../player-rank/player-rank.service';
@@ -111,6 +120,11 @@ export class AuthService {
     private readonly localService: LocalizationService,
     @Inject(forwardRef(() => SuspensionService))
     private readonly suspensions: SuspensionService,
+    private readonly config: RemoteConfigService,
+    // BF82: a guest that switches accounts drops its push tokens. Optional so the
+    // unit specs that build the service by hand keep working.
+    @Optional()
+    private readonly deviceTokens?: DeviceTokenRepository,
   ) {}
 
   private readonly REFRESH_TOKEN_TTL_MS = 4 * 60 * 60 * 1000;
@@ -158,12 +172,57 @@ export class AuthService {
     throw new InternalServerErrorException('Failed to login!');
   }
 
-  /** Log unexpected errors; rethrow Nest HTTP exceptions unchanged. */
-  private linkConflict() {
+  /**
+   * Rule 9: 409 LINK_CONFLICT. `can_switch` (BF82): a guest may switch to the
+   * account that owns the provider (SET-10c).
+   */
+  private linkConflict(canSwitch = false) {
     return new ConflictException({
       code: AuthLinkCode.LINK_CONFLICT,
       message: 'This auth provider is already linked to another account',
+      ...(canSwitch ? { can_switch: true } : {}),
     });
+  }
+
+  /** BF82: Redis key of a guest's pending "Switch to this account". */
+  private switchTicketKey(userId: string): string {
+    return `auth:switch:${userId}`;
+  }
+
+  /** BF82: a guest = the only active sign-in is the guest one (no Google / Apple yet). */
+  private async isGuestOnly(userId: string): Promise<boolean> {
+    const types = await this.getUserProviderTypes(userId);
+    return types.length === 1 && types[0] === AuthType.GUEST;
+  }
+
+  /**
+   * Rule 9 conflict for this caller. Authentication #9 (BF82): a guest also gets
+   * "Switch to this account", so the identity the server has just verified is
+   * kept for SWITCH_TICKET_TTL_S as a one-time ticket for
+   * `/auth/switch/provider`. Signed-in accounts never get one (SET-10a).
+   */
+  private async linkConflictFor(
+    userId: string,
+    authType: AuthType,
+    authId: string,
+    ownerId: string | null,
+  ): Promise<ConflictException> {
+    if (!ownerId || ownerId === userId) return this.linkConflict();
+    try {
+      if (!(await this.isGuestOnly(userId))) return this.linkConflict();
+      await this.redisService.set(
+        this.switchTicketKey(userId),
+        { authType, authId, ownerId },
+        SWITCH_TICKET_TTL_S,
+      );
+    } catch (error) {
+      // No ticket, no switch: the guest sees the plain conflict.
+      this.logger.warn(
+        `switch ticket not stored userId=${userId}: ${String(error)}`,
+      );
+      return this.linkConflict();
+    }
+    return this.linkConflict(true);
   }
 
   /**
@@ -261,15 +320,20 @@ export class AuthService {
    * screen). Google/Apple use the provider name when there is one (gap G-19:
    * 16 characters, `#` + 4 digits on a collision); guests and players with no
    * provider name get `Guest#` / `Player#` + 7 digits. Names in use and old
-   * names in the name history (AU-R18) are never issued.
+   * names in the name history (AU-R18) are never issued. A provider name that
+   * holds a strong word (Chat System #9, `chat_filter`) is dropped: the
+   * account gets the `Player#` + 7 digits name instead.
    */
   async generateUniqueUserName(
     authType: AuthType,
     providerName?: string | null,
   ): Promise<string> {
     const MAX_ATTEMPTS = 10;
-    const base =
+    let base =
       authType === AuthType.GUEST ? null : firstProviderName(providerName);
+    if (base && isBlockedUsername(await this.config.get('chat_filter'), base)) {
+      base = null;
+    }
 
     if (base) {
       if (!(await this.userService.isUsernameTaken(base))) return base;
@@ -1453,9 +1517,14 @@ export class AuthService {
           authId,
         );
 
-      // Rule 9: blocked, never merged. The client shows SET-10a.
+      // Rule 9: blocked, never merged. The client shows SET-10a, or SET-10c to a guest (BF82).
       if (existingAuthProvider) {
-        throw this.linkConflict();
+        throw await this.linkConflictFor(
+          userId,
+          authType,
+          authId,
+          String(existingAuthProvider.userId),
+        );
       }
 
       try {
@@ -1467,7 +1536,18 @@ export class AuthService {
         });
       } catch (error) {
         if (error instanceof ConflictException) {
-          throw this.linkConflict();
+          // Lost the unique-index race: the winner owns the identity now.
+          const winner =
+            await this.userAuthProviderService.findByAuthTypeAndAuthId(
+              authType,
+              authId,
+            );
+          throw await this.linkConflictFor(
+            userId,
+            authType,
+            authId,
+            winner ? String(winner.userId) : null,
+          );
         }
         throw error;
       }
@@ -1506,6 +1586,245 @@ export class AuthService {
       };
     } catch (error) {
       this.rethrowHttpError(`linkAuthProvider userId=${userId}`, error);
+    }
+  }
+
+  /**
+   * BF82 (Authentication #9, SET-10d): a guest's "Switch to this account".
+   * Spends the one-time ticket of its LINK_CONFLICT (the identity the server
+   * verified then), so no second provider code is needed: Google's code is
+   * single-use and the link already spent it. Nothing is merged: the device
+   * signs in to the provider's account (Rule 26: that account's session on
+   * another phone ends, APP-14) and the guest is deleted as in Legal Rule 3, at
+   * once, without the 30-day grace (`scheduleGuestDeletion`).
+   *
+   * Safe to retry: every check runs before anything changes, and the guest's
+   * deletion is the last step that can fail. A failure before it leaves the
+   * guest as it was and puts the ticket back, so the guest can try again.
+   * Answers with the `/auth/login/google` body.
+   */
+  async switchToLinkedAccount(guestId: string): Promise<LoginUserRes> {
+    try {
+      const ticket = this.parseSwitchTicket(
+        await this.redisService.getdel(this.switchTicketKey(guestId)),
+      );
+      if (!ticket) throw this.switchNotAvailable();
+
+      if (!(await this.isGuestOnly(guestId))) {
+        throw new ForbiddenException({
+          code: AuthLinkCode.SWITCH_GUEST_ONLY,
+          message: 'Only a guest account can switch accounts',
+        });
+      }
+
+      // The provider must still belong to the account the conflict named.
+      const owner = await this.userAuthProviderService.findByAuthTypeAndAuthId(
+        ticket.authType,
+        ticket.authId,
+      );
+      if (
+        !owner ||
+        String(owner.userId) !== ticket.ownerId ||
+        ticket.ownerId === guestId
+      ) {
+        throw this.switchNotAvailable();
+      }
+
+      const ownerId = ticket.ownerId;
+      const target = await this.userService.findByIdFullDoc(ownerId, true);
+      if (target.accStatus !== UserAccStatus.ACTIVE) {
+        // As at sign-in (APP-12 data); the guest is left as it is.
+        await this.refuseInactiveSignIn(ownerId, 'User account is not active!');
+      }
+
+      let res: LoginUserRes;
+      try {
+        res = await this.switchTargetSignIn(ownerId, target);
+        // Last step that can fail: from here the switch stands.
+        await this.scheduleGuestDeletion(guestId);
+      } catch (error) {
+        // The guest is as it was; let it try again.
+        await this.restoreSwitchTicket(guestId, ticket);
+        throw error;
+      }
+      await this.retireGuest(guestId);
+
+      this.logger.log(`guest switched userId=${guestId} to=${ownerId}`);
+      return res;
+    } catch (error) {
+      this.rethrowLoginError(`switchToLinkedAccount userId=${guestId}`, error);
+    }
+  }
+
+  /** BF82: the provider account's sign-in, as `/auth/login/google` answers it. */
+  private async switchTargetSignIn(
+    ownerId: string,
+    target: FindByIdFullUserType,
+  ): Promise<LoginUserRes> {
+    await this.getUserAccDelReq(ownerId);
+
+    const [{ access_token, refresh_token }, providers, userLang] =
+      await Promise.all([
+        this.createSession(ownerId),
+        this.getUserProviderTypes(ownerId),
+        this.gameSettingService.getUserLang(ownerId),
+      ]);
+
+    const lvl = levelProgress(target.level, target.totalXp);
+    const data: UserDocType = {
+      id: String(target.playerId),
+      first_name: target.firstName,
+      last_name: target.lastName,
+      picture: target.picture,
+      totalCoins: target.totalCoins,
+      totalTickets: target.totalTickets,
+      totalRc: target.totalRc ?? 0,
+      totalRg: target.totalRg ?? 0,
+      totalXp: target.totalXp,
+      totalDriftScore: target.totalDriftScore,
+      rank_text: target.rankText,
+      rank_id: target.rank,
+      level: target.level,
+      level_target: target.levelTarget,
+      currentBase_XP: lvl.currentBaseXp,
+      xpFillImage_Percentage: lvl.fill,
+      is_max_level: lvl.isMaxLevel,
+      tutorial_progress: target.tutorialProgress,
+      live_status: UserLiveStatus.ONLINE,
+      providers,
+      selected_mode: await this.userService.resolveSelectedMode(
+        target.selectedMode,
+      ),
+    };
+
+    const message = this.localService.translateByI18(
+      'common.LoggedInSuccessfully',
+      userLang,
+    );
+
+    return { message, data, access_token, refresh_token };
+  }
+
+  /**
+   * BF82 (Authentication #9, Legal Rule 3): the guest a switch leaves is deleted
+   * at once, without the 30-day grace. It goes through the account-deletion
+   * request like any other, due now, so the purge job (every minute) runs the
+   * same steps and retries as after 30 days: match history and board rows stay
+   * as "Deleted Captain"; name, profile, friends, blocks, chat text and Username
+   * go; the RC ledger stays without identity; a crew leader hands over.
+   * A request already open (its own Settings request, or a retried switch) is
+   * brought forward instead of a second one; a purge already running is left.
+   */
+  private async scheduleGuestDeletion(guestId: string): Promise<void> {
+    const now = new Date();
+    const open = await this.deleteAccReqService.findOpenByUserId(guestId);
+    if (open) {
+      if (
+        open.status === DeleteAccReqStatus.PENDING &&
+        new Date(open.deleteAt).getTime() > now.getTime()
+      ) {
+        await this.deleteAccReqService.updateById(String(open._id), {
+          deleteAt: now,
+        });
+      }
+      return;
+    }
+    await this.deleteAccReqService.create({
+      userId: guestId,
+      requestedAt: now,
+      deleteAt: now,
+    });
+  }
+
+  /** A switch that failed before it stood can be tried again (best effort). */
+  private async restoreSwitchTicket(
+    guestId: string,
+    ticket: { authType: AuthType; authId: string; ownerId: string },
+  ): Promise<void> {
+    try {
+      await this.redisService.set(
+        this.switchTicketKey(guestId),
+        ticket,
+        SWITCH_TICKET_TTL_S,
+      );
+    } catch (error) {
+      this.logger.warn(
+        `switch ticket not restored userId=${guestId}: ${String(error)}`,
+      );
+    }
+  }
+
+  private switchNotAvailable(): BadRequestException {
+    return new BadRequestException({
+      code: AuthLinkCode.SWITCH_NOT_AVAILABLE,
+      message: 'Nothing to switch to. Link the account again.',
+    });
+  }
+
+  private parseSwitchTicket(
+    raw: string | null,
+  ): { authType: AuthType; authId: string; ownerId: string } | null {
+    if (!raw) return null;
+    try {
+      const t = JSON.parse(raw) as {
+        authType?: unknown;
+        authId?: unknown;
+        ownerId?: unknown;
+      };
+      if (
+        (t.authType === AuthType.GOOGLE || t.authType === AuthType.APPLE) &&
+        typeof t.authId === 'string' &&
+        typeof t.ownerId === 'string'
+      ) {
+        return { authType: t.authType, authId: t.authId, ownerId: t.ownerId };
+      }
+    } catch {
+      // unreadable ticket: nothing to switch to
+    }
+    return null;
+  }
+
+  /**
+   * BF82: until the purge job deletes it (within a minute), the guest a switch
+   * leaves can't be reached: sign-in off, push tokens and session gone. Nothing
+   * moves to the new account. Runs after the switch stands, so it never fails
+   * it; the purge revokes the session and blocks the account again anyway.
+   */
+  private async retireGuest(guestId: string): Promise<void> {
+    const steps: [string, () => Promise<unknown>][] = [
+      [
+        'guest sign-in',
+        async () => {
+          const guestRow =
+            await this.userAuthProviderService.findByUserIdAndAuthType(
+              guestId,
+              AuthType.GUEST,
+            );
+          if (guestRow && guestRow.status === AuthProviderStatus.ACTIVE) {
+            await this.userAuthProviderService.updateById(
+              String(guestRow._id),
+              { status: AuthProviderStatus.DISABLED },
+            );
+          }
+        },
+      ],
+      // The phone's token moves to the new account at its next registration;
+      // until then no push for the old guest may reach it.
+      ['push tokens', async () => this.deviceTokens?.deleteByUserId(guestId)],
+      ['session', async () => this.revokeSession(guestId)],
+      [
+        'profile caches',
+        async () => this.userService.invalidateProfileCaches(guestId),
+      ],
+    ];
+    for (const [name, run] of steps) {
+      try {
+        await run();
+      } catch (error) {
+        this.logger.warn(
+          `retired guest ${name} kept userId=${guestId}: ${String(error)}`,
+        );
+      }
     }
   }
 

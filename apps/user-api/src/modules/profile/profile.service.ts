@@ -42,6 +42,7 @@ import {
   ProfileView,
 } from './types/profile.types';
 import { PlayerBlockService } from '../player-block/player-block.service';
+import { isBlockedUsername } from '../auth/username.util';
 import { RenameCardStack } from '../rename-card/rename-card-stack.service';
 import {
   frameOrStarter,
@@ -63,6 +64,8 @@ export const USERNAME_PATTERN = /^[\p{L}\p{M}\p{N}_]+$/u;
 export const USERNAME_INVALID = 'USERNAME_INVALID';
 export const USERNAME_UNCHANGED = 'USERNAME_UNCHANGED';
 export const USERNAME_TAKEN = 'USERNAME_TAKEN';
+/** Chat System #9: the name holds a word on the strong-word list (`chat_filter`). */
+export const USERNAME_BLOCKED = 'USERNAME_BLOCKED';
 export const NO_RENAME_CARD = 'NO_RENAME_CARD';
 export const NAME_NOT_SAVED = 'NAME_NOT_SAVED';
 export const NAME_SWITCH_COOLDOWN = 'NAME_SWITCH_COOLDOWN';
@@ -85,7 +88,7 @@ export interface NameAvailabilityView {
   /** The name as Rename would store it (trimmed). */
   username: string;
   available: boolean;
-  /** Why not: USERNAME_UNCHANGED, USERNAME_INVALID or USERNAME_TAKEN; null when available. */
+  /** Why not: USERNAME_UNCHANGED, USERNAME_INVALID, USERNAME_BLOCKED or USERNAME_TAKEN; null when available. */
   code: string | null;
 }
 
@@ -284,8 +287,9 @@ export class ProfileService {
    * `POST /profile/rename` (STO-27, Authentication #17–18): one Rename Card
    * changes the Username, no cooldown. The name must differ from the current
    * one (checked first: a generated `Guest#…` name fails the rules), follow
-   * the rules and be free: nobody else holds it now (ignoring case) and it
-   * isn't another player's old name. Returns the client user payload (as
+   * the rules, pass the strong-word list (Chat System #9: USERNAME_BLOCKED,
+   * no card used) and be free: nobody else holds it now (ignoring case) and
+   * it isn't another player's old name. Returns the client user payload (as
    * `PATCH /user/update`) plus the Rename Cards left.
    */
   async rename(userId: string, raw: string) {
@@ -302,6 +306,13 @@ export class ProfileService {
       throw new BadRequestException({
         code: USERNAME_INVALID,
         message: `Use ${USERNAME_MIN}–${USERNAME_MAX} letters, numbers, _ or Arabic.`,
+      });
+    }
+    // Chat System #9: before the card is touched, so a blocked name never uses one.
+    if (await this.isNameBlocked(name)) {
+      throw new BadRequestException({
+        code: USERNAME_BLOCKED,
+        message: "This name isn't allowed. Try another one.",
       });
     }
     if (await this.users.isUsernameTakenBy(name, userId)) {
@@ -334,8 +345,8 @@ export class ProfileService {
 
   /**
    * `GET /profile/names/available` (Garage #10, INV-07 "Checking… → ✓ Available /
-   * Taken"): the checks of `rename` in its order — same name, the rules, held by
-   * another Captain now or another Captain's old name — without the card check
+   * Taken"): the checks of `rename` in its order — same name, the rules, the
+   * strong-word list, held by another Captain now or another Captain's old name — without the card check
    * and without writing anything. Rename checks again (a name can go between).
    */
   async nameAvailability(
@@ -350,6 +361,7 @@ export class ProfileService {
     });
     if (user.firstName === name) return view(USERNAME_UNCHANGED);
     if (!isValidUsername(name)) return view(USERNAME_INVALID);
+    if (await this.isNameBlocked(name)) return view(USERNAME_BLOCKED);
     if (await this.users.isUsernameTakenBy(name, userId))
       return view(USERNAME_TAKEN);
     return view(null);
@@ -371,11 +383,15 @@ export class ProfileService {
     const active = user.firstName ?? '';
     const seen = new Set([active.toLowerCase()]);
     const saved: string[] = [];
+    const lists = await this.config.get('chat_filter');
     for (const row of rows) {
       // A name removed by moderation (M21, ADM-18b) never returns to My names.
       if (row.kind === 'removed') continue;
       const key = (row.name ?? '').toLowerCase();
       if (!key || seen.has(key)) continue;
+      // Chat System #9: an older name that holds a strong word (set before the
+      // check existed) is not offered for a free switch; it stays reserved.
+      if (isBlockedUsername(lists, row.name)) continue;
       seen.add(key);
       saved.push(row.name);
       if (saved.length >= MY_NAMES_SAVED) break;
@@ -398,7 +414,8 @@ export class ProfileService {
   /**
    * `POST /profile/names/switch` (Auth #23): make a saved name active again,
    * free, once every 7 days (server cooldown from the last switch). A Rename
-   * Card is not used and not limited by this.
+   * Card is not used and not limited by this. An old name that holds a strong
+   * word (Chat System #9) is refused with USERNAME_BLOCKED.
    */
   async switchName(userId: string, raw: string) {
     const name = normaliseUsername(raw);
@@ -407,6 +424,14 @@ export class ProfileService {
       throw new BadRequestException({
         code: USERNAME_UNCHANGED,
         message: 'That is already your username.',
+      });
+    }
+    // Chat System #9: asking for an old name that holds a strong word is refused
+    // outright (not just hidden from the list): no switch, nothing written.
+    if (await this.isNameBlocked(name)) {
+      throw new BadRequestException({
+        code: USERNAME_BLOCKED,
+        message: "This name isn't allowed. Try another one.",
       });
     }
     const pick = data.saved.find((n) => n.toLowerCase() === name.toLowerCase());
@@ -434,6 +459,11 @@ export class ProfileService {
     );
     const names = await this.myNames(userId);
     return { ...res, data: { ...res.data, my_names: names.data } };
+  }
+
+  /** Chat System #9: the typed name holds a word on the `chat_filter` strong-word list. */
+  private async isNameBlocked(name: string): Promise<boolean> {
+    return isBlockedUsername(await this.config.get('chat_filter'), name);
   }
 
   /**

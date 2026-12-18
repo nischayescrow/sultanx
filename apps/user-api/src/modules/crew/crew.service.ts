@@ -805,6 +805,34 @@ export class CrewService {
   ): Promise<number> {
     const exp = Math.floor(match.exp);
     if (!Number.isFinite(exp) || exp <= 0) return 0;
+    return this.moveMatchExp(userId, { ...match, exp });
+  }
+
+  /**
+   * BF73 (Rank Algorithm #29): adds the EXP a corrected match was missing to
+   * the Crew it was earned for, under the same rule. Returns the EXP added; a
+   * repeat adds nothing more.
+   */
+  async addCorrectedMatchExp(
+    userId: string,
+    match: { matchId: string; exp: number; earnedAt: Date },
+  ): Promise<number> {
+    const exp = Math.floor(match.exp);
+    if (!Number.isFinite(exp) || exp <= 0) return 0;
+    const moved = await this.moveMatchExp(userId, {
+      ...match,
+      matchId: `${match.matchId}:corrected`,
+      exp: -exp,
+    });
+    return 0 - moved;
+  }
+
+  /** Takes `exp` off the Captain's Crew once per match id (minus adds it). */
+  private async moveMatchExp(
+    userId: string,
+    match: { matchId: string; exp: number; earnedAt: Date },
+  ): Promise<number> {
+    const { exp } = match;
     const member = await this.crewMemberService.findByUserId(userId);
     if (!member) return 0;
     const joinedAt = member.createdAt ? new Date(member.createdAt) : null;

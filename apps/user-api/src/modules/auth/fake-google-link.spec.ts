@@ -59,6 +59,7 @@ function setup() {
     none,
     { translateByI18: jest.fn((key: string) => key) } as never,
     none,
+    none,
   );
   return { service, userAuthProviderService, userService };
 }

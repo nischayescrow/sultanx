@@ -94,6 +94,11 @@ export function applyRate(base: number, rate: ProsperityRate): number {
   return Math.floor((base * rate.index_bp * rate.fine_tune_bp) / 100_000_000);
 }
 
+/** As applyRate, with the index a ledger row stores (index × fine-tune). */
+export function applyIndex(base: number, index: number): number {
+  return Math.floor((base * Math.round(index * 100_000_000)) / 100_000_000);
+}
+
 /**
  * Prosperity Index / Royal Treasury Rate (Handoff #4, Tycoon_Economy R13–R20).
  * The only RC lever: it multiplies base RC at grant time, after floor(EXP ÷ 5).
