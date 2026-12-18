@@ -107,6 +107,7 @@ import { NotifSendersModule } from './modules/notif-senders/notif-senders.module
 import { ProfileViewsModule } from './modules/profile-views/profile-views.module';
 import { SettingsModule } from './modules/settings/settings.module';
 import { SupportModule } from './modules/support/support.module';
+import { safeConnError } from '@/common/logging/safe-conn-error';
 
 @Module({
   imports: [
@@ -127,8 +128,9 @@ import { SupportModule } from './modules/support/support.module';
           keyPrefix: 'driftgame:throttle:',
         });
 
+        // BF84: never the whole error (its AUTH command holds the password).
         throttleStorage.redis.on('error', (err) =>
-          console.log('Throttle Redis client error: ', err),
+          console.log('Throttle Redis client error: ', safeConnError(err)),
         );
 
         return {
@@ -162,7 +164,9 @@ import { SupportModule } from './modules/support/support.module';
           console.log('MongoDB disconnected'),
         );
 
-        connection.on('error', (err) => console.log('MongoDB Error: ', err));
+        connection.on('error', (err) =>
+          console.log('MongoDB Error: ', safeConnError(err)),
+        );
       },
     }),
     JwtModule.register({

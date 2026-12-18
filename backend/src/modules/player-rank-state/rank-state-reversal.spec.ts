@@ -273,6 +273,180 @@ describe('rank state: RXP a late correction adds (BF73)', () => {
   });
 });
 
+describe('rank state: the floor of a later void (BF84, Rank Algorithm #11)', () => {
+  const T = (hhmm: string) => new Date(`2026-12-16T${hhmm}:00Z`);
+  const place = (rank: PlayerRankNo, subTier: number, rankXp: number) => ({
+    rank,
+    subTier,
+    rankXp,
+  });
+
+  it('a rank-up from a correction of an earlier match counts: the void of the next match keeps it', async () => {
+    // X 08:00 lost (472), Y 09:00 won +25 (497), X corrected 11:00: Fursan.
+    const t = setup([row(2, SAQR, 3, 497)]);
+    const fix = await t.svc.correctMatch(U, 2, {
+      matchId: 'x',
+      add: 38,
+      paidAt: T('08:00'),
+      at: T('11:00'),
+    });
+    expect(fix).toMatchObject({ added: 3, owed: 38, paidAt: T('08:00') });
+    expect(t.rows[0]).toMatchObject({ rank: FURSAN, subTier: 1, rankXp: 0 });
+
+    const done = await t.svc.reverseMatch(U, 2, {
+      matchId: 'y',
+      before: place(SAQR, 3, 472),
+      after: place(SAQR, 3, 497),
+      paidAt: T('09:00'),
+      at: NOW,
+    });
+    // Had X been a win from the start, Y started in Fursan I.
+    expect(done).toMatchObject({ paid: 25, taken: 0, floorRank: FURSAN });
+    expect(t.rows[0]).toMatchObject({ rank: FURSAN, subTier: 1, rankXp: 0 });
+    expect(t.repo.applyReversal).toHaveBeenLastCalledWith(
+      U,
+      2,
+      expect.objectContaining({ to: place(FURSAN, 1, 0) }),
+    );
+    expect(t.user.rank).toBe(FURSAN);
+  });
+
+  it('a correction of a later match is no floor: the voided match paid before it', async () => {
+    // Y 08:00 won +25 (497), X 09:00 lost (489), X corrected 11:00 (+38: Fursan).
+    const t = setup([row(2, SAQR, 3, 489)]);
+    await t.svc.correctMatch(U, 2, {
+      matchId: 'x',
+      add: 38,
+      paidAt: T('09:00'),
+      at: T('11:00'),
+    });
+    const done = await t.svc.reverseMatch(U, 2, {
+      matchId: 'y',
+      before: place(SAQR, 3, 472),
+      after: place(SAQR, 3, 497),
+      paidAt: T('08:00'),
+      at: NOW,
+    });
+    expect(done).toMatchObject({ floorRank: SAQR, taken: 25 });
+    expect(t.rows[0]).toMatchObject({ rank: SAQR, subTier: 3, rankXp: 475 });
+  });
+
+  it('a corrected match voided later: its correction is no floor any more', async () => {
+    // X 08:00 lost (480 → 472), Y 09:00 won (497), X corrected 10:00 (Fursan
+    // I 0, 3 added), X voided 11:00 (−8 and +3 undone: Fursan I 5).
+    const t = setup([row(2, SAQR, 3, 497)]);
+    await t.svc.correctMatch(U, 2, {
+      matchId: 'x',
+      add: 38,
+      paidAt: T('08:00'),
+      at: T('10:00'),
+    });
+    const voidX = await t.svc.reverseMatch(U, 2, {
+      matchId: 'x',
+      before: place(SAQR, 3, 480),
+      after: place(SAQR, 3, 472),
+      paidAt: T('08:00'),
+      at: T('11:00'),
+    });
+    expect(voidX).toMatchObject({ paid: -5, to: place(FURSAN, 1, 5) });
+
+    const voidY = await t.svc.reverseMatch(U, 2, {
+      matchId: 'y',
+      before: place(SAQR, 3, 472),
+      after: place(SAQR, 3, 497),
+      paidAt: T('09:00'),
+      at: NOW,
+    });
+    // As if neither match was played: back at 480.
+    expect(voidY).toMatchObject({ floorRank: SAQR, taken: 25 });
+    expect(t.rows[0]).toMatchObject({ rank: SAQR, subTier: 3, rankXp: 480 });
+  });
+
+  it('a correction from before BF84 (no paid time) changes nothing', async () => {
+    const t = setup([
+      row(2, FURSAN, 1, 0, {
+        rankCorrections: [
+          {
+            matchId: 'x',
+            added: 3,
+            from: place(SAQR, 3, 497),
+            to: place(FURSAN, 1, 0),
+            at: T('11:00'),
+          },
+        ],
+      }),
+    ]);
+    const done = await t.svc.reverseMatch(U, 2, {
+      matchId: 'y',
+      before: place(SAQR, 3, 472),
+      after: place(SAQR, 3, 497),
+      paidAt: T('09:00'),
+      at: NOW,
+    });
+    expect(done).toMatchObject({ floorRank: SAQR, taken: 25 });
+  });
+
+  it('a void of an earlier match made before this one paid is in its start already: not counted twice', async () => {
+    // X 08:00 +30 (Fursan I 40), X voided 08:30 (Fursan I 10); later Ameer I
+    // 10; Y 09:00 +20 (Ameer I 30); a loss −35 (Ameer I 0, rank floor).
+    const t = setup([
+      row(2, AMEER, 1, 0, {
+        rankReversals: [
+          {
+            matchId: 'x',
+            paid: 30,
+            taken: 30,
+            floorRank: FURSAN,
+            from: place(FURSAN, 1, 40),
+            to: place(FURSAN, 1, 10),
+            paidAt: T('08:00'),
+            at: T('08:30'),
+          },
+        ],
+      }),
+    ]);
+    const done = await t.svc.reverseMatch(U, 2, {
+      matchId: 'y',
+      before: place(AMEER, 1, 10),
+      after: place(AMEER, 1, 30),
+      paidAt: T('09:00'),
+      at: NOW,
+    });
+    // Ameer was held before Y: no demotion (before BF84: Fursan III 730).
+    expect(done).toMatchObject({ floorRank: AMEER, taken: 0 });
+    expect(t.rows[0]).toMatchObject({ rank: AMEER, subTier: 1, rankXp: 0 });
+  });
+
+  it('a void of an earlier match made after this one paid still counts (BF69)', async () => {
+    // X 08:00 Fursan III 730 → Ameer I 0 (+20), Y 09:00 +30, X voided 10:00.
+    const t = setup([
+      row(2, AMEER, 1, 10, {
+        rankReversals: [
+          {
+            matchId: 'x',
+            paid: 20,
+            taken: 20,
+            floorRank: FURSAN,
+            from: place(AMEER, 1, 30),
+            to: place(AMEER, 1, 10),
+            paidAt: T('08:00'),
+            at: T('10:00'),
+          },
+        ],
+      }),
+    ]);
+    const done = await t.svc.reverseMatch(U, 2, {
+      matchId: 'y',
+      before: place(AMEER, 1, 0),
+      after: place(AMEER, 1, 30),
+      paidAt: T('09:00'),
+      at: NOW,
+    });
+    expect(done).toMatchObject({ floorRank: FURSAN, taken: 30 });
+    expect(t.rows[0]).toMatchObject({ rank: FURSAN, subTier: 3, rankXp: 730 });
+  });
+});
+
 describe('rank progression: a correction that promotes (BF73)', () => {
   const setupProgression = (to: PlayerRankNo) => {
     const rewards = { onFullRankPromotion: jest.fn(async () => undefined) };

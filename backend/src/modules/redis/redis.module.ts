@@ -10,6 +10,7 @@ import { RedisService } from './redis.service';
 import Redis from 'ioredis';
 import { BULLMQ_REDIS, REDIS_CLIENT } from './redis.constant';
 import { closeRedisClient } from './redis-close.util';
+import { safeConnError } from '@/common/logging/safe-conn-error';
 import { SocketModule } from '../socket/socket.module';
 
 const redisClientFactory: Provider<Redis> = {
@@ -24,7 +25,10 @@ const redisClientFactory: Provider<Redis> = {
     });
 
     client.on('connect', () => console.log('Connected Redis'));
-    client.on('error', (err) => console.log('Redis client error: ', err));
+    // BF84: never the whole error (its AUTH command holds the password).
+    client.on('error', (err) =>
+      console.log('Redis client error: ', safeConnError(err)),
+    );
 
     return client;
   },
@@ -43,7 +47,7 @@ const bullRedisProvider: Provider<Redis> = {
 
     client.on('connect', () => console.log('Connected BullMQ Redis'));
     client.on('error', (err) =>
-      console.log('BullMQ Redis client error: ', err),
+      console.log('BullMQ Redis client error: ', safeConnError(err)),
     );
 
     return client;

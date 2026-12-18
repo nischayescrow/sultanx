@@ -415,18 +415,32 @@ export class PlayerRankStateService {
       if (!done) {
         const { ladder } = await this.rankConfigService.getActive();
         const from = placeOf(row);
+        // BF84: what changed an earlier match after this one paid moves the
+        // floor; what changed it before is already in `match.before`.
+        const paidAt = match.paidAt.getTime();
+        const changedLater = (m: { paidAt?: Date; at: Date }) =>
+          m.paidAt !== undefined &&
+          new Date(m.paidAt).getTime() < paidAt &&
+          new Date(m.at).getTime() > paidAt;
+        const corrections = row.rankCorrections ?? [];
+        const earlier = reversals.filter(changedLater);
+        // A corrected match voided later took back what its correction
+        // really added; only that much stands for it, not what it owed.
+        const voidedLater = new Set(earlier.map((r) => r.matchId));
         done = {
           matchId: match.matchId,
           ...reverseRankMatch({
             current: from,
             before: match.before,
             after: match.after,
-            corrected: row.rankCorrections?.find(
-              (c) => c.matchId === match.matchId,
-            )?.added,
-            earlier: reversals.filter(
-              (r) => new Date(r.paidAt).getTime() < match.paidAt.getTime(),
-            ),
+            corrected: corrections.find((c) => c.matchId === match.matchId)
+              ?.added,
+            earlier,
+            earlierCorrections: corrections
+              .filter((c) => c.matchId !== match.matchId && changedLater(c))
+              .map((c) =>
+                voidedLater.has(c.matchId) ? { ...c, owed: c.added } : c,
+              ),
             ladder,
           }),
           from,
@@ -453,7 +467,7 @@ export class PlayerRankStateService {
   async correctMatch(
     userId: string,
     seasonId: number,
-    match: { matchId: string; add: number; at: Date },
+    match: { matchId: string; add: number; paidAt?: Date; at: Date },
   ): Promise<RankCorrection | null> {
     for (let attempt = 0; attempt < REVERSAL_ATTEMPTS; attempt++) {
       const row = await this.stateRepo.findByUserAndSeason(userId, seasonId);
@@ -466,6 +480,8 @@ export class PlayerRankStateService {
         done = {
           matchId: match.matchId,
           ...correctRankMatch({ current: from, add: match.add, ladder }),
+          owed: Math.max(0, match.add),
+          ...(match.paidAt ? { paidAt: match.paidAt } : {}),
           from,
           at: match.at,
         };

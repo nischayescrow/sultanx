@@ -317,13 +317,13 @@ describe('MatchCorrectionService (BF73, Rank Algorithm #29)', () => {
     expect(t.other.settlement.result.exp.final).toBe(18 + 30 + 10);
   });
 
-  it('the RXP goes to the season of the match', async () => {
+  it('the RXP goes to the season of the match, with the time it paid (BF84: the floor of a later void)', async () => {
     const t = setup();
     await t.run();
     expect(t.rankProgression.correctMatch).toHaveBeenCalledWith(
       String(OTHER),
       7,
-      { matchId: String(MATCH), add: 58, at: NOW },
+      { matchId: String(MATCH), add: 58, paidAt: PAID_AT, at: NOW },
     );
   });
 
