@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { earlierCars, featuredIssues, featuredPreview, launchOf, type FeaturedRow } from "./featured-drop.logic.ts";
+import { CAR_OF_WEEK_PAIRS, FEATURED_COPY, earlierCars, featuredIssues, featuredPreview, launchOf, type FeaturedRow } from "./featured-drop.logic.ts";
 
 const at = (day: string) => `${day}T16:00:00.000Z`; // Thursday 20:00 GST
 const D1: FeaturedRow = { cars: ["CAR-003", "CAR-004", "CAR-002"], accessories: [], at: "2026-12-31T21:00:00.000Z" };
@@ -34,6 +34,12 @@ describe("BF80 earlier-car week (ADM-11 mirror of the game rules)", () => {
     for (const car of ["CAR-002", "CAR-003", "CAR-004"]) {
       assert.deepEqual(featuredIssues(row("2027-01-21", car, "car_of_week"), [D1, D2]), []);
     }
+  });
+
+  it("Legendary case: a late 7 Jan CAR-005 runs CAR-003 as Car of the week; the hint lists it", () => {
+    assert.deepEqual(featuredIssues(row("2027-01-07", "CAR-003", "car_of_week"), [D1]), []);
+    assert.ok(CAR_OF_WEEK_PAIRS.includes("Legendary → CAR-003"));
+    assert.ok(FEATURED_COPY.car_of_week.includes("7 Jan Stallion Gold (Legendary)"));
   });
 
   it("one car, no accessories, must be in an earlier drop", () => {
