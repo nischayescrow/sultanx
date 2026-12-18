@@ -370,9 +370,10 @@ describe('ProfileService (M09 read model)', () => {
       it('the refusal is a 400 with the code and a plain message', async () => {
         const error = await service.rename(SELF, 'Fuckrider').catch((e) => e);
         expect(error.getStatus()).toBe(400);
-        expect(error.getResponse()).toMatchObject({
+        // the GDD text (Authentication #17, INV-07)
+        expect(error.getResponse()).toEqual({
           code: 'USERNAME_BLOCKED',
-          message: expect.any(String),
+          message: "This name isn't allowed. Try another one.",
         });
       });
 
@@ -489,12 +490,28 @@ describe('ProfileService (M09 read model)', () => {
       expect(data.saved).toEqual(['Falcon7', 'Desert_Rider']);
     });
 
-    it('switching to it is refused (not in My names), nothing written, no card', async () => {
+    it('asking for it directly is refused with USERNAME_BLOCKED: no switch, no history row, no card', async () => {
+      for (const asked of ['Fuckrider', ' fuckrider ', 'FUCKRIDER']) {
+        const error = await service.switchName(SELF, asked).catch((e) => e);
+        expect(error.getStatus()).toBe(400);
+        expect(error.getResponse()).toEqual({
+          code: 'USERNAME_BLOCKED',
+          message: "This name isn't allowed. Try another one.",
+        });
+      }
+      expect(users.switchUsername).not.toHaveBeenCalled();
+      expect(users.renameUser).not.toHaveBeenCalled();
+      expect(stack.spend).not.toHaveBeenCalled();
+    });
+
+    it('the cooldown does not hide the refusal, and a clean name that is not saved stays NAME_NOT_SAVED', async () => {
+      users.lastNameSwitchAt.mockResolvedValue(new Date('2026-11-21T10:00:00Z'));
       await expect(service.switchName(SELF, 'Fuckrider')).rejects.toMatchObject({
+        response: { code: 'USERNAME_BLOCKED' },
+      });
+      await expect(service.switchName(SELF, 'Falcon_Unsaved')).rejects.toMatchObject({
         response: { code: 'NAME_NOT_SAVED' },
       });
-      expect(users.switchUsername).not.toHaveBeenCalled();
-      expect(stack.spend).not.toHaveBeenCalled();
     });
 
     it('a clean saved name still switches for free', async () => {

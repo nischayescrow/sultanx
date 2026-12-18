@@ -123,7 +123,7 @@ Rules, checked in this order:
 |---|---|---|
 | 400 | `USERNAME_UNCHANGED` | same as the current Username (also a generated `Guest#…` / `Player#…` name sent back as is) |
 | 400 | `USERNAME_INVALID` | not 3–30 letters (Arabic script included), numbers, single spaces |
-| 400 | `USERNAME_BLOCKED` | the name holds a word on the strong-word list (Chat System #9: the same `chat_filter` list as chat and Crew names; Arabic + English, look-alike digits and repeated letters caught). Checked before "taken"; **no Rename Card is used**. Message: `This name is not allowed. Try another one.` (the client shows its own keyed text) |
+| 400 | `USERNAME_BLOCKED` | the name holds a word on the strong-word list (Chat System #9: the same `chat_filter` list as chat and Crew names; Arabic + English, look-alike digits and repeated letters caught). Checked before "taken"; **no Rename Card is used**. Message (GDD text, Authentication #17 / INV-07): `This name isn't allowed. Try another one.` |
 | 409 | `USERNAME_TAKEN` | another player has it now (case ignored) or it is in another player's name history (your own old names are yours) |
 | 409 | `NO_RENAME_CARD` | `rename_cards` is 0 |
 
@@ -149,6 +149,6 @@ On success the old name goes to `user_name_history` (reserved to this player; th
 
 ## Username strong-word check (Chat System #9, Ashish 2026-12-18)
 - A Username is checked against the same strong-word list as chat (`chat_filter`, one list, no second list) when it is created or changed. The chat filter itself still checks chat messages only; the Offensive Username report stays.
-- `POST /profile/rename` and `GET /profile/names/available` return `USERNAME_BLOCKED` (400 / `code`). The check runs after the rules and before "taken" and before the Rename Card is touched. `POST /profile/names/switch` returns no new code: an older saved name that holds a strong word is not listed in My names and cannot be switched to (`NAME_NOT_SAVED`); it stays reserved.
+- `POST /profile/rename` and `GET /profile/names/available` return `USERNAME_BLOCKED` (400 / `code`). The check runs after the rules and before "taken" and before the Rename Card is touched. `POST /profile/names/switch` also returns `USERNAME_BLOCKED` (400) when the asked name holds a strong word (an old name taken back directly): no switch, nothing written to the name history, no card. An older saved name that holds a strong word is also not listed in My names; it stays reserved. Existing names stay as they are.
 - Sign-up: if the Google / Apple first name holds a strong word, the account gets a generated `Player#` + 7 digits name instead (Authentication #21). Guest `Guest#…` names and the `#` + 4-digit suffix are never checked.
 - Admin and moderation paths (Support rename / Remove Username) are unchanged.

@@ -312,7 +312,7 @@ export class ProfileService {
     if (await this.isNameBlocked(name)) {
       throw new BadRequestException({
         code: USERNAME_BLOCKED,
-        message: 'This name is not allowed. Try another one.',
+        message: "This name isn't allowed. Try another one.",
       });
     }
     if (await this.users.isUsernameTakenBy(name, userId)) {
@@ -414,7 +414,8 @@ export class ProfileService {
   /**
    * `POST /profile/names/switch` (Auth #23): make a saved name active again,
    * free, once every 7 days (server cooldown from the last switch). A Rename
-   * Card is not used and not limited by this.
+   * Card is not used and not limited by this. An old name that holds a strong
+   * word (Chat System #9) is refused with USERNAME_BLOCKED.
    */
   async switchName(userId: string, raw: string) {
     const name = normaliseUsername(raw);
@@ -423,6 +424,14 @@ export class ProfileService {
       throw new BadRequestException({
         code: USERNAME_UNCHANGED,
         message: 'That is already your username.',
+      });
+    }
+    // Chat System #9: asking for an old name that holds a strong word is refused
+    // outright (not just hidden from the list): no switch, nothing written.
+    if (await this.isNameBlocked(name)) {
+      throw new BadRequestException({
+        code: USERNAME_BLOCKED,
+        message: "This name isn't allowed. Try another one.",
       });
     }
     const pick = data.saved.find((n) => n.toLowerCase() === name.toLowerCase());
